@@ -8,13 +8,12 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap">
 <style>
 /* VOICE  work: a shipped support product, calm and exact
-   IDEA   a service desk where the customer's words travel from widget to inbox to roadmap
-   PICTURE the working product itself: portal, widget on a host app, staff inbox, settings
-   COLOUR white ground, ink #1a1817, teal #0d7680 for actions, claret #990f3d for attention, pink #ffe3dc fields
+   IDEA   one team's service desk for several products: the customer's words travel from widget to inbox to roadmap
+   PICTURE the working product itself: portal and widget per product, the staff app with a product switcher
+   COLOUR white ground, ink #1a1817, teal #0d7680 for actions; each product brings its own colour (--brand)
    TYPE   Libre Franklin 800 for titles, Libre Franklin for text
    LAYOUT prototype bar on top; each screen is the real layout, stacked to one column on phones */
 :root{color-scheme:light dark;--brand:#990f3d;--bg:light-dark(#fff,#1c1512);--ink:light-dark(#1a1817,#f3ece8);--mut:light-dark(#5f5753,#b9ada7);--line:light-dark(#e6dfdb,#3a2f2a);--soft:light-dark(#fbf6f4,#251c18);--pink:light-dark(#ffe3dc,#3a2420);--teal:light-dark(#0d7680,#4fb7bf);--tealbg:light-dark(#e2f1f2,#173235);--claret:light-dark(#990f3d,#f07aa0);--claretbg:light-dark(#fbe4ec,#3b1b26);--note:light-dark(#fff4cf,#3a3216);--onteal:light-dark(#fff,#0f1a1b)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
@@ -23,10 +22,12 @@ h1{font-size:clamp(28px,4vw,40px);text-wrap:balance}h2{font-size:22px}h3{font-si
 p{margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.55}
 :focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;color:var(--ink);text-decoration:none}
 .btn:hover{background:var(--soft)}
 .pri{background:var(--teal);border-color:var(--teal);color:var(--onteal)}.pri:hover{background:color-mix(in srgb,var(--teal) 85%,#000)}
+.danger{color:var(--claret)}
 .sm{min-height:36px;padding:0 12px;font-size:14px}
 input[type=text],input[type=number],input[type=search],textarea,select{font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);width:100%}
 textarea{resize:vertical;min-height:90px}
@@ -34,17 +35,23 @@ label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
 .mut{color:var(--mut)}.small{font-size:14px}.tiny{font-size:13px}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
 .s-review{background:var(--soft);color:var(--mut)}.s-planned{background:var(--pink);color:var(--claret)}.s-progress{background:var(--tealbg);color:var(--teal)}.s-done{background:var(--teal);color:var(--onteal)}.s-closed{background:var(--soft);color:var(--mut);text-decoration:line-through}
+.pchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--mut);white-space:nowrap}
+.pchip::before,.pd{content:'';width:9px;height:9px;border-radius:50%;background:var(--c);flex:none;display:inline-block}
 /* prototype bar */
 .pbar{position:sticky;top:0;z-index:50;background:var(--ink);color:var(--bg);display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px max(16px,3vw)}
 .pbar b{font-weight:800;margin-right:6px}
 .pbar nav{display:flex;flex-wrap:wrap;gap:4px}
 .pbar a{color:inherit;text-decoration:none;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
 .pbar a[aria-current=page]{background:var(--bg);color:var(--ink)}
-.pbar .tiny{opacity:.75;margin-left:auto}
+.pbar .pick{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:14px;margin-left:auto}
+.pbar .pick button{border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);background:none;color:inherit;border-radius:99px;padding:6px 12px;font-weight:600;font-size:14px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.pbar .pick button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
 /* portal */
 .ph{background:var(--pink);padding:22px max(16px,5vw) 0}
 .ph .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
-.logo{width:36px;height:36px;border-radius:10px;background:var(--brand);display:grid;place-items:center;color:#fff;font-weight:800}
+.url{max-width:1240px;margin:0 auto 12px;font-size:13px;color:var(--mut)}
+.url code{background:var(--bg);padding:2px 8px;border-radius:6px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--brand);display:grid;place-items:center;color:#fff;font-weight:800;flex:none}
 .ph nav{display:flex;gap:2px;flex-wrap:wrap;max-width:1240px;margin:16px auto 0}
 .ph nav a{padding:12px 16px;color:var(--ink);text-decoration:none;font-weight:600;border-radius:10px 10px 0 0}
 .ph nav a[aria-current=page]{background:var(--bg)}
@@ -53,9 +60,9 @@ label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
 .side a{display:flex;justify-content:space-between;padding:10px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:500}
 .side a[aria-current=true]{background:var(--soft);font-weight:700}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
-.tabs{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px}
-.tabs button{border:0;background:none;padding:8px 12px;border-radius:9px;font-weight:600;font-size:14px;min-height:36px}
-.tabs button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 2px #0002}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.tabs button,.tabs a{border:0;background:none;padding:8px 12px;border-radius:9px;font-weight:600;font-size:14px;min-height:36px;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.tabs [aria-pressed=true],.tabs [aria-current=page]{background:var(--bg);box-shadow:0 1px 2px #0002}
 .post{display:grid;grid-template-columns:64px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}
 .vote{width:64px;min-height:64px;border:1px solid var(--line);border-radius:12px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:18px;gap:2px}
 .vote svg{width:16px;height:16px}
@@ -64,11 +71,10 @@ label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px;font-size:14px;color:var(--mut)}
 .road{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:20px}
 .road>div{background:var(--soft);border-radius:16px;padding:16px}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px}
+.card{display:block;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;color:inherit;text-decoration:none}
 .cmt{padding:14px 0;border-top:1px solid var(--line)}
 .team{background:var(--teal);color:var(--onteal);font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;margin-left:6px}
 .art p{margin:12px 0;max-width:68ch}
-.foot{padding:20px max(16px,5vw);border-top:1px solid var(--line);color:var(--mut);font-size:14px}
 /* dialog */
 .dlg{position:fixed;inset:0;background:#0007;z-index:80;display:grid;place-items:center;padding:16px}
 .dlg>div{background:var(--bg);border-radius:16px;padding:22px;width:min(560px,100%);max-height:90vh;overflow:auto}
@@ -82,14 +88,14 @@ label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
 .launch{position:absolute;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px #0004}
 .launch svg{width:26px;height:26px}
 .badge{position:absolute;top:-4px;right:-4px;background:var(--teal);color:var(--onteal);font-size:12px;font-weight:800;min-width:22px;height:22px;border-radius:11px;display:grid;place-items:center;border:2px solid var(--bg)}
-.tabpull{position:absolute;background:var(--brand);color:#fff;border:0;padding:10px 8px;writing-mode:vertical-rl;font-weight:700;font-size:13px;border-radius:10px 0 0 10px;min-width:36px}
+.tabpull{position:absolute;background:var(--brand);color:#fff;border:0;padding:10px 8px;writing-mode:vertical-rl;font-weight:700;font-size:13px;min-width:36px}
 .panel{position:absolute;width:min(390px,calc(100% - 24px));height:min(640px,calc(100% - 110px));background:var(--bg);border-radius:18px;box-shadow:0 18px 50px #0005;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line)}
 .panel header{background:var(--brand);color:#fff;padding:16px 18px;display:flex;align-items:center;gap:10px}
 .panel header button{margin-left:auto;background:none;border:0;color:#fff;min-width:44px;min-height:44px;font-size:22px}
 .pb{flex:1;overflow:auto;padding:16px}
 .wtabs{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
 .wtabs button{border:0;background:none;padding:10px 4px;font-size:13px;font-weight:600;color:var(--mut);min-height:52px}
-.wtabs button[aria-pressed=true]{color:var(--claret)}
+.wtabs button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--brand)}
 .msg{max-width:85%;padding:10px 13px;border-radius:14px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .m-visitor{margin-left:auto;background:var(--brand);color:#fff;border-bottom-right-radius:4px}
 .m-ai,.m-staff{background:var(--soft);border-bottom-left-radius:4px}
@@ -105,23 +111,75 @@ label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
 @media (prefers-reduced-motion:reduce){.typing i{animation:none}}
 .compose{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .compose input{flex:1}
+/* staff shell */
+.shell{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:calc(100vh - 56px)}
+.sb{border-right:1px solid var(--line);background:var(--soft);padding:16px 12px;display:flex;flex-direction:column;gap:14px}
+.sbh{display:flex;align-items:baseline;gap:8px;padding:0 6px}
+.sbh b{font-weight:800;font-size:18px}
+.sl{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:0 6px;margin-bottom:4px}
+.swp{display:flex;flex-direction:column;gap:2px}
+.swp button,.sn a{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:9px 10px;font-weight:600;font-size:15px;min-height:42px;color:var(--ink);text-decoration:none}
+.swp button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 2px #0002}
+.sn a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.swp .nm,.sn .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cnt{background:var(--claret);color:#fff;font-size:12px;font-weight:800;min-width:22px;height:22px;border-radius:11px;display:grid;place-items:center;padding:0 6px}
+.sn a[aria-current=page] .cnt{background:var(--bg);color:var(--ink)}
+.sn{display:flex;flex-direction:column;gap:2px}
+.role{margin-top:auto;padding:10px 6px 0;border-top:1px solid var(--line)}
+.main{min-width:0}
+.mhead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:20px 24px 0}
+.pane{padding:20px 24px 40px}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center}
 /* inbox */
-.ib{display:grid;grid-template-columns:300px minmax(0,1fr) 260px;height:680px}
+.ib{display:grid;grid-template-columns:300px minmax(0,1fr) 260px;height:680px;border-top:1px solid var(--line)}
 .ib>section{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
 .ib .scroll{overflow:auto;flex:1}
 .conv{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px}
 .conv[aria-current=true]{background:var(--soft)}
-.conv .row{display:flex;justify-content:space-between;gap:8px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--teal);display:inline-block;flex:none;margin-top:7px}
+.conv .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--teal);display:inline-block;flex:none}
 .ibfilter{display:flex;flex-wrap:wrap;gap:4px;padding:10px;border-bottom:1px solid var(--line)}
 .ibfilter button{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 10px;font-size:13px;font-weight:600;min-height:34px}
 .ibfilter button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .th{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ibc{border-top:1px solid var(--line);padding:12px}
-.ibc .mode{display:flex;gap:4px;margin-bottom:8px}
+.ibc .mode{margin-bottom:8px}
 .vp{padding:16px;overflow:auto}
 .vp dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;margin:12px 0}
-.vp dt{color:var(--mut)}
+.vp dt{color:var(--mut)}.vp dd{margin:0}
+/* masukan table */
+.mk{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.mk.nosheet{grid-template-columns:minmax(0,1fr)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);background:var(--soft)}
+tr[aria-selected=true] td{background:var(--tealbg)}
+td .tl{border:0;background:none;padding:0;text-align:left;font-weight:700;color:var(--ink)}
+td .tl:hover{text-decoration:underline}
+td input[type=checkbox],th input[type=checkbox]{width:18px;height:18px;accent-color:var(--teal)}
+.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:12px;margin-bottom:10px}
+.bulk select{width:auto;min-height:36px;padding:4px 10px;color:var(--ink)}
+.sheet{border:1px solid var(--line);border-radius:16px;padding:18px;position:sticky;top:72px;max-height:calc(100vh - 90px);overflow:auto}
+.fl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.fl>div{flex:1 1 160px}
+.note{background:var(--note);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px}
+/* help editor */
+.ed{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px;align-items:start}
+.alist button{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:9px 10px;font-weight:600;font-size:14px;min-height:42px}
+.alist button[aria-current=true]{background:var(--soft)}
+.tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--mut)}
+.tag.on{background:var(--tealbg);color:var(--teal)}
+.prevbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--soft)}
+.prevbox p{margin:8px 0}
+/* products */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.pcard{border:1px solid var(--line);border-radius:16px;padding:18px;border-top:6px solid var(--c)}
+.pcard dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px;margin:14px 0}
+.pcard dt{color:var(--mut)}.pcard dd{margin:0;font-weight:700;text-align:right}
+.colors{display:flex;gap:8px;flex-wrap:wrap}
+.colors button{width:40px;height:40px;border-radius:50%;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line);background:var(--c)}
+.colors button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
 /* settings */
 .set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
 .grp{border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
@@ -132,111 +190,185 @@ label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
 .seg button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;min-height:40px;font-weight:600;font-size:14px}
 .seg button[aria-pressed=true]{border-color:var(--teal);background:var(--tealbg);color:var(--teal)}
 .sw{display:flex;align-items:center;gap:10px;font-weight:600;min-height:44px}
-.sw input{width:20px;height:20px;accent-color:var(--teal)}
+.sw input{width:20px;height:20px;accent-color:var(--teal);flex:none}
 .prev{position:sticky;top:76px;height:460px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:light-dark(#f3f5f7,#141a1d)}
 .rule{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+pre{background:var(--soft);padding:12px;border-radius:10px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:90;font-weight:600;max-width:calc(100% - 32px)}
-@media (max-width:900px){.ib{grid-template-columns:240px minmax(0,1fr)}.ib>section.vpw{display:none}.set{grid-template-columns:minmax(0,1fr)}.prev{position:relative;top:0}}
-@media (max-width:640px){.cols{grid-template-columns:minmax(0,1fr)}.side{display:flex;overflow-x:auto;gap:4px}.side a{flex:none}.road{grid-template-columns:minmax(0,1fr)}.ib{grid-template-columns:minmax(0,1fr);height:auto}.ib>section{border-right:0;min-height:300px}.ib .listw{max-height:260px}.two{grid-template-columns:1fr}.panel{width:calc(100% - 16px)}}
+@media (max-width:1100px){.mk{grid-template-columns:minmax(0,1fr)}.sheet{position:relative;top:0;max-height:none}}
+@media (max-width:900px){.ib{grid-template-columns:240px minmax(0,1fr)}.ib>section.vpw{display:none}.set{grid-template-columns:minmax(0,1fr)}.prev{position:relative;top:0}.shell{grid-template-columns:minmax(0,1fr)}.sb{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:flex-start}.sb>*{flex:1 1 200px}.sbh{flex-basis:100%}.role{margin-top:0;border-top:0;padding-top:0}.ed{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.cols{grid-template-columns:minmax(0,1fr)}.side{display:flex;overflow-x:auto;gap:4px}.side a{flex:none}.road{grid-template-columns:minmax(0,1fr)}.ib{grid-template-columns:minmax(0,1fr);height:auto}.ib>section{border-right:0;min-height:300px}.ib .listw{max-height:300px}.two{grid-template-columns:1fr}.panel{width:calc(100% - 16px)}.mhead,.pane{padding-left:16px;padding-right:16px}.pbar .pick{margin-left:0}}
 </style>
 </head>
 <body>
-<div class="pbar"><b>Prototipe Feedback</b>
-<nav aria-label="Layar prototipe">
-<a href="#portal">Portal publik</a><a href="#widget">Widget di produk</a><a href="#inbox">Inbox tim</a><a href="#pengaturan">Pengaturan</a>
-</nav><span class="tiny">Data contoh, tidak tersimpan</span></div>
+<div class="pbar" id="pbar"></div>
 <main id="app"></main>
 <div id="layer"></div>
 <script>
 {
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const ico = {
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
 }
 const STATUS = {review:'Ditinjau', planned:'Direncanakan', progress:'Dikerjakan', done:'Selesai', closed:'Ditutup'}
+const SOURCE = {portal:'Portal', widget:'Widget', agent:'Asisten', staff:'Tim', mcp:'MCP'}
+const COLORS = ['#990f3d', '#1f5f8b', '#2f6b2f', '#7a4b00', '#5b3a8c', '#0d7680']
+const MAIN_HOST = 'feedback.timku.id'
+const defaultBoards = () => [{id:'fitur', name:'Saran fitur'}, {id:'bug', name:'Laporan bug'}, {id:'perbaikan', name:'Perbaikan'}]
+const defaultSet = name => ({align:'right', bottom:20, side:20, close:'collapse', greeting:'Halo! Ada yang bisa kami bantu?', ai:true, guest:true, domains:'', name:'Asisten ' + name, model:'', instructions:'', perVisitor:30, perDay:1000, portalTitle:'Masukan & Bantuan', ssoSet:false, ssoLogin:'', widget:true, rules:[]})
+
 const S = {
-  product: 'Kasir Pintar',
-  boards: [{id:'fitur', name:'Saran fitur'}, {id:'bug', name:'Laporan bug'}, {id:'perbaikan', name:'Perbaikan'}],
-  posts: [
-    {id:1, board:'fitur', title:'Cetak struk lewat printer Bluetooth 58 mm', body:'Kami pakai printer thermal kecil di kasir. Sekarang harus lewat PDF dulu, lama kalau antre.', status:'progress', votes:48, voted:false, author:'Rina (Toko Rina Jaya)', when:'3 minggu lalu', comments:[{who:'Dimas', body:'Sama, printer Epson TM-P20 juga.', when:'2 minggu lalu'},{who:'Sari', team:true, body:'Sedang dikerjakan, target rilis awal Januari.', when:'4 hari lalu'}]},
-    {id:2, board:'fitur', title:'Laporan laba harian dikirim ke WhatsApp', body:'Setiap tutup toko, ringkasan omzet dan laba dikirim otomatis ke WA pemilik.', status:'planned', votes:35, voted:false, author:'Budi', when:'1 bulan lalu', comments:[]},
-    {id:3, board:'bug', title:'Stok minus setelah retur barang', body:'Retur barang dari pelanggan malah mengurangi stok, bukan menambah.', status:'done', votes:21, voted:false, author:'Ayu', when:'2 bulan lalu', comments:[{who:'Sari', team:true, body:'Sudah diperbaiki di versi 2.14.', when:'3 minggu lalu'}]},
-    {id:4, board:'perbaikan', title:'Pencarian produk bisa pakai barcode sebagian', body:'Kadang barcode rusak, ingin bisa ketik 4 digit terakhir.', status:'review', votes:9, voted:false, author:'Hendra', when:'5 hari lalu', comments:[]},
-    {id:5, board:'fitur', title:'Diskon otomatis untuk member', body:'Member dapat potongan 5% tanpa input manual.', status:'planned', votes:27, voted:false, author:'Lestari', when:'6 minggu lalu', comments:[]},
-    {id:6, board:'bug', title:'Aplikasi keluar sendiri saat sinkron offline', body:'Terjadi di HP Android 10 setelah 2 jam offline.', status:'review', votes:6, voted:false, author:'Yoga', when:'kemarin', comments:[]},
-  ],
-  colls: [{id:'mulai', name:'Mulai pakai'}, {id:'stok', name:'Stok & produk'}, {id:'tagihan', name:'Tagihan & langganan'}],
-  articles: [
-    {id:'a1', coll:'mulai', title:'Menghubungkan printer struk', body:['Buka Pengaturan, lalu Perangkat, lalu Printer.','Saat ini printer USB dan printer jaringan didukung. Printer Bluetooth sedang dikerjakan.','Tekan Uji cetak untuk memastikan ukuran kertas sudah benar (58 mm atau 80 mm).'], yes:31, no:4},
-    {id:'a2', coll:'stok', title:'Mencatat retur barang', body:['Buka Transaksi, pilih struk, lalu tekan Retur.','Barang yang diretur kembali ke stok secara otomatis. Pilih "Barang rusak" agar tidak kembali ke stok.'], yes:18, no:2},
-    {id:'a3', coll:'stok', title:'Impor produk dari Excel', body:['Unduh templat dari menu Produk, lalu Impor.','Isi nama, harga, stok, dan barcode. Satu file paling banyak 5 000 baris.'], yes:40, no:6},
-    {id:'a4', coll:'tagihan', title:'Mengubah paket langganan', body:['Pemilik toko dapat mengubah paket di Akun, lalu Langganan.','Perubahan berlaku pada periode tagihan berikutnya.'], yes:12, no:3},
+  cur: 'kasir',
+  role: 'admin',
+  products: [
+    {id:'kasir', name:'Kasir Pintar', color:'#990f3d', host:'feedback.kasirpintar.id', archived:false,
+      app:{title:'Dasbor toko', who:'Toko Rina Jaya', kpis:[['Omzet hari ini','Rp 3.482.000'],['Transaksi','127'],['Produk hampir habis','8']], tryText:'"printer bluetooth bisa?", "aplikasi keluar sendiri saat sinkron", atau "saya minta refund, kepotong dua kali"'},
+      me:{name:'Rina', kind:'SSO', email:'rina@tokorinajaya.id'},
+      usage:{today:128, month:3410, tokens:'1,9 jt', handoff:'6%', fail:2},
+      set:{...defaultSet('Kasir Pintar'), domains:'https://app.kasirpintar.id', name:'Asisten Kasir Pintar', ssoSet:true, ssoLogin:'https://app.kasirpintar.id/masuk',
+        rules:[{t:'Pengembalian dana', w:'Pelanggan meminta uang kembali atau terpotong ganda'},{t:'Hapus akun', w:'Pelanggan ingin menghapus akun atau data tokonya'},{t:'Akses akun', w:'Tidak bisa masuk karena email atau nomor HP berubah'}]},
+      boards: defaultBoards(),
+      posts: [
+        {id:1, board:'fitur', title:'Cetak struk lewat printer Bluetooth 58 mm', body:'Kami pakai printer thermal kecil di kasir. Sekarang harus lewat PDF dulu, lama kalau antre.', status:'progress', votes:48, voted:false, author:'Rina (Toko Rina Jaya)', when:'3 minggu lalu', source:'portal', comments:[{who:'Dimas', body:'Sama, printer Epson TM-P20 juga.', when:'2 minggu lalu'},{who:'Sari', team:true, body:'Sedang dikerjakan, target rilis awal Januari.', when:'4 hari lalu'}], notes:[{who:'Sari', body:'Vendor SDK printer sudah dikontrak.'}]},
+        {id:2, board:'fitur', title:'Laporan laba harian dikirim ke WhatsApp', body:'Setiap tutup toko, ringkasan omzet dan laba dikirim otomatis ke WA pemilik.', status:'planned', votes:35, voted:false, author:'Budi', when:'1 bulan lalu', source:'widget', comments:[], notes:[]},
+        {id:3, board:'bug', title:'Stok minus setelah retur barang', body:'Retur barang dari pelanggan malah mengurangi stok, bukan menambah.', status:'done', votes:21, voted:false, author:'Ayu', when:'2 bulan lalu', source:'agent', comments:[{who:'Sari', team:true, body:'Sudah diperbaiki di versi 2.14.', when:'3 minggu lalu'}], notes:[]},
+        {id:4, board:'perbaikan', title:'Pencarian produk bisa pakai barcode sebagian', body:'Kadang barcode rusak, ingin bisa ketik 4 digit terakhir.', status:'review', votes:9, voted:false, author:'Hendra', when:'5 hari lalu', source:'portal', comments:[], notes:[]},
+        {id:5, board:'fitur', title:'Diskon otomatis untuk member', body:'Member dapat potongan 5% tanpa input manual.', status:'planned', votes:27, voted:false, author:'Lestari', when:'6 minggu lalu', source:'portal', comments:[], notes:[]},
+        {id:6, board:'bug', title:'Aplikasi keluar sendiri saat sinkron offline', body:'Terjadi di HP Android 10 setelah 2 jam offline.', status:'review', votes:6, voted:false, author:'Yoga', when:'kemarin', source:'widget', comments:[], notes:[]},
+        {id:7, board:'fitur', title:'Kirim struk ke WhatsApp pembeli', body:'Struk digital lewat WA, tanpa kertas.', status:'review', votes:3, voted:false, author:'Tamu #2210', when:'2 hari lalu', source:'portal', comments:[], notes:[]},
+      ],
+      colls: [{id:'mulai', name:'Mulai pakai'}, {id:'stok', name:'Stok & produk'}, {id:'tagihan', name:'Tagihan & langganan'}],
+      articles: [
+        {id:'a1', coll:'mulai', title:'Menghubungkan printer struk', body:['Buka Pengaturan, lalu Perangkat, lalu Printer.','Saat ini printer USB dan printer jaringan didukung. Printer Bluetooth sedang dikerjakan.','Tekan Uji cetak untuk memastikan ukuran kertas sudah benar (58 mm atau 80 mm).'], yes:31, no:4, status:'published', ai:true},
+        {id:'a2', coll:'stok', title:'Mencatat retur barang', body:['Buka Transaksi, pilih struk, lalu tekan Retur.','Barang yang diretur kembali ke stok secara otomatis. Pilih "Barang rusak" agar tidak kembali ke stok.'], yes:18, no:2, status:'published', ai:true},
+        {id:'a3', coll:'stok', title:'Impor produk dari Excel', body:['Unduh templat dari menu Produk, lalu Impor.','Isi nama, harga, stok, dan barcode. Satu file paling banyak 5 000 baris.'], yes:40, no:6, status:'published', ai:true},
+        {id:'a4', coll:'tagihan', title:'Mengubah paket langganan', body:['Pemilik toko dapat mengubah paket di Akun, lalu Langganan.','Perubahan berlaku pada periode tagihan berikutnya.'], yes:12, no:3, status:'published', ai:false},
+        {id:'a5', coll:'mulai', title:'Menambah kasir kedua', body:['Draf: tulis langkah menambah akun kasir dan membatasi aksesnya.'], yes:0, no:0, status:'draft', ai:true},
+      ],
+      changelog: [{id:'c1', ver:'Versi 2.14', date:'12 November 2026', title:'Retur barang kembali ke stok', body:'Retur dari pelanggan sekarang menambah stok, dan ada pilihan "Barang rusak" agar tidak kembali ke stok.', posts:[3], status:'published'}],
+    },
+    {id:'restoku', name:'RestoKu', color:'#1f5f8b', host:'', archived:false,
+      app:{title:'Dasbor restoran', who:'Warung Bu Sri', kpis:[['Pesanan hari ini','86'],['Meja terisi','12 / 20'],['Menu habis','3']], tryText:'"cara split bill?", "menu habis masih bisa dipesan", atau "saya minta refund"'},
+      me:{name:'Sri', kind:'Tamu', email:''},
+      usage:{today:41, month:960, tokens:'0,6 jt', handoff:'11%', fail:0},
+      set:{...defaultSet('RestoKu'), domains:'https://app.restoku.id', greeting:'Halo! Ada kendala di restoran hari ini?',
+        rules:[{t:'Pengembalian dana', w:'Pelanggan meminta uang kembali'},{t:'Ganti pemilik', w:'Restoran berpindah pemilik atau badan usaha'}]},
+      boards: defaultBoards(),
+      posts: [
+        {id:11, board:'fitur', title:'Reservasi meja lewat link WhatsApp', body:'Pelanggan pilih jam dan jumlah orang dari link yang kami bagikan.', status:'planned', votes:22, voted:false, author:'Bu Sri', when:'3 minggu lalu', source:'portal', comments:[], notes:[]},
+        {id:12, board:'fitur', title:'Struk dapur terpisah per stasiun', body:'Minuman ke bar, makanan ke dapur.', status:'progress', votes:17, voted:false, author:'Andi', when:'1 bulan lalu', source:'widget', comments:[], notes:[]},
+        {id:13, board:'bug', title:'Menu habis masih bisa dipesan lewat QR meja', body:'Sudah ditandai habis tapi pelanggan tetap bisa pesan.', status:'review', votes:8, voted:false, author:'Tamu #771', when:'4 hari lalu', source:'agent', comments:[], notes:[]},
+        {id:14, board:'fitur', title:'Pajak restoran 10% otomatis', body:'PB1 dihitung otomatis di struk.', status:'done', votes:14, voted:false, author:'Rudi', when:'2 bulan lalu', source:'portal', comments:[], notes:[]},
+      ],
+      colls: [{id:'mulai', name:'Mulai pakai'}, {id:'pesanan', name:'Pesanan & meja'}],
+      articles: [
+        {id:'r1', coll:'pesanan', title:'Pesanan lewat QR meja', body:['Cetak QR tiap meja dari menu Meja, lalu Cetak QR.','Pesanan dari QR masuk ke layar kasir dan dapur.'], yes:9, no:1, status:'published', ai:true},
+        {id:'r2', coll:'pesanan', title:'Membagi tagihan (split bill)', body:['Buka pesanan meja, tekan Bagi tagihan.','Pilih item untuk tiap orang, atau bagi rata.'], yes:15, no:2, status:'published', ai:true},
+        {id:'r3', coll:'mulai', title:'Menandai menu habis', body:['Buka Menu, geser tombol Tersedia.','Menu yang habis tidak tampil di kasir.'], yes:4, no:3, status:'published', ai:true},
+      ],
+      changelog: [{id:'c2', ver:'Versi 1.8', date:'3 Oktober 2026', title:'Pajak restoran otomatis', body:'PB1 10% sekarang dihitung otomatis dan tampil terpisah di struk.', posts:[14], status:'published'}],
+    },
   ],
   convs: [
-    {id:101, visitor:{name:'Rina', kind:'SSO', email:'rina@tokorinajaya.id', page:'/kasir', since:'Maret 2025'}, status:'open', reason:'Aturan: Pengembalian dana', unread:true, msgs:[
+    {id:101, product:'kasir', visitor:{name:'Rina', kind:'SSO', email:'rina@tokorinajaya.id', page:'/kasir', since:'Maret 2025'}, status:'open', reason:'Aturan: Pengembalian dana', unread:true, msgs:[
       {role:'visitor', body:'Saya kepotong dua kali untuk langganan bulan ini, bisa dikembalikan?', when:'09.12'},
       {role:'ai', body:'Maaf atas kendalanya. Pengembalian dana perlu dicek oleh tim kami, jadi percakapan ini saya teruskan ke tim. Mereka akan membalas di sini.', when:'09.12'},
       {role:'sys', body:'Diteruskan ke tim', when:'09.12'}]},
-    {id:102, visitor:{name:'Tamu #4821', kind:'Tamu', email:'', page:'/produk', since:'hari ini'}, status:'ai', unread:false, msgs:[
+    {id:104, product:'restoku', visitor:{name:'Andi (Kopi Senja)', kind:'Tamu', email:'', page:'/meja', since:'kemarin'}, status:'open', reason:'Diminta pengguna', unread:true, msgs:[
+      {role:'visitor', body:'QR meja tidak bisa dibuka pelanggan sejak tadi siang, tolong dicek orang.', when:'09.40'},
+      {role:'ai', body:'Baik, saya teruskan ke tim. Mereka akan membalas di percakapan ini.', when:'09.40'},
+      {role:'sys', body:'Diteruskan ke tim', when:'09.40'}]},
+    {id:102, product:'kasir', visitor:{name:'Tamu #4821', kind:'Tamu', email:'', page:'/produk', since:'hari ini'}, status:'ai', unread:false, msgs:[
       {role:'visitor', body:'Cara impor produk dari Excel gimana?', when:'10.03'},
       {role:'ai', body:'Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya. Satu file paling banyak 5 000 baris.', cards:[{type:'src', id:'a3'}], when:'10.03'}]},
-    {id:103, visitor:{name:'Hendra', kind:'SSO', email:'hendra@warunghendra.id', page:'/laporan', since:'Juni 2025'}, status:'closed', unread:false, msgs:[
+    {id:105, product:'restoku', visitor:{name:'Tamu #902', kind:'Tamu', email:'', page:'/kasir', since:'hari ini'}, status:'ai', unread:false, msgs:[
+      {role:'visitor', body:'Bisa bagi tagihan per orang?', when:'10.20'},
+      {role:'ai', body:'Bisa. Buka pesanan meja, tekan Bagi tagihan, lalu pilih item untuk tiap orang atau bagi rata.', cards:[{type:'src', id:'r2'}], when:'10.20'}]},
+    {id:103, product:'kasir', visitor:{name:'Hendra', kind:'SSO', email:'hendra@warunghendra.id', page:'/laporan', since:'Juni 2025'}, status:'closed', unread:false, msgs:[
       {role:'visitor', body:'Laporan bulanan bisa diekspor?', when:'kemarin'},
       {role:'staff', author:'Sari', body:'Bisa, dari Laporan lalu tombol Ekspor (Excel atau PDF).', when:'kemarin'}]},
   ],
-  me: {name:'Rina', kind:'SSO'},
-  widget: {open:false, tab:'beranda', conv:null, hidden:false, collapsed:false, unread:0, draft:''},
-  ib: {filter:'need', sel:101, mode:'reply', draft:''},
-  set: {align:'right', bottom:20, side:20, close:'collapse', greeting:'Halo! Ada yang bisa kami bantu?', ai:true, guest:true, domains:'https://app.kasirpintar.id', name:'Asisten Kasir Pintar',
-    rules:[{t:'Pengembalian dana', w:'Pelanggan meminta uang kembali atau terpotong ganda'},{t:'Hapus akun', w:'Pelanggan ingin menghapus akun atau data tokonya'},{t:'Akses akun', w:'Tidak bisa masuk karena email atau nomor HP berubah'}]},
-  portal: {board:'all', sort:'top', q:'', post:null},
+  widget: {open:false, tab:'beranda', conv:null, hidden:false, collapsed:false, unread:0},
+  ib: {filter:'need', prod:'all', sel:101, mode:'reply', draft:''},
+  portal: {board:'all', sort:'top', q:''},
+  mk: {board:'all', status:'all', q:'', sel:1, checked:new Set()},
+  kb: {sel:'a1'},
+  kr: {sel:null},
   nextId: 200,
 }
-const app = document.getElementById('app'), layer = document.getElementById('layer')
-const art = id => S.articles.find(a => a.id === id)
-const post = id => S.posts.find(p => p.id === id)
+const cur = () => S.products.find(p => p.id === S.cur)
+const prodOf = id => S.products.find(p => p.id === id)
+for (const k of ['boards', 'posts', 'colls', 'articles', 'set', 'me']) Object.defineProperty(S, k, {get: () => cur()[k]})
+const app = document.getElementById('app'), layer = document.getElementById('layer'), pbar = document.getElementById('pbar')
+const allPosts = () => S.products.flatMap(p => p.posts)
+const art = id => S.products.flatMap(p => p.articles).find(a => a.id === id)
+const post = id => allPosts().find(p => p.id === id)
+const productOfPost = id => S.products.find(pr => pr.posts.some(p => p.id === id))
 const conv = id => S.convs.find(c => c.id === id)
+const live = () => S.products.filter(p => !p.archived)
 const now = () => new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}).replace(':', '.')
-const toast = t => { layer.querySelector('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; layer.append(d); setTimeout(() => d.remove(), 2600) }
+const toast = t => { layer.querySelector('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; layer.append(d); setTimeout(() => d.remove(), 2800) }
 const chip = s => `<span class="chip s-${s}">${STATUS[s]}</span>`
+const pchip = p => `<span class="pchip" style="--c:${p.color}">${esc(p.name)}</span>`
+const letter = p => esc(p.name.trim()[0]?.toUpperCase() || '?')
+const portalUrl = p => p.host ? p.host + '/' : MAIN_HOST + '/p/' + p.id + '/'
 const words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3)
-const similar = text => { const w = words(text); if (!w.length) return []; return S.posts.map(p => [p, w.filter(x => (p.title + ' ' + p.body).toLowerCase().includes(x)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) }
+const similar = text => { const w = words(text); if (!w.length) return []; return S.posts.filter(p => !p.merged).map(p => [p, w.filter(x => (p.title + ' ' + p.body).toLowerCase().includes(x)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) }
+const pubArticles = () => S.articles.filter(a => a.status === 'published')
+const openCount = pid => S.convs.filter(c => (!pid || c.product === pid) && c.status === 'open' && !prodOf(c.product).archived).length
+
+/* ---------- prototype bar ---------- */
+const PUBLIC = h => h === 'portal' || h === 'widget' || h === 'roadmap' || h === 'rilis' || h === 'bantuan' || h.startsWith('post-') || h.startsWith('art-')
+function renderBar(h) {
+  const top = h === 'widget' ? 'widget' : PUBLIC(h) ? 'portal' : 'inbox'
+  pbar.innerHTML = `<b>Prototipe Feedback</b><nav aria-label="Layar prototipe">${[['portal','Portal publik'],['widget','Widget di produk'],['inbox','Aplikasi tim']].map(([k, t]) => `<a href="#${k}" ${top === k ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
+  ${PUBLIC(h) ? `<div class="pick" role="group" aria-label="Produk yang dilihat"><span>Produk:</span>${live().map(p => `<button data-act="pick" data-id="${p.id}" aria-pressed="${S.cur === p.id}"><span class="pd" style="--c:${p.color}"></span>${esc(p.name)}</button>`).join('')}</div>` : '<span class="tiny" style="opacity:.75;margin-left:auto">Data contoh, tidak tersimpan</span>'}`
+}
 
 /* ---------- portal ---------- */
-function portalHead(cur) {
+function portalHead(curTab) {
+  const p = cur()
   const nav = [['portal','Masukan'],['roadmap','Roadmap'],['rilis','Rilis'],['bantuan','Bantuan']]
-  return `<div class="ph"><div class="top"><span class="logo" aria-hidden="true">K</span><h2>${esc(S.product)}</h2><span class="mut small">Masukan &amp; Bantuan</span>
-  <span style="margin-left:auto" class="small">Masuk sebagai <b>${esc(S.me.name)}</b> <span class="mut">(dari aplikasi)</span></span></div>
-  <nav aria-label="Portal">${nav.map(([h, t]) => `<a href="#${h}" ${cur === h ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div>`
+  return `<div class="ph"><p class="url">Alamat: <code>${esc(portalUrl(p))}</code> ${p.host ? '(domain sendiri)' : '(belum punya domain, jadi di bawah domain utama)'}</p>
+  <div class="top"><span class="logo" aria-hidden="true">${letter(p)}</span><h2>${esc(p.name)}</h2><span class="mut small">${esc(p.set.portalTitle)}</span>
+  <span style="margin-left:auto" class="small">${S.me.kind === 'SSO' ? `Masuk sebagai <b>${esc(S.me.name)}</b> <span class="mut">(dari aplikasi)</span>` : `<span class="mut">Kamu sebagai tamu</span>`}</span></div>
+  <nav aria-label="Portal">${nav.map(([h, t]) => `<a href="#${h}" ${curTab === h ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div>`
 }
 function postRow(p) {
   const b = S.boards.find(x => x.id === p.board)
   return `<div class="post"><button class="vote" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}" aria-label="Dukung, ${p.votes} suara">${ico.up}<span>${p.votes}</span></button>
   <div><a class="t" href="#post-${p.id}">${esc(p.title)}</a><p class="mut small" style="margin-top:4px">${esc(p.body)}</p>
-  <div class="meta">${chip(p.status)}<span>${esc(b.name)}</span><span>${p.comments.length} komentar</span><span>${esc(p.when)}</span></div></div></div>`
+  <div class="meta">${chip(p.status)}<span>${esc(b?.name || 'Tanpa papan')}</span><span>${p.comments.length} komentar</span><span>${esc(p.when)}</span></div></div></div>`
 }
-function viewPortal() {
+function portalList() {
   const P = S.portal
   let list = S.posts.filter(p => !p.merged && (P.board === 'all' || p.board === P.board) && (!P.q || (p.title + p.body).toLowerCase().includes(P.q.toLowerCase())))
   list = P.sort === 'top' ? list.sort((a, b) => b.votes - a.votes) : list.sort((a, b) => b.id - a.id)
+  return list.map(postRow).join('') || '<p class="mut" style="padding:24px 0">Belum ada masukan yang cocok.</p>'
+}
+function viewPortal() {
+  const P = S.portal
   const count = id => S.posts.filter(p => !p.merged && (id === 'all' || p.board === id)).length
   return portalHead('portal') + `<div class="wrap"><div class="cols"><aside class="side" aria-label="Papan">
-  ${[{id:'all', name:'Semua masukan'}, ...S.boards].map(b => `<a href="#portal" data-act="board" data-id="${b.id}" aria-current="${P.board === b.id}"><span>${b.name}</span><span class="mut">${count(b.id)}</span></a>`).join('')}
+  ${[{id:'all', name:'Semua masukan'}, ...S.boards].map(b => `<a href="#portal" data-act="board" data-id="${b.id}" aria-current="${P.board === b.id}"><span>${esc(b.name)}</span><span class="mut">${count(b.id)}</span></a>`).join('')}
   </aside><div><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between"><div><h1>Bantu kami memilih yang dibangun berikutnya</h1><p class="mut" style="margin-top:8px">Dukung masukan yang kamu perlukan, atau kirim yang baru.</p></div>
   <button class="btn pri" data-act="newpost">Kirim masukan</button></div>
   <div class="bar"><div class="tabs" role="group" aria-label="Urutan"><button data-act="sort" data-id="top" aria-pressed="${P.sort === 'top'}">Teratas</button><button data-act="sort" data-id="new" aria-pressed="${P.sort === 'new'}">Terbaru</button></div>
   <input type="search" id="pq" placeholder="Cari masukan" value="${esc(P.q)}" style="max-width:300px" aria-label="Cari masukan"></div>
-  <div id="plist">${list.map(postRow).join('') || '<p class="mut" style="padding:24px 0">Belum ada masukan yang cocok.</p>'}</div></div></div></div>`
+  <div id="plist">${portalList()}</div></div></div></div>`
 }
+function notFound() { return portalHead('') + `<div class="wrap"><h1>Halaman tidak ditemukan</h1><p class="mut" style="margin-top:8px">Masukan ini tidak ada di ${esc(cur().name)}.</p><a class="btn" style="margin-top:16px" href="#portal">Ke daftar masukan</a></div>` }
 function viewPost(id) {
-  const p = post(id); if (!p) return viewPortal()
-  if (p.merged) return viewPost(p.merged)
+  let p = S.posts.find(x => x.id === id); if (!p) return notFound()
+  while (p.merged) p = post(p.merged)
   const b = S.boards.find(x => x.id === p.board)
+  const merged = S.posts.filter(x => x.merged === p.id)
   return portalHead('portal') + `<div class="wrap" style="max-width:860px"><a href="#portal" class="small">← Semua masukan</a>
   <div class="post" style="border:0;margin-top:12px"><button class="vote" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}" aria-label="Dukung, ${p.votes} suara">${ico.up}<span>${p.votes}</span></button>
-  <div><h1>${esc(p.title)}</h1><div class="meta">${chip(p.status)}<span>${esc(b.name)}</span><span>oleh ${esc(p.author)}</span><span>${esc(p.when)}</span></div>
-  <p style="margin-top:16px">${esc(p.body)}</p>${p.from ? `<p class="tiny mut" style="margin-top:8px">Dicatat oleh asisten dari percakapan di widget.</p>` : ''}</div></div>
+  <div><h1>${esc(p.title)}</h1><div class="meta">${chip(p.status)}<span>${esc(b?.name || '')}</span><span>oleh ${esc(p.author)}</span><span>${esc(p.when)}</span></div>
+  <p style="margin-top:16px">${esc(p.body)}</p>${p.from ? `<p class="tiny mut" style="margin-top:8px">Dicatat oleh asisten dari percakapan di widget.</p>` : ''}
+  ${merged.length ? `<p class="tiny mut" style="margin-top:8px">Digabung dari: ${merged.map(m => esc(m.title)).join(', ')}</p>` : ''}</div></div>
   <h2 style="margin-top:24px">Komentar</h2>
   ${p.comments.map(c => `<div class="cmt"><b>${esc(c.who)}</b>${c.team ? '<span class="team">Tim</span>' : ''} <span class="mut tiny">${esc(c.when)}</span><p style="margin-top:4px">${esc(c.body)}</p></div>`).join('') || '<p class="mut" style="margin:12px 0">Belum ada komentar.</p>'}
   <form data-form="comment" data-id="${p.id}" style="margin-top:14px"><label for="cbody">Tulis komentar</label><textarea id="cbody" required placeholder="Ceritakan kebutuhanmu"></textarea><button class="btn pri" style="margin-top:10px">Kirim komentar</button></form></div>`
@@ -245,227 +377,402 @@ function viewRoadmap() {
   const col = s => S.posts.filter(p => p.status === s && !p.merged).sort((a, b) => b.votes - a.votes)
   return portalHead('roadmap') + `<div class="wrap"><h1>Roadmap</h1><p class="mut" style="margin-top:8px">Yang direncanakan, sedang dikerjakan, dan baru selesai.</p>
   <div class="road">${['planned', 'progress', 'done'].map(s => `<div><h3>${STATUS[s]} <span class="mut">${col(s).length}</span></h3>
-  ${col(s).map(p => `<a class="card" href="#post-${p.id}" style="display:block;color:inherit;text-decoration:none"><b>${esc(p.title)}</b><div class="meta">${p.votes} suara</div></a>`).join('') || '<p class="mut small" style="margin-top:10px">Kosong.</p>'}</div>`).join('')}</div></div>`
+  ${col(s).map(p => `<a class="card" href="#post-${p.id}"><b>${esc(p.title)}</b><div class="meta">${p.votes} suara</div></a>`).join('') || '<p class="mut small" style="margin-top:10px">Kosong.</p>'}</div>`).join('')}</div></div>`
 }
 function viewRilis() {
+  const list = cur().changelog.filter(c => c.status === 'published')
   return portalHead('rilis') + `<div class="wrap" style="max-width:860px"><h1>Catatan rilis</h1>
-  <div class="cmt" style="margin-top:18px"><span class="mut small">Versi 2.14 · 12 November 2026</span><h2 style="margin-top:6px">Retur barang kembali ke stok</h2>
-  <p style="margin-top:8px">Retur dari pelanggan sekarang menambah stok, dan ada pilihan "Barang rusak" agar tidak kembali ke stok.</p>
-  <a class="card" href="#post-3" style="display:block;color:inherit;text-decoration:none">${chip('done')} <b>Stok minus setelah retur barang</b><div class="meta">21 orang meminta ini</div></a></div></div>`
+  ${list.map(c => `<div class="cmt" style="margin-top:18px"><span class="mut small">${esc(c.ver)} · ${esc(c.date)}</span><h2 style="margin-top:6px">${esc(c.title)}</h2>
+  <p style="margin-top:8px">${esc(c.body)}</p>${c.posts.map(id => { const p = post(id); return p ? `<a class="card" href="#post-${p.id}">${chip(p.status)} <b>${esc(p.title)}</b><div class="meta">${p.votes} orang meminta ini</div></a>` : '' }).join('')}</div>`).join('') || '<p class="mut" style="margin-top:14px">Belum ada catatan rilis.</p>'}</div>`
 }
 function viewBantuan(id) {
-  const a = id && art(id)
+  const a = id && S.articles.find(x => x.id === id && x.status === 'published')
+  if (id && !a) return notFound()
   if (a) {
     const c = S.colls.find(x => x.id === a.coll)
-    return portalHead('bantuan') + `<div class="wrap art" style="max-width:860px"><a href="#bantuan" class="small">← ${esc(c.name)}</a><h1 style="margin-top:12px">${esc(a.title)}</h1>
+    return portalHead('bantuan') + `<div class="wrap art" style="max-width:860px"><a href="#bantuan" class="small">← ${esc(c?.name || 'Pusat bantuan')}</a><h1 style="margin-top:12px">${esc(a.title)}</h1>
     ${a.body.map(t => `<p>${esc(t)}</p>`).join('')}<div class="grp" style="margin-top:28px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><b>Apakah ini membantu?</b>
     <button class="btn sm" data-act="helpful" data-id="${a.id}" data-v="yes">Ya (${a.yes})</button><button class="btn sm" data-act="helpful" data-id="${a.id}" data-v="no">Tidak (${a.no})</button></div></div>`
   }
-  return portalHead('bantuan') + `<div class="wrap"><h1>Pusat bantuan</h1><input type="search" id="hq" placeholder="Cari artikel, misalnya: printer" style="max-width:480px;margin-top:16px" aria-label="Cari artikel">
+  return portalHead('bantuan') + `<div class="wrap"><h1>Pusat bantuan</h1><input type="search" id="hq" placeholder="Cari artikel" style="max-width:480px;margin-top:16px" aria-label="Cari artikel">
   <div id="hlist" class="road">${helpCols('')}</div></div>`
 }
 function helpCols(q) {
-  return S.colls.map(c => { const l = S.articles.filter(a => a.coll === c.id && (!q || (a.title + a.body.join(' ')).toLowerCase().includes(q.toLowerCase())))
-    return `<div><h3>${esc(c.name)}</h3>${l.map(a => `<a class="card" href="#art-${a.id}" style="display:block;color:inherit;text-decoration:none">${esc(a.title)}</a>`).join('') || '<p class="mut small" style="margin-top:10px">Tidak ada yang cocok.</p>'}</div>` }).join('')
+  return S.colls.map(c => { const l = pubArticles().filter(a => a.coll === c.id && (!q || (a.title + a.body.join(' ')).toLowerCase().includes(q.toLowerCase())))
+    return `<div><h3>${esc(c.name)}</h3>${l.map(a => `<a class="card" href="#art-${a.id}">${esc(a.title)}</a>`).join('') || '<p class="mut small" style="margin-top:10px">Tidak ada yang cocok.</p>'}</div>` }).join('')
 }
-function newPostDialog(from) {
-  layer.insertAdjacentHTML('beforeend', `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="npt"><div><h2 id="npt">Kirim masukan</h2>
-  <form data-form="newpost" style="margin-top:14px"><div class="f"><label for="npb">Papan</label><select id="npb">${S.boards.map(b => `<option value="${b.id}">${b.name}</option>`).join('')}</select></div>
-  <div class="f"><label for="npti">Judul</label><input type="text" id="npti" required minlength="5" maxlength="120" placeholder="Contoh: Cetak struk lewat Bluetooth"></div>
+function newPostDialog() {
+  layer.insertAdjacentHTML('beforeend', `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="npt"><div><h2 id="npt">Kirim masukan untuk ${esc(cur().name)}</h2>
+  <form data-form="newpost" style="margin-top:14px"><div class="f"><label for="npb">Papan</label><select id="npb">${S.boards.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>
+  <div class="f"><label for="npti">Judul</label><input type="text" id="npti" required minlength="5" maxlength="120" placeholder="Tulis singkat yang kamu perlukan"></div>
   <div id="npsim"></div><div class="f"><label for="npd">Detail</label><textarea id="npd" maxlength="5000" placeholder="Apa yang kamu perlukan, dan kenapa?"></textarea></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="closedlg">Batal</button><button class="btn pri">Kirim</button></div></form></div></div>`)
   layer.querySelector('#npti').focus()
 }
 
 /* ---------- widget ---------- */
-function launcherPos(set, prefix) {
-  const side = set.align === 'right' ? 'right' : 'left'
-  return `${side}:${set.side}px;bottom:${set.bottom}px`
-}
+const launcherPos = set => `${set.align === 'right' ? 'right' : 'left'}:${set.side}px;bottom:${set.bottom}px`
 function viewWidget() {
-  return `<div class="host" id="host"><div class="hostbar"><b>Kasir Pintar</b><span class="small" style="opacity:.8">Dasbor toko</span><span class="small" style="margin-left:auto;opacity:.8">Toko Rina Jaya</span></div>
-  <div class="hostbody"><div class="k"><span class="mut small">Omzet hari ini</span><b>Rp 3.482.000</b></div><div class="k"><span class="mut small">Transaksi</span><b>127</b></div><div class="k"><span class="mut small">Produk hampir habis</span><b>8</b></div>
-  <div class="k" style="grid-column:1/-1"><b style="font-size:18px">Ini contoh aplikasi milik pelanggan Anda.</b><p class="mut small" style="margin-top:6px">Kasir Pintar memasang widget Feedback dengan satu baris script. Klik tombol bulat merah di pojok kanan bawah, pilih "Kirim pesan", lalu coba tanya: "printer bluetooth bisa?", "aplikasi keluar sendiri saat sinkron", atau "saya minta refund, kepotong dua kali". Setelah itu buka "Inbox tim" untuk melihat sisi tim support.</p></div></div>
+  const p = cur(), a = p.app
+  return `<div class="host" id="host"><div class="hostbar"><b>${esc(p.name)}</b><span class="small" style="opacity:.8">${esc(a.title)}</span><span class="small" style="margin-left:auto;opacity:.8">${esc(a.who)}</span></div>
+  <div class="hostbody">${a.kpis.map(([k, v]) => `<div class="k"><span class="mut small">${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
+  <div class="k" style="grid-column:1/-1"><b style="font-size:18px">Ini contoh aplikasi ${esc(p.name)} yang dipakai pelanggan.</b><p class="mut small" style="margin-top:6px">Widget dipasang dengan satu baris script dan <code>data-product="${esc(p.id)}"</code>. Klik tombol bulat di pojok bawah, pilih "Kirim pesan", lalu coba tanya ${esc(a.tryText)}. Ganti produk di bar atas untuk melihat widget produk lain. Sisi tim ada di "Aplikasi tim".</p></div></div>
   <div id="wl"></div></div>`
 }
 function renderLauncher() {
   const el = document.getElementById('wl'); if (!el) return
   const W = S.widget, set = S.set
+  if (!set.widget) { el.innerHTML = `<p class="small mut" style="position:absolute;left:16px;bottom:16px">Widget ${esc(cur().name)} sedang dimatikan di pengaturan produk.</p>`; return }
   if (W.hidden) { el.innerHTML = `<button class="btn sm" style="position:absolute;left:16px;bottom:16px" data-act="w-unhide">Muat ulang halaman (widget muncul lagi)</button>`; return }
   if (W.collapsed) { el.innerHTML = `<button class="tabpull" style="${set.align === 'right' ? 'right:0;border-radius:10px 0 0 10px' : 'left:0;border-radius:0 10px 10px 0'};bottom:${set.bottom + 40}px" data-act="w-open">Bantuan</button>`; return }
-  const pos = launcherPos(set)
   const panelPos = `${set.align === 'right' ? 'right' : 'left'}:${Math.max(8, set.side)}px;bottom:${set.bottom + 70}px`
   el.innerHTML = (W.open ? `<div class="panel" style="${panelPos}" role="dialog" aria-label="Widget bantuan">${panelInner()}</div>` : '') +
-    `<div style="position:absolute;${pos};width:56px;height:56px"><button class="launch" style="position:static" data-act="w-toggle" aria-label="${W.open ? 'Tutup' : 'Buka'} bantuan">${W.open ? '<span style="font-size:24px">×</span>' : ico.chat}</button>
+    `<div style="position:absolute;${launcherPos(set)};width:56px;height:56px"><button class="launch" style="position:static" data-act="w-toggle" aria-label="${W.open ? 'Tutup' : 'Buka'} bantuan">${W.open ? '<span style="font-size:24px">×</span>' : ico.chat}</button>
     ${!W.open && W.unread ? `<span class="badge">${W.unread}</span>` : ''}
     ${!W.open && set.close !== 'none' ? `<button class="btn sm" style="position:absolute;top:-34px;${set.align}:0;min-height:28px;padding:0 8px;font-size:12px" data-act="w-dismiss" aria-label="Sembunyikan tombol bantuan">×</button>` : ''}</div>`
   const th = document.getElementById('wthread'); if (th) th.scrollTop = th.scrollHeight
 }
+const mine = () => S.convs.filter(c => c.mine && c.product === S.cur)
 function panelInner() {
   const W = S.widget, t = W.tab
   let body = ''
   if (t === 'beranda') {
-    const last = S.convs.find(c => c.mine)
+    const last = mine()[0]
     body = `<h2>${esc(S.set.greeting)}</h2><p class="mut small" style="margin-top:6px">${S.set.ai ? `${esc(S.set.name)} menjawab langsung, tim kami siap membantu kalau perlu.` : 'Tim kami membalas di sini pada jam kerja.'}</p>
-    <button class="btn pri" style="width:100%;margin-top:16px" data-act="w-newconv">Kirim pesan</button>
+    <button class="btn pri" style="width:100%;margin-top:16px;justify-content:center" data-act="w-newconv">Kirim pesan</button>
     ${last ? `<button class="card" style="width:100%;text-align:left" data-act="w-openconv" data-id="${last.id}"><b>Percakapan terakhir</b><p class="mut small">${esc(last.msgs[last.msgs.length - 1].body.slice(0, 70))}</p></button>` : ''}
-    <h3 style="margin-top:20px">Artikel populer</h3>${S.articles.slice(0, 3).map(a => `<button class="card" style="width:100%;text-align:left" data-act="w-art" data-id="${a.id}">${esc(a.title)}</button>`).join('')}`
+    <h3 style="margin-top:20px">Artikel populer</h3>${pubArticles().slice(0, 3).map(a => `<button class="card" style="width:100%;text-align:left" data-act="w-art" data-id="${a.id}">${esc(a.title)}</button>`).join('')}`
   } else if (t === 'bantuan') {
-    body = W.art ? `<button class="btn sm" data-act="w-art" data-id="">← Kembali</button><h2 style="margin-top:12px">${esc(art(W.art).title)}</h2>${art(W.art).body.map(x => `<p style="margin-top:10px">${esc(x)}</p>`).join('')}`
-      : `<input type="search" id="wq" placeholder="Cari bantuan" aria-label="Cari bantuan"><div id="wqr">${S.articles.map(a => `<button class="card" style="width:100%;text-align:left" data-act="w-art" data-id="${a.id}">${esc(a.title)}</button>`).join('')}</div>`
+    const a = W.art && art(W.art)
+    body = a ? `<button class="btn sm" data-act="w-art" data-id="">← Kembali</button><h2 style="margin-top:12px">${esc(a.title)}</h2>${a.body.map(x => `<p style="margin-top:10px">${esc(x)}</p>`).join('')}`
+      : `<input type="search" id="wq" placeholder="Cari bantuan" aria-label="Cari bantuan"><div id="wqr">${pubArticles().map(a => `<button class="card" style="width:100%;text-align:left" data-act="w-art" data-id="${a.id}">${esc(a.title)}</button>`).join('')}</div>`
   } else if (t === 'masukan') {
     body = `<div style="display:flex;justify-content:space-between;align-items:center"><h2>Masukan</h2><button class="btn sm pri" data-act="newpost">Kirim</button></div>
     ${S.posts.filter(p => !p.merged).sort((a, b) => b.votes - a.votes).slice(0, 5).map(p => `<div class="post" style="grid-template-columns:52px 1fr;gap:10px"><button class="vote" style="width:52px;min-height:52px;font-size:15px" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}" aria-label="Dukung, ${p.votes} suara">${ico.up}<span>${p.votes}</span></button><div><b class="small">${esc(p.title)}</b><div class="meta">${chip(p.status)}</div></div></div>`).join('')}`
   } else {
     const c = W.conv && conv(W.conv)
     if (!c) {
-      const mine = S.convs.filter(x => x.mine)
-      body = `<h2>Pesan</h2>${mine.map(x => `<button class="card" style="width:100%;text-align:left" data-act="w-openconv" data-id="${x.id}"><b class="small">${STATE_LABEL[x.status]}</b><p class="mut small">${esc(x.msgs[x.msgs.length - 1].body.slice(0, 70))}</p></button>`).join('') || '<p class="mut" style="margin-top:10px">Belum ada percakapan.</p>'}<button class="btn pri" style="width:100%;margin-top:14px" data-act="w-newconv">Pesan baru</button>`
+      body = `<h2>Pesan</h2>${mine().map(x => `<button class="card" style="width:100%;text-align:left" data-act="w-openconv" data-id="${x.id}"><b class="small">${STATE_LABEL[x.status]}</b><p class="mut small">${esc(x.msgs[x.msgs.length - 1].body.slice(0, 70))}</p></button>`).join('') || '<p class="mut" style="margin-top:10px">Belum ada percakapan.</p>'}<button class="btn pri" style="width:100%;margin-top:14px;justify-content:center" data-act="w-newconv">Pesan baru</button>`
     } else {
       return headerHtml() + `<div class="pb" id="wthread">${threadHtml(c, 'visitor')}</div>
       <form class="compose" data-form="w-send"><input type="text" id="wmsg" placeholder="${c.running ? 'Asisten sedang menjawab…' : 'Tulis pesan'}" ${c.running ? 'disabled' : ''} aria-label="Tulis pesan" autocomplete="off"><button class="btn pri sm" ${c.running ? 'disabled' : ''}>Kirim</button></form>
-      ${c.status === 'ai' && !c.running ? `<div style="padding:0 10px 10px"><button class="btn sm" style="width:100%" data-act="w-human">Bicara dengan tim</button></div>` : ''}` + tabsHtml()
+      ${c.status === 'ai' && !c.running ? `<div style="padding:0 10px 10px"><button class="btn sm" style="width:100%;justify-content:center" data-act="w-human">Bicara dengan tim</button></div>` : ''}` + tabsHtml()
     }
   }
   return headerHtml() + `<div class="pb">${body}</div>` + tabsHtml()
 }
 const STATE_LABEL = {ai:'Dijawab asisten', open:'Menunggu tim', snoozed:'Ditunda', closed:'Selesai'}
-const headerHtml = () => `<header><span class="logo" style="width:30px;height:30px;background:#fff;color:var(--claret)" aria-hidden="true">K</span><div><b>${esc(S.product)}</b><div class="tiny" style="opacity:.85">${S.set.ai ? 'Biasanya dijawab dalam hitungan detik' : 'Biasanya dibalas dalam 1 jam'}</div></div><button data-act="w-toggle" aria-label="Tutup">×</button></header>`
+const headerHtml = () => `<header><span class="logo" style="width:30px;height:30px;background:#fff;color:var(--brand)" aria-hidden="true">${letter(cur())}</span><div><b>${esc(cur().name)}</b><div class="tiny" style="opacity:.85">${S.set.ai ? 'Biasanya dijawab dalam hitungan detik' : 'Biasanya dibalas dalam 1 jam'}</div></div><button data-act="w-toggle" aria-label="Tutup">×</button></header>`
 const tabsHtml = () => `<nav class="wtabs" aria-label="Bagian widget">${[['beranda','Beranda'],['bantuan','Bantuan'],['masukan','Masukan'],['pesan','Pesan']].map(([k, t]) => `<button data-act="w-tab" data-id="${k}" aria-pressed="${S.widget.tab === k}">${t}</button>`).join('')}</nav>`
 function cardsHtml(m) {
   return (m.cards || []).map(cd => {
-    if (cd.type === 'src') { const a = art(cd.id); return `<a class="src" href="#art-${a.id}"><small>Sumber · Pusat bantuan</small>${esc(a.title)}</a>` }
-    const p = post(cd.id); return `<a class="src" href="#post-${p.id}"><small>${cd.type === 'created' ? 'Masukan dicatat' : 'Dukunganmu ditambahkan'} · ${p.votes} suara</small>${esc(p.title)}</a>`
+    if (cd.type === 'src') { const a = art(cd.id); return a ? `<a class="src" data-act="go" href="#art-${a.id}"><small>Sumber · Pusat bantuan</small>${esc(a.title)}</a>` : '' }
+    const p = post(cd.id); return p ? `<a class="src" data-act="go" href="#post-${p.id}"><small>${cd.type === 'created' ? 'Masukan dicatat' : 'Dukunganmu ditambahkan'} · ${p.votes} suara</small>${esc(p.title)}</a>` : ''
   }).join('')
 }
 function threadHtml(c, side) {
+  const pr = prodOf(c.product)
   return c.msgs.filter(m => side === 'staff' || !m.staffOnly).map(m => {
     if (m.role === 'sys') return `<p class="sys">${esc(m.body)}${side === 'staff' && m.detail ? ` · ${esc(m.detail)}` : ''}</p>`
-    const who = m.role === 'ai' ? S.set.name : m.role === 'staff' ? `${m.author} · Tim` : m.role === 'note' ? `Catatan internal · ${m.author}` : (side === 'staff' ? c.visitor.name : 'Kamu')
-    return `<p class="who" style="${m.role === 'visitor' || m.role === 'note' ? 'text-align:right' : ''}">${esc(who)} · ${esc(m.when)}</p><div class="msg m-${m.role}">${esc(m.body)}${cardsHtml(m)}</div>`
+    const who = m.role === 'ai' ? pr.set.name : m.role === 'staff' ? `${m.author} · Tim` : m.role === 'note' ? `Catatan internal · ${m.author}` : (side === 'staff' ? c.visitor.name : 'Kamu')
+    return `<p class="who" style="${m.role === 'visitor' || m.role === 'note' ? 'text-align:right' : ''}">${esc(who)} · ${esc(m.when)}</p><div class="msg m-${m.role}" style="${m.role === 'visitor' ? `background:${pr.color}` : ''}">${esc(m.body)}${cardsHtml(m)}</div>`
   }).join('') + (c.running ? `<p class="typing"><i></i><i></i><i></i> ${esc(c.status_line || 'Asisten sedang menulis')}</p>` : '')
 }
 
-/* AI turn simulation: keyword rules stand in for the model and its tools */
-function aiPlan(text) {
+/* AI turn simulation: keyword rules stand in for the model and its tools; every lookup stays inside the conversation's product */
+function aiPlan(pr, text) {
   const t = text.toLowerCase()
-  const rule = S.set.rules.find(r => r.t === 'Pengembalian dana' && /refund|uang kembali|kepotong|terpotong|dikembalikan/.test(t)) || S.set.rules.find(r => r.t === 'Hapus akun' && /hapus akun|hapus data/.test(t))
+  const has = (title, re) => pr.set.rules.find(r => r.t === title && re.test(t))
+  const rule = has('Pengembalian dana', /refund|uang kembali|kepotong|terpotong|dikembalikan/) || has('Hapus akun', /hapus akun|hapus data/) || has('Ganti pemilik', /ganti pemilik|pindah pemilik/)
   if (rule) return {steps:['Membaca aturan dukungan'], reply:'Permintaan ini perlu dicek langsung oleh tim kami. Percakapan ini saya teruskan, dan tim akan membalas di sini.', handoff:'Aturan: ' + rule.t}
   if (/\btim\b|manusia|\bcs\b|\badmin\b|bicara dengan orang/.test(t)) return {steps:[], reply:'Baik, saya teruskan ke tim. Mereka akan membalas di percakapan ini.', handoff:'Diminta pengguna'}
-  if (/bluetooth|printer/.test(t)) { const p = post(1); return {steps:['Mencari di pusat bantuan', 'Membaca "Menghubungkan printer struk"', 'Mencari masukan serupa'], reply:'Saat ini yang didukung printer USB dan printer jaringan. Printer Bluetooth sedang dikerjakan tim. Saya tambahkan dukunganmu di permintaan itu, jadi kamu akan tahu saat sudah rilis.', cards:[{type:'src', id:'a1'}, {type:'voted', id:p.id}], vote:p.id} }
-  if (/retur|stok/.test(t)) return {steps:['Mencari di pusat bantuan', 'Membaca "Mencatat retur barang"'], reply:'Retur dicatat dari Transaksi: pilih struk, lalu Retur. Barang yang diretur kembali ke stok otomatis, kecuali kamu pilih "Barang rusak". Masalah stok minus setelah retur sudah diperbaiki di versi 2.14, jadi pastikan aplikasimu sudah diperbarui.', cards:[{type:'src', id:'a2'}]}
-  if (/bug|error|gagal|tidak bisa|keluar sendiri|crash|lemot/.test(t)) return {steps:['Mencari di pusat bantuan', 'Mencari masukan serupa', 'Mencatat masukan'], reply:'Terima kasih sudah melapor. Saya belum menemukan panduan untuk masalah ini, jadi sudah saya catat sebagai laporan bug supaya tim bisa memeriksanya. Kalau ada langkah yang memunculkan masalahnya, ceritakan saja, akan saya tambahkan.', create:{board:'bug', title:text.slice(0, 90), body:text}}
-  if (/impor|excel/.test(t)) return {steps:['Mencari di pusat bantuan', 'Membaca "Impor produk dari Excel"'], reply:'Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya. Satu file paling banyak 5 000 baris.', cards:[{type:'src', id:'a3'}]}
-  return {steps:['Mencari di pusat bantuan'], reply:'Saya belum menemukan jawabannya di pusat bantuan, jadi saya tidak mau menebak. Bisa ceritakan sedikit lagi apa yang ingin kamu lakukan? Kalau mau, saya juga bisa meneruskan ke tim.'}
+  const read = id => `Membaca "${art(id).title}"`
+  if (pr.id === 'kasir') {
+    if (/bluetooth|printer/.test(t)) return {steps:['Mencari di pusat bantuan', read('a1'), 'Mencari masukan serupa'], reply:'Saat ini yang didukung printer USB dan printer jaringan. Printer Bluetooth sedang dikerjakan tim. Saya tambahkan dukunganmu di permintaan itu, jadi kamu akan tahu saat sudah rilis.', cards:[{type:'src', id:'a1'}, {type:'voted', id:1}], vote:1}
+    if (/retur|stok/.test(t)) return {steps:['Mencari di pusat bantuan', read('a2')], reply:'Retur dicatat dari Transaksi: pilih struk, lalu Retur. Barang yang diretur kembali ke stok otomatis, kecuali kamu pilih "Barang rusak". Masalah stok minus setelah retur sudah diperbaiki di versi 2.14.', cards:[{type:'src', id:'a2'}]}
+    if (/impor|excel/.test(t)) return {steps:['Mencari di pusat bantuan', read('a3')], reply:'Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya. Satu file paling banyak 5 000 baris.', cards:[{type:'src', id:'a3'}]}
+  }
+  if (pr.id === 'restoku') {
+    if (/split|bagi tagihan|pisah/.test(t)) return {steps:['Mencari di pusat bantuan', read('r2')], reply:'Buka pesanan meja, tekan Bagi tagihan, lalu pilih item untuk tiap orang atau bagi rata.', cards:[{type:'src', id:'r2'}]}
+    if (/habis/.test(t)) return {steps:['Mencari di pusat bantuan', read('r3'), 'Mencari masukan serupa'], reply:'Menu ditandai habis dari Menu, geser tombol Tersedia. Ada laporan bahwa menu habis masih bisa dipesan lewat QR meja; tim sedang meninjaunya, dan dukunganmu sudah saya tambahkan.', cards:[{type:'src', id:'r3'}, {type:'voted', id:13}], vote:13}
+    if (/\bqr\b|meja/.test(t)) return {steps:['Mencari di pusat bantuan', read('r1')], reply:'QR tiap meja dicetak dari menu Meja, lalu Cetak QR. Pesanan dari QR masuk ke layar kasir dan dapur.', cards:[{type:'src', id:'r1'}]}
+  }
+  if (/bug|error|gagal|tidak bisa|keluar sendiri|crash|lemot/.test(t)) return {steps:['Mencari di pusat bantuan', 'Mencari masukan serupa', 'Mencatat masukan'], reply:'Terima kasih sudah melapor. Saya belum menemukan panduan untuk masalah ini, jadi sudah saya catat sebagai laporan bug supaya tim bisa memeriksanya. Kalau ada langkah yang memunculkan masalahnya, ceritakan saja.', create:{board:'bug', title:text.slice(0, 90), body:text}}
+  return {steps:['Mencari di pusat bantuan'], reply:'Saya belum menemukan jawabannya di pusat bantuan, jadi saya tidak mau menebak. Bisa ceritakan sedikit lagi? Kalau mau, saya juga bisa meneruskan ke tim.'}
 }
 function runTurn(c, text) {
-  if (!S.set.ai) { c.status = 'open'; c.msgs.push({role:'sys', body:'Tim kami akan membalas di sini.', when:now()}); c.unread = true; refresh(); return }
-  const plan = aiPlan(text)
+  const pr = prodOf(c.product)
+  if (!pr.set.ai) { c.status = 'open'; c.msgs.push({role:'sys', body:'Tim kami akan membalas di sini.', when:now()}); c.unread = true; refresh(); return }
+  const plan = aiPlan(pr, text)
   c.running = true; c.status_line = plan.steps[0] || 'Asisten sedang menulis'; refresh()
   let i = 0
   const step = () => {
     if (!c.running) return
-    if (i < plan.steps.length) { c.status_line = plan.steps[i++] + '…'; refresh(); setTimeout(step, 750); return }
+    if (i < plan.steps.length) { c.status_line = plan.steps[i++] + '…'; refresh(); setTimeout(step, 700); return }
     const m = {role:'ai', body:'', when:now()}; c.msgs.push(m); c.status_line = 'Asisten sedang menulis'
     const ws = plan.reply.split(' '); let k = 0
     const tick = () => {
       if (!c.running) return
       m.body += (k ? ' ' : '') + ws[k++]; refresh()
-      if (k < ws.length) { setTimeout(tick, 45); return }
+      if (k < ws.length) { setTimeout(tick, 40); return }
       if (plan.vote) { const p = post(plan.vote); if (!p.voted) { p.voted = true; p.votes++ } }
-      if (plan.create) { const p = {id:S.nextId++, board:plan.create.board, title:plan.create.title, body:plan.create.body, status:'review', votes:1, voted:true, author:S.me.name, when:'baru saja', comments:[], from:c.id}; S.posts.push(p); plan.cards = [{type:'created', id:p.id}] }
+      if (plan.create) { const p = {id:S.nextId++, board:plan.create.board, title:plan.create.title, body:plan.create.body, status:'review', votes:1, voted:true, author:pr.me.name, when:'baru saja', source:'agent', comments:[], notes:[], from:c.id}; pr.posts.push(p); plan.cards = [{type:'created', id:p.id}] }
       m.cards = plan.cards || []
-      c.running = false
+      c.running = false; pr.usage.today++
       if (plan.handoff) { c.status = 'open'; c.reason = plan.handoff; c.unread = true; c.msgs.push({role:'sys', body:'Diteruskan ke tim', detail:plan.handoff, when:now()}) }
       if (c.takeover) { c.status = 'open'; c.takeover = false; c.msgs.push({role:'sys', body:'Sari mengambil alih', staffOnly:true, when:now()}); toast('Asisten selesai menjawab. Kamu sekarang menangani percakapan ini.') }
       refresh()
     }
     tick()
   }
-  setTimeout(step, 500)
+  setTimeout(step, 450)
+}
+function newConv(withGreeting) {
+  const pr = cur()
+  const c = {id:S.nextId++, product:pr.id, mine:true, visitor:{name:pr.me.name + ' (kamu)', kind:pr.me.kind, email:pr.me.email, page:'/dasbor', since:'hari ini'}, status:pr.set.ai ? 'ai' : 'open', msgs:[], unread:false}
+  if (withGreeting) c.msgs.push({role:'ai', body:pr.set.ai ? `Halo ${pr.me.name}, saya ${pr.set.name}. Ada yang bisa dibantu?` : 'Halo! Tulis pesanmu, tim kami akan membalas di sini.', when:now()})
+  S.convs.unshift(c); S.widget.conv = c.id
+  return c
 }
 function visitorSend(text) {
-  const W = S.widget
-  let c = W.conv && conv(W.conv)
-  if (!c) { c = {id:S.nextId++, mine:true, visitor:{name:S.me.name + ' (kamu)', kind:S.me.kind, email:'rina@tokorinajaya.id', page:'/dasbor', since:'Maret 2025'}, status:S.set.ai ? 'ai' : 'open', msgs:[], unread:false}; S.convs.unshift(c); W.conv = c.id }
+  let c = S.widget.conv && conv(S.widget.conv)
+  if (!c) c = newConv(false)
   c.msgs.push({role:'visitor', body:text, when:now()})
-  if (c.status === 'closed') c.status = S.set.ai ? 'ai' : 'open'
+  const ai = prodOf(c.product).set.ai
+  if (c.status === 'closed') c.status = ai ? 'ai' : 'open'
   if (c.status === 'snoozed') c.status = 'open'
   if (c.status === 'ai') runTurn(c, text); else { c.unread = true; refresh() }
 }
 
+/* ---------- staff shell ---------- */
+const STAFF_NAV = [['inbox','Inbox'],['masukan','Masukan'],['kbantuan','Bantuan'],['krilis','Rilis']]
+function shell(page, title, inner, opts = {}) {
+  const onInbox = page === 'inbox'
+  const pressed = p => onInbox ? S.ib.prod === p : S.cur === p
+  const perProduct = opts.perProduct
+  return `<div class="shell"><aside class="sb"><div class="sbh"><b>Feedback</b><span class="tiny mut">Tim support · Sari</span></div>
+  <div><p class="sl">${onInbox ? 'Tampilkan' : 'Produk'}</p><div class="swp" role="group" aria-label="Pilih produk">
+  ${onInbox ? `<button data-act="cur" data-id="all" aria-pressed="${pressed('all')}"><span class="nm">Semua produk</span>${openCount() ? `<span class="cnt">${openCount()}</span>` : ''}</button>` : ''}
+  ${live().map(p => `<button data-act="cur" data-id="${p.id}" aria-pressed="${pressed(p.id)}"><span class="pd" style="--c:${p.color}"></span><span class="nm">${esc(p.name)}</span>${openCount(p.id) ? `<span class="cnt" aria-label="${openCount(p.id)} perlu dibalas">${openCount(p.id)}</span>` : ''}</button>`).join('')}</div></div>
+  <div><p class="sl">Kerja</p><nav class="sn" aria-label="Aplikasi tim">${STAFF_NAV.map(([k, t]) => `<a href="#${k}" ${page === k ? 'aria-current="page"' : ''}><span class="nm">${t}</span>${k === 'inbox' && openCount() ? `<span class="cnt">${openCount()}</span>` : ''}</a>`).join('')}</nav></div>
+  ${S.role === 'admin' ? `<div><p class="sl">Pengelola</p><nav class="sn" aria-label="Pengelola">${[['produk','Produk'],['ai','Asisten AI'],['pengguna','Pengguna tim']].map(([k, t]) => `<a href="#${k}" ${page === k ? 'aria-current="page"' : ''}><span class="nm">${t}</span></a>`).join('')}</nav></div>` : ''}
+  <div class="role"><p class="sl">Coba sebagai</p><div class="seg" role="group" aria-label="Peran"><button data-act="role" data-id="admin" aria-pressed="${S.role === 'admin'}">Pengelola</button><button data-act="role" data-id="member" aria-pressed="${S.role === 'member'}">Tim support</button></div></div>
+  </aside><div class="main">${title ? `<div class="mhead"><div><h1 style="font-size:28px">${title}</h1>${opts.sub ? `<p class="mut small" style="margin-top:4px">${opts.sub}</p>` : ''}</div>${opts.actions || ''}</div>` : ''}${inner}</div></div>`
+}
+function emptyProducts() {
+  return `<div class="pane"><div class="empty"><h2>${S.role === 'admin' ? 'Buat produk pertama' : 'Belum ada produk'}</h2><p class="mut" style="margin:8px 0 16px">${S.role === 'admin' ? 'Setiap produk punya portal, widget, pusat bantuan, dan pengunjungnya sendiri.' : 'Minta pengelola membuat produk dulu.'}</p>${S.role === 'admin' ? '<button class="btn pri" data-act="newproduct">Produk baru</button>' : ''}</div></div>`
+}
+
 /* ---------- inbox ---------- */
 const FILTERS = [['need','Perlu dibalas', c => c.status === 'open'], ['ai','Ditangani AI', c => c.status === 'ai'], ['snoozed','Ditunda', c => c.status === 'snoozed'], ['closed','Selesai', c => c.status === 'closed'], ['all','Semua', () => true]]
+const inboxConvs = () => S.convs.filter(c => !prodOf(c.product).archived && (S.ib.prod === 'all' || c.product === S.ib.prod))
 function viewInbox() {
-  return `<div class="ib"><section class="listw"><div class="th" style="justify-content:space-between"><h2>Inbox</h2><span class="mut small" id="ibcount"></span></div>
-  <div class="ibfilter" role="group" aria-label="Saring percakapan">${FILTERS.map(([k, t]) => `<button data-act="ib-filter" data-id="${k}" aria-pressed="${S.ib.filter === k}">${t}</button>`).join('')}</div>
+  if (!live().length) return shell('inbox', 'Inbox', emptyProducts())
+  return shell('inbox', '', `<div class="ib"><section class="listw"><div class="th" style="justify-content:space-between"><h2>Inbox</h2><span class="mut small" id="ibcount"></span></div>
+  <div class="ibfilter" role="group" aria-label="Saring percakapan" id="ibf"></div>
   <div class="scroll" id="iblist"></div></section>
-  <section id="ibmain"></section><section class="vpw" id="ibvp"></section></div>`
+  <section id="ibmain"></section><section class="vpw" id="ibvp"></section></div>`)
 }
 function renderInbox() {
   const L = document.getElementById('iblist'); if (!L) return
-  const f = FILTERS.find(x => x[0] === S.ib.filter)[2]
-  const list = S.convs.filter(f)
-  document.getElementById('ibcount').textContent = `${S.convs.filter(c => c.status === 'open').length} perlu dibalas`
+  const base = inboxConvs()
+  document.getElementById('ibf').innerHTML = FILTERS.map(([k, t, f]) => `<button data-act="ib-filter" data-id="${k}" aria-pressed="${S.ib.filter === k}">${t} <span class="mut">${base.filter(f).length}</span></button>`).join('')
+  const list = base.filter(FILTERS.find(x => x[0] === S.ib.filter)[2])
+  document.getElementById('ibcount').textContent = S.ib.prod === 'all' ? 'Semua produk' : prodOf(S.ib.prod).name
   L.innerHTML = list.map(c => { const last = c.msgs[c.msgs.length - 1]
     return `<button class="conv" data-act="ib-sel" data-id="${c.id}" aria-current="${S.ib.sel === c.id}"><div class="row"><b>${esc(c.visitor.name)}</b><span class="tiny mut">${esc(last?.when || '')}</span></div>
     <div class="row"><span class="small mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(last?.body || '')}</span>${c.unread ? '<span class="dot" aria-label="Belum dibaca"></span>' : ''}</div>
-    <div style="margin-top:6px"><span class="chip ${c.status === 'open' ? 's-planned' : c.status === 'ai' ? 's-progress' : 's-review'}">${c.running ? 'AI sedang menjawab' : STATE_LABEL[c.status]}</span></div></button>` }).join('') || '<p class="mut small" style="padding:14px">Tidak ada percakapan di sini.</p>'
-  const c = conv(S.ib.sel), M = document.getElementById('ibmain'), V = document.getElementById('ibvp')
+    <div class="row" style="margin-top:6px;justify-content:flex-start;gap:10px">${pchip(prodOf(c.product))}<span class="chip ${c.status === 'open' ? 's-planned' : c.status === 'ai' ? 's-progress' : 's-review'}">${c.running ? 'AI sedang menjawab' : STATE_LABEL[c.status]}</span></div></button>` }).join('') || '<p class="mut small" style="padding:14px">Tidak ada percakapan di sini.</p>'
+  const c = list.find(x => x.id === S.ib.sel) || null, M = document.getElementById('ibmain'), V = document.getElementById('ibvp')
   if (!c) { M.innerHTML = '<p class="mut" style="padding:24px">Pilih percakapan.</p>'; V.innerHTML = ''; return }
+  const pr = prodOf(c.product)
   const hadFocus = document.activeElement?.id === 'ibmsg'
   const keepDraft = document.getElementById('ibmsg')?.value ?? S.ib.draft
-  M.innerHTML = `<div class="th"><h3>${esc(c.visitor.name)}</h3><span class="chip ${c.status === 'open' ? 's-planned' : 's-progress'}">${STATE_LABEL[c.status]}</span>${c.reason ? `<span class="tiny mut">${esc(c.reason)}</span>` : ''}
+  M.innerHTML = `<div class="th"><h3>${esc(c.visitor.name)}</h3>${pchip(pr)}<span class="chip ${c.status === 'open' ? 's-planned' : 's-progress'}">${STATE_LABEL[c.status]}</span>${c.reason ? `<span class="tiny mut">${esc(c.reason)}</span>` : ''}
   <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${c.status !== 'closed' && c.status !== 'ai' ? `<button class="btn sm" data-act="ib-snooze">Tunda sampai besok</button>` : ''}${c.status !== 'closed' ? `<button class="btn sm" data-act="ib-close">Selesai</button>` : ''}</span></div>
   <div class="scroll" style="padding:16px 18px" id="ibthread">${threadHtml(c, 'staff')}</div>
   <div class="ibc">${c.status === 'ai'
-    ? (c.takeover ? `<button class="btn" style="width:100%" disabled>Menunggu asisten selesai menjawab…</button>` : `<p class="small mut" style="margin-bottom:8px">Asisten menangani percakapan ini.</p><button class="btn pri" style="width:100%" data-act="ib-takeover">Ambil alih dan balas</button>`)
+    ? (c.takeover ? `<button class="btn" style="width:100%" disabled>Menunggu asisten selesai menjawab…</button>` : `<p class="small mut" style="margin-bottom:8px">${esc(pr.set.name)} menangani percakapan ini.</p><button class="btn pri" style="width:100%;justify-content:center" data-act="ib-takeover">Ambil alih dan balas</button>`)
     : `<div class="mode tabs" role="group" aria-label="Jenis pesan"><button data-act="ib-mode" data-id="reply" aria-pressed="${S.ib.mode === 'reply'}">Balas</button><button data-act="ib-mode" data-id="note" aria-pressed="${S.ib.mode === 'note'}">Catatan internal</button></div>
     <form data-form="ib-send" style="display:flex;gap:8px"><textarea id="ibmsg" style="min-height:56px;${S.ib.mode === 'note' ? 'background:var(--note)' : ''}" placeholder="${S.ib.mode === 'note' ? 'Hanya terlihat oleh tim' : 'Balas ke ' + esc(c.visitor.name)}" aria-label="Pesan">${esc(keepDraft)}</textarea><button class="btn pri">Kirim</button></form>`}</div>`
   const th = document.getElementById('ibthread'); th.scrollTop = th.scrollHeight
   const ta = document.getElementById('ibmsg'); if (ta && hadFocus) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length) }
-  const posts = S.posts.filter(p => p.from === c.id)
-  V.innerHTML = `<div class="vp"><h3>${esc(c.visitor.name)}</h3><dl><dt>Jenis</dt><dd>${esc(c.visitor.kind)}</dd><dt>Email</dt><dd style="overflow-wrap:anywhere">${esc(c.visitor.email || '–')}</dd><dt>Halaman</dt><dd>${esc(c.visitor.page)}</dd><dt>Sejak</dt><dd>${esc(c.visitor.since)}</dd></dl>
-  <h3 style="margin-top:18px">Masukan dari percakapan ini</h3>${posts.map(p => `<a class="card" href="#post-${p.id}" style="display:block;color:inherit;text-decoration:none">${esc(p.title)}<div class="meta">${chip(p.status)}</div></a>`).join('') || '<p class="mut small" style="margin-top:8px">Belum ada.</p>'}</div>`
+  const posts = pr.posts.filter(p => p.from === c.id)
+  V.innerHTML = `<div class="vp"><h3>${esc(c.visitor.name)}</h3><dl><dt>Produk</dt><dd>${pchip(pr)}</dd><dt>Jenis</dt><dd>${esc(c.visitor.kind)}</dd><dt>Email</dt><dd style="overflow-wrap:anywhere">${esc(c.visitor.email || '–')}</dd><dt>Halaman</dt><dd>${esc(c.visitor.page)}</dd><dt>Sejak</dt><dd>${esc(c.visitor.since)}</dd></dl>
+  <h3 style="margin-top:18px">Masukan dari percakapan ini</h3>${posts.map(p => `<a class="card" href="#masukan" data-act="mk-open" data-id="${p.id}">${esc(p.title)}<div class="meta">${chip(p.status)}</div></a>`).join('') || '<p class="mut small" style="margin-top:8px">Belum ada.</p>'}</div>`
 }
 
-/* ---------- settings ---------- */
-function viewSettings() {
-  const s = S.set
-  const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="set" data-k="${key}" data-id="${v}" aria-pressed="${s[key] === v}">${t}</button>`).join('')}</div>`
-  return `<div class="wrap"><h1>Pengaturan widget &amp; asisten</h1><p class="mut" style="margin-top:8px">Perubahan langsung terlihat di pratinjau. Di aplikasi sungguhan setiap bagian punya tombol Simpan.</p>
-  <div class="set" style="margin-top:22px"><div>
-  <div class="grp"><h3>Tombol widget</h3><div class="f"><label>Posisi</label>${seg('align', [['left','Kiri'],['right','Kanan']])}</div>
-  <div class="two f"><div><label for="sb">Jarak bawah (px)</label><input type="number" id="sb" min="0" value="${s.bottom}" data-set="bottom"></div><div><label for="ss">Jarak samping (px)</label><input type="number" id="ss" min="0" value="${s.side}" data-set="side"></div></div>
-  <div class="f"><label>Saat ditutup pengguna</label>${seg('close', [['none','Tidak bisa ditutup'],['collapse','Jadi tab Bantuan'],['hide','Sembunyikan sampai muat ulang']])}</div>
-  <div class="f"><label for="sg">Sapaan</label><input type="text" id="sg" value="${esc(s.greeting)}" data-set="greeting"></div>
-  <div class="f"><label for="sd">Domain yang boleh memasang widget</label><textarea id="sd" data-set="domains" style="min-height:64px">${esc(s.domains)}</textarea><p class="tiny mut" style="margin-top:4px">Satu alamat per baris. Dipakai untuk header frame-ancestors.</p></div></div>
-  <div class="grp"><h3>Asisten AI</h3><label class="sw"><input type="checkbox" data-set="ai" ${s.ai ? 'checked' : ''}> Asisten menjawab pesan baru</label>
-  <div class="f"><label for="sn">Nama asisten</label><input type="text" id="sn" value="${esc(s.name)}" data-set="name"></div>
-  <div class="two f"><div><label for="sbu">Base URL API</label><input type="text" id="sbu" value="https://api.example.com/v1"></div><div><label for="smo">Model</label><input type="text" id="smo" value="model-pilihan-admin"></div></div>
-  <label class="sw"><input type="checkbox" data-set="guest" ${s.guest ? 'checked' : ''}> Tamu boleh mengirim dan mendukung masukan</label></div>
-  <div class="grp"><h3>Aturan dukungan</h3><p class="small mut">Kapan asisten wajib meneruskan ke tim.</p>
-  ${s.rules.map((r, i) => `<div class="rule"><div style="flex:1"><b>${esc(r.t)}</b><p class="small mut">${esc(r.w)}</p></div><button class="btn sm" data-act="rule-del" data-id="${i}" aria-label="Hapus aturan ${esc(r.t)}">Hapus</button></div>`).join('')}
-  <form data-form="rule" class="rule" style="flex-wrap:wrap"><input type="text" id="rt" placeholder="Judul, misalnya: Faktur pajak" required style="flex:1 1 180px"><input type="text" id="rw" placeholder="Kapan berlaku" required style="flex:2 1 220px"><button class="btn sm">Tambah</button></form></div>
-  <div class="grp"><h3>Kode pemasangan</h3><pre style="background:var(--soft);padding:12px;border-radius:10px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere" id="snip">&lt;script src="https://feedback.kasirpintar.id/widget.js" async&gt;&lt;/script&gt;
-&lt;script&gt;
-  window.FeedbackWidget = window.FeedbackWidget || []
-  FeedbackWidget.push(['identify', '&lt;token JWT dari server Anda&gt;'])
-&lt;/script&gt;</pre><button class="btn sm" data-act="copy">Salin kode</button></div>
-  </div><div><div class="prev" id="prev"><div class="hostbar" style="padding:10px 14px"><b class="small">Pratinjau</b></div><div id="prevl"></div></div></div></div></div>`
+/* ---------- masukan (staff) ---------- */
+function mkRows() {
+  const M = S.mk
+  return S.posts.filter(p => (M.board === 'all' || p.board === M.board) && (M.status === 'all' || (M.status === 'merged' ? p.merged : !p.merged && p.status === M.status)) && (!M.q || (p.title + p.body).toLowerCase().includes(M.q.toLowerCase())))
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.votes - a.votes)
 }
+function viewMasukan() {
+  if (!live().length) return shell('masukan', 'Masukan', emptyProducts())
+  const M = S.mk, pr = cur()
+  const sel = S.posts.find(p => p.id === M.sel)
+  const opt = (v, t, c) => `<option value="${v}" ${c === v ? 'selected' : ''}>${esc(t)}</option>`
+  return shell('masukan', 'Masukan', `<div class="pane"><div class="fl">
+  <div><label for="mkb">Papan</label><select id="mkb" data-mkf="board">${opt('all', 'Semua papan', M.board)}${S.boards.map(b => opt(b.id, b.name, M.board)).join('')}</select></div>
+  <div><label for="mks">Status</label><select id="mks" data-mkf="status">${opt('all', 'Semua status', M.status)}${Object.entries(STATUS).map(([k, t]) => opt(k, t, M.status)).join('')}${opt('merged', 'Digabung', M.status)}</select></div>
+  <div style="flex:2 1 220px"><label for="mkq">Cari</label><input type="search" id="mkq" value="${esc(M.q)}" placeholder="Judul atau isi"></div></div>
+  <div class="mk ${sel ? '' : 'nosheet'}"><div><div id="mkbulk"></div><div class="tbl" id="mktbl"></div></div>${sel ? `<div class="sheet" id="mksheet">${sheetHtml(sel)}</div>` : ''}</div></div>`,
+  {perProduct:true, sub:`${pchip(pr)} · portal di <code>${esc(portalUrl(pr))}</code>`, actions:`<a class="btn sm" href="#portal" data-act="pick" data-id="${pr.id}">Lihat portal</a>`})
+}
+function renderMkTable() {
+  const T = document.getElementById('mktbl'); if (!T) return
+  const M = S.mk, rows = mkRows()
+  for (const id of [...M.checked]) if (!rows.some(r => r.id === id)) M.checked.delete(id)
+  T.innerHTML = `<table><thead><tr><th style="width:40px"><input type="checkbox" data-act="mk-all" aria-label="Pilih semua" ${rows.length && rows.every(r => M.checked.has(r.id)) ? 'checked' : ''}></th><th>Judul</th><th>Papan</th><th>Status</th><th>Suara</th><th>Sumber</th><th>Waktu</th></tr></thead><tbody>
+  ${rows.map(p => `<tr aria-selected="${M.sel === p.id}"><td><input type="checkbox" data-act="mk-check" data-id="${p.id}" aria-label="Pilih ${esc(p.title)}" ${M.checked.has(p.id) ? 'checked' : ''}></td>
+  <td><button class="tl" data-act="mk-sel" data-id="${p.id}">${p.pinned ? '📌 ' : ''}${esc(p.title)}</button>${p.merged ? `<div class="tiny mut">Digabung ke "${esc(post(p.merged)?.title)}"</div>` : ''}</td>
+  <td>${esc(S.boards.find(b => b.id === p.board)?.name || '–')}</td><td>${chip(p.status)}</td><td><b>${p.votes}</b></td><td>${SOURCE[p.source] || '–'}</td><td class="mut">${esc(p.when)}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">Tidak ada masukan yang cocok.</td></tr>'}</tbody></table>`
+  document.getElementById('mkbulk').innerHTML = M.checked.size ? `<div class="bulk"><b>${M.checked.size} dipilih</b><label for="mkbs" style="margin:0 0 0 auto;font-weight:600">Ubah status ke</label><select id="mkbs">${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn sm" data-act="mk-bulk">Terapkan</button></div>` : ''
+}
+function sheetHtml(p) {
+  const others = S.posts.filter(x => x.id !== p.id && !x.merged)
+  return `<div style="display:flex;gap:8px;align-items:start;justify-content:space-between"><h2 style="font-size:19px">${esc(p.title)}</h2><button class="btn sm" data-act="mk-sel" data-id="" aria-label="Tutup panel">×</button></div>
+  <p class="small mut" style="margin-top:6px">oleh ${esc(p.author)} · ${esc(p.when)} · ${SOURCE[p.source] || ''} · ${p.votes} suara</p>
+  <p class="small" style="margin-top:10px">${esc(p.body)}</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><a class="btn sm" data-act="go" href="#post-${p.id}">Lihat di portal</a>${p.from ? `<a class="btn sm" href="#inbox" data-act="ib-open" data-id="${p.from}">Lihat percakapan</a>` : ''}</div>
+  <div class="two" style="margin-top:16px"><div class="f"><label for="shs">Status</label><select id="shs" data-mk="status" ${p.merged ? 'disabled' : ''}>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+  <div class="f"><label for="shb">Papan</label><select id="shb" data-mk="board">${S.boards.map(b => `<option value="${b.id}" ${p.board === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div></div>
+  <label class="sw"><input type="checkbox" data-mk="pinned" ${p.pinned ? 'checked' : ''}> Sematkan di atas</label>
+  <div class="grp" style="margin:12px 0"><h3>Gabungkan</h3>${p.merged ? `<p class="small">Digabung ke <b>${esc(post(p.merged)?.title)}</b>. Suaranya sudah dipindahkan.</p><button class="btn sm" style="margin-top:8px" data-act="mk-unmerge">Batalkan penggabungan</button>`
+    : `<p class="small mut">Pilih masukan tujuan. Suara pindah, halaman ini dialihkan ke tujuan.</p><div style="display:flex;gap:8px;margin-top:8px"><select id="shm" aria-label="Masukan tujuan"><option value="">Pilih masukan…</option>${others.map(x => `<option value="${x.id}">${esc(x.title)} (${x.votes})</option>`).join('')}</select><button class="btn sm" data-act="mk-merge">Gabungkan</button></div>`}</div>
+  <h3>Catatan internal</h3>${p.notes.map(n => `<div class="note"><b>${esc(n.who)}</b>: ${esc(n.body)}</div>`).join('') || '<p class="small mut" style="margin-top:6px">Belum ada catatan.</p>'}
+  <form data-form="mk-note" style="margin-top:10px"><textarea id="shn" style="min-height:60px;background:var(--note)" placeholder="Hanya terlihat oleh tim" aria-label="Catatan internal"></textarea><button class="btn sm" style="margin-top:8px">Tambah catatan</button></form>
+  <h3 style="margin-top:16px">Balas di portal sebagai tim</h3><form data-form="mk-reply" style="margin-top:8px"><textarea id="shr" style="min-height:60px" placeholder="Terlihat publik dengan lencana Tim" aria-label="Komentar tim"></textarea><button class="btn sm pri" style="margin-top:8px">Kirim komentar</button></form>`
+}
+
+/* ---------- bantuan (staff) ---------- */
+function viewKBantuan() {
+  if (!live().length) return shell('kbantuan', 'Bantuan', emptyProducts())
+  const pr = cur(), a = S.articles.find(x => x.id === S.kb.sel)
+  const isNew = S.kb.sel === 'new'
+  const d = a || {title:'', coll:S.colls[0]?.id, body:[], status:'draft', ai:true}
+  return shell('kbantuan', 'Pusat bantuan', `<div class="pane"><div class="ed"><div class="alist">
+  ${S.colls.map(c => `<p class="sl" style="margin-top:12px">${esc(c.name)}</p>${S.articles.filter(x => x.coll === c.id).map(x => `<button data-act="kb-sel" data-id="${x.id}" aria-current="${S.kb.sel === x.id}"><span style="flex:1 1 100%">${esc(x.title)}</span><span class="tag ${x.status === 'published' ? 'on' : ''}">${x.status === 'published' ? 'Terbit' : 'Draf'}</span>${x.ai ? '<span class="tag on">AI</span>' : '<span class="tag">Bukan AI</span>'}</button>`).join('') || '<p class="small mut" style="padding:4px 10px">Kosong.</p>'}`).join('')}
+  </div><div>${a || isNew ? `<form data-form="kb-save"><div class="two"><div class="f"><label for="kbt">Judul</label><input type="text" id="kbt" required value="${esc(d.title)}"></div>
+  <div class="f"><label for="kbc">Koleksi</label><select id="kbc">${S.colls.map(c => `<option value="${c.id}" ${d.coll === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+  <div class="two"><div class="f"><label for="kbb">Isi (Markdown)</label><textarea id="kbb" style="min-height:240px">${esc(d.body.join('\n\n'))}</textarea></div>
+  <div class="f"><label>Pratinjau</label><div class="prevbox" id="kbp">${d.body.map(t => `<p>${esc(t)}</p>`).join('') || '<p class="mut">Mulai menulis untuk melihat pratinjau.</p>'}</div></div></div>
+  <label class="sw"><input type="checkbox" id="kbai" ${d.ai ? 'checked' : ''}> Boleh dipakai AI untuk menjawab</label>
+  <div class="f"><label>Status</label><div class="seg" role="group"><button type="button" data-act="kb-st" data-id="draft" aria-pressed="${d.status === 'draft'}">Draf</button><button type="button" data-act="kb-st" data-id="published" aria-pressed="${d.status === 'published'}">Terbit</button></div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Simpan</button>${a && a.status === 'published' ? `<a class="btn" href="#art-${a.id}">Lihat di portal</a>` : ''}${a ? `<span class="small mut" style="align-self:center">Membantu: ${a.yes} ya, ${a.no} tidak</span>` : ''}</div></form>`
+  : '<p class="mut">Pilih artikel atau buat yang baru.</p>'}</div></div></div>`,
+  {perProduct:true, sub:`${pchip(pr)} · artikel yang terbit tampil di portal dan widget produk ini`, actions:'<button class="btn sm pri" data-act="kb-new">Artikel baru</button>'})
+}
+
+/* ---------- rilis (staff) ---------- */
+function viewKRilis() {
+  if (!live().length) return shell('krilis', 'Rilis', emptyProducts())
+  const pr = cur(), e = pr.changelog.find(x => x.id === S.kr.sel), isNew = S.kr.sel === 'new'
+  const d = e || {ver:'', title:'', body:'', posts:[], status:'draft'}
+  const cand = S.posts.filter(p => !p.merged && (p.status === 'done' || p.status === 'progress' || d.posts.includes(p.id)))
+  return shell('krilis', 'Catatan rilis', `<div class="pane"><div class="ed"><div class="alist">
+  ${pr.changelog.map(x => `<button data-act="kr-sel" data-id="${x.id}" aria-current="${S.kr.sel === x.id}"><span style="flex:1 1 100%">${esc(x.title)}</span><span class="tag ${x.status === 'published' ? 'on' : ''}">${x.status === 'published' ? 'Terbit' : 'Draf'}</span><span class="tiny mut">${esc(x.ver)}</span></button>`).join('') || '<p class="small mut">Belum ada.</p>'}
+  </div><div>${e || isNew ? `<form data-form="kr-save"><div class="two"><div class="f"><label for="krv">Versi</label><input type="text" id="krv" value="${esc(d.ver)}" placeholder="Versi 2.15"></div><div class="f"><label for="krt">Judul</label><input type="text" id="krt" required value="${esc(d.title)}"></div></div>
+  <div class="f"><label for="krb">Isi</label><textarea id="krb">${esc(d.body)}</textarea></div>
+  <fieldset class="grp" style="margin:0 0 14px"><legend style="font-weight:700;padding:0 6px">Masukan yang dirilis</legend>${cand.map(p => `<label class="sw" style="font-weight:500"><input type="checkbox" name="krp" value="${p.id}" ${d.posts.includes(p.id) ? 'checked' : ''}> ${esc(p.title)} ${chip(p.status)}</label>`).join('') || '<p class="small mut">Belum ada masukan yang Dikerjakan atau Selesai.</p>'}</fieldset>
+  ${d.status === 'published' ? `<p class="small">Sudah terbit ${esc(d.date)}. <a href="#rilis" data-act="pick" data-id="${pr.id}">Lihat di portal</a></p>` : `<label class="sw"><input type="checkbox" id="krdone" checked> Saat terbit, tandai masukan tertaut sebagai Selesai</label>`}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" name="act" value="draft">Simpan</button>${d.status !== 'published' ? (S.role === 'admin' ? `<button class="btn pri" name="act" value="publish">Terbitkan</button>` : `<button class="btn pri" type="button" disabled>Terbitkan</button><span class="small mut" style="align-self:center">Hanya pengelola yang bisa menerbitkan.</span>`) : ''}</div></form>`
+  : '<p class="mut">Pilih catatan rilis atau buat draf baru.</p>'}</div></div></div>`,
+  {perProduct:true, sub:`${pchip(pr)} · tampil di halaman Rilis portal produk ini`, actions:'<button class="btn sm pri" data-act="kr-new">Draf baru</button>'})
+}
+
+/* ---------- produk (admin) ---------- */
+function viewProduk() {
+  if (S.role !== 'admin') return shell('produk', 'Produk', '<div class="pane"><p class="mut">Halaman ini hanya untuk pengelola.</p></div>')
+  const card = p => { const posts = p.posts.filter(x => !x.merged).length
+    return `<div class="pcard" style="--c:${p.color}"><div style="display:flex;gap:10px;align-items:center"><span class="logo" style="background:${p.color}" aria-hidden="true">${letter(p)}</span><div><h3>${esc(p.name)}</h3><p class="tiny mut"><code>${esc(portalUrl(p))}</code></p></div></div>
+    <dl><dt>Masukan</dt><dd>${posts}</dd><dt>Perlu dibalas</dt><dd>${openCount(p.id)}</dd><dt>Artikel terbit</dt><dd>${p.articles.filter(a => a.status === 'published').length}</dd><dt>Giliran AI hari ini</dt><dd>${p.set.ai ? p.usage.today : 'AI mati'}</dd></dl>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${p.archived ? `<button class="btn sm" data-act="unarchive" data-id="${p.id}">Pulihkan</button>` : `<a class="btn sm pri" href="#produk/${p.id}/umum">Atur</a><a class="btn sm" href="#portal" data-act="pick" data-id="${p.id}">Portal</a>`}</div></div>` }
+  const arch = S.products.filter(p => p.archived)
+  return shell('produk', 'Produk', `<div class="pane">${live().length ? `<div class="pgrid">${live().map(card).join('')}</div>` : emptyProducts()}
+  ${arch.length ? `<h2 style="margin:28px 0 12px">Diarsipkan</h2><p class="small mut" style="margin-bottom:12px">Portal dan widget produk ini mati. Datanya tetap ada.</p><div class="pgrid">${arch.map(card).join('')}</div>` : ''}</div>`,
+  {sub:'Satu tim, beberapa produk. Setiap produk punya portal, widget, pusat bantuan, aturan AI, dan pengunjungnya sendiri.', actions:'<button class="btn sm pri" data-act="newproduct">Produk baru</button>'})
+}
+const PTABS = [['umum','Umum'],['portal','Portal'],['widget','Widget'],['ai','AI'],['aturan','Aturan'],['sso','SSO']]
+function viewProdukDetail(id, tab) {
+  const p = prodOf(id)
+  if (!p || S.role !== 'admin') return viewProduk()
+  S.cur = id
+  const s = p.set
+  const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="set" data-k="${key}" data-id="${v}" aria-pressed="${s[key] === v}">${t}</button>`).join('')}</div>`
+  let body = ''
+  if (tab === 'umum') body = `<div class="grp" style="max-width:640px"><div class="f"><label for="pn">Nama produk</label><input type="text" id="pn" value="${esc(p.name)}" data-pf="name"></div>
+    <div class="f"><label>Slug</label><p><code>${esc(p.id)}</code> <span class="small mut">dipakai di <code>data-product</code> dan <code>/p/${esc(p.id)}/</code>. Tidak bisa diubah setelah widget dipasang.</span></p></div>
+    <div class="f"><label>Warna</label><div class="colors" role="group" aria-label="Warna produk">${COLORS.map(c => `<button type="button" data-act="pcolor" data-id="${c}" style="--c:${c}" aria-pressed="${p.color === c}" aria-label="Warna ${c}"></button>`).join('')}</div></div></div>
+    <div class="grp" style="max-width:640px"><h3>Arsipkan</h3><p class="small mut">Portal dan widget berhenti, Inbox menyembunyikan percakapannya. Data tetap ada dan bisa dipulihkan.</p><button class="btn sm danger" style="margin-top:10px" data-act="archive" data-id="${p.id}">Arsipkan ${esc(p.name)}</button></div>`
+  else if (tab === 'portal') body = `<div class="grp" style="max-width:640px"><div class="f"><label for="ph">Domain portal</label><input type="text" id="ph" value="${esc(p.host)}" data-pf="host" placeholder="feedback.produkanda.id"><p class="tiny mut" style="margin-top:4px">Kosong: portal ada di <code>${MAIN_HOST}/p/${esc(p.id)}/</code>. Domain ditambahkan ke Worker sebagai custom domain Cloudflare.</p></div>
+    <div class="f"><label for="pt">Judul portal</label><input type="text" id="pt" value="${esc(s.portalTitle)}" data-set="portalTitle"></div>
+    <label class="sw"><input type="checkbox" data-set="guest" ${s.guest ? 'checked' : ''}> Tamu boleh mengirim, mendukung, dan berkomentar</label>
+    <p class="small" style="margin-top:10px">Alamat sekarang: <code id="purl">${esc(portalUrl(p))}</code></p></div>`
+  else if (tab === 'widget') body = `<div class="set"><div><div class="grp"><label class="sw"><input type="checkbox" data-set="widget" ${s.widget ? 'checked' : ''}> Widget aktif</label>
+    <div class="f"><label>Posisi</label>${seg('align', [['left','Kiri'],['right','Kanan']])}</div>
+    <div class="two f"><div><label for="sb">Jarak bawah (px)</label><input type="number" id="sb" min="0" value="${s.bottom}" data-set="bottom"></div><div><label for="ss">Jarak samping (px)</label><input type="number" id="ss" min="0" value="${s.side}" data-set="side"></div></div>
+    <div class="f"><label>Saat ditutup pengguna</label>${seg('close', [['none','Tidak bisa ditutup'],['collapse','Jadi tab Bantuan'],['hide','Sembunyikan sampai muat ulang']])}</div>
+    <div class="f"><label for="sg">Sapaan</label><input type="text" id="sg" value="${esc(s.greeting)}" data-set="greeting"></div>
+    <div class="f"><label for="sd">Domain yang boleh memasang widget</label><textarea id="sd" data-set="domains" style="min-height:64px">${esc(s.domains)}</textarea><p class="tiny mut" style="margin-top:4px">Satu alamat per baris, khusus produk ini. Dipakai untuk header frame-ancestors.</p></div></div>
+    <div class="grp"><h3>Kode pemasangan</h3><pre id="snip">${esc(snippet(p))}</pre><button class="btn sm" data-act="copy">Salin kode</button></div></div>
+    <div><div class="prev" id="prev"><div class="hostbar" style="padding:10px 14px"><b class="small">Pratinjau di aplikasi ${esc(p.name)}</b></div><div id="prevl"></div></div></div></div>`
+  else if (tab === 'ai') body = `<div class="grp" style="max-width:720px"><label class="sw"><input type="checkbox" data-set="ai" ${s.ai ? 'checked' : ''}> Asisten menjawab pesan baru di produk ini</label>
+    <div class="two f"><div><label for="sn">Nama asisten</label><input type="text" id="sn" value="${esc(s.name)}" data-set="name"></div><div><label for="smo">Model</label><input type="text" id="smo" value="${esc(s.model)}" data-set="model" placeholder="Kosong: model bawaan dari Asisten AI"></div></div>
+    <div class="f"><label for="si">Instruksi tambahan</label><textarea id="si" data-set="instructions" maxlength="2000" placeholder="Misalnya: sebut paket Pro dan Bisnis dengan nama itu, jangan sebut harga.">${esc(s.instructions)}</textarea></div>
+    <div class="two f"><div><label for="spv">Pesan AI per pengguna per hari</label><input type="number" id="spv" min="1" value="${s.perVisitor}" data-set="perVisitor"></div><div><label for="spd">Giliran AI per hari untuk produk ini</label><input type="number" id="spd" min="1" value="${s.perDay}" data-set="perDay"></div></div>
+    <p class="small mut">Penyedia dan kunci API diatur sekali untuk semua produk di <a href="#ai">Asisten AI</a>.</p></div>`
+  else if (tab === 'aturan') body = `<div class="grp" style="max-width:720px"><h3>Aturan dukungan ${esc(p.name)}</h3><p class="small mut">Kapan asisten wajib meneruskan ke tim. Paling banyak 20 per produk.</p>
+    ${s.rules.map((r, i) => `<div class="rule"><div style="flex:1"><b>${esc(r.t)}</b><p class="small mut">${esc(r.w)}</p></div><button class="btn sm" data-act="rule-del" data-id="${i}" aria-label="Hapus aturan ${esc(r.t)}">Hapus</button></div>`).join('') || '<p class="small mut" style="margin:10px 0">Belum ada aturan.</p>'}
+    <form data-form="rule" class="rule" style="flex-wrap:wrap"><input type="text" id="rt" placeholder="Judul, misalnya: Faktur pajak" required style="flex:1 1 180px" aria-label="Judul aturan"><input type="text" id="rw" placeholder="Kapan berlaku" required style="flex:2 1 220px" aria-label="Kapan berlaku"><button class="btn sm">Tambah</button></form></div>`
+  else body = `<div class="grp" style="max-width:720px"><h3>Masuk dari aplikasi ${esc(p.name)}</h3><p class="small mut">Server aplikasi menandatangani token JWT pendek (HS256, berlaku paling lama 10 menit) dengan rahasia ini, lalu widget mengirimnya lewat <code>identify</code>. Rahasia tiap produk berbeda.</p>
+    <div class="f" style="margin-top:14px"><label>Rahasia SSO</label>${s.ssoSet ? `<p><span class="chip s-progress">Sudah diatur</span> <button class="btn sm" data-act="sso-new">Buat rahasia baru</button></p><p class="tiny mut" style="margin-top:6px">Rahasia tidak pernah ditampilkan lagi setelah disimpan.</p>` : `<p><span class="chip s-review">Belum diatur, SSO mati</span> <button class="btn sm pri" data-act="sso-new">Buat rahasia</button></p>`}</div>
+    <div class="f"><label for="sl">Alamat masuk aplikasi</label><input type="text" id="sl" value="${esc(s.ssoLogin)}" data-set="ssoLogin" placeholder="https://app.produkanda.id/masuk"><p class="tiny mut" style="margin-top:4px">Dipakai portal untuk tombol "Masuk lewat aplikasi".</p></div>
+    <pre>{ "sub": "id-pengguna-di-aplikasi", "name": "Rina", "email": "rina@contoh.id", "exp": &lt;sekarang + 600&gt; }</pre></div>`
+  return shell('produk', `<span class="logo" style="display:inline-grid;vertical-align:middle;margin-right:10px;background:${p.color}" aria-hidden="true">${letter(p)}</span>${esc(p.name)}`, `<div class="pane"><nav class="tabs" aria-label="Pengaturan produk" style="margin-bottom:18px;display:inline-flex">${PTABS.map(([k, t]) => `<a href="#produk/${p.id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>${body}</div>`,
+    {sub:`<a href="#produk">← Semua produk</a> · Perubahan langsung terlihat. Di aplikasi sungguhan setiap tab punya tombol Simpan.`})
+}
+const snippet = p => `<script src="https://${MAIN_HOST}/widget.js" data-product="${p.id}" async><\/script>\n<script>\n  window.FeedbackWidget = window.FeedbackWidget || []\n  FeedbackWidget.push(['identify', '<token JWT dari server ${p.name}>'])\n<\/script>`
 function renderPreview() {
   const el = document.getElementById('prevl'); if (!el) return
-  const s = S.set
-  el.innerHTML = `<div class="panel" style="${s.align}:${Math.max(8, s.side)}px;bottom:${s.bottom + 70}px;height:300px;width:260px"><header style="padding:12px"><b class="small">${esc(S.product)}</b></header><div class="pb"><h3>${esc(s.greeting)}</h3><p class="tiny mut" style="margin-top:6px">${s.ai ? esc(s.name) + ' menjawab langsung.' : 'Tim kami membalas di sini.'}</p></div></div>
-  <span class="launch" style="${launcherPos(s)}" aria-hidden="true">${ico.chat}</span>`
+  const s = S.set, p = cur()
+  el.innerHTML = s.widget ? `<div class="panel" style="${s.align}:${Math.max(8, s.side)}px;bottom:${s.bottom + 70}px;height:300px;width:260px"><header style="padding:12px;background:${p.color}"><b class="small">${esc(p.name)}</b></header><div class="pb"><h3>${esc(s.greeting)}</h3><p class="tiny mut" style="margin-top:6px">${s.ai ? esc(s.name) + ' menjawab langsung.' : 'Tim kami membalas di sini.'}</p></div></div>
+  <span class="launch" style="${launcherPos(s)};background:${p.color}" aria-hidden="true">${ico.chat}</span>` : '<p class="small mut" style="padding:16px">Widget mati.</p>'
+}
+function viewAI() {
+  if (S.role !== 'admin') return shell('ai', 'Asisten AI', '<div class="pane"><p class="mut">Halaman ini hanya untuk pengelola.</p></div>')
+  return shell('ai', 'Asisten AI', `<div class="pane"><div class="grp" style="max-width:720px"><h3>Penyedia (semua produk)</h3><p class="small mut">API apa pun yang kompatibel dengan OpenAI dan mendukung pemanggilan tool.</p>
+  <div class="two f" style="margin-top:12px"><div><label for="abu">Base URL API</label><input type="text" id="abu" value="https://api.example.com/v1"></div><div><label for="amo">Model bawaan</label><input type="text" id="amo" value="model-pilihan-admin"></div></div>
+  <div class="f"><label>Kunci API</label><p><span class="chip s-progress">Sudah diatur</span> <button class="btn sm" data-act="toast" data-id="Masukkan kunci baru di aplikasi sungguhan. Variabel AI_API_KEY di Worker selalu menang.">Ganti</button></p></div>
+  <button class="btn sm pri" data-act="toast" data-id="Terhubung. Model menjawab dalam 1,2 detik dan mendukung tool.">Uji koneksi</button></div>
+  <h2 style="margin:24px 0 12px">Pemakaian</h2><div class="tbl" style="max-width:900px"><table><thead><tr><th>Produk</th><th>AI</th><th>Giliran hari ini</th><th>30 hari</th><th>Token 30 hari</th><th>Diteruskan</th><th>Gagal</th></tr></thead><tbody>
+  ${live().map(p => `<tr><td>${pchip(p)}</td><td>${p.set.ai ? 'Hidup' : 'Mati'}</td><td>${p.usage.today} / ${p.set.perDay}</td><td>${p.usage.month}</td><td>${p.usage.tokens}</td><td>${p.usage.handoff}</td><td>${p.usage.fail}</td></tr>`).join('')}
+  <tr><td><b>Total</b></td><td></td><td><b>${live().reduce((a, p) => a + p.usage.today, 0)}</b></td><td><b>${live().reduce((a, p) => a + p.usage.month, 0)}</b></td><td></td><td></td><td><b>${live().reduce((a, p) => a + p.usage.fail, 0)}</b></td></tr></tbody></table></div></div>`,
+  {sub:'Satu penyedia untuk semua produk. Setiap produk bisa mematikan AI, memakai model lain, dan punya batas sendiri.'})
+}
+function viewPengguna() {
+  return shell('pengguna', 'Pengguna tim', `<div class="pane"><div class="tbl" style="max-width:760px"><table><thead><tr><th>Nama</th><th>Peran</th><th>Produk</th></tr></thead><tbody>
+  <tr><td>Sari</td><td>Pengelola</td><td>Semua</td></tr><tr><td>Dimas</td><td>Tim support</td><td>Semua</td></tr><tr><td>Ayu</td><td>Tim support</td><td>Semua</td></tr></tbody></table></div>
+  <p class="small mut" style="margin-top:12px">Ini halaman pengguna bawaan starter. Semua anggota tim bekerja di semua produk; tim lain memakai deploy terpisah.</p></div>`)
+}
+function newProductDialog() {
+  layer.insertAdjacentHTML('beforeend', `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="npr"><div><h2 id="npr">Produk baru</h2>
+  <form data-form="newproduct" style="margin-top:14px"><div class="f"><label for="prn">Nama</label><input type="text" id="prn" required maxlength="40" placeholder="Misalnya: Absensi Mudah"></div>
+  <div class="f"><label for="prs">Slug</label><input type="text" id="prs" required pattern="[a-z0-9\\-]{2,30}" placeholder="absensi-mudah"><p class="tiny mut" style="margin-top:4px">Huruf kecil, angka, dan tanda hubung.</p></div>
+  <div class="f"><label>Warna</label><div class="colors" role="group" aria-label="Warna">${COLORS.map((c, i) => `<button type="button" data-act="npcolor" data-id="${c}" style="--c:${c}" aria-pressed="${i === 2}" aria-label="Warna ${c}"></button>`).join('')}</div></div>
+  <p class="small mut">Produk baru langsung punya tiga papan (Saran fitur, Laporan bug, Perbaikan), satu koleksi bantuan, dan AI menyala.</p>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-act="closedlg">Batal</button><button class="btn pri">Buat produk</button></div></form></div></div>`)
+  layer.querySelector('#prn').focus()
 }
 
 /* ---------- router and events ---------- */
 function route() {
-  const h = location.hash.slice(1) || 'portal'
-  const top = h.startsWith('post') || h === 'roadmap' || h === 'rilis' || h.startsWith('art') || h === 'bantuan' ? 'portal' : h
-  document.querySelectorAll('.pbar a').forEach(a => { if (a.getAttribute('href') === '#' + top) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') })
+  let h = location.hash.slice(1) || 'portal'
+  if (PUBLIC(h) && cur().archived) S.cur = live()[0]?.id || S.cur
+  document.documentElement.style.setProperty('--brand', cur().color)
+  renderBar(h)
+  const parts = h.split('/')
   if (h.startsWith('post-')) app.innerHTML = viewPost(+h.slice(5))
   else if (h === 'roadmap') app.innerHTML = viewRoadmap()
   else if (h === 'rilis') app.innerHTML = viewRilis()
@@ -473,7 +780,13 @@ function route() {
   else if (h.startsWith('art-')) app.innerHTML = viewBantuan(h.slice(4))
   else if (h === 'widget') { app.innerHTML = viewWidget(); renderLauncher() }
   else if (h === 'inbox') { app.innerHTML = viewInbox(); renderInbox() }
-  else if (h === 'pengaturan') { app.innerHTML = viewSettings(); renderPreview() }
+  else if (h === 'masukan') { app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (h === 'kbantuan') app.innerHTML = viewKBantuan()
+  else if (h === 'krilis') app.innerHTML = viewKRilis()
+  else if (h === 'produk') app.innerHTML = viewProduk()
+  else if (parts[0] === 'produk') { app.innerHTML = viewProdukDetail(parts[1], parts[2] || 'umum'); document.documentElement.style.setProperty('--brand', cur().color); renderPreview() }
+  else if (h === 'ai') app.innerHTML = viewAI()
+  else if (h === 'pengguna') app.innerHTML = viewPengguna()
   else app.innerHTML = viewPortal()
   if (!h.startsWith('post') && !h.startsWith('art')) window.scrollTo(0, 0)
 }
@@ -481,38 +794,63 @@ function refresh() {
   const h = location.hash.slice(1) || 'portal'
   const W = S.widget
   if (W.open && W.tab === 'pesan' && W.conv) { const c = conv(W.conv); if (c) c.staffReplyUnread = false }
-  W.unread = S.convs.filter(c => c.mine && c.staffReplyUnread).length
+  W.unread = mine().filter(c => c.staffReplyUnread).length
   if (h === 'widget') { const f = document.activeElement?.id; const v = document.getElementById('wmsg')?.value; renderLauncher(); const m = document.getElementById('wmsg'); if (m && v) m.value = v; if (f) document.getElementById(f)?.focus() }
-  else if (h === 'inbox') renderInbox()
-  else if (h === 'portal') { const l = document.getElementById('plist'); if (l) { app.innerHTML = viewPortal(); } }
+  else if (h === 'inbox') { const sb = document.querySelector('.sb'); if (sb) { const tmp = document.createElement('div'); tmp.innerHTML = shell('inbox', '', ''); sb.replaceWith(tmp.querySelector('.sb')) } renderInbox() }
+  else if (h === 'portal') { const l = document.getElementById('plist'); if (l) l.innerHTML = portalList() }
   else if (h.startsWith('post-')) app.innerHTML = viewPost(+h.slice(5))
 }
+const rerender = () => route()
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return
   const act = b.dataset.act, id = b.dataset.id, W = S.widget
-  if (act === 'vote') { const p = post(+id); p.voted = !p.voted; p.votes += p.voted ? 1 : -1; toast(p.voted ? 'Dukunganmu tercatat.' : 'Dukungan dibatalkan.'); if (b.closest('.dlg')) { b.textContent = p.voted ? 'Didukung' : 'Dukung'; b.setAttribute('aria-pressed', p.voted) } refresh() }
+  if (act === 'go') { const h = b.getAttribute('href').slice(1), pr = h.startsWith('post-') ? productOfPost(+h.slice(5)) : S.products.find(p => p.articles.some(a => a.id === h.slice(4))); if (pr) S.cur = pr.id }
+  else if (act === 'vote') { const p = post(+id); p.voted = !p.voted; p.votes += p.voted ? 1 : -1; toast(p.voted ? 'Dukunganmu tercatat.' : 'Dukungan dibatalkan.'); if (b.closest('.dlg')) { b.textContent = p.voted ? 'Didukung' : 'Dukung'; b.setAttribute('aria-pressed', p.voted) } refresh() }
+  else if (act === 'pick') { if (S.cur !== id) { S.cur = id; S.widget = {open:false, tab:'beranda', conv:null, hidden:false, collapsed:false, unread:0}; S.portal.board = 'all'; S.portal.q = '' } if (b.tagName === 'BUTTON') rerender() }
   else if (act === 'board') { e.preventDefault(); S.portal.board = id; app.innerHTML = viewPortal() }
   else if (act === 'sort') { S.portal.sort = id; app.innerHTML = viewPortal() }
   else if (act === 'newpost') newPostDialog()
   else if (act === 'closedlg') b.closest('.dlg').remove()
   else if (act === 'helpful') { const a = art(id); a[b.dataset.v]++; toast('Terima kasih atas jawabanmu.'); app.innerHTML = viewBantuan(id) }
-  else if (act === 'w-toggle') { W.open = !W.open; if (W.open) { S.convs.forEach(c => { if (c.mine && W.conv === c.id) c.staffReplyUnread = false }) } refresh() }
+  else if (act === 'toast') toast(id)
+  else if (act === 'w-toggle') { W.open = !W.open; refresh() }
   else if (act === 'w-open') { W.collapsed = false; W.open = true; refresh() }
   else if (act === 'w-dismiss') { if (S.set.close === 'collapse') W.collapsed = true; else if (S.set.close === 'hide') W.hidden = true; refresh() }
   else if (act === 'w-unhide') { W.hidden = false; refresh() }
   else if (act === 'w-tab') { W.tab = id; if (id === 'pesan') W.conv = null; W.art = null; refresh() }
   else if (act === 'w-art') { W.tab = 'bantuan'; W.art = id || null; refresh() }
-  else if (act === 'w-newconv') { W.tab = 'pesan'; W.conv = null; const c = {id:S.nextId++, mine:true, visitor:{name:S.me.name + ' (kamu)', kind:S.me.kind, email:'rina@tokorinajaya.id', page:'/dasbor', since:'Maret 2025'}, status:S.set.ai ? 'ai' : 'open', msgs:[{role:'ai', body:S.set.ai ? `Halo ${S.me.name}, saya ${S.set.name}. Ada yang bisa dibantu?` : 'Halo! Tulis pesanmu, tim kami akan membalas di sini.', when:now()}], unread:false}; S.convs.unshift(c); W.conv = c.id; refresh(); document.getElementById('wmsg')?.focus() }
+  else if (act === 'w-newconv') { W.tab = 'pesan'; newConv(true); refresh(); document.getElementById('wmsg')?.focus() }
   else if (act === 'w-openconv') { W.tab = 'pesan'; W.conv = +id; conv(+id).staffReplyUnread = false; refresh() }
   else if (act === 'w-human') { const c = conv(W.conv); c.status = 'open'; c.reason = 'Tombol "Bicara dengan tim"'; c.unread = true; c.msgs.push({role:'sys', body:'Diteruskan ke tim. Kami akan membalas di sini.', detail:'Tombol', when:now()}); refresh() }
-  else if (act === 'ib-filter') { S.ib.filter = id; renderInbox(); document.querySelector('.ibfilter').innerHTML = FILTERS.map(([k, t]) => `<button data-act="ib-filter" data-id="${k}" aria-pressed="${S.ib.filter === k}">${t}</button>`).join('') }
-  else if (act === 'ib-sel') { S.ib.sel = +id; S.ib.draft = ''; const c = conv(+id); c.unread = false; const m = document.getElementById('ibmsg'); if (m) m.value = ''; renderInbox() }
+  /* staff */
+  else if (act === 'cur') { const h = location.hash.slice(1); if (h === 'inbox') { S.ib.prod = id; if (id !== 'all') S.cur = id } else { S.cur = id; S.mk.sel = null; S.mk.checked.clear(); S.mk.board = 'all'; S.kb.sel = null; S.kr.sel = null } rerender() }
+  else if (act === 'role') { S.role = id; rerender() }
+  else if (act === 'ib-filter') { S.ib.filter = id; renderInbox() }
+  else if (act === 'ib-sel') { S.ib.sel = +id; S.ib.draft = ''; conv(+id).unread = false; const m = document.getElementById('ibmsg'); if (m) m.value = ''; renderInbox() }
+  else if (act === 'ib-open') { S.ib.sel = +id; S.ib.prod = 'all'; S.ib.filter = 'all' }
   else if (act === 'ib-mode') { S.ib.mode = id; renderInbox() }
   else if (act === 'ib-takeover') { const c = conv(S.ib.sel); if (c.running) { c.takeover = true; toast('Menunggu asisten selesai menjawab.') } else { c.status = 'open'; c.msgs.push({role:'sys', body:'Sari mengambil alih', staffOnly:true, when:now()}) } renderInbox() }
-  else if (act === 'ib-snooze') { const c = conv(S.ib.sel); c.status = 'snoozed'; c.msgs.push({role:'sys', body:'Ditunda sampai besok 09.00', staffOnly:true, when:now()}); toast('Ditunda sampai besok 09.00.'); renderInbox() }
-  else if (act === 'ib-close') { const c = conv(S.ib.sel); c.running = false; c.takeover = false; c.status = 'closed'; c.msgs.push({role:'sys', body:'Ditandai selesai oleh Sari', staffOnly:true, when:now()}); renderInbox() }
+  else if (act === 'ib-snooze') { const c = conv(S.ib.sel); c.status = 'snoozed'; c.msgs.push({role:'sys', body:'Ditunda sampai besok 09.00', staffOnly:true, when:now()}); toast('Ditunda sampai besok 09.00.'); refresh() }
+  else if (act === 'ib-close') { const c = conv(S.ib.sel); c.running = false; c.takeover = false; c.status = 'closed'; c.msgs.push({role:'sys', body:'Ditandai selesai oleh Sari', staffOnly:true, when:now()}); refresh() }
+  else if (act === 'mk-open') { const pr = productOfPost(+id); S.cur = pr.id; S.mk.sel = +id; S.mk.status = 'all'; S.mk.board = 'all' }
+  else if (act === 'mk-sel') { S.mk.sel = id ? +id : null; app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (act === 'mk-check') { b.checked ? S.mk.checked.add(+id) : S.mk.checked.delete(+id); renderMkTable() }
+  else if (act === 'mk-all') { const rows = mkRows(); if (b.checked) rows.forEach(r => S.mk.checked.add(r.id)); else S.mk.checked.clear(); renderMkTable() }
+  else if (act === 'mk-bulk') { const st = document.getElementById('mkbs').value; S.mk.checked.forEach(i => { const p = post(i); if (!p.merged) p.status = st }); toast(`${S.mk.checked.size} masukan diubah ke ${STATUS[st]}.`); S.mk.checked.clear(); app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (act === 'mk-merge') { const tid = +document.getElementById('shm').value; if (!tid) { toast('Pilih masukan tujuan dulu.'); return } let t = post(tid); while (t.merged) t = post(t.merged); const p = post(S.mk.sel); const moved = p.votes - (p.voted && t.voted ? 1 : 0); p.merged = t.id; p.movedVotes = moved; t.votes += moved; S.posts.filter(x => x.merged === p.id).forEach(x => x.merged = t.id); toast(`Digabung ke "${t.title}". ${moved} suara dipindahkan.`); app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (act === 'mk-unmerge') { const p = post(S.mk.sel); const t = post(p.merged); t.votes -= p.movedVotes || 0; p.merged = null; toast('Penggabungan dibatalkan, jumlah suara dihitung ulang.'); app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (act === 'kb-sel') { S.kb.sel = id; rerender() }
+  else if (act === 'kb-new') { S.kb.sel = 'new'; S.kb.status = 'draft'; rerender() }
+  else if (act === 'kb-st') { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)) }
+  else if (act === 'kr-sel') { S.kr.sel = id; rerender() }
+  else if (act === 'kr-new') { S.kr.sel = 'new'; rerender() }
+  else if (act === 'newproduct') newProductDialog()
+  else if (act === 'npcolor' || act === 'pcolor') { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (act === 'pcolor') { cur().color = id; rerender() } }
+  else if (act === 'archive') { const p = prodOf(id); p.archived = true; toast(`${p.name} diarsipkan. Portal dan widget-nya berhenti.`); S.cur = live()[0]?.id || S.cur; if (S.ib.prod === id) S.ib.prod = 'all'; location.hash = 'produk' }
+  else if (act === 'unarchive') { prodOf(id).archived = false; toast('Produk dipulihkan.'); rerender() }
+  else if (act === 'sso-new') { S.set.ssoSet = true; toast('Rahasia baru dibuat dan disalin sekali. Token lama tidak berlaku lagi.'); rerender() }
   else if (act === 'set') { S.set[b.dataset.k] = id; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderPreview() }
-  else if (act === 'rule-del') { S.set.rules.splice(+id, 1); app.innerHTML = viewSettings(); renderPreview() }
+  else if (act === 'rule-del') { S.set.rules.splice(+id, 1); rerender() }
   else if (act === 'copy') { navigator.clipboard?.writeText(document.getElementById('snip').textContent).then(() => toast('Kode disalin.'), () => toast('Tidak bisa menyalin di sini. Pilih teksnya lalu salin.')) }
 })
 document.addEventListener('submit', e => {
@@ -520,19 +858,53 @@ document.addEventListener('submit', e => {
   e.preventDefault()
   const k = f.dataset.form
   if (k === 'comment') { const v = f.querySelector('textarea').value.trim(); if (!v) return; post(+f.dataset.id).comments.push({who:S.me.name, body:v, when:'baru saja'}); app.innerHTML = viewPost(+f.dataset.id); toast('Komentar terkirim.') }
-  else if (k === 'newpost') { const t = f.querySelector('#npti').value.trim(); if (t.length < 5) return; const p = {id:S.nextId++, board:f.querySelector('#npb').value, title:t, body:f.querySelector('#npd').value.trim() || '(tanpa detail)', status:'review', votes:1, voted:true, author:S.me.name, when:'baru saja', comments:[]}; S.posts.push(p); f.closest('.dlg').remove(); toast('Masukan terkirim. Dukunganmu otomatis tercatat.'); if ((location.hash || '#portal') === '#widget') refresh(); else location.hash = 'post-' + p.id }
+  else if (k === 'newpost') { const t = f.querySelector('#npti').value.trim(); if (t.length < 5) return; const p = {id:S.nextId++, board:f.querySelector('#npb').value, title:t, body:f.querySelector('#npd').value.trim() || '(tanpa detail)', status:'review', votes:1, voted:true, author:S.me.name, when:'baru saja', source:location.hash === '#widget' ? 'widget' : 'portal', comments:[], notes:[]}; S.posts.push(p); f.closest('.dlg').remove(); toast('Masukan terkirim. Dukunganmu otomatis tercatat.'); if (location.hash === '#widget') refresh(); else location.hash = 'post-' + p.id }
   else if (k === 'w-send') { const i = f.querySelector('#wmsg'); const v = i.value.trim(); if (!v) return; i.value = ''; visitorSend(v) }
-  else if (k === 'ib-send') { const i = document.getElementById('ibmsg'); const v = i.value.trim(); if (!v) return; const c = conv(S.ib.sel); c.msgs.push({role:S.ib.mode === 'note' ? 'note' : 'staff', author:'Sari', body:v, when:now(), staffOnly:S.ib.mode === 'note'}); if (S.ib.mode === 'reply') { if (c.status === 'snoozed') c.status = 'open'; if (c.mine) { c.staffReplyUnread = !(S.widget.open && S.widget.conv === c.id); S.widget.unread = S.convs.filter(x => x.mine && x.staffReplyUnread).length } toast(c.mine ? 'Terkirim. Buka "Widget di produk" untuk melihatnya.' : 'Balasan terkirim.') } c.unread = false; i.value = ''; S.ib.draft = ''; renderInbox() }
-  else if (k === 'rule') { S.set.rules.push({t:f.querySelector('#rt').value.trim(), w:f.querySelector('#rw').value.trim()}); app.innerHTML = viewSettings(); renderPreview() }
+  else if (k === 'ib-send') { const i = document.getElementById('ibmsg'); const v = i.value.trim(); if (!v) return; const c = conv(S.ib.sel); c.msgs.push({role:S.ib.mode === 'note' ? 'note' : 'staff', author:'Sari', body:v, when:now(), staffOnly:S.ib.mode === 'note'}); if (S.ib.mode === 'reply') { if (c.status === 'snoozed') c.status = 'open'; if (c.mine) c.staffReplyUnread = !(S.widget.open && S.widget.conv === c.id); toast(c.mine ? 'Terkirim. Buka "Widget di produk" untuk melihatnya.' : 'Balasan terkirim.') } c.unread = false; i.value = ''; S.ib.draft = ''; refresh() }
+  else if (k === 'mk-note') { const v = f.querySelector('#shn').value.trim(); if (!v) return; post(S.mk.sel).notes.push({who:'Sari', body:v}); app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (k === 'mk-reply') { const v = f.querySelector('#shr').value.trim(); if (!v) return; post(S.mk.sel).comments.push({who:'Sari', team:true, body:v, when:'baru saja'}); toast('Komentar tim tampil di portal.'); app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (k === 'kb-save') {
+    const st = f.querySelector('[data-act=kb-st][aria-pressed=true]').dataset.id
+    const d = {title:f.querySelector('#kbt').value.trim(), coll:f.querySelector('#kbc').value, body:f.querySelector('#kbb').value.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean), status:st, ai:f.querySelector('#kbai').checked}
+    if (S.kb.sel === 'new') { const a = {id:'n' + S.nextId++, yes:0, no:0, ...d}; S.articles.push(a); S.kb.sel = a.id } else Object.assign(S.articles.find(x => x.id === S.kb.sel), d)
+    toast(st === 'published' ? 'Tersimpan dan terbit. Asisten memakai versi ini mulai sekarang.' : 'Draf tersimpan.'); rerender()
+  }
+  else if (k === 'kr-save') {
+    const act = e.submitter?.value || 'draft', pr = cur()
+    const d = {ver:f.querySelector('#krv').value.trim(), title:f.querySelector('#krt').value.trim(), body:f.querySelector('#krb').value.trim(), posts:[...f.querySelectorAll('[name=krp]:checked')].map(x => +x.value)}
+    let entry = pr.changelog.find(x => x.id === S.kr.sel)
+    if (!entry) { entry = {id:'c' + S.nextId++, status:'draft', date:'', ...d}; pr.changelog.unshift(entry); S.kr.sel = entry.id } else Object.assign(entry, d)
+    if (act === 'publish') { entry.status = 'published'; entry.date = new Date().toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'}); if (f.querySelector('#krdone')?.checked) entry.posts.forEach(i => { post(i).status = 'done' }); toast('Terbit di portal. Masukan tertaut ditandai Selesai.') } else toast('Draf tersimpan.')
+    rerender()
+  }
+  else if (k === 'newproduct') {
+    const name = f.querySelector('#prn').value.trim(), slug = f.querySelector('#prs').value.trim()
+    if (S.products.some(p => p.id === slug)) { toast('Slug itu sudah dipakai produk lain.'); return }
+    const color = f.querySelector('[data-act=npcolor][aria-pressed=true]').dataset.id
+    S.products.push({id:slug, name, color, host:'', archived:false, app:{title:'Dasbor', who:'Pelanggan contoh', kpis:[['Pengguna aktif','0']], tryText:'apa saja'}, me:{name:'Tamu', kind:'Tamu', email:''}, usage:{today:0, month:0, tokens:'0', handoff:'–', fail:0}, set:defaultSet(name), boards:defaultBoards(), posts:[], colls:[{id:'mulai', name:'Mulai'}], articles:[], changelog:[]})
+    f.closest('.dlg').remove(); S.cur = slug; toast(`${name} dibuat dengan tiga papan bawaan.`); location.hash = `produk/${slug}/umum`
+  }
+  else if (k === 'rule') { if (S.set.rules.length >= 20) { toast('Paling banyak 20 aturan per produk.'); return } S.set.rules.push({t:f.querySelector('#rt').value.trim(), w:f.querySelector('#rw').value.trim()}); rerender() }
 })
 document.addEventListener('input', e => {
   const t = e.target
-  if (t.id === 'pq') { S.portal.q = t.value; const P = S.portal; let list = S.posts.filter(p => !p.merged && (P.board === 'all' || p.board === P.board) && (p.title + p.body).toLowerCase().includes(P.q.toLowerCase())); list = P.sort === 'top' ? list.sort((a, b) => b.votes - a.votes) : list.sort((a, b) => b.id - a.id); document.getElementById('plist').innerHTML = list.map(postRow).join('') || '<p class="mut" style="padding:24px 0">Belum ada masukan yang cocok.</p>' }
+  if (t.id === 'pq') { S.portal.q = t.value; document.getElementById('plist').innerHTML = portalList() }
   else if (t.id === 'hq') document.getElementById('hlist').innerHTML = helpCols(t.value)
-  else if (t.id === 'wq') document.getElementById('wqr').innerHTML = S.articles.filter(a => (a.title + a.body.join(' ')).toLowerCase().includes(t.value.toLowerCase())).map(a => `<button class="card" style="width:100%;text-align:left" data-act="w-art" data-id="${a.id}">${esc(a.title)}</button>`).join('') || '<p class="mut small" style="margin-top:10px">Tidak ada artikel yang cocok. Coba kirim pesan.</p>'
+  else if (t.id === 'wq') document.getElementById('wqr').innerHTML = pubArticles().filter(a => (a.title + a.body.join(' ')).toLowerCase().includes(t.value.toLowerCase())).map(a => `<button class="card" style="width:100%;text-align:left" data-act="w-art" data-id="${a.id}">${esc(a.title)}</button>`).join('') || '<p class="mut small" style="margin-top:10px">Tidak ada artikel yang cocok. Coba kirim pesan.</p>'
   else if (t.id === 'npti') { const s = similar(t.value); document.getElementById('npsim').innerHTML = s.length ? `<div class="sim f"><b class="small">Mungkin sudah ada, dukung saja:</b>${s.map(p => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:8px"><span class="small">${esc(p.title)} <span class="mut">· ${p.votes} suara</span></span><button type="button" class="btn sm" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}">${p.voted ? 'Didukung' : 'Dukung'}</button></div>`).join('')}</div>` : '' }
+  else if (t.id === 'prn') { const s = document.getElementById('prs'); if (!s.dataset.touched) s.value = t.value.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) }
+  else if (t.id === 'prs') t.dataset.touched = '1'
+  else if (t.id === 'mkq') { S.mk.q = t.value; renderMkTable() }
+  else if (t.id === 'kbb') document.getElementById('kbp').innerHTML = t.value.split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join('') || '<p class="mut">Mulai menulis untuk melihat pratinjau.</p>'
+  else if (t.dataset.pf) { cur()[t.dataset.pf] = t.value.trim(); const u = document.getElementById('purl'); if (u) u.textContent = portalUrl(cur()) }
   else if (t.dataset.set) { const k = t.dataset.set; S.set[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Math.max(0, +t.value || 0) : t.value; renderPreview() }
   else if (t.id === 'ibmsg') S.ib.draft = t.value
+})
+document.addEventListener('change', e => {
+  const t = e.target
+  if (t.dataset.mkf) { S.mk[t.dataset.mkf] = t.value; renderMkTable() }
+  else if (t.dataset.mk) { const p = post(S.mk.sel); p[t.dataset.mk] = t.type === 'checkbox' ? t.checked : t.value; toast('Tersimpan.'); app.innerHTML = viewMasukan(); renderMkTable() }
+  else if (t.dataset.pf === 'name') rerender()
 })
 document.addEventListener('keydown', e => { if (e.key === 'Escape') layer.querySelector('.dlg')?.remove() })
 window.addEventListener('hashchange', route)

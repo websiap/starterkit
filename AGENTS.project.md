@@ -15,9 +15,14 @@ Rules for this project branch (`usecase/feedback`). `AGENTS.md` (from `main`) st
   header comment. Never use the name, logo, or images of FeedLog in the product.
 - One plugin, `src/features/feedback/`. RPC methods are prefixed `feedback`; tables `fb_`; migrations
   `feedback_NNNN_<what>`.
-- Visitors (end users of the customer's product) are `fb_visitors`, never starter accounts. Their token travels in the
-  header `X-Feedback-Visitor` and is stored hashed. A conversation, vote, or post of another visitor answers 404.
-- The widget is an iframe of `/widget`; calls from it are same-Origin. Do not add CORS or a `serverApi` prefix for it.
+- One deploy serves several products of one team (`fb_products`). Every content table has `product_id`, every query
+  filters by it, and a record of another product answers 404. A row may only point to rows of its own product. No
+  organizations and no per-product staff: another team runs its own deploy.
+- Per-product options live on the `fb_products` row (`settings JSON` with contract defaults), not in starter settings;
+  global settings hold only the AI provider.
+- Visitors (end users of the customer's product) are `fb_visitors`, never starter accounts. They belong to one product. Their token
+  travels in the header `X-Feedback-Visitor` and is stored hashed; another product's token counts as none. A conversation, vote, or post of another visitor answers 404.
+- The widget is an iframe of `/widget/<slug>`; calls from it are same-Origin. Do not add CORS or a `serverApi` prefix for it.
 - The model is never called inside `Db` or inside a `write(...)`: turns run in the `FeedbackAgent` Durable Object and
   save through `Db` RPC methods.
 - Citations and feedback cards come from tool results checked on the server, never from the model's text.
