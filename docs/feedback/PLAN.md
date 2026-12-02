@@ -101,3 +101,4 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
   (`docs/feedback/prototype/index.html`). Branch created in the worktree `.claude/worktrees/feedback`.
 - 2026-12-02: changed to several products per deploy (one team; another team deploys its own). Added the staff pages
   to the spec and the staff side (product switcher, Masukan, Bantuan, Rilis, Produk) to the prototype.
+- 2026-12-02: moved the worktree to `../websiap-starterkit-feedback`, next to the other project worktrees.
