@@ -13,7 +13,7 @@ Facts that shaped the design:
 - `api.cloudflare.com` sends no CORS headers (`OPTIONS` answers `400 Method OPTIONS not available`). A browser cannot call the Cloudflare API directly; every call goes through a server.
 - Cloudflare offers self-managed OAuth clients (Authorization Code + PKCE, account selection on the consent screen, user-revocable). Public clients need a verified domain, and making a client public is permanent.
 - The starter's first visit shows the first-admin setup screen while the database has no users.
-- The repository is private.
+- The repository is private. (No longer: it is public since 2026-12-01; see Update 2026-12-01.)
 - The installer must run on the Workers free plan (about 10 ms CPU and a small subrequest budget per request).
 
 ## Decision
@@ -82,6 +82,15 @@ Facts that shaped the design:
 
 Consequence for decision 5: OAuth requests "Workers Admin", broader than needed on paper. Scripts write alone can already overwrite or delete every Worker in the account, so the extra risk is small; the installer page explains why the permission is needed and how to revoke it. The manual API token (with exactly "Workers Scripts: Edit" and "Workers R2 Storage: Edit") stays as the narrow alternative. Decision 6 simplifies: there is no refresh token, so the access token is kept only for the tab: in `sessionStorage` (with the chosen account), which survives a refresh, goes when the tab closes, and is not resumed within a minute of its expiry. Nothing else is persisted in the browser and the installer's server never sees it. A manual API token is kept the same way, for the tab only (not in IndexedDB as decision 6 first said).
 
+## Update 2026-12-01: the repository is public
+
+The repository moved from `fadlee/fullstack-hono-react-cf` (private) to `websiap/starterkit` (public), with every branch and tag. `main` and every `usecase/*` branch, and their history, are now readable by anyone.
+
+- **Decisions unchanged.** No decision relied on the code being secret: credentials stay in the user's browser (6), app secrets are generated per install and never committed (9), and `.dev.vars` is not in the repository. Decision 13 already accepted that the user can read the bundled code; now anyone can read the source.
+- **Releases stay in R2.** The installer downloads the zip from its own origin (decision 8) and keeps working when GitHub is slow, down or rate-limiting (60 unauthenticated API requests per hour per IP). Fetching GitHub Release assets from the browser would also need checking for CORS. Nothing to change in `release.yml` or the installer. The release workflow now runs in `websiap/starterkit`, which needs its own `INSTALLER_RELEASES_BUCKET` variable and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
+- **Branches now reach projects automatically.** `release.yml` and the other starter files still reach every project branch from `main`, now also by the workflow that merges `main` into each project branch that passes (`.github/workflows/check-branches.yml`), not only by `sync-main`.
+- **To keep in mind.** A secret committed by mistake is public at once and stays in history: rotate it, do not only delete the file. Project-specific data (client names, real addresses) does not belong in the repository.
+
 ## Alternatives considered
 
 - **Operator-only installer (deploy for clients from our own tool).** Lower risk, but not self-serve.
@@ -89,7 +98,7 @@ Consequence for decision 5: OAuth requests "Workers Admin", broader than needed 
 - **Tokens encrypted in the installer's database** (server key, or a key from a user passphrase or passkey). A database leak or a compromised server would expose every account; the browser-only store needs no recovery story because tokens can be re-created.
 - **The server runs the whole deploy in one request.** Simpler, equally safe, but exceeds free-plan CPU and subrequest limits.
 - **WebContainer running Wrangler in the browser.** CORS still applies, so a relay is still needed; adds a commercial license, tens of MB per session, COOP/COEP headers, and fragility on every Wrangler upgrade.
-- **GitHub Releases as the artifact store.** The repository is private, so the installer would need a GitHub token.
+- **GitHub Releases as the artifact store.** The repository is private, so the installer would need a GitHub token. (The repository is now public, so this reason is gone; R2 stays for the reasons in Update 2026-12-01.)
 - **Version stored as a script tag read through the Cloudflare API.** No `main` change, but lost on a manual `wrangler deploy`, and it cannot report applied migrations.
 
 ## Consequences
