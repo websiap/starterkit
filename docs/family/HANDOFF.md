@@ -15,7 +15,7 @@
 - Realtime across devices is a core requirement (SPEC 4.2, PLAN 1.4), built on catatbareng's pattern.
 - Project named: Worker `family`, Durable Object class `FamilyDb`, `appName` "Keluarga Kita" (final).
 - No feature code yet. `home` and `notes` are still enabled; phase 1.1 changes that.
-- Committed on `usecase/family`, not pushed (pushing waits for the user).
+- Pushed to `origin/usecase/family` on 2026-12-02 (spec, plan, prototype; no feature code).
 
 ## Next
 
