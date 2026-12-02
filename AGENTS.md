@@ -81,6 +81,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Merging the starter (project branches)
 
+- Work on a project branch in its own worktree next to the main checkout: `git worktree add ../websiap-starterkit-<project> usecase/<project>`. Not under `.claude/worktrees/` (the default of Claude Code's worktree tool). The main checkout stays on `main`.
 - After a push to `main`, GitHub Actions merges it into each project branch that merges cleanly and passes; pull the branch before working on it. For a branch it left alone (a conflict or a failure), run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, installs dependencies, checks names and core edits, typechecks, and runs the tests.
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-main --verify`.
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
