@@ -283,6 +283,10 @@ Mobile-first, `areas: 'combined'`, `mobileNav.primary`: Beranda, Uang, Rumah, Ag
 Asisten, Ibadah, Aktivitas, and, for admins, Anggota, Pengaturan rumah, Backup. `home` and `notes` are disabled; `family`
 serves `/` (a short public page with the family name and a "Masuk" button) and `/app`.
 
+Every record (entry, bill, chore, shopping item, stock item, event, recipe, menu slot) opens an edit sheet from its
+row: save, or delete with a second tap to confirm. Items shown read-only from another module (a bill on the
+calendar) say where to change them. A stale save or delete answers 409 and the sheet reloads the current values.
+
 The interactive prototype in `docs/family/prototype/index.html` (sample data, no backend) is the UX reference for
 these screens. When it and this spec disagree, this spec wins; fix the prototype.
 

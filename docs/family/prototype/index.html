@@ -18,7 +18,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .wrap{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:40px;max-width:1180px;margin:0 auto;padding:32px max(4vw,16px);align-items:start}
@@ -84,7 +84,9 @@ button{cursor:pointer}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){.sheet{animation:none}}
 label{display:block;font-size:13px;font-weight:600;color:var(--soft);margin:10px 0 4px}
-input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 12px;font-size:16px}
+textarea{min-height:150px;resize:vertical;line-height:1.5}
+.row[data-edit]{cursor:pointer}
+input,select,textarea{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 12px;font-size:16px}
 .toast{position:absolute;left:18px;right:18px;bottom:92px;background:var(--ink);color:var(--app);padding:12px 14px;border-radius:14px;font-size:14px;font-weight:600;z-index:9;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:none}
 .cardq{background:var(--blue);color:var(--app);border-radius:22px;padding:26px 20px;min-height:190px;display:flex;flex-direction:column;justify-content:space-between}
@@ -249,8 +251,8 @@ const CARDS=[
 const PRAY=[['Subuh','04.03'],['Dzuhur','11.42'],['Ashar','15.08'],['Maghrib','17.59'],['Isya','19.13']];
 
 let S;
-const load=()=>{try{const r=localStorage.getItem('rk-proto-5');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
-const save=()=>{try{localStorage.setItem('rk-proto-5',JSON.stringify(S))}catch{}};
+const load=()=>{try{const r=localStorage.getItem('rk-proto-6');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
+const save=()=>{try{localStorage.setItem('rk-proto-6',JSON.stringify(S))}catch{}};
 load();
 let online=true,flashKey=null;
 let tab='beranda',sub={uang:'transaksi',rumah:'tugas',lainnya:null};
@@ -293,17 +295,17 @@ function renderChrome(){
   $('banner').innerHTML='';
   $('modOpts').innerHTML=[['money','Uang'],['house','Rumah'],['agenda','Agenda'],['couple','Berdua'],['ai','Asisten'],['worship','Ibadah']].map(([v,l])=>`<button data-mod="${v}" aria-pressed="${S.modules[v]}">${l}</button>`).join('');
   $('userOpts').innerHTML=S.members.map(m=>`<button data-user="${m.id}" aria-pressed="${S.user===m.id}">${esc(m.name)} (${esc(m.role)})</button>`).join('');
-  $('screenNote').textContent=NOTES[tab];
+  $('screenNote').textContent=NOTES[tab]+(tab==='lainnya'?'':' Ketuk baris mana pun untuk mengubah atau menghapus. Di lembar edit ada tombol untuk mencoba dua orang mengedit bersamaan (409).');
 }
 
 function segs(key,list){return `<div class="seg" role="group">${list.map(([v,l])=>`<button data-sub="${key}:${v}" aria-pressed="${sub[key]===v}">${l}</button>`).join('')}</div>`}
 
 function entryRow(e){
   const c=S.cats.find(x=>x.id===e.cat);
-  return `<div class="row">${av(e.by)}<div class="t"><b>${esc(e.note)}</b><span>${c?esc(c.name):'Pemasukan'} · ${esc(nameOf(e.by))} · ${shortDate(e.date)}</span></div><span class="amt ${e.type==='in'?'in':''}">${e.type==='in'?'+':'−'}${money(e.amount)}</span></div>`;
+  return `<div class="row" role="button" tabindex="0" data-edit="entry:${e.id}">${av(e.by)}<div class="t"><b>${esc(e.note)}</b><span>${c?esc(c.name):'Pemasukan'} · ${esc(nameOf(e.by))} · ${shortDate(e.date)}</span></div><span class="amt ${e.type==='in'?'in':''}">${e.type==='in'?'+':'−'}${money(e.amount)}</span></div>`;
 }
 function choreRow(c){
-  return `<div class="row ${c.done?'done':''}"><button class="chk" data-chore="${c.id}" aria-pressed="${c.done}" aria-label="Tandai ${esc(c.title)}">${c.done?svg('check',3):''}</button><div class="t"><b>${esc(c.title)}</b><span>${esc(c.when)}</span></div>${c.who==='any'?'<span class="chip">Siapa saja</span>':av(c.who)}</div>`;
+  return `<div class="row ${c.done?'done':''}" role="button" tabindex="0" data-edit="chore:${c.id}"><button class="chk" data-chore="${c.id}" aria-pressed="${c.done}" aria-label="Tandai ${esc(c.title)}">${c.done?svg('check',3):''}</button><div class="t"><b>${esc(c.title)}</b><span>${esc(c.when)}</span></div>${c.who==='any'?'<span class="chip">Siapa saja</span>':av(c.who)}</div>`;
 }
 function budgetRow(c){
   const used=monthOut(c.id),p=c.budget?used/c.budget:0,cls=p>=1?'over':p>=.8?'warn':'';
@@ -312,15 +314,15 @@ function budgetRow(c){
 function billRow(b){
   const d=b.due-2;
   const label=b.paid?'Lunas':d<0?'Lewat '+(-d)+' hari':d===0?'Hari ini':d+' hari lagi';
-  return `<div class="row"><div class="t"><b>${esc(b.name)}</b><span>Jatuh tempo tgl ${b.due} · ${money(b.amount)}</span></div>${b.paid?'<span class="chip">Lunas</span>':`<span class="chip ${d<=3?'red':'sun'}">${label}</span><button class="btn sm" data-pay="${b.id}">Bayar</button>`}</div>`;
+  return `<div class="row" role="button" tabindex="0" data-edit="bill:${b.id}"><div class="t"><b>${esc(b.name)}</b><span>Jatuh tempo tgl ${b.due} · ${money(b.amount)}</span></div>${b.paid?'<span class="chip">Lunas</span>':`<span class="chip ${d<=3?'red':'sun'}">${label}</span><button class="btn sm" data-pay="${b.id}">Bayar</button>`}</div>`;
 }
 function stockRow(s){
   const low=s.qty<s.min,exp=s.exp&&daysBetween(TODAY,s.exp)<=3;
-  return `<div class="row"><div class="t"><b>${esc(s.name)}</b><span>${s.qty} ${esc(s.unit)} · min ${s.min}${s.exp?' · kedaluwarsa '+shortDate(s.exp):''}</span></div>${low?'<span class="chip red">Menipis</span>':''}${exp?'<span class="chip sun">Segera habis</span>':''}<button class="btn ghost sm" data-tobuy="${s.id}" aria-label="Tambah ${esc(s.name)} ke belanja">+ Belanja</button></div>`;
+  return `<div class="row" role="button" tabindex="0" data-edit="stock:${s.id}"><div class="t"><b>${esc(s.name)}</b><span>${s.qty} ${esc(s.unit)} · min ${s.min}${s.exp?' · kedaluwarsa '+shortDate(s.exp):''}</span></div>${low?'<span class="chip red">Menipis</span>':''}${exp?'<span class="chip sun">Segera habis</span>':''}<button class="btn ghost sm" data-tobuy="${s.id}" aria-label="Tambah ${esc(s.name)} ke belanja">+ Belanja</button></div>`;
 }
 function eventRow(e){
   const d=new Date(e.date+'T00:00:00');
-  return `<div class="row"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${d.getDate()}</b><span class="small">${d.toLocaleDateString('id-ID',{weekday:'short'})}</span></div><div class="t"><b>${esc(e.title)}</b><span>${e.time?esc(e.time)+' · ':''}${esc(nameOf(e.who))}${e.from?' · dari '+esc(e.from):''}</span></div>${e.special?'<span class="chip red">Hari spesial</span>':e.from?'<span class="chip">Otomatis</span>':''}</div>`;
+  return `<div class="row" role="button" tabindex="0" data-edit="event:${e.id}"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${d.getDate()}</b><span class="small">${d.toLocaleDateString('id-ID',{weekday:'short'})}</span></div><div class="t"><b>${esc(e.title)}</b><span>${e.time?esc(e.time)+' · ':''}${esc(nameOf(e.who))}${e.from?' · dari '+esc(e.from):''}</span></div>${e.special?'<span class="chip red">Hari spesial</span>':e.from?'<span class="chip">Otomatis</span>':''}</div>`;
 }
 
 const fmtQ=n=>String(Math.round(n*100)/100).replace('.',',');
@@ -404,11 +406,11 @@ function rumah(){
   }
   if(sub.rumah==='belanja'){
     const got=S.shop.filter(s=>s.got).length;
-    h+=`<div class="card"><h2>Daftar belanja <span class="small">${got}/${S.shop.length} didapat</span></h2>${S.shop.map(s=>`<div class="row ${s.got?'done':''}"><button class="chk" data-shop="${s.id}" aria-pressed="${s.got}" aria-label="Tandai ${esc(s.name)}">${s.got?svg('check',3):''}</button><div class="t"><b>${esc(s.name)}</b><span>${s.for?'untuk '+esc(s.for)+' · ':''}ditambah ${esc(nameOf(s.by))}</span></div></div>`).join('')||'<div class="empty">Daftar kosong. Tambah dari tombol +.</div>'}</div>${got?`<button class="btn red" style="width:100%" data-go="selesai">Selesai belanja (${got} barang)</button>`:''}`;
+    h+=`<div class="card"><h2>Daftar belanja <span class="small">${got}/${S.shop.length} didapat</span></h2>${S.shop.map(s=>`<div class="row ${s.got?'done':''}" role="button" tabindex="0" data-edit="shop:${s.id}"><button class="chk" data-shop="${s.id}" aria-pressed="${s.got}" aria-label="Tandai ${esc(s.name)}">${s.got?svg('check',3):''}</button><div class="t"><b>${esc(s.name)}</b><span>${s.for?'untuk '+esc(s.for)+' · ':''}ditambah ${esc(nameOf(s.by))}</span></div></div>`).join('')||'<div class="empty">Daftar kosong. Tambah dari tombol +.</div>'}</div>${got?`<button class="btn red" style="width:100%" data-go="selesai">Selesai belanja (${got} barang)</button>`:''}`;
   }
   if(sub.rumah==='stok')h+=`<div class="card"><h2>Stok dapur</h2>${S.stock.map(stockRow).join('')}</div>`;
   if(sub.rumah==='menu')h+=S.menu.map((m,i)=>`<div class="card"><h2>${esc(m.day)}</h2>${MEALS.map(([k,l])=>{const v=m[k],r=S.recipes.find(x=>x.title===v);return `<div class="row" role="button" tabindex="0" data-meal="${i}:${k}" aria-label="Ubah menu ${esc(m.day)} ${l}"><span class="chip">${l}</span><div class="t"><b ${v?'':'style="color:var(--soft);font-weight:500"'}>${v?esc(v):'Belum diisi'}</b>${r?`<span>${m.serv?.[k]??r.serv} porsi · dari resep</span>`:''}</div>${r?'<button class="link" data-goto="rumah:resep">Resep</button>':''}<span aria-hidden="true" class="small">›</span></div>`}).join('')}</div>`).join('')+`<p class="small" style="margin:0 0 10px">Ketuk menu untuk mengubah atau mengosongkan.</p><button class="btn ghost" style="width:100%" data-go="bahan">Masukkan bahan menu ke belanja</button>`;
-  if(sub.rumah==='resep')h+=S.recipes.map(r=>`<div class="card"><h2>${esc(r.title)} <span>${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join(' ')}</span></h2><div class="row"><div class="t"><b>Porsi</b><span>resep asli ${r.serv} porsi</span></div><button class="btn ghost sm" data-serv="${r.id}:-1" aria-label="Kurangi porsi">−</button><b style="min-width:24px;text-align:center">${r.want}</b><button class="btn ghost sm" data-serv="${r.id}:1" aria-label="Tambah porsi">+</button></div>${r.ing.map(([q,u,n])=>`<div class="row"><div class="t"><b style="font-weight:500">${esc(n)}</b></div><span class="amt">${q==null?'':fmtQ(q*r.want/r.serv)+' '+esc(u)}</span></div>`).join('')}<button class="btn ghost" style="width:100%;margin-top:8px" data-rcp="${r.id}">Masukkan bahan ke belanja</button></div>`).join('')+'<p class="small">Contoh resep ditulis untuk prototype ini.</p>';
+  if(sub.rumah==='resep')h+=S.recipes.map(r=>`<div class="card"><h2>${esc(r.title)} <span>${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join(' ')} <button class="link" data-edit="recipe:${r.id}">Ubah</button></span></h2><div class="row"><div class="t"><b>Porsi</b><span>resep asli ${r.serv} porsi</span></div><button class="btn ghost sm" data-serv="${r.id}:-1" aria-label="Kurangi porsi">−</button><b style="min-width:24px;text-align:center">${r.want}</b><button class="btn ghost sm" data-serv="${r.id}:1" aria-label="Tambah porsi">+</button></div>${r.ing.map(([q,u,n])=>`<div class="row"><div class="t"><b style="font-weight:500">${esc(n)}</b></div><span class="amt">${q==null?'':fmtQ(q*r.want/r.serv)+' '+esc(u)}</span></div>`).join('')}<button class="btn ghost" style="width:100%;margin-top:8px" data-rcp="${r.id}">Masukkan bahan ke belanja</button></div>`).join('')+'<p class="small">Contoh resep ditulis untuk prototype ini.</p>';
   return h;
 }
 
@@ -505,6 +507,71 @@ function remoteChange(){
   render();toast(nameOf(other)+' '+r[1]);
 }
 
+// Edit sheets: one generic form per kind. Every record carries a version `v`; a stale save or delete answers 409.
+const memberOpts=()=>[['any','Siapa saja'],...S.members.map(m=>[m.id,m.name])];
+const ingText=r=>r.ing.map(([q,u,n])=>q==null?n:`${fmtQ(q)} ${u} ${n}`).join('\n');
+const EDIT={
+  entry:{list:'entries',title:'transaksi',name:e=>e.note,fields:e=>[['note','Catatan','text'],['amount','Jumlah (Rp)','money'],...(e.type==='out'?[['cat','Kategori','select',S.cats.map(c=>[c.id,c.name])]]:[]),['wallet','Dompet','select',visibleWallets().map(w=>[w.id,w.name])],['date','Tanggal','date']]},
+  bill:{list:'bills',title:'tagihan',name:b=>b.name,fields:()=>[['name','Nama','text'],['amount','Jumlah per bulan (Rp)','money'],['due','Jatuh tempo (tanggal 1–28)','int',1,28]]},
+  chore:{list:'chores',title:'tugas',name:c=>c.title,fields:()=>[['title','Tugas','text'],['who','Siapa','select',memberOpts()],['when','Kapan dan ulangi','text']]},
+  shop:{list:'shop',title:'barang belanja',name:x=>x.name,fields:()=>[['name','Barang dan jumlah','text']],after:x=>{delete x.item}},
+  stock:{list:'stock',title:'stok',name:x=>x.name,fields:()=>[['name','Nama','text'],['qty','Jumlah sekarang','num'],['unit','Satuan','text'],['min','Batas minimum','num'],['exp','Kedaluwarsa (boleh kosong)','date?']]},
+  event:{list:'events',title:'acara',name:e=>e.title,fields:()=>[['title','Judul','text'],['date','Tanggal','date'],['time','Jam (boleh kosong, mis. 09.00)','text?'],['who','Siapa','select',memberOpts()]]},
+  recipe:{list:'recipes',title:'resep',name:r=>r.title,fields:()=>[['title','Judul','text'],['serv','Porsi resep','int',1,50],['tags','Label, pisahkan dengan koma','tags'],['ing','Bahan, satu per baris: jumlah satuan nama (tanpa jumlah juga boleh)','ing']],
+    after:(r,old)=>{if(old.title!==r.title)S.menu.forEach(m=>MEALS.forEach(([k])=>{if(m[k]===old.title)m[k]=r.title}));r.want=r.serv}}
+};
+const findRec=key=>{const[k,id]=key.split(':');return[EDIT[k],S[EDIT[k].list].find(x=>x.id==id)]};
+function openEdit(key){
+  const[def,x]=findRec(key);
+  if(!x){closeSheet();toast('Data ini sudah dihapus anggota lain.');render();return}
+  if(x.from){toast(`Ini dari ${x.from}. Ubah di sana.`);return}
+  const val=(f)=>f[2]==='tags'?x.tags.join(', '):f[2]==='ing'?ingText(x):(x[f[0]]??'');
+  const input=f=>{const id='f-'+f[0],v=val(f);
+    if(f[2]==='select')return `<select id="${id}">${f[3].map(([o,l])=>`<option value="${esc(o)}" ${String(v)===String(o)?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+    if(f[2]==='ing')return `<textarea id="${id}">${esc(v)}</textarea>`;
+    const type=f[2].startsWith('date')?'date':['money','num','int'].includes(f[2])?'text':'text';
+    return `<input id="${id}" type="${type}" ${['money','num','int'].includes(f[2])?'inputmode="decimal"':''} value="${esc(v)}">`};
+  $('sheet').innerHTML=`<div class="grab"></div><h3>Ubah ${def.title}</h3><form id="editform" data-edit="${key}" data-v="${x.v??1}">${def.fields(x).map(f=>`<label for="f-${f[0]}">${esc(f[1])}</label>${input(f)}`).join('')}<div style="display:flex;gap:8px;margin-top:16px"><button type="button" class="btn ghost" style="flex:1" data-del>Hapus</button><button class="btn red" style="flex:2">Simpan</button></div><button type="button" class="link" style="margin-top:14px" data-clash>Simulasikan: ${esc(nameOf(otherMember()))} mengubah ini lebih dulu</button></form>`;
+  $('sheetbg').classList.add('open');setTimeout(()=>$('sheet').querySelector('input,textarea')?.focus(),50);
+}
+const otherMember=()=>S.members.find(m=>m.id!==S.user)?.id??'dimas';
+// 409: the record changed after the sheet was opened. The sheet reloads with the new values.
+function stale(form,x){if((x.v??1)==form.dataset.v)return false;toast('Data sudah diubah anggota lain. Muat ulang.');openEdit(form.dataset.edit);return true}
+function saveEdit(form){
+  const[def,x]=findRec(form.dataset.edit);
+  if(!x){closeSheet();toast('Data ini sudah dihapus anggota lain.');render();return}
+  if(stale(form,x))return;
+  const next={};
+  for(const f of def.fields(x)){
+    const raw=$('f-'+f[0]).value.trim(),[k,label,type]=f;
+    if(type==='text'||type==='date'){if(!raw){toast(label.split(' (')[0]+' wajib diisi.');return}next[k]=raw}
+    else if(type==='text?'||type==='date?')next[k]=raw;
+    else if(type==='select')next[k]=raw;
+    else if(type==='money'){const n=parseInt(raw.replace(/\D/g,''),10);if(!n||n<=0){toast('Jumlah harus angka lebih dari 0.');return}next[k]=n}
+    else if(type==='num'){const n=parseFloat(raw.replace(',','.'));if(!(n>=0)){toast(label+' harus angka 0 atau lebih.');return}next[k]=n}
+    else if(type==='int'){const n=parseInt(raw,10);if(!(n>=f[3]&&n<=f[4])){toast(`${label.split(' (')[0]} harus ${f[3]}–${f[4]}.`);return}next[k]=n}
+    else if(type==='tags')next[k]=raw.split(',').map(t=>t.trim()).filter(Boolean);
+    else if(type==='ing'){const lines=raw.split('\n').map(l=>l.trim()).filter(Boolean);if(!lines.length){toast('Isi minimal satu bahan.');return}
+      next[k]=lines.map(l=>{const m=l.match(/^(\d+(?:[.,]\d+)?)\s+(\S+)\s+(.+)$/);return m?[parseFloat(m[1].replace(',','.')),m[2],m[3]]:[null,'',l]})}
+  }
+  const old={...x};Object.assign(x,next);x.v=(x.v??1)+1;def.after?.(x,old);
+  log(`mengubah ${def.title} ${def.name(x)}`);closeSheet();render();toast('Tersimpan. Anggota lain langsung melihat perubahannya.');
+}
+function deleteEdit(form,btn){
+  const[def,x]=findRec(form.dataset.edit);
+  if(!x){closeSheet();toast('Data ini sudah dihapus anggota lain.');render();return}
+  if(stale(form,x))return;
+  if(!btn.dataset.sure){btn.dataset.sure='1';btn.textContent='Yakin hapus?';btn.classList.remove('ghost');return}
+  S[def.list]=S[def.list].filter(y=>y!==x);log(`menghapus ${def.title} ${def.name(x)}`);closeSheet();render();toast(`${def.name(x)} dihapus.`);
+}
+function clash(form){
+  const[def,x]=findRec(form.dataset.edit);if(!x)return;
+  const k=def.fields(x).find(f=>f[2]==='text')[0];
+  x[k]=x[k]+' (diubah '+nameOf(otherMember())+')';x.v=(x.v??1)+1;
+  S.activity.unshift({who:otherMember(),text:`mengubah ${def.title} ${def.name(x)}`,at:'baru saja'});render();
+  toast(nameOf(otherMember())+' baru saja mengubah ini di HP-nya. Sekarang tekan Simpan.');
+}
+
 // Simulated agent: in the real app a model picks tools from tools.ts; here a few patterns stand in for it.
 let aiBusy=false;
 const CATS=[[/sayur|beras|lauk|telur|minyak|makan|dapur|pasar|galon/,'dapur'],[/bensin|ojek|parkir|tol|grab/,'transport'],[/listrik|air|internet|iuran/,'tagihan'],[/spp|sekolah|les|buku/,'anak'],[/obat|dokter|apotek/,'sehat']];
@@ -589,7 +656,7 @@ function go(id){
 }
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-go],[data-tab],[data-meal]');if(!t)return;
+  const t=e.target.closest('button,[data-go],[data-tab],[data-meal],[data-edit]');if(!t)return;
   const d=t.dataset;
   if(d.tab){tab=d.tab;if(tab==='lainnya')sub.lainnya=null;render();$('screen').scrollTop=0;return}
   if(d.goto){const[a,b]=d.goto.split(':');tab=a;sub[a]=b;render();$('screen').scrollTop=0;return}
@@ -600,6 +667,9 @@ document.addEventListener('click',e=>{
   if(d.mut){t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');t.innerHTML=t.getAttribute('aria-pressed')==='true'?svg('check',3):'';t.closest('.row').classList.toggle('done');return}
   if(d.pay){if(!canWrite())return;const b=S.bills.find(x=>x.id==d.pay);b.paid=true;S.entries.push({id:S.nextId++,date:TODAY,type:'out',amount:b.amount,cat:'tagihan',wallet:'bca',note:b.name,by:S.user});log(`membayar ${b.name} Rp${fmt.format(b.amount)}`);toast(b.name+' lunas dan tercatat sebagai pengeluaran.');render();return}
   if(d.tobuy){if(!canWrite())return;const s=S.stock.find(x=>x.id==d.tobuy);if(!S.shop.some(x=>x.name===s.name))S.shop.push({id:S.nextId++,name:s.name,by:S.user,got:false});toast(s.name+' masuk daftar belanja.');render();return}
+  if(d.edit&&!t.closest('form')){openEdit(d.edit);return}
+  if(d.del!==undefined){deleteEdit($('editform'),t);return}
+  if(d.clash!==undefined){clash($('editform'));return}
   if(d.meal&&!t.closest('form')){const[i,k]=d.meal.split(':');mealSheet(i,k);return}
   if(d.mealclear!==undefined){saveMeal($('mealform'),true);return}
   if(d.ask){ask(d.ask);return}
@@ -629,12 +699,14 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('sheetbg').classList.contains('open'))closeSheet();
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-go]')){e.preventDefault();go(e.target.dataset.go)}
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-edit]')){e.preventDefault();openEdit(e.target.dataset.edit)}
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-meal]')){e.preventDefault();const[i,k]=e.target.dataset.meal.split(':');mealSheet(i,k)}
 });
 $('sheetbg').addEventListener('click',e=>{if(e.target.id==='sheetbg')closeSheet()});
 document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.id==='qform')saveQuick();
+  if(e.target.id==='editform'){saveEdit(e.target);return}
   if(e.target.id==='mealform'){saveMeal(e.target,false);return}
   if(e.target.id==='askform'){const v=$('ask-in').value.trim();if(v)ask(v);return}
   if(e.target.id==='doneform'){
