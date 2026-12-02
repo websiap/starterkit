@@ -267,6 +267,10 @@ One place for what the family owns and what each thing asks of them: taxes, serv
 its value. It replaces the asset list once planned in `money` and the inventory and maintenance lists once
 planned in `house`. Shared by every member, like the other modules.
 
+On by default; the admin turns it off in Pengaturan rumah (`family.modules.assets`) and each member can hide it
+from their own menu (section 4). Turned off, it keeps its data; its screens, Beranda card, calendar items,
+reminders, and tools disappear, and net worth in `money` counts wallets and debts only.
+
 - **Asset**: name, kind (Kendaraan, Properti, Elektronik, Perabot, Emas & perhiasan, Investasi, Lainnya), an
   identifying number (plate, serial number, NOP of a property; free text), location (room), used by (a member or
   the family), purchase date and price, photo, notes. A vehicle also has its odometer (km).
