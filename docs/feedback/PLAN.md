@@ -18,15 +18,18 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
       `posts.ts`, `help.ts`, `inbox.ts`, `agent-store.ts`, `jobs.ts`), `settings.ts`, `client.ts`
 - [ ] Migration `feedback_0001_core`: products, visitors, boards, posts, votes, comments, subscriptions, posts FTS
       (with `product_id UNINDEXED`), rate, jobs; every content table with `product_id` and indexes led by it
-- [ ] Products: create (default boards and collection), edit, archive; `settings JSON` schema with defaults;
-      write-only SSO secret; product resolution from `Host` or `/p/<slug>/`; tests for cross-product 404s
+- [ ] Products: create (default boards and collection), edit (slug fixed), archive; `settings JSON` schema with
+      defaults; write-only SSO secret; product resolution from `Host` or `/p/<slug>/`; tests for cross-product 404s
 - [ ] Staff shell: product switcher in the sidebar (`?p=`, remembered), "Buat produk pertama" empty state,
       `/admin/feedback/produk` list and the product page's Umum tab
 - [ ] Visitor tokens: issue per product, hash, read from `X-Feedback-Visitor`, reject another product's token; rate
       limiter helper keyed by product, with tests
 - [ ] Check that the starter's same-Origin check and session work on a second host (custom domain) in `bun run dev`
+- [ ] Check that the Durable Object's SQLite has FTS5 with the `trigram` tokenizer, and that a backup and restore keep
+      an FTS table's rows (a throwaway test table)
 - [ ] `src/project/testing.ts` so the shared starter tests pass
-- [ ] Temporary `/` page (product list) so the site does not 404 before phase 1
+- [ ] Temporary `/` page (product list) so the site does not 404 before phase 1; `/admin` redirects to
+      `/admin/feedback/produk`
 
 ## Phase 1: feedback board and portal
 
@@ -37,18 +40,18 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
       `/roadmap`, `robots.txt.tsx`, `sitemap.xml.tsx` per host, meta, Open Graph, canonical, product colour and logo
 - [ ] Portal client entry: guest token, vote, comment, new post dialog with similar posts, guests-off state
 - [ ] Staff `/app/masukan`: table, filters, bulk status, post sheet (status, board, pin, merge, notes)
-- [ ] Rate limits (429 sentences) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
-- [ ] MCP tools: `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
+- [ ] Rate limits (per visitor, and per IP at five times those; 429 sentences) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
+- [ ] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
       `create_board`
 - [ ] Manual pass: a guest posts on a phone, a second guest finds it through similar posts and votes, staff merges a
       duplicate and moves the post to Dikerjakan, the roadmap shows it; the second product's portal shows none of it
 
 ## Phase 2: help center and changelog
 
-- [ ] Migration `feedback_0002_help`: collections, articles, chunks (+ FTS, rowless), changelog, changelog posts
+- [ ] Migration `feedback_0002_help`: collections, articles, chunks (+ FTS, kept in backups), changelog, changelog posts
 - [ ] Markdown renderer with sanitizing allowlist, shared by portal, widget, and staff
 - [ ] Staff `/app/bantuan`: collections, articles, reorder, draft / publish, AI switch, preview
-- [ ] Chunking on save; rebuild job when chunks are missing (after a restore)
+- [ ] Chunking in the same write as the article save; test that a backup and restore keep chunks searchable
 - [ ] Portal `/bantuan`, collection, article, search, "Apakah ini membantu?"
 - [ ] Staff `/app/rilis` and portal `/rilis`: draft, link Selesai posts, publish (admin), status prompt
 - [ ] MCP tools: `search_help`, `get_article`, `create_article`, `update_article`, `list_changelog`, `draft_changelog`,
@@ -58,16 +61,21 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 ## Phase 3: widget and Inbox (people only)
 
 - [ ] Migration `feedback_0003_inbox`: conversations, messages, rules, files
-- [ ] `/widget.js` loader (launcher, close behaviours, lazy iframe, `postMessage`, unread badge, queue API)
-- [ ] `/widget/<slug>` client page with `frame-ancestors` from the product's widget domains; tabs Beranda, Bantuan,
-      Masukan, Pesan
-- [ ] SSO: JWT verify (HS256, `exp`), identify, claim guest data, logout; tests with expired and forged tokens
+- [ ] `/widget.js?p=<slug>` loader generated per product (settings, widget domains, and iframe origin written in;
+      no API call; does nothing on an unlisted origin), launcher, close behaviours, hidden iframe after idle,
+      `postMessage` with origin checks both ways, unread badge, queue API
+- [ ] `/widget/<slug>` client page (from `portal_host` when set) with `frame-ancestors` from the product's widget
+      domains; small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
+- [ ] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (votes insert-or-ignore, recount),
+      logout; tests with expired, forged, and other-product tokens
 - [ ] Conversations: start, visitor message (`client_id` idempotency), `after=<seq>` reads, read marks
 - [ ] Inbox `/app`: all products or one, product chips, list with filters and search, thread, visitor panel, reply, internal note, snooze, close
-- [ ] WebSockets: staff socket (session), widget socket (HMAC ticket), `afterWrite` events, reconnect with backoff;
+- [ ] WebSockets: staff socket (session), widget socket (HMAC ticket, key from `SETTINGS_KEY` by HKDF), `afterWrite` events, reconnect with backoff;
       widget `/unread` polling while closed
 - [ ] Alarm: snooze wake-ups through `fb_jobs`
-- [ ] Product page tabs Widget (live launcher preview, install snippet with copy) and SSO
+- [ ] "Hapus data pengguna" (admin) in the visitor panel; "Pengguna dihapus" and "Mantan anggota tim" labels; tests
+- [ ] Product page tabs Widget (live launcher preview, install snippet with copy, warning while no widget domain is
+      set) and SSO
 - [ ] Manual pass: a test host page on another port embeds the widget; a guest writes, staff replies from the Inbox,
       the reply appears live; identify with a JWT moves the guest's thread to the identified visitor; a second host page
       with the other product lands in the same Inbox with its own chip
@@ -76,7 +84,9 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 - [ ] Global AI provider and test button ("Uji koneksi") on `/admin/feedback/ai`; product tabs AI (on/off, model,
       assistant name, instructions, limits) and Aturan (at most 20 per product)
-- [ ] `FeedbackAgent` Durable Object: one turn at a time, SSE events, 6 tool rounds, 90-second limit
+- [ ] Run start in `feedbackAddVisitorMessage` (409 while a run is `running`, in the same block); `FeedbackAgent`
+      runs the given run id: SSE events (best-effort writes), 6 tool rounds, 90-second limit; `feedbackSaveAiReply`
+      saves nothing for a run that is no longer `running`; tests for both races
 - [ ] OpenAI-compatible client over `fetch` (streaming, tool calls), tested against a fake server in tests
 - [ ] Tools with contract validation; citation check; feedback cards from tool results
 - [ ] System prompt (MIT notice), untrusted-data wrapping, history window, page context
@@ -85,7 +95,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - [ ] `/admin/feedback/ai`: usage for 30 days, per product and in total
 - [ ] MCP tools: `list_conversations`, `get_conversation` (and `list_products` from phase 1)
 - [ ] Manual pass with a real model: a question answered from an article with a source card, a bug report recorded as
-      a post, a refund request handed off by a rule, a staff takeover while the AI is typing
+      a post, a refund request handed off by a rule, a staff takeover while the AI is typing, the browser closed
+      mid-turn (the reply is there on reload)
 
 ## Phase 5: options (the user picks the order)
 
@@ -102,3 +113,7 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - 2026-12-02: changed to several products per deploy (one team; another team deploys its own). Added the staff pages
   to the spec and the staff side (product switcher, Masukan, Bantuan, Rilis, Produk) to the prototype.
 - 2026-12-02: moved the worktree to `../websiap-starterkit-feedback`, next to the other project worktrees.
+- 2026-12-03: review of the spec. Loader generated per product (`/widget.js?p=<slug>`, no CORS), iframe from the
+  portal host, hidden iframe for unread; chunks kept in backups (no rebuild job); AI run start and cancel decided in
+  `Db`; `/admin` redirect; slug fixed; `postMessage` origin checks and JWT `aud`; ticket key from `SETTINGS_KEY`;
+  deleting a visitor's data; FTS stores its own text; per-IP limits looser; new posts start in `review`.

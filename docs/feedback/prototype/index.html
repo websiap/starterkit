@@ -416,7 +416,7 @@ function viewWidget() {
   const p = cur(), a = p.app
   return `<div class="host" id="host"><div class="hostbar"><b>${esc(p.name)}</b><span class="small" style="opacity:.8">${esc(a.title)}</span><span class="small" style="margin-left:auto;opacity:.8">${esc(a.who)}</span></div>
   <div class="hostbody">${a.kpis.map(([k, v]) => `<div class="k"><span class="mut small">${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
-  <div class="k" style="grid-column:1/-1"><b style="font-size:18px">Ini contoh aplikasi ${esc(p.name)} yang dipakai pelanggan.</b><p class="mut small" style="margin-top:6px">Widget dipasang dengan satu baris script dan <code>data-product="${esc(p.id)}"</code>. Klik tombol bulat di pojok bawah, pilih "Kirim pesan", lalu coba tanya ${esc(a.tryText)}. Ganti produk di bar atas untuk melihat widget produk lain. Sisi tim ada di "Aplikasi tim".</p></div></div>
+  <div class="k" style="grid-column:1/-1"><b style="font-size:18px">Ini contoh aplikasi ${esc(p.name)} yang dipakai pelanggan.</b><p class="mut small" style="margin-top:6px">Widget dipasang dengan satu baris script: <code>widget.js?p=${esc(p.id)}</code>. Klik tombol bulat di pojok bawah, pilih "Kirim pesan", lalu coba tanya ${esc(a.tryText)}. Ganti produk di bar atas untuk melihat widget produk lain. Sisi tim ada di "Aplikasi tim".</p></div></div>
   <div id="wl"></div></div>`
 }
 function renderLauncher() {
@@ -703,7 +703,7 @@ function viewProdukDetail(id, tab) {
   const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="set" data-k="${key}" data-id="${v}" aria-pressed="${s[key] === v}">${t}</button>`).join('')}</div>`
   let body = ''
   if (tab === 'umum') body = `<div class="grp" style="max-width:640px"><div class="f"><label for="pn">Nama produk</label><input type="text" id="pn" value="${esc(p.name)}" data-pf="name"></div>
-    <div class="f"><label>Slug</label><p><code>${esc(p.id)}</code> <span class="small mut">dipakai di <code>data-product</code> dan <code>/p/${esc(p.id)}/</code>. Tidak bisa diubah setelah widget dipasang.</span></p></div>
+    <div class="f"><label>Slug</label><p><code>${esc(p.id)}</code> <span class="small mut">dipakai di <code>widget.js?p=</code> dan <code>/p/${esc(p.id)}/</code>. Tidak bisa diubah.</span></p></div>
     <div class="f"><label>Warna</label><div class="colors" role="group" aria-label="Warna produk">${COLORS.map(c => `<button type="button" data-act="pcolor" data-id="${c}" style="--c:${c}" aria-pressed="${p.color === c}" aria-label="Warna ${c}"></button>`).join('')}</div></div></div>
     <div class="grp" style="max-width:640px"><h3>Arsipkan</h3><p class="small mut">Portal dan widget berhenti, Inbox menyembunyikan percakapannya. Data tetap ada dan bisa dipulihkan.</p><button class="btn sm danger" style="margin-top:10px" data-act="archive" data-id="${p.id}">Arsipkan ${esc(p.name)}</button></div>`
   else if (tab === 'portal') body = `<div class="grp" style="max-width:640px"><div class="f"><label for="ph">Domain portal</label><input type="text" id="ph" value="${esc(p.host)}" data-pf="host" placeholder="feedback.produkanda.id"><p class="tiny mut" style="margin-top:4px">Kosong: portal ada di <code>${MAIN_HOST}/p/${esc(p.id)}/</code>. Domain ditambahkan ke Worker sebagai custom domain Cloudflare.</p></div>
@@ -733,7 +733,7 @@ function viewProdukDetail(id, tab) {
   return shell('produk', `<span class="logo" style="display:inline-grid;vertical-align:middle;margin-right:10px;background:${p.color}" aria-hidden="true">${letter(p)}</span>${esc(p.name)}`, `<div class="pane"><nav class="tabs" aria-label="Pengaturan produk" style="margin-bottom:18px;display:inline-flex">${PTABS.map(([k, t]) => `<a href="#produk/${p.id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>${body}</div>`,
     {sub:`<a href="#produk">← Semua produk</a> · Perubahan langsung terlihat. Di aplikasi sungguhan setiap tab punya tombol Simpan.`})
 }
-const snippet = p => `<script src="https://${MAIN_HOST}/widget.js" data-product="${p.id}" async><\/script>\n<script>\n  window.FeedbackWidget = window.FeedbackWidget || []\n  FeedbackWidget.push(['identify', '<token JWT dari server ${p.name}>'])\n<\/script>`
+const snippet = p => `<script src="https://${MAIN_HOST}/widget.js?p=${p.id}" async><\/script>\n<script>\n  window.FeedbackWidget = window.FeedbackWidget || []\n  FeedbackWidget.push(['identify', '<token JWT dari server ${p.name}>'])\n<\/script>`
 function renderPreview() {
   const el = document.getElementById('prevl'); if (!el) return
   const s = S.set, p = cur()

@@ -22,12 +22,18 @@ Rules for this project branch (`usecase/feedback`). `AGENTS.md` (from `main`) st
   global settings hold only the AI provider.
 - Visitors (end users of the customer's product) are `fb_visitors`, never starter accounts. They belong to one product. Their token
   travels in the header `X-Feedback-Visitor` and is stored hashed; another product's token counts as none. A conversation, vote, or post of another visitor answers 404.
-- The widget is an iframe of `/widget/<slug>`; calls from it are same-Origin. Do not add CORS or a `serverApi` prefix for it.
+- The widget is an iframe of `/widget/<slug>` loaded by the generated `/widget.js?p=<slug>`; calls from it are
+  same-Origin and the loader calls no API. Do not add CORS or a `serverApi` prefix for it. Both sides check the
+  `postMessage` origin.
 - The model is never called inside `Db` or inside a `write(...)`: turns run in the `FeedbackAgent` Durable Object and
   save through `Db` RPC methods.
 - Citations and feedback cards come from tool results checked on the server, never from the model's text.
 - WebSocket hooks never write. Every change is an HTTP route and a `write(...)` method; `afterWrite` sends change events
   (ids and `seq`), never message contents.
 - The plugin owns the Durable Object `alarm`; all background work goes through `fb_jobs`.
-- `fb_chunks` and its FTS table are derived data (rowless) and are rebuilt by a job.
+- `fb_chunks` and its FTS table are written in the same write as the article and kept in backups; FTS tables store
+  their own text (no `content=`). The only rowless table is `fb_rate`.
+- A product's slug never changes after it is created.
+- Whether an AI turn runs is decided in `Db` (`fb_agent_runs`, at most one `running` per conversation), never in
+  `FeedbackAgent`.
 - Markdown is rendered by the one sanitizing renderer; never store or render raw HTML.

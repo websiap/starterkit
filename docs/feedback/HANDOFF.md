@@ -11,6 +11,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   products (Kasir Pintar with its own domain, RestoKu under `/p/restoku/`) and the whole staff app: product switcher,
   Inbox for all products, Masukan (table, sheet, merge, bulk status), Bantuan editor, Rilis, Produk (list, new product,
   tabs Umum, Portal, Widget, AI, Aturan, SSO), Asisten AI (provider and usage), and a Pengelola / Tim support toggle.
+- 2026-12-03: spec reviewed and updated (PLAN's log lists the changes); prototype snippet changed to
+  `widget.js?p=<slug>`, and the artifact copy republished.
 - `bun run init-project feedback --app-name "Feedback"` done (Worker `feedback`, class `FeedbackDb`); the check passes.
 - Nothing of the plugin is built. Spec, plan, and prototype are committed and pushed to `origin/usecase/feedback`.
   The user asks for commits and pushes explicitly.
