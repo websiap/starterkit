@@ -23,6 +23,7 @@ Phase 1, step 1.1 (project config). Worship is not in v1: it is phase 8, after `
 
 ## Good to know
 
-- The worktree lives at `.claude/worktrees/family` in the main checkout.
+- The worktree lives at `../websiap-starterkit-family` (a sibling of the main checkout, like the other
+  branches). It has no `node_modules` yet: run `bun install` before `bun run check` or `bun run dev`.
 - The prototype is one static HTML file with sample data and no network calls; open it directly in a browser.
   It is also published as a private claude.ai artifact (link in the session that made it, not stored here).
