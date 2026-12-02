@@ -9,6 +9,9 @@
 - Members join through invitation links in v1 (SPEC 3.1, chosen by the user).
 - Recipes, meal plan, and shopping adopt `usecase/ai-agent-meal-helper`'s data shape; an optional assistant (in-app
   chat with the family's own provider, plus MCP tools per plugin) is SPEC 4.8 and PLAN phase 6.
+- Asset module `assets` (SPEC 4.9, PLAN 3.5–3.7): taxes, servicing, warranty, documents, value. It replaces the
+  asset list once in `money` and the inventory and maintenance once in `house`.
+- Every record in the prototype can be edited and deleted (SPEC 6), with the 409 conflict shown.
 - Realtime across devices is a core requirement (SPEC 4.2, PLAN 1.4), built on catatbareng's pattern.
 - Project named: Worker `family`, Durable Object class `FamilyDb`, `appName` "Keluarga Kita" (final).
 - No feature code yet. `home` and `notes` are still enabled; phase 1.1 changes that.

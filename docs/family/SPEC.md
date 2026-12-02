@@ -4,8 +4,8 @@ Status: draft, 2026-12-02. Product name "Keluarga Kita" (decided by the user; `a
 
 ## 1. What it is
 
-A self-hosted household app for one family: money, bills, chores, meals, stock, schedules, and a little time for
-each other, in one place. A family installs its own copy into its own Cloudflare account (the starter's web
+A self-hosted household app for one family: money, bills, chores, meals, stock, schedules, the things the family
+owns (taxes, servicing, warranties), and a little time for each other, in one place. A family installs its own copy into its own Cloudflare account (the starter's web
 installer, or `bun run deploy`). Every member signs in with their own account and sees the same family data.
 
 **One deployment = one family.** There is no multi-tenancy, no trial, no price, no payment, and no operator: the
@@ -19,7 +19,9 @@ Read them for flows and scope only. **Copy no text, card prompts, recipes, image
 piece of content (conversation cards, recipes, checklists, category names) is written for this project.
 
 The closest starter project is `usecase/catatbareng` (one household's shared expense book). The meal data and the
-assistant are adapted from `usecase/ai-agent-meal-helper` (sections 4.4 and 4.8).
+assistant are adapted from `usecase/ai-agent-meal-helper` (sections 4.4 and 4.8). The asset module (4.9) takes the
+idea of retiring an asset with its history kept from `docs/asset-management/SPEC.md` on `main` (an organisation's
+asset register); the rest of that spec (custodians, QR labels, locations as master data) is not for a household.
 
 ### Goals
 
@@ -106,7 +108,7 @@ Each member may also hide an enabled module from their own menu (a preference in
 ### 4.1 `family` (core, always on)
 
 - **Beranda** (`/app`): "Hari ini" — budget left this month, bills due in 7 days, today's chores for me,
-  today's menu, upcoming events and special dates, low-stock items, prayer times if Ibadah is on. Each card comes
+  today's menu, upcoming events and special dates, low-stock items, asset taxes and servicing due, prayer times if Ibadah is on. Each card comes
   from the module that owns the data (a read method per module, joined in the route).
 - **Quick add** (floating button): one sheet with tabs Pengeluaran, Pemasukan, Tugas, Belanja.
 - **Activity** ("Aktivitas"): the last 100 changes, "Rina mencatat Belanja Rp124.000".
@@ -173,8 +175,8 @@ Every module is built on this from its first screen; it is not added later. The 
 - **Debts & receivables** (Utang & Piutang): counterparty, principal, schedule, payments; installment calculator
   (flat, annuity, flat margin/murabahah), tenor table shown before saving.
 - **Savings goals** (Tabungan): target, due date, monthly need computed; deposits are transfers to a goal wallet.
-- **Assets** (Aset): name, kind (gold, fund, stock, property, vehicle, other), value updated by hand with history.
-  **Net worth** (Neraca) = wallets + assets − debts.
+- **Net worth** (Neraca) = wallets + current value of active assets (from `assets`, 4.9, when that module is on)
+  − debts.
 - **Reports** (Laporan): monthly cash flow for 6 months, spending by category, by member, budget vs actual.
 
 ### 4.4 `house` (Rumah)
@@ -193,9 +195,7 @@ Every module is built on this from its first screen; it is not added later. The 
   (amount entered, wallet chosen) through `money` when that module is on.
 - **Kitchen stock** (Stok): item, qty, unit, minimum, expiry date; low stock and expiring-in-3-days on Beranda;
   "Tambah ke belanja".
-- **Home inventory** (Inventaris): room, item, notes, photo, warranty end date (warranty reminder).
-- **Maintenance** (Perawatan): vehicle service, AC cleaning, water tank, etc.: interval (days or km), last done,
-  next due, cost recorded as an expense.
+- Household items, their warranties, and their maintenance are in `assets` (4.9).
 - **Emergency** (Darurat): important numbers and notes (PLN, PDAM, hospital, family doctor), one tap to call.
 
 ### 4.5 `agenda` (Agenda)
@@ -203,7 +203,8 @@ Every module is built on this from its first screen; it is not added later. The 
 - **Calendar** (Kalender): family events (title, date/time or all day, who, repeat, reminder), month and list views,
   conflict hint when two events of the same member overlap.
 - **Special dates** (Hari spesial): birthdays and anniversaries, yearly reminder, age/years shown.
-- Bills, chores, maintenance, and meal entries appear on the calendar read-only (from their modules).
+- Bills, chores, asset schedules and warranty ends, and meal entries appear on the calendar read-only (from their
+  modules).
 
 ### 4.6 `couple` (Berdua)
 
@@ -260,6 +261,45 @@ Two ways in, sharing one set of operations:
 - **Privacy.** A member's chat is visible only to that member. The settings page and the chat screen state that
   messages and photos are sent to the provider the admin chose.
 
+### 4.9 `assets` (Aset)
+
+One place for what the family owns and what each thing asks of them: taxes, servicing, warranties, documents, and
+its value. It replaces the asset list once planned in `money` and the inventory and maintenance lists once
+planned in `house`. Shared by every member, like the other modules.
+
+- **Asset**: name, kind (Kendaraan, Properti, Elektronik, Perabot, Emas & perhiasan, Investasi, Lainnya), an
+  identifying number (plate, serial number, NOP of a property; free text), location (room), used by (a member or
+  the family), purchase date and price, photo, notes. A vehicle also has its odometer (km).
+- **Value**: current value entered by hand; each change is kept with its date (value history). The sum of active
+  assets is what `money` counts in net worth (4.3). No live prices (non-goal).
+- **Warranty**: end date, where to claim, the warranty card among the documents. Shown as active, ending within
+  30 days, or ended; ending dates go to Beranda and the calendar.
+- **Documents** (Dokumen): photos or PDFs of the STNK, BPKB, land certificate, SPPT PBB, insurance policy, warranty
+  card, purchase receipt; each with a name and an optional expiry date (a policy). Stored in R2 under
+  `assets/<id>`.
+- **Schedules** (Jadwal): what an asset needs again and again, of kind Perawatan, Pajak, Asuransi, or Lainnya:
+  title, every N months (0 = once), for a vehicle also every N km (whichever comes first), next due date and
+  km, estimated cost, reminder days before (default 7). When an asset is added the app suggests schedules for its
+  kind (a vehicle: annual STNK tax, five-yearly plate and STNK renewal, regular service, insurance; a property:
+  PBB; an air conditioner: cleaning); the member ticks the ones to add. Nothing is added unasked.
+- **Done** (Selesai): marks a schedule done on a date, with cost, odometer (vehicle), note, and a receipt photo.
+  It writes a history record, moves the next due date by the interval from the date it was done (and the next km
+  from the odometer given), updates the asset's odometer, and, when `money` is on and a wallet is chosen, records
+  the cost as an expense in the same write (category Transport for a vehicle, Rumah & tagihan otherwise, changeable).
+  A schedule done once is removed after its record is written.
+- **History** (Riwayat): records of what was done (date, kind, title, cost, odometer, workshop or place, note,
+  photo), also added by hand for anything unscheduled (a repair, a warranty claim). Total cost per year per asset.
+- **Letting go** (Lepas aset): sold, given away, broken, or lost, with a date and, when sold, the price (recorded as
+  income through `money` if a wallet is chosen). The asset leaves the active list and net worth; its history
+  stays and can be shown. Deleting an asset (second confirmation names what goes with it) removes its schedules,
+  history, and files.
+- **Beranda** card "Aset perlu diurus": schedules overdue or due within 30 days (or within 500 km), and warranties
+  ending within 30 days, each with "Selesai". **Agenda** shows schedule due dates and warranty ends read-only.
+  Reminders go through `family_jobs` (4.1): N days before, on the day, and weekly while overdue.
+- **Assistant and MCP** tools: `assets.list`, `assets.get`, `assets.add`, `assets.update`, `assets.addSchedule`,
+  `assets.markDone`, `assets.addRecord`, `assets.listDue` ("pajak motor sudah dibayar 285 ribu" marks the tax done
+  and records the expense; "kapan servis motor?" answers from the schedule).
+
 ## 5. Data and rules
 
 - Routes pass the session's user id; `server.ts` applies the few per-user rules (personal wallets, couple
@@ -268,9 +308,9 @@ Two ways in, sharing one set of operations:
 - Amounts: positive safe integers in rupiah; direction comes from the entry type.
 - Edits carry `version`; a stale edit or delete answers 409 "Data sudah diubah anggota lain. Muat ulang."
 - Dates are calendar dates (`YYYY-MM-DD`) in the family timezone; times are UTC ISO strings.
-- Names: tables `family_*`, `money_*`, `house_*`, `agenda_*`, `couple_*`, `worship_*`; migrations
+- Names: tables `family_*`, `money_*`, `house_*`, `assets_*`, `agenda_*`, `couple_*`, `worship_*`; migrations
   `<plugin>_NNNN_<what>`; RPC methods prefixed with the plugin name (`moneyCreateEntry`, `houseCompleteChore`).
-- Files (receipt and inventory photos, journal pictures) live in R2 (`FILES`, created by the installer as
+- Files (receipt and asset photos, asset documents, journal pictures) live in R2 (`FILES`, created by the installer as
   `<worker-name>-files`), keys `<plugin>/<id>`, served only through an authenticated route. Images are resized
   in the browser before upload (≤ 1600 px, JPEG/WebP, ≤ 2 MB).
 - Live updates: see 4.2.
@@ -279,11 +319,12 @@ Two ways in, sharing one set of operations:
 
 ## 6. Screens
 
-Mobile-first, `areas: 'combined'`, `mobileNav.primary`: Beranda, Uang, Rumah, Agenda; "Lainnya" holds Berdua,
+Mobile-first, `areas: 'combined'`, `mobileNav.primary`: Beranda, Uang, Rumah, Agenda; "Lainnya" holds Aset, Berdua,
 Asisten, Ibadah, Aktivitas, and, for admins, Anggota, Pengaturan rumah, Backup. `home` and `notes` are disabled; `family`
 serves `/` (a short public page with the family name and a "Masuk" button) and `/app`.
 
-Every record (entry, bill, chore, shopping item, stock item, event, recipe, menu slot) opens an edit sheet from its
+Every record (entry, bill, chore, shopping item, stock item, event, recipe, menu slot, asset, asset schedule, asset
+history record) opens an edit sheet from its
 row: save, or delete with a second tap to confirm. Items shown read-only from another module (a bill on the
 calendar) say where to change them. A stale save or delete answers 409 and the sheet reloads the current values.
 

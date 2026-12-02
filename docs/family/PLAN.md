@@ -13,6 +13,7 @@ log at the end.
 - [x] 0.5 Switch to self-hosted: one deployment per family; no trial, price, payment, or operator.
 - [x] 0.6 User answers the open questions in SPEC 9: name "Keluarga Kita", worship after the first release.
 - [x] 0.7 Adopt meal helper's recipe, meal plan, and shopping shape; add the assistant and MCP tools (SPEC 4.4, 4.8).
+- [x] 0.8 Asset module (SPEC 4.9) in spec and prototype: schedules for tax and servicing, warranty, documents, value.
 
 ## Phase 1: core (`family` plugin)
 
@@ -42,18 +43,25 @@ turned-off module is not listed and answers like an unknown one; a personal wall
 - [ ] 2.1 Wallets (shared and personal), categories (seed list), entries, transfers, balances.
 - [ ] 2.2 Budgets with 80%/100% state; Beranda card.
 - [ ] 2.3 Recurring bills, "Bayar", overdue; reminder jobs (in-app first).
-- [ ] 2.4 Debts with installment calculator (flat, annuity, murabahah); savings goals; assets; net worth.
+- [ ] 2.4 Debts with installment calculator (flat, annuity, murabahah); savings goals; net worth (asset values join in 3.7).
 - [ ] 2.5 Reports (6-month cash flow, by category, by member, budget vs actual); CSV export.
 - [ ] 2.6 Receipt photo on an entry.
 
-## Phase 3: `house`
+## Phase 3: `house` and `assets`
 
 - [ ] 3.1 Chores with repeat rules and the per-member view.
 - [ ] 3.2 Shopping lists (named, items with `recipe_id`) → one expense in `money`.
 - [ ] 3.3 Recipes with structured ingredients and scaling (seed ~10, own text), meal plan with `recipe_id`,
       ingredients → shopping list merging same name and unit and leaving out what stock covers. Data shape from
       `usecase/ai-agent-meal-helper` (`features/meals`), shared instead of per user, tables `house_*`.
-- [ ] 3.4 Kitchen stock (minimum, expiry), inventory with warranty, maintenance, emergency numbers.
+- [ ] 3.4 Kitchen stock (minimum, expiry), emergency numbers.
+- [ ] 3.5 Plugin `assets` (SPEC 4.9): assets with kind, number, location, user, purchase, odometer; value history;
+      warranty; documents in R2 (`assets/<id>`); edit with `version`, delete with schedules, history, and files.
+- [ ] 3.6 Schedules (months and km, whichever first) with suggestions per kind; "Selesai" writes the record, moves
+      the next due date and km, updates the odometer, and records the expense in `money` in the same write;
+      history by hand; letting go (sold, given, broken, lost; sale as income).
+- [ ] 3.7 Beranda card, read-only calendar items, `family_jobs` reminders, net worth in `money` from active asset
+      values; `tools.ts` for every operation.
 
 ## Phase 4: `agenda` and `couple`
 
@@ -109,4 +117,6 @@ write by the assistant reaches a second browser over the socket.
 - 2026-12-02: phase 0 (research, spec, plan, prototype); switched to self-hosted the same day; realtime moved
   into phase 1 as a core requirement; invitation links chosen for v1 (PLAN 1.7); meal data and assistant adapted
   from `usecase/ai-agent-meal-helper`, MCP tools per plugin, assistant as phase 6; named "Keluarga Kita";
-  worship moved after the first release (phase 8). Phase 0 done.
+  worship moved after the first release (phase 8). Phase 0 done. Same day: every record in the prototype made
+  editable; asset module added (SPEC 4.9, PLAN 0.8 and 3.5–3.7), replacing money's asset list and house's
+  inventory and maintenance.

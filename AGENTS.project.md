@@ -1,6 +1,6 @@
 # Project notes: family (Keluarga Kita)
 
-A self-hosted household app (money, chores, meals, stock, agenda, couple, optional assistant; worship after v1). One deployment serves
+A self-hosted household app (money, chores, meals, stock, assets, agenda, couple, optional assistant; worship after v1). One deployment serves
 one family, installed into the family's own Cloudflare account. No multi-tenancy, trial, price, or payment.
 
 Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
@@ -12,7 +12,7 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
 - Reference products (seruma.app, ahluna.app, rumiq.id) are for behaviour only. Copy no text, prompts, recipes,
   images, names, or styles from them.
 - Plugins: `family` (core: settings, module switches, Beranda, quick add, activity, jobs/alarm, push), `money`,
-  `house`, `agenda`, `couple`, `ai` (assistant), `worship`. Tables, migrations, and RPC methods start with the plugin name.
+  `house`, `assets` (taxes, servicing, warranty, value), `agenda`, `couple`, `ai` (assistant), `worship`. Tables, migrations, and RPC methods start with the plugin name.
 - Roles are the starter's: `admin` (Pengelola rumah) and `member` (Anggota). Data is shared by every signed-in
   account except personal wallets, the couple module, and per-member preferences, which `server.ts` checks.
 - Accounts are made by invitation (`/gabung/<token>`, SPEC 3.1); public signup stays closed. `familyJoin` checks the
@@ -43,5 +43,8 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
 | chore | Tugas | Household task, maybe repeating. |
 | stock | Stok | Kitchen item with a minimum and expiry. |
 | recipe | Resep | Structured ingredients that scale with servings. |
+| asset | Aset | Something the family owns: vehicle, property, electronics, gold. Value entered by hand. |
+| schedule | Jadwal | Recurring need of an asset (tax, service, insurance): every N months or km. |
+| record | Riwayat | What was done to an asset, with cost; "Selesai" on a schedule writes one. |
 | assistant | Asisten | In-app chat agent; off by default; family's own provider. |
 | tool | (none) | One operation in `tools.ts`, shared by MCP and the assistant. |
