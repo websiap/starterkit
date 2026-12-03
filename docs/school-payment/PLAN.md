@@ -15,9 +15,9 @@ Status: approved (SPEC §11, 2026-12-04). Phases run in order, committed in step
 
 ### 0. Project setup
 - [x] Worktree and branch; `bun run init-project school-payment` (class alias `SchoolPaymentDb`).
-- [ ] `src/project/config.ts`: `appName`, `areas: 'combined'`, `disabled: ['notes']`, `roleLabels` (`admin` → "Bendahara", `member` → "Staf").
-- [ ] Plugin skeleton `src/features/schoolpay/`: `plugin.ts`, `settings.ts` (school name, address, timezone, receipt paper and footer, bank accounts), `contract.ts`, `client.ts`, `access.ts`, migration `schoolpay_0001_core` with every table of SPEC §3 except the portal's.
-- [ ] Seed script (as bimbel's): a year, classes, about sixty students, payment types, invoices.
+- [x] `src/project/config.ts`: `appName` "Pembayaran Sekolah", `areas: 'combined'`, `disabled: ['home', 'notes']`, `roleLabels` (`admin` → "Bendahara", `member` → "Staf").
+- [x] Plugin skeleton `src/features/schoolpay/`: `plugin.ts`, `settings.ts` (school name, address, receipt footer, timezone, number formats), `numbers.ts`, `contract.ts`, `client.ts`, `access.ts`, `http.ts`, migration `schoolpay_0001_core` with every table of SPEC §3 except the portal's; `/`, `/app`, `/admin` served by the plugin. (The bank accounts setting comes with the portal, phase 8.)
+- Seed script moved to the end of phase 2: like bimbel's, it drives the HTTP API, which does not exist yet.
 
 Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; `init-project --check` passes.
 
@@ -27,6 +27,7 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - [ ] Audit writer and page.
 
 ### 2. Payment types and invoices
+- [ ] Seed script (`bun run seed -- --url <worker>`, as bimbel's): a year, classes, about sixty students, payment types, invoices; refuses a non-empty database.
 - [ ] Types per year with grade tariffs; copy from the previous year.
 - [ ] Invoice generation with preview (port `planInvoiceTariffs`).
 - [ ] Student invoice page (lines in school order, states of SPEC §5.4).
@@ -60,4 +61,6 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 
 ## Log
 
-- 2026-12-04: analysed ahwal-pb's finance part; branch and worktree created; SPEC and PLAN drafted.
+- 2026-12-04: analysed ahwal-pb's finance part; branch and worktree created; SPEC and PLAN drafted; decisions recorded (SPEC §11).
+- 2026-12-04: interactive prototype published as a private artifact (https://claude.ai/artifact/V5hyzGdmtD2pkMiYABLEQ3), the visual reference.
+- 2026-12-04: phase 0 done: config, plugin skeleton, migration, settings, role check, tests (`schoolpay.test.ts`, `numbers.test.ts`); check and test green; browser check at 1280 and 360 px.

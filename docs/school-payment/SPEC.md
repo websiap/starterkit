@@ -37,7 +37,7 @@ Money is an integer number of rupiah everywhere. Dates are `YYYY-MM-DD` in the s
 - `students`: `nis` (unique), `name`, `gender`, `guardian_name`, `guardian_phone`, `status` (`aktif`, `lulus`, `keluar`), `archived_at`.
 - `enrollments`: (`student_id`, `year_id`) unique, `class_id`. A student's class for a year.
 - `staff`: `user_id` → cashier.
-- `methods`: payment methods (`Tunai`, `Transfer BSI`, ...), `kind` (`cash`, `transfer`, `savings`), `active`, `sort`. One row with `kind = 'savings'` is seeded and cannot be removed: it marks a payment funded from savings.
+- `methods`: payment methods (`Tunai`, `Transfer BSI`, ...), `kind` (`cash`, `transfer`, `savings`), `active`, `sort`. Two system rows are seeded and cannot be removed: `Tabungan` (`kind = 'savings'`, a payment funded from savings) and `Pemindahan` (`kind = 'offset'`, a cart whose signed total is 0, §6.4). `Tunai` is seeded too.
 - `payment_types`: `year_id`, `name`, `kind` (`monthly`, `once`), `amount` (default; a monthly type's amount is per month), `sort`, `active`, `copied_from`.
 - `type_grade_tariffs`: (`type_id`, `grade`) unique, `amount`: a grade's tariff instead of the default.
 - `invoices`: (`student_id`, `type_id`) unique, `note`, `cancelled_at`, `cancel_reason`.

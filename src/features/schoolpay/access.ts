@@ -1,0 +1,27 @@
+import { forbidden, type Me, type Role, type SchoolpayError } from './contract'
+
+// Runs inside the Durable Object. The browser's session hint only hides menu entries: every RPC method resolves the
+// actor again from the user id, and a record outside the actor's reach answers like a missing one (404).
+
+export type Actor = { userId: number; username: string; role: Role | null }
+
+/** Bendahara: an active core admin. Kasir: an active member with a `schoolpay_staff` row. Else no role. */
+export function actorOf(sql: SqlStorage, userId: number): Actor {
+  const user = sql.exec<{ username: string; role: string; active: number }>('SELECT username, role, active FROM users WHERE id = ?', userId).toArray()[0]
+  const none: Actor = { userId, username: user?.username ?? '', role: null }
+  if (!user || user.active !== 1) return none
+  if (user.role === 'admin') return { ...none, role: 'bendahara' }
+  const staff = sql.exec('SELECT 1 FROM schoolpay_staff WHERE user_id = ?', userId).toArray().length > 0
+  return staff ? { ...none, role: 'kasir' } : none
+}
+
+/** The actor when their role is one of `roles`, else a 403 error. */
+export function allow(sql: SqlStorage, userId: number, ...roles: Role[]): Actor | SchoolpayError {
+  const actor = actorOf(sql, userId)
+  return actor.role && roles.includes(actor.role) ? actor : forbidden
+}
+
+/** What `GET /api/schoolpay/me` returns. */
+export function meOf(sql: SqlStorage, userId: number): Me {
+  return { role: actorOf(sql, userId).role }
+}
