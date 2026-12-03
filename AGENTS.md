@@ -14,6 +14,12 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 
 UI text and API error messages are in Indonesian. Code, comments, commit messages, and docs are in English.
 
+## Reuse before building
+
+- Before you design, plan, or build a piece (a feature, a helper, a test, a step in a spec), look for it on `main` (`README.md`, `docs/plugins/SPEC.md`, `src/features/`) and in the other `usecase/*` branches (`git grep <pattern> origin/usecase/<name>`). Most pieces exist somewhere already: uploads, rate limits, slugs, Markdown, search, sockets, jobs.
+- Import what `main` has. Copy another branch's approach and its tests; never import across branches.
+- Do not plan a check or test that `main` or another branch already proves. Propose a change on `main` only after showing that neither has a way to do it.
+
 ## Layering
 
 - `src/features/<name>/routes/*`: thin. Read the request, validate with the feature's `contract.ts`, call `database(c.env).<method>()`, return JSON or a view. No SQL.
