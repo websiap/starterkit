@@ -1,0 +1,4 @@
+{
+  "title": "Server Manager",
+  "description": "Kelola server Linux dari browser, juga yang tanpa IP publik: terminal root lewat agent, rekaman sesi, akses per anggota tim, metrik, dan peringatan Telegram saat server mati."
+}
