@@ -11,8 +11,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   `bun run seed:demo`. Deviations are in PLAN's log.
 - `bun run check` and `bun run test` pass (550 tests); `init-project --check` OK; `bun run build` includes the
   portal's entry and stylesheet.
-- Phase 0 is pushed; **phase 1 is committed on `usecase/feedback` but not pushed** (the user asks for pushes
-  explicitly).
+- Phases 0 and 1 are committed and pushed on `usecase/feedback`. The user asks for pushes explicitly.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
   `main`. Never use a bare `git stash` (the stash is shared between worktrees).
 
