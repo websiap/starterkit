@@ -11,7 +11,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   `search_help` also finds pages, `read_page`, `cite_sources` with `page_ids`, `page` cards in the widget and Inbox;
   the workspace section `website` ("Sumber website", `admin/WebSettings.tsx`); routes under `/api/admin/feedback/web`.
   Tests in `web.test.ts` and `agent.test.ts`. Manual pass done (desktop, mobile, widget, Inbox, re-crawl, delete).
-  Committed, not pushed.
 - 2026-12-03: **phase 4b built**, the product workspace (PLAN, SPEC "Staff pages"): `/app/produk` (`app/Products.tsx`)
   and `/app/produk/<slug>/<bagian>` (`app/ProductWorkspace.tsx`); Masukan, Bantuan, Rilis, and the product settings
   (`admin/ProductGeneral.tsx`, `AiSettings.tsx`, `WidgetSettings.tsx`) are its sections; the top-bar switcher is gone;
@@ -28,10 +27,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   manual pass used it for a website answer; the full phase 4 pass with a real model (PLAN's last phase 4 item) is
   still open.
 - `bun run check` and `bun run test` pass (590 tests); `init-project --check` OK.
-- Phases 0 to 4b are pushed on `usecase/feedback` (082f0149); phase 5a is local only. The user asks for pushes
-  explicitly.
+- Phases 0 to 5a are pushed on `usecase/feedback` (16e4855c). The user asks for pushes explicitly.
 - Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954) and
-  `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
+  `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), and `feedback/v0.3.0` on 16e4855c (phase 5a, run
+  47229130673). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
   `feedback-<version>`, and the upload to the installer's R2 bucket under `feedback/<version>/` (zip, `.sha256`,
   `release.json`). No GitHub Release was published and the Worker was not deployed (both need an explicit request).
   An installed copy has the AI off until a provider is set in Admin > Pengaturan > Asisten AI.
@@ -40,10 +39,17 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 
 ## Next
 
-- Push phase 5a and release when the user asks (a minor release, `feedback/v0.3.0`: it has a migration).
-- The user tests the install of `feedback/v0.2.0`; fix what they report.
-- Phase 5: the user picks the next option (PLAN, "Phase 5": email, semantic search, images, AI changelog draft); ask
-  before building.
+- Agreed with the user (2026-12-04), in this order:
+  1. AI usage page, admins only: rework `/admin/feedback/ai` with totals (today, 30 days, share answered without
+     hand-off, failure share, tokens), a daily chart per product, an estimated model cost from prices per million
+     input and output tokens the admin enters, each product's turns today against its daily limit, and a small usage
+     summary in the workspace's `ai` section. Data from `fb_agent_runs` (no migration expected). Plan it in PLAN
+     first.
+  2. Semantic search, optional: without the Workers AI or Vectorize binding everything works as now; FTS stays the
+     fallback when either fails or is over quota; the usage page then gains an estimate of Neurons per day and stored
+     dimensions against the free allowance (counted by the app).
+- The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
+- Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the
   phase 4 flows (PLAN's last phase 4 item).
 
