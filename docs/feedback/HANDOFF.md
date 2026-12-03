@@ -20,6 +20,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   added by later migrations, product logo as a BLOB (the `brand` pattern), fuller SSO claim, SPEC "Reuse" table, and
   the rule in `AGENTS.project.md` to check other branches first. Points 5 and 7–11 of that review are items in PLAN's
   phases. Do not review the spec again before building: start phase 0.
+- 2026-12-03 (fourth check, Phase 0–1 blockers only): FKs to `users` are `ON DELETE SET NULL`, `fb_comments.author_kind`,
+  browser-made visitor token hashed with the product id, `fb_posts.board_id` NOT NULL (PLAN's log). No blockers left.
 - `bun run init-project feedback --app-name "Feedback"` done (Worker `feedback`, class `FeedbackDb`); the check passes.
 - Nothing of the plugin is built. Spec, plan, prototype, and the second review are committed and pushed to `origin/usecase/feedback`.
   The user asks for commits and pushes explicitly.

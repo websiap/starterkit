@@ -15,25 +15,27 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed three times 
 - [ ] Plugin skeleton `src/features/feedback/` (`plugin.ts`, `contract.ts`, `server.ts` split by module: `visitors.ts`,
       `posts.ts`, `help.ts`, `inbox.ts`, `agent-store.ts`, `jobs.ts`), `settings.ts`, `client.ts`
 - [ ] Migration `feedback_0001_core`: products, product logos, visitors, visitor tokens, boards, posts (no
-      `conversation_id` yet), votes, comments, posts FTS (`trigram`, with `product_id UNINDEXED`; fall back to
+      `conversation_id` yet), votes, comments (`author_kind`), posts FTS (`trigram`, with `product_id UNINDEXED`; fall back to
       `unicode61 remove_diacritics 2` if the migration fails on it), rate, jobs; every root table with `product_id` and
-      indexes led by it
+      indexes led by it; `fb_posts.board_id` NOT NULL; `author_user_id` columns `REFERENCES users(id) ON DELETE SET NULL`
+      (test: deleting a staff account that wrote a post and a comment succeeds and both show "Mantan anggota tim")
 - [ ] Products: create (default boards), edit (slug fixed), logo upload (the `brand` plugin's pattern), archive; `settings JSON` schema with
       defaults; write-only SSO secret; product resolution from `/p/<slug>/` and `/api/feedback/v/<slug>/`; tests for cross-product 404s
 - [ ] Admin-only API routes under `/api/admin/feedback/...` (products, boards, changelog publish, visitor deletion)
 - [ ] Staff shell: product switcher in the sidebar (`?p=`, remembered), "Buat produk pertama" empty state,
       `/admin/feedback/produk` list and the product page's Umum tab
-- [ ] Visitor tokens: created on the first write only (never on a page view), several per visitor, hashed in
-      `fb_visitor_tokens`, read from `X-Feedback-Visitor`, another product's token counts as none; `last_seen_at` at
-      most hourly; rate limiter helper keyed by product (copy `usecase/event`), with tests. Decide first: let the browser make the token
-      (random, length checked, hashed on the first write) so a lost first response does not create a second guest
+- [ ] Visitor tokens: made by the browser (32 random bytes, base64url; other shapes refused), registered on the first
+      write only (never on a page view), several per visitor, stored as `SHA-256(product_id:token)` in
+      `fb_visitor_tokens`, read from `X-Feedback-Visitor`; another product's token counts as none and makes a new guest
+      without a key clash; a retried first write makes no second guest; `last_seen_at` at most hourly; rate limiter
+      helper keyed by product (copy `usecase/event`), with tests
 - [ ] `src/project/testing.ts` so the shared starter tests pass
 - [ ] Temporary `/` page (product list) so the site does not 404 before phase 1; `/admin` redirects to
       `/admin/feedback/produk`
 
 ## Phase 1: feedback board and portal
 
-- [ ] RPC + routes: boards (admin CRUD, reorder), posts (create, edit own within 15 minutes, staff update, delete),
+- [ ] RPC + routes: boards (admin CRUD, reorder; deleting a board with posts answers 409), posts (create, edit own within 15 minutes, staff update, delete),
       votes (toggle; visitors only, staff never vote), comments (replies, internal notes), similar posts (FTS) while typing
 - [ ] Merge and unmerge: votes stay where cast, `vote_count` counts distinct visitors over the root and its merged
       posts, `merged_into` always a root (re-point on merge); tests: a visitor who voted on both counts once, unmerge
@@ -150,3 +152,6 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed three times 
   product logo as a BLOB like the `brand` plugin, not R2; SSO claim moves posts, comments, and article votes too.
   Dropped the FTS check from phase 0 (backup of FTS is tested on `main`; the first migration shows whether `trigram`
   exists). Added SPEC's "Reuse" table and the rule to check other branches first.
+- 2026-12-03: fourth check (Phase 0–1 blockers only): `author_user_id` references `users` with `ON DELETE SET NULL` (the
+  starter refuses to delete a referenced account); `fb_comments.author_kind`; the browser makes the visitor token and its
+  hash includes the product id; `fb_posts.board_id` NOT NULL.

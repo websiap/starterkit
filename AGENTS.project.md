@@ -26,8 +26,11 @@ Rules for this project branch (`usecase/feedback`). `AGENTS.md` (from `main`) st
 - Per-product options live on the `fb_products` row (`settings JSON` with contract defaults), not in starter settings;
   global settings hold only the AI provider.
 - Visitors (end users of the customer's product) are `fb_visitors`, never starter accounts. They belong to one product. Their tokens (one
-  per browser, `fb_visitor_tokens`) are created on the first write, never on a page view; they travel in the header
-  `X-Feedback-Visitor` and are stored hashed; another product's token counts as none. Staff never vote. A conversation, vote, or post of another visitor answers 404.
+  per browser, `fb_visitor_tokens`) are made by the browser and registered on the first write, never on a page view; they
+  travel in the header `X-Feedback-Visitor` and are stored as `SHA-256(product_id:token)`; another product's token counts
+  as none.
+- Every reference to `users` is `ON DELETE SET NULL` (the starter refuses to delete a referenced account). A comment
+  records `author_kind`, so a deleted author still shows as "Pengguna dihapus" or "Mantan anggota tim". Staff never vote. A conversation, vote, or post of another visitor answers 404.
 - The widget is an iframe of `/widget/<slug>` loaded by the generated `/widget.js?p=<slug>`; calls from it are
   same-Origin and the loader calls no API. Do not add CORS or a `serverApi` prefix for it. Both sides check the
   `postMessage` origin; one matcher (CSP wildcard rules) serves the loader, `postMessage`, and `frame-ancestors`.
