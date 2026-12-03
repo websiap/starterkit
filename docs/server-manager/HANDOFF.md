@@ -4,7 +4,7 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/server-manager` (worktree `../websiap-starterkit-server-manager`), from `main` at `b3672026`. Everything through phase 5 is pushed. Latest release `server-manager/v0.1.1` (commit `25cee938`; 0.1.0 was installed through the web installer and tested with the `websiap-vps` Docker container: install, terminal, recording, down and recovery alerts): the release workflow passed and uploaded the zip to the installer's bucket; the app is listed in the web installer (`src/project/installer.json`).
+- Branch `usecase/server-manager` (worktree `../websiap-starterkit-server-manager`), from `main` at `b3672026`. Everything through phase 5 is pushed. Latest release `server-manager/v0.1.2` (the shorter sidebar: `home`, `mcp`, `brand` turned off, the server list is the home); 0.1.1 (`25cee938`) checks agents every 15 minutes; 0.1.0 was installed through the web installer and tested with the `websiap-vps` Docker container: install, terminal, recording, down and recovery alerts): the release workflow passed and uploaded the zip to the installer's bucket; the app is listed in the web installer (`src/project/installer.json`).
 - Phases 0–5 done (PLAN.md): servers, agent (0.1.1), terminal in the browser, grants (Akses tab), output recordings in R2 with a 90-day purge, session history and player, metrics, outdated-agent marker, and Telegram down/recovery alerts (plugin `alerts`, page `/admin/alerts`). Plugin `servers`, the `ServerRelay` Durable Object, and the Go agent with binaries in `public/agent/`. `install.sh` checked in a systemd container, not yet on a real VPS with a deployed app.
 
 ## Next
