@@ -109,3 +109,68 @@ export function parseMethod(value: unknown, creating: boolean): { name: string; 
   if (typeof active !== 'boolean') errors.active = 'Status aktif tidak valid.'
   return Object.keys(errors).length ? invalid(Object.values(errors)[0]!, errors) : { name: name!, kind, active: active as boolean, sort: sort as number }
 }
+
+// ---------- Students (PLAN phase 1) ----------
+
+export type StudentStatus = 'aktif' | 'lulus' | 'keluar'
+export const STUDENT_STATUSES: StudentStatus[] = ['aktif', 'lulus', 'keluar']
+export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = { aktif: 'Aktif', lulus: 'Lulus', keluar: 'Keluar' }
+export type Gender = '' | 'L' | 'P'
+
+/** A student with the class of the year asked for (the active year by default), or none. */
+export type Student = {
+  id: number; nis: string; name: string; gender: Gender; guardianName: string; guardianPhone: string
+  status: StudentStatus; archived: boolean; classId: number | null; className: string | null; grade: number | null
+}
+export type StudentInput = { nis: string; name: string; gender: Gender; guardianName: string; guardianPhone: string; classId: number | null }
+export type ImportIssue = { row: number; field?: string; message: string }
+
+/** Students of one class who may move on at year end, and the classes of the next year. */
+export type PromotionPreview = {
+  fromYear: string; toYear: { id: number; name: string } | null
+  students: { id: number; nis: string; name: string; movedTo: string | null }[]
+  targets: { id: number; name: string; grade: number }[]
+}
+export type PromotionResult = { moved: number; graduated: number; skipped: { name: string; message: string }[] }
+
+/** Digits of a phone number, `08…` turned into `628…`; 9–15 digits. */
+export function phoneValue(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  let digits = value.replace(/[\s().+-]/g, '')
+  if (!/^\d+$/.test(digits)) return null
+  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`
+  return digits.length >= 9 && digits.length <= 15 ? digits : null
+}
+
+/** `L`, `P`, a word for either, or empty. Null when unrecognised. */
+export function genderValue(value: unknown): Gender | null {
+  if (value === undefined || value === null) return ''
+  if (typeof value !== 'string') return null
+  const word = value.trim().toLowerCase()
+  if (!word) return ''
+  if (['l', 'lk', 'laki-laki', 'laki laki', 'pria'].includes(word)) return 'L'
+  if (['p', 'pr', 'perempuan', 'wanita'].includes(word)) return 'P'
+  return null
+}
+
+/** The fields of a student; `classId` is optional (null: no class). */
+export function parseStudent(value: unknown): StudentInput | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const nis = text(typeof input.nis === 'number' ? String(input.nis) : input.nis, 30)
+  if (!nis) errors.nis = 'NIS wajib diisi (paling banyak 30 karakter).'
+  const name = text(input.name, 120)
+  if (!name) errors.name = 'Nama wajib diisi (paling banyak 120 karakter).'
+  const gender = genderValue(input.gender)
+  if (gender === null) errors.gender = 'Jenis kelamin L atau P.'
+  const guardianName = text(input.guardianName, 120, true)
+  if (guardianName === null) errors.guardianName = 'Nama wali paling banyak 120 karakter.'
+  const phoneRaw = typeof input.guardianPhone === 'string' ? input.guardianPhone.trim() : input.guardianPhone ?? ''
+  const guardianPhone = phoneRaw === '' ? '' : phoneValue(phoneRaw)
+  if (guardianPhone === null) errors.guardianPhone = 'Nomor HP wali 9–15 angka.'
+  const classId = input.classId === undefined || input.classId === null || input.classId === '' ? null : parseId(input.classId)
+  if (classId === null && input.classId !== undefined && input.classId !== null && input.classId !== '') errors.classId = 'Kelas tidak valid.'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { nis: nis!, name: name!, gender: gender!, guardianName: guardianName!, guardianPhone: guardianPhone!, classId }
+}

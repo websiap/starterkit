@@ -6,6 +6,7 @@ import * as audit from './audit'
 import * as masters from './masters'
 import { migrations } from './migrations'
 import * as staff from './staff'
+import * as students from './students'
 
 const plugin = definePlugin({
   name: 'schoolpay',
@@ -31,6 +32,16 @@ const plugin = definePlugin({
     schoolpayCashierList: read(({ sql }: RpcContext, userId: number) => staff.listCashiers(sql, userId)),
     schoolpayCashierAdd: write(({ storage, env }: RpcContext, userId: number, input: unknown) => staff.addCashier(storage, env.AUTH_PEPPER, userId, input)),
     schoolpayCashierRemove: write(({ sql }: RpcContext, userId: number, memberId: number) => staff.removeCashier(sql, userId, memberId)),
+
+    schoolpayStudentList: read(({ sql }: RpcContext, userId: number, search: string) => students.listStudents(sql, userId, search)),
+    schoolpayStudentCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => students.createStudent(sql, userId, input)),
+    schoolpayStudentUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.updateStudent(sql, userId, id, input)),
+    schoolpayStudentStatus: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.setStatus(sql, userId, id, input)),
+    schoolpayStudentArchive: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.setArchived(sql, userId, id, input)),
+    schoolpayStudentImportPreview: read(({ sql }: RpcContext, userId: number, records: unknown) => students.previewImport(sql, userId, records)),
+    schoolpayStudentImport: write(({ sql }: RpcContext, userId: number, records: unknown) => students.importStudents(sql, userId, records)),
+    schoolpayPromotionPreview: read(({ sql }: RpcContext, userId: number, classId: number) => students.promotionPreview(sql, userId, classId)),
+    schoolpayPromote: write(({ sql }: RpcContext, userId: number, input: unknown) => students.promote(sql, userId, input)),
 
     schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

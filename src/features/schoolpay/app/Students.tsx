@@ -1,0 +1,129 @@
+/** @jsxImportSource react */
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Archive, ClipboardPaste, GraduationCap, Pencil, Play, Plus, RotateCcw, UserMinus, UserX } from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
+import { useDataTable } from '@/ui/data-table/use-data-table'
+import { EmptyState, PageHeader } from '@/ui/page'
+import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
+import { RowActions } from '@/ui/RowActions'
+import { request } from '@/ui/shared'
+import { STUDENT_STATUS_LABEL, STUDENT_STATUSES, type AcademicYear, type ImportIssue, type SchoolClass, type Student, type StudentStatus } from '../contract'
+import { useMe } from './me'
+import { PromotionDialog } from './PromotionDialog'
+import { StudentForm } from './StudentForm'
+
+const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: STUDENT_STATUSES.map(value => ({ value, label: STUDENT_STATUS_LABEL[value] })) }]
+const EXTRA = ['tahun', 'kelas', 'arsip'] as const
+const ALL = '_all'
+const STATUS_VARIANT: Record<StudentStatus, 'default' | 'secondary' | 'outline'> = { aktif: 'default', lulus: 'secondary', keluar: 'outline' }
+
+const IMPORT_FIELDS: ImportField[] = [
+  { id: 'nis', label: 'NIS', required: true, aliases: ['nomor induk', 'no induk'] },
+  { id: 'name', label: 'Nama', required: true, aliases: ['nama siswa', 'nama lengkap'] },
+  { id: 'className', label: 'Kelas', required: true, hint: 'Nama kelas di tahun ajaran aktif, misalnya 7A' },
+  { id: 'gender', label: 'Jenis kelamin', aliases: ['jk', 'l/p'], hint: 'L atau P' },
+  { id: 'guardianName', label: 'Nama wali', aliases: ['wali', 'orang tua', 'nama orang tua'] },
+  { id: 'guardianPhone', label: 'HP wali', aliases: ['hp', 'telepon', 'no hp', 'hp orang tua'] },
+]
+const IMPORT_EXAMPLE = [['NIS', 'Nama', 'Kelas', 'Jenis kelamin', 'Nama wali', 'HP wali'], ['2026001', 'Rina Putri', '7A', 'P', 'Ibu Sari', '081234567890']]
+
+export default function Students() {
+  const { me, loading } = useMe()
+  const table = useDataTable<Student>({ endpoint: '/api/schoolpay/students', facets: ['status'], defaultSort: 'name', extra: EXTRA })
+  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: !!me?.role })
+  const yearId = table.extra.tahun || String(years.data?.items.find(year => year.active)?.id ?? '')
+  const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`/api/schoolpay/classes?tahun=${yearId}`], enabled: !!me?.role && yearId !== '' })
+  const [form, setForm] = useState<{ student?: Student } | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' } | null>(null)
+
+  if (loading) return <Skeleton className="h-40 w-full" />
+  if (!me?.role) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Hubungi bendahara." />
+  const admin = me.role === 'bendahara'
+  const archived = table.extra.arsip === '1'
+
+  async function change(student: Student, path: 'status' | 'archive', body: unknown, done: string) {
+    await request(`/api/schoolpay/students/${student.id}/${path}`, 'POST', body)
+    toast.success(done)
+  }
+  const nameCell = (s: Student) => <div>
+    {admin ? <button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setForm({ student: s })}>{s.name}</button> : <span className="font-medium">{s.name}</span>}
+    <div className="text-xs text-muted-foreground sm:hidden">{s.nis} · {s.className ?? 'tanpa kelas'}{s.status !== 'aktif' ? ` · ${STUDENT_STATUS_LABEL[s.status]}` : ''}</div>
+  </div>
+  const wide = 'hidden sm:table-cell'
+  const columns: Column<Student>[] = [
+    { id: 'nis', header: 'NIS', sortable: true, className: wide, cell: s => <span className="font-mono text-xs">{s.nis}</span> },
+    { id: 'name', header: 'Nama', sortable: true, className: 'min-w-40', cell: nameCell },
+    { id: 'class', header: 'Kelas', sortable: true, className: wide, cell: s => s.className ?? <span className="text-muted-foreground">–</span> },
+    { id: 'guardian', header: 'Wali', className: 'hidden md:table-cell', cell: s => s.guardianName || s.guardianPhone ? <div><div>{s.guardianName || '–'}</div><div className="text-xs text-muted-foreground">{s.guardianPhone}</div></div> : <span className="text-muted-foreground">–</span> },
+    { id: 'status', header: 'Status', sortable: true, className: wide, cell: s => <Badge variant={STATUS_VARIANT[s.status]}>{STUDENT_STATUS_LABEL[s.status]}</Badge> },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Siswa" description="Data siswa dan kelasnya per tahun ajaran."
+        actions={admin && <>
+          <Button variant="outline" onClick={() => setMoving(true)}><GraduationCap />Pindah tahun ajaran</Button>
+          <Button variant="outline" onClick={() => setImporting(true)}><ClipboardPaste />Impor</Button>
+          <Button onClick={() => setForm({})}><Plus />Siswa baru</Button>
+        </>} />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Tabs value={archived ? 'arsip' : 'aktif'} onValueChange={(value) => table.setExtra({ arsip: value === 'arsip' ? '1' : '' })}>
+          <TabsList><TabsTrigger value="aktif">Siswa</TabsTrigger><TabsTrigger value="arsip">Arsip</TabsTrigger></TabsList>
+        </Tabs>
+        <Select value={yearId} onValueChange={(value) => table.setExtra({ tahun: value, kelas: '' })}>
+          <SelectTrigger className="w-40" aria-label="Tahun ajaran"><SelectValue placeholder="Tahun ajaran" /></SelectTrigger>
+          <SelectContent>{(years.data?.items ?? []).map(year => <SelectItem key={year.id} value={String(year.id)}>{year.name}{year.active ? ' (aktif)' : ''}</SelectItem>)}</SelectContent>
+        </Select>
+        <Select value={table.extra.kelas || ALL} onValueChange={(value) => table.setExtra({ kelas: value === ALL ? '' : value })}>
+          <SelectTrigger className="w-40" aria-label="Kelas"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Semua kelas</SelectItem>
+            {(classes.data?.items ?? []).map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+            <SelectItem value="none">Tanpa kelas</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama atau NIS…"
+        empty={archived ? 'Belum ada siswa yang diarsipkan.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}
+        actions={admin ? (s => <RowActions label={`Aksi untuk ${s.name}`}
+          actions={[
+            { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
+            { label: 'Tandai lulus', icon: GraduationCap, onSelect: () => void change(s, 'status', { status: 'lulus' }, `${s.name} ditandai lulus.`), hidden: s.status !== 'aktif' || s.archived },
+            { label: 'Aktifkan kembali', icon: Play, onSelect: () => void change(s, 'status', { status: 'aktif' }, `${s.name} aktif kembali.`), hidden: s.status === 'aktif' || s.archived },
+            { label: 'Pulihkan dari arsip', icon: RotateCcw, onSelect: () => void change(s, 'archive', { archived: false }, `${s.name} dipulihkan.`), hidden: !s.archived },
+          ]}
+          danger={[
+            { label: 'Siswa keluar', icon: UserMinus, onSelect: () => setPending({ student: s, kind: 'keluar' }), hidden: s.status === 'keluar' || s.archived },
+            { label: 'Arsipkan', icon: Archive, onSelect: () => setPending({ student: s, kind: 'archive' }), hidden: s.archived },
+          ]} />) : undefined} />
+
+      {form && <StudentForm student={form.student} onClose={() => setForm(null)} />}
+      {moving && <PromotionDialog onClose={() => setMoving(false)} />}
+
+      <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }} destructive
+        confirmLabel={pending?.kind === 'keluar' ? 'Tandai keluar' : 'Arsipkan'}
+        title={pending?.kind === 'keluar' ? `Tandai ${pending.student.name} keluar?` : `Arsipkan ${pending?.student.name ?? ''}?`}
+        description={pending?.kind === 'keluar' ? 'Siswa keluar tidak dibuatkan tagihan baru. Tagihan dan pembayarannya tetap tersimpan.' : 'Siswa hilang dari daftar dan tagihan baru, tetapi tagihan, pembayaran, dan tabungannya tetap tersimpan. Siswa bisa dipulihkan.'}
+        onConfirm={() => pending && (pending.kind === 'keluar'
+          ? change(pending.student, 'status', { status: 'keluar' }, `${pending.student.name} ditandai keluar.`)
+          : change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`))} />
+
+      <PasteImport open={importing} onOpenChange={setImporting} title="Impor siswa" description="Salin sel dari Excel atau Google Sheets. Kelas dicocokkan dengan kelas di tahun ajaran aktif. Semua baris disimpan, atau tidak sama sekali."
+        fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
+        preview={async (records) => (await request<{ issues: ImportIssue[] }>('/api/schoolpay/students/import/preview', 'POST', { records })).issues}
+        commit={async (records) => `${(await request<{ created: number }>('/api/schoolpay/students/import', 'POST', { records })).created} siswa ditambahkan.`} />
+    </div>
+  )
+}

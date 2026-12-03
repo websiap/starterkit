@@ -23,7 +23,7 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 
 ### 1. Masters and students
 - [x] Academic years, classes, payment methods (savings method seeded), cashier accounts: one page, Data sekolah (`/app/data-sekolah`).
-- [ ] Students table, form, status, archive, paste import; enrollments; year-end move.
+- [x] Students table, form, status, archive, paste import; enrollments; year-end move (`/app/siswa`).
 - [x] Audit writer and page (`/app/audit`).
 
 ### 2. Payment types and invoices
@@ -65,3 +65,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: interactive prototype published as a private artifact (https://claude.ai/artifact/V5hyzGdmtD2pkMiYABLEQ3), the visual reference.
 - 2026-12-04: phase 0 done: config, plugin skeleton, migration, settings, role check, tests (`schoolpay.test.ts`, `numbers.test.ts`); check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 1 step 1 and 3 done: `masters.ts` (years, classes, methods), `staff.ts` (cashier accounts: new account or an existing member), `audit.ts`; pages Data sekolah and Log audit; `masters.test.ts`; check and test green; browser check at 1280 and 360 px.
+- 2026-12-04: phase 1 done: `students.ts` (list per year with class/status/archive filters, form, status, archive, paste import into the active year's classes, year-end move or graduation per class), page Siswa; `students.test.ts`; check and test green; browser check at 1280 and 360 px.
