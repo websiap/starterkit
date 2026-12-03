@@ -22,7 +22,7 @@ export function StatusBadge({ server }: { server: Server }) {
 export default function ServerList() {
   const { user } = useOutletContext<Workspace>()
   const admin = user.role === 'admin'
-  const { data, error } = useQuery<ServerView[]>({ queryKey: ['/api/servers'], refetchInterval: 15_000 })
+  const { data, error } = useQuery<ServerView[]>({ queryKey: ['/api/servers'], refetchInterval: 30_000 }) // as often as agents send metrics: each refresh asks every online server's relay
   const [adding, setAdding] = useState(false)
 
   return <div className="space-y-6">

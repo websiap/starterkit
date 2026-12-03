@@ -7,6 +7,7 @@ import { alertsOn, stubTelegram } from '@/features/alerts/test-kit'
 import { AGENT_VERSION, agentOutdated, DOWN_AFTER_MS, type ServerDetail, type ServerView } from './contract'
 import { FRAME } from './frames'
 import { agent, onlineServer, until } from './test-kit'
+import { CHECK_MS } from './relay'
 import shippedVersion from '../../../public/agent/VERSION?raw'
 
 // Phase 5: metrics, and the relay's watch on its agent (down and recovery alerts, an online status gone stale).
@@ -113,7 +114,7 @@ describe('down alerts', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
     expect((await servers(admin.cookie))[0]!.online).toBe(true)
 
-    await later(server.id, 5 * 60_000)
+    await later(server.id, CHECK_MS)
     expect((await servers(admin.cookie))[0]!.online).toBe(false)
     expect(telegram.sent).toEqual([])
     await later(server.id, DOWN_AFTER_MS)

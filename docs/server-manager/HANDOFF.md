@@ -19,7 +19,7 @@ Rewrite this file at the end of every session.
 - Read `AGENTS.project.md` for this project's rules.
 - Protocol: `src/features/servers/frames.ts` and `agent/frames.go` (binary `[type u8][session u32 BE][payload]`; text `ping`/`pong` only). Close codes in `relay.ts` (`CLOSE`): 4000 replaced, 4001 revoked (the agent exits 0), 4002 bad frame.
 - Trying the agent locally without root: `WEBSIAP_AGENT_CONFIG=<file> public/agent/websiap-agent-linux-amd64 enroll http://localhost:5173 <token>`, then `... run`. http is accepted only for localhost.
-- A stale online status (relay restarted without a close event, or a replacement that never said hello) is corrected by the relay's alarm within 5 minutes (`status.test.ts`).
+- A stale online status (relay restarted without a close event, or a replacement that never said hello) is corrected by the relay's alarm within 15 minutes (`status.test.ts`).
 - Metrics arrive 30 s after the agent connects (first report), so a browser check must wait that long.
 - Install test: `bun run agent:test-install` (`agent/test/install.sh`, about a minute). A Debian container with systemd runs the real install command against the local app (started when not running): install, reinstall with a new token, uninstall. Needs docker, curl, jq. Run it after changing the agent or `install.sh` (and `bun run agent:build` first).
 - Writes to the app API with curl need `Origin` and `Content-Type: application/json`, even a POST without a body (415 otherwise).

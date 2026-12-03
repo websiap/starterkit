@@ -47,8 +47,8 @@ type Attachment = AgentAttachment | TerminalAttachment
  */
 type Watch = { serverId: number; state: 'up' | 'lost' | 'down'; since: number }
 const WATCH = 'watch'
-/** While the agent is up, the alarm checks this often that its socket is still there. */
-const CHECK_MS = 5 * 60 * 1000
+/** While the agent is up, the alarm checks this often that its socket is still there (each check is a billed request). */
+export const CHECK_MS = 15 * 60 * 1000
 
 /** Close codes the agent sees. 4000+: do not count as a network failure. */
 export const CLOSE = { replaced: 4000, revoked: 4001, badFrame: 4002 } as const
