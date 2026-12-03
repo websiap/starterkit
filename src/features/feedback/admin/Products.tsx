@@ -42,7 +42,7 @@ export default function Products() {
       ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{live.map(product => <Card key={product.id}>
           <CardHeader className="flex-row items-center gap-3">
             <ProductMark product={summary(product)} className="size-9 text-base" />
-            <div className="min-w-0"><CardTitle className="truncate">{product.name}</CardTitle><p className="text-sm text-muted-foreground"><code>/p/{product.slug}/</code></p></div>
+            <div className="min-w-0"><CardTitle className="truncate">{product.name}</CardTitle><a href={`/p/${product.slug}`} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground hover:underline"><code>/p/{product.slug}</code></a></div>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2 text-sm">
             <Badge variant="secondary">{product.ai_enabled ? 'AI hidup' : 'AI mati'}</Badge>

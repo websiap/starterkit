@@ -71,7 +71,7 @@ function othersReacted(sql: SqlStorage, post: PostRow, visitorId: number): boole
 // ---- Reads ----
 
 type SummaryRow = Omit<PostSummary, 'pinned' | 'voted'> & { pinned: number; voted: number }
-const SUMMARY_COLUMNS = `p.id, p.product_id, p.board_id, p.slug, p.title, p.status, p.pinned, p.vote_count, p.comment_count, p.source,
+const SUMMARY_COLUMNS = `p.id, p.product_id, p.board_id, p.slug, p.title, substr(p.body, 1, 300) AS excerpt, p.status, p.pinned, p.vote_count, p.comment_count, p.source,
   p.merged_into, p.created_at, p.status_changed_at`
 const votedBy = (visitorId: number | null) => visitorId === null ? '0' : `EXISTS (SELECT 1 FROM fb_votes WHERE visitor_id = ${visitorId} AND post_id IN ${FAMILY})`
 const toSummary = ({ pinned, voted, ...row }: SummaryRow): PostSummary => ({ ...row, pinned: pinned === 1, voted: voted === 1 })
@@ -158,7 +158,7 @@ export function getPost(sql: SqlStorage, productId: number, ref: { id: number } 
     ORDER BY c.created_at, c.id`, row.id, row.id).toArray()
   const own = (authorVisitor: number | null) => visitorId !== null && authorVisitor === visitorId
   return {
-    id: row.id, product_id: row.product_id, board_id: row.board_id, slug: row.slug, title: row.title, body: row.body, status: row.status,
+    id: row.id, product_id: row.product_id, board_id: row.board_id, slug: row.slug, title: row.title, body: row.body, excerpt: row.body.slice(0, 300), status: row.status,
     pinned: row.pinned === 1, vote_count: row.vote_count, comment_count: row.comment_count, source: row.source, merged_into: row.merged_into,
     created_at: row.created_at, status_changed_at: row.status_changed_at, voted: row.voted === 1,
     author: author(row),
@@ -183,6 +183,34 @@ export function roadmap(sql: SqlStorage, productId: number, tokenHash: string | 
       AND (p.status IN ('planned', 'progress') OR (p.status = 'done' AND p.status_changed_at > ?))
     ORDER BY p.vote_count DESC, p.id DESC LIMIT 300`, productId, now - 90 * 24 * 60 * 60 * 1000).toArray().map(toSummary)
   return { planned: rows.filter(row => row.status === 'planned'), progress: rows.filter(row => row.status === 'progress'), done: rows.filter(row => row.status === 'done') }
+}
+
+/** A product's public boards with their number of root posts (the portal's side list). */
+export function publicBoards(sql: SqlStorage, productId: number): { id: number; slug: string; name: string; description: string; accepts_posts: boolean; post_count: number }[] {
+  return sql.exec<{ id: number; slug: string; name: string; description: string; accepts_posts: number; post_count: number }>(`SELECT b.id, b.slug, b.name,
+      b.description, b.accepts_posts, (SELECT COUNT(*) FROM fb_posts p WHERE p.board_id = b.id AND p.merged_into IS NULL) AS post_count
+    FROM fb_boards b JOIN fb_products pr ON pr.id = b.product_id WHERE b.product_id = ? AND b.is_public = 1 AND pr.archived_at IS NULL
+    ORDER BY b.position, b.id`, productId).toArray().map(board => ({ ...board, accepts_posts: board.accepts_posts === 1 }))
+}
+
+/** Which of `ids` (root posts) a visitor has voted on, directly or through a post merged into them. */
+export function votedIds(sql: SqlStorage, productId: number, tokenHash: string, ids: number[]): number[] {
+  const visitor = findVisitor(sql, productId, tokenHash)
+  if (!visitor || !ids.length) return []
+  return sql.exec<{ id: number }>(`SELECT DISTINCT COALESCE(p.merged_into, p.id) AS id FROM fb_votes v JOIN fb_posts p ON p.id = v.post_id
+    WHERE v.visitor_id = ? AND p.product_id = ? AND COALESCE(p.merged_into, p.id) IN (${ids.map(() => '?').join(',')})`, visitor.id, productId, ...ids)
+    .toArray().map(row => row.id)
+}
+
+/** Every public page of the live products, for `sitemap.xml`: each portal and its root posts on public boards. */
+export function sitemap(sql: SqlStorage): { slug: string; updated_at: number; posts: { slug: string; updated_at: number }[] }[] {
+  const products = sql.exec<{ id: number; slug: string; updated_at: number }>('SELECT id, slug, updated_at FROM fb_products WHERE archived_at IS NULL ORDER BY position, id').toArray()
+  return products.map(product => ({
+    slug: product.slug,
+    updated_at: product.updated_at,
+    posts: sql.exec<{ slug: string; updated_at: number }>(`SELECT p.slug, p.updated_at FROM fb_posts p JOIN fb_boards b ON b.id = p.board_id
+      WHERE p.product_id = ? AND p.merged_into IS NULL AND b.is_public = 1 ORDER BY p.id DESC LIMIT 5000`, product.id).toArray(),
+  }))
 }
 
 // ---- Writes ----

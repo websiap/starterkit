@@ -273,6 +273,8 @@ export type PostSummary = {
   board_id: number
   slug: string
   title: string
+  /** The body's first 300 characters (Markdown). */
+  excerpt: string
   status: PostStatus
   pinned: boolean
   vote_count: number

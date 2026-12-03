@@ -48,9 +48,15 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
 - [x] Merge and unmerge: votes stay where cast, `vote_count` counts distinct visitors over the root and its merged
       posts, `merged_into` always a root (re-point on merge); tests: a visitor who voted on both counts once, unmerge
       gives back exactly the duplicate's votes, voting on a merged post votes on the root
-- [ ] Portal SSR per product under `/p/<slug>/`: `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
-      `/roadmap`; one `robots.txt.tsx` and `sitemap.xml.tsx`; meta, Open Graph, canonical, product colour and logo
-- [ ] Portal client entry: guest token, vote, comment, new post dialog with similar posts, guests-off state
+- [x] Portal SSR per product under `/p/<slug>/`: `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
+      `/roadmap`; one `robots.txt.tsx` and `sitemap.xml.tsx`; meta, Open Graph, canonical, product colour and logo.
+      `portal/Document.tsx` (the `usecase/lms` pattern), `portal/portal.css`; the canonical home is `/p/<slug>` (the
+      router has no trailing-slash route; the plugin fallback 301s `/p/<slug>/...`/ to the path without it); post
+      bodies are Markdown (`markdown.ts` from `usecase/lms`, `markdown-it` added); `/` lists portals, or redirects
+      to the only one
+- [x] Portal client entry: guest token, vote, comment, new post dialog with similar posts, guests-off state.
+      Pages are the same for everyone; the entry asks `/votes?ids=` and re-reads a post with the token for the
+      visitor's own marks; guests off shows "Masuk lewat aplikasi" (with the SSO login URL) on a refused write
 - [ ] Staff `/app/masukan`: table, filters, bulk status, post sheet (status, board, pin, merge, notes)
 - [x] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
 - [ ] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,

@@ -27,7 +27,7 @@ export default function ProductPage() {
   return <div className="space-y-6">
     <PageHeader back={{ to: '/admin/feedback/produk', label: 'Semua produk' }}
       title={<span className="flex items-center gap-3"><ProductMark product={{ ...product, color: product.settings.color }} className="size-8 text-base" />{product.name}</span>}
-      description={product.archived_at === null ? <>Portal di <code>/p/{product.slug}/</code></> : 'Diarsipkan: portal dan widget mati.'} />
+      description={product.archived_at === null ? <>Portal di <a href={`/p/${product.slug}`} target="_blank" rel="noreferrer" className="underline underline-offset-2"><code>/p/{product.slug}</code></a></> : 'Diarsipkan: portal dan widget mati.'} />
     <General key={product.updated_at} product={product} />
     <Logo product={product} />
     {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
@@ -67,7 +67,7 @@ function General({ product }: { product: Product }) {
         </div>
         <div className="space-y-1">
           <Label>Slug</Label>
-          <p className="text-sm"><code>{product.slug}</code> <span className="text-muted-foreground">dipakai di <code>widget.js?p=</code> dan <code>/p/{product.slug}/</code>. Tidak bisa diubah.</span></p>
+          <p className="text-sm"><code>{product.slug}</code> <span className="text-muted-foreground">dipakai di <code>widget.js?p=</code> dan <code>/p/{product.slug}</code>. Tidak bisa diubah.</span></p>
         </div>
         <div className="space-y-2">
           <Label>Warna</Label>
