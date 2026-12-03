@@ -21,23 +21,23 @@ the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog 
 | Topic | Decision |
 |---|---|
 | Tenancy | **Several products per deploy, one team.** A product (`fb_products`) owns its boards, posts, articles, changelog, conversations, visitors, support rules, and widget. No organizations: every staff member works on every product. A different team is a different deploy. FeedLog's multi-org hosting is out of scope. |
-| Product scope | Every content table has `product_id`, and every query filters by it; indexes start with it. A record of another product answers like a missing one (404), the same rule as ownership. Votes, comments, and messages reach their product through their post or conversation. |
+| Product scope | Every root table (visitors, boards, posts, collections, articles, chunks, changelog, conversations, agent runs, rules, files, jobs) has `product_id`, and every query filters by it; indexes start with it. Child tables (visitor tokens, votes, comments, subscriptions, article votes, changelog links, messages) carry no `product_id`: they reach their product through their parent row. A record of another product answers like a missing one (404), the same rule as ownership. |
 | Staff | Starter accounts. `admin` = Pengelola (everything, products included), `member` = Tim support (Inbox, feedback moderation, help articles, changelog drafts, on every product). Public signup stays hidden; admins create staff on the starter's users page. Per-product staff (`fb_product_members`) is not built; the tables leave room for it. |
 | End users | **Not starter accounts.** A `fb_visitors` row per person **per product**: guest (anonymous token), or identified by that product through SSO. The same person in two products is two visitors; nothing links them. Visitors never sign in to `/app`. |
-| Visitor identity | A random token kept in the browser's `localStorage` under a key per product (`fb:v:<slug>`; inside the widget iframe it is also partitioned per host site, which is what we want) and sent as the header `X-Feedback-Visitor`. Not a cookie: third-party iframe cookies are blocked by browsers. Stored hashed (SHA-256). A token of another product counts as no token (a new guest). Because of that partitioning, a guest on the portal and the same person in the widget on the product's site are two visitors even on one domain; only SSO joins them. Browsers may clear iframe storage (Safari after about 7 days without a visit to the host); a guest then starts over, which is accepted. |
-| SSO | Each product has its own secret (`fb_products.sso_secret`). The product's server signs a short JWT (HS256, `exp` ≤ 10 minutes, `aud` = the product's slug, `sub`, `name`, `email`, optional `avatar`) with it. The widget passes it to `identify`; the server verifies the signature with WebCrypto against that product's secret, `exp`, and `aud`, and binds the visitor to `(product_id, external_id = sub)`. A guest's conversations and votes in the same browser move to the identified visitor (claim). |
+| Visitor identity | A random token kept in the browser's `localStorage` under a key per product (`fb:v:<slug>`; inside the widget iframe it is also partitioned per host site, which is what we want) and sent as the header `X-Feedback-Visitor`. Not a cookie: third-party iframe cookies are blocked by browsers. Stored hashed (SHA-256) in `fb_visitor_tokens`; a visitor may hold several tokens (one per browser, which is how an identified person uses a phone and a laptop). A token is created on the visitor's first write (message, vote, post, comment, helpful answer, or `identify`), never on a page view: until then the browser holds none and makes no call that needs one. A token of another product counts as no token (a new guest). Because of that partitioning, a guest on the portal and the same person in the widget on the product's site are two visitors even on one domain; only SSO joins them. Browsers may clear iframe storage (Safari after about 7 days without a visit to the host); a guest then starts over, which is accepted. |
+| SSO | Each product has its own secret (`fb_products.sso_secret`). The product's server signs a short JWT (HS256, `exp` ≤ 10 minutes, `aud` = the product's slug, `sub`, `name`, `email`, optional `avatar`) with it. The widget passes it to `identify`; the server accepts only `alg` HS256, verifies the signature with WebCrypto against that product's secret, requires `aud` to match and `exp` to lie in the future and at most 10 minutes ahead, and binds the visitor to `(product_id, external_id = sub)`. A guest's conversations and votes in the same browser move to the identified visitor (claim), and that browser's token moves with them (the guest row keeps `merged_into`); the identified visitor's tokens in other browsers stay. `logout` deletes the browser's token; its next write starts a new guest. |
 | Domain | **One domain per deploy.** Products have no domain of their own: each product's portal lives under `/p/<slug>/`, and staff pages, portal, widget, and API all answer on that one host. No `Host` matching. Visitor API routes carry the slug: `/api/feedback/v/<slug>/...`. Staff API routes take `productId` in the body or query. |
 | Slug | Fixed once the product is created: it is in visitors' storage keys, the install snippets on customers' sites, portal URLs, and API paths. The name and colour may change; the slug may not. |
-| Widget | A loader script `/widget.js?p=<slug>`, generated by the server for that product with its launcher settings and widget domains written in (cached 5 minutes), adds a launcher button and an **iframe** of `/widget/<slug>` (a plugin client page) on the deploy's domain. Every call from inside the iframe is same-Origin, so the starter's browser checks stay as they are, and the loader itself makes no request to the API. The host page talks to the iframe only through `postMessage` (`open`, `close`, `identify`, `logout`, `page`, `unread`); each side checks `event.origin` (the iframe against the product's widget domains, the loader against the deploy's origin) and ignores other messages. `/widget/<slug>` answers with `Content-Security-Policy: frame-ancestors` from that product's widget domains (one origin per line; a wildcard subdomain such as `https://*.kasirpintar.id` is allowed). No CORS, no `serverApi`. |
+| Widget | A loader script `/widget.js?p=<slug>`, generated by the server for that product with its launcher settings and widget domains written in (cached 5 minutes), adds a launcher button and an **iframe** of `/widget/<slug>` (a plugin client page) on the deploy's domain. Every call from inside the iframe is same-Origin, so the starter's browser checks stay as they are, and the loader itself makes no request to the API. The host page talks to the iframe only through `postMessage` (`open`, `close`, `identify`, `logout`, `page`, `unread`); each side checks `event.origin` (the iframe against the product's widget domains, the loader against the deploy's origin) and ignores other messages. `/widget/<slug>` answers with `Content-Security-Policy: frame-ancestors` from that product's widget domains (one origin per line; a wildcard subdomain such as `https://*.kasirpintar.id` is allowed). A wildcard matches as CSP does: the same scheme, one or more labels before a dot, never the bare domain (`https://kasirpintar.id` needs its own line) and never `evilkasirpintar.id`. One matcher serves the loader, the iframe's `postMessage` check, and the CSP header. No CORS, no `serverApi`. |
 | Portal | Public SSR pages (`home` disabled; the plugin serves `/`, `/app`, and `/admin`, which redirects to `/admin/feedback/produk`), per product: boards, post, roadmap, changelog, help center, with the product's name, logo, and colour. The main host's `/` lists the public products (or redirects when there is only one). Interactive parts (vote, comment, new post) are one client entry (`portal/entry.tsx`) that uses the product's visitor token. |
 | Product settings | Starter settings are global, so per-product options live on the `fb_products` row (columns for what queries need, `settings JSON` validated by a contract schema with defaults for the rest) and are edited on `/admin/feedback/produk/<slug>`. Global settings keep only what all products share (AI provider). |
 | AI provider | Any OpenAI-compatible chat-completions API with tool calling, as in `usecase/ai-agent-meal-helper`. Global settings: base URL, API key, default model. A product may set its own model and turns its AI on or off. No Mastra, no SDK: a small tool loop over `fetch` with SSE. AI off or unset = every conversation goes to people. |
 | Agent runtime | A second Durable Object class, `FeedbackAgent`, one per conversation (`idFromName('c:<id>')`). It runs the turn that `Db` started, streams events to the caller, and saves through `Db` RPC methods (each takes the write lock itself). Whether a turn runs is decided in `Db` (`fb_agent_runs`), never in `FeedbackAgent`, which keeps no data of its own. The model call never runs inside `Db` or inside a `write(...)`. |
 | Search | SQLite FTS5 in `Db` (trigram tokenizer, which works for Indonesian and English without stemming). FTS tables keep their own copy of the text (no `content=` option), written in the same synchronous block as their source row, so backups restore them as they are. Trigram matches only terms of 3 characters or more; a shorter query falls back to `LIKE` on titles. Help articles are split into chunks by heading for the agent. Semantic search (Workers AI embeddings + Vectorize) is phase 5 and optional. |
-| Realtime | Staff Inbox: one WebSocket per tab to `Db` through the plugin's `fetch` hook (tag `feedback`, plus `staff`). Widget: a WebSocket while the panel is open (a 60-second ticket from an HTTP route, since browsers cannot set headers on a WebSocket; signed with HMAC-SHA-256 under a key derived from `SETTINGS_KEY` by HKDF with the info `feedback:ws-ticket`, so no new secret); while closed the hidden iframe asks `/unread` every 60 seconds, paused in hidden tabs, and only when the visitor has a conversation. Sockets only receive short change events; every write is an HTTP route and a `write(...)` method. |
+| Realtime | Staff Inbox: one WebSocket per tab to `Db` through the plugin's `fetch` hook (tag `feedback`, plus `staff`). Widget: a WebSocket while the panel is open (a 60-second ticket from an HTTP route, since browsers cannot set headers on a WebSocket; signed with HMAC-SHA-256 under a key derived from `SETTINGS_KEY` by HKDF with the info `feedback:ws-ticket`, so no new secret); while closed the hidden iframe asks `/unread` every 60 seconds, paused in hidden tabs, and only when the visitor has a conversation. Sockets only receive short change events; every write is an HTTP route and a `write(...)` method. Deleting a staff account closes that account's staff sockets (the `userDeleted` hook). |
 | Background work | The plugin owns the Durable Object `alarm`, driven by `fb_jobs`: snooze wake-ups, stuck-run recovery, email sends (phase 5), website crawl steps (phase 5). |
 | Files | R2 bucket `FILES`, private. Images in chat and posts, at most 5 MB each, served through a route that checks access. Backups hold the database only: `fb_files` rows come back after a restore, the R2 objects are whatever the bucket still holds. |
-| Removing data | An admin may delete a visitor ("Hapus data pengguna" in the Inbox's visitor panel, with a confirmation): their conversations, messages, files, votes (counts recomputed), and subscriptions are deleted; their posts and comments stay with no author ("Pengguna dihapus"). A deleted staff account leaves its posts, comments, and messages; pages show "Mantan anggota tim" where the account is gone. |
+| Removing data | An admin may delete a visitor ("Hapus data pengguna" in the Inbox's visitor panel, with a confirmation): their conversations, messages, files, votes (counts recomputed), and subscriptions are deleted; their posts and comments stay with no author ("Pengguna dihapus"), and a post's `conversation_id` that pointed to one of their conversations becomes NULL. A deleted staff account leaves its posts, comments, and messages; pages show "Mantan anggota tim" where the account is gone. |
 | Email | None until phase 5 (Cloudflare Email Sending + Email Routing, behind settings). Until then the Inbox is the only channel and the widget shows replies. |
 | Language | Indonesian UI everywhere, the widget included. The AI replies in the visitor's language. |
 | Scale | One `Db` (one SQLite file, one write queue) for all products: up to about 20 products and, together, 50 000 visitors, 10 000 conversations and 5 000 feedback posts a month. Beyond that, split products across deploys. |
@@ -64,7 +64,8 @@ the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog 
 | Action | admin | member | visitor | anonymous on the portal |
 |---|---|---|---|---|
 | Read public boards, posts, roadmap, changelog, published articles | ✓ | ✓ | ✓ | ✓ |
-| Vote, comment, create a post | ✓ (as team) | ✓ (as team) | ✓ (guest only if the product allows guests) | gets a guest token first |
+| Vote | | | ✓ (guest only if the product allows guests) | gets a guest token first |
+| Comment, create a post | ✓ (as team, from `/app`) | ✓ (as team, from `/app`) | ✓ (guest only if the product allows guests) | gets a guest token first |
 | Edit or delete their own post or comment | ✓ | ✓ | within 15 minutes, while no one else voted or commented | |
 | Change status, board, pin, merge, delete any post | ✓ | ✓ | | |
 | Internal note on a post | ✓ | ✓ | | |
@@ -85,6 +86,7 @@ the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog 
 - A private board (`is_public = 0`) is visible to staff only: its posts answer 404 on the portal, and the agent does
   not see it.
 - Staff writes on the portal go through `/app`, not the portal client: the portal client acts only as a visitor.
+- Staff never vote: votes count demand from users. A post that staff create (source `staff` or `mcp`) starts with no votes.
 
 ## Staff pages
 
@@ -115,8 +117,9 @@ Tables are prefixed `fb_`; ids are integers; times are UTC milliseconds. Migrati
 ```
 fb_products      id, slug UNIQUE, name, widget_domains (one origin per line), sso_secret NULL,
                  ai_enabled, ai_model NULL, settings JSON, position, archived_at NULL, created_at, updated_at
-fb_visitors      id, p, token_hash UNIQUE, kind (guest|sso), external_id NULL, name, email, avatar_url,
+fb_visitors      id, p, kind (guest|sso), external_id NULL, name, email, avatar_url,
                  merged_into NULL, created_at, last_seen_at              UNIQUE (p, external_id)
+fb_visitor_tokens token_hash PK, visitor_id, created_at, last_seen_at    several per visitor, one per browser
 fb_boards        id, p, slug, name, description, position, is_public, accepts_posts, created_at   UNIQUE (p, slug)
 fb_posts         id, p, board_id NULL, slug, title, body (Markdown), status, status_changed_at,
                  author_visitor_id NULL, author_user_id NULL, source (portal|widget|agent|staff|mcp),
@@ -130,6 +133,7 @@ fb_posts_fts     FTS5(title, body, product_id UNINDEXED), rowid = fb_posts.id
 fb_collections   id, p, slug, name, description, position, is_public                       UNIQUE (p, slug)
 fb_articles      id, p, collection_id, slug, title, summary, body (Markdown), status (draft|published),
                  ai_allowed, position, helpful_yes, helpful_no, updated_at, published_at   UNIQUE (p, slug)
+fb_article_votes article_id, visitor_id, helpful, created_at             PK (article_id, visitor_id)
 fb_chunks        id, p, source (article|web), source_id, heading, text, position      derived from articles
 fb_chunks_fts    FTS5(heading, text, product_id UNINDEXED), rowid = fb_chunks.id        derived from articles
 fb_changelog     id, p, slug, title, body, status (draft|published), published_at, created_by, updated_at
@@ -138,8 +142,9 @@ fb_changelog_posts changelog_id, post_id                                 PK, bot
 fb_conversations id, p, visitor_id, status (ai|open|snoozed|closed), subject, last_seq, last_message_at,
                  visitor_read_seq, staff_read_seq, snooze_until NULL, handoff_reason NULL, handoff_rule_id NULL,
                  takeover_by NULL, takeover_pending_since NULL, page_url NULL, created_at, closed_at NULL
-fb_messages      id, conversation_id, seq, role (visitor|ai|staff|system|note), author_user_id NULL, body,
-                 cards JSON (citations, posts created or voted), files JSON, created_at   UNIQUE (conversation_id, seq)
+fb_messages      id, conversation_id, seq, role (visitor|ai|staff|system|note), author_user_id NULL, client_id NULL,
+                 body, cards JSON (citations, posts created or voted), files JSON, created_at
+                                           UNIQUE (conversation_id, seq), UNIQUE (conversation_id, client_id)
 fb_agent_runs    id, p, conversation_id, status (running|done|failed|cancelled), started_at, ended_at, model,
                  tokens_in, tokens_out, tool_calls, error        at most one running per conversation
 fb_rules         id, p, title, when_text, instruction, enabled, position       at most 20 per product
@@ -159,7 +164,10 @@ fb_rate          key, window_start, count                                       
 
 - `fb_chunks` and `fb_chunks_fts` are written with the article (and phase-5 web pages) and are kept in backups like
   any table, so a restore needs no rebuild. The only rowless table is `fb_rate`.
-- A new post starts in `review` (Ditinjau).
+- A new post starts in `review` (Ditinjau) and is public at once, like every status on a public board: there is no
+  hidden or pending state. Staff remove spam by deleting it or moving it to a private board.
+- A post's slug is made from its title when it is created and stays when the title changes.
+- `last_seen_at` (visitor and token) is written at most once an hour per token, so most visitor requests stay reads.
 - Counters (`vote_count`, `comment_count`) change in the same synchronous block as the row they count.
 - Every conversation change bumps `last_seq`; messages carry `seq`. Clients ask for `after=<seq>` and never miss a message
   after a dropped socket.
@@ -191,7 +199,7 @@ fb_rate          key, window_start, count                                       
 ## Help center and changelog (phase 2)
 
 - Portal: `/bantuan` (collections and search), `/bantuan/<collection>`, `/bantuan/artikel/<slug>` with "Apakah ini
-  membantu?" (yes / no counts per article, one answer per visitor), `/rilis` and `/rilis/<slug>`.
+  membantu?" (yes / no counts per article, one answer per visitor in `fb_article_votes`; changing it moves the count), `/rilis` and `/rilis/<slug>`.
 - Staff: `/app/bantuan` (collections, articles, drag to reorder, draft / publish, "Boleh dipakai AI" switch, preview),
   `/app/rilis` (draft, link posts marked Selesai, publish). Publishing a changelog entry asks whether to set its linked
   posts to Selesai.
@@ -217,8 +225,8 @@ widget domains written in; an unknown, archived, or widget-off product gets a sc
 nothing. It draws nothing when the page's origin is not in the product's widget domains (the browser would refuse the
 iframe anyway). Otherwise it draws the launcher (position, offsets, close behaviour: none, collapse to a "Bantuan" tab,
 hide until reload), adds the iframe hidden once the page is idle, relays `postMessage`, and shows the unread badge the
-iframe reports. The hidden iframe loads only a small boot script (token, `/unread` polling); the full widget loads on
-the first open. The host's `FeedbackWidget` queue accepts `open`, `close`, `identify`, `logout`, and `page` (the current
+iframe reports. The hidden iframe loads only a small boot script; it asks `/unread` only when the browser holds a token and the
+visitor has a conversation. The full widget loads on the first open. The host's `FeedbackWidget` queue accepts `open`, `close`, `identify`, `logout`, and `page` (the current
 page title and URL for context).
 
 ### Inside the iframe (`/widget/<slug>`)
@@ -243,6 +251,8 @@ page title and URL for context).
 ```
 
 - AI off or not configured: a new conversation starts `open`, with the system line "Tim kami akan membalas di sini."
+  A visitor message on a conversation still in `ai` after the product's AI was turned off (or the global provider
+  removed) moves it to `open` with the same line.
 - A visitor message in `open` or `snoozed` reaches people only (`snoozed` wakes to `open`). In `closed` it starts a new
   AI round in the same conversation (or `open` when the AI is off), reading recent history.
 - Takeover: allowed only in `ai`. With no running turn the conversation becomes `open` at once with `takeover_by`. With
@@ -259,14 +269,16 @@ page title and URL for context).
   visitor panel (name, email, kind, first seen, page, other conversations, posts and votes).
 - Composer: reply, internal note (yellow, never shown to the visitor), insert article link, snooze (1 hour, tomorrow
   09:00, next week), close. "Ambil alih" replaces the composer while the AI handles the conversation.
-- Unread per conversation (`staff_read_seq`), a count in the sidebar (all products), per product in the switcher, live through the socket. Optimistic sends with
+- Unread per conversation (`staff_read_seq`, one mark for the whole team: a conversation one staff member read is read
+  for all), a count in the sidebar (all products), per product in the switcher, live through the socket. Optimistic sends with
   idempotency keys (`client_id` per message, unique per conversation).
 
 ## AI agent (phase 4)
 
 ### Turn
 
-1. The route saves the visitor message (`feedbackAddVisitorMessage`, write). In the same synchronous block, when the
+1. The route saves the visitor message (`feedbackAddVisitorMessage`, write). In the same synchronous block it first looks
+   up the message's `client_id`: a retry of a saved message returns that message and starts nothing. Otherwise, when the
    conversation is `ai`, it refuses with 409 ("Asisten masih menjawab") if the conversation has a `running` run
    (nothing is saved), and otherwise inserts the new `running` run and returns its id. The route then calls
    `FeedbackAgent.run(conversationId, runId)` and returns its stream as `text/event-stream`.
@@ -279,7 +291,9 @@ page title and URL for context).
 4. It saves the reply with `feedbackSaveAiReply(runId, ...)` (write): message, verified cards, run usage, and any
    pending takeover. A run that is no longer `running` (closed by staff, or marked failed by stuck-run recovery) saves
    nothing; the agent drops the reply. The browser leaving does not stop the turn: writing to the stream is
-   best-effort and never awaited by the turn, and the reply appears on the next load. Stuck-run recovery marks a run
+   best-effort and never awaited by the turn, and the reply appears on the next load. Phase 4 checks that a Durable
+   Object keeps running a turn after its caller disconnects; if it does not, `FeedbackAgent` keeps itself alive with
+   its own alarm until the run ends (it still stores no data). Stuck-run recovery marks a run
    failed 3 minutes after it started, like an AI error (step 5), and completes a pending takeover.
 5. On a model error or timeout: the system line "Maaf, asisten sedang bermasalah. Pesanmu sudah diteruskan ke tim." and
    the conversation becomes `open` with `handoff_reason = 'ai_error'`.

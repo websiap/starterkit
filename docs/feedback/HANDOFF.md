@@ -13,8 +13,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   tabs Umum, Portal, Widget, AI, Aturan, SSO), Asisten AI (provider and usage), and a Pengelola / Tim support toggle.
 - 2026-12-03: spec reviewed and updated, then the open questions answered (PLAN's log lists both); prototype snippet changed to
   `widget.js?p=<slug>`, and the artifact copy republished.
+- 2026-12-03 (later): second review applied to SPEC, PLAN, and `AGENTS.project.md` (PLAN's log lists it): tokens per
+  browser, staff never vote, missing tables and columns added, R2 and `FeedbackAgent` moved out of phase 0. The
+  prototype was not changed for it.
 - `bun run init-project feedback --app-name "Feedback"` done (Worker `feedback`, class `FeedbackDb`); the check passes.
-- Nothing of the plugin is built. Spec, plan, and prototype are committed and pushed to `origin/usecase/feedback`.
+- Nothing of the plugin is built. Spec, plan, and prototype are pushed to `origin/usecase/feedback`, except the second review (uncommitted).
   The user asks for commits and pushes explicitly.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback` (a sibling of the main checkout, like the other project worktrees); the main checkout stays on `main`.
   Never use a bare `git stash` (the stash is shared between worktrees).

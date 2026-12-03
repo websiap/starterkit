@@ -12,20 +12,19 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - [ ] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, `nav` order (Inbox, Masukan,
       Bantuan, Rilis)
 - [ ] `src/project/settings.overrides.ts`: public signup hidden
-- [ ] `src/project/env.d.ts` (`FILES`, `AGENT`), `wrangler.jsonc`: R2 `FILES`, Durable Object `FeedbackAgent`
-      (binding `AGENT`, migration `v2`), export from `src/durable-objects.ts`
 - [ ] Plugin skeleton `src/features/feedback/` (`plugin.ts`, `contract.ts`, `server.ts` split by module: `visitors.ts`,
       `posts.ts`, `help.ts`, `inbox.ts`, `agent-store.ts`, `jobs.ts`), `settings.ts`, `client.ts`
-- [ ] Migration `feedback_0001_core`: products, visitors, boards, posts, votes, comments, subscriptions, posts FTS
-      (with `product_id UNINDEXED`), rate, jobs; every content table with `product_id` and indexes led by it
+- [ ] Migration `feedback_0001_core`: products, visitors, visitor tokens, boards, posts, votes, comments, posts FTS
+      (with `product_id UNINDEXED`), rate, jobs; every root table with `product_id` and indexes led by it
 - [ ] Products: create (default boards and collection), edit (slug fixed), archive; `settings JSON` schema with
       defaults; write-only SSO secret; product resolution from `/p/<slug>/` and `/api/feedback/v/<slug>/`; tests for cross-product 404s
 - [ ] Staff shell: product switcher in the sidebar (`?p=`, remembered), "Buat produk pertama" empty state,
       `/admin/feedback/produk` list and the product page's Umum tab
-- [ ] Visitor tokens: issue per product, hash, read from `X-Feedback-Visitor`, reject another product's token; rate
-      limiter helper keyed by product, with tests
+- [ ] Visitor tokens: created on the first write only (never on a page view), several per visitor, hashed in
+      `fb_visitor_tokens`, read from `X-Feedback-Visitor`, another product's token counts as none; `last_seen_at` at
+      most hourly; rate limiter helper keyed by product, with tests
 - [ ] Check that the Durable Object's SQLite has FTS5 with the `trigram` tokenizer, and that a backup and restore keep
-      an FTS table's rows (a throwaway test table)
+      an FTS table's rows and rowids (a throwaway test table)
 - [ ] `src/project/testing.ts` so the shared starter tests pass
 - [ ] Temporary `/` page (product list) so the site does not 404 before phase 1; `/admin` redirects to
       `/admin/feedback/produk`
@@ -33,7 +32,7 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 ## Phase 1: feedback board and portal
 
 - [ ] RPC + routes: boards (admin CRUD, reorder), posts (create, edit own within 15 minutes, staff update, delete),
-      votes (toggle), comments (replies, internal notes), similar posts (FTS) while typing
+      votes (toggle; visitors only, staff never vote), comments (replies, internal notes), similar posts (FTS) while typing
 - [ ] Merge and unmerge with vote moves, chain to root, recount; tests for double votes and chains
 - [ ] Portal SSR per product under `/p/<slug>/`: `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
       `/roadmap`; one `robots.txt.tsx` and `sitemap.xml.tsx`; meta, Open Graph, canonical, product colour and logo
@@ -49,7 +48,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 ## Phase 2: help center and changelog
 
-- [ ] Migration `feedback_0002_help`: collections, articles, chunks (+ FTS, kept in backups), changelog, changelog posts
+- [ ] Migration `feedback_0002_help`: collections, articles, article votes, chunks (+ FTS, kept in backups), changelog,
+      changelog posts
 - [ ] Markdown renderer with sanitizing allowlist, shared by portal, widget, and staff
 - [ ] Staff `/app/bantuan`: collections, articles, reorder, draft / publish, AI switch, preview
 - [ ] Chunking in the same write as the article save; test that a backup and restore keep chunks searchable
@@ -61,19 +61,26 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 ## Phase 3: widget and Inbox (people only)
 
-- [ ] Migration `feedback_0003_inbox`: conversations, messages, rules, files
+- [ ] Migration `feedback_0003_inbox`: conversations, messages (with `client_id`)
 - [ ] `/widget.js?p=<slug>` loader generated per product (settings and widget domains written in;
       no API call; does nothing on an unlisted origin), launcher, close behaviours, hidden iframe after idle,
       `postMessage` with origin checks both ways, unread badge, queue API
 - [ ] `/widget/<slug>` client page with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
+- [ ] One widget-origin matcher for the loader, the iframe's `postMessage` check, and `frame-ancestors`; tests: the
+      wildcard matches `https://a.kasirpintar.id`, not `https://kasirpintar.id`, `https://evilkasirpintar.id`, or
+      `http://a.kasirpintar.id`
 - [ ] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (votes insert-or-ignore, recount),
-      logout; tests with expired, forged, and other-product tokens
-- [ ] Conversations: start, visitor message (`client_id` idempotency), `after=<seq>` reads, read marks
+      logout; tests with expired, too-long (`exp` over 10 minutes), forged, non-HS256, and other-product
+      tokens; a second browser identifying as the same `sub` keeps the first browser's token
+- [ ] Conversations: start, visitor message (`client_id` idempotency: a retry returns the saved message), `after=<seq>`
+      reads, read marks (team-wide)
 - [ ] Inbox `/app`: all products or one, product chips, list with filters and search, thread, visitor panel, reply, internal note, snooze, close
 - [ ] WebSockets: staff socket (session), widget socket (HMAC ticket, key from `SETTINGS_KEY` by HKDF), `afterWrite` events, reconnect with backoff;
-      widget `/unread` polling while closed
+      widget `/unread` polling while closed (only with a token and a conversation); deleting a staff account closes
+      its sockets
 - [ ] Alarm: snooze wake-ups through `fb_jobs`
-- [ ] "Hapus data pengguna" (admin) in the visitor panel; "Pengguna dihapus" and "Mantan anggota tim" labels; tests
+- [ ] "Hapus data pengguna" (admin) in the visitor panel; "Pengguna dihapus" and "Mantan anggota tim" labels; the visitor's posts lose
+      `conversation_id`; tests
 - [ ] Product page tabs Widget (live launcher preview, install snippet with copy, warning while no widget domain is
       set) and SSO
 - [ ] Manual pass: a test host page on another port embeds the widget; a guest writes, staff replies from the Inbox,
@@ -83,11 +90,16 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 ## Phase 4: AI agent
 
 - [ ] Choose the AI provider and model for `.dev.vars` with the user
+- [ ] Migration `feedback_0004_agent`: agent runs, rules; `src/project/env.d.ts` (`AGENT`), `wrangler.jsonc`: Durable
+      Object `FeedbackAgent` (binding `AGENT`, migration `v2`), export from `src/durable-objects.ts`
 - [ ] Global AI provider and test button ("Uji koneksi") on `/admin/feedback/ai`; product tabs AI (on/off, model,
       assistant name, instructions, limits) and Aturan (at most 20 per product)
 - [ ] Run start in `feedbackAddVisitorMessage` (409 while a run is `running`, in the same block); `FeedbackAgent`
       runs the given run id: SSE events (best-effort writes), 6 tool rounds, 90-second limit; `feedbackSaveAiReply`
-      saves nothing for a run that is no longer `running`; tests for both races
+      saves nothing for a run that is no longer `running`; a `client_id` retry returns the saved message, not 409; a
+      message on an `ai` conversation whose AI is now off moves it to `open`; tests for each
+- [ ] Check that a turn keeps running after its caller disconnects (test and `bun run dev`); if not, a keep-alive
+      alarm in `FeedbackAgent`
 - [ ] OpenAI-compatible client over `fetch` (streaming, tool calls), tested against a fake server in tests
 - [ ] Tools with contract validation; citation check; feedback cards from tool results
 - [ ] System prompt (MIT notice), untrusted-data wrapping, history window, page context
@@ -101,10 +113,10 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 ## Phase 5: options (the user picks the order)
 
-- [ ] Email: handoff notice, offline replies, replies by email, subscriber notices
+- [ ] Email: handoff notice, offline replies, replies by email, subscriber notices (migration: subscriptions)
 - [ ] Website as knowledge (crawl, chunks, re-crawl)
 - [ ] Semantic search (Workers AI embeddings + Vectorize)
-- [ ] Images in chat and posts
+- [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
 
 ## Log
@@ -120,3 +132,7 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
   deleting a visitor's data; FTS stores its own text; per-IP limits looser; new posts start in `review`.
 - 2026-12-03: open questions answered: one domain per deploy (no product domains, no `portal_host`), wildcard widget
   domains, AI off until phase 4, demo seed from the prototype's Kasir Pintar and RestoKu.
+- 2026-12-03: second review: tokens per browser (`fb_visitor_tokens`, created on the first write), staff never vote,
+  article votes table, message `client_id`, agent runs and rules in `feedback_0004_agent`, R2 and `FeedbackAgent` moved
+  to the phases that use them, one wildcard origin matcher, JWT `alg` and `exp` checks, `review` posts public, AI
+  turned off mid-conversation, a turn after the caller disconnects checked in phase 4.
