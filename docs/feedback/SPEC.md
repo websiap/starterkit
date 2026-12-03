@@ -16,6 +16,22 @@ FeedLog is MIT (© 2026 LinkCraft Studio). We rebuild it for our stack; its code
 over. Where we adapt text from it (agent prompt rules, tool descriptions), the file says so in a header comment with
 the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog in the product.
 
+## Reuse
+
+Before building a piece, look for it in `main` and in the other `usecase/*` branches (`git grep <pattern> origin/usecase/<name>`).
+Code on `main` is imported; code on another branch is copied with its approach (and its tests), never imported.
+
+| Piece | Take from |
+|---|---|
+| Product logo upload and serving | `main`: `brand` plugin (`brand_assets` BLOB table, `upload` route, image checks in `brand/contract.ts`) |
+| FTS5 table, triggers, search helpers | `usecase/ruangtim`: `src/features/ruangtim/search-schema.ts`, `search.ts`, `search.test.ts`. Backup and restore of FTS tables is already tested on `main` (`tests/backup-dump.test.ts`) |
+| Sanitizing Markdown renderer | `usecase/lms`: `src/features/lms/markdown.ts` (markdown-it, `html: false`, images off, link check) |
+| Rate limit per caller | `usecase/event`: `allowed` and `tooMany` in `src/features/event/http.ts`, `eventRateAllowed` in its `plugin.ts` |
+| Slugs from titles | `usecase/cms`, `usecase/lms`, `usecase/event` (each `contract.ts`) |
+| HMAC signing with WebCrypto | `main`: `src/features/auth/server.ts` |
+| AI provider settings, OpenAI-compatible client | `usecase/ai-agent-meal-helper`: `src/features/ai/settings.ts` |
+| WebSockets through the `fetch` hook, alarm jobs | `usecase/ruangtim` (`rt_jobs`) |
+
 ## Decisions
 
 | Topic | Decision |
@@ -25,7 +41,7 @@ the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog 
 | Staff | Starter accounts. `admin` = Pengelola (everything, products included), `member` = Tim support (Inbox, feedback moderation, help articles, changelog drafts, on every product). Public signup stays hidden; admins create staff on the starter's users page. Per-product staff (`fb_product_members`) is not built; the tables leave room for it. |
 | End users | **Not starter accounts.** A `fb_visitors` row per person **per product**: guest (anonymous token), or identified by that product through SSO. The same person in two products is two visitors; nothing links them. Visitors never sign in to `/app`. |
 | Visitor identity | A random token kept in the browser's `localStorage` under a key per product (`fb:v:<slug>`; inside the widget iframe it is also partitioned per host site, which is what we want) and sent as the header `X-Feedback-Visitor`. Not a cookie: third-party iframe cookies are blocked by browsers. Stored hashed (SHA-256) in `fb_visitor_tokens`; a visitor may hold several tokens (one per browser, which is how an identified person uses a phone and a laptop). A token is created on the visitor's first write (message, vote, post, comment, helpful answer, or `identify`), never on a page view: until then the browser holds none and makes no call that needs one. A token of another product counts as no token (a new guest). Because of that partitioning, a guest on the portal and the same person in the widget on the product's site are two visitors even on one domain; only SSO joins them. Browsers may clear iframe storage (Safari after about 7 days without a visit to the host); a guest then starts over, which is accepted. |
-| SSO | Each product has its own secret (`fb_products.sso_secret`). The product's server signs a short JWT (HS256, `exp` ≤ 10 minutes, `aud` = the product's slug, `sub`, `name`, `email`, optional `avatar`) with it. The widget passes it to `identify`; the server accepts only `alg` HS256, verifies the signature with WebCrypto against that product's secret, requires `aud` to match and `exp` to lie in the future and at most 10 minutes ahead, and binds the visitor to `(product_id, external_id = sub)`. A guest's conversations and votes in the same browser move to the identified visitor (claim), and that browser's token moves with them (the guest row keeps `merged_into`); the identified visitor's tokens in other browsers stay. `logout` deletes the browser's token; its next write starts a new guest. |
+| SSO | Each product has its own secret (`fb_products.sso_secret`). The product's server signs a short JWT (HS256, `exp` ≤ 10 minutes, `aud` = the product's slug, `sub`, `name`, `email`, optional `avatar`) with it. The widget passes it to `identify`; the server accepts only `alg` HS256, verifies the signature with WebCrypto against that product's secret, requires `aud` to match and `exp` to lie in the future and at most 10 minutes ahead, and binds the visitor to `(product_id, external_id = sub)`. Everything the guest made in the same browser moves to the identified visitor (claim) in one write: conversations, posts, and comments by updating their visitor id, votes and article votes by insert-or-ignore with the counts recomputed, and that browser's token (the guest row keeps `merged_into`). The 15-minute edit window therefore still works right after signing in; the identified visitor's tokens in other browsers stay. `logout` deletes the browser's token; its next write starts a new guest. |
 | Domain | **One domain per deploy.** Products have no domain of their own: each product's portal lives under `/p/<slug>/`, and staff pages, portal, widget, and API all answer on that one host. No `Host` matching. Visitor API routes carry the slug: `/api/feedback/v/<slug>/...`. Staff API routes take `productId` in the body or query. |
 | Slug | Fixed once the product is created: it is in visitors' storage keys, the install snippets on customers' sites, portal URLs, and API paths. The name and colour may change; the slug may not. |
 | Widget | A loader script `/widget.js?p=<slug>`, generated by the server for that product with its launcher settings and widget domains written in (cached 5 minutes), adds a launcher button and an **iframe** of `/widget/<slug>` (a plugin client page) on the deploy's domain. Every call from inside the iframe is same-Origin, so the starter's browser checks stay as they are, and the loader itself makes no request to the API. The host page talks to the iframe only through `postMessage` (`open`, `close`, `identify`, `logout`, `page`, `unread`); each side checks `event.origin` (the iframe against the product's widget domains, the loader against the deploy's origin) and ignores other messages. `/widget/<slug>` answers with `Content-Security-Policy: frame-ancestors` from that product's widget domains (one origin per line; a wildcard subdomain such as `https://*.kasirpintar.id` is allowed). A wildcard matches as CSP does: the same scheme, one or more labels before a dot, never the bare domain (`https://kasirpintar.id` needs its own line) and never `evilkasirpintar.id`. One matcher serves the loader, the iframe's `postMessage` check, and the CSP header. No CORS, no `serverApi`. |
@@ -33,9 +49,10 @@ the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog 
 | Product settings | Starter settings are global, so per-product options live on the `fb_products` row (columns for what queries need, `settings JSON` validated by a contract schema with defaults for the rest) and are edited on `/admin/feedback/produk/<slug>`. Global settings keep only what all products share (AI provider). |
 | AI provider | Any OpenAI-compatible chat-completions API with tool calling, as in `usecase/ai-agent-meal-helper`. Global settings: base URL, API key, default model. A product may set its own model and turns its AI on or off. No Mastra, no SDK: a small tool loop over `fetch` with SSE. AI off or unset = every conversation goes to people. |
 | Agent runtime | A second Durable Object class, `FeedbackAgent`, one per conversation (`idFromName('c:<id>')`). It runs the turn that `Db` started, streams events to the caller, and saves through `Db` RPC methods (each takes the write lock itself). Whether a turn runs is decided in `Db` (`fb_agent_runs`), never in `FeedbackAgent`, which keeps no data of its own. The model call never runs inside `Db` or inside a `write(...)`. |
-| Search | SQLite FTS5 in `Db` (trigram tokenizer, which works for Indonesian and English without stemming). FTS tables keep their own copy of the text (no `content=` option), written in the same synchronous block as their source row, so backups restore them as they are. Trigram matches only terms of 3 characters or more; a shorter query falls back to `LIKE` on titles. Help articles are split into chunks by heading for the agent. Semantic search (Workers AI embeddings + Vectorize) is phase 5 and optional. |
+| Search | SQLite FTS5 in `Db` (trigram tokenizer, which works for Indonesian and English without stemming; no branch uses it yet, and if the first migration shows the Durable Object lacks it, use `unicode61 remove_diacritics 2` as `usecase/ruangtim` does, with prefix instead of substring matches). FTS tables keep their own copy of the text (no `content=` option), written in the same synchronous block as their source row, so backups restore them as they are. Trigram matches only terms of 3 characters or more; a shorter query falls back to `LIKE` on titles. Help articles are split into chunks by heading for the agent. Semantic search (Workers AI embeddings + Vectorize) is phase 5 and optional. |
 | Realtime | Staff Inbox: one WebSocket per tab to `Db` through the plugin's `fetch` hook (tag `feedback`, plus `staff`). Widget: a WebSocket while the panel is open (a 60-second ticket from an HTTP route, since browsers cannot set headers on a WebSocket; signed with HMAC-SHA-256 under a key derived from `SETTINGS_KEY` by HKDF with the info `feedback:ws-ticket`, so no new secret); while closed the hidden iframe asks `/unread` every 60 seconds, paused in hidden tabs, and only when the visitor has a conversation. Sockets only receive short change events; every write is an HTTP route and a `write(...)` method. Deleting a staff account closes that account's staff sockets (the `userDeleted` hook). |
 | Background work | The plugin owns the Durable Object `alarm`, driven by `fb_jobs`: snooze wake-ups, stuck-run recovery, email sends (phase 5), website crawl steps (phase 5). |
+| Product logo | Stored in the database like the starter's own logo (`brand_assets`): `fb_product_logos` holds the bytes as a BLOB, uploaded through an `upload = { maxSize }` route, checked with the `brand` plugin's image rules (type sniffing, 256 KB), served at `/p/<slug>/logo` with a version in the URL, and kept in backups. No R2 needed before phase 5. |
 | Files | R2 bucket `FILES`, private. Images in chat and posts, at most 5 MB each, served through a route that checks access. Backups hold the database only: `fb_files` rows come back after a restore, the R2 objects are whatever the bucket still holds. |
 | Removing data | An admin may delete a visitor ("Hapus data pengguna" in the Inbox's visitor panel, with a confirmation): their conversations, messages, files, votes (counts recomputed), and subscriptions are deleted; their posts and comments stay with no author ("Pengguna dihapus"), and a post's `conversation_id` that pointed to one of their conversations becomes NULL. A deleted staff account leaves its posts, comments, and messages; pages show "Mantan anggota tim" where the account is gone. |
 | Email | None until phase 5 (Cloudflare Email Sending + Email Routing, behind settings). Until then the Inbox is the only channel and the widget shows replies. |
@@ -51,7 +68,7 @@ the MIT notice. Never use the name, logo, screenshots, or CDN images of FeedLog 
 | board (`fb_boards`) | Papan | A group of posts: "Saran fitur", "Laporan bug", "Perbaikan". |
 | post (`fb_posts`) | Masukan | One request or problem, with votes and comments. |
 | status | Status | `review` Ditinjau, `planned` Direncanakan, `progress` Dikerjakan, `done` Selesai, `closed` Ditutup. Fixed set. |
-| merge | Gabungkan | Fold a duplicate post into another; votes move, the duplicate redirects. |
+| merge | Gabungkan | Fold a duplicate post into another; its votes count toward the other, the duplicate redirects. |
 | collection, article | Koleksi, Artikel | The help center. An article has "Boleh dipakai AI". |
 | changelog entry | Catatan rilis | A published update, linked to the posts it ships. |
 | conversation (`fb_conversations`) | Percakapan | One widget thread between a visitor and the AI or the team. |
@@ -117,15 +134,17 @@ Tables are prefixed `fb_`; ids are integers; times are UTC milliseconds. Migrati
 ```
 fb_products      id, slug UNIQUE, name, widget_domains (one origin per line), sso_secret NULL,
                  ai_enabled, ai_model NULL, settings JSON, position, archived_at NULL, created_at, updated_at
+fb_product_logos product_id PK, content_type, bytes BLOB, version      the starter's brand_assets pattern
 fb_visitors      id, p, kind (guest|sso), external_id NULL, name, email, avatar_url,
                  merged_into NULL, created_at, last_seen_at              UNIQUE (p, external_id)
 fb_visitor_tokens token_hash PK, visitor_id, created_at, last_seen_at    several per visitor, one per browser
 fb_boards        id, p, slug, name, description, position, is_public, accepts_posts, created_at   UNIQUE (p, slug)
 fb_posts         id, p, board_id NULL, slug, title, body (Markdown), status, status_changed_at,
                  author_visitor_id NULL, author_user_id NULL, source (portal|widget|agent|staff|mcp),
-                 conversation_id NULL, merged_into NULL, pinned, vote_count, comment_count, created_at, updated_at
+                 conversation_id NULL (phase 3), merged_into NULL, pinned, vote_count, comment_count, created_at, updated_at
                                                                          UNIQUE (p, slug)
-fb_votes         post_id, visitor_id, created_at                         PK (post_id, visitor_id)
+fb_votes         post_id, visitor_id, created_at                         PK (post_id, visitor_id); a vote stays
+                                                                         on the post it was cast on, merged or not
 fb_comments      id, post_id, parent_id NULL, author_visitor_id NULL, author_user_id NULL, body, internal,
                  created_at, edited_at, deleted_at
 fb_subscriptions post_id, visitor_id                                     PK, used by phase-5 email
@@ -142,6 +161,7 @@ fb_changelog_posts changelog_id, post_id                                 PK, bot
 fb_conversations id, p, visitor_id, status (ai|open|snoozed|closed), subject, last_seq, last_message_at,
                  visitor_read_seq, staff_read_seq, snooze_until NULL, handoff_reason NULL, handoff_rule_id NULL,
                  takeover_by NULL, takeover_pending_since NULL, page_url NULL, created_at, closed_at NULL
+                 (handoff_rule_id comes in phase 4)
 fb_messages      id, conversation_id, seq, role (visitor|ai|staff|system|note), author_user_id NULL, client_id NULL,
                  body, cards JSON (citations, posts created or voted), files JSON, created_at
                                            UNIQUE (conversation_id, seq), UNIQUE (conversation_id, client_id)
@@ -153,11 +173,17 @@ fb_jobs          id, p NULL, kind, run_at, payload JSON, attempts, last_error   
 fb_rate          key, window_start, count                                       rowless, keys include the product
 ```
 
+- A column that points to a table of a later phase is added by that phase's migration (`ALTER TABLE ... ADD COLUMN ...
+  REFERENCES ...`), never declared ahead: the Durable Object's SQLite enforces foreign keys. So `feedback_0001_core` has
+  no `fb_posts.conversation_id` (added in `feedback_0003_inbox`), and `feedback_0003_inbox` has no
+  `fb_conversations.handoff_rule_id` (added in `feedback_0004_agent`). Migrations are append-only, so this holds from
+  the first one.
 - A row that points to another row (post to board, article to collection, changelog to post, message to conversation)
   must point inside the same product; `server.ts` checks it in the same synchronous block as the write.
-- Creating a product creates its three default boards ("Saran fitur", "Laporan bug", "Perbaikan") and one collection
-  ("Mulai"). The migrations create no product: on new data `/app` asks for the first product.
-- `fb_products.settings` holds the portal title, colour, logo file, greeting, guest rule, SSO login URL, launcher
+- Creating a product creates its three default boards ("Saran fitur", "Laporan bug", "Perbaikan"); from phase 2 it
+  also creates one collection ("Mulai"), and `feedback_0002_help` adds that collection to the products that exist. The
+  migrations create no product: on new data `/app` asks for the first product.
+- `fb_products.settings` holds the portal title, colour, greeting, guest rule, SSO login URL, launcher
   (align, offsets, close behaviour), assistant name, AI instructions, and AI limits. Its schema in `contract.ts` gives
   every key a default, so adding a key never needs a migration. `sso_secret` is write-only for the browser: pages show
   "Sudah diatur" and a replace button.
@@ -181,12 +207,16 @@ fb_rate          key, window_start, count                                       
 - New post (portal and widget): title (5 to 120 characters), details (up to 5 000), board. While typing the title, up
   to 5 similar posts from FTS show with their votes ("Mungkin sudah ada: dukung saja"). The author votes for their own
   post automatically.
-- Votes: one per visitor per post, toggled. Merged posts count each visitor once. Moving votes (merge, SSO claim, a
-  deleted visitor) uses insert-or-ignore and recomputes `vote_count` in the same write.
+- Votes: one per visitor per post, toggled. A vote stays on the post it was cast on; merging moves none. A root post's
+  `vote_count` is the number of distinct visitors who voted on it or on a post merged into it, so a visitor counts once.
+  A visitor has voted on a root when they voted on it or on one of its merged posts; voting on a merged post votes on
+  its root, and toggling off removes the visitor's votes on the root and its merged posts. Every change that affects it
+  (vote, merge, unmerge, SSO claim, a deleted visitor) recomputes `vote_count` in the same write.
 - Comments: one level of replies. Staff comments show a "Tim" badge. Internal notes are staff only.
-- Merge (staff): pick the target, the duplicate gets `merged_into`, its votes move (insert or ignore), its comments stay
-  and show on the target under "Digabung dari *judul*". A merged post cannot be the target of another merge; merging
-  into a post that is itself merged follows the chain to the root. Unmerge restores the duplicate and recomputes counts.
+- Merge (staff): pick the target, the duplicate gets `merged_into`; its votes and comments stay on it, count toward the
+  target, and show there under "Digabung dari *judul*". `merged_into` always names a root: merging into a merged post
+  uses its root, and merging a post that has merged posts of its own re-points them to the new root in the same write.
+  Unmerge clears `merged_into` and recomputes both counts; the duplicate gets back exactly the votes cast on it.
 - Staff area `/app/masukan` for the product chosen in the sidebar's product switcher (kept in the URL as `?p=<slug>`): table of posts (board, status, votes, source, date), filters, bulk status change, the post
   sheet beside the table with status, board, merge, pin, internal notes, and "Lihat percakapan" when the post came from
   the widget.

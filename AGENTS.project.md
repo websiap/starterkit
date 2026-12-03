@@ -11,6 +11,11 @@ Rules for this project branch (`usecase/feedback`). `AGENTS.md` (from `main`) st
 
 ## Rules
 
+- Before designing or building a piece, look for it in `main` and the other `usecase/*` branches
+  (`git grep <pattern> origin/usecase/<name>`), and in SPEC's "Reuse" table. Import what `main` has; copy another
+  branch's approach and tests (never import across branches). Do not plan a check or test that `main` or another branch
+  already proves.
+
 - The idea follows FeedLog (MIT). Text adapted from it (prompt rules, tool descriptions) carries the MIT notice in a
   header comment. Never use the name, logo, or images of FeedLog in the product.
 - One plugin, `src/features/feedback/`. RPC methods are prefixed `feedback`; tables `fb_`; migrations

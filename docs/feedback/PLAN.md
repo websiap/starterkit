@@ -3,8 +3,8 @@
 Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun run dev` and its tests pass
 (`bun run check`, `bun run test`). Each phase ends with a manual pass in the browser and a rewrite of `HANDOFF.md`.
 
-Status: spec, plan, and prototype written 2026-12-02, changed the same day to several products per deploy.
-`init-project feedback` done. Nothing built yet.
+Status: spec, plan, and prototype written 2026-12-02; spec reviewed three times by 2026-12-03 (log below).
+`init-project feedback` done. Nothing built yet. Before each item, check SPEC's "Reuse" table and the other branches.
 
 ## Phase 0: project
 
@@ -14,17 +14,19 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - [ ] `src/project/settings.overrides.ts`: public signup hidden
 - [ ] Plugin skeleton `src/features/feedback/` (`plugin.ts`, `contract.ts`, `server.ts` split by module: `visitors.ts`,
       `posts.ts`, `help.ts`, `inbox.ts`, `agent-store.ts`, `jobs.ts`), `settings.ts`, `client.ts`
-- [ ] Migration `feedback_0001_core`: products, visitors, visitor tokens, boards, posts, votes, comments, posts FTS
-      (with `product_id UNINDEXED`), rate, jobs; every root table with `product_id` and indexes led by it
-- [ ] Products: create (default boards and collection), edit (slug fixed), archive; `settings JSON` schema with
+- [ ] Migration `feedback_0001_core`: products, product logos, visitors, visitor tokens, boards, posts (no
+      `conversation_id` yet), votes, comments, posts FTS (`trigram`, with `product_id UNINDEXED`; fall back to
+      `unicode61 remove_diacritics 2` if the migration fails on it), rate, jobs; every root table with `product_id` and
+      indexes led by it
+- [ ] Products: create (default boards), edit (slug fixed), logo upload (the `brand` plugin's pattern), archive; `settings JSON` schema with
       defaults; write-only SSO secret; product resolution from `/p/<slug>/` and `/api/feedback/v/<slug>/`; tests for cross-product 404s
+- [ ] Admin-only API routes under `/api/admin/feedback/...` (products, boards, changelog publish, visitor deletion)
 - [ ] Staff shell: product switcher in the sidebar (`?p=`, remembered), "Buat produk pertama" empty state,
       `/admin/feedback/produk` list and the product page's Umum tab
 - [ ] Visitor tokens: created on the first write only (never on a page view), several per visitor, hashed in
       `fb_visitor_tokens`, read from `X-Feedback-Visitor`, another product's token counts as none; `last_seen_at` at
-      most hourly; rate limiter helper keyed by product, with tests
-- [ ] Check that the Durable Object's SQLite has FTS5 with the `trigram` tokenizer, and that a backup and restore keep
-      an FTS table's rows and rowids (a throwaway test table)
+      most hourly; rate limiter helper keyed by product (copy `usecase/event`), with tests. Decide first: let the browser make the token
+      (random, length checked, hashed on the first write) so a lost first response does not create a second guest
 - [ ] `src/project/testing.ts` so the shared starter tests pass
 - [ ] Temporary `/` page (product list) so the site does not 404 before phase 1; `/admin` redirects to
       `/admin/feedback/produk`
@@ -33,12 +35,14 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 - [ ] RPC + routes: boards (admin CRUD, reorder), posts (create, edit own within 15 minutes, staff update, delete),
       votes (toggle; visitors only, staff never vote), comments (replies, internal notes), similar posts (FTS) while typing
-- [ ] Merge and unmerge with vote moves, chain to root, recount; tests for double votes and chains
+- [ ] Merge and unmerge: votes stay where cast, `vote_count` counts distinct visitors over the root and its merged
+      posts, `merged_into` always a root (re-point on merge); tests: a visitor who voted on both counts once, unmerge
+      gives back exactly the duplicate's votes, voting on a merged post votes on the root
 - [ ] Portal SSR per product under `/p/<slug>/`: `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
       `/roadmap`; one `robots.txt.tsx` and `sitemap.xml.tsx`; meta, Open Graph, canonical, product colour and logo
 - [ ] Portal client entry: guest token, vote, comment, new post dialog with similar posts, guests-off state
 - [ ] Staff `/app/masukan`: table, filters, bulk status, post sheet (status, board, pin, merge, notes)
-- [ ] Rate limits (per visitor, and per IP at five times those; 429 sentences) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
+- [ ] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
 - [ ] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
       `create_board`
 - [ ] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add
@@ -48,8 +52,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 ## Phase 2: help center and changelog
 
-- [ ] Migration `feedback_0002_help`: collections, articles, article votes, chunks (+ FTS, kept in backups), changelog,
-      changelog posts
+- [ ] Migration `feedback_0002_help`: collections (with a "Mulai" collection for every existing product), articles,
+      article votes, chunks (+ FTS, kept in backups), changelog, changelog posts; product creation now also makes "Mulai"
 - [ ] Markdown renderer with sanitizing allowlist, shared by portal, widget, and staff
 - [ ] Staff `/app/bantuan`: collections, articles, reorder, draft / publish, AI switch, preview
 - [ ] Chunking in the same write as the article save; test that a backup and restore keep chunks searchable
@@ -61,15 +65,17 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 ## Phase 3: widget and Inbox (people only)
 
-- [ ] Migration `feedback_0003_inbox`: conversations, messages (with `client_id`)
+- [ ] Migration `feedback_0003_inbox`: conversations (no `handoff_rule_id` yet), messages (with `client_id`), and
+      `ALTER TABLE fb_posts ADD COLUMN conversation_id ... REFERENCES fb_conversations`
 - [ ] `/widget.js?p=<slug>` loader generated per product (settings and widget domains written in;
       no API call; does nothing on an unlisted origin), launcher, close behaviours, hidden iframe after idle,
       `postMessage` with origin checks both ways, unread badge, queue API
-- [ ] `/widget/<slug>` client page with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
+- [ ] `/widget/<slug>`: its own document (boot script, then the full widget), not `spaPage()`; with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
 - [ ] One widget-origin matcher for the loader, the iframe's `postMessage` check, and `frame-ancestors`; tests: the
       wildcard matches `https://a.kasirpintar.id`, not `https://kasirpintar.id`, `https://evilkasirpintar.id`, or
       `http://a.kasirpintar.id`
-- [ ] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (votes insert-or-ignore, recount),
+- [ ] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (conversations, posts, comments by
+      update; votes and article votes insert-or-ignore, recount; test: a guest's post stays editable after identify),
       logout; tests with expired, too-long (`exp` over 10 minutes), forged, non-HS256, and other-product
       tokens; a second browser identifying as the same `sub` keeps the first browser's token
 - [ ] Conversations: start, visitor message (`client_id` idempotency: a retry returns the saved message), `after=<seq>`
@@ -79,7 +85,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
       widget `/unread` polling while closed (only with a token and a conversation); deleting a staff account closes
       its sockets
 - [ ] Alarm: snooze wake-ups through `fb_jobs`
-- [ ] "Hapus data pengguna" (admin) in the visitor panel; "Pengguna dihapus" and "Mantan anggota tim" labels; the visitor's posts lose
+- [ ] "Hapus data pengguna" (admin) in the visitor panel, also deleting the visitor's tokens, article votes (recount),
+      and guest rows merged into them; "Pengguna dihapus" and "Mantan anggota tim" labels; the visitor's posts lose
       `conversation_id`; tests
 - [ ] Product page tabs Widget (live launcher preview, install snippet with copy, warning while no widget domain is
       set) and SSO
@@ -90,7 +97,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 ## Phase 4: AI agent
 
 - [ ] Choose the AI provider and model for `.dev.vars` with the user
-- [ ] Migration `feedback_0004_agent`: agent runs, rules; `src/project/env.d.ts` (`AGENT`), `wrangler.jsonc`: Durable
+- [ ] Migration `feedback_0004_agent`: agent runs, rules, `ALTER TABLE fb_conversations ADD COLUMN handoff_rule_id ...
+      REFERENCES fb_rules`; `src/project/env.d.ts` (`AGENT`), `wrangler.jsonc`: Durable
       Object `FeedbackAgent` (binding `AGENT`, migration `v2`), export from `src/durable-objects.ts`
 - [ ] Global AI provider and test button ("Uji koneksi") on `/admin/feedback/ai`; product tabs AI (on/off, model,
       assistant name, instructions, limits) and Aturan (at most 20 per product)
@@ -103,7 +111,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - [ ] OpenAI-compatible client over `fetch` (streaming, tool calls), tested against a fake server in tests
 - [ ] Tools with contract validation; citation check; feedback cards from tool results
 - [ ] System prompt (MIT notice), untrusted-data wrapping, history window, page context
-- [ ] Handoff (tool, button, rule, AI error), takeover with a running turn, close cancels a turn
+- [ ] Handoff (tool, button, rule, AI error), takeover with a running turn, close cancels a turn; decide what
+      "Bicara dengan tim" does while a turn runs (409 or a pending handoff)
 - [ ] Limits per visitor and per product (from the product row); usage in `fb_agent_runs`; stuck-run recovery job
 - [ ] `/admin/feedback/ai`: usage for 30 days, per product and in total
 - [ ] MCP tools: `list_conversations`, `get_conversation` (and `list_products` from phase 1)
@@ -136,3 +145,8 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
   article votes table, message `client_id`, agent runs and rules in `feedback_0004_agent`, R2 and `FeedbackAgent` moved
   to the phases that use them, one wildcard origin matcher, JWT `alg` and `exp` checks, `review` posts public, AI
   turned off mid-conversation, a turn after the caller disconnects checked in phase 4.
+- 2026-12-03: third review: votes stay on the post they were cast on (distinct count over merged posts, so unmerge is
+  exact); the default collection waits for phase 2; columns pointing to later tables are added by later migrations;
+  product logo as a BLOB like the `brand` plugin, not R2; SSO claim moves posts, comments, and article votes too.
+  Dropped the FTS check from phase 0 (backup of FTS is tested on `main`; the first migration shows whether `trigram`
+  exists). Added SPEC's "Reuse" table and the rule to check other branches first.

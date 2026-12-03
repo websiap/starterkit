@@ -16,6 +16,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - 2026-12-03 (later): second review applied to SPEC, PLAN, and `AGENTS.project.md` (PLAN's log lists it): tokens per
   browser, staff never vote, missing tables and columns added, R2 and `FeedbackAgent` moved out of phase 0. The
   prototype was not changed for it.
+- 2026-12-03 (third review): votes stay where cast (exact unmerge), default collection in phase 2, later-phase columns
+  added by later migrations, product logo as a BLOB (the `brand` pattern), fuller SSO claim, SPEC "Reuse" table, and
+  the rule in `AGENTS.project.md` to check other branches first. Points 5 and 7–11 of that review are items in PLAN's
+  phases. Do not review the spec again before building: start phase 0.
 - `bun run init-project feedback --app-name "Feedback"` done (Worker `feedback`, class `FeedbackDb`); the check passes.
 - Nothing of the plugin is built. Spec, plan, prototype, and the second review are committed and pushed to `origin/usecase/feedback`.
   The user asks for commits and pushes explicitly.
@@ -33,6 +37,4 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   copy is published at https://claude.ai/artifact/YJkadFoudydggavcECC4xv (slug `fd85ccad-6045-44de-87b1-ac18449996df`);
   republish it with `publish_files` after editing the file. A Playwright smoke script for it can be rebuilt from the
   flows in PLAN's manual passes (Chromium at `~/.cache/ms-playwright/chromium-1243`).
-- The AI settings pattern (OpenAI-compatible, secret API key, env `AI_API_KEY` wins) comes from
-  `usecase/ai-agent-meal-helper` (`src/features/ai/settings.ts`); copy the approach, not the plugin (it is not on `main`).
-- Realtime and alarm patterns: `usecase/ruangtim` (`fetch` hook sockets, `rt_jobs`).
+- Code to reuse from `main` and other branches: SPEC, "Reuse".
