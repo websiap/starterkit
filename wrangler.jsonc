@@ -5,7 +5,7 @@
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "FeedbackDb" }]
+    "bindings": [{ "name": "DB", "class_name": "FeedbackDb" }, { "name": "AGENT", "class_name": "FeedbackAgent" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackDb"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackDb"] }, { "tag": "v2", "new_sqlite_classes": ["FeedbackAgent"] }]
 }

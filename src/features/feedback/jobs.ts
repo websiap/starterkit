@@ -1,20 +1,24 @@
 // Background work through `fb_jobs` (docs/feedback/SPEC.md, "Background work"), the `usecase/ruangtim` approach: writes
 // add or remove jobs in the same block as their change; `afterWrite` points the Durable Object's alarm at the earliest
-// one; the alarm runs due jobs one step at a time under the write lock (`ctx.write`). Phase 3 has one kind: a snoozed
-// conversation wakes up. Runs inside the Durable Object.
+// one; the alarm runs due jobs one step at a time under the write lock (`ctx.write`). Kinds: a snoozed conversation
+// wakes up (`inbox.ts`), an AI run that never ended fails (`turns.ts`). Runs inside the Durable Object.
 import type { RpcContext } from '@/server/plugin'
-import { changed } from './live'
 
-export const JOB_KINDS = ['snooze_wake'] as const
+export const JOB_KINDS = ['snooze_wake', 'run_timeout'] as const
 export type JobKind = (typeof JOB_KINDS)[number]
 
 type JobRow = { id: number; product_id: number | null; kind: JobKind; run_at: number; payload: string; attempts: number }
 
+/** What a job is about: always a conversation, sometimes more (the run of a `run_timeout`). */
+export type JobPayload = { conversation: number; run?: number }
+/** Runs one due job inside its locked step. Throwing retries it later. */
+export type JobHandler = (sql: SqlStorage, payload: JobPayload, now: number) => void
+
 /** Sets the job of `kind` about conversation `ref` to run at `runAt`, replacing an earlier one; null removes it. */
-export function setConversationJob(sql: SqlStorage, kind: JobKind, productId: number, conversationId: number, runAt: number | null) {
+export function setConversationJob(sql: SqlStorage, kind: JobKind, productId: number, conversationId: number, runAt: number | null, extra: Omit<JobPayload, 'conversation'> = {}) {
   sql.exec("DELETE FROM fb_jobs WHERE kind = ? AND json_extract(payload, '$.conversation') = ?", kind, conversationId)
   if (runAt !== null) {
-    sql.exec('INSERT INTO fb_jobs (product_id, kind, run_at, payload) VALUES (?, ?, ?, ?)', productId, kind, runAt, JSON.stringify({ conversation: conversationId }))
+    sql.exec('INSERT INTO fb_jobs (product_id, kind, run_at, payload) VALUES (?, ?, ?, ?)', productId, kind, runAt, JSON.stringify({ conversation: conversationId, ...extra }))
   }
 }
 
@@ -37,21 +41,13 @@ export function scheduleAlarm(storage: DurableObjectStorage) {
   else void storage.setAlarm(Math.max(next, Date.now()))
 }
 
-/** A snoozed conversation whose time came goes back to Perlu dibalas. */
-function wake(sql: SqlStorage, job: JobRow, now: number) {
-  const { conversation } = JSON.parse(job.payload) as { conversation: number }
-  const changedRows = sql.exec(`UPDATE fb_conversations SET status = 'open', snooze_until = NULL, last_seq = last_seq + 1
-    WHERE id = ? AND status = 'snoozed' AND snooze_until <= ? RETURNING id`, conversation, now).toArray().length
-  if (changedRows) changed(sql, conversation)
-}
-
 const BATCH = 50
 
 /**
  * The alarm: runs due jobs, each in its own locked step; a failing job retries after a minute, three times. The due
  * jobs are read under the lock too, so the alarm always waits for a running backup.
  */
-export async function runAlarm(ctx: RpcContext) {
+export async function runAlarm(ctx: RpcContext, handlers: Record<JobKind, JobHandler>) {
   alarms.delete(ctx.storage)
   const now = Date.now()
   const due = await ctx.write(() => ctx.sql.exec<JobRow>('SELECT id, product_id, kind, run_at, payload, attempts FROM fb_jobs WHERE run_at <= ? ORDER BY run_at, id LIMIT ?', now, BATCH).toArray())
@@ -59,7 +55,7 @@ export async function runAlarm(ctx: RpcContext) {
     await ctx.write(() => ctx.storage.transactionSync(() => {
       if (!ctx.sql.exec('SELECT 1 FROM fb_jobs WHERE id = ?', job.id).toArray().length) return
       try {
-        if (job.kind === 'snooze_wake') wake(ctx.sql, job, now)
+        handlers[job.kind]?.(ctx.sql, JSON.parse(job.payload) as JobPayload, now)
         ctx.sql.exec('DELETE FROM fb_jobs WHERE id = ?', job.id)
       } catch (error) {
         const message = (error instanceof Error ? error.message : String(error)).slice(0, 500)

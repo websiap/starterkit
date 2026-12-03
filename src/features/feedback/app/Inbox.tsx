@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { AlarmClock, ArrowLeft, BookOpen, CheckCircle2, ExternalLink, Inbox as InboxIcon, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react'
+import { AlarmClock, ArrowLeft, BookOpen, Bot, CheckCircle2, ExternalLink, FileText, Hand, Inbox as InboxIcon, Lightbulb, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CONVERSATION_LABELS, INBOX_FILTERS, MESSAGE_LIMITS, type HelpHit, type InboxFilter, type InboxItem, type InboxPage, type InboxThread, type Message,
   type ProductSummary } from '@/features/feedback/contract'
@@ -172,6 +172,12 @@ function ThreadPane({ id, products, onBack }: { id: number; products: Map<number
     setPending(current => [...current, item])
     void deliver(item)
   }
+  async function takeover() {
+    try {
+      const result = await request<{ pending: boolean }>(`/api/feedback/conversations/${id}/takeover`, 'POST')
+      toast.success(result.pending ? 'Menunggu asisten selesai menjawab…' : 'Percakapan ini sekarang milikmu.')
+    } catch (error) { failed(error) }
+  }
   async function snooze(until: number) {
     try {
       await request(`/api/feedback/conversations/${id}/snooze`, 'POST', { until })
@@ -203,7 +209,7 @@ function ThreadPane({ id, products, onBack }: { id: number; products: Map<number
         {data.status !== 'closed' && <Button variant="outline" size="sm" onClick={() => setClosing(true)}><CheckCircle2 />Selesai</Button>}
       </header>
       <ol className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-label="Pesan" aria-live="polite">
-        {data.messages.map(message => <StaffMessage key={message.id} message={message} visitor={data.visitor.name} />)}
+        {data.messages.map(message => <StaffMessage key={message.id} message={message} visitor={data.visitor.name} productSlug={product?.slug} />)}
         {pending.filter(item => !shown.has(item.clientId)).map(item => <li key={item.clientId} className={cn('ml-auto max-w-[80%] space-y-1 text-right', item.failed && 'opacity-90')}>
           <p className={cn('inline-block whitespace-pre-wrap rounded-xl px-3 py-2 text-left text-sm opacity-70', item.internal ? 'border border-amber-300 bg-amber-50 text-amber-950' : 'bg-primary text-primary-foreground')}>{item.body}</p>
           <p className="text-xs text-muted-foreground">
@@ -216,8 +222,14 @@ function ThreadPane({ id, products, onBack }: { id: number; products: Map<number
         </li>)}
         <div ref={bottom} />
       </ol>
+      {data.status === 'open' && data.handoff_reason && <p className="border-t bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+        {handoffLabel(data.handoff_reason)}{data.handoff_rule ? ` · aturan “${data.handoff_rule}”` : ''}</p>}
       {data.status === 'ai'
-        ? <p className="border-t p-4 text-sm text-muted-foreground">Percakapan ini ditangani AI. Ambil alih hadir bersama asisten AI.</p>
+        ? <div className="flex flex-wrap items-center gap-3 border-t p-4 text-sm">
+            <Bot className="size-5 text-muted-foreground" aria-hidden="true" />
+            <p className="flex-1 text-muted-foreground">{data.takeover_pending ? 'Menunggu asisten selesai menjawab, lalu percakapan ini milikmu.' : 'Percakapan ini ditangani asisten AI. Ambil alih untuk membalas sendiri.'}</p>
+            <Button size="sm" disabled={data.takeover_pending} onClick={() => void takeover()}><Hand />Ambil alih</Button>
+          </div>
         : <Composer key={id} productSlug={product?.slug} productId={data.product_id} onSend={send} />}
       <ConfirmDialog open={closing} onOpenChange={setClosing} confirmLabel="Selesai" title="Tandai percakapan selesai?"
         description="Percakapan pindah ke Selesai. Jika pengguna menulis lagi, percakapan terbuka kembali."
@@ -238,15 +250,27 @@ function snoozeChoices(now = new Date()) {
   ]
 }
 
-function StaffMessage({ message, visitor }: { message: Message; visitor: string }) {
+function handoffLabel(reason: string) {
+  if (reason === 'takeover') return 'Diambil alih dari asisten'
+  if (reason === 'visitor') return 'Pengguna minta bicara dengan tim'
+  if (reason === 'ai_error') return 'Asisten gagal menjawab'
+  return `Diteruskan asisten: ${reason}`
+}
+
+function StaffMessage({ message, visitor, productSlug }: { message: Message; visitor: string; productSlug?: string }) {
   if (message.role === 'system') return <li className="text-center text-xs text-muted-foreground">{message.body}</li>
   const mine = message.role === 'staff' || message.role === 'note'
-  const who = message.role === 'visitor' ? visitor : message.role === 'ai' ? 'AI' : message.role === 'note' ? `${message.author} · catatan internal` : message.author
+  const who = message.role === 'visitor' ? visitor : message.role === 'ai' ? 'Asisten AI' : message.role === 'note' ? `${message.author} · catatan internal` : message.author
   return <li className={cn('max-w-[80%] space-y-1', mine && 'ml-auto text-right')}>
     <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{who}</span> · <time dateTime={new Date(message.created_at).toISOString()}>{time.format(new Date(message.created_at))}</time></p>
     <p className={cn('inline-block whitespace-pre-wrap rounded-xl px-3 py-2 text-left text-sm',
       message.role === 'note' ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
         : message.role === 'staff' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>{message.body}</p>
+    {message.cards.length > 0 && <ul className="space-y-1 text-xs">{message.cards.map(card => card.type === 'source'
+      ? <li key={`s${card.article_id}`}><a href={`/p/${productSlug}/bantuan/artikel/${card.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
+          <FileText className="size-3.5" aria-hidden="true" />Sumber: {card.title}</a></li>
+      : <li key={`p${card.post_id}${card.action}`}><Link to={`/app/masukan?p=${productSlug ?? ''}&view=${card.post_id}`} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
+          <Lightbulb className="size-3.5" aria-hidden="true" />{{ created: 'Membuat', voted: 'Mendukung', commented: 'Mengomentari' }[card.action]} masukan: {card.title}</Link></li>)}</ul>}
   </li>
 }
 

@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { clientKey } from '@/features/auth/http'
 import { database } from '@/server/db'
-import type { ConversationFailure, HelpFailure, PostFailure, Product } from './contract'
+import { sseEvent, type AgentEvent, type ConversationFailure, type HelpFailure, type PostFailure, type Product } from './contract'
 
 /** A positive integer from a path parameter or a query/body value, or null. */
 export function positiveId(value: unknown): number | null {
@@ -104,6 +104,7 @@ const CONVERSATION_FAILURES: Record<ConversationFailure | 'guests-off', [number,
   missing: [404, 'Percakapan tidak ditemukan.'],
   ai: [409, 'Percakapan ini sedang ditangani AI. Ambil alih dulu.'],
   closed: [409, 'Percakapan ini sudah selesai.'],
+  busy: [409, 'Asisten masih menjawab. Tunggu sebentar.'],
   'guests-off': [403, 'Masuk lewat aplikasi dulu untuk mengirim pesan.'],
 }
 
@@ -123,3 +124,35 @@ export const VISITOR_LIMITS = {
   message: [200, 24 * 60 * 60 * 1000],
   identify: [60, 60 * 60 * 1000],
 } as const satisfies Record<string, readonly [number, number]>
+
+/** Whether the AI answers in this product: switched on for it, and a provider and a model are set. */
+export async function aiOn(c: Context<Env>, product: Product) {
+  if (!product.ai_enabled) return false
+  const config = await database(c.env).feedbackAiConfig()
+  return !!(config.baseUrl && config.apiKey && (product.ai_model || config.model))
+}
+
+/**
+ * The answer to a visitor write that started an AI turn: `text/event-stream` with `first` (the saved thread or
+ * message), then the turn's events from `FeedbackAgent`. The turn goes on if the visitor leaves.
+ */
+export async function agentStream(c: Context<Env>, conversationId: number, runId: number, first: AgentEvent) {
+  let turn: ReadableStream<Uint8Array>
+  try {
+    turn = await c.env.AGENT.get(c.env.AGENT.idFromName(`c:${conversationId}`)).run(conversationId, runId)
+  } catch (error) {
+    await database(c.env).feedbackFailRun(runId, error instanceof Error ? error.message : String(error))
+    turn = new ReadableStream({ start: controller => controller.close() })
+  }
+  const reader = turn.getReader()
+  const body = new ReadableStream<Uint8Array>({
+    start: controller => controller.enqueue(sseEvent(first)),
+    async pull(controller) {
+      const { done, value } = await reader.read()
+      if (done) controller.close()
+      else controller.enqueue(value)
+    },
+    cancel: reason => reader.cancel(reason),
+  })
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' } })
+}

@@ -1,7 +1,9 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { sessionHash } from '@/features/auth/server'
+import { getSecret } from '@/features/settings/server'
+import { getSetting } from '@/features/settings/read'
 import type { ArticleInput, BoardInput, ChangelogInput, CollectionInput, CommentInput, HelpScope, InboxFilter, MessageInput, OwnPostPatch, PostInput,
-  PostQuery, PostStatus, ProductCreateInput, ProductPatch, StaffMessageInput, StaffPostPatch, StartInput } from './contract'
+  PostQuery, PostStatus, ProductCreateInput, ProductPatch, StaffMessageInput, StaffPostPatch, StartInput, RuleInput} from './contract'
 import * as changelog from './changelog'
 import * as help from './help'
 import * as identity from './identity'
@@ -12,6 +14,7 @@ import * as posts from './posts'
 import * as products from './products'
 import { rateAllowed, type RateCheck } from './rate'
 import { migrations } from './schema'
+import * as turns from './turns'
 import { findVisitor } from './visitors'
 
 // Customer support and product feedback for several products of one team (docs/feedback/SPEC.md). Tables are `fb_*`,
@@ -86,8 +89,8 @@ const plugin = definePlugin({
     feedbackVisitorThread: read(({ sql }: RpcContext, productId: number, tokenHash: string | null, id: number, after: number) => inbox.visitorThread(sql, productId, tokenHash, id, after)),
     feedbackVisitorUnread: read(({ sql }: RpcContext, productId: number, tokenHash: string | null) => inbox.visitorUnread(sql, productId, tokenHash)),
     feedbackVisitorId: read(({ sql }: RpcContext, productId: number, tokenHash: string) => findVisitor(sql, productId, tokenHash)?.id ?? null),
-    feedbackStartConversation: write(({ storage }: RpcContext, productId: number, tokenHash: string, input: StartInput) => inbox.startConversation(storage, productId, tokenHash, input)),
-    feedbackAddVisitorMessage: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number, input: MessageInput) => inbox.addVisitorMessage(storage, productId, tokenHash, id, input)),
+    feedbackStartConversation: write(({ storage }: RpcContext, productId: number, tokenHash: string, input: StartInput, ai: boolean) => inbox.startConversation(storage, productId, tokenHash, input, ai)),
+    feedbackAddVisitorMessage: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number, input: MessageInput, ai: boolean) => inbox.addVisitorMessage(storage, productId, tokenHash, id, input, ai)),
     feedbackMarkVisitorRead: write(({ sql }: RpcContext, productId: number, tokenHash: string, id: number, seq: number) => inbox.markVisitorRead(sql, productId, tokenHash, id, seq)),
     feedbackIdentify: write(({ storage }: RpcContext, productId: number, tokenHash: string, claims: identity.SsoClaims) => identity.identify(storage, productId, tokenHash, claims)),
     feedbackLogout: write(({ sql }: RpcContext, productId: number, tokenHash: string) => identity.logout(sql, productId, tokenHash)),
@@ -104,6 +107,27 @@ const plugin = definePlugin({
       for (const id of result?.visitorIds ?? []) live.closeVisitor(state, id)
       return result
     }),
+
+    // The AI agent (turns.ts): `FeedbackAgent` reads its context and saves through these; writes ignore a run that
+    // is no longer running.
+    feedbackAiConfig: read(async ({ storage, sql, env }: RpcContext) => ({
+      baseUrl: getSetting(sql, 'feedback.aiBaseUrl'),
+      apiKey: await getSecret(storage, env, 'feedback.aiApiKey').catch(() => null) ?? '',
+      model: getSetting(sql, 'feedback.aiModel'),
+    })),
+    feedbackAgentContext: read(({ sql }: RpcContext, runId: number) => turns.agentContext(sql, runId)),
+    feedbackAgentCreatePost: write(({ storage }: RpcContext, runId: number, input: PostInput) => turns.agentCreatePost(storage, runId, input)),
+    feedbackAgentVote: write(({ storage }: RpcContext, runId: number, postId: number) => turns.agentVote(storage, runId, postId)),
+    feedbackAgentComment: write(({ storage }: RpcContext, runId: number, postId: number, body: string) => turns.agentComment(storage, runId, postId, body)),
+    feedbackSaveAiReply: write(({ storage }: RpcContext, runId: number, reply: turns.AiReply) => turns.saveAiReply(storage, runId, reply)),
+    feedbackFailRun: write(({ storage }: RpcContext, runId: number, error: string) => turns.failRun(storage, runId, error)),
+    feedbackTakeover: write(({ storage }: RpcContext, userId: number, id: number) => turns.takeover(storage, userId, id)),
+    feedbackRequestHandoff: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number) => turns.requestHandoff(storage, productId, tokenHash, id)),
+    feedbackRules: read(({ sql }: RpcContext, productId: number) => turns.listRules(sql, productId)),
+    feedbackCreateRule: write(({ sql }: RpcContext, productId: number, input: RuleInput) => turns.createRule(sql, productId, input)),
+    feedbackUpdateRule: write(({ sql }: RpcContext, productId: number, id: number, input: RuleInput) => turns.updateRule(sql, productId, id, input)),
+    feedbackDeleteRule: write(({ sql }: RpcContext, productId: number, id: number) => turns.deleteRule(sql, productId, id)),
+    feedbackAiUsage: read(({ sql }: RpcContext, days: number) => turns.aiUsage(sql, days)),
 
     /** Counts a call against its limits (`fb_rate` is short-lived, left out of backups, but still a write). */
     feedbackRateAllowed: write(({ sql }: RpcContext, checks: RateCheck[], windowMs: number) => rateAllowed(sql, checks, windowMs)),
@@ -128,7 +152,7 @@ const plugin = definePlugin({
     jobs.scheduleAlarm(storage)
     live.flush(state, sql, !method.startsWith('feedback'))
   },
-  alarm: ctx => jobs.runAlarm(ctx),
+  alarm: ctx => jobs.runAlarm(ctx, { snooze_wake: inbox.wakeSnoozed, run_timeout: turns.timeoutRun }),
 })
 export default plugin
 

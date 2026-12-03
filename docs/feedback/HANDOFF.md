@@ -5,23 +5,27 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
-- 2026-12-03: **phases 0 to 3 built**, each with its manual pass (PLAN). Phase 3: conversations and Inbox
-  (`inbox.ts`), SSO identify, claim, logout, and visitor deletion (`identity.ts`, tokens checked in `sso.ts`), live
-  sockets (`live.ts`, staff and widget), snooze jobs and the alarm (`jobs.ts`), the loader `/widget.js?p=` and
-  `/widget/<slug>` (`widget/`: `loader.ts`, `boot.ts`, `bridge.ts`, lazy `app.tsx`), the staff Inbox (`app/Inbox.tsx`,
-  `app/live.ts`, `app/StaffHeader.tsx`), and the product page's Widget and SSO tabs (`admin/WidgetSettings.tsx`).
-  Deviations are in PLAN's log.
-- `bun run check` and `bun run test` pass (568 tests); `init-project --check` OK; `bun run build` OK.
-- Phases 0 and 1 are pushed on `usecase/feedback`; phases 2 and 3 are committed, not pushed. The user asks for
+- 2026-12-03: **phases 0 to 4 built**, each with its manual pass (PLAN). Phase 4, the AI agent: turn control, the
+  agent's context, tool writes, saving, failing, takeover, hand-off, rules, and usage in `turns.ts` (all inside `Db`);
+  the `FeedbackAgent` Durable Object and the model loop in `agent/agent.ts`, with `agent/client.ts` (OpenAI-compatible
+  streaming), `agent/prompt.ts`, `agent/tools.ts`; the provider settings in `settings.ts`; event streams from the start
+  and message routes (`http.ts`: `aiOn`, `agentStream`); the widget's live answer, cards, and "Bicara dengan tim"
+  (`widget/app.tsx`, `portal/visitor-api.ts`); "Ambil alih" and cards in the Inbox; `/admin/feedback/ai`
+  (`admin/AiPage.tsx`) and the product tabs AI and Aturan (`admin/AiSettings.tsx`); MCP `list_conversations` and
+  `get_conversation`. Deviations are in PLAN's log.
+- No real model yet (the user chose a fake provider for now): the phase 4 manual pass ran with `scripts/fake-ai.ts`;
+  the pass with a real model is the one open item of phase 4.
+- `bun run check` and `bun run test` pass (578 tests); `init-project --check` OK; `bun run build` OK.
+- Phases 0 and 1 are pushed on `usecase/feedback`; phases 2, 3, and 4 are committed, not pushed. The user asks for
   pushes explicitly.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
   `main`. Never use a bare `git stash` (the stash is shared between worktrees).
 
 ## Next
 
-- Phase 4 (AI agent) starts by choosing the AI provider and model for `.dev.vars` **with the user** (PLAN's first
-  item): ask before building. Then `feedback_0004_agent`. Conversations already have the `ai` status, and the Inbox
-  shows a placeholder where "Ambil alih" goes; `staffReply` refuses a reply in `ai` (409 `ai`).
+- Phase 5: the user picks which options to build and in what order (PLAN, "Phase 5"); ask before building.
+- When the user has a model: set it in Admin > Pengaturan > Asisten AI, press "Uji koneksi" on `/admin/feedback/ai`,
+  and do the manual pass with a real model (PLAN's last phase 4 item).
 
 ## Good to know
 
@@ -47,5 +51,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Widget manual pass: `bun run <scratchpad>/pw/host.ts` serves test host pages on :5300 (Kasir Pintar) and :5301
   (RestoKu), whose origins are the seeded widget domains; `?jwt=` on a host page identifies. The SSO secret of
   `kasir-pintar` was set by the manual pass (any 32+ characters; set a new one on the SSO tab to sign your own).
+- AI locally: `bun scripts/fake-ai.ts` (port 5390), then Pengaturan > Asisten AI: base URL
+  `http://localhost:5390/v1`, any key, model `fake`; the local data already has these. Keywords in the visitor's
+  message pick its tools (see the file's header); "gagal" makes it fail. Manual pass script:
+  `<scratchpad>/pw/phase4.mjs`.
+- Agent tests stub `globalThis.fetch` for the provider's URL; the Durable Objects run in the test isolate, so the
+  stub reaches `FeedbackAgent` too.
 - A new migration needs a dev server restart (the Durable Object runs migrations when it starts).
 - Code to reuse from `main` and other branches: SPEC, "Reuse".

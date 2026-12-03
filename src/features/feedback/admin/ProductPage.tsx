@@ -16,11 +16,12 @@ import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { logoUrl } from '../app/current-product'
 import { ProductMark } from '../app/ProductMark'
 import { ColorPicker } from './ColorPicker'
+import { AiSettings, RulesSettings } from './AiSettings'
 import { SsoSettings, WidgetSettings } from './WidgetSettings'
 
-const TABS = ['umum', 'widget', 'sso'] as const
+const TABS = ['umum', 'widget', 'ai', 'aturan', 'sso'] as const
 
-/** `/admin/feedback/produk/:slug`: tabs Umum, Widget, and SSO (`?tab=`). AI and Aturan come with the AI agent. */
+/** `/admin/feedback/produk/:slug`: tabs Umum, Widget, AI, Aturan, and SSO (`?tab=`). */
 export default function ProductPage() {
   const { slug } = useParams()
   const [params, setParams] = useSearchParams()
@@ -38,6 +39,8 @@ export default function ProductPage() {
       <TabsList>
         <TabsTrigger value="umum">Umum</TabsTrigger>
         <TabsTrigger value="widget">Widget</TabsTrigger>
+        <TabsTrigger value="ai">AI</TabsTrigger>
+        <TabsTrigger value="aturan">Aturan</TabsTrigger>
         <TabsTrigger value="sso">SSO</TabsTrigger>
       </TabsList>
       <TabsContent value="umum" className="space-y-6 pt-4">
@@ -46,6 +49,8 @@ export default function ProductPage() {
         {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
       </TabsContent>
       <TabsContent value="widget" className="pt-4"><WidgetSettings key={product.updated_at} product={product} /></TabsContent>
+      <TabsContent value="ai" className="pt-4"><AiSettings key={product.updated_at} product={product} /></TabsContent>
+      <TabsContent value="aturan" className="pt-4"><RulesSettings product={product} /></TabsContent>
       <TabsContent value="sso" className="pt-4"><SsoSettings key={product.updated_at} product={product} /></TabsContent>
     </Tabs>
   </div>

@@ -125,27 +125,27 @@ done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other bran
 
 ## Phase 4: AI agent
 
-- [ ] Choose the AI provider and model for `.dev.vars` with the user
-- [ ] Migration `feedback_0004_agent`: agent runs, rules, `ALTER TABLE fb_conversations ADD COLUMN handoff_rule_id ...
+- [x] Choose the AI provider and model with the user: none yet; build and test against a fake provider
+- [x] Migration `feedback_0004_agent`: agent runs, rules, `ALTER TABLE fb_conversations ADD COLUMN handoff_rule_id ...
       REFERENCES fb_rules`; `src/project/env.d.ts` (`AGENT`), `wrangler.jsonc`: Durable
       Object `FeedbackAgent` (binding `AGENT`, migration `v2`), export from `src/durable-objects.ts`
-- [ ] Global AI provider and test button ("Uji koneksi") on `/admin/feedback/ai`; product tabs AI (on/off, model,
+- [x] Global AI provider and test button ("Uji koneksi") on `/admin/feedback/ai`; product tabs AI (on/off, model,
       assistant name, instructions, limits) and Aturan (at most 20 per product)
-- [ ] Run start in `feedbackAddVisitorMessage` (409 while a run is `running`, in the same block); `FeedbackAgent`
+- [x] Run start in `feedbackAddVisitorMessage` (409 while a run is `running`, in the same block); `FeedbackAgent`
       runs the given run id: SSE events (best-effort writes), 6 tool rounds, 90-second limit; `feedbackSaveAiReply`
       saves nothing for a run that is no longer `running`; a `client_id` retry returns the saved message, not 409; a
       message on an `ai` conversation whose AI is now off moves it to `open`; tests for each
-- [ ] Check that a turn keeps running after its caller disconnects (test and `bun run dev`); if not, a keep-alive
+- [x] Check that a turn keeps running after its caller disconnects (test and `bun run dev`); if not, a keep-alive
       alarm in `FeedbackAgent`
-- [ ] OpenAI-compatible client over `fetch` (streaming, tool calls), tested against a fake server in tests
-- [ ] Tools with contract validation; citation check; feedback cards from tool results
-- [ ] System prompt (MIT notice), untrusted-data wrapping, history window, page context
-- [ ] Handoff (tool, button, rule, AI error), takeover with a running turn, close cancels a turn; decide what
+- [x] OpenAI-compatible client over `fetch` (streaming, tool calls), tested against a fake server in tests
+- [x] Tools with contract validation; citation check; feedback cards from tool results
+- [x] System prompt (MIT notice), untrusted-data wrapping, history window, page context
+- [x] Handoff (tool, button, rule, AI error), takeover with a running turn, close cancels a turn; decide what
       "Bicara dengan tim" does while a turn runs (409 or a pending handoff)
-- [ ] Limits per visitor and per product (from the product row); usage in `fb_agent_runs`; stuck-run recovery job
-- [ ] `/admin/feedback/ai`: usage for 30 days, per product and in total
-- [ ] MCP tools: `list_conversations`, `get_conversation` (and `list_products` from phase 1)
-- [ ] Manual pass with a real model: a question answered from an article with a source card, a bug report recorded as
+- [x] Limits per visitor and per product (from the product row); usage in `fb_agent_runs`; stuck-run recovery job
+- [x] `/admin/feedback/ai`: usage for 30 days, per product and in total
+- [x] MCP tools: `list_conversations`, `get_conversation` (and `list_products` from phase 1)
+- [ ] Manual pass with a real model (waits for a provider and key; the same pass with `scripts/fake-ai.ts` is done): a question answered from an article with a source card, a bug report recorded as
       a post, a refund request handed off by a rule, a staff takeover while the AI is typing, the browser closed
       mid-turn (the reply is there on reload)
 
@@ -213,3 +213,15 @@ done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other bran
   endpoint takes `?q=` for "Sisipkan artikel"; product page tabs are Umum, Widget, and SSO (AI and Aturan in phase 4);
   the demo seed adds the prototype's conversations (without AI turns) and widget domains `http://localhost:5300` and
   `:5301` for the test host pages.
+- 2026-12-03: phase 4 built against a fake provider (the user has no model yet). Deviations from the spec: the shared
+  provider (base URL, API key as an encrypted secret setting, default model) is edited on the starter's settings page,
+  section "Asisten AI" (`settings.ts`); `/admin/feedback/ai` shows its state, "Uji koneksi", and 30-day usage, and links
+  there; no `AI_API_KEY` environment variable; limits are rolling 24 hours (turns per visitor, turns per product); the
+  system prompt is written for this project; "Bicara dengan tim" while a turn runs answers 409 `busy` (the button is
+  hidden while the AI types); a visitor writing on a closed conversation goes back to the AI when it is available; the
+  answer to a visitor write that starts a turn is an event stream (`thread` or `message`, then `status`, `delta`,
+  `card`, `handoff`, `error`, `done`), JSON otherwise; the turn keeps running after the reader leaves (test), with a
+  keep-alive alarm in `FeedbackAgent` while it runs; staff take over with a note ("… mengambil alih dari asisten"),
+  pending until a running turn saves; `handoff_reason` holds `takeover`, `visitor`, `ai_error`, or the AI's own reason,
+  and the Inbox shows it with the rule's title; AI answers render as Markdown in the widget; MCP
+  `list_conversations` filters like the Inbox. `scripts/fake-ai.ts` is an OpenAI-compatible fake for local runs.

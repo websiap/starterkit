@@ -72,4 +72,23 @@ describe('feedback tools', () => {
     expect(await run(member, 'feedback.draft_changelog', { product: 'kasir-pintar', id: draft.id, title: 'Ubah' })).toMatchObject({ ok: false, code: 'forbidden' })
     expect((await data<{ items: ChangelogEntry[] }>(member, 'feedback.list_changelog', { product: 'kasir-pintar' })).items).toHaveLength(1)
   })
+
+  it('lists and reads support conversations of one product', async () => {
+    const admin = await bootstrapAdmin()
+    const create = async (slug: string) => (await call('/api/admin/feedback/products', { method: 'POST', cookie: admin.cookie, body: { name: slug, slug } })).json<Product>()
+    await create('kasir-pintar')
+    await create('restoku')
+    const member = await callerOf(await accountSession(admin.cookie, 'sari'))
+    const visitorToken = 'tool-visitor'.padEnd(43, 'q')
+    const started = await (await call('/api/feedback/v/kasir-pintar/conversations', { method: 'POST', headers: { 'X-Feedback-Visitor': visitorToken },
+      body: { body: 'Printer tidak terdeteksi', clientId: 'tool-client-000001' } })).json<{ conversation: { id: number } }>()
+    const page = await data<{ items: { id: number; subject: string }[] }>(member, 'feedback.list_conversations', { product: 'kasir-pintar' })
+    expect(page.items.map(item => item.id)).toEqual([started.conversation.id])
+    expect((await data<{ items: unknown[] }>(member, 'feedback.list_conversations', { product: 'kasir-pintar', filter: 'closed' })).items).toEqual([])
+    const thread = await data<{ status: string; messages: { role: string; body: string }[] }>(member, 'feedback.get_conversation', { product: 'kasir-pintar', id: started.conversation.id })
+    expect(thread.status).toBe('open')
+    expect(thread.messages[0]).toMatchObject({ role: 'visitor', body: 'Printer tidak terdeteksi' })
+    expect(await run(member, 'feedback.get_conversation', { product: 'restoku', id: started.conversation.id })).toMatchObject({ ok: false, code: 'not_found' })
+    expect(await run(member, 'feedback.list_conversations', { product: 'kasir-pintar', filter: 'semua' })).toMatchObject({ ok: false })
+  })
 })

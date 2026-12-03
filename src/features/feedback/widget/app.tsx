@@ -6,9 +6,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, ChevronRight, ExternalLink, Home, Lightbulb, MessageCircle, RotateCcw, Search, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronRight, ExternalLink, FileText, Home, Lightbulb, MessageCircle, RotateCcw, Search, Send, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
-import { MESSAGE_LIMITS, STATUS_LABELS, type Article, type ArticleSummary, type Collection, type HelpHit, type Message, type PostDetail, type PostPage,
+import { MESSAGE_LIMITS, STATUS_LABELS, type AgentEvent, type MessageCard, type Article, type ArticleSummary, type Collection, type HelpHit, type Message, type PostDetail, type PostPage,
   type VisitorConversation, type VisitorThread } from '../contract'
 import type { LiveEvent } from '../live'
 import { renderMarkdown } from '../markdown'
@@ -362,6 +362,38 @@ function NewPost({ onDone }: { onDone: () => void }) {
 
 // ---- Pesan ----
 
+// The AI's answer while it streams, per conversation. It lives outside React so the stream a new conversation started
+// reaches the thread it navigates to; `done` drops it and reads the thread again (the saved answer replaces it).
+type Turn = { status: string; text: string; cards: MessageCard[] }
+const turns = new Map<number, Turn>()
+const turnListeners = new Set<() => void>()
+const subscribeTurns = (listener: () => void) => { turnListeners.add(listener); return () => { turnListeners.delete(listener) } }
+
+function turnEvent(id: number, event: AgentEvent) {
+  const turn = turns.get(id) ?? { status: '', text: '', cards: [] }
+  if (event.t === 'done') {
+    turns.delete(id)
+    void queryClient.invalidateQueries({ queryKey: ['thread', id] })
+    void queryClient.invalidateQueries({ queryKey: ['conversations'] })
+  } else if (event.t === 'status') turns.set(id, { ...turn, status: event.text })
+  else if (event.t === 'delta') turns.set(id, { ...turn, status: '', text: turn.text + event.text })
+  else if (event.t === 'card') turns.set(id, { ...turn, cards: [...turn.cards, event.card] })
+  else return
+  for (const listener of turnListeners) listener()
+}
+
+/** Events for a conversation whose id the first event brings: held until `attach`. */
+function turnBinder() {
+  let id: number | null = null
+  const held: AgentEvent[] = []
+  return {
+    onEvent: (event: AgentEvent) => { if (id === null) held.push(event); else turnEvent(id, event) },
+    attach: (value: number) => { id = value; for (const event of held.splice(0)) turnEvent(value, event) },
+  }
+}
+
+const useTurn = (id: number) => useSyncExternalStore(subscribeTurns, () => turns.get(id))
+
 function ConversationRow({ conversation, onOpen }: { conversation: VisitorConversation; onOpen: () => void }) {
   const last = conversation.last_message
   return <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 rounded-xl border p-3 text-left hover:bg-muted">
@@ -379,7 +411,7 @@ function ConversationRow({ conversation, onOpen }: { conversation: VisitorConver
 
 function MessagesView({ conversation, conversations, loading, go }: { conversation?: number | 'new'; conversations: VisitorConversation[]; loading: boolean; go: (view: View) => void }) {
   if (conversation === 'new') return <NewConversation onStarted={id => go({ tab: 'messages', conversation: id })} onBack={() => go({ tab: 'messages' })} />
-  if (conversation) return <Thread id={conversation} onBack={() => go({ tab: 'messages' })} />
+  if (conversation) return <Thread id={conversation} onBack={() => go({ tab: 'messages' })} onArticle={articleId => go({ tab: 'help', articleId })} />
   return <div className="space-y-3 p-4">
     <div className="flex items-center gap-2">
       <h2 className="flex-1 text-lg font-bold">Pesan</h2>
@@ -416,8 +448,10 @@ function NewConversation({ onStarted, onBack }: { onStarted: (id: number) => voi
   async function send(body: string) {
     setBusy(true)
     const page = getState().page
+    const binder = turnBinder()
     try {
-      const thread = await visitorApi<VisitorThread>(slug, '/conversations', 'POST', { body, clientId: newClientId(), pageUrl: page?.url ?? null, pageTitle: page?.title ?? null })
+      const thread = await visitorApi<VisitorThread>(slug, '/conversations', 'POST', { body, clientId: newClientId(), pageUrl: page?.url ?? null, pageTitle: page?.title ?? null }, binder.onEvent)
+      binder.attach(thread.conversation.id)
       rememberConversation(true)
       queryClient.setQueryData(['thread', thread.conversation.id], thread)
       void queryClient.invalidateQueries({ queryKey: ['conversations'] })
@@ -431,7 +465,9 @@ function NewConversation({ onStarted, onBack }: { onStarted: (id: number) => voi
   return <div className="flex h-full flex-col">
     <div className="flex-1 space-y-3 p-4">
       <BackButton onClick={onBack}>Pesan</BackButton>
-      <p className="rounded-xl bg-muted p-3 text-sm">{product.greeting} Tulis pertanyaan atau kendalamu; tim kami akan membalas di sini.</p>
+      <p className="rounded-xl bg-muted p-3 text-sm">{product.greeting} {product.assistant
+        ? `Tulis pertanyaan atau kendalamu. ${product.assistant} (AI) menjawab dulu; tim kami siap jika perlu.`
+        : 'Tulis pertanyaan atau kendalamu; tim kami akan membalas di sini.'}</p>
     </div>
     <Composer onSend={send} busy={busy} autoFocus />
   </div>
@@ -439,8 +475,10 @@ function NewConversation({ onStarted, onBack }: { onStarted: (id: number) => voi
 
 type Pending = { clientId: string; body: string; failed: boolean }
 
-function Thread({ id, onBack }: { id: number; onBack: () => void }) {
+function Thread({ id, onBack, onArticle }: { id: number; onBack: () => void; onArticle: (id: number) => void }) {
   const [messages, setMessages] = useState<Message[]>([])
+  const turn = useTurn(id)
+  const [handingOff, setHandingOff] = useState(false)
   const [pending, setPending] = useState<Pending[]>([])
   const last = useRef(0)
   const bottom = useRef<HTMLDivElement>(null)
@@ -456,7 +494,7 @@ function Thread({ id, onBack }: { id: number; onBack: () => void }) {
     })
     last.current = Math.max(last.current, ...fresh.map(message => message.seq))
   }, [thread.data])
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }) }, [messages.length, pending.length])
+  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }) }, [messages.length, pending.length, turn?.text.length, turn?.cards.length])
   // Mark read while the visitor looks at it.
   const unread = thread.data?.conversation.unread ?? 0
   useEffect(() => {
@@ -467,7 +505,7 @@ function Thread({ id, onBack }: { id: number; onBack: () => void }) {
 
   async function deliver(item: Pending): Promise<boolean> {
     try {
-      const saved = await visitorApi<Message>(slug, `/conversations/${id}/messages`, 'POST', { body: item.body, clientId: item.clientId })
+      const saved = await visitorApi<Message>(slug, `/conversations/${id}/messages`, 'POST', { body: item.body, clientId: item.clientId }, event => turnEvent(id, event))
       setPending(current => current.filter(entry => entry.clientId !== item.clientId))
       setMessages(current => current.some(message => message.seq === saved.seq) ? current : [...current, saved].sort((a, b) => a.seq - b.seq))
       void queryClient.invalidateQueries({ queryKey: ['thread', id] })
@@ -478,6 +516,14 @@ function Thread({ id, onBack }: { id: number; onBack: () => void }) {
       failed(error)
       return false
     }
+  }
+  async function handoff() {
+    setHandingOff(true)
+    try {
+      await visitorApi(slug, `/conversations/${id}/handoff`, 'POST')
+      void queryClient.invalidateQueries({ queryKey: ['thread', id] })
+      void queryClient.invalidateQueries({ queryKey: ['conversations'] })
+    } catch (error) { failed(error) } finally { setHandingOff(false) }
   }
   async function send(body: string) {
     const item = { clientId: newClientId(), body, failed: false }
@@ -493,7 +539,7 @@ function Thread({ id, onBack }: { id: number; onBack: () => void }) {
     </div>
     <ol className="flex-1 space-y-2 overflow-y-auto p-4" aria-live="polite" aria-label="Pesan">
       {thread.error && <li className="text-destructive">{thread.error.message}</li>}
-      {messages.map(message => <MessageBubble key={message.seq} message={message} />)}
+      {messages.map(message => <MessageBubble key={message.seq} message={message} onArticle={onArticle} />)}
       {pending.map(item => <li key={item.clientId} className="ml-auto max-w-[85%] space-y-1 text-right">
         <p className="inline-block whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary/70 px-3 py-2 text-left text-primary-foreground">{item.body}</p>
         <p className="text-xs text-muted-foreground">
@@ -503,19 +549,62 @@ function Thread({ id, onBack }: { id: number; onBack: () => void }) {
             : 'Mengirim…'}
         </p>
       </li>)}
+      {turn && <TurnBubble turn={turn} onArticle={onArticle} />}
       <div ref={bottom} />
     </ol>
-    <Composer onSend={send} />
+    {thread.data?.conversation.status === 'ai' && !turn && <div className="border-t px-3 pt-2">
+      <button type="button" onClick={() => void handoff()} disabled={handingOff}
+        className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"><Users className="size-4" aria-hidden="true" />Bicara dengan tim</button>
+    </div>}
+    <Composer onSend={send} busy={!!turn} />
   </div>
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ message, onArticle }: { message: Message; onArticle: (id: number) => void }) {
   if (message.role === 'system') return <li className="py-1 text-center text-xs text-muted-foreground">{message.body}</li>
   const mine = message.role === 'visitor'
-  const who = message.role === 'ai' ? 'AI' : message.role === 'staff' ? `${message.author ?? 'Tim'} · Tim` : null
+  const who = message.role === 'ai' ? `${product.assistant ?? 'Asisten'} · AI` : message.role === 'staff' ? `${message.author ?? 'Tim'} · Tim` : null
   return <li className={`max-w-[85%] space-y-0.5 ${mine ? 'ml-auto text-right' : ''}`}>
     {who && <p className="text-xs font-medium text-muted-foreground">{who}</p>}
-    <p className={`inline-block whitespace-pre-wrap px-3 py-2 text-left ${mine ? 'rounded-2xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-2xl rounded-bl-md bg-muted'}`}>{message.body}</p>
+    {message.role === 'ai'
+      ? <div className="fb-prose inline-block rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-left text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(message.body) }} />
+      : <p className={`inline-block whitespace-pre-wrap px-3 py-2 text-left ${mine ? 'rounded-2xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-2xl rounded-bl-md bg-muted'}`}>{message.body}</p>}
+    <Cards cards={message.cards} onArticle={onArticle} />
     <p className="text-[11px] text-muted-foreground">{ago(message.created_at)}</p>
   </li>
+}
+
+/** The AI's answer while it streams: what it is doing, then the text as it comes. */
+function TurnBubble({ turn, onArticle }: { turn: Turn; onArticle: (id: number) => void }) {
+  return <li className="max-w-[85%] space-y-0.5">
+    <p className="text-xs font-medium text-muted-foreground">{product.assistant ?? 'Asisten'} · AI</p>
+    {turn.text
+      ? <div className="fb-prose inline-block rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(turn.text) }} />
+      : <p className="inline-flex items-center gap-1 rounded-2xl rounded-bl-md bg-muted px-3 py-3" aria-label="Asisten sedang mengetik">
+          {[0, 150, 300].map(delay => <span key={delay} className="size-1.5 animate-bounce rounded-full bg-foreground/50" style={{ animationDelay: `${delay}ms` }} />)}
+        </p>}
+    {turn.status && <p role="status" className="text-xs text-muted-foreground">{turn.status}</p>}
+    <Cards cards={turn.cards} onArticle={onArticle} />
+  </li>
+}
+
+/** Sources (help articles, opened in Bantuan) and feedback posts (opened on the portal) under an AI message. */
+function Cards({ cards, onArticle }: { cards: MessageCard[]; onArticle: (id: number) => void }) {
+  if (!cards.length) return null
+  const sources = cards.filter(card => card.type === 'source')
+  const posts = cards.filter(card => card.type === 'post')
+  const verb = { created: 'Tercatat', voted: 'Didukung', commented: 'Ditambahkan' } as const
+  return <div className="space-y-1.5 pt-1 text-left">
+    {sources.length > 0 && <p className="text-xs text-muted-foreground">Sumber:</p>}
+    {sources.map(card => <button key={`s${card.article_id}`} type="button" onClick={() => onArticle(card.article_id)}
+      className="flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-left text-sm hover:bg-muted">
+      <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{card.title}</span>
+    </button>)}
+    {posts.map(card => <a key={`p${card.post_id}${card.action}`} href={`/p/${slug}/masukan/${card.slug}`} target="_blank" rel="noreferrer"
+      className="flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm hover:bg-muted">
+      <Lightbulb className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <span className="min-w-0 flex-1"><span className="block text-xs text-muted-foreground">{verb[card.action]} · {STATUS_LABELS[card.status]}</span><span className="block truncate">{card.title}</span></span>
+      <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </a>)}
+  </div>
 }

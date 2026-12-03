@@ -638,9 +638,14 @@ export type Message = {
   author: string | null
   client_id: string | null
   body: string
-  cards: unknown[]
+  cards: MessageCard[]
   created_at: number
 }
+
+/** What the AI's answer rests on or did, shown under it: an article it read, or feedback it created, voted, or commented. */
+export type MessageCard =
+  | { type: 'source'; article_id: number; slug: string; title: string }
+  | { type: 'post'; post_id: number; slug: string; title: string; status: PostStatus; action: 'created' | 'voted' | 'commented' }
 
 /** A conversation as its visitor sees it in the widget. */
 export type VisitorConversation = {
@@ -691,7 +696,11 @@ export type VisitorPanel = {
 export type InboxThread = InboxItem & {
   page_url: string | null
   page_title: string | null
+  /** Why it left the AI: `takeover`, `visitor`, `ai_error`, or the AI's own reason; with the support rule it followed. */
   handoff_reason: string | null
+  handoff_rule: string | null
+  /** A staff member asked to take over while the AI was answering. */
+  takeover_pending: boolean
   created_at: number
   closed_at: number | null
   staff_read_seq: number
@@ -703,7 +712,7 @@ export type InboxThread = InboxItem & {
 export type InboxCounts = { total: number; products: Record<number, number> }
 
 /** Every way a conversation write can fail besides bad input. */
-export type ConversationFailure = 'missing' | 'ai' | 'closed'
+export type ConversationFailure = 'missing' | 'ai' | 'closed' | 'busy'
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/
 
@@ -755,3 +764,49 @@ export function parseSnooze(value: unknown, now = Date.now()): { until: number }
 
 /** The subject of a conversation: its first message on one line. */
 export const subjectOf = (body: string) => body.replace(/\s+/g, ' ').trim().slice(0, MESSAGE_LIMITS.subject)
+
+// ---- AI agent (phase 4) ----
+
+/** The system lines of the AI's hand-offs and failures. */
+export const HANDED_OFF = 'Diteruskan ke tim'
+export const AI_FAILED = 'Maaf, asisten sedang bermasalah. Pesanmu sudah diteruskan ke tim.'
+export const AI_LIMIT = 'Batas pesan ke asisten hari ini tercapai. Pesanmu sudah diteruskan ke tim.'
+
+/** What a turn streams to the widget (`text/event-stream`, one JSON object per `data:` line). */
+export type AgentEvent =
+  | { t: 'thread'; thread: VisitorThread }
+  | { t: 'message'; message: Message }
+  | { t: 'status'; text: string }
+  | { t: 'delta'; text: string }
+  | { t: 'card'; card: MessageCard }
+  | { t: 'handoff' }
+  | { t: 'done' }
+  | { t: 'error'; text: string }
+
+const sseEncoder = new TextEncoder()
+/** One `text/event-stream` event of an AI turn. */
+export const sseEvent = (event: AgentEvent) => sseEncoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+
+export const RULE_LIMITS = { count: 20, title: 80, when: 500, instruction: 1000 } as const
+
+/** A support rule: when the AI must hand the conversation to people. */
+export type Rule = { id: number; product_id: number; title: string; when_text: string; instruction: string; enabled: boolean; position: number }
+export type RuleInput = { title: string; whenText: string; instruction: string; enabled: boolean }
+
+export function parseRule(value: unknown): { input: RuleInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const title = text(RULE_LIMITS.title, 'Judul', true)(raw.title)
+  const when = text(RULE_LIMITS.when, 'Kapan berlaku', true)(raw.whenText)
+  const instruction = text(RULE_LIMITS.instruction, 'Instruksi')(raw.instruction ?? '')
+  if ('error' in title) errors.title = title.error
+  if ('error' in when) errors.whenText = when.error
+  if ('error' in instruction) errors.instruction = instruction.error
+  if (typeof (raw.enabled ?? true) !== 'boolean') errors.enabled = 'Aktif harus ya atau tidak.'
+  if (Object.keys(errors).length) return { errors }
+  return { input: { title: (title as { value: string }).value, whenText: (when as { value: string }).value, instruction: (instruction as { value: string }).value, enabled: (raw.enabled ?? true) as boolean } }
+}
+
+/** AI usage of one product on one day (UTC), for `/admin/feedback/ai`. */
+export type AiUsageRow = { day: string; product_id: number; turns: number; tokens_in: number; tokens_out: number; handoffs: number; failures: number }

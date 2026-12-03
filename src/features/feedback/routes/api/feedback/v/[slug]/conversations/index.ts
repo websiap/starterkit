@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
 import { parseStartInput } from '@/features/feedback/contract'
-import { VISITOR_LIMITS, conversationFailed, invalid, tooMany, visitorAllowed, visitorContext } from '@/features/feedback/http'
+import { VISITOR_LIMITS, agentStream, aiOn, conversationFailed, invalid, tooMany, visitorAllowed, visitorContext } from '@/features/feedback/http'
 
 export const access = 'public'
 
@@ -14,7 +14,10 @@ export const GET: Handler<Env> = async (c) => {
   return c.json(await database(c.env).feedbackVisitorConversations(context.product.id, context.tokenHash))
 }
 
-/** `{ body, clientId, pageUrl?, pageTitle? }`: a new conversation. A retry with the same `clientId` returns the first. */
+/**
+ * `{ body, clientId, pageUrl?, pageTitle? }`: a new conversation. A retry with the same `clientId` returns the first.
+ * When the AI answers, the answer is an event stream (`thread`, then the turn's events) instead of JSON.
+ */
 export const POST: Handler<Env> = async (c) => {
   const context = await visitorContext(c, true)
   if (context instanceof Response) return context
@@ -22,6 +25,8 @@ export const POST: Handler<Env> = async (c) => {
   if ('errors' in parsed) return invalid(c, parsed.errors)
   const { product, tokenHash } = context
   if (!await visitorAllowed(c, product.id, tokenHash!, 'conversation', ...VISITOR_LIMITS.conversation)) return tooMany(c)
-  const thread = await database(c.env).feedbackStartConversation(product.id, tokenHash!, parsed.input)
-  return 'error' in thread ? conversationFailed(c, thread.error) : c.json(thread, 201)
+  const started = await database(c.env).feedbackStartConversation(product.id, tokenHash!, parsed.input, await aiOn(c, product))
+  if ('error' in started) return conversationFailed(c, started.error)
+  const { thread, runId } = started
+  return runId === null ? c.json(thread, 201) : agentStream(c, thread.conversation.id, runId, { t: 'thread', thread })
 }

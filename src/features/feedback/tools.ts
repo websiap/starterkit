@@ -2,7 +2,7 @@ import { defineTool, toolError, type ToolConsent, type ToolDb, type ToolSchema }
 import { ARTICLE_STATUSES, CHANGELOG_LIMITS, HELP_LIMITS, LIMITS, POST_LIMITS, POST_SORTS, POST_STATUSES, parseArticle, parseBoard, parseChangelog,
   parseCommentInput, parsePostInput, parsePostQuery, parseStaffPostPatch, type Article, type ArticleInput, type Board, type BoardInput, type ChangelogEntry,
   type ChangelogInput, type Comment, type CommentInput, type HelpFailure, type HelpHit, type PostDetail, type PostFailure, type PostInput, type PostPage,
-  type PostQuery, type StaffPostPatch } from './contract'
+  type PostQuery, type StaffPostPatch, INBOX_FILTERS, type InboxFilter, type InboxPage } from './contract'
 
 // Tools of the feedback plugin (docs/feedback/SPEC.md, "MCP tools"). Each calls the same RPC methods as the staff routes,
 // acting as the signed-in account (source `mcp`). Every tool but `list_products` takes `product`, a product's slug.
@@ -416,4 +416,58 @@ export default {
       return 'error' in entry ? helpFail(entry.error) : { data: entry }
     },
   }),
+
+  'feedback.list_conversations': defineTool<{ product: string; filter: InboxFilter; search: string; cursor: string | null }, InboxPage>({
+    description: 'List the support conversations of a product from the widget, newest activity first. filter: open = needs a reply (default), ai = the AI assistant is handling it, snoozed, closed, all. Pass "cursor" from the previous page\'s "next". Read-only.',
+    kind: 'read',
+    hints: { idempotent: true },
+    inputSchema: strict({
+      product: productField,
+      filter: { type: 'string', enum: INBOX_FILTERS },
+      search: { type: 'string', maxLength: 200, description: 'Words in the subject, the messages, or the visitor\'s name or email.' },
+      cursor: { type: 'string', maxLength: 64 },
+    }, ['product']),
+    outputSchema: strict({ items: { type: 'array', items: { ...object, description: 'id, status, subject, last_message_at (ms), unread, snooze_until, visitor {id, name, kind}, excerpt.' } }, next: { type: ['string', 'null'] } }),
+    parse(args) {
+      const product = slugOf(args)
+      const { filter = 'open', search = '', cursor = null } = record(args)
+      if (!product || !(INBOX_FILTERS as readonly unknown[]).includes(filter) || typeof search !== 'string' || (cursor !== null && typeof cursor !== 'string')) return null
+      return { product, filter: filter as InboxFilter, search: search.trim().slice(0, 200), cursor: cursor as string | null }
+    },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      return id === null ? productMissing() : { data: await db.feedbackInbox(id, args.filter, args.search, args.cursor) }
+    },
+  }),
+
+  'feedback.get_conversation': defineTool<{ product: string; id: number }, ConversationOutput>({
+    description: 'Read one support conversation: its status, the page it started on, why it left the AI (handoff_reason), the visitor, and every message in order (internal notes of the team included; role: visitor, ai, staff, note, system). Read-only.',
+    kind: 'read',
+    hints: { idempotent: true },
+    inputSchema: strict({ product: productField, id: { type: 'integer', minimum: 1, description: 'ID of a conversation of that product.' } }),
+    outputSchema: strict({
+      id: { type: 'integer' }, status: { type: 'string' }, subject: { type: 'string' }, page_url: { type: ['string', 'null'] },
+      handoff_reason: { type: ['string', 'null'] }, handoff_rule: { type: ['string', 'null'] },
+      visitor: { ...object, description: 'name, kind (guest or sso), email.' },
+      messages: { type: 'array', items: { ...object, description: 'seq, role, author, body, created_at (ms), cards (sources and feedback posts the AI used).' } },
+    }),
+    parse: args => { const product = slugOf(args); const { id } = record(args); return product && isId(id) ? { product, id } : null },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      if (id === null) return productMissing()
+      const thread = await db.feedbackConversation(args.id, 0)
+      if (!thread || thread.product_id !== id) return toolError('not_found', 'Percakapan tidak ditemukan.')
+      return { data: {
+        id: thread.id, status: thread.status, subject: thread.subject, page_url: thread.page_url, handoff_reason: thread.handoff_reason, handoff_rule: thread.handoff_rule,
+        visitor: { name: thread.visitor_panel.name, kind: thread.visitor_panel.kind, email: thread.visitor_panel.email },
+        messages: thread.messages.map(({ seq, role, author, body, created_at, cards }) => ({ seq, role, author, body, created_at, cards })),
+      } }
+    },
+  }),
+}
+
+type ConversationOutput = {
+  id: number; status: string; subject: string; page_url: string | null; handoff_reason: string | null; handoff_rule: string | null
+  visitor: { name: string; kind: 'guest' | 'sso'; email: string }
+  messages: Pick<import('./contract').Message, 'seq' | 'role' | 'author' | 'body' | 'created_at' | 'cards'>[]
 }

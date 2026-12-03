@@ -261,8 +261,42 @@ const INBOX = `CREATE TABLE fb_conversations (
   CREATE INDEX fb_posts_conversation ON fb_posts(conversation_id) WHERE conversation_id IS NOT NULL;
   CREATE INDEX fb_jobs_kind ON fb_jobs(kind, run_at);`
 
+// The AI agent (phase 4). One run per AI turn; at most one `running` per conversation (checked in the write that starts
+// a turn). `post_id` is the feedback a turn created, so a retried tool call returns the same post. Support rules tell
+// the agent when to hand off, at most 20 per product (checked on write).
+const AGENT = `CREATE TABLE fb_agent_runs (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    conversation_id INTEGER NOT NULL REFERENCES fb_conversations(id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK(status IN ('running', 'done', 'failed', 'cancelled')),
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    model TEXT NOT NULL DEFAULT '',
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    tool_calls INTEGER NOT NULL DEFAULT 0,
+    handoff INTEGER NOT NULL DEFAULT 0 CHECK(handoff IN (0, 1)),
+    post_id INTEGER REFERENCES fb_posts(id) ON DELETE SET NULL,
+    error TEXT
+  );
+  CREATE INDEX fb_agent_runs_product ON fb_agent_runs(product_id, started_at);
+  CREATE INDEX fb_agent_runs_conversation ON fb_agent_runs(conversation_id, status);
+  CREATE TABLE fb_rules (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    title TEXT NOT NULL,
+    when_text TEXT NOT NULL,
+    instruction TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX fb_rules_product ON fb_rules(product_id, position);
+  ALTER TABLE fb_conversations ADD COLUMN handoff_rule_id INTEGER REFERENCES fb_rules(id) ON DELETE SET NULL;`
+
 export const migrations: Migration[] = [
   { name: 'feedback_0001_core', sql: CORE },
   { name: 'feedback_0002_help', sql: HELP },
   { name: 'feedback_0003_inbox', sql: INBOX },
+  { name: 'feedback_0004_agent', sql: AGENT },
 ]

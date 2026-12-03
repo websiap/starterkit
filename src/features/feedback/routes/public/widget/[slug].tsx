@@ -4,6 +4,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { frameAncestors } from '@/features/feedback/contract'
 import { logoUrl, scriptJson } from '@/features/feedback/portal/Document'
+import { aiOn } from '@/features/feedback/http'
 import type { WidgetData } from '@/features/feedback/widget/data'
 
 /**
@@ -19,6 +20,7 @@ export const GET: Handler<Env> = async (c) => {
     product: {
       id: product.id, slug: product.slug, name: product.name, color: product.settings.color, greeting: product.settings.greeting,
       allowGuests: product.settings.allowGuests, ssoLoginUrl: product.settings.ssoLoginUrl, logo: logoUrl(product),
+      assistant: await aiOn(c, product) ? product.settings.assistantName : null,
     },
     domains: product.widget_domains,
     boards: boards.filter(board => board.accepts_posts).map(board => ({ id: board.id, name: board.name })),

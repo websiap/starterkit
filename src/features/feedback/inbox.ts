@@ -3,22 +3,24 @@
 // carry their `seq`, so a client asking `after=<seq>` never misses one. A visitor sees only their own conversations in
 // their own product; another one answers like a missing one. Until the AI agent (phase 4) every conversation waits for
 // people: it starts `open` with the line "Tim kami akan membalas di sini."
-import { MESSAGE_LIMITS, TEAM_REPLIES_HERE, readSettings, subjectOf, type ConversationFailure, type ConversationStatus, type InboxCounts,
-  type InboxFilter, type InboxItem, type InboxPage, type InboxThread, type Message, type MessageInput, type MessageRole, type StaffMessageInput,
+import { AI_LIMIT, MESSAGE_LIMITS, TEAM_REPLIES_HERE, readSettings, subjectOf, type ConversationFailure, type ConversationStatus, type InboxCounts,
+  type InboxFilter, type InboxItem, type InboxPage, type InboxThread, type Message, type MessageInput, type MessageCard, type MessageRole, type StaffMessageInput,
   type StartInput, type VisitorConversation, type VisitorPanel, type VisitorThread } from './contract'
-import { dropConversationJobs, setConversationJob } from './jobs'
+import { dropConversationJobs, setConversationJob, type JobHandler } from './jobs'
 import { changed } from './live'
 import { likePattern } from './search'
+import { beginTurn, cancelRuns, hasRunningRun } from './turns'
 import { ensureVisitor, findVisitor } from './visitors'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-type Fail = { error: ConversationFailure | 'guests-off' }
-const fail = (error: Fail['error']): Fail => ({ error })
+export type Fail = { error: ConversationFailure | 'guests-off' }
+export const fail = (error: Fail['error']): Fail => ({ error })
 
-type ConversationRow = {
+export type ConversationRow = {
   id: number; product_id: number; visitor_id: number; status: ConversationStatus; subject: string; last_seq: number; last_message_at: number
   last_visitor_seq: number; visitor_read_seq: number; staff_read_seq: number; snooze_until: number | null; handoff_reason: string | null
   page_url: string | null; page_title: string | null; created_at: number; closed_at: number | null
+  takeover_by: number | null; takeover_pending_since: number | null; handoff_rule_id: number | null
 }
 
 type MessageRow = Omit<Message, 'cards'> & { cards: string }
@@ -26,7 +28,7 @@ const MESSAGE_COLUMNS = `m.id, m.conversation_id, m.seq, m.role, m.client_id, m.
   CASE WHEN m.role IN ('staff', 'note') THEN COALESCE(u.username, 'Mantan anggota tim') END AS author`
 const MESSAGE_FROM = 'fb_messages m LEFT JOIN users u ON u.id = m.author_user_id'
 function toMessage({ cards, ...row }: MessageRow): Message {
-  let parsed: unknown[] = []
+  let parsed: MessageCard[] = []
   try { parsed = JSON.parse(cards) } catch { /* stored by us; never malformed */ }
   return { ...row, cards: parsed }
 }
@@ -35,15 +37,15 @@ function toMessage({ cards, ...row }: MessageRow): Message {
 const VISIBLE = "m.role != 'note'"
 const FOR_VISITOR = "m.role IN ('ai', 'staff', 'system')"
 
-const conversation = (sql: SqlStorage, id: number) =>
+export const conversation = (sql: SqlStorage, id: number) =>
   sql.exec<ConversationRow>('SELECT * FROM fb_conversations WHERE id = ?', id).toArray()[0] ?? null
 
 /** Adds a message as the conversation's next `seq` and marks the conversation changed. */
-function appendMessage(sql: SqlStorage, row: ConversationRow, role: MessageRole, body: string, now: number,
-  extra: { userId?: number | null; clientId?: string | null } = {}): number {
+export function appendMessage(sql: SqlStorage, row: Pick<ConversationRow, 'id'>, role: MessageRole, body: string, now: number,
+  extra: { userId?: number | null; clientId?: string | null; cards?: MessageCard[] } = {}): number {
   const seq = sql.exec<{ seq: number }>('SELECT last_seq + 1 AS seq FROM fb_conversations WHERE id = ?', row.id).one().seq
-  sql.exec(`INSERT INTO fb_messages (conversation_id, seq, role, author_user_id, client_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    row.id, seq, role, extra.userId ?? null, extra.clientId ?? null, body, now)
+  sql.exec(`INSERT INTO fb_messages (conversation_id, seq, role, author_user_id, client_id, body, cards, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    row.id, seq, role, extra.userId ?? null, extra.clientId ?? null, body, JSON.stringify(extra.cards ?? []), now)
   sql.exec(`UPDATE fb_conversations SET last_seq = ?, last_message_at = CASE WHEN ? = 'note' THEN last_message_at ELSE ? END,
       last_visitor_seq = CASE WHEN ? = 'visitor' THEN ? ELSE last_visitor_seq END WHERE id = ?`, seq, role, now, role, seq, row.id)
   changed(sql, row.id)
@@ -51,23 +53,33 @@ function appendMessage(sql: SqlStorage, row: ConversationRow, role: MessageRole,
 }
 
 /** Changes a conversation's state (status, snooze, close) with a new `seq`, so clients refetch. */
-function bump(sql: SqlStorage, id: number, set: string, ...values: (string | number | null)[]) {
+export function bump(sql: SqlStorage, id: number, set: string, ...values: (string | number | null)[]) {
   sql.exec(`UPDATE fb_conversations SET ${set}, last_seq = last_seq + 1 WHERE id = ?`, ...values, id)
   changed(sql, id)
 }
 
-/** Back to people: a snoozed conversation wakes quietly; a closed one (or one the AI no longer handles) says so. */
-function reopen(sql: SqlStorage, row: ConversationRow, now: number) {
+/**
+ * Back to people: a snoozed conversation wakes quietly; a closed one (or one the AI no longer handles) says so with
+ * `line`.
+ */
+function reopen(sql: SqlStorage, row: ConversationRow, now: number, line = TEAM_REPLIES_HERE) {
   if (row.status === 'open') return
   dropConversationJobs(sql, row.id)
   bump(sql, row.id, "status = 'open', snooze_until = NULL, closed_at = NULL")
-  if (row.status !== 'snoozed') appendMessage(sql, row, 'system', TEAM_REPLIES_HERE, now)
+  if (row.status !== 'snoozed') appendMessage(sql, row, 'system', line, now)
+}
+
+/** A snoozed conversation whose time came goes back to Perlu dibalas (the `snooze_wake` job). */
+export const wakeSnoozed: JobHandler = (sql, { conversation: id }, now) => {
+  const woke = sql.exec(`UPDATE fb_conversations SET status = 'open', snooze_until = NULL, last_seq = last_seq + 1
+    WHERE id = ? AND status = 'snoozed' AND snooze_until <= ? RETURNING id`, id, now).toArray().length
+  if (woke) changed(sql, id)
 }
 
 const messageByClient = (sql: SqlStorage, conversationId: number, clientId: string) =>
   sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.client_id = ?`, conversationId, clientId).toArray()[0]
 
-const messageBySeq = (sql: SqlStorage, conversationId: number, seq: number) =>
+export const messageBySeq = (sql: SqlStorage, conversationId: number, seq: number) =>
   toMessage(sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.seq = ?`, conversationId, seq).one())
 
 // ---- Visitor side (the widget) ----
@@ -122,10 +134,13 @@ const liveSettings = (sql: SqlStorage, productId: number) => {
 }
 
 /**
- * Starts a conversation with its first message. A retry of the same send (the same `clientId` from this visitor)
- * returns the conversation the first one made.
+ * Starts a conversation with its first message. With the AI available (`ai`, decided by the route from the product
+ * and the provider settings) it starts in `ai` with a running turn (`runId`), unless a limit is reached; otherwise it
+ * waits for people. A retry of the same send (the same `clientId` from this visitor) returns the conversation the
+ * first one made, and starts nothing.
  */
-export function startConversation(storage: Storage, productId: number, tokenHash: string, input: StartInput, now = Date.now()): VisitorThread | Fail {
+export function startConversation(storage: Storage, productId: number, tokenHash: string, input: StartInput, ai = false, now = Date.now()):
+  { thread: VisitorThread; runId: number | null } | Fail {
   const { sql } = storage
   const settings = liveSettings(sql, productId)
   if (!settings) return fail('missing')
@@ -134,7 +149,7 @@ export function startConversation(storage: Storage, productId: number, tokenHash
   if (found) {
     const retry = sql.exec<{ id: number }>(`SELECT c.id FROM fb_messages m JOIN fb_conversations c ON c.id = m.conversation_id
       WHERE c.product_id = ? AND c.visitor_id = ? AND m.client_id = ? AND m.seq = 1`, productId, found.id, input.clientId).toArray()[0]
-    if (retry) return visitorThread(sql, productId, tokenHash, retry.id)!
+    if (retry) return { thread: visitorThread(sql, productId, tokenHash, retry.id)!, runId: null }
   }
   return storage.transactionSync(() => {
     const visitor = ensureVisitor(sql, productId, tokenHash, now)
@@ -142,27 +157,43 @@ export function startConversation(storage: Storage, productId: number, tokenHash
       VALUES (?, ?, 'open', ?, ?, ?, ?, ?) RETURNING id`, productId, visitor.id, subjectOf(input.body), now, input.pageUrl, input.pageTitle, now).one()
     const row = conversation(sql, id)!
     appendMessage(sql, row, 'visitor', input.body, now, { clientId: input.clientId })
-    const seq = appendMessage(sql, row, 'system', TEAM_REPLIES_HERE, now)
-    sql.exec('UPDATE fb_conversations SET visitor_read_seq = ? WHERE id = ?', seq, id)
-    return visitorThread(sql, productId, tokenHash, id)!
+    const runId = ai ? beginTurn(sql, row, now) : null
+    if (runId === null) {
+      const seq = appendMessage(sql, row, 'system', ai ? AI_LIMIT : TEAM_REPLIES_HERE, now)
+      sql.exec('UPDATE fb_conversations SET visitor_read_seq = ? WHERE id = ?', seq, id)
+    } else {
+      bump(sql, id, "status = 'ai'")
+    }
+    return { thread: visitorThread(sql, productId, tokenHash, id)!, runId }
   })
 }
 
 /**
- * A visitor's next message. It reaches people: a snoozed conversation wakes, a closed one opens again with the system
- * line. A retry of the same send returns the saved message.
+ * A visitor's next message. In `ai` (or `closed` with the AI available) it starts a turn (`runId`); while a turn runs
+ * it is refused ('busy') and nothing is saved. In `ai` with the AI no longer available, or over a limit, it goes to
+ * people with a system line. In `open` or `snoozed` it reaches people only (a snoozed conversation wakes). A retry of
+ * the same send returns the saved message and starts nothing.
  */
-export function addVisitorMessage(storage: Storage, productId: number, tokenHash: string, id: number, input: MessageInput, now = Date.now()): Message | Fail {
+export function addVisitorMessage(storage: Storage, productId: number, tokenHash: string, id: number, input: MessageInput, ai = false, now = Date.now()):
+  { message: Message; runId: number | null } | Fail {
   const { sql } = storage
   const row = ownConversation(sql, productId, tokenHash, id)
   if (!row || !liveSettings(sql, productId)) return fail('missing')
   const retry = messageByClient(sql, id, input.clientId)
-  if (retry) return toMessage(retry)
+  if (retry) return { message: toMessage(retry), runId: null }
+  if (row.status === 'ai' && hasRunningRun(sql, id)) return fail('busy')
   return storage.transactionSync(() => {
     ensureVisitor(sql, productId, tokenHash, now)
     const seq = appendMessage(sql, row, 'visitor', input.body, now, { clientId: input.clientId })
-    reopen(sql, row, now)
-    return messageBySeq(sql, id, seq)
+    let runId: number | null = null
+    if (ai && (row.status === 'ai' || row.status === 'closed')) {
+      runId = beginTurn(sql, row, now)
+      if (runId !== null && row.status === 'closed') bump(sql, id, "status = 'ai', closed_at = NULL, handoff_reason = NULL, handoff_rule_id = NULL, takeover_by = NULL")
+      if (runId === null) reopen(sql, { ...row, status: 'closed' }, now, AI_LIMIT)
+    } else {
+      reopen(sql, row, now)
+    }
+    return { message: messageBySeq(sql, id, seq), runId }
   })
 }
 
@@ -233,12 +264,14 @@ function visitorPanel(sql: SqlStorage, visitorId: number): VisitorPanel {
 
 /** A conversation as staff see it (every product: all staff work on all products), or null. */
 export function staffThread(sql: SqlStorage, id: number, after = 0): InboxThread | null {
-  const row = sql.exec<InboxRow & ConversationRow>(`SELECT ${INBOX_COLUMNS}, c.page_url, c.page_title, c.handoff_reason, c.created_at, c.closed_at, c.staff_read_seq
+  const row = sql.exec<InboxRow & ConversationRow & { handoff_rule: string | null }>(`SELECT ${INBOX_COLUMNS}, c.page_url, c.page_title, c.handoff_reason,
+      (SELECT title FROM fb_rules WHERE id = c.handoff_rule_id) AS handoff_rule, c.takeover_pending_since, c.created_at, c.closed_at, c.staff_read_seq
     FROM ${INBOX_FROM} WHERE c.id = ?`, id).toArray()[0]
   if (!row) return null
-  const { page_url, page_title, handoff_reason, created_at, closed_at, staff_read_seq } = row
+  const { page_url, page_title, handoff_reason, handoff_rule, created_at, closed_at, staff_read_seq } = row
+  const takeover_pending = row.takeover_pending_since !== null
   const messages = sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.seq > ? ORDER BY m.seq`, id, after).toArray().map(toMessage)
-  return { ...toItem(row), page_url, page_title, handoff_reason, created_at, closed_at, staff_read_seq, visitor_panel: visitorPanel(sql, row.visitor_id), messages }
+  return { ...toItem(row), page_url, page_title, handoff_reason, handoff_rule, takeover_pending, created_at, closed_at, staff_read_seq, visitor_panel: visitorPanel(sql, row.visitor_id), messages }
 }
 
 /**
@@ -296,6 +329,7 @@ export function closeConversation(storage: Storage, id: number, now = Date.now()
   if (row.status === 'closed') return inboxItem(sql, id)
   return storage.transactionSync(() => {
     dropConversationJobs(sql, id)
+    cancelRuns(sql, id, now)
     bump(sql, id, "status = 'closed', closed_at = ?, snooze_until = NULL, takeover_pending_since = NULL, staff_read_seq = last_visitor_seq", now)
     return inboxItem(sql, id)
   })
