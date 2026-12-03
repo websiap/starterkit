@@ -85,7 +85,7 @@ function CommentForm({ slug, postId, parentId, onDone, onError, onCancel }: { sl
   }
   return <form onSubmit={submit} className={parentId === null ? 'mt-6 space-y-2' : 'space-y-2'}>
     <Label htmlFor={id}>{parentId === null ? 'Tulis komentar' : 'Balasan'}</Label>
-    <Textarea id={id} value={body} onChange={event => setBody(event.target.value)} maxLength={POST_LIMITS.comment} required rows={parentId === null ? 4 : 2}
+    <Textarea id={id} value={body} onChange={event => setBody(event.target.value)} maxLength={POST_LIMITS.comment} required rows={parentId === null ? 4 : 2} disabled={busy}
       placeholder={parentId === null ? 'Ceritakan kebutuhanmu' : undefined} autoFocus={parentId !== null} />
     <div className="flex gap-2">
       <Button type="submit" size="sm" disabled={busy}>{busy ? 'Mengirim…' : parentId === null ? 'Kirim komentar' : 'Kirim balasan'}</Button>
