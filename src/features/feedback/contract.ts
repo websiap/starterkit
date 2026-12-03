@@ -12,7 +12,8 @@ export const isSlug = (value: unknown): value is string =>
 // ---- Product settings (the `settings JSON` column) ----
 
 export const LAUNCHER_ALIGNS = ['right', 'left'] as const
-export const LAUNCHER_CLOSE = ['collapse', 'hide'] as const
+/** When the visitor closes the panel: no close button, back to a small "Bantuan" tab, or hidden until a reload. */
+export const LAUNCHER_CLOSE = ['none', 'collapse', 'hide'] as const
 
 /** Per-product options kept as JSON on `fb_products`. Every key has a default, so a new key never needs a migration. */
 export type ProductSettings = {
@@ -32,7 +33,9 @@ export type ProductSettings = {
   aiTurnsPerDay: number
 }
 
-export const DEFAULT_COLOR = '#0d9488'
+/** The colours a product may pick (the prototype's), teal first: the default. */
+export const PRODUCT_COLORS = ['#0d7680', '#990f3d', '#1f5f8b', '#2f6b2f', '#7a4b00', '#5b3a8c'] as const
+export const DEFAULT_COLOR: string = PRODUCT_COLORS[0]
 
 export const DEFAULT_SETTINGS: ProductSettings = {
   color: DEFAULT_COLOR,
@@ -70,7 +73,7 @@ const httpsUrl = (label: string): Check => (value) => {
 }
 
 const SETTING_CHECKS: Record<keyof ProductSettings, Check> = {
-  color: (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? { value: value.toLowerCase() } : { error: 'Warna harus kode hex, misalnya #0d9488.' },
+  color: (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? { value: value.toLowerCase() } : { error: 'Warna harus kode hex, misalnya #0d7680.' },
   portalTitle: text(80, 'Judul portal', true),
   allowGuests: flag('Izinkan tamu'),
   ssoLoginUrl: httpsUrl('URL login SSO'),

@@ -3,39 +3,44 @@
 Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun run dev` and its tests pass
 (`bun run check`, `bun run test`). Each phase ends with a manual pass in the browser and a rewrite of `HANDOFF.md`.
 
-Status: spec, plan, and prototype written 2026-12-02; spec reviewed three times by 2026-12-03 (log below).
-`init-project feedback` done. Nothing built yet. Before each item, check SPEC's "Reuse" table and the other branches.
+Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phase 0 built
+2026-12-03 (manual pass left). Before each item, check SPEC's "Reuse" table and the other branches.
 
 ## Phase 0: project
 
 - [x] `bun run init-project feedback --app-name "Feedback"`; `bun run init-project --check` passes
-- [ ] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, `nav` order (Inbox, Masukan,
-      Bantuan, Rilis)
-- [ ] `src/project/settings.overrides.ts`: public signup hidden
-- [ ] Plugin skeleton `src/features/feedback/` (`plugin.ts`, `contract.ts`, `server.ts` split by module: `visitors.ts`,
-      `posts.ts`, `help.ts`, `inbox.ts`, `agent-store.ts`, `jobs.ts`), `settings.ts`, `client.ts`
-- [ ] Migration `feedback_0001_core`: products, product logos, visitors, visitor tokens, boards, posts (no
-      `conversation_id` yet), votes, comments (`author_kind`), posts FTS (`trigram`, with `product_id UNINDEXED`; fall back to
-      `unicode61 remove_diacritics 2` if the migration fails on it), rate, jobs; every root table with `product_id` and
-      indexes led by it; `fb_posts.board_id` NOT NULL; `author_user_id` columns `REFERENCES users(id) ON DELETE SET NULL`
-      (test: deleting a staff account that wrote a post and a comment succeeds and both show "Mantan anggota tim")
-- [ ] Products: create (default boards), edit (slug fixed), logo upload (the `brand` plugin's pattern), archive; `settings JSON` schema with
-      defaults; write-only SSO secret; product resolution from `/p/<slug>/` and `/api/feedback/v/<slug>/`; tests for cross-product 404s
-- [ ] Admin-only API routes under `/api/admin/feedback/...` (products, boards, changelog publish, visitor deletion)
-- [ ] Staff shell: product switcher in the sidebar (`?p=`, remembered), "Buat produk pertama" empty state,
-      `/admin/feedback/produk` list and the product page's Umum tab
-- [ ] Visitor tokens: made by the browser (32 random bytes, base64url; other shapes refused), registered on the first
-      write only (never on a page view), several per visitor, stored as `SHA-256(product_id:token)` in
-      `fb_visitor_tokens`, read from `X-Feedback-Visitor`; another product's token counts as none and makes a new guest
-      without a key clash; a retried first write makes no second guest; `last_seen_at` at most hourly; rate limiter
-      helper keyed by product (copy `usecase/event`), with tests
-- [ ] `src/project/testing.ts` so the shared starter tests pass
-- [ ] Temporary `/` page (product list) so the site does not 404 before phase 1; `/admin` redirects to
-      `/admin/feedback/produk`
+- [x] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, role labels Pengelola and Tim support,
+      `nav` order (Inbox, Masukan, Bantuan, Rilis, then Produk and Asisten AI)
+- [x] `src/project/settings.overrides.ts`: public signup hidden
+- [x] Plugin skeleton `src/features/feedback/`: `plugin.ts`, `schema.ts`, `contract.ts`, `http.ts`, `client.ts`, and
+      `server.ts` split by module as they come (`products.ts`, `visitors.ts`, `rate.ts` so far; `posts.ts`, `help.ts`,
+      `inbox.ts`, `agent-store.ts`, `jobs.ts` with their phases). `settings.ts` comes with the AI provider (phase 4).
+- [x] Migration `feedback_0001_core`: products, product logos, visitors, visitor tokens, boards, posts (no
+      `conversation_id`), votes, comments (`author_kind`), posts FTS (`trigram` works in the Durable Object; kept in
+      step by triggers), rate, jobs; `fb_posts.board_id` NOT NULL; `author_user_id` columns `ON DELETE SET NULL`
+      (tested: deleting a staff account that wrote a post and a comment succeeds, both rows stay with a NULL author)
+- [x] Products: create (default boards), edit (slug fixed), logo upload (the `brand` plugin's checks), archive and
+      restore; `settings JSON` with defaults (`readSettings`, `parseSettingsPatch`); SSO secret write-only and stored
+      encrypted with `SETTINGS_KEY` (bound to the product id); widget domains checked (wildcard subdomains)
+- [x] Admin-only API routes `/api/admin/feedback/products/...` and `/api/admin/feedback/boards` (create, rename,
+      reorder, delete only when empty); cross-product 404 tests. Changelog publish and visitor deletion come with
+      their tables (phases 2 and 3). Staff read routes: `/api/feedback/products`, `/api/feedback/boards?productId=`
+- [x] Staff shell: product switcher (`?p=`, remembered in `localStorage`) in the top bar, through the client
+      `header` slot, since the starter has no sidebar slot; "Buat produk pertama" / "Belum ada produk" on `/app`;
+      `/admin/feedback/produk` (cards, "Produk baru" dialog, archived list) and the product page (Umum: name, colour,
+      logo, archive). Other tabs come with their phases.
+- [x] Visitor tokens: 43 base64url characters (others refused), hashed `SHA-256(product_id:token)` in the Worker
+      (`visitorTokenHash`, `requestVisitor`), `ensureVisitor` registers a guest inside the first write (a retry finds
+      it), `findVisitor` for reads; `last_seen_at` at most hourly; rate limiter `rateAllowed` keyed by product. Tests.
+      Used by the first visitor write in phase 1.
+- [x] `src/project/testing.ts`: not needed (staff are starter accounts; the shared tests pass without it)
+- [x] Temporary `/` page (product names) until the portal; `/admin` redirects to `/admin/feedback/produk`
+- [ ] Manual pass: create two products, rename one, upload a logo, switch products, archive and restore one; the
+      archived one is gone from `/` and the switcher
 
 ## Phase 1: feedback board and portal
 
-- [ ] RPC + routes: boards (admin CRUD, reorder; deleting a board with posts answers 409), posts (create, edit own within 15 minutes, staff update, delete),
+- [ ] RPC + routes (boards were built in phase 0): posts (create, edit own within 15 minutes, staff update, delete),
       votes (toggle; visitors only, staff never vote), comments (replies, internal notes), similar posts (FTS) while typing
 - [ ] Merge and unmerge: votes stay where cast, `vote_count` counts distinct visitors over the root and its merged
       posts, `merged_into` always a root (re-point on merge); tests: a visitor who voted on both counts once, unmerge
@@ -155,3 +160,7 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed three times 
 - 2026-12-03: fourth check (Phase 0–1 blockers only): `author_user_id` references `users` with `ON DELETE SET NULL` (the
   starter refuses to delete a referenced account); `fb_comments.author_kind`; the browser makes the visitor token and its
   hash includes the product id; `fb_posts.board_id` NOT NULL.
+- 2026-12-03: phase 0 built. Deviations from the spec: the product switcher sits in the top bar (client `header`
+  slot), not the sidebar, to avoid a change on `main`; `fb_rate` uses `usecase/event`'s columns (`key, count,
+  reset_at`); the SSO secret is stored encrypted with `SETTINGS_KEY`; the launcher close options gained `none` from
+  the prototype; colours are the prototype's six, teal `#0d7680` first.
