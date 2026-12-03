@@ -149,6 +149,43 @@ done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other bran
       a post, a refund request handed off by a rule, a staff takeover while the AI is typing, the browser closed
       mid-turn (the reply is there on reload)
 
+## Phase 4b: product workspace
+
+Staff navigation built around the product, like the campaign workspace of `usecase/donations`
+(`admin/CampaignSettings.tsx` there: grouped section navigation on the left, a select on mobile, the section on the
+right). Client only: no migration, no API or `Db` change. The top-bar product switcher goes; the Inbox stays at the top.
+
+```
+Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Pengguna, Pengaturan, Backup
+/app/produk/:slug/:bagian
+  header: mark + name (a menu to switch product, keeping the section) · Buka portal ↗ · copy portal address
+  Percakapan: Inbox ↗ (/app?produk=<slug>)
+  Masukan:    masukan (posts, board manager for admins)
+  Konten:     bantuan (articles) · rilis (changelog)
+  Pengaturan (admins only): umum · widget · ai · aturan · sso
+```
+
+- [ ] SPEC "Staff pages" rewritten for the workspace (pages table, sidebar, URLs, single product, members); the
+      prototype keeps the old staff navigation (a note in SPEC says so)
+- [ ] `/app/produk`: the product cards from `/admin/feedback/produk` for all staff (admins: "Produk baru" and
+      "Diarsipkan"; members: cards only); one product and not an admin → straight to its workspace; none → "Buat
+      produk pertama" (admins) or "Belum ada produk"
+- [ ] `/app/produk/:slug/:bagian` (route `routes/app/produk/[slug]/[bagian].tsx`, `[slug].tsx` opens `masukan`): the
+      section navigation and header; an unknown slug or section, or a settings section for a member → 404 page
+- [ ] The current product comes from the route: `useCurrentProduct` reads `:slug` (no `?p=`, no `localStorage`);
+      Posts, Help, and Changelog become sections unchanged inside; ProductPage's tabs become the Pengaturan sections
+      (no `?tab=`)
+- [ ] Remove `ProductSwitcher` (and the commit's portal and "Produk baru" items); `StaffHeader` keeps the Inbox count
+- [ ] Old paths redirect: `/app/masukan`, `/app/bantuan`, `/app/rilis` (with `?p=`, else the first product, keeping
+      `view`, `artikel`, `catatan`) and `/admin/feedback/produk[/<slug>[?tab=]]` to the workspace; `/admin` to
+      `/app/produk`
+- [ ] Links updated: Inbox cards and post links, `Products.tsx` after create, `AiPage.tsx` usage rows (to the
+      product's `ai` section), nav order in `src/project/config.ts`; links between `/app` and `/admin` stay plain `<a>`
+- [ ] `/admin/feedback/ai` stays global (provider state, "Uji koneksi", 30-day usage of all products)
+- [ ] Tests: none of the server changes; `bun run check`, `bun run test`
+- [ ] Manual pass: admin and member, desktop and mobile (section select), single product, old links, switching
+      product keeps the section, deep links (`?view=`, `?artikel=`) inside the workspace; no console errors
+
 ## Phase 5: options (the user picks the order)
 
 - [ ] Email: handoff notice, offline replies, replies by email, subscriber notices (migration: subscriptions)
@@ -225,3 +262,6 @@ done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other bran
   pending until a running turn saves; `handoff_reason` holds `takeover`, `visitor`, `ai_error`, or the AI's own reason,
   and the Inbox shows it with the rule's title; AI answers render as Markdown in the widget; MCP
   `list_conversations` filters like the Inbox. `scripts/fake-ai.ts` is an OpenAI-compatible fake for local runs.
+- 2026-12-03: released `feedback/v0.1.0` for install testing. Added a portal link and "Produk baru" to the product
+  switcher (522790eb), then decided with the user to replace the switcher with a product workspace like the campaign
+  workspace of `usecase/donations`: phase 4b, planned before phase 5.
