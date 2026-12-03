@@ -9,7 +9,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   and `/app/produk/<slug>/<bagian>` (`app/ProductWorkspace.tsx`); Masukan, Bantuan, Rilis, and the product settings
   (`admin/ProductGeneral.tsx`, `AiSettings.tsx`, `WidgetSettings.tsx`) are its sections; the top-bar switcher is gone;
   old paths redirect (`app/LegacyRedirect.tsx`). Manual pass done (admin, member `anggota`, desktop, mobile, old links).
-  Committed, not pushed.
 - 2026-12-03: **phases 0 to 4 built**, each with its manual pass (PLAN). Phase 4, the AI agent: turn control, the
   agent's context, tool writes, saving, failing, takeover, hand-off, rules, and usage in `turns.ts` (all inside `Db`);
   the `FeedbackAgent` Durable Object and the model loop in `agent/agent.ts`, with `agent/client.ts` (OpenAI-compatible
@@ -21,10 +20,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - No real model yet (the user chose a fake provider for now): the phase 4 manual pass ran with `scripts/fake-ai.ts`;
   the pass with a real model is the one open item of phase 4.
 - `bun run check` and `bun run test` pass (578 tests); `init-project --check` OK; `bun run build` OK.
-- Phases 0 to 4 are pushed on `usecase/feedback` (9cc34144); later commits are local until the user asks to push. The user asks for pushes explicitly.
-- 2026-12-03: **first release `feedback/v0.1.0`** (lightweight tag on 42a7ac7c, pushed alone) so the install can be
-  tested. The Release workflow (run 47073515954) passed: check, test, `scripts/release.ts`, the artifact
-  `feedback-0.1.0`, and the upload to the installer's R2 bucket under `feedback/0.1.0/` (zip, `.sha256`,
+- Phases 0 to 4b are pushed on `usecase/feedback` (082f0149). The user asks for pushes explicitly.
+- Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954) and
+  `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
+  `feedback-<version>`, and the upload to the installer's R2 bucket under `feedback/<version>/` (zip, `.sha256`,
   `release.json`). No GitHub Release was published and the Worker was not deployed (both need an explicit request).
   An installed copy has the AI off until a provider is set in Admin > Pengaturan > Asisten AI.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
@@ -32,7 +31,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 
 ## Next
 
-- The user tests the install of `feedback/v0.1.0`; fix what they report, then release a patch (`feedback/v0.1.1`).
+- The user tests the install of `feedback/v0.2.0`; fix what they report, then release a patch (`feedback/v0.2.1`).
 - Phase 5: the user picks which options to build and in what order (PLAN, "Phase 5"); ask before building.
 - When the user has a model: set it in Admin > Pengaturan > Asisten AI, press "Uji koneksi" on `/admin/feedback/ai`,
   and do the manual pass with a real model (PLAN's last phase 4 item).
