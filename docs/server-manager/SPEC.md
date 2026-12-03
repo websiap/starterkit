@@ -58,8 +58,9 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 ## Status and alerts
 
 - `Db` keeps `online`, `last_seen`, `agent_version`; the relay writes them when the agent connects or drops, not on every ping.
-- When the agent drops, the relay sets an alarm for 2 minutes. If the agent has not come back, the server is marked down and an alert goes out; when it comes back, a recovery alert goes out.
-- Alerts go to Telegram (bot token as a secret, chat id as a setting), in a separate plugin `alerts`. Reuse the approach of `usecase/mailbox` (`mailbox-telegram`) after reading it.
+- The latest metrics live only in the relay (the agent socket's attachment). The list and server routes ask the relay of each online server (`relay.status()`). An agent older than `AGENT_VERSION` (`src/features/servers/agent-version.ts`, written by `agent/build.sh` from `agent/VERSION`) is marked "Agent perlu diperbarui"; updating means running a new install command (manual updates).
+- The relay keeps one record in its own storage, the agent's state (`up`, `lost`, `down`), since sockets do not outlive a restart. When the agent drops, the relay's alarm rings 2 minutes later (`DOWN_AFTER_MS`); if the agent has not come back, the state becomes `down` and a down alert goes out once. A hello after `down` sends a recovery alert. While `up`, the alarm checks every 5 minutes that the agent's socket still exists, so a relay restarted without a close event (or a replacement connection that never said hello) does not leave the server marked online. Deleting or re-enrolling a server clears the record: no alert.
+- Alerts go to Telegram in a separate plugin `alerts`, after the approach of `usecase/mailbox` (`mailbox-telegram`). The bot token is a starter `secret` setting (encrypted with `SETTINGS_KEY`), the chat id and an on/off switch plain settings, all in the starter's settings form (section "Peringatan Telegram"). The admin page `/admin/alerts` sends a test message (even while off) and shows the log (last 200 entries; `off` when nothing was sent). The relay calls `notifyServer` (`src/features/alerts/telegram.ts`), which never throws.
 
 ## Plugins
 

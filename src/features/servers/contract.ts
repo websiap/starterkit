@@ -1,4 +1,22 @@
 // Shared by client and server: no React, Hono, or database imports.
+import { AGENT_VERSION } from './agent-version'
+
+/** The agent version this app ships in `public/agent/` (from `agent/VERSION`, through `agent/build.sh`). */
+export { AGENT_VERSION }
+
+/** Whether `version` is older than AGENT_VERSION (numeric `x.y.z`; anything unreadable counts as older). */
+export function agentOutdated(version: string | null): boolean {
+  if (!version) return false
+  const parts = (text: string) => text.split('.').map(part => Number.parseInt(part, 10))
+  const have = parts(version)
+  const want = parts(AGENT_VERSION)
+  for (let i = 0; i < want.length; i++) {
+    const a = have[i] ?? 0
+    if (!Number.isFinite(a)) return true
+    if (a !== want[i]) return a < want[i]!
+  }
+  return false
+}
 
 /** A server as the app shows it. Its secret hash never leaves the database. */
 export type Server = {
@@ -68,7 +86,44 @@ export type TerminalSession = {
 }
 
 /** A server's page: the server and its open sessions (an admin sees everyone's, a member their own). */
-export type ServerDetail = { server: Server; sessions: TerminalSession[] }
+/** Latest metrics an agent sent (every 30 s), kept by the relay in memory only. `at`: when the relay received them. */
+export type Metrics = {
+  cpu: number
+  mem_used: number
+  mem_total: number
+  disks: { mount: string; used: number; total: number }[]
+  load: number[]
+  uptime: number
+  at: number
+}
+
+/** A server with its latest metrics (null while offline or before the first report). */
+export type ServerView = Server & { metrics: Metrics | null }
+
+export type ServerDetail = { server: ServerView; sessions: TerminalSession[] }
+
+/** How long an agent may stay away before the server counts as down and an alert goes out. */
+export const DOWN_AFTER_MS = 2 * 60 * 1000
+
+const count = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max
+const MAX_DISKS = 8
+
+/** An agent's metrics frame from untrusted JSON, or null. Bounded so it fits a socket attachment (2 KB). */
+export function parseMetrics(value: unknown, at: number): Metrics | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const { cpu, mem_used, mem_total, disks, load, uptime } = value as Record<string, unknown>
+  if (!count(cpu, 100) || !count(mem_used) || !count(mem_total) || !count(uptime)) return null
+  if (!Array.isArray(load) || load.length > 3 || !load.every(item => count(item))) return null
+  if (!Array.isArray(disks) || disks.length > MAX_DISKS) return null
+  const parsed: Metrics['disks'] = []
+  for (const disk of disks) {
+    if (!disk || typeof disk !== 'object') return null
+    const { mount, used, total } = disk as Record<string, unknown>
+    if (!shortText(mount, 64) || !count(used) || !count(total)) return null
+    parsed.push({ mount: mount as string, used, total })
+  }
+  return { cpu, mem_used, mem_total, disks: parsed, load: load as number[], uptime, at }
+}
 
 /** Until when (epoch ms) the password confirmation of this login session lets it open terminals; null when it does not. */
 export type Reauth = { until: number | null }

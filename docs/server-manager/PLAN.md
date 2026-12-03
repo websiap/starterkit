@@ -51,11 +51,13 @@ Rules for every step:
 - [x] Tests: recording never contains input, chunk order, access to recordings.
 
 ### 5. Metrics and alerts
-- [ ] Server list and Ringkasan with the latest metrics and outdated-agent marker.
-- [ ] Plugin `alerts`: Telegram settings and secret (after reading `usecase/mailbox`), relay alarm 2 minutes after a drop, down and recovery alerts, alert log.
-- [ ] Tests with Telegram mocked.
+- [x] Server list and Ringkasan with the latest metrics and outdated-agent marker.
+- [x] Plugin `alerts`: Telegram settings and secret (after reading `usecase/mailbox`), relay alarm 2 minutes after a drop, down and recovery alerts, alert log.
+- [x] Tests with Telegram mocked.
 
 ## Log
+
+- 2026-12-03: Phase 5 done. Bot token as an encrypted starter setting instead of a Worker secret (editable by an admin, as mailbox does). The relay's alarm also reconciles a stale online status. `AGENT_VERSION` lives in a generated `agent-version.ts`: the browser cannot import `agent/VERSION?raw` (in dev `/agent/VERSION` is answered by the static file in `public/agent/`).
 
 - 2026-12-03: Phase 4 done. Recordings are purged by the `servers` plugin's `alarm` (no R2 lifecycle rule); the alarm reads under `ctx.write` so it always takes the backup lock (`tests/backup-lock.test.ts`).
 

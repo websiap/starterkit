@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Server as ServerIcon, SquareTerminal } from 'lucide-react'
-import type { Server } from '@/features/servers/contract'
+import type { Server, ServerView } from '@/features/servers/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -13,6 +13,7 @@ import type { Workspace } from '@/ui/shared'
 import { statusLabel } from './format'
 import { AddServerDialog } from './ServerDialogs'
 import { ServerActions } from './ServerActions'
+import { MetricsLine, OutdatedBadge } from './Metrics'
 
 export function StatusBadge({ server }: { server: Server }) {
   return <Badge variant={server.online ? 'success' : server.enrolled ? 'secondary' : 'warning'}>{statusLabel(server)}</Badge>
@@ -21,7 +22,7 @@ export function StatusBadge({ server }: { server: Server }) {
 export default function ServerList() {
   const { user } = useOutletContext<Workspace>()
   const admin = user.role === 'admin'
-  const { data, error } = useQuery<Server[]>({ queryKey: ['/api/servers'], refetchInterval: 15_000 })
+  const { data, error } = useQuery<ServerView[]>({ queryKey: ['/api/servers'], refetchInterval: 15_000 })
   const [adding, setAdding] = useState(false)
 
   return <div className="space-y-6">
@@ -42,8 +43,9 @@ export default function ServerList() {
             </div>
             {admin && <ServerActions server={server} />}
           </div>
+          {server.metrics && <MetricsLine metrics={server.metrics} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <StatusBadge server={server} />
+            <span className="flex flex-wrap gap-1.5"><StatusBadge server={server} /><OutdatedBadge server={server} /></span>
             {server.online
               ? <Button size="sm" asChild><Link to={`/app/servers/${server.id}/terminal`}><SquareTerminal />Terminal</Link></Button>
               : <Button size="sm" variant="outline" disabled><SquareTerminal />Terminal</Button>}

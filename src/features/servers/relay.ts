@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
-import { parseHello, parseSize, RECORDING_MAX_BYTES, recordingPrefix, TERMINAL_CLOSE, type AgentHello, type SessionEnd, type TerminalEvent } from './contract'
+import { notifyServer } from '@/features/alerts/telegram'
+import { DOWN_AFTER_MS, parseHello, parseMetrics, parseSize, RECORDING_MAX_BYTES, recordingPrefix, TERMINAL_CLOSE, type AgentHello, type Metrics, type SessionEnd, type TerminalEvent } from './contract'
 import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } from './frames'
 
 // One relay per server (`RELAY.getByName(String(serverId))`): it holds the agent's socket and the terminals'
@@ -8,6 +9,11 @@ import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } fr
 // credentials and claims the session before it forwards an upgrade here, and the relay reports to Db through write
 // RPC methods (status, session ends). Sockets use the Hibernation API; what the relay must remember about a socket
 // lives in its attachment, and the idle and maximum time of terminals in one alarm.
+//
+// The one thing it keeps in storage is the agent's state for down alerts (`Watch`): it must outlive the sockets. The
+// same alarm turns a drop into "down" after DOWN_AFTER_MS, and while the agent is up it checks every CHECK_MS that
+// the agent's socket still exists (a relay restarted without a close event, or a replacement that never said hello,
+// would otherwise leave the server marked online).
 
 /** The tag of the agent's socket, and the role header of its forwarded upgrade. */
 export const AGENT = 'agent'
@@ -27,13 +33,22 @@ export const RELAY_HEADERS = {
 } as const
 
 /** `ended`: no longer the server's agent (replaced, revoked, or already reported offline). */
-type AgentAttachment = { kind: 'agent'; serverId: number; hello: AgentHello | null; ended?: true }
+type AgentAttachment = { kind: 'agent'; serverId: number; hello: AgentHello | null; metrics?: Metrics; ended?: true }
 /** `ended`: the session's end was already reported. `chunks` and `recorded`: the recording written so far. */
 type TerminalAttachment = {
   kind: 'terminal'; serverId: number; sessionId: number; startedAt: number; lastInput: number; idleMs: number; maxMs: number
   chunks: number; recorded: number; ended?: true
 }
 type Attachment = AgentAttachment | TerminalAttachment
+
+/**
+ * The agent's state for alerts. `up`: said hello. `lost`: dropped at `since`. `down`: away for DOWN_AFTER_MS since
+ * `since`, and the down alert went out (a recovery alert follows its return). No watch: never connected, or revoked.
+ */
+type Watch = { serverId: number; state: 'up' | 'lost' | 'down'; since: number }
+const WATCH = 'watch'
+/** While the agent is up, the alarm checks this often that its socket is still there. */
+const CHECK_MS = 5 * 60 * 1000
 
 /** Close codes the agent sees. 4000+: do not count as a network failure. */
 export const CLOSE = { replaced: 4000, revoked: 4001, badFrame: 4002 } as const
@@ -117,13 +132,18 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
   /** Called by the Worker when the server is deleted or enrolled again: its agent may no longer stay connected. */
   async disconnect() {
     await this.closeAgents(CLOSE.revoked, 'Akses agent dicabut')
+    await this.ctx.storage.delete(WATCH)
+    await this.scheduleAlarm()
   }
 
-  /** Whether an agent is connected and what it said in its hello. */
-  status(): { connected: boolean; hello: AgentHello | null } {
-    const agent = this.agent()
-    const hello = agent ? attachmentOf<AgentAttachment>(agent)!.hello : null
-    return { connected: !!hello, hello }
+  private watch() {
+    return this.ctx.storage.get<Watch>(WATCH)
+  }
+
+  /** Whether an agent is connected, what it said in its hello, and its latest metrics. */
+  status(): { connected: boolean; hello: AgentHello | null; metrics: Metrics | null } {
+    const attachment = this.agent() ? attachmentOf<AgentAttachment>(this.agent()!)! : null
+    return { connected: !!attachment, hello: attachment?.hello ?? null, metrics: attachment?.metrics ?? null }
   }
 
   private async agentMessage(socket: WebSocket, attachment: AgentAttachment, message: ArrayBuffer) {
@@ -134,10 +154,18 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       if (!hello) return socket.close(CLOSE.badFrame, 'Hello tidak valid')
       socket.serializeAttachment({ ...attachment, hello } satisfies AgentAttachment)
       await database(this.env).serversAgentSeen(attachment.serverId, hello)
+      const before = await this.watch()
+      const now = Date.now()
+      await this.ctx.storage.put(WATCH, { serverId: attachment.serverId, state: 'up', since: now } satisfies Watch)
+      await this.scheduleAlarm()
+      if (before?.state === 'down') await notifyServer(this.env, 'up', attachment.serverId, now - before.since)
       return
     }
     if (!attachment.hello) return
-    if (frame.type === FRAME.data) {
+    if (frame.type === FRAME.metrics) {
+      const metrics = parseMetrics(frameJson(frame), Date.now())
+      if (metrics) socket.serializeAttachment({ ...attachment, metrics } satisfies AgentAttachment)
+    } else if (frame.type === FRAME.data) {
       const terminal = this.terminal(frame.session)
       if (!terminal) return this.toAgent(FRAME.close, frame.session) // a session this relay no longer has
       try { terminal.send(frame.payload) } catch { /* the page is closing */ }
@@ -157,8 +185,29 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     const attachment = attachmentOf<AgentAttachment>(socket)
     if (!attachment || attachment.ended || !attachment.hello) return
     socket.serializeAttachment({ ...attachment, ended: true } satisfies AgentAttachment)
+    await this.agentLost(attachment.serverId)
+  }
+
+  /** The agent is gone: its shells too. The server is offline, and down if it stays away for DOWN_AFTER_MS. */
+  private async agentLost(serverId: number) {
     await this.endTerminals(this.terminals(), TERMINAL_CLOSE.agentLost, 'Koneksi agent terputus', 'agent_lost')
-    await database(this.env).serversAgentSeen(attachment.serverId, null)
+    await database(this.env).serversAgentSeen(serverId, null)
+    const watch = await this.watch()
+    if (watch?.state === 'up') await this.ctx.storage.put(WATCH, { serverId, state: 'lost', since: Date.now() } satisfies Watch)
+    await this.scheduleAlarm()
+  }
+
+  /**
+   * The alarm's look at the agent: up without a socket means it left unnoticed (reported now); lost for
+   * DOWN_AFTER_MS means down (alerted once).
+   */
+  private async checkAgent(now: number) {
+    const watch = await this.watch()
+    if (watch?.state === 'up' && !this.agent()) await this.agentLost(watch.serverId)
+    else if (watch?.state === 'lost' && now >= watch.since + DOWN_AFTER_MS && !this.agent()) {
+      await this.ctx.storage.put(WATCH, { ...watch, state: 'down' } satisfies Watch)
+      await notifyServer(this.env, 'down', watch.serverId, now - watch.since)
+    }
   }
 
   // ---- Terminals
@@ -287,12 +336,15 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     else await database(this.env).serversEndSessions([sessionId], 'forced')
   }
 
-  /** The alarm rings at the earliest idle or maximum deadline of the open terminals. */
+  /** The alarm rings at the earliest idle or maximum deadline of the open terminals, or of the agent's watch. */
   private async scheduleAlarm() {
     const deadlines = this.terminals().map(socket => {
       const { startedAt, lastInput, idleMs, maxMs } = attachmentOf<TerminalAttachment>(socket)!
       return Math.min(startedAt + maxMs, lastInput + idleMs)
     })
+    const watch = await this.watch()
+    if (watch?.state === 'up') deadlines.push(Date.now() + CHECK_MS)
+    if (watch?.state === 'lost') deadlines.push(watch.since + DOWN_AFTER_MS)
     if (!deadlines.length) return this.ctx.storage.deleteAlarm()
     const next = Math.min(...deadlines)
     const current = await this.ctx.storage.getAlarm()
@@ -311,6 +363,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     }
     await this.endTerminals(max, TERMINAL_CLOSE.max, 'Batas lama sesi tercapai', 'max')
     await this.endTerminals(idle, TERMINAL_CLOSE.idle, 'Sesi tidak aktif terlalu lama', 'idle')
+    await this.checkAgent(now)
     await this.ctx.storage.deleteAlarm()
     await this.scheduleAlarm()
   }

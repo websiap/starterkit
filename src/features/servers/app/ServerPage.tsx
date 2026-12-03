@@ -4,7 +4,7 @@ import { Link, useOutletContext, useParams, useSearchParams } from 'react-router
 import { useQuery } from '@tanstack/react-query'
 import { SquareTerminal, X } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ServerDetail, TerminalSession } from '@/features/servers/contract'
+import { AGENT_VERSION, agentOutdated, type ServerDetail, type TerminalSession } from '@/features/servers/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
@@ -17,6 +17,7 @@ import { StatusBadge } from './ServerList'
 import { ServerActions } from './ServerActions'
 import { SessionHistory } from './SessionHistory'
 import { AccessPanel } from './AccessPanel'
+import { MetricsPanel } from './Metrics'
 import { cn } from '@/ui/utils'
 
 type Tab = 'ringkasan' | 'riwayat' | 'akses'
@@ -64,6 +65,9 @@ export default function ServerPage() {
     {tab === 'riwayat' && <Card><CardContent><SessionHistory serverId={server.id} admin={admin} /></CardContent></Card>}
     {tab === 'akses' && <AccessPanel serverId={server.id} serverName={server.name} />}
     {tab === 'ringkasan' && <>
+    {agentOutdated(server.agent_version) && <Alert role="status"><AlertDescription>
+      <p>Agent di server ini versi {server.agent_version}; versi terbaru {AGENT_VERSION}.{admin ? ' Untuk memperbarui, pilih "Perintah pemasangan baru" di menu aksi server, lalu jalankan perintahnya di server.' : ' Minta admin memperbaruinya.'}</p>
+    </AlertDescription></Alert>}
     <Card>
       <CardHeader><CardTitle>Ringkasan</CardTitle></CardHeader>
       <CardContent>
@@ -75,6 +79,13 @@ export default function ServerPage() {
         </dl>
       </CardContent>
     </Card>
+    {server.online && <Card>
+      <CardHeader><CardTitle>Sumber daya</CardTitle></CardHeader>
+      <CardContent>
+        {server.metrics ? <MetricsPanel metrics={server.metrics} />
+          : <p className="text-sm text-muted-foreground">Menunggu laporan pertama dari agent (setiap 30 detik).</p>}
+      </CardContent>
+    </Card>}
     <Card>
       <CardHeader><CardTitle>Sesi terminal berjalan</CardTitle></CardHeader>
       <CardContent>
