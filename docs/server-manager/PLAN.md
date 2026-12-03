@@ -20,14 +20,16 @@ Rules for every step:
 ### 0. Preparation
 - [x] Design interview with the user, decisions in SPEC.md (2026-12-03).
 - [x] Worktree `../websiap-starterkit-server-manager`, branch `usecase/server-manager` from `main`; `bun run init-project server-manager --app-name "Server Manager"` (Worker `server-manager`, class `ServerManagerDb`).
-- [ ] `src/project/config.ts`: `disabled: ['notes']`, `areas: 'combined'`; `head.tsx` with `noindex`.
+- [x] `src/project/config.ts`: `disabled: ['notes']`, `areas: 'combined'`; `head.tsx` with `noindex`.
 
 ### 1. Foundation: servers, enrollment, relay
-- [ ] Read how `catatbareng`/`ruangtim` accept sockets and how a second Durable Object class is declared (wrangler `migrations` v2, `src/durable-objects.ts`, `Cloudflare.Env` in `src/project/env.d.ts`).
-- [ ] Plugin `servers`, migration `servers_0001_core`: `srv_servers`, `srv_enroll_tokens`, `srv_grants`, `srv_sessions`.
-- [ ] Add/rename/delete a server (admin); one-time token (15 min, single use); enroll route trades it for a secret (hash stored).
-- [ ] `ServerRelay` DO: agent upgrade (secret checked by the Worker through `Db`), hello frame, online/offline and last seen written through `Db` RPC, ping auto-response, metrics in the socket attachment.
-- [ ] Tests with a fake agent (a WebSocket client in workerd): enrollment refusals (expired, reused, wrong), wrong secret refused, online/offline, delete closes the agent, member cannot see an ungranted server (404).
+- [x] Read how `catatbareng`/`ruangtim` accept sockets and how `ai-agent-meal-helper` declares its second Durable Object class (`Chat`): wrangler binding + migration `v2`, `src/durable-objects.ts`, `src/project/env.d.ts`.
+- [x] Plugin `servers`, migration `servers_0001_core`: `srv_servers`, `srv_enroll_tokens` (rowless), `srv_grants`. `srv_sessions` comes with phase 3.
+- [x] Admin API: add (`POST /api/admin/servers`, answers the install command once), rename, delete, new token (`POST /api/admin/servers/:id/token`). `GET /api/servers` lists what the user may reach. No page yet.
+- [x] Agent API (`serverApi` prefix `/api/agent`): `POST enroll` trades the token for `<serverId>.<secret>` (hash stored, older agent disconnected); `GET connect` checks the secret and forwards the upgrade to the relay.
+- [x] `ServerRelay` (`relay.ts`): one agent socket per server (a new one replaces the old, close 4000), hello frame → online with hostname/OS/arch/version, offline on close (not for a replaced or revoked socket), `ping`→`pong` auto-response, `disconnect()` (close 4001) on delete and re-enroll. Frames in `frames.ts`. Metrics frames are ignored until phase 5.
+- [x] Tests (`servers.test.ts`, 8): admin-only writes, member sees only granted, token single use and expiry, only hashes stored, bad secret refused, online/offline, ping, bad frames closed, replacement keeps online, re-enroll and delete disconnect.
+- [ ] Servers page (list, add with the command, rename, delete, new token): with phase 3's UI, or earlier if the agent is ready first.
 
 ### 2. Agent (Go)
 - [ ] `agent/`: connect, frames, reconnect with backoff, PTY sessions (`open/data/resize/close/exit`), metrics, `enroll`, `uninstall`; Go tests for frames and the session table.
@@ -53,5 +55,7 @@ Rules for every step:
 - [ ] Tests with Telegram mocked.
 
 ## Log
+
+- 2026-12-03: Phase 1 done without a page; the API is enough until the agent exists (phase 2).
 
 - 2026-12-03: Shell is always root for now (user's choice); per-user Linux accounts are out of scope.

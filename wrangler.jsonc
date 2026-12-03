@@ -5,7 +5,13 @@
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "ServerManagerDb" }]
+    "bindings": [
+      { "name": "DB", "class_name": "ServerManagerDb" },
+      { "name": "RELAY", "class_name": "ServerRelay" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ServerManagerDb"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ServerManagerDb"] },
+    { "tag": "v2", "new_sqlite_classes": ["ServerRelay"] }
+  ]
 }
