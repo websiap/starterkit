@@ -4,15 +4,17 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/server-manager` (worktree `../websiap-starterkit-server-manager`), from `main` at `b3672026`. Pushed through phase 4; phase 5 committed locally, not pushed.
+- Branch `usecase/server-manager` (worktree `../websiap-starterkit-server-manager`), from `main` at `b3672026`. Everything through phase 5 is pushed. Released as `server-manager/v0.1.0` (commit `fd4db88f`): the release workflow passed and uploaded the zip to the installer's bucket; the app is listed in the web installer (`src/project/installer.json`).
 - Phases 0–5 done (PLAN.md): servers, agent (0.1.1), terminal in the browser, grants (Akses tab), output recordings in R2 with a 90-day purge, session history and player, metrics, outdated-agent marker, and Telegram down/recovery alerts (plugin `alerts`, page `/admin/alerts`). Plugin `servers`, the `ServerRelay` Durable Object, and the Go agent with binaries in `public/agent/`. `install.sh` checked in a systemd container, not yet on a real VPS with a deployed app.
 
 ## Next
 
-1. With the user: deploy (`bun run deploy` creates the R2 bucket and asks for the secrets) and try on a real VPS: install, terminal, a recording, a down alert to a real Telegram chat.
+1. With the user: install through the web installer (or `bun run deploy`) and try on a real VPS: install, terminal, a recording, a down alert to a real Telegram chat.
 2. Possible agent improvement (needs a new version and binaries): skip read-only mounts in the disk metrics (WSL shows a read-only image as a 100% full disk; the list card prefers `/`).
 
 ## Good to know
+
+- Next release: commit, push, then tag `server-manager/v<semver>` on the pushed tip (`bun run release` interactively). The installer names the R2 bucket `<worker-name>-files`, not `server-manager-recordings`.
 
 - Read `AGENTS.project.md` for this project's rules.
 - Protocol: `src/features/servers/frames.ts` and `agent/frames.go` (binary `[type u8][session u32 BE][payload]`; text `ping`/`pong` only). Close codes in `relay.ts` (`CLOSE`): 4000 replaced, 4001 revoked (the agent exits 0), 4002 bad frame.
