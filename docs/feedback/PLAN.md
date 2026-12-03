@@ -41,16 +41,18 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
 
 ## Phase 1: feedback board and portal
 
-- [ ] RPC + routes (boards were built in phase 0): posts (create, edit own within 15 minutes, staff update, delete),
-      votes (toggle; visitors only, staff never vote), comments (replies, internal notes), similar posts (FTS) while typing
-- [ ] Merge and unmerge: votes stay where cast, `vote_count` counts distinct visitors over the root and its merged
+- [x] RPC + routes (boards were built in phase 0): posts (create, edit own within 15 minutes, staff update, delete),
+      votes (toggle; visitors only, staff never vote), comments (replies, internal notes), similar posts (FTS) while typing.
+      `posts.ts`; visitor routes `/api/feedback/v/<slug>/...`, staff routes `/api/feedback/posts...` and
+      `/api/feedback/comments/<id>`; bulk status or board; deleting a root brings its merged posts back as roots
+- [x] Merge and unmerge: votes stay where cast, `vote_count` counts distinct visitors over the root and its merged
       posts, `merged_into` always a root (re-point on merge); tests: a visitor who voted on both counts once, unmerge
       gives back exactly the duplicate's votes, voting on a merged post votes on the root
 - [ ] Portal SSR per product under `/p/<slug>/`: `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
       `/roadmap`; one `robots.txt.tsx` and `sitemap.xml.tsx`; meta, Open Graph, canonical, product colour and logo
 - [ ] Portal client entry: guest token, vote, comment, new post dialog with similar posts, guests-off state
 - [ ] Staff `/app/masukan`: table, filters, bulk status, post sheet (status, board, pin, merge, notes)
-- [ ] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
+- [x] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
 - [ ] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
       `create_board`
 - [ ] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add

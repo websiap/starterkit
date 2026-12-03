@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { clientKey } from '@/features/auth/http'
 import { database } from '@/server/db'
+import type { PostFailure, Product } from './contract'
 
 /** A positive integer from a path parameter or a query/body value, or null. */
 export function positiveId(value: unknown): number | null {
@@ -16,9 +17,19 @@ export const invalidId = (c: Context<Env>) => bad(c, 'ID tidak valid.')
 export const productMissing = (c: Context<Env>) => c.json({ error: 'Produk tidak ditemukan.' }, 404)
 export const boardMissing = (c: Context<Env>) => c.json({ error: 'Papan tidak ditemukan.' }, 404)
 
-/** Counts this caller's use of an action in one product; false once over `limit` in `windowMs`. */
+/** Counts this caller's use of an action in one product, by IP; false once over `limit` in `windowMs`. */
 export const allowed = (c: Context<Env>, productId: number, action: string, limit: number, windowMs: number) =>
-  database(c.env).feedbackRateAllowed(`${productId}:${action}:${clientKey(c)}`, limit, windowMs)
+  database(c.env).feedbackRateAllowed([{ key: `${productId}:${action}:ip:${clientKey(c)}`, limit }], windowMs)
+
+/**
+ * A visitor write counted per visitor (`limit`) and per IP (five times `limit`: many visitors share an IP behind mobile
+ * carriers' NAT). The same visitor through two IPs counts once per visitor.
+ */
+export const visitorAllowed = (c: Context<Env>, productId: number, tokenHash: string, action: string, limit: number, windowMs: number) =>
+  database(c.env).feedbackRateAllowed([
+    { key: `${productId}:${action}:v:${tokenHash}`, limit },
+    { key: `${productId}:${action}:ip:${clientKey(c)}`, limit: limit * 5 },
+  ], windowMs)
 export const tooMany = (c: Context<Env>) => c.json({ error: 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.' }, 429)
 
 /** The additional data the SSO secret is encrypted with, so a ciphertext copied to another product does not decrypt. */
@@ -41,3 +52,41 @@ export async function requestVisitor(c: Context<Env>, productId: number): Promis
   if (token === undefined || token === '') return null
   return await visitorTokenHash(productId, token) ?? 'invalid'
 }
+
+/**
+ * The live product of a visitor route (`:slug`) and the caller's hashed token. A missing or archived product answers
+ * 404; a malformed token 400; with `needToken`, no token answers 400 too (the browser makes one before its first write).
+ */
+export async function visitorContext(c: Context<Env>, needToken: boolean): Promise<{ product: Product; tokenHash: string | null } | Response> {
+  const product = await database(c.env).feedbackPublicProduct(c.req.param('slug') ?? '')
+  if (!product) return productMissing(c)
+  const tokenHash = await requestVisitor(c, product.id)
+  if (tokenHash === 'invalid' || (needToken && tokenHash === null)) return bad(c, 'Token pengunjung tidak valid. Muat ulang halaman.')
+  return { product, tokenHash }
+}
+
+/** The staff user acting on a route. */
+export const staffActor = (c: Context<Env>, source: 'staff' | 'mcp' = 'staff') => ({ kind: 'staff' as const, userId: c.get('user').id, source })
+
+const FAILURES: Record<PostFailure, [number, string]> = {
+  missing: [404, 'Masukan tidak ditemukan.'],
+  board: [404, 'Papan tidak ditemukan.'],
+  'closed-board': [403, 'Papan ini tidak menerima masukan baru.'],
+  'guests-off': [403, 'Masuk lewat aplikasi dulu untuk memberi masukan.'],
+  'too-late': [403, 'Sudah tidak bisa diubah: lewat 15 menit, atau orang lain sudah menanggapi.'],
+  same: [400, 'Tidak bisa digabungkan ke masukan yang sama.'],
+  parent: [400, 'Komentar yang dibalas tidak ditemukan.'],
+}
+
+/** The answer for a post write that failed. `guests-off` carries a code, so clients can show "Masuk lewat aplikasi". */
+export function postFailed(c: Context<Env>, error: PostFailure) {
+  const [status, message] = FAILURES[error]
+  return c.json({ error: message, code: error }, status as 400 | 403 | 404)
+}
+
+/** Daily and hourly limits of visitor writes, per visitor (per IP five times these). */
+export const VISITOR_LIMITS = {
+  post: [10, 24 * 60 * 60 * 1000],
+  comment: [60, 24 * 60 * 60 * 1000],
+  vote: [300, 60 * 60 * 1000],
+} as const satisfies Record<string, readonly [number, number]>

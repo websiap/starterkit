@@ -1,7 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BoardInput, ProductCreateInput, ProductPatch } from './contract'
+import type { BoardInput, CommentInput, OwnPostPatch, PostInput, PostQuery, PostStatus, ProductCreateInput, ProductPatch, StaffPostPatch } from './contract'
+import * as posts from './posts'
 import * as products from './products'
-import { rateAllowed } from './rate'
+import { rateAllowed, type RateCheck } from './rate'
 import { migrations } from './schema'
 
 // Customer support and product feedback for several products of one team (docs/feedback/SPEC.md). Tables are `fb_*`,
@@ -31,8 +32,25 @@ const plugin = definePlugin({
     feedbackDeleteBoard: write(({ sql }: RpcContext, productId: number, id: number) => products.deleteBoard(sql, productId, id)),
     feedbackOrderBoards: write(({ storage }: RpcContext, productId: number, ids: number[]) => products.orderBoards(storage, productId, ids)),
 
-    /** Counts a visitor call against its limit (`fb_rate` is short-lived, left out of backups, but still a write). */
-    feedbackRateAllowed: write(({ sql }: RpcContext, key: string, limit: number, windowMs: number) => rateAllowed(sql, key, limit, windowMs)),
+    feedbackPosts: read(({ sql }: RpcContext, productId: number, query: PostQuery, viewer: posts.Viewer) => posts.listPosts(sql, productId, query, viewer)),
+    feedbackSimilarPosts: read(({ sql }: RpcContext, productId: number, title: string, viewer: posts.Viewer['kind']) => posts.similarPosts(sql, productId, title, viewer)),
+    feedbackPost: read(({ sql }: RpcContext, productId: number, ref: { id: number } | { slug: string }, viewer: posts.Viewer) => posts.getPost(sql, productId, ref, viewer)),
+    feedbackRoadmap: read(({ sql }: RpcContext, productId: number, tokenHash: string | null) => posts.roadmap(sql, productId, tokenHash)),
+    feedbackCreatePost: write(({ storage }: RpcContext, productId: number, actor: posts.Actor, input: PostInput) => posts.createPost(storage, productId, actor, input)),
+    feedbackUpdateOwnPost: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number, patch: OwnPostPatch) => posts.updateOwnPost(storage, productId, tokenHash, id, patch)),
+    feedbackDeleteOwnPost: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number) => posts.deleteOwnPost(storage, productId, tokenHash, id)),
+    feedbackStaffUpdatePost: write(({ storage }: RpcContext, productId: number, id: number, patch: StaffPostPatch) => posts.staffUpdatePost(storage, productId, id, patch)),
+    feedbackBulkUpdatePosts: write(({ storage }: RpcContext, productId: number, ids: number[], change: { status?: PostStatus; boardId?: number }) => posts.bulkUpdatePosts(storage, productId, ids, change)),
+    feedbackStaffDeletePost: write(({ storage }: RpcContext, productId: number, id: number) => posts.staffDeletePost(storage, productId, id)),
+    feedbackToggleVote: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number) => posts.toggleVote(storage, productId, tokenHash, id)),
+    feedbackAddComment: write(({ storage }: RpcContext, productId: number, actor: posts.Actor, postId: number, input: CommentInput) => posts.addComment(storage, productId, actor, postId, input)),
+    feedbackUpdateComment: write(({ storage }: RpcContext, productId: number, actor: posts.Actor, id: number, body: string) => posts.updateComment(storage, productId, actor, id, body)),
+    feedbackDeleteComment: write(({ storage }: RpcContext, productId: number, actor: posts.Actor, id: number) => posts.deleteComment(storage, productId, actor, id)),
+    feedbackMergePost: write(({ storage }: RpcContext, productId: number, duplicateId: number, targetId: number) => posts.mergePost(storage, productId, duplicateId, targetId)),
+    feedbackUnmergePost: write(({ storage }: RpcContext, productId: number, id: number) => posts.unmergePost(storage, productId, id)),
+
+    /** Counts a call against its limits (`fb_rate` is short-lived, left out of backups, but still a write). */
+    feedbackRateAllowed: write(({ sql }: RpcContext, checks: RateCheck[], windowMs: number) => rateAllowed(sql, checks, windowMs)),
   },
 })
 export default plugin

@@ -250,3 +250,177 @@ export function parseBoard(value: unknown): { input: BoardInput } | { errors: Re
   if (Object.keys(errors).length) return { errors }
   return { input: { name: (name as { value: string }).value, description: (description as { value: string }).value, isPublic: (raw.isPublic ?? true) as boolean, acceptsPosts: (raw.acceptsPosts ?? true) as boolean } }
 }
+
+// ---- Posts, votes, comments (phase 1) ----
+
+export const POST_STATUSES = ['review', 'planned', 'progress', 'done', 'closed'] as const
+export type PostStatus = (typeof POST_STATUSES)[number]
+export const STATUS_LABELS: Record<PostStatus, string> = { review: 'Ditinjau', planned: 'Direncanakan', progress: 'Dikerjakan', done: 'Selesai', closed: 'Ditutup' }
+export const POST_SOURCES = ['portal', 'widget', 'agent', 'staff', 'mcp'] as const
+export type PostSource = (typeof POST_SOURCES)[number]
+export const POST_SORTS = ['votes', 'newest', 'trending'] as const
+export type PostSort = (typeof POST_SORTS)[number]
+
+export const POST_LIMITS = { titleMin: 5, title: 120, body: 5000, comment: 2000, similar: 5, page: 30, bulk: 100, editWindowMs: 15 * 60 * 1000, query: 100 } as const
+
+/** Who wrote a post or comment, as pages show it. */
+export type Author = { kind: 'visitor'; name: string; deleted: boolean } | { kind: 'staff'; name: string; deleted: boolean }
+
+/** A post in a list (portal or staff). `voted`: the viewing visitor voted on it or on a post merged into it. */
+export type PostSummary = {
+  id: number
+  product_id: number
+  board_id: number
+  slug: string
+  title: string
+  status: PostStatus
+  pinned: boolean
+  vote_count: number
+  comment_count: number
+  source: PostSource
+  merged_into: number | null
+  created_at: number
+  status_changed_at: number
+  voted: boolean
+}
+
+export type Comment = {
+  id: number
+  post_id: number
+  parent_id: number | null
+  author: Author
+  body: string
+  internal: boolean
+  created_at: number
+  edited_at: number | null
+  deleted: boolean
+  /** The viewing visitor wrote it and may still edit or delete it. */
+  mine: boolean
+}
+
+/** One post with its comments. `merged` lists the posts merged into it ("Digabung dari"). */
+export type PostDetail = PostSummary & {
+  body: string
+  author: Author | null
+  board: { id: number; slug: string; name: string; is_public: boolean }
+  merged: { id: number; slug: string; title: string }[]
+  merged_into_post: { id: number; slug: string; title: string } | null
+  comments: Comment[]
+  /** The viewing visitor wrote it and may still edit or delete it (15 minutes, nobody else voted or commented). */
+  editable: boolean
+}
+
+export type PostPage = { posts: PostSummary[]; next: string | null }
+export type SimilarPost = { id: number; slug: string; title: string; status: PostStatus; vote_count: number }
+
+/** Every way a post write can fail besides bad input. Routes turn each into a status and a sentence. */
+export type PostFailure = 'missing' | 'board' | 'closed-board' | 'guests-off' | 'too-late' | 'same' | 'parent'
+
+const nonObject = (value: unknown) => !value || typeof value !== 'object' || Array.isArray(value)
+
+export type PostInput = { boardId: number; title: string; body: string }
+
+export function parsePostInput(value: unknown): { input: PostInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const boardId = Number.isSafeInteger(raw.boardId) && (raw.boardId as number) > 0 ? raw.boardId as number : null
+  if (boardId === null) errors.boardId = 'Pilih papannya.'
+  const title = postTitle(raw.title)
+  if ('error' in title) errors.title = title.error
+  const body = text(POST_LIMITS.body, 'Detail')(raw.body ?? '')
+  if ('error' in body) errors.body = body.error
+  if (Object.keys(errors).length) return { errors }
+  return { input: { boardId: boardId!, title: (title as { value: string }).value, body: (body as { value: string }).value } }
+}
+
+function postTitle(value: unknown): { value: string } | { error: string } {
+  const title = text(POST_LIMITS.title, 'Judul', true)(value)
+  if ('error' in title) return title
+  return (title.value as string).length < POST_LIMITS.titleMin ? { error: `Judul minimal ${POST_LIMITS.titleMin} karakter.` } : { value: title.value as string }
+}
+
+/** A visitor's change of their own post. */
+export type OwnPostPatch = { title: string; body: string }
+
+export function parseOwnPostPatch(value: unknown): { patch: OwnPostPatch } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const title = postTitle(raw.title)
+  if ('error' in title) errors.title = title.error
+  const body = text(POST_LIMITS.body, 'Detail')(raw.body ?? '')
+  if ('error' in body) errors.body = body.error
+  return Object.keys(errors).length ? { errors } : { patch: { title: (title as { value: string }).value, body: (body as { value: string }).value } }
+}
+
+/** A staff change of a post: any of status, board, pin, title, body. */
+export type StaffPostPatch = { status?: PostStatus; boardId?: number; pinned?: boolean; title?: string; body?: string }
+
+export function parseStaffPostPatch(value: unknown): { patch: StaffPostPatch } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const patch: StaffPostPatch = {}
+  const errors: Record<string, string> = {}
+  for (const key of Object.keys(raw)) if (!['productId', 'status', 'boardId', 'pinned', 'title', 'body'].includes(key)) errors[key] = 'Kolom tidak dikenal.'
+  if ('status' in raw) {
+    if (POST_STATUSES.includes(raw.status as PostStatus)) patch.status = raw.status as PostStatus
+    else errors.status = 'Status tidak valid.'
+  }
+  if ('boardId' in raw) {
+    if (Number.isSafeInteger(raw.boardId) && (raw.boardId as number) > 0) patch.boardId = raw.boardId as number
+    else errors.boardId = 'Pilih papannya.'
+  }
+  if ('pinned' in raw) {
+    if (typeof raw.pinned === 'boolean') patch.pinned = raw.pinned
+    else errors.pinned = 'Sematkan harus ya atau tidak.'
+  }
+  if ('title' in raw) {
+    const title = postTitle(raw.title)
+    if ('error' in title) errors.title = title.error
+    else patch.title = title.value
+  }
+  if ('body' in raw) {
+    const body = text(POST_LIMITS.body, 'Detail')(raw.body)
+    if ('error' in body) errors.body = body.error
+    else patch.body = body.value as string
+  }
+  if (!Object.keys(errors).length && !Object.keys(patch).length) errors.form = 'Tidak ada yang diubah.'
+  return Object.keys(errors).length ? { errors } : { patch }
+}
+
+export type CommentInput = { body: string; parentId: number | null; internal: boolean }
+
+/** A new comment. `internal` (a note only staff see) is refused by visitor routes. */
+export function parseCommentInput(value: unknown): { input: CommentInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const body = text(POST_LIMITS.comment, 'Komentar', true)(raw.body)
+  if ('error' in body) errors.body = body.error
+  const parentId = raw.parentId ?? null
+  if (parentId !== null && !(Number.isSafeInteger(parentId) && (parentId as number) > 0)) errors.parentId = 'Komentar yang dibalas tidak valid.'
+  if (typeof (raw.internal ?? false) !== 'boolean') errors.internal = 'Catatan internal harus ya atau tidak.'
+  if (Object.keys(errors).length) return { errors }
+  return { input: { body: (body as { value: string }).value, parentId: parentId as number | null, internal: (raw.internal ?? false) as boolean } }
+}
+
+export function parseCommentBody(value: unknown): { body: string } | { error: string } {
+  const body = text(POST_LIMITS.comment, 'Komentar', true)(nonObject(value) ? undefined : (value as Record<string, unknown>).body)
+  return 'error' in body ? body : { body: body.value as string }
+}
+
+/** Filters of a post list. `cursor` is opaque (from the previous page's `next`). */
+export type PostQuery = { boardId: number | null; status: PostStatus | null; sort: PostSort; search: string; cursor: string | null }
+
+export function parsePostQuery(params: Record<string, string | undefined>): PostQuery | { error: string } {
+  const boardId = params.board ? Number(params.board) : null
+  if (boardId !== null && !(Number.isSafeInteger(boardId) && boardId > 0)) return { error: 'Papan tidak valid.' }
+  const status = (params.status || null) as PostStatus | null
+  if (status !== null && !POST_STATUSES.includes(status)) return { error: 'Status tidak valid.' }
+  const sort = (params.sort || 'votes') as PostSort
+  if (!POST_SORTS.includes(sort)) return { error: 'Urutan tidak valid.' }
+  const search = (params.q ?? '').trim().slice(0, POST_LIMITS.query)
+  const cursor = params.cursor && /^\d{1,6}$/.test(params.cursor) ? params.cursor : null
+  return { boardId, status, sort, search, cursor }
+}

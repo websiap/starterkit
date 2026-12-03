@@ -1,6 +1,6 @@
 // Products and their boards. Runs only inside the Durable Object. A record of another product answers like a missing
 // one: every query takes the product id, and each check sits in the same synchronous block as the write after it.
-import { DEFAULT_BOARDS, DEFAULT_SETTINGS, readSettings, slugify, type Board, type BoardInput, type Product, type ProductCreateInput, type ProductPatch, type ProductSummary } from './contract'
+import { DEFAULT_BOARDS, DEFAULT_SETTINGS, LIMITS, readSettings, slugify, type Board, type BoardInput, type Product, type ProductCreateInput, type ProductPatch, type ProductSummary } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -131,12 +131,12 @@ export function listBoards(sql: SqlStorage, productId: number): Board[] | null {
 const getBoard = (sql: SqlStorage, productId: number, id: number) =>
   sql.exec<BoardRow>(`${BOARD_SELECT} WHERE b.product_id = ? AND b.id = ?`, productId, id).toArray().map(toBoard)[0] ?? null
 
-/** A slug free in the product: the name's, with `-2`, `-3`, ... when taken. */
-function freeBoardSlug(sql: SqlStorage, productId: number, name: string): string {
-  const base = slugify(name) || 'papan'
+/** A slug free in the product's `table`: the name's, with `-2`, `-3`, ... when taken. */
+export function freeSlug(sql: SqlStorage, table: 'fb_boards' | 'fb_posts', productId: number, name: string, fallback: string): string {
+  const base = slugify(name) || fallback
   for (let n = 1; ; n++) {
-    const slug = n === 1 ? base : `${base.slice(0, 36)}-${n}`
-    if (!sql.exec('SELECT 1 FROM fb_boards WHERE product_id = ? AND slug = ?', productId, slug).toArray().length) return slug
+    const slug = n === 1 ? base : `${base.slice(0, LIMITS.slug - 4).replace(/-+$/, '')}-${n}`
+    if (!sql.exec(`SELECT 1 FROM ${table} WHERE product_id = ? AND slug = ?`, productId, slug).toArray().length) return slug
   }
 }
 
@@ -144,7 +144,7 @@ export function createBoard(sql: SqlStorage, productId: number, input: BoardInpu
   if (!sql.exec('SELECT 1 FROM fb_products WHERE id = ?', productId).toArray().length) return null
   const position = sql.exec<{ next: number }>('SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fb_boards WHERE product_id = ?', productId).one().next
   const { id } = sql.exec<{ id: number }>(`INSERT INTO fb_boards (product_id, slug, name, description, position, is_public, accepts_posts, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, productId, freeBoardSlug(sql, productId, input.name), input.name, input.description,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, productId, freeSlug(sql, 'fb_boards', productId, input.name, 'papan'), input.name, input.description,
   position, Number(input.isPublic), Number(input.acceptsPosts), now).one()
   return getBoard(sql, productId, id)
 }
