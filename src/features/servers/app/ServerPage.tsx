@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { SquareTerminal, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,6 +15,11 @@ import { request, type Workspace } from '@/ui/shared'
 import { formatDateTime } from './format'
 import { StatusBadge } from './ServerList'
 import { ServerActions } from './ServerActions'
+import { SessionHistory } from './SessionHistory'
+import { AccessPanel } from './AccessPanel'
+import { cn } from '@/ui/utils'
+
+type Tab = 'ringkasan' | 'riwayat' | 'akses'
 
 export default function ServerPage() {
   const { id } = useParams()
@@ -22,6 +27,10 @@ export default function ServerPage() {
   const admin = user.role === 'admin'
   const { data, error } = useQuery<ServerDetail>({ queryKey: [`/api/servers/${id}`], refetchInterval: 10_000 })
   const [closing, setClosing] = useState<TerminalSession | null>(null)
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('tab') as Tab | null
+  const tab: Tab = requested === 'riwayat' || (requested === 'akses' && admin) ? requested : 'ringkasan'
+  const tabs: [Tab, string][] = [['ringkasan', 'Ringkasan'], ['riwayat', 'Riwayat sesi'], ...(admin ? [['akses', 'Akses'] as [Tab, string]] : [])]
 
   if (error) return error.message === 'Server tidak ditemukan.' || error.message === 'ID tidak valid.' ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!data) return <p role="status" className="text-sm text-muted-foreground">Memuat server…</p>
@@ -47,6 +56,14 @@ export default function ServerPage() {
           : <Button disabled><SquareTerminal />Buka terminal</Button>}
         {admin && <ServerActions server={server} afterDelete="/app/servers" />}
       </>} />
+    <div role="tablist" className="flex gap-1 border-b">
+      {tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value}
+        className={cn('-mb-px border-b-2 px-3 py-2 text-sm font-medium', tab === value ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+        onClick={() => setParams(value === 'ringkasan' ? {} : { tab: value }, { replace: true })}>{label}</button>)}
+    </div>
+    {tab === 'riwayat' && <Card><CardContent><SessionHistory serverId={server.id} admin={admin} /></CardContent></Card>}
+    {tab === 'akses' && <AccessPanel serverId={server.id} serverName={server.name} />}
+    {tab === 'ringkasan' && <>
     <Card>
       <CardHeader><CardTitle>Ringkasan</CardTitle></CardHeader>
       <CardContent>
@@ -68,6 +85,7 @@ export default function ServerPage() {
           </li>)}</ul>}
       </CardContent>
     </Card>
+    </>}
     <ConfirmDialog open={closing !== null} onOpenChange={(open) => { if (!open) setClosing(null) }} destructive confirmLabel="Tutup sesi"
       title={`Tutup sesi ${closing?.user_name ?? ''}?`} description="Shell di server dihentikan. Perintah yang sedang berjalan di sesi itu ikut berhenti, kecuali yang berjalan di tmux atau screen."
       onConfirm={() => closing && forceClose(closing)} />

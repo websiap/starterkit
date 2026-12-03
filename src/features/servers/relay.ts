@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
-import { parseHello, parseSize, TERMINAL_CLOSE, type AgentHello, type SessionEnd, type TerminalEvent } from './contract'
+import { parseHello, parseSize, RECORDING_MAX_BYTES, recordingPrefix, TERMINAL_CLOSE, type AgentHello, type SessionEnd, type TerminalEvent } from './contract'
 import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } from './frames'
 
 // One relay per server (`RELAY.getByName(String(serverId))`): it holds the agent's socket and the terminals'
@@ -28,8 +28,11 @@ export const RELAY_HEADERS = {
 
 /** `ended`: no longer the server's agent (replaced, revoked, or already reported offline). */
 type AgentAttachment = { kind: 'agent'; serverId: number; hello: AgentHello | null; ended?: true }
-/** `ended`: the session's end was already reported. */
-type TerminalAttachment = { kind: 'terminal'; serverId: number; sessionId: number; startedAt: number; lastInput: number; idleMs: number; maxMs: number; ended?: true }
+/** `ended`: the session's end was already reported. `chunks` and `recorded`: the recording written so far. */
+type TerminalAttachment = {
+  kind: 'terminal'; serverId: number; sessionId: number; startedAt: number; lastInput: number; idleMs: number; maxMs: number
+  chunks: number; recorded: number; ended?: true
+}
 type Attachment = AgentAttachment | TerminalAttachment
 
 /** Close codes the agent sees. 4000+: do not count as a network failure. */
@@ -37,10 +40,24 @@ export const CLOSE = { replaced: 4000, revoked: 4001, badFrame: 4002 } as const
 
 /** Largest message a terminal page may send (a paste). */
 const MAX_INPUT = 64 * 1024
+/** Recording buffers are written to R2 at this size, or this long after their first unwritten line. */
+const FLUSH_BYTES = 64 * 1024
+const FLUSH_MS = 10_000
+
+/**
+ * A session's recording (asciicast v2, output and resizes only, never input) waiting to be written. A pending
+ * flush timer keeps the object from hibernating, so the buffer is written before memory could be dropped.
+ */
+type Recording = {
+  lines: string[]; bytes: number; next: number; total: number; startedAt: number; stopped: boolean
+  decoder: TextDecoder; timer: ReturnType<typeof setTimeout> | null; writing: Promise<void>
+}
 
 const attachmentOf = <T extends Attachment>(socket: WebSocket) => socket.deserializeAttachment() as T | null
 
 export class ServerRelay extends DurableObject<Cloudflare.Env> {
+  private recordings = new Map<number, Recording>()
+
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env)
     // Keep-alive pings (agent and pages) are answered by the runtime and never wake the object.
@@ -58,7 +75,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       const maxMs = Number(header(RELAY_HEADERS.maxMs))
       const size = parseSize(header(RELAY_HEADERS.cols), header(RELAY_HEADERS.rows))
       if (!Number.isSafeInteger(sessionId) || sessionId < 1 || !(idleMs > 0) || !(maxMs > 0) || !size) return new Response(null, { status: 400 })
-      return this.acceptTerminal({ kind: 'terminal', serverId, sessionId, startedAt: Date.now(), lastInput: Date.now(), idleMs, maxMs }, size)
+      const now = Date.now()
+      return this.acceptTerminal({ kind: 'terminal', serverId, sessionId, startedAt: now, lastInput: now, idleMs, maxMs, chunks: 0, recorded: 0 }, size)
     }
     return new Response(null, { status: 404 })
   }
@@ -123,6 +141,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       const terminal = this.terminal(frame.session)
       if (!terminal) return this.toAgent(FRAME.close, frame.session) // a session this relay no longer has
       try { terminal.send(frame.payload) } catch { /* the page is closing */ }
+      const recording = this.recording(attachmentOf<TerminalAttachment>(terminal)!)
+      this.record(recording, frame.session, 'o', recording.decoder.decode(frame.payload, { stream: true }))
     } else if (frame.type === FRAME.exit) {
       const terminal = this.terminal(frame.session)
       if (!terminal) return
@@ -152,6 +172,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     pair[1].serializeAttachment(attachment)
     this.ctx.acceptWebSocket(pair[1], [TERMINAL, terminalTag(attachment.sessionId)])
     this.toAgent(FRAME.open, attachment.sessionId, JSON.stringify(size))
+    const header = { version: 2, width: size.cols, height: size.rows, timestamp: Math.floor(attachment.startedAt / 1000), env: { TERM: 'xterm-256color' } }
+    this.recording(attachment).lines.push(JSON.stringify(header))
     await this.scheduleAlarm()
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
@@ -175,7 +197,69 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     let control: { t?: unknown; cols?: unknown; rows?: unknown } | null = null
     try { control = JSON.parse(message) } catch { return }
     const size = control?.t === 'resize' ? parseSize(control.cols, control.rows) : null
-    if (size) this.toAgent(FRAME.resize, attachment.sessionId, JSON.stringify(size))
+    if (!size) return
+    this.toAgent(FRAME.resize, attachment.sessionId, JSON.stringify(size))
+    this.record(this.recording(attachment), attachment.sessionId, 'r', `${size.cols}x${size.rows}`)
+  }
+
+  // ---- Recordings
+
+  /** The session's recording buffer; after a restart it continues from the chunk count kept in the attachment. */
+  private recording(attachment: TerminalAttachment): Recording {
+    let recording = this.recordings.get(attachment.sessionId)
+    if (!recording) {
+      recording = {
+        lines: [], bytes: 0, next: attachment.chunks, total: attachment.recorded, startedAt: attachment.startedAt,
+        stopped: attachment.recorded >= RECORDING_MAX_BYTES, decoder: new TextDecoder(), timer: null, writing: Promise.resolve(),
+      }
+      this.recordings.set(attachment.sessionId, recording)
+    }
+    return recording
+  }
+
+  private record(recording: Recording, sessionId: number, type: 'o' | 'r', data: string) {
+    if (recording.stopped || !data) return
+    let line = JSON.stringify([Math.round(Date.now() - recording.startedAt) / 1000, type, data])
+    if (recording.total + line.length > RECORDING_MAX_BYTES) {
+      recording.stopped = true
+      line = JSON.stringify([Math.round(Date.now() - recording.startedAt) / 1000, 'o', '\r\n[Rekaman berhenti: batas 50 MB tercapai]\r\n'])
+    }
+    recording.lines.push(line)
+    recording.bytes += line.length + 1
+    recording.total += line.length + 1
+    if (recording.bytes >= FLUSH_BYTES || recording.stopped) this.flush(sessionId)
+    else recording.timer ??= setTimeout(() => this.flush(sessionId), FLUSH_MS)
+  }
+
+  /** Writes the buffered lines as the next chunk; chunks of one session are written one after another. */
+  private flush(sessionId: number): Promise<void> {
+    const recording = this.recordings.get(sessionId)
+    if (!recording) return Promise.resolve()
+    if (recording.timer) { clearTimeout(recording.timer); recording.timer = null }
+    if (recording.lines.length) {
+      const key = recordingPrefix(sessionId) + String(recording.next++).padStart(6, '0')
+      const body = recording.lines.join('\n') + '\n'
+      recording.lines = []
+      recording.bytes = 0
+      recording.writing = recording.writing
+        .then(() => this.env.RECORDINGS.put(key, body, { httpMetadata: { contentType: 'application/x-asciicast' } }))
+        .then(() => undefined, error => console.error('servers: recording chunk not written', key, error))
+      for (const socket of this.ctx.getWebSockets(terminalTag(sessionId))) {
+        const attachment = attachmentOf<TerminalAttachment>(socket)
+        try { if (attachment) socket.serializeAttachment({ ...attachment, chunks: recording.next, recorded: recording.total } satisfies TerminalAttachment) } catch { /* closed */ }
+      }
+    }
+    return recording.writing
+  }
+
+  /** The session ended: write what is left and forget the buffer. */
+  private async finishRecording(sessionId: number) {
+    const recording = this.recordings.get(sessionId)
+    if (!recording) return
+    const tail = recording.decoder.decode()
+    if (tail) this.record(recording, sessionId, 'o', tail)
+    await this.flush(sessionId)
+    this.recordings.delete(sessionId)
   }
 
   /**
@@ -192,6 +276,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       if (hangUp) this.toAgent(FRAME.close, attachment.sessionId)
       try { socket.close(code, reason) } catch { /* already closed */ }
     }
+    await Promise.all(ids.map(id => this.finishRecording(id)))
     if (ids.length) await database(this.env).serversEndSessions(ids, end)
   }
 

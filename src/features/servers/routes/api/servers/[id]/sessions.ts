@@ -20,3 +20,13 @@ export const POST: Handler<Env> = async c => {
   if ('error' in result) return c.json({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.status as 403)
   return c.json(result, 201)
 }
+
+/** The server's session history, newest first: everyone's for an admin, the user's own for a member. */
+export const GET: Handler<Env> = async c => {
+  const id = parseId(c.req.param('id'))
+  if (id === null) return badId(c)
+  const { id: userId, role } = c.get('user')
+  const db = database(c.env)
+  if (!await db.serversGet({ id: userId, role }, id)) return notFound(c)
+  return c.json(await db.serversHistory({ id: userId, role }, id))
+}

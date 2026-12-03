@@ -45,10 +45,10 @@ Rules for every step:
 - [x] Tests (`terminal.test.ts`, 8): re-auth, refusals (not granted, offline, other Origin, claimed twice), data both ways and resize and exit, page close hangs up, force close admin-only, agent drop closes all, idle and maximum with a fake clock. Checked in Chromium (Playwright) against a real agent in Docker: desktop and phone, no console errors.
 
 ### 4. Access and audit
-- [ ] Grants page (admin): give and revoke root access per server, logged.
-- [ ] Recording: output chunks to R2 every 10 s or 64 KB, asciicast v2; 90-day retention.
-- [ ] Session history and player; a member sees only their own sessions.
-- [ ] Tests: recording never contains input, chunk order, access to recordings.
+- [x] Grants page (admin): give and revoke root access per server, logged.
+- [x] Recording: output chunks to R2 every 10 s or 64 KB, asciicast v2; 90-day retention.
+- [x] Session history and player; a member sees only their own sessions.
+- [x] Tests: recording never contains input, chunk order, access to recordings.
 
 ### 5. Metrics and alerts
 - [ ] Server list and Ringkasan with the latest metrics and outdated-agent marker.
@@ -56,6 +56,8 @@ Rules for every step:
 - [ ] Tests with Telegram mocked.
 
 ## Log
+
+- 2026-12-03: Phase 4 done. Recordings are purged by the `servers` plugin's `alarm` (no R2 lifecycle rule); the alarm reads under `ctx.write` so it always takes the backup lock (`tests/backup-lock.test.ts`).
 
 - 2026-12-03: Agent 0.1.1: the shell starts in root's home (systemd gives the agent no $HOME).
 

@@ -97,3 +97,30 @@ export const TERMINAL_CLOSE = {
   max: 4005,
   agentLost: 4006,
 } as const
+
+/** A member's root access to a server. */
+export type Grant = { user_id: number; user_name: string; granted_by: string | null; created_at: string }
+/** One line of a server's access log. */
+export type AccessLogEntry = { id: number; action: 'grant' | 'revoke'; user_name: string; actor_name: string; at: string }
+/** The Akses tab: who besides admins may open terminals, and who changed it. */
+export type ServerAccess = { grants: Grant[]; log: AccessLogEntry[] }
+
+/** A session in the history, with whether its recording is still kept. */
+export type SessionHistoryEntry = TerminalSession & { recording: boolean }
+
+/** How long recordings are kept. */
+export const RECORDING_DAYS = 90
+/** Recording stops at this size; the session goes on. */
+export const RECORDING_MAX_BYTES = 50 * 1024 * 1024
+/** R2 key prefix of a session's recording: chunks `rec/<sessionId>/<seq, 6 digits>`, joined in key order. */
+export const recordingPrefix = (sessionId: number) => `rec/${sessionId}/`
+
+/** Why a session ended, for people. */
+export const END_LABELS: Record<SessionEnd, string> = {
+  exit: 'Shell selesai',
+  closed: 'Ditutup pengguna',
+  idle: 'Tidak aktif',
+  max: 'Batas lama sesi',
+  forced: 'Ditutup admin',
+  agent_lost: 'Agent terputus',
+}

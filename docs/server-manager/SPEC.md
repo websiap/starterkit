@@ -51,8 +51,9 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 ## Recordings
 
 - Output only, never input (typed passwords and secrets would land in the recording). Format asciicast v2.
-- The relay buffers output and writes it to R2 every 10 s or 64 KB as numbered chunk objects `rec/<sessionId>/<seq>`; the player joins them. Retention 90 days (an R2 lifecycle rule plus the session row's `recording_until`).
-- Session history and the player are on the server page (admins see everyone's sessions; a member sees their own).
+- The relay buffers output and writes it to R2 every 10 s or 64 KB as numbered chunk objects `rec/<sessionId>/<seq>`; the player joins them (`text/plain`, one asciicast line per event). The bucket is the `RECORDINGS` binding (`server-manager-recordings`). A recording stops at 50 MB with a marker line. Retention 90 days after the session ended: the `servers` plugin's daily `alarm` deletes the chunks in batches and sets `recording_purged` on the session row; the player then answers 410.
+- Session history and the player are on the server page (admins see everyone's sessions; a member sees their own). Resizes are recorded (`r` events) so playback keeps the layout.
+- Grants and revocations are logged in `srv_access_log` (shown on the admin's Akses tab). Revoking access closes the member's running sessions (`forced`).
 
 ## Status and alerts
 

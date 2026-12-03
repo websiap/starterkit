@@ -10,6 +10,7 @@
       { "name": "RELAY", "class_name": "ServerRelay" }
     ]
   },
+  "r2_buckets": [{ "binding": "RECORDINGS", "bucket_name": "server-manager-recordings" }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["ServerManagerDb"] },
     { "tag": "v2", "new_sqlite_classes": ["ServerRelay"] }

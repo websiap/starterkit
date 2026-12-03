@@ -4,6 +4,9 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import type { AgentHello, SessionEnd } from './contract'
 import * as servers from './server'
 import * as sessions from './sessions'
+import * as access from './access'
+import * as recordings from './recordings'
+import { bookPurge, purgeRecordings } from './recordings'
 import type { Viewer } from './server'
 
 const plugin = definePlugin({
@@ -61,12 +64,32 @@ const plugin = definePlugin({
     until INTEGER NOT NULL
   );`,
     },
+    {
+      // Who gave or took root access, kept after the server or the people are deleted (names are copied).
+      // recording_purged: the session's recording in R2 was deleted after RECORDING_DAYS.
+      name: 'servers_0003_audit',
+      sql: `CREATE TABLE srv_access_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id INTEGER REFERENCES srv_servers(id) ON DELETE SET NULL,
+    server_name TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('grant', 'revoke')),
+    user_name TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX srv_access_log_server ON srv_access_log(server_id, id);
+  ALTER TABLE srv_sessions ADD COLUMN recording_purged INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX srv_sessions_purge ON srv_sessions(recording_purged, ended_at);`,
+    },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
   // leave out too): a restored backup has no use for them.
   rowlessTables: ['srv_enroll_tokens', 'srv_reauth'],
   // The agent calls these with its own credentials (a one-time token, then its secret), not a browser session.
   serverApi: { prefix: '/api/agent' },
+  // The daily purge of old recordings (recordings.ts).
+  init: bookPurge,
+  alarm: purgeRecordings,
   rpc: {
     serversList: read(({ sql }: RpcContext, viewer: Viewer) => servers.listServers(sql, viewer)),
     serversCreate: write(({ sql }: RpcContext, name: string, tokenHash: string, expiresAt: number) => servers.createServer(sql, name, tokenHash, expiresAt)),
@@ -83,6 +106,11 @@ const plugin = definePlugin({
     serversReauth: read(({ storage }: RpcContext, token: string | null) => sessions.reauthStatus(storage, token)),
     serversCreateSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number) => sessions.createSession(storage, token, viewer, serverId)),
     serversStartSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.startSession(storage, token, viewer, serverId, sessionId)),
+    serversAccess: read(({ sql }: RpcContext, serverId: number) => access.serverAccess(sql, serverId)),
+    serversGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: unknown) => access.grant(sql, { id: actorId }, serverId, userId)),
+    serversRevoke: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: number) => access.revoke(sql, { id: actorId }, serverId, userId)),
+    serversHistory: read(({ sql }: RpcContext, viewer: Viewer, serverId: number) => recordings.sessionHistory(sql, viewer, serverId)),
+    serversRecording: read(({ sql }: RpcContext, viewer: Viewer, serverId: number, sessionId: number) => recordings.recordingOf(sql, viewer, serverId, sessionId)),
     serversEndSessions: write(({ sql }: RpcContext, ids: number[], reason: SessionEnd) => sessions.endSessions(sql, ids, reason)),
   },
 })
