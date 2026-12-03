@@ -30,7 +30,7 @@ export default function ProductPage() {
       description={product.archived_at === null ? <>Portal di <code>/p/{product.slug}/</code></> : 'Diarsipkan: portal dan widget mati.'} />
     <General key={product.updated_at} product={product} />
     <Logo product={product} />
-    {product.archived_at === null && <Archive product={product} />}
+    {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
   </div>
 }
 
@@ -128,5 +128,19 @@ function Archive({ product }: { product: Product }) {
         description="Portal dan widget produk ini langsung berhenti. Masukan, artikel, dan percakapannya tetap tersimpan."
         onConfirm={() => request(`/api/admin/feedback/products/${product.id}/archive`, 'PUT', { archived: true })} />
     </CardContent>
+  </Card>
+}
+
+function Restore({ product }: { product: Product }) {
+  const [busy, setBusy] = useState(false)
+  async function restore() {
+    setBusy(true)
+    try { await request(`/api/admin/feedback/products/${product.id}/archive`, 'PUT', { archived: false }); toast.success(`${product.name} dipulihkan.`) }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal memulihkan produk.') }
+    finally { setBusy(false) }
+  }
+  return <Card>
+    <CardHeader><CardTitle>Diarsipkan</CardTitle><CardDescription>Pulihkan untuk menyalakan lagi portal dan widget produk ini.</CardDescription></CardHeader>
+    <CardContent><Button variant="outline" disabled={busy} onClick={() => void restore()}>Pulihkan {product.name}</Button></CardContent>
   </Card>
 }

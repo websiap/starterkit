@@ -3,8 +3,8 @@
 Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun run dev` and its tests pass
 (`bun run check`, `bun run test`). Each phase ends with a manual pass in the browser and a rewrite of `HANDOFF.md`.
 
-Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phase 0 built
-2026-12-03 (manual pass left). Before each item, check SPEC's "Reuse" table and the other branches.
+Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phase 0 done
+2026-12-03. Before each item, check SPEC's "Reuse" table and the other branches.
 
 ## Phase 0: project
 
@@ -35,8 +35,9 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
       Used by the first visitor write in phase 1.
 - [x] `src/project/testing.ts`: not needed (staff are starter accounts; the shared tests pass without it)
 - [x] Temporary `/` page (product names) until the portal; `/admin` redirects to `/admin/feedback/produk`
-- [ ] Manual pass: create two products, rename one, upload a logo, switch products, archive and restore one; the
-      archived one is gone from `/` and the switcher
+- [x] Manual pass: create two products, rename one, upload a logo, switch products, archive and restore one; the
+      archived one is gone from `/` and the switcher (the switcher falls back when the remembered product is archived;
+      the product page of an archived product got "Pulihkan")
 
 ## Phase 1: feedback board and portal
 
