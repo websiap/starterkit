@@ -27,17 +27,18 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 
 - Admin presses **Tambah server** (name) and gets a one-time command, valid 15 minutes:
   `curl -fsSL https://<app>/install.sh | sudo sh -s <token>`
-- `install.sh` downloads the agent binary for the machine (amd64/arm64) from the app, installs a systemd unit, and runs `websiap-agent enroll <token>`. The agent trades the token for a permanent per-server secret (32 random bytes). `Db` stores only its SHA-256 hash; the token is single use.
+- `install.sh` (a route that fills in the app's address) downloads the agent binary for the machine (amd64/arm64) from `/agent/`, checks its SHA-256, installs a systemd unit, and runs `websiap-agent enroll <token>`. The agent trades the token for a permanent per-server secret (32 random bytes). `Db` stores only its SHA-256 hash; the token is single use.
 - The agent connects with `Authorization: Bearer <serverId>.<secret>`. Deleting a server revokes the secret, makes the relay close the agent, and removes the server's rows. Recordings stay in R2 until their retention ends. The app shows the uninstall command (`sudo websiap-agent uninstall`).
 
 ## Agent (`agent/`, Go)
 
-- One static binary per architecture (`linux/amd64`, `linux/arm64`), runs as root under systemd. Code in `agent/` on this branch (a Go module; not part of the Worker build).
+- One static binary per architecture (`linux/amd64`, `linux/arm64`), runs as root under systemd. Code in `agent/` on this branch (a Go module; not part of the Worker build). Commands: `enroll <app-url> <token>`, `run`, `uninstall`, `version`; config in `/etc/websiap-agent/config.json` (mode 600).
 - One WebSocket to the relay, carrying many terminal sessions. Binary frames: `[type u8][session u32][payload]`. Types: `open(cols, rows)`, `data`, `resize(cols, rows)`, `close`, `exit(code)`, `ping`/`pong`, `metrics(json)`, `hello(version, os, arch)`.
 - Each `open` starts `bash -l` as root in a PTY (`creack/pty`). Ping every 30 s; reconnect with backoff from 1 s up to 60 s.
 - Metrics every 30 s: CPU %, memory, disk per mounted filesystem, load average, uptime, OS release, agent version.
 - Updates are manual (run the install command again). The app marks agents older than the current release. No auto-update until binaries are signed.
-- Binaries are built by GitHub Actions and stored in R2 (`AGENT` bucket); the app serves them and `install.sh`.
+- Binaries are built with `bun run agent:build` (`agent/build.sh`, version from `agent/VERSION`) into `public/agent/` and **committed** (decision 2026-12-03, replacing R2): they ship as static assets with every deploy and installer release, so the agent always matches the app and no bucket or CI token is needed. `public/agent/SHA256SUMS` lets `install.sh` check the download. CI runs the agent's Go tests (`ci:project`).
+- Credential revoked (401 at connect, or close 4001): the agent exits 0, so systemd does not restart it.
 
 ## Terminal sessions
 

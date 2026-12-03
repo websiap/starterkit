@@ -171,4 +171,13 @@ describe('servers', () => {
     await until(() => freshAgent.closed() === CLOSE.revoked)
     expect((await connect(fresh.credential!)).status).toBe(401)
   })
+
+  it('serves the install script pointing at this app', async () => {
+    const response = await call('/install.sh')
+    expect(response.status).toBe(200)
+    const script = await response.text()
+    expect(script).toContain("origin='http://example.com'")
+    expect(script).not.toContain('__ORIGIN__')
+    expect(script).toContain('/usr/local/bin/websiap-agent enroll "$origin" "$token"')
+  })
 })

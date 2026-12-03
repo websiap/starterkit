@@ -4,19 +4,21 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/server-manager` (worktree `../websiap-starterkit-server-manager`), from `main` at `b3672026`. Not pushed.
-- Phase 0 and phase 1 done (PLAN.md): plugin `servers` (API only, no page yet) and the `ServerRelay` Durable Object, tested with a fake agent. `check`, `test` (549 passed), and `init-project --check` pass.
+- Branch `usecase/server-manager` (worktree `../websiap-starterkit-server-manager`), from `main` at `b3672026`. Pushed up to phase 1; phase 2 committed locally (see `git status -sb`).
+- Phases 0–2 done (PLAN.md), except trying `install.sh` on a real server. Plugin `servers` (API only, no page yet), the `ServerRelay` Durable Object, and the Go agent with binaries in `public/agent/`.
 
 ## Next
 
-1. PLAN.md phase 2: the Go agent in `agent/` (enroll, connect with `Authorization: Bearer <id>.<secret>` to `/api/agent/connect`, hello frame, `ping` text every 30 s, PTY sessions), `install.sh`, CI build to R2.
-2. The servers page (PLAN phase 1, last item) when it is needed to try the agent by hand; until then use the API.
+1. With the user: run `install.sh` on a real server or VM (needs a deployed app, or a tunnel to `bun run dev`).
+2. PLAN.md phase 3: terminal in the browser (re-auth, browser upgrade through the relay, xterm.js page, idle/max limits), and the servers page.
 
 ## Good to know
 
 - Read `AGENTS.project.md` for this project's rules.
-- Protocol: `src/features/servers/frames.ts` (binary `[type u8][session u32 BE][payload]`; text `ping`/`pong` only). Close codes in `relay.ts` (`CLOSE`): 4000 replaced, 4001 revoked (do not reconnect with the same credential), 4002 bad frame.
-- Known gap: when a new agent connection replaces one that had said hello, and the new one never says hello, the server stays marked online until it drops.
-- Reuse to look at next: the `alarm` hook in `usecase/qris-bridge` and `usecase/cf-manager`, R2 in `usecase/absensi` and `usecase/ai-agent-meal-helper`, Telegram in `usecase/mailbox` (`mailbox-telegram`).
+- Protocol: `src/features/servers/frames.ts` and `agent/frames.go` (binary `[type u8][session u32 BE][payload]`; text `ping`/`pong` only). Close codes in `relay.ts` (`CLOSE`): 4000 replaced, 4001 revoked (the agent exits 0), 4002 bad frame. The relay ignores `metrics` and `exit` frames until phases 3 and 5.
+- Trying the agent locally without root: `WEBSIAP_AGENT_CONFIG=<file> public/agent/websiap-agent-linux-amd64 enroll http://localhost:5173 <token>`, then `... run`. http is accepted only for localhost.
+- Known gaps: (1) a new agent connection that replaces one that had said hello, and never says hello itself, leaves the server marked online; (2) when the relay dies without a close event (seen when the local dev server was killed), the server stays marked online. The phase 5 alarm should reconcile `online` with `relay.status()`.
+- Do not `pkill -f` a pattern that also matches your own shell command line (it killed the tool's shell once).
+- Reuse to look at next: the `alarm` hook in `usecase/qris-bridge` and `usecase/cf-manager`, R2 (recordings) in `usecase/absensi` and `usecase/ai-agent-meal-helper`, Telegram in `usecase/mailbox` (`mailbox-telegram`).
 - No 2FA exists on `main` or any branch; re-auth (phase 3) uses `verifyPassword` from `auth`.
 - Local tests print "Missing required secrets" from wrangler; harmless (tests get fixed values).

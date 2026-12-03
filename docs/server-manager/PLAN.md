@@ -32,9 +32,10 @@ Rules for every step:
 - [ ] Servers page (list, add with the command, rename, delete, new token): with phase 3's UI, or earlier if the agent is ready first.
 
 ### 2. Agent (Go)
-- [ ] `agent/`: connect, frames, reconnect with backoff, PTY sessions (`open/data/resize/close/exit`), metrics, `enroll`, `uninstall`; Go tests for frames and the session table.
-- [ ] `install.sh` served by the app; agent downloads from R2 (`AGENT` bucket); GitHub Actions builds amd64/arm64 and uploads.
-- [ ] Try on a real server or a local VM with the user.
+- [x] `agent/` (Go, `coder/websocket`, `creack/pty`): enroll, connect, hello, `ping` every 30 s and drop after 90 s of silence, reconnect with backoff 1–60 s, exit 0 when revoked, PTY sessions (`open/data/resize/close/exit`, at most 32), metrics from /proc every 30 s, `uninstall`. Go tests: frames (same bytes as `frames.ts`), sessions in a real PTY (output, resize, exit code, hang-up), metric parsers.
+- [x] `bun run agent:build` → `public/agent/` (amd64, arm64, `SHA256SUMS`, `VERSION`), committed. `/install.sh` route (`install.sh` with the app's origin): checks root/systemd/arch, downloads and verifies, enrolls, writes and starts the systemd unit. `ci:project` runs `go vet` and `go test`.
+- [x] Tried locally against `bun run dev` (2026-12-03): enroll, token reuse refused, online with hostname/OS, offline on stop, delete → agent exits 0, app restart → agent reconnects with backoff.
+- [ ] Try `install.sh` on a real server or VM with the user (needs root and systemd, and a deployed app or a tunnel to dev).
 
 ### 3. Terminal in the browser
 - [ ] Re-auth: password check, 10 minutes per login session.
@@ -55,6 +56,8 @@ Rules for every step:
 - [ ] Tests with Telegram mocked.
 
 ## Log
+
+- 2026-12-03: Agent binaries are committed in `public/agent/` instead of R2 (user's choice): every deploy and installer release carries them.
 
 - 2026-12-03: Phase 1 done without a page; the API is enough until the agent exists (phase 2).
 

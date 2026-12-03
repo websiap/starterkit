@@ -14,6 +14,8 @@
     "auth:recover": "bun scripts/recover-admin.mjs",
     "auth:recovery-code": "bun scripts/recovery-code.mjs",
     "build": "vite build",
+    "agent:build": "sh agent/build.sh",
+    "ci:project": "cd agent && go vet ./... && go test ./...",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",
     "deploy": "bun scripts/deploy.mjs",
