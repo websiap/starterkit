@@ -16,13 +16,18 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - No real model yet (the user chose a fake provider for now): the phase 4 manual pass ran with `scripts/fake-ai.ts`;
   the pass with a real model is the one open item of phase 4.
 - `bun run check` and `bun run test` pass (578 tests); `init-project --check` OK; `bun run build` OK.
-- Phases 0 and 1 are pushed on `usecase/feedback`; phases 2, 3, and 4 are committed, not pushed. The user asks for
-  pushes explicitly.
+- Phases 0 to 4 are pushed on `usecase/feedback` (42a7ac7c). The user asks for pushes explicitly.
+- 2026-12-03: **first release `feedback/v0.1.0`** (lightweight tag on 42a7ac7c, pushed alone) so the install can be
+  tested. The Release workflow (run 47073515954) passed: check, test, `scripts/release.ts`, the artifact
+  `feedback-0.1.0`, and the upload to the installer's R2 bucket under `feedback/0.1.0/` (zip, `.sha256`,
+  `release.json`). No GitHub Release was published and the Worker was not deployed (both need an explicit request).
+  An installed copy has the AI off until a provider is set in Admin > Pengaturan > Asisten AI.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
   `main`. Never use a bare `git stash` (the stash is shared between worktrees).
 
 ## Next
 
+- The user tests the install of `feedback/v0.1.0`; fix what they report, then release a patch (`feedback/v0.1.1`).
 - Phase 5: the user picks which options to build and in what order (PLAN, "Phase 5"); ask before building.
 - When the user has a model: set it in Admin > Pengaturan > Asisten AI, press "Uji koneksi" on `/admin/feedback/ai`,
   and do the manual pass with a real model (PLAN's last phase 4 item).
@@ -59,3 +64,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   stub reaches `FeedbackAgent` too.
 - A new migration needs a dev server restart (the Durable Object runs migrations when it starts).
 - Code to reuse from `main` and other branches: SPEC, "Reuse".
+- Releasing: push the branch first, then a lightweight tag `feedback/v<version>` on that commit, pushed alone
+  (AGENTS.md, "Releasing a project branch"). `.github/workflows/release.yml` refuses a tag whose commit is not on
+  `origin/usecase/feedback`. Watch it with `gh run list --workflow release.yml`.
