@@ -61,8 +61,8 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
       table (the starter's `DataTable` has no row selection), filters in the URL, the starter's `DetailDrawer` as the
       sheet (`?view=`), "Masukan baru" as the team, and "Kelola papan" for admins
 - [x] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
-- [ ] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
-      `create_board`
+- [x] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
+      `create_board` (`tools.ts`, keys `feedback.<tool>`, `create_board` admin only; boards by id in `list_posts`)
 - [ ] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add
       articles, changelog, rules, conversations); local data only
 - [ ] Manual pass: a guest posts on a phone, a second guest finds it through similar posts and votes, staff merges a
