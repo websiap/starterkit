@@ -1,7 +1,8 @@
 import { defineTool, toolError, type ToolConsent, type ToolDb, type ToolSchema } from '@/server/tool'
-import { LIMITS, POST_LIMITS, POST_SORTS, POST_STATUSES, parseBoard, parseCommentInput, parsePostInput, parsePostQuery, parseStaffPostPatch,
-  type Board, type BoardInput, type Comment, type CommentInput, type PostDetail, type PostFailure, type PostInput, type PostPage, type PostQuery,
-  type StaffPostPatch } from './contract'
+import { ARTICLE_STATUSES, CHANGELOG_LIMITS, HELP_LIMITS, LIMITS, POST_LIMITS, POST_SORTS, POST_STATUSES, parseArticle, parseBoard, parseChangelog,
+  parseCommentInput, parsePostInput, parsePostQuery, parseStaffPostPatch, type Article, type ArticleInput, type Board, type BoardInput, type ChangelogEntry,
+  type ChangelogInput, type Comment, type CommentInput, type HelpFailure, type HelpHit, type PostDetail, type PostFailure, type PostInput, type PostPage,
+  type PostQuery, type StaffPostPatch } from './contract'
 
 // Tools of the feedback plugin (docs/feedback/SPEC.md, "MCP tools"). Each calls the same RPC methods as the staff routes,
 // acting as the signed-in account (source `mcp`). Every tool but `list_products` takes `product`, a product's slug.
@@ -40,6 +41,16 @@ const FAILURES: Record<PostFailure, [string, string]> = {
   parent: ['not_found', 'Komentar yang dibalas tidak ditemukan.'],
 }
 const fail = (error: PostFailure) => toolError(...FAILURES[error])
+const HELP_FAILURES: Record<HelpFailure, [string, string]> = {
+  missing: ['not_found', 'Tidak ditemukan.'],
+  collection: ['not_found', 'Koleksi tidak ditemukan.'],
+  'has-articles': ['conflict', 'Koleksi masih berisi artikel.'],
+  order: ['invalid', 'Urutan tidak cocok.'],
+  published: ['conflict', 'Catatan rilis ini sudah terbit.'],
+  posts: ['not_found', 'Ada masukan tertaut yang tidak ditemukan di produk ini.'],
+  admin: ['forbidden', 'Catatan rilis yang sudah terbit hanya bisa diubah Pengelola.'],
+}
+const helpFail = (error: HelpFailure) => toolError(...HELP_FAILURES[error])
 const productMissing = () => toolError('not_found', 'Produk tidak ditemukan.')
 
 /** The id of a live product by slug, or null. */
@@ -52,9 +63,41 @@ const slugOf = (args: unknown) => { const { product } = record(args); return typ
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 
 export const consent: ToolConsent = {
-  read: 'Membaca produk, papan, masukan, komentar, dan catatan internal tim.',
-  write: 'Membuat dan mengubah masukan (status, papan, judul, isi), menggabungkannya, menulis komentar sebagai tim, dan membuat papan.',
+  read: 'Membaca produk, papan, masukan, komentar, catatan internal tim, artikel bantuan (draf juga), dan catatan rilis.',
+  write: 'Membuat dan mengubah masukan, menggabungkannya, menulis komentar sebagai tim, membuat papan, menulis artikel bantuan, dan menyusun serta menerbitkan catatan rilis.',
 }
+
+const articleSchema = strict({
+  id: { type: 'integer' }, product_id: { type: 'integer' }, collection_id: { type: 'integer' }, slug: { type: 'string' }, title: { type: 'string' },
+  summary: { type: 'string' }, body: { type: 'string', description: 'Markdown.' }, status: { type: 'string', enum: ARTICLE_STATUSES }, ai_allowed: { type: 'boolean' },
+  position: { type: 'integer' }, helpful_yes: { type: 'integer' }, helpful_no: { type: 'integer' }, updated_at: { type: 'integer' },
+  published_at: { type: ['integer', 'null'] }, collection: object, helpful: { type: ['boolean', 'null'] },
+})
+const entrySchema = strict({
+  id: { type: 'integer' }, product_id: { type: 'integer' }, slug: { type: 'string' }, version: { type: 'string' }, title: { type: 'string' },
+  body: { type: 'string', description: 'Markdown.' }, status: { type: 'string', enum: ARTICLE_STATUSES }, published_at: { type: ['integer', 'null'] },
+  author: { type: ['string', 'null'] }, created_at: { type: 'integer' }, updated_at: { type: 'integer' },
+  posts: { type: 'array', items: object, description: 'Linked root posts: id, slug, title, status, vote_count, is_public.' },
+})
+const articleFields = {
+  collection_id: { type: 'integer', minimum: 1, description: 'Collection id (feedback.search_help results and get_article show it; every product has "Mulai").' },
+  title: { type: 'string', minLength: HELP_LIMITS.titleMin, maxLength: HELP_LIMITS.title },
+  summary: { type: 'string', maxLength: HELP_LIMITS.summary, description: 'One sentence shown in lists and search results.' },
+  body: { type: 'string', maxLength: HELP_LIMITS.body, description: 'Markdown. Sections start with ## or ### (each becomes a search piece for the AI). No HTML, no images.' },
+  status: { type: 'string', enum: ARTICLE_STATUSES, description: 'published: on the portal and widget at once. Default draft.' },
+  ai_allowed: { type: 'boolean', description: 'The AI assistant may answer from it. Default true.' },
+} as const
+const changelogFields = {
+  version: { type: 'string', maxLength: CHANGELOG_LIMITS.version, description: 'Optional, e.g. "Versi 2.15".' },
+  title: { type: 'string', minLength: 1, maxLength: CHANGELOG_LIMITS.title },
+  body: { type: 'string', maxLength: CHANGELOG_LIMITS.body, description: 'Markdown.' },
+  post_ids: { type: 'array', items: { type: 'integer', minimum: 1 }, maxItems: CHANGELOG_LIMITS.posts, description: 'Root posts this release ships (usually status done or progress).' },
+} as const
+/** An article as the editor sends it, from MCP's snake_case arguments over `base`. */
+const articleInput = (raw: Record<string, unknown>, base: Partial<ArticleInput> = {}) => parseArticle({
+  collectionId: raw.collection_id ?? base.collectionId, title: raw.title ?? base.title, summary: raw.summary ?? base.summary,
+  body: raw.body ?? base.body, status: raw.status ?? base.status, aiAllowed: raw.ai_allowed ?? base.aiAllowed,
+})
 
 type ListArgs = { product: string; query: PostQuery }
 type PostArgs = { product: string; id: number }
@@ -247,6 +290,130 @@ export default {
       const id = await productId(db, args.product)
       const board = id === null ? null : await db.feedbackCreateBoard(id, args.input)
       return board ? { data: board } : productMissing()
+    },
+  }),
+
+  'feedback.search_help': defineTool<{ product: string; query: string }, { hits: HelpHit[] }>({
+    description: `Search a product's help articles, drafts and private collections included (the team's view), best match first, one hit per article: article_id, slug, title, collection, the matching section, and an excerpt. Read-only.`,
+    kind: 'read',
+    hints: { idempotent: true },
+    inputSchema: strict({ product: productField, query: { type: 'string', minLength: 1, maxLength: HELP_LIMITS.query } }),
+    outputSchema: strict({ hits: { type: 'array', items: object } }),
+    parse: args => { const product = slugOf(args); const { query } = record(args); return product && typeof query === 'string' && query.trim() ? { product, query } : null },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      return id === null ? productMissing() : { data: { hits: await db.feedbackSearchHelp(id, args.query, 'staff') } }
+    },
+  }),
+
+  'feedback.get_article': defineTool<{ product: string; id: number }, Article>({
+    description: 'Read one help article with its Markdown body, status, AI permission, helpful counts, and collection. Read-only.',
+    kind: 'read',
+    hints: { idempotent: true },
+    inputSchema: strict({ product: productField, id: { type: 'integer', minimum: 1, description: 'Article id (from feedback.search_help).' } }),
+    outputSchema: articleSchema,
+    parse: args => { const product = slugOf(args); const { id } = record(args); return product && isId(id) ? { product, id } : null },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      if (id === null) return productMissing()
+      const article = await db.feedbackArticle(id, { id: args.id }, 'staff', null)
+      return article ? { data: article } : helpFail('missing')
+    },
+  }),
+
+  'feedback.create_article': defineTool<{ product: string; input: ArticleInput }, Article>({
+    description: 'Write a help article in a collection of a product (last in its collection). A published article shows on the portal and widget at once; with ai_allowed the AI assistant answers from it. Not idempotent.',
+    kind: 'write',
+    hints: { destructive: false, idempotent: false },
+    inputSchema: strict({ product: productField, ...articleFields }, ['product', 'collection_id', 'title']),
+    outputSchema: articleSchema,
+    parse(args) {
+      const product = slugOf(args)
+      const parsed = articleInput(record(args))
+      return product && 'input' in parsed ? { product, input: parsed.input } : null
+    },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      if (id === null) return productMissing()
+      const article = await db.feedbackCreateArticle(id, args.input)
+      return 'error' in article ? helpFail(article.error) : { data: article }
+    },
+  }),
+
+  'feedback.update_article': defineTool<{ product: string; id: number; raw: Record<string, unknown> }, Article>({
+    description: 'Change a help article: only the fields given (collection, title, summary, body, status, AI permission). The slug stays. Publishing or unpublishing shows on the portal and widget at once.',
+    kind: 'write',
+    hints: { destructive: false, idempotent: true },
+    inputSchema: strict({ product: productField, id: { type: 'integer', minimum: 1 }, ...articleFields }, ['product', 'id']),
+    outputSchema: articleSchema,
+    parse: args => { const product = slugOf(args); const raw = record(args); return product && isId(raw.id) ? { product, id: raw.id, raw } : null },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      if (id === null) return productMissing()
+      const current = await db.feedbackArticle(id, { id: args.id }, 'staff', null)
+      if (!current) return helpFail('missing')
+      const parsed = articleInput(args.raw, { collectionId: current.collection_id, title: current.title, summary: current.summary, body: current.body, status: current.status, aiAllowed: current.ai_allowed })
+      if ('errors' in parsed) return toolError('invalid', Object.values(parsed.errors)[0]!)
+      const article = await db.feedbackUpdateArticle(id, args.id, parsed.input)
+      return 'error' in article ? helpFail(article.error) : { data: article }
+    },
+  }),
+
+  'feedback.list_changelog': defineTool<{ product: string }, { items: ChangelogEntry[] }>({
+    description: 'List the changelog entries of a product: drafts first, then published ones newest first, each with its linked posts. Read-only.',
+    kind: 'read',
+    hints: { idempotent: true },
+    inputSchema: strict({ product: productField }),
+    outputSchema: strict({ items: { type: 'array', items: entrySchema } }),
+    parse: args => { const product = slugOf(args); return product ? { product } : null },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      const items = id === null ? null : await db.feedbackChangelog(id, 'staff')
+      return items ? { data: { items } } : productMissing()
+    },
+  }),
+
+  'feedback.draft_changelog': defineTool<{ product: string; id: number | null; input: ChangelogInput }, ChangelogEntry>({
+    description: 'Write a changelog draft for a product, or replace an existing draft (pass id): version, title, Markdown body, and the root posts it ships. Publishing is feedback.publish_changelog (admins).',
+    kind: 'write',
+    hints: { destructive: false, idempotent: false },
+    inputSchema: strict({ product: productField, id: { type: 'integer', minimum: 1, description: 'An existing draft to replace.' }, ...changelogFields }, ['product', 'title']),
+    outputSchema: entrySchema,
+    parse(args) {
+      const product = slugOf(args)
+      const raw = record(args)
+      if (raw.id !== undefined && !isId(raw.id)) return null
+      const parsed = parseChangelog({ version: raw.version, title: raw.title, body: raw.body, postIds: raw.post_ids })
+      return product && 'input' in parsed ? { product, id: (raw.id as number | undefined) ?? null, input: parsed.input } : null
+    },
+    async run(db, user, args) {
+      const id = await productId(db, args.product)
+      if (id === null) return productMissing()
+      const entry = args.id === null
+        ? await db.feedbackCreateChangelog(id, user.id, args.input)
+        : await db.feedbackUpdateChangelog(id, args.id, args.input, user.role === 'admin')
+      return 'error' in entry ? helpFail(entry.error) : { data: entry }
+    },
+  }),
+
+  'feedback.publish_changelog': defineTool<{ product: string; id: number; markDone: boolean }, ChangelogEntry>({
+    description: 'Publish a changelog draft on the product\'s portal. mark_done (default true) sets its linked posts to done (Selesai) in the same step, which shows on the portal and roadmap. Admins only.',
+    kind: 'write',
+    access: 'admin',
+    hints: { destructive: false, idempotent: false },
+    inputSchema: strict({ product: productField, id: { type: 'integer', minimum: 1 }, mark_done: { type: 'boolean' } }, ['product', 'id']),
+    outputSchema: entrySchema,
+    parse(args) {
+      const product = slugOf(args)
+      const { id, mark_done } = record(args)
+      if (!product || !isId(id) || (mark_done !== undefined && typeof mark_done !== 'boolean')) return null
+      return { product, id, markDone: (mark_done ?? true) as boolean }
+    },
+    async run(db, _user, args) {
+      const id = await productId(db, args.product)
+      if (id === null) return productMissing()
+      const entry = await db.feedbackPublishChangelog(id, args.id, args.markDone)
+      return 'error' in entry ? helpFail(entry.error) : { data: entry }
     },
   }),
 }

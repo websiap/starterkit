@@ -426,3 +426,157 @@ export function parsePostQuery(params: Record<string, string | undefined>): Post
   const cursor = params.cursor && /^\d{1,6}$/.test(params.cursor) ? params.cursor : null
   return { boardId, status, sort, search, cursor }
 }
+
+// ---- Help center (phase 2) ----
+
+export const ARTICLE_STATUSES = ['draft', 'published'] as const
+export type ArticleStatus = (typeof ARTICLE_STATUSES)[number]
+
+export const HELP_LIMITS = {
+  collectionName: 60, collectionDescription: 300, titleMin: 3, title: 150, summary: 300, body: 50_000, chunk: 1200,
+  query: 100, results: 10, queries: 4, catalog: 200,
+} as const
+
+/** The collection every product starts with. */
+export const DEFAULT_COLLECTION = { slug: 'mulai', name: 'Mulai' } as const
+/** Slugs a collection may not take: the portal's `/bantuan/artikel/<slug>` would hide it. */
+export const RESERVED_COLLECTION_SLUGS = ['artikel'] as const
+
+export type Collection = {
+  id: number
+  product_id: number
+  slug: string
+  name: string
+  description: string
+  position: number
+  is_public: boolean
+  article_count: number
+  published_count: number
+}
+
+export type CollectionInput = { name: string; description: string; isPublic: boolean }
+
+export function parseCollection(value: unknown): { input: CollectionInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const name = text(HELP_LIMITS.collectionName, 'Nama koleksi', true)(raw.name)
+  if ('error' in name) errors.name = name.error
+  const description = text(HELP_LIMITS.collectionDescription, 'Deskripsi')(raw.description ?? '')
+  if ('error' in description) errors.description = description.error
+  if (typeof (raw.isPublic ?? true) !== 'boolean') errors.isPublic = 'Publik harus ya atau tidak.'
+  if (Object.keys(errors).length) return { errors }
+  return { input: { name: (name as { value: string }).value, description: (description as { value: string }).value, isPublic: (raw.isPublic ?? true) as boolean } }
+}
+
+/** An article in a list: everything but its body. */
+export type ArticleSummary = {
+  id: number
+  product_id: number
+  collection_id: number
+  slug: string
+  title: string
+  summary: string
+  status: ArticleStatus
+  ai_allowed: boolean
+  position: number
+  helpful_yes: number
+  helpful_no: number
+  updated_at: number
+  published_at: number | null
+}
+
+export type Article = ArticleSummary & {
+  body: string
+  collection: { id: number; slug: string; name: string; is_public: boolean }
+  /** The viewing visitor's answer to "Apakah ini membantu?", or null. */
+  helpful: boolean | null
+}
+
+export type ArticleInput = { collectionId: number; title: string; summary: string; body: string; status: ArticleStatus; aiAllowed: boolean }
+
+function articleTitle(value: unknown): { value: string } | { error: string } {
+  const title = text(HELP_LIMITS.title, 'Judul', true)(value)
+  if ('error' in title) return title
+  return (title.value as string).length < HELP_LIMITS.titleMin ? { error: `Judul minimal ${HELP_LIMITS.titleMin} karakter.` } : { value: title.value as string }
+}
+
+/** A new article, or a whole change of one (the editor sends every field). */
+export function parseArticle(value: unknown): { input: ArticleInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const collectionId = Number.isSafeInteger(raw.collectionId) && (raw.collectionId as number) > 0 ? raw.collectionId as number : null
+  if (collectionId === null) errors.collectionId = 'Pilih koleksinya.'
+  const title = articleTitle(raw.title)
+  if ('error' in title) errors.title = title.error
+  const summary = text(HELP_LIMITS.summary, 'Ringkasan')(raw.summary ?? '')
+  if ('error' in summary) errors.summary = summary.error
+  const body = text(HELP_LIMITS.body, 'Isi')(raw.body ?? '')
+  if ('error' in body) errors.body = body.error
+  const status = raw.status ?? 'draft'
+  if (!ARTICLE_STATUSES.includes(status as ArticleStatus)) errors.status = 'Status tidak valid.'
+  if (typeof (raw.aiAllowed ?? true) !== 'boolean') errors.aiAllowed = 'Boleh dipakai AI harus ya atau tidak.'
+  if (Object.keys(errors).length) return { errors }
+  return { input: {
+    collectionId: collectionId!, title: (title as { value: string }).value, summary: (summary as { value: string }).value,
+    body: (body as { value: string }).value, status: status as ArticleStatus, aiAllowed: (raw.aiAllowed ?? true) as boolean,
+  } }
+}
+
+/** One search result: the best matching piece of an article. */
+export type HelpHit = {
+  article_id: number
+  slug: string
+  title: string
+  collection: string
+  heading: string
+  /** The matching text with the hit in context (plain text). */
+  excerpt: string
+}
+
+/** Where an article or collection is seen: the portal and widget, the AI agent, or staff. */
+export type HelpScope = 'public' | 'ai' | 'staff'
+
+/** Every way a help or changelog write can fail besides bad input. Routes turn each into a status and a sentence. */
+export type HelpFailure = 'missing' | 'collection' | 'has-articles' | 'order' | 'published' | 'posts' | 'admin'
+
+// ---- Changelog (phase 2) ----
+
+export const CHANGELOG_LIMITS = { version: 40, title: 150, body: 20_000, posts: 50, page: 20 } as const
+
+export type ChangelogPost = { id: number; slug: string; title: string; status: PostStatus; vote_count: number; is_public: boolean }
+
+export type ChangelogEntry = {
+  id: number
+  product_id: number
+  slug: string
+  version: string
+  title: string
+  body: string
+  status: ArticleStatus
+  published_at: number | null
+  author: string | null
+  created_at: number
+  updated_at: number
+  posts: ChangelogPost[]
+}
+
+export type ChangelogInput = { version: string; title: string; body: string; postIds: number[] }
+
+export function parseChangelog(value: unknown): { input: ChangelogInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const version = text(CHANGELOG_LIMITS.version, 'Versi')(raw.version ?? '')
+  if ('error' in version) errors.version = version.error
+  const title = text(CHANGELOG_LIMITS.title, 'Judul', true)(raw.title)
+  if ('error' in title) errors.title = title.error
+  const body = text(CHANGELOG_LIMITS.body, 'Isi')(raw.body ?? '')
+  if ('error' in body) errors.body = body.error
+  const ids = raw.postIds ?? []
+  const postIds = Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && id > 0) ? [...new Set(ids as number[])] : null
+  if (!postIds || postIds.length > CHANGELOG_LIMITS.posts) errors.postIds = `Pilih paling banyak ${CHANGELOG_LIMITS.posts} masukan.`
+  if (Object.keys(errors).length) return { errors }
+  return { input: { version: (version as { value: string }).value, title: (title as { value: string }).value, body: (body as { value: string }).value, postIds: postIds! } }
+}

@@ -5,6 +5,7 @@
 import { POST_LIMITS, readSettings, type Author, type Comment, type CommentInput, type OwnPostPatch, type PostDetail, type PostFailure,
   type PostInput, type PostPage, type PostQuery, type PostSource, type PostStatus, type PostSummary, type SimilarPost, type StaffPostPatch } from './contract'
 import { freeSlug } from './products'
+import { ftsQuery, likePattern } from './search'
 import { ensureVisitor, findVisitor, type VisitorRef } from './visitors'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -76,16 +77,6 @@ const SUMMARY_COLUMNS = `p.id, p.product_id, p.board_id, p.slug, p.title, substr
 const votedBy = (visitorId: number | null) => visitorId === null ? '0' : `EXISTS (SELECT 1 FROM fb_votes WHERE visitor_id = ${visitorId} AND post_id IN ${FAMILY})`
 const toSummary = ({ pinned, voted, ...row }: SummaryRow): PostSummary => ({ ...row, pinned: pinned === 1, voted: voted === 1 })
 
-/**
- * The FTS5 query for what someone typed: each word of 3 or more characters (the trigram tokenizer's minimum) quoted,
- * so FTS5 operators typed by people mean nothing. `any`: one word is enough (similar posts). Null when no word is long
- * enough; callers then match titles with LIKE.
- */
-export function ftsQuery(input: string, any = false): string | null {
-  const words = [...new Set((input.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => word.length >= 3))].slice(0, 8)
-  return words.length ? words.map(word => `"${word}"`).join(any ? ' OR ' : ' ') : null
-}
-const likePattern = (input: string) => `%${input.trim().replace(/[\\%_]/g, char => `\\${char}`)}%`
 
 /** Root posts of a product, filtered and sorted; the public sees only public boards of a live product, pinned first. */
 export function listPosts(sql: SqlStorage, productId: number, query: PostQuery, viewer: Viewer, now = Date.now()): PostPage | null {
@@ -202,14 +193,21 @@ export function votedIds(sql: SqlStorage, productId: number, tokenHash: string, 
     .toArray().map(row => row.id)
 }
 
-/** Every public page of the live products, for `sitemap.xml`: each portal and its root posts on public boards. */
-export function sitemap(sql: SqlStorage): { slug: string; updated_at: number; posts: { slug: string; updated_at: number }[] }[] {
+/**
+ * Every public page of the live products, for `sitemap.xml`: each portal, its root posts on public boards, its
+ * published articles in public collections, and its published changelog entries.
+ */
+export function sitemap(sql: SqlStorage): { slug: string; updated_at: number; pages: { path: string; updated_at: number }[] }[] {
   const products = sql.exec<{ id: number; slug: string; updated_at: number }>('SELECT id, slug, updated_at FROM fb_products WHERE archived_at IS NULL ORDER BY position, id').toArray()
   return products.map(product => ({
     slug: product.slug,
     updated_at: product.updated_at,
-    posts: sql.exec<{ slug: string; updated_at: number }>(`SELECT p.slug, p.updated_at FROM fb_posts p JOIN fb_boards b ON b.id = p.board_id
-      WHERE p.product_id = ? AND p.merged_into IS NULL AND b.is_public = 1 ORDER BY p.id DESC LIMIT 5000`, product.id).toArray(),
+    pages: sql.exec<{ path: string; updated_at: number }>(`SELECT '/masukan/' || p.slug AS path, p.updated_at FROM fb_posts p JOIN fb_boards b ON b.id = p.board_id
+        WHERE p.product_id = ? AND p.merged_into IS NULL AND b.is_public = 1
+      UNION ALL SELECT '/bantuan/artikel/' || a.slug, a.updated_at FROM fb_articles a JOIN fb_collections c ON c.id = a.collection_id
+        WHERE a.product_id = ? AND a.status = 'published' AND c.is_public = 1
+      UNION ALL SELECT '/rilis/' || e.slug, e.updated_at FROM fb_changelog e WHERE e.product_id = ? AND e.status = 'published'
+      LIMIT 10000`, product.id, product.id, product.id).toArray(),
   }))
 }
 

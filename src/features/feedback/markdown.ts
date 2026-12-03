@@ -1,4 +1,5 @@
-// Markdown written by visitors and staff (post bodies; help articles in phase 2) to HTML, Worker side. Copied from
+// Markdown written by visitors and staff (post bodies, help articles, changelog entries) to HTML: the one renderer of
+// the portal, the widget, and the staff previews (Worker and browser). Copied from
 // `usecase/lms`. No raw HTML: markdown-it escapes tags. Links must be http(s) or mailto; images are off (an image could
 // load any outside URL).
 import MarkdownIt from 'markdown-it'

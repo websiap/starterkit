@@ -1,6 +1,6 @@
 // Products and their boards. Runs only inside the Durable Object. A record of another product answers like a missing
 // one: every query takes the product id, and each check sits in the same synchronous block as the write after it.
-import { DEFAULT_BOARDS, DEFAULT_SETTINGS, LIMITS, readSettings, slugify, type Board, type BoardInput, type Product, type ProductCreateInput, type ProductPatch, type ProductSummary } from './contract'
+import { DEFAULT_BOARDS, DEFAULT_COLLECTION, DEFAULT_SETTINGS, RESERVED_COLLECTION_SLUGS, LIMITS, readSettings, slugify, type Board, type BoardInput, type Product, type ProductCreateInput, type ProductPatch, type ProductSummary } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -39,7 +39,7 @@ export function publicProduct(sql: SqlStorage, slug: string): Product | null {
   return row ? toProduct(row) : null
 }
 
-/** Creates a product with its default boards. `{ error: 'slug' }` when the slug is taken. */
+/** Creates a product with its default boards and help collection. `{ error: 'slug' }` when the slug is taken. */
 export function createProduct(storage: Storage, input: ProductCreateInput, now = Date.now()): Product | { error: 'slug' } {
   const { sql } = storage
   if (sql.exec('SELECT 1 FROM fb_products WHERE slug = ?', input.slug).toArray().length) return { error: 'slug' }
@@ -50,6 +50,8 @@ export function createProduct(storage: Storage, input: ProductCreateInput, now =
       VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, input.slug, input.name, settings, position, now, now).one()
     DEFAULT_BOARDS.forEach((board, index) => sql.exec(`INSERT INTO fb_boards (product_id, slug, name, description, position, created_at)
       VALUES (?, ?, ?, ?, ?, ?)`, id, board.slug, board.name, board.description, index + 1, now))
+    sql.exec(`INSERT INTO fb_collections (product_id, slug, name, description, position, created_at) VALUES (?, ?, ?, ?, 1, ?)`,
+      id, DEFAULT_COLLECTION.slug, DEFAULT_COLLECTION.name, `Langkah pertama memakai ${input.name}.`, now)
     return getProduct(sql, id)!
   })
 }
@@ -131,11 +133,16 @@ export function listBoards(sql: SqlStorage, productId: number): Board[] | null {
 const getBoard = (sql: SqlStorage, productId: number, id: number) =>
   sql.exec<BoardRow>(`${BOARD_SELECT} WHERE b.product_id = ? AND b.id = ?`, productId, id).toArray().map(toBoard)[0] ?? null
 
-/** A slug free in the product's `table`: the name's, with `-2`, `-3`, ... when taken. */
-export function freeSlug(sql: SqlStorage, table: 'fb_boards' | 'fb_posts', productId: number, name: string, fallback: string): string {
+/**
+ * A slug free in the product's `table`: the name's, with `-2`, `-3`, ... when taken. A collection never takes a slug
+ * the portal uses for itself (`/bantuan/artikel/...`).
+ */
+export function freeSlug(sql: SqlStorage, table: 'fb_boards' | 'fb_posts' | 'fb_collections' | 'fb_articles' | 'fb_changelog', productId: number, name: string, fallback: string): string {
   const base = slugify(name) || fallback
+  const reserved: readonly string[] = table === 'fb_collections' ? RESERVED_COLLECTION_SLUGS : []
   for (let n = 1; ; n++) {
     const slug = n === 1 ? base : `${base.slice(0, LIMITS.slug - 4).replace(/-+$/, '')}-${n}`
+    if (reserved.includes(slug)) continue
     if (!sql.exec(`SELECT 1 FROM ${table} WHERE product_id = ? AND slug = ?`, productId, slug).toArray().length) return slug
   }
 }

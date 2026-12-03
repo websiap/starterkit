@@ -4,7 +4,7 @@
 @source "./";
 @source "../routes/public";
 
-/* Markdown in post bodies. */
+/* Markdown in post bodies, help articles, and changelog entries. */
 .fb-prose { line-height: 1.65; overflow-wrap: anywhere; }
 .fb-prose > * + * { margin-top: 0.75em; }
 .fb-prose ul { list-style: disc; padding-left: 1.4em; }
@@ -14,3 +14,11 @@
 .fb-prose code { font-size: 0.9em; background: var(--muted); padding: 0.1em 0.35em; border-radius: 0.3em; }
 .fb-prose pre { background: var(--muted); padding: 0.8em 1em; border-radius: 0.5em; overflow-x: auto; }
 .fb-prose pre code { background: none; padding: 0; }
+.fb-prose h1, .fb-prose h2, .fb-prose h3 { font-weight: 700; line-height: 1.3; margin-top: 1.4em; }
+.fb-prose h1 { font-size: 1.5em; }
+.fb-prose h2 { font-size: 1.25em; }
+.fb-prose h3 { font-size: 1.1em; }
+.fb-prose > :first-child { margin-top: 0; }
+.fb-prose table { border-collapse: collapse; display: block; overflow-x: auto; }
+.fb-prose th, .fb-prose td { border: 1px solid var(--border); padding: 0.35em 0.6em; text-align: left; }
+.fb-prose hr { border-color: var(--border); }

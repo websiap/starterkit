@@ -28,3 +28,7 @@ export const portalPath = (slug: string, path = '/') => path === '/' ? `/p/${slu
 
 /** The key of a product's visitor token in `localStorage` (docs/feedback/SPEC.md, "Visitor identity"). */
 export const tokenKey = (slug: string) => `fb:v:${slug}`
+
+const longDateFormat = new Intl.DateTimeFormat('id', { dateStyle: 'long', timeZone: 'Asia/Jakarta' })
+/** "12 November 2026" for a time in ms (Jakarta time). */
+export const longDate = (ms: number) => longDateFormat.format(new Date(ms))

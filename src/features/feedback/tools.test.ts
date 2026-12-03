@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { AuthUser } from '@/features/auth/contract'
-import type { Board, Comment, PostDetail, PostPage, Product } from '@/features/feedback/contract'
+import type { Article, Board, ChangelogEntry, Comment, HelpHit, PostDetail, PostPage, Product } from '@/features/feedback/contract'
 import { database } from '@/server/db'
 import { callTool, tools, type ToolCaller } from '@/server/tools'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
@@ -43,5 +43,33 @@ describe('feedback tools', () => {
     expect((await run(member, 'feedback.create_board', { product: 'kasir-pintar', name: 'Internal' })).ok).toBe(false)
     expect(await data(owner, 'feedback.create_board', { product: 'kasir-pintar', name: 'Internal', is_public: false })).toMatchObject({ name: 'Internal', is_public: false })
     expect((await (await call('/api/feedback/products', { cookie: admin.cookie })).json<Product[]>()).length).toBe(1)
+  })
+
+  it('writes, finds, and edits help articles; drafts and publishes changelog entries (publishing admins only)', async () => {
+    const admin = await bootstrapAdmin()
+    const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie: admin.cookie, body: { name: 'Kasir Pintar', slug: 'kasir-pintar' } })).json<Product>()
+    const member = await callerOf(await accountSession(admin.cookie, 'sari'))
+    const owner = await callerOf(admin.cookie)
+    const { collections } = await (await call(`/api/feedback/help?productId=${product.id}`, { cookie: admin.cookie })).json<{ collections: { id: number }[] }>()
+
+    const article = await data<Article>(member, 'feedback.create_article', { product: 'kasir-pintar', collection_id: collections[0]!.id, title: 'Menghubungkan printer', body: '## USB\nColokkan kabel printer.' })
+    expect(article).toMatchObject({ status: 'draft', ai_allowed: true })
+    // The team's search sees drafts.
+    expect((await data<{ hits: HelpHit[] }>(member, 'feedback.search_help', { product: 'kasir-pintar', query: 'kabel printer' })).hits.map(hit => hit.article_id)).toEqual([article.id])
+    const updated = await data<Article>(member, 'feedback.update_article', { product: 'kasir-pintar', id: article.id, status: 'published' })
+    expect(updated).toMatchObject({ status: 'published', title: 'Menghubungkan printer', body: '## USB\nColokkan kabel printer.' })
+    expect((await data<Article>(member, 'feedback.get_article', { product: 'kasir-pintar', id: article.id })).published_at).not.toBeNull()
+    expect(await run(member, 'feedback.update_article', { product: 'kasir-pintar', id: article.id, title: 'x' })).toMatchObject({ ok: false, code: 'invalid' })
+
+    const boards = await (await call(`/api/feedback/boards?productId=${product.id}`, { cookie: admin.cookie })).json<Board[]>()
+    const post = await data<PostDetail>(member, 'feedback.create_post', { product: 'kasir-pintar', board_id: boards[0]!.id, title: 'Printer Bluetooth' })
+    const draft = await data<ChangelogEntry>(member, 'feedback.draft_changelog', { product: 'kasir-pintar', title: 'Printer Bluetooth', version: 'Versi 2.15', post_ids: [post.id] })
+    const replaced = await data<ChangelogEntry>(member, 'feedback.draft_changelog', { product: 'kasir-pintar', id: draft.id, title: 'Cetak lewat Bluetooth', post_ids: [post.id] })
+    expect(replaced).toMatchObject({ id: draft.id, title: 'Cetak lewat Bluetooth', status: 'draft' })
+    expect((await run(member, 'feedback.publish_changelog', { product: 'kasir-pintar', id: draft.id })).ok).toBe(false)
+    const published = await data<ChangelogEntry>(owner, 'feedback.publish_changelog', { product: 'kasir-pintar', id: draft.id })
+    expect(published.posts[0]).toMatchObject({ id: post.id, status: 'done' })
+    expect(await run(member, 'feedback.draft_changelog', { product: 'kasir-pintar', id: draft.id, title: 'Ubah' })).toMatchObject({ ok: false, code: 'forbidden' })
+    expect((await data<{ items: ChangelogEntry[] }>(member, 'feedback.list_changelog', { product: 'kasir-pintar' })).items).toHaveLength(1)
   })
 })

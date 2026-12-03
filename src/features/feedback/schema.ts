@@ -133,4 +133,90 @@ const CORE = `CREATE TABLE fb_products (
   );
   CREATE INDEX fb_rate_reset ON fb_rate(reset_at);`
 
-export const migrations: Migration[] = [{ name: 'feedback_0001_core', sql: CORE }]
+// Help center and changelog (phase 2). Chunks are derived from articles but written in the same write as the article and
+// kept in backups (FTS5 keeps its own copy of the text, filled by triggers), so a restore needs no rebuild. Every product
+// that exists gets the default collection "Mulai"; new products get it from `createProduct`.
+const HELP = `CREATE TABLE fb_collections (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL,
+    is_public INTEGER NOT NULL DEFAULT 1 CHECK(is_public IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    UNIQUE (product_id, slug)
+  );
+  INSERT INTO fb_collections (product_id, slug, name, description, position, created_at)
+    SELECT id, 'mulai', 'Mulai', 'Langkah pertama memakai ' || name || '.', 1, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM fb_products;
+  CREATE TABLE fb_articles (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    collection_id INTEGER NOT NULL REFERENCES fb_collections(id),
+    slug TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published')),
+    ai_allowed INTEGER NOT NULL DEFAULT 1 CHECK(ai_allowed IN (0, 1)),
+    position INTEGER NOT NULL,
+    helpful_yes INTEGER NOT NULL DEFAULT 0,
+    helpful_no INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    published_at INTEGER,
+    UNIQUE (product_id, slug)
+  );
+  CREATE INDEX fb_articles_collection ON fb_articles(product_id, collection_id, position);
+  CREATE TABLE fb_article_votes (
+    article_id INTEGER NOT NULL REFERENCES fb_articles(id) ON DELETE CASCADE,
+    visitor_id INTEGER NOT NULL REFERENCES fb_visitors(id) ON DELETE CASCADE,
+    helpful INTEGER NOT NULL CHECK(helpful IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (article_id, visitor_id)
+  );
+  CREATE INDEX fb_article_votes_visitor ON fb_article_votes(visitor_id);
+  CREATE TABLE fb_chunks (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    source TEXT NOT NULL CHECK(source IN ('article', 'web')),
+    source_id INTEGER NOT NULL,
+    heading TEXT NOT NULL,
+    text TEXT NOT NULL,
+    position INTEGER NOT NULL
+  );
+  CREATE INDEX fb_chunks_source ON fb_chunks(product_id, source, source_id, position);
+  CREATE VIRTUAL TABLE fb_chunks_fts USING fts5(heading, text, product_id UNINDEXED, tokenize = 'trigram');
+  CREATE TRIGGER fb_chunks_fts_ai AFTER INSERT ON fb_chunks BEGIN
+    INSERT INTO fb_chunks_fts (rowid, heading, text, product_id) VALUES (NEW.id, NEW.heading, NEW.text, NEW.product_id);
+  END;
+  CREATE TRIGGER fb_chunks_fts_ad AFTER DELETE ON fb_chunks BEGIN
+    DELETE FROM fb_chunks_fts WHERE rowid = OLD.id;
+  END;
+  CREATE TABLE fb_changelog (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    slug TEXT NOT NULL,
+    version TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published')),
+    published_at INTEGER,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (product_id, slug)
+  );
+  CREATE INDEX fb_changelog_status ON fb_changelog(product_id, status, published_at DESC);
+  CREATE INDEX fb_changelog_user ON fb_changelog(created_by) WHERE created_by IS NOT NULL;
+  CREATE TABLE fb_changelog_posts (
+    changelog_id INTEGER NOT NULL REFERENCES fb_changelog(id) ON DELETE CASCADE,
+    post_id INTEGER NOT NULL REFERENCES fb_posts(id) ON DELETE CASCADE,
+    PRIMARY KEY (changelog_id, post_id)
+  );
+  CREATE INDEX fb_changelog_posts_post ON fb_changelog_posts(post_id);`
+
+export const migrations: Migration[] = [
+  { name: 'feedback_0001_core', sql: CORE },
+  { name: 'feedback_0002_help', sql: HELP },
+]

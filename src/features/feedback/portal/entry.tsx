@@ -58,6 +58,38 @@ document.addEventListener('click', async (event) => {
 
 void markVoted()
 
+// ---- "Apakah ini membantu?" on an article page ----
+
+type HelpfulResult = { helpful: boolean; helpful_yes: number; helpful_no: number }
+
+function showHelpful(helpful: boolean | null, counts?: { helpful_yes: number; helpful_no: number }) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-helpful]')) {
+    button.setAttribute('aria-pressed', String(helpful !== null && (button.dataset.helpful === 'yes') === helpful))
+  }
+  if (counts) {
+    document.querySelector('[data-helpful-count="yes"]')!.textContent = String(counts.helpful_yes)
+    document.querySelector('[data-helpful-count="no"]')!.textContent = String(counts.helpful_no)
+  }
+}
+
+if (data.page === 'article' && data.articleId) {
+  const path = `/articles/${data.articleId}`
+  if (storedToken(product.slug)) {
+    visitorApi<{ helpful: boolean | null }>(product.slug, path).then(article => showHelpful(article.helpful), () => { /* marks are optional */ })
+  }
+  document.getElementById('fb-helpful')?.addEventListener('click', async (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-helpful]')
+    if (!button || button.disabled) return
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-helpful]')
+    buttons.forEach(item => { item.disabled = true })
+    try {
+      const result = await visitorApi<HelpfulResult>(product.slug, `${path}/helpful`, 'POST', { helpful: button.dataset.helpful === 'yes' })
+      showHelpful(result.helpful, result)
+      document.querySelector('[data-helpful-note]')!.textContent = result.helpful ? 'Terima kasih atas jawabanmu.' : 'Terima kasih. Kami akan memperbaiki artikel ini.'
+    } catch (error) { failed(error) } finally { buttons.forEach(item => { item.disabled = false }) }
+  })
+}
+
 // ---- React parts ----
 
 function NewPost() {

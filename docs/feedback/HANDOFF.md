@@ -5,21 +5,21 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
-- 2026-12-03: **phases 0 and 1 built**, each with its manual pass (PLAN). Phase 1: posts, votes, comments, merge
-  (`posts.ts`), visitor API `/api/feedback/v/<slug>/...` and staff API `/api/feedback/posts...`, the SSR portal under
-  `/p/<slug>` (`portal/`), its client entry (`portal/entry.tsx`), staff `/app/masukan`, MCP tools (`tools.ts`), and
-  `bun run seed:demo`. Deviations are in PLAN's log.
-- `bun run check` and `bun run test` pass (550 tests); `init-project --check` OK; `bun run build` includes the
-  portal's entry and stylesheet.
-- Phases 0 and 1 are committed and pushed on `usecase/feedback`. The user asks for pushes explicitly.
+- 2026-12-03: **phases 0, 1, and 2 built**, each with its manual pass (PLAN). Phase 2: collections, articles, chunks
+  with FTS, helpful answers (`help.ts`), changelog (`changelog.ts`), staff `/app/bantuan` and `/app/rilis`, portal
+  `/p/<slug>/bantuan...` and `/p/<slug>/rilis...`, help and changelog MCP tools, and the seed's articles and changelog.
+  Deviations are in PLAN's log.
+- `bun run check` and `bun run test` pass (559 tests); `init-project --check` OK; `bun run build` OK.
+- Phases 0 and 1 are pushed on `usecase/feedback`; phase 2 is committed, not pushed. The user asks for pushes
+  explicitly.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
   `main`. Never use a bare `git stash` (the stash is shared between worktrees).
 
 ## Next
 
-- Phase 2 (help center and changelog) from its first item. It brings `feedback_0002_help` (collections, articles,
-  chunks with FTS, changelog), the default collection "Mulai" for new and existing products, and the portal's "Rilis"
-  and "Bantuan" tabs (add them to the nav in `portal/Document.tsx`). Markdown rendering is in `markdown.ts`.
+- Phase 3 (widget and Inbox) from its first item: `feedback_0003_inbox` (conversations, messages with `client_id`,
+  `fb_posts.conversation_id`). The widget's Bantuan tab uses the visitor API `/api/feedback/v/<slug>/articles` (search
+  and collections) and `/articles/<id>`, already built.
 
 ## Good to know
 
@@ -31,9 +31,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - The file router registers `/p/:slug` without a trailing slash; the plugin's `routes/public/[...path].tsx` 301s a
   portal path with one.
 - Local dev: `.dev.vars` (not committed) has random `AUTH_PEPPER` and `SETTINGS_KEY`; the local account `admin` /
-  `Password123!@#` exists, with "Kasir Pintar Pro" (`kasir-pintar`, posts from the manual pass) and "RestoKu"
-  (`restoku`, seeded). `bun run dev -- --port 5199 --strictPort` (port 8787 is taken by another tool on this machine).
+  `Password123!@#` exists, with "Kasir Pintar Pro" (`kasir-pintar`, posts from the manual pass, seeded articles) and
+  "RestoKu" (`restoku`, seeded posts, articles, and changelog). `bun run dev -- --port 5199 --strictPort` (port 8787 is taken by another tool on this machine).
   Seed: `SEED_USER=admin SEED_PASSWORD='Password123!@#' bun run seed:demo http://localhost:5199`.
+- Playwright: React Router renders navigations in a transition, so after a click that changes `?artikel=` or
+  `?catatan=`, wait for the new form (`getByRole('form', { name: 'Artikel baru' })`) before filling it.
 - Playwright: `playwright-core` is not a project dependency; install it in a scratch folder and launch Chromium with
   `executablePath: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`. The setup page's button is the form's
   `button[type=submit]`. In tests the bootstrap admin is named `owner`.

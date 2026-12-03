@@ -1,5 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BoardInput, CommentInput, OwnPostPatch, PostInput, PostQuery, PostStatus, ProductCreateInput, ProductPatch, StaffPostPatch } from './contract'
+import type { ArticleInput, BoardInput, ChangelogInput, CollectionInput, CommentInput, HelpScope, OwnPostPatch, PostInput, PostQuery, PostStatus,
+  ProductCreateInput, ProductPatch, StaffPostPatch } from './contract'
+import * as changelog from './changelog'
+import * as help from './help'
 import * as posts from './posts'
 import * as products from './products'
 import { rateAllowed, type RateCheck } from './rate'
@@ -51,6 +54,27 @@ const plugin = definePlugin({
     feedbackDeleteComment: write(({ storage }: RpcContext, productId: number, actor: posts.Actor, id: number) => posts.deleteComment(storage, productId, actor, id)),
     feedbackMergePost: write(({ storage }: RpcContext, productId: number, duplicateId: number, targetId: number) => posts.mergePost(storage, productId, duplicateId, targetId)),
     feedbackUnmergePost: write(({ storage }: RpcContext, productId: number, id: number) => posts.unmergePost(storage, productId, id)),
+
+    feedbackHelpCenter: read(({ sql }: RpcContext, productId: number) => help.helpCenter(sql, productId)),
+    feedbackPublicHelp: read(({ sql }: RpcContext, productId: number) => help.publicHelp(sql, productId)),
+    feedbackArticle: read(({ sql }: RpcContext, productId: number, ref: { id: number } | { slug: string }, scope: HelpScope, tokenHash: string | null) => help.getArticle(sql, productId, ref, scope, tokenHash)),
+    feedbackSearchHelp: read(({ sql }: RpcContext, productId: number, query: string, scope: HelpScope, limit?: number) => help.searchHelp(sql, productId, query, scope, limit)),
+    feedbackCreateCollection: write(({ sql }: RpcContext, productId: number, input: CollectionInput) => help.createCollection(sql, productId, input)),
+    feedbackUpdateCollection: write(({ sql }: RpcContext, productId: number, id: number, input: CollectionInput) => help.updateCollection(sql, productId, id, input)),
+    feedbackDeleteCollection: write(({ sql }: RpcContext, productId: number, id: number) => help.deleteCollection(sql, productId, id)),
+    feedbackOrderCollections: write(({ storage }: RpcContext, productId: number, ids: number[]) => help.orderCollections(storage, productId, ids)),
+    feedbackCreateArticle: write(({ storage }: RpcContext, productId: number, input: ArticleInput) => help.createArticle(storage, productId, input)),
+    feedbackUpdateArticle: write(({ storage }: RpcContext, productId: number, id: number, input: ArticleInput) => help.updateArticle(storage, productId, id, input)),
+    feedbackDeleteArticle: write(({ storage }: RpcContext, productId: number, id: number) => help.deleteArticle(storage, productId, id)),
+    feedbackOrderArticles: write(({ storage }: RpcContext, productId: number, collectionId: number, ids: number[]) => help.orderArticles(storage, productId, collectionId, ids)),
+    feedbackAnswerHelpful: write(({ storage }: RpcContext, productId: number, tokenHash: string, articleId: number, helpful: boolean) => help.answerHelpful(storage, productId, tokenHash, articleId, helpful)),
+
+    feedbackChangelog: read(({ sql }: RpcContext, productId: number, scope: changelog.ChangelogScope) => changelog.listChangelog(sql, productId, scope)),
+    feedbackChangelogEntry: read(({ sql }: RpcContext, productId: number, ref: { id: number } | { slug: string }, scope: changelog.ChangelogScope) => changelog.getChangelog(sql, productId, ref, scope)),
+    feedbackCreateChangelog: write(({ storage }: RpcContext, productId: number, userId: number | null, input: ChangelogInput) => changelog.createChangelog(storage, productId, userId, input)),
+    feedbackUpdateChangelog: write(({ storage }: RpcContext, productId: number, id: number, input: ChangelogInput, admin: boolean) => changelog.updateChangelog(storage, productId, id, input, admin)),
+    feedbackDeleteChangelog: write(({ storage }: RpcContext, productId: number, id: number, admin: boolean) => changelog.deleteChangelog(storage, productId, id, admin)),
+    feedbackPublishChangelog: write(({ storage }: RpcContext, productId: number, id: number, markDone: boolean) => changelog.publishChangelog(storage, productId, id, markDone)),
 
     /** Counts a call against its limits (`fb_rate` is short-lived, left out of backups, but still a write). */
     feedbackRateAllowed: write(({ sql }: RpcContext, checks: RateCheck[], windowMs: number) => rateAllowed(sql, checks, windowMs)),

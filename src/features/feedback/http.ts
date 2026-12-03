@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { clientKey } from '@/features/auth/http'
 import { database } from '@/server/db'
-import type { PostFailure, Product } from './contract'
+import type { HelpFailure, PostFailure, Product } from './contract'
 
 /** A positive integer from a path parameter or a query/body value, or null. */
 export function positiveId(value: unknown): number | null {
@@ -84,9 +84,26 @@ export function postFailed(c: Context<Env>, error: PostFailure) {
   return c.json({ error: message, code: error }, status as 400 | 403 | 404)
 }
 
+const HELP_FAILURES: Record<HelpFailure, [number, string]> = {
+  missing: [404, 'Tidak ditemukan.'],
+  collection: [404, 'Koleksi tidak ditemukan.'],
+  'has-articles': [409, 'Koleksi ini masih berisi artikel. Pindahkan atau hapus artikelnya dulu.'],
+  order: [400, 'Urutan tidak cocok dengan isi koleksi. Muat ulang halaman.'],
+  published: [409, 'Catatan rilis ini sudah terbit.'],
+  posts: [400, 'Ada masukan tertaut yang tidak ditemukan di produk ini.'],
+  admin: [403, 'Catatan rilis yang sudah terbit hanya bisa diubah Pengelola.'],
+}
+
+/** The answer for a help center or changelog write that failed. */
+export function helpFailed(c: Context<Env>, error: HelpFailure) {
+  const [status, message] = HELP_FAILURES[error]
+  return c.json({ error: message, code: error }, status as 400 | 403 | 404 | 409)
+}
+
 /** Daily and hourly limits of visitor writes, per visitor (per IP five times these). */
 export const VISITOR_LIMITS = {
   post: [10, 24 * 60 * 60 * 1000],
   comment: [60, 24 * 60 * 60 * 1000],
   vote: [300, 60 * 60 * 1000],
+  helpful: [300, 60 * 60 * 1000],
 } as const satisfies Record<string, readonly [number, number]>

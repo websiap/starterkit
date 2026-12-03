@@ -14,18 +14,20 @@ export type Meta = {
   path: string
   noindex?: boolean
   /** The tab of the portal's navigation this page belongs to. */
-  tab?: 'masukan' | 'roadmap'
+  tab?: 'masukan' | 'roadmap' | 'rilis' | 'bantuan'
 }
 
 /** What the client entry (`entry.tsx`) reads from `#fb-data`. */
 export type PortalData = {
   product: { id: number; slug: string; name: string; allowGuests: boolean; ssoLoginUrl: string }
   boards: { id: number; name: string; accepts_posts: boolean }[]
-  page: 'list' | 'post' | 'roadmap'
+  page: 'list' | 'post' | 'roadmap' | 'help' | 'article' | 'changelog'
   /** The post page's post (its comments are rendered by the client). */
   post?: unknown
   /** The board shown, preselected in "Kirim masukan". */
   boardId?: number
+  /** The article page's article id ("Apakah ini membantu?"). */
+  articleId?: number
 }
 
 /** JSON inside a <script>: `<` escaped so the text can never close the tag. */
@@ -61,7 +63,7 @@ export async function portalPage(c: Context<Env>, product: Product, meta: Meta, 
       <meta property="og:site_name" content={product.name} />
       <meta property="og:title" content={meta.title ?? `${portalTitle} · ${product.name}`} />
       <meta property="og:description" content={description} />
-      <meta property="og:type" content={meta.path.startsWith('/masukan/') ? 'article' : 'website'} />
+      <meta property="og:type" content={/^\/(masukan|bantuan\/artikel|rilis)\/./.test(meta.path) ? 'article' : 'website'} />
       <meta property="og:url" content={url} />
       <meta property="og:locale" content="id_ID" />
       {logo && <meta property="og:image" content={`${origin}${logo}`} />}
@@ -88,6 +90,8 @@ export async function portalPage(c: Context<Env>, product: Product, meta: Meta, 
           <nav aria-label="Portal" class="mt-4 flex flex-wrap gap-1">
             {tab('Masukan', '/', 'masukan')}
             {tab('Roadmap', '/roadmap', 'roadmap')}
+            {tab('Rilis', '/rilis', 'rilis')}
+            {tab('Bantuan', '/bantuan', 'bantuan')}
           </nav>
         </div>
       </header>

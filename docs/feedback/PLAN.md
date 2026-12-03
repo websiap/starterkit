@@ -3,8 +3,8 @@
 Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun run dev` and its tests pass
 (`bun run check`, `bun run test`). Each phase ends with a manual pass in the browser and a rewrite of `HANDOFF.md`.
 
-Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phase 0 and
-phase 1 done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other branches.
+Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phases 0, 1, and 2
+done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other branches.
 
 ## Phase 0: project
 
@@ -74,16 +74,23 @@ phase 1 done 2026-12-03. Before each item, check SPEC's "Reuse" table and the ot
 
 ## Phase 2: help center and changelog
 
-- [ ] Migration `feedback_0002_help`: collections (with a "Mulai" collection for every existing product), articles,
+- [x] Migration `feedback_0002_help`: collections (with a "Mulai" collection for every existing product), articles,
       article votes, chunks (+ FTS, kept in backups), changelog, changelog posts; product creation now also makes "Mulai"
-- [ ] Markdown renderer with sanitizing allowlist, shared by portal, widget, and staff
-- [ ] Staff `/app/bantuan`: collections, articles, reorder, draft / publish, AI switch, preview
-- [ ] Chunking in the same write as the article save; test that a backup and restore keep chunks searchable
-- [ ] Portal `/bantuan`, collection, article, search, "Apakah ini membantu?"
-- [ ] Staff `/app/rilis` and portal `/rilis`: draft, link Selesai posts, publish (admin), status prompt
-- [ ] MCP tools: `search_help`, `get_article`, `create_article`, `update_article`, `list_changelog`, `draft_changelog`,
+- [x] Markdown renderer with sanitizing allowlist, shared by portal, widget, and staff (`markdown.ts`; the staff
+      preview loads it on demand, `app/MarkdownPreview.tsx`)
+- [x] Staff `/app/bantuan`: collections, articles, reorder, draft / publish, AI switch, preview (`app/Help.tsx`;
+      "Kelola koleksi" dialog; reorder with up/down buttons)
+- [x] Chunking in the same write as the article save; test that a backup and restore keep chunks searchable
+      (`help.ts`, `help.test.ts`)
+- [x] Portal `/bantuan`, collection, article, search, "Apakah ini membantu?" (visitor API `/articles`, `/articles/<id>`,
+      `/articles/<id>/helpful`)
+- [x] Staff `/app/rilis` and portal `/rilis`: draft, link Selesai posts, publish (admin), status prompt
+      (`app/Changelog.tsx`, `changelog.ts`, `POST /api/admin/feedback/changelog/<id>/publish`)
+- [x] MCP tools: `search_help`, `get_article`, `create_article`, `update_article`, `list_changelog`, `draft_changelog`,
       `publish_changelog`
-- [ ] Manual pass: write three articles, search them from the portal, publish a changelog entry that closes two posts
+- [x] Manual pass: write three articles, search them from the portal, publish a changelog entry that closes two posts.
+      Done in Playwright (articles on Kasir Pintar Pro, the release on RestoKu, whose posts the seed made), no console
+      errors; the guest's "Ya" stays marked after a reload
 
 ## Phase 3: widget and Inbox (people only)
 
@@ -186,3 +193,10 @@ phase 1 done 2026-12-03. Before each item, check SPEC's "Reuse" table and the ot
   brings its merged posts back as roots; `/app/masukan` has its own table (the starter's `DataTable` has no row
   selection); MCP `list_posts` filters by `board_id`. Not built yet: SSO sign-in on the portal (phase 3, with
   `identify`), so with guests off the portal only explains "Masuk lewat aplikasi".
+- 2026-12-03: phase 2 built. Deviations from the spec: `fb_changelog` has `version` (the prototype's "Versi 2.14") and
+  `created_at`; a chunk's heading is "Article › Section" so the article's title matches every piece; help search asks
+  for every word first, then any word; a private collection hides its articles from the portal but the AI may still use
+  them; the collection slug `artikel` is reserved (the portal's `/bantuan/artikel/<slug>`); "Apakah ini membantu?"
+  works for guests even with guests off (it is not a post, vote, or comment); members delete drafts, only admins
+  change or delete a published entry; articles reorder with up/down buttons instead of drag; the demo seed adds the
+  prototype's articles and changelog, each part skipped for a product that already has some.

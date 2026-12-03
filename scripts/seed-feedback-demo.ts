@@ -1,11 +1,12 @@
 // Demo data for the feedback plugin (usecase/feedback): the prototype's two products, Kasir Pintar and RestoKu, with
-// posts on their boards, votes from many guests, statuses, team comments, and internal notes. Goes through the app's
-// own API, so counts stay consistent.
+// posts on their boards, votes from many guests, statuses, team comments, internal notes, help articles, and changelog
+// entries. Goes through the app's own API, so counts stay consistent.
 //
 //   SEED_USER=admin SEED_PASSWORD=... bun run seed:demo [http://localhost:5173]
 //
 // For local development only: guests are spread over fake CF-Connecting-IP addresses to stay under the public rate
-// limits. Safe to run again: a product that already has posts is skipped. Everything is created now (no back-dating).
+// limits. Safe to run again: each part (posts, articles, changelog) is skipped for a product that already has some.
+// Everything is created now (no back-dating).
 const B = (process.argv[2] ?? 'http://localhost:5173').replace(/\/$/, '')
 const USER = process.env.SEED_USER
 const PASSWORD = process.env.SEED_PASSWORD
@@ -40,7 +41,10 @@ function guest() {
 type Seed = { board: 0 | 1 | 2; title: string; body: string; status: 'review' | 'planned' | 'progress' | 'done'; votes: number; source?: 'widget'
   comments?: string[]; team?: string; note?: string; duplicate?: string }
 
-const PRODUCTS: { slug: string; name: string; color: string; posts: Seed[] }[] = [
+type ArticleSeed = { collection: string; title: string; summary?: string; body: string; ai?: boolean; draft?: boolean; helpful?: [number, number] }
+type ReleaseSeed = { version: string; title: string; body: string; posts: string[] }
+
+const PRODUCTS: { slug: string; name: string; color: string; posts: Seed[]; collections: string[]; articles: ArticleSeed[]; releases: ReleaseSeed[] }[] = [
   { slug: 'kasir-pintar', name: 'Kasir Pintar', color: '#990f3d', posts: [
     { board: 0, title: 'Cetak struk lewat printer Bluetooth 58 mm', body: 'Kami pakai printer thermal kecil di kasir. Sekarang harus lewat PDF dulu, lama kalau antre.', status: 'progress', votes: 48,
       comments: ['Sama, printer Epson TM-P20 juga.'], team: 'Sedang dikerjakan, target rilis awal Januari.', note: 'Vendor SDK printer sudah dikontrak.', duplicate: 'Struk langsung ke printer bluetooth' },
@@ -50,13 +54,34 @@ const PRODUCTS: { slug: string; name: string; color: string; posts: Seed[] }[] =
     { board: 0, title: 'Diskon otomatis untuk member', body: 'Member dapat potongan 5% tanpa input manual.', status: 'planned', votes: 27 },
     { board: 1, title: 'Aplikasi keluar sendiri saat sinkron offline', body: 'Terjadi di HP Android 10 setelah 2 jam offline.', status: 'review', votes: 6, source: 'widget' },
     { board: 0, title: 'Kirim struk ke WhatsApp pembeli', body: 'Struk digital lewat WA, tanpa kertas.', status: 'review', votes: 3 },
-  ] },
+  ],
+  collections: ['Stok & produk', 'Tagihan & langganan'],
+  articles: [
+    { collection: 'Mulai', title: 'Menghubungkan printer struk', summary: 'Printer USB dan jaringan, ukuran kertas 58 mm atau 80 mm.', helpful: [31, 4],
+      body: 'Buka **Pengaturan**, lalu **Perangkat**, lalu **Printer**.\n\n## Printer yang didukung\nSaat ini printer USB dan printer jaringan didukung. Printer Bluetooth sedang dikerjakan.\n\n## Uji cetak\nTekan **Uji cetak** untuk memastikan ukuran kertas sudah benar (58 mm atau 80 mm).' },
+    { collection: 'Stok & produk', title: 'Mencatat retur barang', summary: 'Retur dari pelanggan dan barang rusak.', helpful: [18, 2],
+      body: 'Buka **Transaksi**, pilih struk, lalu tekan **Retur**.\n\n## Stok setelah retur\nBarang yang diretur kembali ke stok secara otomatis. Pilih "Barang rusak" agar tidak kembali ke stok.' },
+    { collection: 'Stok & produk', title: 'Impor produk dari Excel', summary: 'Templat, kolom yang diisi, dan batas baris.', helpful: [40, 6],
+      body: 'Unduh templat dari menu **Produk**, lalu **Impor**.\n\n## Kolom\n- Nama\n- Harga\n- Stok\n- Barcode\n\nSatu file paling banyak 5 000 baris.' },
+    { collection: 'Tagihan & langganan', title: 'Mengubah paket langganan', helpful: [12, 3], ai: false,
+      body: 'Pemilik toko dapat mengubah paket di **Akun**, lalu **Langganan**.\n\nPerubahan berlaku pada periode tagihan berikutnya.' },
+    { collection: 'Mulai', title: 'Menambah kasir kedua', draft: true, body: 'Draf: tulis langkah menambah akun kasir dan membatasi aksesnya.' },
+  ],
+  releases: [{ version: 'Versi 2.14', title: 'Retur barang kembali ke stok', body: 'Retur dari pelanggan sekarang **menambah** stok, dan ada pilihan "Barang rusak" agar tidak kembali ke stok.',
+    posts: ['Stok minus setelah retur barang'] }] },
   { slug: 'restoku', name: 'RestoKu', color: '#1f5f8b', posts: [
     { board: 0, title: 'Reservasi meja lewat link WhatsApp', body: 'Pelanggan pilih jam dan jumlah orang dari link yang kami bagikan.', status: 'planned', votes: 22 },
     { board: 0, title: 'Struk dapur terpisah per stasiun', body: 'Minuman ke bar, makanan ke dapur.', status: 'progress', votes: 17, source: 'widget' },
     { board: 1, title: 'Menu habis masih bisa dipesan lewat QR meja', body: 'Sudah ditandai habis tapi pelanggan tetap bisa pesan.', status: 'review', votes: 8 },
     { board: 0, title: 'Pajak restoran 10% otomatis', body: 'PB1 dihitung otomatis di struk.', status: 'done', votes: 14, team: 'Sudah tersedia sejak versi 1.8.' },
-  ] },
+  ],
+  collections: ['Pesanan & meja'],
+  articles: [
+    { collection: 'Pesanan & meja', title: 'Pesanan lewat QR meja', helpful: [9, 1], body: 'Cetak QR tiap meja dari menu **Meja**, lalu **Cetak QR**.\n\nPesanan dari QR masuk ke layar kasir dan dapur.' },
+    { collection: 'Pesanan & meja', title: 'Membagi tagihan (split bill)', helpful: [15, 2], body: 'Buka pesanan meja, tekan **Bagi tagihan**.\n\nPilih item untuk tiap orang, atau bagi rata.' },
+    { collection: 'Mulai', title: 'Menandai menu habis', helpful: [4, 3], body: 'Buka **Menu**, geser tombol **Tersedia**.\n\nMenu yang habis tidak tampil di kasir.' },
+  ],
+  releases: [{ version: 'Versi 1.8', title: 'Pajak restoran otomatis', body: 'PB1 10% sekarang dihitung otomatis dan tampil terpisah di struk.', posts: ['Pajak restoran 10% otomatis'] }] },
 ]
 
 const login = await call('/api/auth/login', 'POST', { username: USER, password: PASSWORD })
@@ -67,7 +92,13 @@ for (const seed of PRODUCTS) {
   let product = existing.find(item => item.slug === seed.slug)
   if (!product) product = await ok('/api/admin/feedback/products', 'POST', { name: seed.name, slug: seed.slug, color: seed.color })
   const id = product!.id
-  if ((await ok<{ posts: unknown[] }>(`/api/feedback/posts?productId=${id}`)).posts.length) { console.log(`${seed.slug}: sudah ada masukan, dilewati.`); continue }
+  await seedPosts(seed, id)
+  await seedArticles(seed, id)
+  await seedReleases(seed, id)
+}
+
+async function seedPosts(seed: (typeof PRODUCTS)[number], id: number) {
+  if ((await ok<{ posts: unknown[] }>(`/api/feedback/posts?productId=${id}`)).posts.length) { console.log(`${seed.slug}: sudah ada masukan, dilewati.`); return }
   const boards = await ok<{ id: number }[]>(`/api/feedback/boards?productId=${id}`)
   for (const item of seed.posts) {
     const author = guest()
@@ -84,6 +115,39 @@ for (const seed of PRODUCTS) {
     }
   }
   console.log(`${seed.slug}: ${seed.posts.length} masukan dibuat.`)
+}
+
+async function seedArticles(seed: (typeof PRODUCTS)[number], id: number) {
+  const center = await ok<{ collections: { id: number; name: string }[]; articles: unknown[] }>(`/api/feedback/help?productId=${id}`)
+  if (center.articles.length) { console.log(`${seed.slug}: sudah ada artikel, dilewati.`); return }
+  const collections = new Map(center.collections.map(item => [item.name, item.id]))
+  for (const name of seed.collections) {
+    if (!collections.has(name)) collections.set(name, (await ok<{ id: number }>('/api/feedback/help/collections', 'POST', { productId: id, name })).id)
+  }
+  for (const item of seed.articles) {
+    const article = await ok<{ id: number }>('/api/feedback/help/articles', 'POST', {
+      productId: id, collectionId: collections.get(item.collection), title: item.title, summary: item.summary ?? '', body: item.body,
+      status: item.draft ? 'draft' : 'published', aiAllowed: item.ai ?? true,
+    })
+    const [yes, no] = item.helpful ?? [0, 0]
+    for (let i = 0; i < yes + no; i++) await ok(`/api/feedback/v/${seed.slug}/articles/${article.id}/helpful`, 'POST', { helpful: i < yes }, guest())
+  }
+  console.log(`${seed.slug}: ${seed.articles.length} artikel dibuat.`)
+}
+
+async function seedReleases(seed: (typeof PRODUCTS)[number], id: number) {
+  if ((await ok<unknown[]>(`/api/feedback/changelog?productId=${id}`)).length) { console.log(`${seed.slug}: sudah ada catatan rilis, dilewati.`); return }
+  for (const item of seed.releases) {
+    const postIds: number[] = []
+    for (const title of item.posts) {
+      const { posts } = await ok<{ posts: { id: number; title: string }[] }>(`/api/feedback/posts?productId=${id}&q=${encodeURIComponent(title)}`)
+      const post = posts.find(candidate => candidate.title === title)
+      if (post) postIds.push(post.id)
+    }
+    const entry = await ok<{ id: number }>('/api/feedback/changelog', 'POST', { productId: id, version: item.version, title: item.title, body: item.body, postIds })
+    await ok(`/api/admin/feedback/changelog/${entry.id}/publish`, 'POST', { productId: id, markDone: true })
+  }
+  console.log(`${seed.slug}: ${seed.releases.length} catatan rilis diterbitkan.`)
 }
 
 export {}
