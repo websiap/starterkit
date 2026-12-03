@@ -5,34 +5,39 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
-- 2026-12-03: **phase 0 built** (PLAN, "Phase 0"): project config, plugin `src/features/feedback/` with migration
-  `feedback_0001_core`, products (create, edit, logo, archive, encrypted SSO secret, settings JSON), boards (admin
-  CRUD and reorder), visitor tokens and the rate limiter (server side; first used in phase 1), staff shell (product
-  switcher in the top bar, `/admin/feedback/produk`, product page with Umum), temporary `/`, `/admin` redirect.
-  `bun run check` and `bun run test` pass (536 tests). Manual pass done in Playwright (two products, rename, logo,
-  switch, archive and restore; no console errors).
-- Deviations from the spec are recorded in PLAN's log (switcher in the top bar, `fb_rate` columns, encrypted SSO
-  secret, `none` close option, the prototype's colours).
-- Everything is committed on `usecase/feedback`; phase 0 is pushed. The user asks for pushes explicitly.
+- 2026-12-03: **phases 0 and 1 built**, each with its manual pass (PLAN). Phase 1: posts, votes, comments, merge
+  (`posts.ts`), visitor API `/api/feedback/v/<slug>/...` and staff API `/api/feedback/posts...`, the SSR portal under
+  `/p/<slug>` (`portal/`), its client entry (`portal/entry.tsx`), staff `/app/masukan`, MCP tools (`tools.ts`), and
+  `bun run seed:demo`. Deviations are in PLAN's log.
+- `bun run check` and `bun run test` pass (550 tests); `init-project --check` OK; `bun run build` includes the
+  portal's entry and stylesheet.
+- Phase 0 is pushed; **phase 1 is committed on `usecase/feedback` but not pushed** (the user asks for pushes
+  explicitly).
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
   `main`. Never use a bare `git stash` (the stash is shared between worktrees).
 
 ## Next
 
-- Phase 1 from its first item (posts, votes, comments). The
-  first visitor write uses `requestVisitor` (Worker) and `ensureVisitor` (inside the write); rate limits use `allowed`
-  in `http.ts`.
+- Phase 2 (help center and changelog) from its first item. It brings `feedback_0002_help` (collections, articles,
+  chunks with FTS, changelog), the default collection "Mulai" for new and existing products, and the portal's "Rilis"
+  and "Bantuan" tabs (add them to the nav in `portal/Document.tsx`). Markdown rendering is in `markdown.ts`.
 
 ## Good to know
 
 - `/app` and `/admin` are separate SPAs even with `areas: 'combined'`: a link from one to the other must be a plain
   `<a href>`, not a React Router `Link`.
-- Local dev: `.dev.vars` (not committed) was created with random `AUTH_PEPPER` and `SETTINGS_KEY`; the local account
-  `admin` / `Password123!@#` exists, with products "Kasir Pintar Pro" (`kasir-pintar`) and "RestoKu" (`restoku`, with a logo) from the manual pass.
-  `bun run dev -- --port 5199 --strictPort` was used (port 8787 is taken by another tool on this machine).
+- Portal pages are the same for every visitor (SSR, no token on the server); the client entry asks `/votes?ids=` and
+  re-reads a post with the visitor's token for their own marks. Visitor tokens live in `localStorage` under
+  `fb:v:<slug>` and are made on the first write only (`portal/visitor-api.ts`).
+- The file router registers `/p/:slug` without a trailing slash; the plugin's `routes/public/[...path].tsx` 301s a
+  portal path with one.
+- Local dev: `.dev.vars` (not committed) has random `AUTH_PEPPER` and `SETTINGS_KEY`; the local account `admin` /
+  `Password123!@#` exists, with "Kasir Pintar Pro" (`kasir-pintar`, posts from the manual pass) and "RestoKu"
+  (`restoku`, seeded). `bun run dev -- --port 5199 --strictPort` (port 8787 is taken by another tool on this machine).
+  Seed: `SEED_USER=admin SEED_PASSWORD='Password123!@#' bun run seed:demo http://localhost:5199`.
 - Playwright: `playwright-core` is not a project dependency; install it in a scratch folder and launch Chromium with
   `executablePath: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`. The setup page's button is the form's
-  `button[type=submit]`.
+  `button[type=submit]`. In tests the bootstrap admin is named `owner`.
 - The prototype is one static HTML file with fake data (`docs/feedback/prototype/index.html`). A private copy is at
   https://claude.ai/artifact/YJkadFoudydggavcECC4xv (slug `fd85ccad-6045-44de-87b1-ac18449996df`); republish with
   `publish_files` after editing it.

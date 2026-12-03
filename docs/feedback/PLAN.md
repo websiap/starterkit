@@ -3,8 +3,8 @@
 Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun run dev` and its tests pass
 (`bun run check`, `bun run test`). Each phase ends with a manual pass in the browser and a rewrite of `HANDOFF.md`.
 
-Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phase 0 done
-2026-12-03. Before each item, check SPEC's "Reuse" table and the other branches.
+Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-03 (log below). Phase 0 and
+phase 1 done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other branches.
 
 ## Phase 0: project
 
@@ -63,10 +63,14 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
 - [x] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
 - [x] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
       `create_board` (`tools.ts`, keys `feedback.<tool>`, `create_board` admin only; boards by id in `list_posts`)
-- [ ] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add
-      articles, changelog, rules, conversations); local data only
-- [ ] Manual pass: a guest posts on a phone, a second guest finds it through similar posts and votes, staff merges a
-      duplicate and moves the post to Dikerjakan, the roadmap shows it; the second product's portal shows none of it
+- [x] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add
+      articles, changelog, rules, conversations); local data only. `SEED_USER=admin SEED_PASSWORD=... bun run seed:demo
+      [url]` (`scripts/seed-feedback-demo.ts`, the `usecase/event` approach: through the API, guests on fake IPs; a
+      product that already has posts is skipped)
+- [x] Manual pass: a guest posts on a phone, a second guest finds it through similar posts and votes, staff merges a
+      duplicate and moves the post to Dikerjakan, the roadmap shows it; the second product's portal shows none of it.
+      Done in Playwright, no console errors; found and fixed: a comment typed while the previous one was sending was
+      cleared (boxes now lock while sending)
 
 ## Phase 2: help center and changelog
 
@@ -175,3 +179,10 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
   slot), not the sidebar, to avoid a change on `main`; `fb_rate` uses `usecase/event`'s columns (`key, count,
   reset_at`); the SSO secret is stored encrypted with `SETTINGS_KEY`; the launcher close options gained `none` from
   the prototype; colours are the prototype's six, teal `#0d7680` first.
+- 2026-12-03: phase 1 built. Deviations from the spec: the portal's home is `/p/<slug>` (no trailing slash; the
+  plugin's fallback 301s one away, since the file router has no trailing-slash route); post bodies render as Markdown
+  with `markdown-it` (copied from `usecase/lms`); `fb_rate` keys are per visitor and per IP, counted together in one
+  write (`visitorAllowed`); the public similar-post search is limited to 120 a minute per IP; deleting a root post
+  brings its merged posts back as roots; `/app/masukan` has its own table (the starter's `DataTable` has no row
+  selection); MCP `list_posts` filters by `board_id`. Not built yet: SSO sign-in on the portal (phase 3, with
+  `identify`), so with guests off the portal only explains "Masuk lewat aplikasi".
