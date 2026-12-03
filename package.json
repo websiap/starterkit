@@ -15,6 +15,7 @@
     "auth:recovery-code": "bun scripts/recovery-code.mjs",
     "build": "vite build",
     "agent:build": "sh agent/build.sh",
+    "agent:test-install": "bash agent/test/install.sh",
     "ci:project": "cd agent && go vet ./... && go test ./...",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",
