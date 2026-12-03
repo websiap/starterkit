@@ -17,7 +17,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   browser, staff never vote, missing tables and columns added, R2 and `FeedbackAgent` moved out of phase 0. The
   prototype was not changed for it.
 - `bun run init-project feedback --app-name "Feedback"` done (Worker `feedback`, class `FeedbackDb`); the check passes.
-- Nothing of the plugin is built. Spec, plan, and prototype are pushed to `origin/usecase/feedback`, except the second review (uncommitted).
+- Nothing of the plugin is built. Spec, plan, prototype, and the second review are committed and pushed to `origin/usecase/feedback`.
   The user asks for commits and pushes explicitly.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback` (a sibling of the main checkout, like the other project worktrees); the main checkout stays on `main`.
   Never use a bare `git stash` (the stash is shared between worktrees).
