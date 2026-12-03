@@ -1,10 +1,19 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { AI_USAGE_PERIODS, type AiUsagePeriod } from '@/features/feedback/contract'
+import { bad } from '@/features/feedback/http'
 
-/** The shared AI provider's state (never the key) and usage per product per day over the last 30 days. */
+/**
+ * `?days=7|30|90&offset=<minutes>`: the shared AI provider's state (never the key) and the usage report. `offset` is
+ * the browser's `Date.getTimezoneOffset()`, so days are the admin's local days; default 30 days in UTC.
+ */
 export const GET: Handler<Env> = async (c) => {
+  const days = Number(c.req.query('days') ?? 30)
+  const offset = Number(c.req.query('offset') ?? 0)
+  if (!AI_USAGE_PERIODS.includes(days as AiUsagePeriod)) return bad(c, 'Periode tidak valid.')
+  if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60) return bad(c, 'Zona waktu tidak valid.')
   const db = database(c.env)
-  const [config, usage] = await Promise.all([db.feedbackAiConfig(), db.feedbackAiUsage(30)])
-  return c.json({ baseUrl: config.baseUrl, keySet: !!config.apiKey, model: config.model, usage })
+  const [config, report] = await Promise.all([db.feedbackAiConfig(), db.feedbackAiUsage(days as AiUsagePeriod, offset)])
+  return c.json({ baseUrl: config.baseUrl, keySet: !!config.apiKey, model: config.model, report })
 }

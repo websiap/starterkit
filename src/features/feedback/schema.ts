@@ -328,10 +328,19 @@ const WEB = `CREATE TABLE fb_web_sites (
   );
   CREATE INDEX fb_web_pages_queue ON fb_web_pages(site_id, status, id);`
 
+// Model prices for the AI usage page (phase 5b): US dollars per million tokens, one row per model, for every product.
+const AI_PRICES = `CREATE TABLE fb_ai_prices (
+    model TEXT PRIMARY KEY,
+    input_per_m REAL NOT NULL CHECK(input_per_m >= 0),
+    output_per_m REAL NOT NULL CHECK(output_per_m >= 0),
+    updated_at INTEGER NOT NULL
+  );`
+
 export const migrations: Migration[] = [
   { name: 'feedback_0001_core', sql: CORE },
   { name: 'feedback_0002_help', sql: HELP },
   { name: 'feedback_0003_inbox', sql: INBOX },
   { name: 'feedback_0004_agent', sql: AGENT },
   { name: 'feedback_0005_web', sql: WEB },
+  { name: 'feedback_0006_ai_prices', sql: AI_PRICES },
 ]

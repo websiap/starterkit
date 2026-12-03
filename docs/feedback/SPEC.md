@@ -382,8 +382,10 @@ visitor's language), and the product's extra instructions (at most 2 000 charact
 
 - Per product: messages per visitor per day (default 30), AI turns per day for the product (default 1 000). Over a
   limit: the conversation goes to people with a system line.
-- Usage per run in `fb_agent_runs`; `/admin/feedback/ai` shows turns, tokens, handoffs, and failures per day for 30 days, per product
-  and in total.
+- Usage per run in `fb_agent_runs`; `/admin/feedback/ai` (admins) shows it over 7, 30, or 90 local days: totals
+  against the previous period, a daily chart, each product's turns in the last 24 hours against its limit, and an
+  estimated cost from model prices an admin enters (US dollars per million tokens, `fb_ai_prices`); the product's
+  `ai` section shows a summary (phase 5b).
 
 ## Settings
 

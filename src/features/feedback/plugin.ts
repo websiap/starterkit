@@ -2,7 +2,7 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import { sessionHash } from '@/features/auth/server'
 import { getSecret } from '@/features/settings/server'
 import { getSetting } from '@/features/settings/read'
-import type { ArticleInput, BoardInput, ChangelogInput, CollectionInput, CommentInput, HelpScope, InboxFilter, MessageInput, OwnPostPatch, PostInput,
+import type { AiPriceInput, AiUsagePeriod, ArticleInput, BoardInput, ChangelogInput, CollectionInput, CommentInput, HelpScope, InboxFilter, MessageInput, OwnPostPatch, PostInput,
   PostQuery, PostStatus, ProductCreateInput, ProductPatch, StaffMessageInput, StaffPostPatch, StartInput, RuleInput} from './contract'
 import * as changelog from './changelog'
 import * as help from './help'
@@ -128,7 +128,9 @@ const plugin = definePlugin({
     feedbackCreateRule: write(({ sql }: RpcContext, productId: number, input: RuleInput) => turns.createRule(sql, productId, input)),
     feedbackUpdateRule: write(({ sql }: RpcContext, productId: number, id: number, input: RuleInput) => turns.updateRule(sql, productId, id, input)),
     feedbackDeleteRule: write(({ sql }: RpcContext, productId: number, id: number) => turns.deleteRule(sql, productId, id)),
-    feedbackAiUsage: read(({ sql }: RpcContext, days: number) => turns.aiUsage(sql, days)),
+    feedbackAiUsage: read(({ sql }: RpcContext, days: AiUsagePeriod, offsetMinutes: number) => turns.aiUsageReport(sql, days, offsetMinutes)),
+    feedbackSetAiPrice: write(({ sql }: RpcContext, input: AiPriceInput) => turns.setAiPrice(sql, input)),
+    feedbackDeleteAiPrice: write(({ sql }: RpcContext, model: string) => turns.deleteAiPrice(sql, model)),
 
     // Websites the AI reads (web.ts): admins manage them; the alarm crawls them; the agent searches and reads pages.
     feedbackWebSites: read(({ sql }: RpcContext, productId: number) => web.listSites(sql, productId)),

@@ -284,7 +284,7 @@ describe('rules', () => {
     const { cookie } = await setup()
     const state = await (await call('/api/admin/feedback/ai', { cookie })).text()
     expect(state).not.toContain('sk-test')
-    expect(JSON.parse(state)).toMatchObject({ baseUrl: BASE, keySet: true, model: 'fake-1', usage: [] })
+    expect(JSON.parse(state)).toMatchObject({ baseUrl: BASE, keySet: true, model: 'fake-1', report: { days: 30, rows: [] } })
     provider({ text: 'ok' })
     expect(await (await call('/api/admin/feedback/ai/test', { method: 'POST', cookie })).json()).toMatchObject({ ok: true, reply: 'ok' })
   })

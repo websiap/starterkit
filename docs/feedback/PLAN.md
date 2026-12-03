@@ -193,7 +193,7 @@ Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Penggun
 - [ ] Semantic search (Workers AI embeddings + Vectorize)
 - [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
-- [ ] AI usage page: phase 5b below (agreed 2026-12-04, before semantic search)
+- [x] AI usage page: phase 5b below (agreed 2026-12-04, before semantic search)
 
 ### Phase 5b: AI usage page
 
@@ -218,23 +218,23 @@ page (a product may use its own model).
 fb_ai_prices  model PK, input_per_m REAL, output_per_m REAL, updated_at          (global, not per product)
 ```
 
-- [ ] Migration `feedback_0006_ai_prices`; `contract.ts`: `AI_USAGE_PERIODS` (7, 30, 90), `parseAiPrice` (model up to
+- [x] Migration `feedback_0006_ai_prices`; `contract.ts`: `AI_USAGE_PERIODS` (7, 30, 90), `parseAiPrice` (model up to
       200 characters, prices 0 to 1 000), the report types, and a pure `usageCost(rows, prices)`
-- [ ] `turns.ts`: `aiUsageReport(days, offsetMinutes, now)` replaces `aiUsage`: rows per local day, product, and
+- [x] `turns.ts`: `aiUsageReport(days, offsetMinutes, now)` replaces `aiUsage`: rows per local day, product, and
       model over twice the period (the previous period for the tiles' change), each product's turns in the last 24
       hours (how the limit counts) with its `aiTurnsPerDay`, the models used in 90 days, and the prices;
       `setAiPrice`, `deleteAiPrice`
-- [ ] Routes: `GET /api/admin/feedback/ai?days=&offset=` (the browser's `getTimezoneOffset()`, bounded to ±14 h);
+- [x] Routes: `GET /api/admin/feedback/ai?days=&offset=` (the browser's `getTimezoneOffset()`, bounded to ±14 h);
       `PUT` and `DELETE /api/admin/feedback/ai/prices`; a product's summary for its `ai` section from the same report,
       filtered on the client
-- [ ] `AiPage.tsx`: period and product selects, `StatCard` tiles with change (`src/ui/StatCard.tsx`), `BarChart`
+- [x] `AiPage.tsx`: period and product selects, `StatCard` tiles with change (`src/ui/StatCard.tsx`), `BarChart`
       (`src/ui/BarChart.tsx`), the product table, the prices editor; empty states ("Belum ada jawaban AI di periode
       ini")
-- [ ] `AiSettings.tsx`: the summary at the top of the product's `ai` section
-- [ ] Tests: report grouping by local day (an offset moves a turn to the next day), previous period, last 24 hours
+- [x] `AiSettings.tsx`: the summary at the top of the product's `ai` section
+- [x] Tests: report grouping by local day (an offset moves a turn to the next day), previous period, last 24 hours
       per product, products kept apart, prices (validation, update, delete, admins only), `usageCost` with a model
       without a price; `bun run check`, `bun run test`
-- [ ] Manual pass: desktop and mobile, a period with no turns, a product with its own model, prices entered and
+- [x] Manual pass: desktop and mobile, a period with no turns, a product with its own model, prices entered and
       removed, the workspace summary
 
 ### Phase 5a: website as knowledge
@@ -368,3 +368,10 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   failed page loses its chunks until a later crawl reads it; the site's error is the first page's error when no page
   could be read. The manual pass ran with the provider the user has set (`cx/gpt-6.2-sol`), not the fake AI: it
   searched, read, and cited a website page.
+- 2026-12-04: phase 5b built (AI usage page). Deviations from the plan: "Selesai oleh AI" counts turns that ended
+  with an answer and no hand-off (`answered` in the report rows); only "Jawaban AI" shows a change against the
+  previous period (the shared `StatCard` colours a rise green, which would be wrong for cost or failures), the cost
+  tile names the previous period's cost instead; the product filter changes the tiles and chart, the product table
+  always lists every product; turns without a model (a failure before the model answered) count in totals but have no
+  price row; `useAiState` and the workspace summary share the page's 30-day query; prices accept a comma as the
+  decimal mark.

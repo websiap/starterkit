@@ -1,8 +1,8 @@
 // AI turns as `Db` keeps them (docs/feedback/SPEC.md, "AI agent"): whether a turn runs is decided here, in the write
 // that saves the visitor's message (`fb_agent_runs`, at most one `running` per conversation); `FeedbackAgent` only runs
 // the turn it is given and saves through the methods below, each of which does nothing for a run that is no longer
-// `running`. Also takeover, hand-off, support rules, and usage. Runs inside the Durable Object.
-import { AI_FAILED, HANDED_OFF, RULE_LIMITS, readSettings, type AiUsageRow, type MessageCard, type PostInput, type PostStatus, type Rule,
+// `running`. Also takeover, hand-off, support rules, usage, and model prices. Runs inside the Durable Object.
+import { AI_FAILED, HANDED_OFF, RULE_LIMITS, readSettings, type AiPrice, type AiPriceInput, type AiUsagePeriod, type AiUsageReport, type AiUsageRow, type MessageCard, type PostInput, type PostStatus, type Rule,
   type RuleInput } from './contract'
 import { appendMessage, bump, conversation, fail, messageBySeq, type ConversationRow, type Fail } from './inbox'
 import { dropConversationJobs, setConversationJob, type JobHandler } from './jobs'
@@ -301,9 +301,42 @@ export const deleteRule = (sql: SqlStorage, productId: number, id: number): bool
 // ---- Usage ----
 
 /** Turns, tokens, hand-offs, and failures per product per day (UTC) for the last `days` days. */
-export function aiUsage(sql: SqlStorage, days = 30, now = Date.now()): AiUsageRow[] {
-  return sql.exec<AiUsageRow>(`SELECT date(started_at / 1000, 'unixepoch') AS day, product_id, COUNT(*) AS turns, SUM(tokens_in) AS tokens_in,
-      SUM(tokens_out) AS tokens_out, SUM(handoff) AS handoffs, SUM(status = 'failed') AS failures
-    FROM fb_agent_runs WHERE started_at > ? GROUP BY day, product_id ORDER BY day DESC, product_id`, now - days * DAY_MS).toArray()
+/**
+ * The AI usage page's report: turns per local day, product, and model over `days` and the period before it (for the
+ * change), each product's turns in the last 24 hours against its limit, the models in use, and their prices.
+ * `offsetMinutes` is the browser's `Date.getTimezoneOffset()` (WIB is -420).
+ */
+export function aiUsageReport(sql: SqlStorage, days: AiUsagePeriod, offsetMinutes: number, now = Date.now()): AiUsageReport {
+  const shift = offsetMinutes * 60_000
+  const today = Math.floor((now - shift) / DAY_MS) * DAY_MS
+  const day = (localMs: number) => new Date(localMs).toISOString().slice(0, 10)
+  const since = today - (2 * days - 1) * DAY_MS + shift
+  const rows = sql.exec<AiUsageRow>(`SELECT date((started_at - ?) / 1000, 'unixepoch') AS day, product_id, model, COUNT(*) AS turns,
+      SUM(status = 'done' AND handoff = 0) AS answered, SUM(handoff) AS handoffs, SUM(status = 'failed') AS failures,
+      SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out
+    FROM fb_agent_runs WHERE started_at >= ? GROUP BY day, product_id, model ORDER BY day, product_id, model`, shift, since).toArray()
+  const limits = sql.exec<{ product_id: number; last_24h: number; settings: string }>(`SELECT p.id AS product_id, p.settings,
+      (SELECT COUNT(*) FROM fb_agent_runs r WHERE r.product_id = p.id AND r.started_at > ?) AS last_24h
+    FROM fb_products p ORDER BY p.position, p.id`, now - DAY_MS).toArray()
+    .map(({ settings, ...row }) => ({ ...row, limit: readSettings(settings).aiTurnsPerDay }))
+  const prices = listAiPrices(sql)
+  const used = sql.exec<{ model: string }>("SELECT DISTINCT model FROM fb_agent_runs WHERE started_at > ? AND model != ''", now - 90 * DAY_MS).toArray().map(row => row.model)
+  const models = [...new Set([...used, ...prices.map(price => price.model)])].sort()
+  return { days, from: day(today - (days - 1) * DAY_MS), to: day(today), rows, limits, models, prices }
 }
+
+// ---- Model prices ----
+
+export const listAiPrices = (sql: SqlStorage): AiPrice[] =>
+  sql.exec<AiPrice>('SELECT model, input_per_m, output_per_m, updated_at FROM fb_ai_prices ORDER BY model').toArray()
+
+/** Sets a model's price, replacing an earlier one. */
+export function setAiPrice(sql: SqlStorage, input: AiPriceInput, now = Date.now()): AiPrice {
+  return sql.exec<AiPrice>(`INSERT INTO fb_ai_prices (model, input_per_m, output_per_m, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (model) DO UPDATE SET input_per_m = excluded.input_per_m, output_per_m = excluded.output_per_m, updated_at = excluded.updated_at
+    RETURNING model, input_per_m, output_per_m, updated_at`, input.model, input.inputPerM, input.outputPerM, now).one()
+}
+
+export const deleteAiPrice = (sql: SqlStorage, model: string): boolean =>
+  sql.exec('DELETE FROM fb_ai_prices WHERE model = ? RETURNING model', model).toArray().length > 0
 

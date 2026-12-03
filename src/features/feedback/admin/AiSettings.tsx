@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { RULE_LIMITS, type Product, type Rule } from '@/features/feedback/contract'
+import { RULE_LIMITS, type AiUsageReport, type Product, type Rule } from '@/features/feedback/contract'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
@@ -12,12 +12,16 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
+import { formatCompact, formatNumber, formatUsd, periods, totals, usageKey } from './usage'
 
 const fieldErrors = (error: unknown) => (error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined)
   ?? { form: error instanceof Error ? error.message : 'Gagal menyimpan.' }
 
 export type AiState = { baseUrl: string; keySet: boolean; model: string }
-export const useAiState = () => useQuery<AiState & { usage: unknown[] }>({ queryKey: ['/api/admin/feedback/ai'] })
+/** What `/api/admin/feedback/ai` answers: the provider's state and the usage report. */
+export type AiResponse = AiState & { report: AiUsageReport }
+/** The provider's state with the last 30 days of usage (the same query as `/admin/feedback/ai`'s default period). */
+export const useAiState = () => useQuery<AiResponse>({ queryKey: [usageKey(30)] })
 
 /** The product's AI tab: on or off, its model, the assistant's name and extra instructions, and daily limits. */
 export function AiSettings({ product }: { product: Product }) {
@@ -57,7 +61,8 @@ export function AiSettings({ product }: { product: Product }) {
       <CardTitle>Asisten AI</CardTitle>
       <CardDescription>Menjawab pesan di widget dari pusat bantuan, mencatat masukan, dan meneruskan ke tim bila perlu.</CardDescription>
     </CardHeader>
-    <CardContent>
+    <CardContent className="space-y-6">
+      {provider && <UsageSummary report={provider.report} productId={product.id} />}
       <form onSubmit={save} className="max-w-xl space-y-5" noValidate>
         {provider && !ready && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
           Penyedia AI belum lengkap, jadi semua pesan langsung ke tim. Atur di <a href="/admin/feedback/ai" className="underline">Asisten AI</a>.</p>}
@@ -91,6 +96,29 @@ export function AiSettings({ product }: { product: Product }) {
       </form>
     </CardContent>
   </Card>
+}
+
+/** Turns in the last 24 hours against the product's daily limit. */
+export function LimitBar({ used, limit }: { used: number; limit: number }) {
+  const share = Math.min(1, used / limit)
+  return <div className="min-w-36 space-y-1">
+    <p className="text-xs tabular-nums">{formatNumber(used)} dari {formatNumber(limit)}</p>
+    <div className="h-1.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label="Jawaban AI 24 jam terakhir dibanding batas">
+      <div className={`h-full rounded-full ${share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${share * 100}%` }} />
+    </div>
+  </div>
+}
+
+/** The product's AI use at the top of its section: the last 24 hours against its limit and the last 30 days. */
+function UsageSummary({ report, productId }: { report: AiUsageReport; productId: number }) {
+  const sum = totals(periods(report, productId).current, report.prices)
+  const limit = report.limits.find(row => row.product_id === productId)
+  return <section aria-label="Pemakaian AI produk ini" className="flex max-w-xl flex-wrap items-end gap-x-6 gap-y-3 rounded-lg border p-3 text-sm">
+    {limit && <div><p className="mb-1 text-xs text-muted-foreground">24 jam terakhir</p><LimitBar used={limit.last_24h} limit={limit.limit} /></div>}
+    <div><p className="text-xs text-muted-foreground">30 hari</p>
+      <p className="tabular-nums">{formatNumber(sum.turns)} jawaban, {formatCompact(sum.tokens_in + sum.tokens_out)} token, {formatUsd(sum.cost)}{sum.unpriced ? '*' : ''}</p></div>
+    <a href="/admin/feedback/ai" className="text-sm font-medium underline underline-offset-2">Lihat pemakaian</a>
+  </section>
 }
 
 const EMPTY_RULE = { title: '', whenText: '', instruction: '', enabled: true }

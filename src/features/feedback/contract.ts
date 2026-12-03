@@ -809,8 +809,71 @@ export function parseRule(value: unknown): { input: RuleInput } | { errors: Reco
   return { input: { title: (title as { value: string }).value, whenText: (when as { value: string }).value, instruction: (instruction as { value: string }).value, enabled: (raw.enabled ?? true) as boolean } }
 }
 
-/** AI usage of one product on one day (UTC), for `/admin/feedback/ai`. */
-export type AiUsageRow = { day: string; product_id: number; turns: number; tokens_in: number; tokens_out: number; handoffs: number; failures: number }
+// ---- AI usage (phase 5b) ----
+
+/** The periods `/admin/feedback/ai` offers, in days. */
+export const AI_USAGE_PERIODS = [7, 30, 90] as const
+export type AiUsagePeriod = (typeof AI_USAGE_PERIODS)[number]
+export const AI_PRICE_LIMITS = { model: 200, price: 1000 } as const
+
+/**
+ * AI turns of one product with one model on one local day. `answered`: turns that ended with an answer and were not
+ * handed off; `handoffs` and `failures` count the others that went to people.
+ */
+export type AiUsageRow = {
+  day: string; product_id: number; model: string
+  turns: number; answered: number; handoffs: number; failures: number; tokens_in: number; tokens_out: number
+}
+
+/** A model's price in US dollars per million tokens, entered by an admin. */
+export type AiPrice = { model: string; input_per_m: number; output_per_m: number; updated_at: number }
+
+/** Everything `/admin/feedback/ai` shows about usage. */
+export type AiUsageReport = {
+  days: AiUsagePeriod
+  /** The first local day of the period (`YYYY-MM-DD`); rows before it belong to the previous period. */
+  from: string
+  /** The last local day (today). */
+  to: string
+  /** Rows of this period and the previous one, by local day. */
+  rows: AiUsageRow[]
+  /** Each product's turns in the last 24 hours, the window its daily limit counts. */
+  limits: { product_id: number; last_24h: number; limit: number }[]
+  /** Models with turns in the last 90 days, and every model with a price. */
+  models: string[]
+  prices: AiPrice[]
+}
+
+export type AiPriceInput = { model: string; inputPerM: number; outputPerM: number }
+
+export function parseAiPrice(value: unknown): { input: AiPriceInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const model = typeof raw.model === 'string' ? raw.model.trim() : ''
+  if (!model || model.length > AI_PRICE_LIMITS.model) errors.model = `Nama model wajib diisi, paling panjang ${AI_PRICE_LIMITS.model} karakter.`
+  const price = (key: 'inputPerM' | 'outputPerM', label: string) => {
+    const number = raw[key]
+    if (typeof number !== 'number' || !Number.isFinite(number) || number < 0 || number > AI_PRICE_LIMITS.price) {
+      errors[key] = `${label} harus angka 0 sampai ${AI_PRICE_LIMITS.price}.`
+    }
+  }
+  price('inputPerM', 'Harga input')
+  price('outputPerM', 'Harga output')
+  if (Object.keys(errors).length) return { errors }
+  return { input: { model, inputPerM: raw.inputPerM as number, outputPerM: raw.outputPerM as number } }
+}
+
+/** The estimated cost of rows in US dollars; tokens of a model without a price count nothing. */
+export function usageCost(rows: Pick<AiUsageRow, 'model' | 'tokens_in' | 'tokens_out'>[], prices: Pick<AiPrice, 'model' | 'input_per_m' | 'output_per_m'>[]): number {
+  const byModel = new Map(prices.map(price => [price.model, price]))
+  let cost = 0
+  for (const row of rows) {
+    const price = byModel.get(row.model)
+    if (price) cost += (row.tokens_in * price.input_per_m + row.tokens_out * price.output_per_m) / 1_000_000
+  }
+  return cost
+}
 
 // ---- Website as knowledge (phase 5a) ----
 

@@ -5,6 +5,12 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
+- 2026-12-04: **phase 5b built**, the AI usage page (PLAN "Phase 5b", deviations in PLAN's log): migration
+  `feedback_0006_ai_prices`; `aiUsageReport`, `setAiPrice`, `deleteAiPrice` in `turns.ts`; `GET /api/admin/feedback/ai`
+  takes `days` and `offset` and answers `report`; `/api/admin/feedback/ai/prices`; `admin/AiPage.tsx` (tiles, daily
+  chart, product table, model prices), `admin/usage.ts` (sums and formats), the summary in `admin/AiSettings.tsx`.
+  Tests in `usage.test.ts`. Manual pass done (desktop, mobile, periods, product filter, a price set and removed,
+  workspace summary). Committed, not pushed.
 - 2026-12-04: **phase 5a built**, website as knowledge (PLAN "Phase 5a", deviations in PLAN's log): migration
   `feedback_0005_web`; `crawl.ts` (fetch within limits, robots.txt, sitemaps, HTMLRewriter text) and `web.ts` (sites,
   pages, the `web_crawl` job steps, `searchWeb`, `webPage`); `jobs.ts` runs handlers with a network stage; the agent's
@@ -26,8 +32,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - The local data now has a real provider (`cx/gpt-6.2-sol`, set by the user in Pengaturan > Asisten AI). The phase 5a
   manual pass used it for a website answer; the full phase 4 pass with a real model (PLAN's last phase 4 item) is
   still open.
-- `bun run check` and `bun run test` pass (590 tests); `init-project --check` OK.
-- Phases 0 to 5a are pushed on `usecase/feedback` (16e4855c). The user asks for pushes explicitly.
+- `bun run check` and `bun run test` pass (594 tests); `init-project --check` OK.
+- Phases 0 to 5a are pushed on `usecase/feedback` (c35ceb5c); the phase 5b plan and build are local. The user asks for pushes explicitly.
 - Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954) and
   `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), and `feedback/v0.3.0` on 16e4855c (phase 5a, run
   47229130673). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
@@ -40,8 +46,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Next
 
 - Agreed with the user (2026-12-04), in this order:
-  1. AI usage page, admins only: planned in PLAN "Phase 5b" (prices per model in USD, entered by an admin; local
-     days from the browser's time zone). Build it once the user approves the plan.
+  1. Push phase 5b and release when the user asks (`feedback/v0.4.0`: it has a migration).
   2. Semantic search, optional: without the Workers AI or Vectorize binding everything works as now; FTS stays the
      fallback when either fails or is over quota; the usage page then gains an estimate of Neurons per day and stored
      dimensions against the free allowance (counted by the app).
