@@ -1,10 +1,14 @@
-import { Home } from 'lucide-react'
+import { Database, Home, ScrollText } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
-import { loadMe } from './app/me'
+import { loadMe, roleNow } from './app/me'
+
+const bendahara = () => roleNow() === 'bendahara'
 
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
+    { area: 'app', path: '/app/data-sekolah', label: 'Data sekolah', icon: Database, order: 60, group: 'Pengelolaan', visible: bendahara },
+    { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: bendahara },
   ],
   session: (user) => loadMe(user !== null),
 })

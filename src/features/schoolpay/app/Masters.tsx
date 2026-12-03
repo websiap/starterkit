@@ -1,0 +1,302 @@
+/** @jsxImportSource react */
+import { useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { CalendarRange, CheckCircle2, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
+import { toast } from 'sonner'
+import { FormDialog } from '@/features/auth/admin/UserDialogs'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Input } from '@/ui/components/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
+import { Switch } from '@/ui/components/switch'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { NewPasswordField } from '@/ui/NewPasswordField'
+import { EmptyState, PageHeader } from '@/ui/page'
+import { date, request } from '@/ui/shared'
+import { METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMethod, type SchoolClass } from '../contract'
+import { Field } from './fields'
+import { useMe } from './me'
+
+const YEARS = '/api/schoolpay/years'
+const CLASSES = '/api/schoolpay/classes'
+const METHODS = '/api/schoolpay/methods'
+const CASHIERS = '/api/schoolpay/cashiers'
+const GRADES = Array.from({ length: 12 }, (_, index) => String(index + 1))
+
+function Frame({ children }: { children: ReactNode }) {
+  return <div className="overflow-x-auto rounded-lg border"><Table>{children}</Table></div>
+}
+
+// ---------- Academic years and classes ----------
+
+function YearDialog({ suggested, onClose }: { suggested: number; onClose: () => void }) {
+  const [start, setStart] = useState(String(suggested))
+  const valid = /^\d{4}$/.test(start)
+  return (
+    <FormDialog title="Tahun ajaran baru" description="Tahun ajaran berjalan Juli sampai Juni. Tahun pertama yang dibuat langsung aktif."
+      submit="Buat" busyLabel="Membuat…" canSubmit={valid} onClose={onClose}
+      onSubmit={async () => { await request(YEARS, 'POST', { startYear: Number(start) }); toast.success(`Tahun ajaran ${start}/${Number(start) + 1} dibuat.`); onClose() }}>
+      <Field label="Tahun mulai" htmlFor="year-start" hint={valid ? `Menjadi ${start}/${Number(start) + 1}.` : 'Empat angka, misalnya 2026.'}>
+        <Input id="year-start" inputMode="numeric" maxLength={4} value={start} onChange={e => setStart(e.target.value.replace(/\D/g, ''))} required />
+      </Field>
+    </FormDialog>
+  )
+}
+
+function ClassDialog({ yearId, schoolClass, onClose }: { yearId: number; schoolClass?: SchoolClass; onClose: () => void }) {
+  const [grade, setGrade] = useState(schoolClass ? String(schoolClass.grade) : '')
+  return (
+    <FormDialog title={schoolClass ? `Ubah kelas ${schoolClass.name}` : 'Kelas baru'} description="Tingkat menentukan tarif per tingkat pada jenis pembayaran."
+      submit={schoolClass ? 'Simpan' : 'Buat kelas'} busyLabel="Menyimpan…" canSubmit={grade !== ''} onClose={onClose}
+      onSubmit={async (data) => {
+        const body = { name: data.get('name'), grade: Number(grade) }
+        if (schoolClass) await request(`${CLASSES}/${schoolClass.id}`, 'PUT', body); else await request(`${CLASSES}?tahun=${yearId}`, 'POST', body)
+        toast.success(schoolClass ? 'Kelas disimpan.' : `Kelas ${String(body.name)} dibuat.`)
+        onClose()
+      }}>
+      <Field label="Nama kelas" htmlFor="class-name" hint="Misalnya 7A atau X IPA 1."><Input id="class-name" name="name" required maxLength={60} defaultValue={schoolClass?.name} autoComplete="off" /></Field>
+      <Field label="Tingkat" htmlFor="class-grade">
+        <Select value={grade} onValueChange={setGrade}>
+          <SelectTrigger id="class-grade" className="w-full"><SelectValue placeholder="Pilih tingkat" /></SelectTrigger>
+          <SelectContent>{GRADES.map(value => <SelectItem key={value} value={value}>Tingkat {value}</SelectItem>)}</SelectContent>
+        </Select>
+      </Field>
+    </FormDialog>
+  )
+}
+
+function YearsTab() {
+  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: [YEARS] })
+  const [picked, setPicked] = useState<number | null>(null)
+  const [dialog, setDialog] = useState<'year' | 'class' | { edit: SchoolClass } | null>(null)
+  const [removing, setRemoving] = useState<{ year: AcademicYear } | { schoolClass: SchoolClass } | null>(null)
+  const items = years.data?.items ?? []
+  const selected = items.find(year => year.id === picked) ?? items.find(year => year.active) ?? null
+  const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`${CLASSES}?tahun=${selected?.id}`], enabled: selected !== null })
+  const suggested = items.length ? Math.max(...items.map(year => year.startYear)) + 1 : new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1
+
+  if (years.isLoading) return <Skeleton className="h-32 w-full" />
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-semibold">Tahun ajaran</h2>
+          <Button onClick={() => setDialog('year')}><Plus />Tahun ajaran baru</Button>
+        </div>
+        {items.length === 0 ? (
+          <EmptyState icon={CalendarRange} title="Belum ada tahun ajaran" description="Buat tahun ajaran pertama; tahun itu langsung aktif dan menjadi bawaan di semua halaman." />
+        ) : (
+          <Frame>
+            <TableHeader><TableRow><TableHead>Tahun</TableHead><TableHead className="text-right">Kelas</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead>Status</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
+            <TableBody>
+              {items.map(year => (
+                <TableRow key={year.id} data-state={selected?.id === year.id ? 'selected' : undefined}>
+                  <TableCell><button type="button" className="font-medium hover:text-primary hover:underline" onClick={() => setPicked(year.id)} aria-pressed={selected?.id === year.id}>{year.name}</button></TableCell>
+                  <TableCell className="text-right">{year.classes}</TableCell>
+                  <TableCell className="text-right">{year.students}</TableCell>
+                  <TableCell>{year.active ? <Badge>Aktif</Badge> : <Button variant="outline" size="sm" onClick={() => void request(`${YEARS}/${year.id}/activate`, 'POST').then(() => toast.success(`${year.name} sekarang aktif.`))}><CheckCircle2 />Jadikan aktif</Button>}</TableCell>
+                  <TableCell><Button variant="ghost" size="icon" aria-label={`Hapus ${year.name}`} onClick={() => setRemoving({ year })} disabled={year.classes > 0}><Trash2 /></Button></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Frame>
+        )}
+      </section>
+
+      {selected && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">Kelas {selected.name}</h2>
+            <Button variant="outline" onClick={() => setDialog('class')}><Plus />Kelas baru</Button>
+          </div>
+          {classes.isLoading ? <Skeleton className="h-24 w-full" /> : (classes.data?.items.length ?? 0) === 0 ? (
+            <EmptyState icon={School} title="Belum ada kelas" description={`Buat kelas untuk tahun ajaran ${selected.name}.`} />
+          ) : (
+            <Frame>
+              <TableHeader><TableRow><TableHead>Kelas</TableHead><TableHead>Tingkat</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
+              <TableBody>
+                {classes.data!.items.map(schoolClass => (
+                  <TableRow key={schoolClass.id}>
+                    <TableCell className="font-medium">{schoolClass.name}</TableCell>
+                    <TableCell>{schoolClass.grade}</TableCell>
+                    <TableCell className="text-right">{schoolClass.students}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Button variant="ghost" size="icon" aria-label={`Ubah ${schoolClass.name}`} onClick={() => setDialog({ edit: schoolClass })}><Pencil /></Button>
+                      <Button variant="ghost" size="icon" aria-label={`Hapus ${schoolClass.name}`} onClick={() => setRemoving({ schoolClass })} disabled={schoolClass.students > 0}><Trash2 /></Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Frame>
+          )}
+        </section>
+      )}
+
+      {dialog === 'year' && <YearDialog suggested={suggested} onClose={() => setDialog(null)} />}
+      {dialog === 'class' && selected && <ClassDialog yearId={selected.id} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === 'object' && selected && <ClassDialog yearId={selected.id} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
+      <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
+        title={removing && 'year' in removing ? `Hapus tahun ajaran ${removing.year.name}?` : `Hapus kelas ${removing && 'schoolClass' in removing ? removing.schoolClass.name : ''}?`}
+        description="Hanya data yang belum dipakai yang bisa dihapus."
+        onConfirm={async () => {
+          if (!removing) return
+          if ('year' in removing) { await request(`${YEARS}/${removing.year.id}`, 'DELETE'); if (picked === removing.year.id) setPicked(null) }
+          else await request(`${CLASSES}/${removing.schoolClass.id}`, 'DELETE')
+          toast.success('Dihapus.')
+        }} />
+    </div>
+  )
+}
+
+// ---------- Payment methods ----------
+
+function MethodDialog({ method, onClose }: { method?: PaymentMethod; onClose: () => void }) {
+  const [kind, setKind] = useState<'cash' | 'transfer'>('transfer')
+  const [active, setActive] = useState(method?.active ?? true)
+  return (
+    <FormDialog title={method ? `Ubah ${method.name}` : 'Metode pembayaran baru'} description="Metode muncul di kasir sesuai urutan. Metode nonaktif tidak bisa dipilih untuk transaksi baru."
+      submit={method ? 'Simpan' : 'Buat metode'} busyLabel="Menyimpan…" onClose={onClose}
+      onSubmit={async (data) => {
+        const body = { name: data.get('name'), sort: Number(data.get('sort') || 0), active, ...(method ? {} : { kind }) }
+        if (method) await request(`${METHODS}/${method.id}`, 'PUT', body); else await request(METHODS, 'POST', body)
+        toast.success(method ? 'Metode disimpan.' : 'Metode dibuat.')
+        onClose()
+      }}>
+      <Field label="Nama" htmlFor="method-name" hint="Misalnya Transfer BSI."><Input id="method-name" name="name" required maxLength={60} defaultValue={method?.name} autoComplete="off" /></Field>
+      {!method && (
+        <Field label="Jenis" htmlFor="method-kind">
+          <Select value={kind} onValueChange={value => setKind(value as 'cash' | 'transfer')}>
+            <SelectTrigger id="method-kind" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="cash">Tunai</SelectItem><SelectItem value="transfer">Transfer</SelectItem></SelectContent>
+          </Select>
+        </Field>
+      )}
+      <Field label="Urutan" htmlFor="method-sort" hint="Angka kecil tampil lebih dulu (0–999)."><Input id="method-sort" name="sort" type="number" min={0} max={999} defaultValue={method?.sort ?? 10} /></Field>
+      {!method?.system && <label className="flex items-center gap-3 text-sm"><Switch checked={active} onCheckedChange={setActive} />Aktif</label>}
+    </FormDialog>
+  )
+}
+
+function MethodsTab() {
+  const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: [METHODS] })
+  const [dialog, setDialog] = useState<{ method?: PaymentMethod } | null>(null)
+  if (methods.isLoading) return <Skeleton className="h-32 w-full" />
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">Tabungan dan Pemindahan dipakai sistem: namanya boleh diubah, tetapi selalu aktif.</p>
+        <Button onClick={() => setDialog({})}><Plus />Metode baru</Button>
+      </div>
+      <Frame>
+        <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Jenis</TableHead><TableHead className="hidden text-right sm:table-cell">Urutan</TableHead><TableHead>Status</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
+        <TableBody>
+          {(methods.data?.items ?? []).map(method => (
+            <TableRow key={method.id}>
+              <TableCell className="font-medium">{method.name}</TableCell>
+              <TableCell>{METHOD_KIND_LABEL[method.kind]}{method.system && <Badge variant="outline" className="ml-2">Sistem</Badge>}</TableCell>
+              <TableCell className="hidden text-right sm:table-cell">{method.sort}</TableCell>
+              <TableCell><Badge variant={method.active ? 'default' : 'secondary'}>{method.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
+              <TableCell><Button variant="ghost" size="icon" aria-label={`Ubah ${method.name}`} onClick={() => setDialog({ method })}><Pencil /></Button></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Frame>
+      {dialog && <MethodDialog method={dialog.method} onClose={() => setDialog(null)} />}
+    </div>
+  )
+}
+
+// ---------- Cashier accounts ----------
+
+function CashierDialog({ candidates, onClose }: { candidates: CashierList['candidates']; onClose: () => void }) {
+  const [mode, setMode] = useState<'new' | 'existing'>('new')
+  const [login, setLogin] = useState('')
+  const [existing, setExisting] = useState('')
+  return (
+    <FormDialog title="Kasir baru" description="Kasir mencatat pembayaran dan tabungan, mencetak kuitansi, dan melihat laporan kas harian."
+      submit="Tambahkan" busyLabel="Menambahkan…" canSubmit={mode === 'new' || existing !== ''} onClose={onClose}
+      onSubmit={async (data) => {
+        if (mode === 'existing') await request(CASHIERS, 'POST', { userId: Number(existing) })
+        else await request(CASHIERS, 'POST', { username: data.get('username'), password: data.get('password') })
+        toast.success('Kasir ditambahkan.')
+        onClose()
+      }}>
+      <Tabs value={mode} onValueChange={value => setMode(value as 'new' | 'existing')}>
+        <TabsList className="w-full"><TabsTrigger value="new">Akun baru</TabsTrigger><TabsTrigger value="existing" disabled={candidates.length === 0}>Akun yang ada</TabsTrigger></TabsList>
+      </Tabs>
+      {mode === 'new' ? <>
+        <Field label="Username" htmlFor="cashier-username" hint="3–40 karakter: huruf kecil, angka, _ atau -.">
+          <Input id="cashier-username" name="username" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" autoComplete="off" onChange={e => setLogin(e.target.value)} />
+        </Field>
+        <Field label="Kata sandi awal" htmlFor="cashier-password"><NewPasswordField id="cashier-password" name="password" required login={login} /></Field>
+        <p className="text-xs text-muted-foreground">Kata sandi awal wajib diganti saat kasir masuk pertama kali.</p>
+      </> : (
+        <Field label="Akun" htmlFor="cashier-existing" hint="Akun staf (bukan admin) yang belum menjadi kasir.">
+          <Select value={existing} onValueChange={setExisting}>
+            <SelectTrigger id="cashier-existing" className="w-full"><SelectValue placeholder="Pilih akun" /></SelectTrigger>
+            <SelectContent>{candidates.map(candidate => <SelectItem key={candidate.userId} value={String(candidate.userId)}>{candidate.username}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+      )}
+    </FormDialog>
+  )
+}
+
+function CashiersTab() {
+  const list = useQuery<CashierList>({ queryKey: [CASHIERS] })
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<{ userId: number; username: string } | null>(null)
+  if (list.isLoading || !list.data) return <Skeleton className="h-32 w-full" />
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end"><Button onClick={() => setAdding(true)}><UserPlus />Kasir baru</Button></div>
+      {list.data.items.length === 0 ? (
+        <EmptyState icon={UserPlus} title="Belum ada kasir" description="Bendahara bisa mencatat pembayaran sendiri; tambahkan kasir bila ada petugas lain." />
+      ) : (
+        <Frame>
+          <TableHeader><TableRow><TableHead>Username</TableHead><TableHead>Akun</TableHead><TableHead>Kasir sejak</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
+          <TableBody>
+            {list.data.items.map(cashier => (
+              <TableRow key={cashier.userId}>
+                <TableCell className="font-medium">{cashier.username}</TableCell>
+                <TableCell><Badge variant={cashier.active ? 'default' : 'secondary'}>{cashier.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
+                <TableCell>{date.format(new Date(cashier.createdAt))}</TableCell>
+                <TableCell><Button variant="ghost" size="icon" aria-label={`Lepas ${cashier.username} dari kasir`} onClick={() => setRemoving(cashier)}><UserMinus /></Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Frame>
+      )}
+      <p className="text-xs text-muted-foreground">Menonaktifkan atau menghapus akun dilakukan di halaman Pengguna.</p>
+      {adding && <CashierDialog candidates={list.data.candidates} onClose={() => setAdding(false)} />}
+      <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Lepas"
+        title={`Lepas ${removing?.username ?? ''} dari kasir?`} description="Akunnya tetap ada dan transaksi yang pernah dicatat tetap tersimpan, tetapi ia tidak bisa lagi membuka halaman kasir."
+        onConfirm={async () => { if (removing) { await request(`${CASHIERS}/${removing.userId}`, 'DELETE'); toast.success(`${removing.username} dilepas dari kasir.`) } }} />
+    </div>
+  )
+}
+
+/** Data sekolah: academic years and classes, payment methods, cashier accounts. Bendahara only. */
+export default function Masters() {
+  const { me, loading } = useMe()
+  if (loading) return <Skeleton className="h-40 w-full" />
+  if (me?.role !== 'bendahara') return <EmptyState icon={KeyRound} title="Hanya untuk bendahara" description="Halaman ini mengatur tahun ajaran, kelas, metode pembayaran, dan akun kasir." />
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Data sekolah" description="Tahun ajaran, kelas, metode pembayaran, dan akun kasir." />
+      <Tabs defaultValue="years">
+        <TabsList>
+          <TabsTrigger value="years"><CalendarRange />Tahun & kelas</TabsTrigger>
+          <TabsTrigger value="methods"><Wallet />Metode</TabsTrigger>
+          <TabsTrigger value="cashiers"><UserPlus />Kasir</TabsTrigger>
+        </TabsList>
+        <TabsContent value="years" className="pt-2"><YearsTab /></TabsContent>
+        <TabsContent value="methods" className="pt-2"><MethodsTab /></TabsContent>
+        <TabsContent value="cashiers" className="pt-2"><CashiersTab /></TabsContent>
+      </Tabs>
+    </div>
+  )
+}

@@ -1,8 +1,11 @@
 // The schoolpay plugin (docs/school-payment): its migrations and its Durable Object RPC methods. Logic lives in the
 // files imported below; each entry only delegates. Writes run inside the backup write lock (src/server/plugin.ts).
-import { definePlugin, read, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { meOf } from './access'
+import * as audit from './audit'
+import * as masters from './masters'
 import { migrations } from './migrations'
+import * as staff from './staff'
 
 const plugin = definePlugin({
   name: 'schoolpay',
@@ -10,6 +13,27 @@ const plugin = definePlugin({
   migrations,
   rpc: {
     schoolpayMe: read(({ sql }: RpcContext, userId: number) => meOf(sql, userId)),
+
+    schoolpayYearList: read(({ sql }: RpcContext, userId: number) => masters.listYears(sql, userId)),
+    schoolpayYearCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => masters.createYear(sql, userId, input)),
+    schoolpayYearActivate: write(({ sql }: RpcContext, userId: number, id: number) => masters.activateYear(sql, userId, id)),
+    schoolpayYearDelete: write(({ sql }: RpcContext, userId: number, id: number) => masters.deleteYear(sql, userId, id)),
+
+    schoolpayClassList: read(({ sql }: RpcContext, userId: number, yearId: number | null) => masters.listClasses(sql, userId, yearId)),
+    schoolpayClassCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => masters.createClass(sql, userId, yearId, input)),
+    schoolpayClassUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => masters.updateClass(sql, userId, id, input)),
+    schoolpayClassDelete: write(({ sql }: RpcContext, userId: number, id: number) => masters.deleteClass(sql, userId, id)),
+
+    schoolpayMethodList: read(({ sql }: RpcContext, userId: number) => masters.listMethods(sql, userId)),
+    schoolpayMethodCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => masters.createMethod(sql, userId, input)),
+    schoolpayMethodUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => masters.updateMethod(sql, userId, id, input)),
+
+    schoolpayCashierList: read(({ sql }: RpcContext, userId: number) => staff.listCashiers(sql, userId)),
+    schoolpayCashierAdd: write(({ storage, env }: RpcContext, userId: number, input: unknown) => staff.addCashier(storage, env.AUTH_PEPPER, userId, input)),
+    schoolpayCashierRemove: write(({ sql }: RpcContext, userId: number, memberId: number) => staff.removeCashier(sql, userId, memberId)),
+
+    schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
+    schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),
   },
 })
 export default plugin

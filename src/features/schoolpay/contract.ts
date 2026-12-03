@@ -56,3 +56,56 @@ export const SCHOOL_MONTHS = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]
 export function rupiah(amount: number): string {
   return `${amount < 0 ? '−' : ''}Rp ${Math.abs(amount).toLocaleString('id-ID')}`
 }
+
+// ---------- Masters (PLAN phase 1) ----------
+
+export type AcademicYear = { id: number; name: string; startYear: number; active: boolean; classes: number; students: number }
+export type SchoolClass = { id: number; yearId: number; name: string; grade: number; students: number }
+export type MethodKind = 'cash' | 'transfer' | 'savings' | 'offset'
+export type PaymentMethod = { id: number; name: string; kind: MethodKind; active: boolean; sort: number; /** Seeded rows (savings, offset): kind and active are fixed. */ system: boolean }
+export type Cashier = { userId: number; username: string; active: boolean; createdAt: string }
+/** Member accounts that are not cashiers yet, for "add an existing account". */
+export type CashierList = { items: Cashier[]; candidates: { userId: number; username: string }[] }
+export type AuditRow = { id: number; at: string; username: string; action: string; detail: Record<string, unknown> }
+
+export const METHOD_KIND_LABEL: Record<MethodKind, string> = { cash: 'Tunai', transfer: 'Transfer', savings: 'Tabungan', offset: 'Pemindahan' }
+
+/** `{ startYear }` → the year `2026/2027`. */
+export function parseYear(value: unknown): { startYear: number; name: string } | SchoolpayError {
+  const startYear = asRecord(value)?.startYear
+  if (typeof startYear !== 'number' || !Number.isInteger(startYear) || startYear < 2000 || startYear > 2998) return invalid('Tahun mulai tidak valid (2000–2998).', { startYear: 'Tahun mulai 2000–2998.' })
+  return { startYear, name: `${startYear}/${startYear + 1}` }
+}
+
+/** A grade 1–12 from a number or a string. */
+export function gradeValue(value: unknown): number | null {
+  const grade = typeof value === 'string' && /^\d{1,2}$/.test(value.trim()) ? Number(value.trim()) : value
+  return typeof grade === 'number' && Number.isInteger(grade) && grade >= 1 && grade <= 12 ? grade : null
+}
+
+export function parseClass(value: unknown): { name: string; grade: number } | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const name = text(input.name, 60)
+  if (!name) errors.name = 'Nama kelas wajib diisi (paling banyak 60 karakter).'
+  const grade = gradeValue(input.grade)
+  if (grade === null) errors.grade = 'Tingkat 1–12.'
+  return Object.keys(errors).length ? invalid(Object.values(errors)[0]!, errors) : { name: name!, grade: grade! }
+}
+
+/** Create (`kind` required, cash or transfer) or edit (`active`, no kind) a payment method. */
+export function parseMethod(value: unknown, creating: boolean): { name: string; kind: 'cash' | 'transfer' | null; active: boolean; sort: number } | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const name = text(input.name, 60)
+  if (!name) errors.name = 'Nama metode wajib diisi (paling banyak 60 karakter).'
+  const kind = creating ? (input.kind === 'cash' || input.kind === 'transfer' ? input.kind : null) : null
+  if (creating && !kind) errors.kind = 'Pilih jenis: tunai atau transfer.'
+  const sort = input.sort === undefined ? 0 : input.sort
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || sort < 0 || sort > 999) errors.sort = 'Urutan 0–999.'
+  const active = input.active === undefined ? true : input.active
+  if (typeof active !== 'boolean') errors.active = 'Status aktif tidak valid.'
+  return Object.keys(errors).length ? invalid(Object.values(errors)[0]!, errors) : { name: name!, kind, active: active as boolean, sort: sort as number }
+}

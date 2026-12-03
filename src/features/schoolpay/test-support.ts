@@ -21,5 +21,6 @@ export async function world() {
     if (cashier) await withSql(sql => sql.exec('INSERT INTO schoolpay_staff (user_id) VALUES (?)', id))
     return { cookie, id }
   }
-  return { admin, member, get: (path: string, cookie = admin) => call(path, { cookie }) }
+  const send = (method: string, path: string, body?: unknown, cookie = admin) => call(path, { method, body, cookie })
+  return { admin, member, get: (path: string, cookie = admin) => call(path, { cookie }), send }
 }

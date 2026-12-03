@@ -22,9 +22,9 @@ Status: approved (SPEC §11, 2026-12-04). Phases run in order, committed in step
 Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; `init-project --check` passes.
 
 ### 1. Masters and students
-- [ ] Academic years, classes, payment methods (savings method seeded), cashier accounts.
+- [x] Academic years, classes, payment methods (savings method seeded), cashier accounts: one page, Data sekolah (`/app/data-sekolah`).
 - [ ] Students table, form, status, archive, paste import; enrollments; year-end move.
-- [ ] Audit writer and page.
+- [x] Audit writer and page (`/app/audit`).
 
 ### 2. Payment types and invoices
 - [ ] Seed script (`bun run seed -- --url <worker>`, as bimbel's): a year, classes, about sixty students, payment types, invoices; refuses a non-empty database.
@@ -64,3 +64,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: analysed ahwal-pb's finance part; branch and worktree created; SPEC and PLAN drafted; decisions recorded (SPEC §11).
 - 2026-12-04: interactive prototype published as a private artifact (https://claude.ai/artifact/V5hyzGdmtD2pkMiYABLEQ3), the visual reference.
 - 2026-12-04: phase 0 done: config, plugin skeleton, migration, settings, role check, tests (`schoolpay.test.ts`, `numbers.test.ts`); check and test green; browser check at 1280 and 360 px.
+- 2026-12-04: phase 1 step 1 and 3 done: `masters.ts` (years, classes, methods), `staff.ts` (cashier accounts: new account or an existing member), `audit.ts`; pages Data sekolah and Log audit; `masters.test.ts`; check and test green; browser check at 1280 and 360 px.
