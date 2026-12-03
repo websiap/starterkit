@@ -1,6 +1,6 @@
 # School payment on the starter: requirements and design
 
-Status: draft for review (2026-12-04). Decisions taken so far are in §11; open ones in §12.
+Status: approved by the user on 2026-12-04 (decisions in §11).
 
 A school's tuition and student savings, for one school per deployment: payment types, student invoices, a cashier, student savings, scholarships, reports, and (last) a guardian portal with manual transfer. Adapted from the finance part of `ahwal-pb` (the user's own PocketBase project, `/home/fadlee/Projects/ahwal-pb`), whose code may be reused; the billing, receipt and counter approach comes from `usecase/bimbel`.
 
@@ -45,7 +45,7 @@ Money is an integer number of rupiah everywhere. Dates are `YYYY-MM-DD` in the s
 - `transactions`: `number` (unique), `token` (public receipt link), `student_id`, `date`, `method_id`, `total` (signed), `note`, `recorded_by`, `request_id` (phase 7), `voided_at`, `voided_by`, `void_reason`.
 - `transaction_lines`: `transaction_id`, `line_id` (an invoice line), `amount` (signed, non-zero).
 - `savings`: `number` (unique), `student_id`, `date`, `type` (`deposit`, `withdrawal`), `amount` (> 0), `method_id`, `transaction_id` (set when the entry funds or receives a tuition transaction), `note`, `recorded_by`, `voided_at`, `voided_by`, `void_reason`. Balance = sum of deposits − withdrawals not voided.
-- `counters`: (`scope`, `year`) primary key, `last`. Scopes `TRX` and `TAB`.
+- `counters`: (`scope`, `format`, `period`) primary key, `last`. Scopes `payment` and `savings` (§6.6).
 - `scholarship_categories`, `scholarships`: §7.
 - `guardians`, `payment_requests`, `payment_request_lines`: §9.
 - `audit`: who did what (as in `usecase/bimbel`): voids, tariff changes, overpaid resolutions, scholarship changes, withdrawals.
@@ -97,7 +97,7 @@ Rules, checked on the server inside one `write(...)` against the current rows:
 - `1 ≤ amount ≤ remaining` for a positive line (no overpayment at the cashier);
 - the total is a safe integer.
 
-The write creates the transaction (number from the `TRX` counter: `TRX/<yyyy>/<mm>/<nnnnnn>`), its lines, and updates each `invoice_lines.paid`. Port the checks from ahwal-pb `lib/payments/signedPaymentTransaction.ts` (`validateItems`).
+The write creates the transaction (number from the payment counter, §6.6), its lines, and updates each `invoice_lines.paid`. Port the checks from ahwal-pb `lib/payments/signedPaymentTransaction.ts` (`validateItems`).
 
 ### 6.2 Paying from savings
 
@@ -105,7 +105,7 @@ Method `Tabungan`: the same write also creates a savings withdrawal of the total
 
 ### 6.3 Receipt
 
-A printable receipt per transaction (A5 or thermal 58/80 mm, setting): school name, number, date, student, class, lines (type, month, amount, remaining after), total, method, cashier. Public link `/k/:token` for sending by WhatsApp (`wa.me` link to the guardian's phone), as in `usecase/bimbel`. Reprints show "Cetak ulang".
+A printable A5 receipt per transaction: school name, number, date, student, class, lines (type, month, amount, remaining after), total, method, cashier. Public link `/k/:token` for sending by WhatsApp (`wa.me` link to the guardian's phone), as in `usecase/bimbel`. Reprints show "Cetak ulang".
 
 ### 6.4 Overpaid balances
 
@@ -119,11 +119,15 @@ An overpaid line shows "Lebih bayar Rp X" and can enter the cashier's cart as a 
 | = 0 | move the credit to other lines | no money moves; method is recorded as `Pemindahan` |
 | < 0 | money goes back | either a cash refund (method cash/transfer) or a **deposit to savings** (one write: transaction + linked savings deposit) |
 
-Only the admin may put a negative line in a cart (§12, Q1). The receipt shows credit lines as "Pemindahan lebih bayar".
+Only the admin may put a negative line in a cart (§11). The receipt shows credit lines as "Pemindahan lebih bayar".
 
 ### 6.5 Voiding
 
 A transaction is voided with a reason: `paid` of each line goes back, a linked savings entry is voided too, the number is kept, the receipt shows "DIBATALKAN". A cashier may void their own transactions of the same business day; the admin any. Voiding a transaction that would leave a savings balance negative (a deposit already spent) is refused with the reason.
+
+### 6.6 Numbers
+
+Two settings hold the formats, one for payments and one for savings. Defaults `TRX/{YYYY}/{MM}/{NNNNNN}` and `TAB/{YYYY}/{MM}/{NNNNNN}`. Tokens: `{YYYY}`, `{YY}`, `{MM}` (of the transaction date) and one run of 3 to 8 `N` (the sequence, zero-padded); other characters are letters, digits, `/`, `-`, `.`. The format decides when the sequence restarts: monthly when it has `{MM}`, yearly when it has a year but no month, never otherwise. The counter is keyed by scope, format and period, so changing the format starts a new sequence and going back to an old format continues it; a number that already exists is skipped. The settings form shows an example number.
 
 ## 7. Scholarships
 
@@ -136,8 +140,8 @@ Ported from ahwal-pb (`scholarships`, `scholarshipRulesPure`, `scholarshipsPure`
 
 ## 8. Savings
 
-- Deposit and withdrawal by the cashier: student, amount, method, note. Number from the `TAB` counter.
-- A withdrawal may not exceed the balance (no exceptions; §12, Q2).
+- Deposit and withdrawal by the cashier: student, amount, method, note. Number from the savings counter (§6.6).
+- A withdrawal may not exceed the balance (no exceptions; §11).
 - Student savings page: balance, history with running balance (computed when read, newest or oldest first), print of a passbook-style statement for a period.
 - Corrections are voids with a reason, never edits or deletes. Cashier: own entries of the same business day; admin: any, if the balance stays ≥ 0.
 - Reports: balances per class, deposits and withdrawals per period.
@@ -148,7 +152,7 @@ Ported from ahwal-pb (`scholarships`, `scholarshipRulesPure`, `scholarshipsPure`
 - The guardian sees each linked student's invoices (state per month), receipts, and savings balance and history.
 - Manual transfer: the guardian picks open lines (full remaining amounts), sees the school's bank accounts (setting), uploads a proof image (starter `upload`; approach from `usecase/donations` `bukti`), and submits. Request states: `menunggu`, `disetujui`, `ditolak`, `dibatalkan`.
 - Staff verification: a queue of pending requests; approving re-checks every line against the current rows and records a normal transaction (method = the chosen transfer method, `request_id` set) in one write; a line that is no longer open makes the approval fail with a clear message. Rejecting needs a reason. The guardian can cancel a pending request.
-- Paying from savings in the portal is not in v1 (§12, Q4).
+- Paying from savings in the portal is not in v1 (§11).
 
 ## 10. Reports and dashboard
 
@@ -166,12 +170,11 @@ Ported from ahwal-pb (`scholarships`, `scholarshipRulesPure`, `scholarshipsPure`
 - Scholarships: yes, before the guardian portal.
 - Cashier role: yes, besides the admin.
 - Overpaid balances matter: they come mostly from tariff changes after payment; §6.4 handles them.
+- Only the admin resolves overpaid balances; a withdrawal never exceeds the balance; no paying from savings in the portal in v1 (drafts accepted).
+- Transaction numbers are configurable (§6.6).
+- Receipts are A5.
+- Students come in by pasting from a spreadsheet; no other import.
 
 ## 12. Open questions
 
-1. May a cashier resolve overpaid balances (negative cart lines), or only the admin? Draft: admin only.
-2. May a withdrawal exceed the balance with a reason (ahwal-pb has a permission for it)? Draft: never.
-3. Transaction number format: `TRX/<yyyy>/<mm>/<nnnnnn>` per year, and `TAB/...` for savings? Or the school's own format?
-4. Portal: allow paying invoices from savings (ahwal-pb has it)? Draft: later, not in v1.
-5. Receipt paper: A5, thermal 58 mm, or 80 mm by default?
-6. Student data: is a paste import enough, or is there an existing system to import from?
+None.

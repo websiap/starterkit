@@ -1,6 +1,6 @@
 # School payment implementation plan
 
-Status: draft, waiting for the user's review of [SPEC.md](SPEC.md) and its open questions (§12). Nothing is built yet.
+Status: approved (SPEC §11, 2026-12-04). Phases run in order, committed in steps.
 
 ## Execution rules
 
