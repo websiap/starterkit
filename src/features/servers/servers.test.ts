@@ -138,3 +138,11 @@ describe('servers', () => {
     expect(script).toContain('/usr/local/bin/websiap-agent enroll "$origin" "$token"')
   })
 })
+
+describe('home', () => {
+  it('sends the site’s home to the app, whose home is the server list', async () => {
+    const response = await call('/')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('/app')
+  })
+})
