@@ -1,0 +1,76 @@
+# server-manager Spec
+
+Manage Linux servers from the browser, including servers without a public IP: a root terminal, online status, basic metrics, and down alerts. Decisions below were made with the user on 2026-12-03 (design interview in four rounds).
+
+## Users and access
+
+- A small team, through the starter's accounts. An admin reaches every server; a member reaches only the servers an admin granted (`srv_grants`). There is no other role.
+- The shell is always **root** (decision Q9: "c for now"). A grant is therefore root access; the UI labels it "akses root", and every grant and revoke is logged.
+- A server a user may not reach answers like a missing one (404), in `server.ts`.
+- Opening a terminal needs the password typed again; the confirmation holds for 10 minutes for that login session. TOTP comes later, likely as a feature on `main`.
+- Terminal WebSocket upgrades check the `Origin` header (same origin only) as well as the session cookie: a browser sends cookies on cross-site WebSocket requests.
+
+## Architecture
+
+```
+[Browser: xterm.js] ──wss /api/servers/:id/terminal──▶ Worker ──▶ ServerRelay DO (one per server) ◀──wss /api/agent── [websiap-agent]
+                                                         │
+                                                         └── Db (accounts, servers, grants, sessions, status) via RPC
+```
+
+- No cloudflared, no inbound port: the agent opens an outbound WebSocket to the Worker and keeps it.
+- **`ServerRelay`**, a second Durable Object class exported from `src/durable-objects.ts` (binding `RELAY`, `idFromName(serverId)`), holds the agent's socket and the browsers' sockets and passes bytes between them. It cannot read `Db`'s tables: the Worker checks the session, grant, and re-auth through `Db` before it forwards a browser upgrade, and checks the agent secret through `Db` before it forwards an agent upgrade. The relay reports to `Db` through write RPC methods (online/offline, last seen, session opened/closed).
+- Terminal traffic never passes through `Db`, which stays free for the app's own requests.
+- The relay uses the WebSocket Hibernation API. The agent's ping is answered with `setWebSocketAutoResponse`, so pings never wake it. The latest metrics live in the agent socket's attachment (`serializeAttachment`, under 2 KB), so they survive hibernation without a storage write.
+
+## Servers and enrollment
+
+- Admin presses **Tambah server** (name) and gets a one-time command, valid 15 minutes:
+  `curl -fsSL https://<app>/install.sh | sudo sh -s <token>`
+- `install.sh` downloads the agent binary for the machine (amd64/arm64) from the app, installs a systemd unit, and runs `websiap-agent enroll <token>`. The agent trades the token for a permanent per-server secret (32 random bytes). `Db` stores only its SHA-256 hash; the token is single use.
+- The agent connects with `Authorization: Bearer <serverId>.<secret>`. Deleting a server revokes the secret, makes the relay close the agent, and removes the server's rows. Recordings stay in R2 until their retention ends. The app shows the uninstall command (`sudo websiap-agent uninstall`).
+
+## Agent (`agent/`, Go)
+
+- One static binary per architecture (`linux/amd64`, `linux/arm64`), runs as root under systemd. Code in `agent/` on this branch (a Go module; not part of the Worker build).
+- One WebSocket to the relay, carrying many terminal sessions. Binary frames: `[type u8][session u32][payload]`. Types: `open(cols, rows)`, `data`, `resize(cols, rows)`, `close`, `exit(code)`, `ping`/`pong`, `metrics(json)`, `hello(version, os, arch)`.
+- Each `open` starts `bash -l` as root in a PTY (`creack/pty`). Ping every 30 s; reconnect with backoff from 1 s up to 60 s.
+- Metrics every 30 s: CPU %, memory, disk per mounted filesystem, load average, uptime, OS release, agent version.
+- Updates are manual (run the install command again). The app marks agents older than the current release. No auto-update until binaries are signed.
+- Binaries are built by GitHub Actions and stored in R2 (`AGENT` bucket); the app serves them and `install.sh`.
+
+## Terminal sessions
+
+- Several tabs on one server are allowed, each its own session. A browser that disconnects or reloads ends its session (the shell gets SIGHUP); `tmux` is the answer for long jobs.
+- A session ends after 30 minutes without input or 8 hours in total (settings `servers.idleMinutes`, `servers.maxHours`). An admin can force-close any live session from the server page.
+- `srv_sessions` records who, which server, start, end, and how it ended (`exit`, `closed`, `idle`, `max`, `forced`, `agent_lost`).
+
+## Recordings
+
+- Output only, never input (typed passwords and secrets would land in the recording). Format asciicast v2.
+- The relay buffers output and writes it to R2 every 10 s or 64 KB as numbered chunk objects `rec/<sessionId>/<seq>`; the player joins them. Retention 90 days (an R2 lifecycle rule plus the session row's `recording_until`).
+- Session history and the player are on the server page (admins see everyone's sessions; a member sees their own).
+
+## Status and alerts
+
+- `Db` keeps `online`, `last_seen`, `agent_version`; the relay writes them when the agent connects or drops, not on every ping.
+- When the agent drops, the relay sets an alarm for 2 minutes. If the agent has not come back, the server is marked down and an alert goes out; when it comes back, a recovery alert goes out.
+- Alerts go to Telegram (bot token as a secret, chat id as a setting), in a separate plugin `alerts`. Reuse the approach of `usecase/mailbox` (`mailbox-telegram`) after reading it.
+
+## Plugins
+
+| Plugin | Holds | RPC prefix | Tables | Migrations |
+|---|---|---|---|---|
+| `servers` | servers, enrollment tokens, agent secrets, grants, re-auth, sessions, recordings index, `ServerRelay`, terminal page, `install.sh` and agent downloads | `servers` | `srv_` | `servers_` |
+| `alerts` | Telegram settings, down/up alerts, alert log | `alerts` | `alr_` | `alerts_` |
+
+## UI
+
+- One app with one sidebar (`areas: 'combined'`). `notes` disabled.
+- **Server** list: card per server with name, online/offline, CPU/RAM/disk, last seen, agent version, a Terminal button.
+- **Server page**: tabs Ringkasan, Terminal, Riwayat sesi (with the player), Akses (admin only: grants).
+- **Terminal**: xterm.js, full screen, fit to window (resize frames). On phones a key bar: Esc, Tab, Ctrl, Alt, arrows.
+
+## Out of scope for now
+
+Service/Docker/file management (all possible through the terminal), metric history and charts, session sharing or resuming, auto-update, non-root shells, Windows/macOS, TOTP, cloudflared.
