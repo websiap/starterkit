@@ -1,18 +1,25 @@
 // Background work through `fb_jobs` (docs/feedback/SPEC.md, "Background work"), the `usecase/ruangtim` approach: writes
 // add or remove jobs in the same block as their change; `afterWrite` points the Durable Object's alarm at the earliest
 // one; the alarm runs due jobs one step at a time under the write lock (`ctx.write`). Kinds: a snoozed conversation
-// wakes up (`inbox.ts`), an AI run that never ended fails (`turns.ts`). Runs inside the Durable Object.
+// wakes up (`inbox.ts`), an AI run that never ended fails (`turns.ts`), a website is read one page per step
+// (`web.ts`, which fetches between its locked steps). Runs inside the Durable Object.
 import type { RpcContext } from '@/server/plugin'
 
-export const JOB_KINDS = ['snooze_wake', 'run_timeout'] as const
+export const JOB_KINDS = ['snooze_wake', 'run_timeout', 'web_crawl'] as const
 export type JobKind = (typeof JOB_KINDS)[number]
 
 type JobRow = { id: number; product_id: number | null; kind: JobKind; run_at: number; payload: string; attempts: number }
 
-/** What a job is about: always a conversation, sometimes more (the run of a `run_timeout`). */
+/** What a conversation's job is about: the conversation, and the run of a `run_timeout`. */
 export type JobPayload = { conversation: number; run?: number }
-/** Runs one due job inside its locked step. Throwing retries it later. */
+/** Runs one due conversation job inside its locked step. Throwing retries it later. */
 export type JobHandler = (sql: SqlStorage, payload: JobPayload, now: number) => void
+/**
+ * Runs one due website job, which calls the network: it takes the lock for each of its writes with `ctx.write` and
+ * keeps its job itself (moves it later or removes it). Throwing retries it later.
+ */
+export type SiteJobHandler = { steps: (ctx: RpcContext, payload: { site: number }) => Promise<void> }
+type Handlers = { snooze_wake: JobHandler; run_timeout: JobHandler; web_crawl: SiteJobHandler }
 
 /** Sets the job of `kind` about conversation `ref` to run at `runAt`, replacing an earlier one; null removes it. */
 export function setConversationJob(sql: SqlStorage, kind: JobKind, productId: number, conversationId: number, runAt: number | null, extra: Omit<JobPayload, 'conversation'> = {}) {
@@ -20,6 +27,12 @@ export function setConversationJob(sql: SqlStorage, kind: JobKind, productId: nu
   if (runAt !== null) {
     sql.exec('INSERT INTO fb_jobs (product_id, kind, run_at, payload) VALUES (?, ?, ?, ?)', productId, kind, runAt, JSON.stringify({ conversation: conversationId, ...extra }))
   }
+}
+
+/** Sets the `web_crawl` job of a website to run at `runAt`, replacing an earlier one; null removes it. */
+export function setSiteJob(sql: SqlStorage, productId: number, siteId: number, runAt: number | null) {
+  sql.exec("DELETE FROM fb_jobs WHERE kind = 'web_crawl' AND json_extract(payload, '$.site') = ?", siteId)
+  if (runAt !== null) sql.exec("INSERT INTO fb_jobs (product_id, kind, run_at, payload) VALUES (?, 'web_crawl', ?, ?)", productId, runAt, JSON.stringify({ site: siteId }))
 }
 
 /** Removes every job about a conversation (it was deleted). */
@@ -47,20 +60,31 @@ const BATCH = 50
  * The alarm: runs due jobs, each in its own locked step; a failing job retries after a minute, three times. The due
  * jobs are read under the lock too, so the alarm always waits for a running backup.
  */
-export async function runAlarm(ctx: RpcContext, handlers: Record<JobKind, JobHandler>) {
+export async function runAlarm(ctx: RpcContext, handlers: Handlers) {
   alarms.delete(ctx.storage)
   const now = Date.now()
   const due = await ctx.write(() => ctx.sql.exec<JobRow>('SELECT id, product_id, kind, run_at, payload, attempts FROM fb_jobs WHERE run_at <= ? ORDER BY run_at, id LIMIT ?', now, BATCH).toArray())
+  const retry = (job: JobRow, error: unknown) => {
+    const message = (error instanceof Error ? error.message : String(error)).slice(0, 500)
+    if (job.attempts >= 3) ctx.sql.exec('DELETE FROM fb_jobs WHERE id = ?', job.id)
+    else ctx.sql.exec('UPDATE fb_jobs SET attempts = attempts + 1, last_error = ?, run_at = ? WHERE id = ?', message, now + 60_000, job.id)
+  }
   for (const job of due) {
+    const handler = handlers[job.kind]
+    const payload = JSON.parse(job.payload)
+    if (typeof handler === 'object') {
+      await handler.steps(ctx, payload as { site: number }).catch(error => ctx.write(() => {
+        if (ctx.sql.exec('SELECT 1 FROM fb_jobs WHERE id = ?', job.id).toArray().length) retry(job, error)
+      }))
+      continue
+    }
     await ctx.write(() => ctx.storage.transactionSync(() => {
       if (!ctx.sql.exec('SELECT 1 FROM fb_jobs WHERE id = ?', job.id).toArray().length) return
       try {
-        handlers[job.kind]?.(ctx.sql, JSON.parse(job.payload) as JobPayload, now)
+        handler(ctx.sql, payload as JobPayload, now)
         ctx.sql.exec('DELETE FROM fb_jobs WHERE id = ?', job.id)
       } catch (error) {
-        const message = (error instanceof Error ? error.message : String(error)).slice(0, 500)
-        if (job.attempts >= 3) ctx.sql.exec('DELETE FROM fb_jobs WHERE id = ?', job.id)
-        else ctx.sql.exec('UPDATE fb_jobs SET attempts = attempts + 1, last_error = ?, run_at = ? WHERE id = ?', message, now + 60_000, job.id)
+        retry(job, error)
       }
     }))
   }

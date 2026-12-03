@@ -642,9 +642,10 @@ export type Message = {
   created_at: number
 }
 
-/** What the AI's answer rests on or did, shown under it: an article it read, or feedback it created, voted, or commented. */
+/** What the AI's answer rests on or did, shown under it: an article or website page it read, or feedback it created, voted, or commented. */
 export type MessageCard =
   | { type: 'source'; article_id: number; slug: string; title: string }
+  | { type: 'page'; page_id: number; url: string; title: string }
   | { type: 'post'; post_id: number; slug: string; title: string; status: PostStatus; action: 'created' | 'voted' | 'commented' }
 
 /** A conversation as its visitor sees it in the widget. */
@@ -810,3 +811,57 @@ export function parseRule(value: unknown): { input: RuleInput } | { errors: Reco
 
 /** AI usage of one product on one day (UTC), for `/admin/feedback/ai`. */
 export type AiUsageRow = { day: string; product_id: number; turns: number; tokens_in: number; tokens_out: number; handoffs: number; failures: number }
+
+// ---- Website as knowledge (phase 5a) ----
+
+export const WEB_LIMITS = {
+  sites: 5, pages: 200, url: 500, bytes: 2_000_000, timeoutMs: 10_000, text: 50_000, redirects: 3, sitemaps: 5,
+  delayMs: 1000, maxDelayMs: 10_000, recrawlMs: 7 * 24 * 60 * 60 * 1000, results: 3,
+} as const
+
+export const WEB_PAGE_STATUSES = ['queued', 'done', 'skipped', 'failed'] as const
+export type WebPageStatus = (typeof WEB_PAGE_STATUSES)[number]
+
+/** A website the AI reads for one product, with its crawl's progress. */
+export type WebSite = {
+  id: number
+  product_id: number
+  url: string
+  host: string
+  status: 'idle' | 'crawling'
+  /** Pages read in the last finished crawl. */
+  page_count: number
+  /** The current crawl's pages by status (all zero before the first crawl starts). */
+  progress: Record<WebPageStatus, number>
+  error: string | null
+  crawled_at: number | null
+  next_crawl_at: number | null
+  created_at: number
+}
+
+export type WebPage = { id: number; url: string; title: string; status: WebPageStatus; error: string | null; fetched_at: number | null }
+
+/** One search result from a website page (the AI's `search_help`). */
+export type WebHit = { page_id: number; url: string; title: string; heading: string; excerpt: string }
+
+/** A page's text as the agent reads it. */
+export type WebPageText = { id: number; url: string; title: string; text: string }
+
+export type WebFailure = 'missing' | 'limit' | 'exists'
+
+/**
+ * A website's start address as an admin types it: `https://` is added when no scheme is given; http or https only,
+ * no user name or password; the fragment is dropped.
+ */
+export function parseSiteUrl(value: unknown): { url: string; host: string } | { error: string } {
+  if (typeof value !== 'string' || !value.trim()) return { error: 'Alamat situs wajib diisi.' }
+  const typed = value.trim()
+  if (typed.length > WEB_LIMITS.url) return { error: `Alamat situs paling panjang ${WEB_LIMITS.url} karakter.` }
+  let url: URL
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`) } catch { return { error: 'Alamat situs tidak valid.' } }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { error: 'Alamat situs harus diawali http:// atau https://.' }
+  if (url.username || url.password) return { error: 'Alamat situs tidak boleh berisi nama pengguna atau kata sandi.' }
+  if (!url.hostname.includes('.') && url.hostname !== 'localhost') return { error: 'Alamat situs tidak valid.' }
+  url.hash = ''
+  return { url: url.href, host: url.host }
+}

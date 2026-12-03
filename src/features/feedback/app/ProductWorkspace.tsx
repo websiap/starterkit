@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import type { ComponentType } from 'react'
-import { BookOpen, Bot, ChevronLeft, ChevronsUpDown, Copy, ExternalLink, Inbox, KeyRound, ListChecks, MessageCircle, MessagesSquare, Rocket, Settings2 } from 'lucide-react'
+import { BookOpen, Bot, ChevronLeft, ChevronsUpDown, Copy, ExternalLink, Globe, Inbox, KeyRound, ListChecks, MessageCircle, MessagesSquare, Rocket, Settings2 } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import Missing from '@/ui/Missing'
 import type { Workspace } from '@/ui/shared'
 import { AiSettings, RulesSettings } from '../admin/AiSettings'
 import { GeneralSettings } from '../admin/ProductGeneral'
+import { WebSettings } from '../admin/WebSettings'
 import { SsoSettings, WidgetSettings } from '../admin/WidgetSettings'
 import { Changelog } from './Changelog'
 import { summaryOf, useProducts, workspacePath } from './current-product'
@@ -32,6 +33,7 @@ const GROUPS: { label: string; hidden?: true; admin?: true; items: Section[] }[]
     { id: 'widget', label: 'Widget', icon: MessageCircle },
     { id: 'ai', label: 'Asisten AI', icon: Bot },
     { id: 'aturan', label: 'Aturan', icon: ListChecks },
+    { id: 'website', label: 'Sumber website', icon: Globe },
     { id: 'sso', label: 'SSO', icon: KeyRound },
   ] },
 ]
@@ -130,6 +132,7 @@ export default function ProductWorkspace() {
         {row && section === 'widget' && <WidgetSettings key={row.updated_at} product={row} />}
         {row && section === 'ai' && <AiSettings key={row.updated_at} product={row} />}
         {row && section === 'aturan' && <RulesSettings key={row.id} product={row} />}
+        {row && section === 'website' && <WebSettings key={row.id} product={row} />}
         {row && section === 'sso' && <SsoSettings key={row.updated_at} product={row} />}
       </div>
     </div>

@@ -104,6 +104,33 @@ describe('AI turns', () => {
     expect(await sql(db => db.exec('SELECT COUNT(*) AS n FROM fb_jobs').one().n)).toBe(0)
   })
 
+  it('answers from a website page with a page card, dropping pages it did not read', async () => {
+    const { product } = await setup()
+    const [page, unread] = await sql(db => {
+      const site = db.exec<{ id: number }>("INSERT INTO fb_web_sites (product_id, url, host, created_at) VALUES (?, 'https://docs.kasir.test/', 'docs.kasir.test', 0) RETURNING id", product.id).one().id
+      return ['harga', 'lain'].map(path => {
+        const id = db.exec<{ id: number }>(`INSERT INTO fb_web_pages (site_id, product_id, url, title, hash, status, seen_crawl) VALUES (?, ?, ?, ?, 'h', 'done', 0) RETURNING id`,
+          site, product.id, `https://docs.kasir.test/${path}`, path === 'harga' ? 'Harga' : 'Lain').one().id
+        db.exec("INSERT INTO fb_chunks (product_id, source, source_id, heading, text, position) VALUES (?, 'web', ?, ?, ?, 1)", product.id, id,
+          path === 'harga' ? 'Harga › Paket Pro' : 'Lain', path === 'harga' ? 'Paket Pro seharga 99 ribu per bulan.' : 'Halaman lain.')
+        return id
+      })
+    })
+    const requests = provider(
+      { tools: [{ name: 'search_help', args: { queries: ['paket pro'] } }] },
+      { tools: [{ name: 'read_page', args: { id: page } }] },
+      { tools: [{ name: 'cite_sources', args: { page_ids: [page, unread] } }] },
+      { text: 'Paket Pro 99 ribu per bulan.' },
+    )
+    const visitorToken = token()
+    const { events: list } = await start(visitorToken, 'Berapa harga paket pro?')
+    const card = { type: 'page', page_id: page, url: 'https://docs.kasir.test/harga', title: 'Harga' }
+    expect(list).toContainEqual({ t: 'card', card })
+    expect(JSON.stringify(requests[1]!.messages)).toContain(`\\"page_id\\":${page}`)
+    expect(JSON.stringify(requests[2]!.messages)).toContain('99 ribu per bulan')
+    expect((await thread(visitorToken, threadOf(list!).conversation.id)).messages.at(-1)!.cards).toEqual([card])
+  })
+
   it('records a bug report once per turn and shows the post card', async () => {
     const { boards } = await setup()
     provider(

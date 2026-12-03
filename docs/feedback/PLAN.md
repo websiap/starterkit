@@ -189,7 +189,7 @@ Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Penggun
 ## Phase 5: options (the user picks the order)
 
 - [ ] Email: handoff notice, offline replies, replies by email, subscriber notices (migration: subscriptions)
-- [ ] Website as knowledge (crawl, chunks, re-crawl): plan below
+- [x] Website as knowledge (crawl, chunks, re-crawl): phase 5a below
 - [ ] Semantic search (Workers AI embeddings + Vectorize)
 - [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
@@ -207,11 +207,11 @@ fb_web_pages  id, site_id (CASCADE), p, url, title, hash, status (queued|done|sk
 fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same write as the page)
 ```
 
-- [ ] Migration `feedback_0005_web`; limits in `contract.ts`: 5 sites per product, 200 pages per site, 2 MB and 10 s
+- [x] Migration `feedback_0005_web`; limits in `contract.ts`: 5 sites per product, 200 pages per site, 2 MB and 10 s
       per fetch, 50 000 characters of text per page
-- [ ] Jobs: `runAlarm` takes handlers with a network stage (read under the lock, fetch outside it, write under the
+- [x] Jobs: `runAlarm` takes handlers with a network stage (read under the lock, fetch outside it, write under the
       lock), the only kind being `web_crawl` (payload `{ site }`); job payloads name a conversation or a site
-- [ ] `web.ts` (runs in `Db`): one page per job step, then the next step 1 s later (or the site's Crawl-delay, at most
+- [x] `web.ts` (runs in `Db`): one page per job step, then the next step 1 s later (or the site's Crawl-delay, at most
       10 s). The first step of a crawl reads `robots.txt` (the `*` group, Allow/Disallow longest match with `*` and
       `$`) and the sitemaps it names or `/sitemap.xml` (one level of sitemap index). Each step fetches one queued
       page, `redirect: 'manual'` followed at most 3 times on the same host, http/https only, `text/html` only;
@@ -221,23 +221,23 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
       `chunkArticle`; an unchanged page (same hash) keeps its chunks. When nothing is queued the crawl ends: pages not
       seen in it are deleted with their chunks, `crawled_at` set, the next crawl scheduled 7 days later. A step of an
       old crawl (deleted site, newer crawl) writes nothing
-- [ ] RPC (admin): `feedbackWebSites`, `feedbackAddWebSite` (starts the first crawl), `feedbackCrawlWebSite` ("Baca
+- [x] RPC (admin): `feedbackWebSites`, `feedbackAddWebSite` (starts the first crawl), `feedbackCrawlWebSite` ("Baca
       ulang"; a running crawl restarts), `feedbackDeleteWebSite` (pages, chunks, and job in one write),
       `feedbackWebPages`; a site of another product answers 404
-- [ ] Search: `searchHelp` in the `ai` scope also returns web chunks (`source: 'web'`, page id, URL, title);
+- [x] Search: `searchHelp` in the `ai` scope also returns web chunks (`source: 'web'`, page id, URL, title);
       `feedbackWebPage(productId, id)` gives a page's text to the agent
-- [ ] Agent: `search_help` results say `article_id` or `page_id`; new tool `read_page(id)`; `cite_sources` takes
+- [x] Agent: `search_help` results say `article_id` or `page_id`; new tool `read_page(id)`; `cite_sources` takes
       `ids` (articles) and `page_ids`; source cards for pages (`{ type: 'source', page_id, url, title }`) only for pages
       read in the turn; the widget and Inbox open them as external links; the prompt names websites as a source;
       `scripts/fake-ai.ts` reads and cites a page
-- [ ] Workspace section `website` "Sumber website" under Pengaturan (admins): sites with status ("Membaca 34 dari
+- [x] Workspace section `website` "Sumber website" under Pengaturan (admins): sites with status ("Membaca 34 dari
       200 halaman", "142 halaman, dibaca 3 Des 10.20", the error), "Baca ulang", "Hapus", "Tambah situs"; a site's
       pages (URL, title, status, reason); refreshes every 3 s while a crawl runs
-- [ ] Tests: HTML extraction (main text, skipped parts, headings, noindex, links), robots rules, a crawl over a
+- [x] Tests: HTML extraction (main text, skipped parts, headings, noindex, links), robots rules, a crawl over a
       stubbed `fetch` (sitemap, same host only, cap, redirect to another host refused, non-HTML skipped), re-crawl
       (unchanged page keeps its chunks, a vanished page is removed), delete, product isolation, the agent finding,
       reading, and citing a page; `bun run check`, `bun run test`
-- [ ] Manual pass: a small site served by the widget's test host, add it, watch the crawl, ask the fake AI, see the
+- [x] Manual pass: a small site served by the widget's test host, add it, watch the crawl, ask the fake AI, see the
       page card in the widget and the Inbox, re-crawl after a change, delete
 
 ## Log
@@ -316,3 +316,12 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   page headers became `SectionHeader` (h2: the workspace header holds the h1); the widget settings grid gained
   `grid-cols-1` (its install snippet overflowed narrow screens). `useCurrentProduct` and the remembered product are
   gone. Old paths redirect (`app/LegacyRedirect.tsx`); `/admin/...` pages leave with a full load (another SPA).
+- 2026-12-04: phase 5a built (website as knowledge). Deviations from the plan: `fb_web_sites.delay_ms` keeps the
+  site's step delay (robots.txt Crawl-delay, 1 to 10 s); the agent searches pages through their own RPC
+  (`feedbackSearchWeb`, at most 3 hits per query after the article hits) instead of a wider `searchHelp`; a page card
+  is its own card type (`page`, opened as an external link); the alarm runner takes handlers with a network stage
+  (`{ steps }`, which keep their own job); links in nav, header, and footer are followed though their text is left
+  out; a page whose text equals another page of the same crawl is skipped ("Isinya sama dengan ..."); a skipped or
+  failed page loses its chunks until a later crawl reads it; the site's error is the first page's error when no page
+  could be read. The manual pass ran with the provider the user has set (`cx/gpt-6.2-sol`), not the fake AI: it
+  searched, read, and cited a website page.

@@ -5,6 +5,13 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
+- 2026-12-04: **phase 5a built**, website as knowledge (PLAN "Phase 5a", deviations in PLAN's log): migration
+  `feedback_0005_web`; `crawl.ts` (fetch within limits, robots.txt, sitemaps, HTMLRewriter text) and `web.ts` (sites,
+  pages, the `web_crawl` job steps, `searchWeb`, `webPage`); `jobs.ts` runs handlers with a network stage; the agent's
+  `search_help` also finds pages, `read_page`, `cite_sources` with `page_ids`, `page` cards in the widget and Inbox;
+  the workspace section `website` ("Sumber website", `admin/WebSettings.tsx`); routes under `/api/admin/feedback/web`.
+  Tests in `web.test.ts` and `agent.test.ts`. Manual pass done (desktop, mobile, widget, Inbox, re-crawl, delete).
+  Committed, not pushed.
 - 2026-12-03: **phase 4b built**, the product workspace (PLAN, SPEC "Staff pages"): `/app/produk` (`app/Products.tsx`)
   and `/app/produk/<slug>/<bagian>` (`app/ProductWorkspace.tsx`); Masukan, Bantuan, Rilis, and the product settings
   (`admin/ProductGeneral.tsx`, `AiSettings.tsx`, `WidgetSettings.tsx`) are its sections; the top-bar switcher is gone;
@@ -17,10 +24,12 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   (`widget/app.tsx`, `portal/visitor-api.ts`); "Ambil alih" and cards in the Inbox; `/admin/feedback/ai`
   (`admin/AiPage.tsx`) and the product's AI and Aturan settings (`admin/AiSettings.tsx`); MCP `list_conversations` and
   `get_conversation`. Deviations are in PLAN's log.
-- No real model yet (the user chose a fake provider for now): the phase 4 manual pass ran with `scripts/fake-ai.ts`;
-  the pass with a real model is the one open item of phase 4.
-- `bun run check` and `bun run test` pass (578 tests); `init-project --check` OK; `bun run build` OK.
-- Phases 0 to 4b are pushed on `usecase/feedback` (082f0149). The user asks for pushes explicitly.
+- The local data now has a real provider (`cx/gpt-6.2-sol`, set by the user in Pengaturan > Asisten AI). The phase 5a
+  manual pass used it for a website answer; the full phase 4 pass with a real model (PLAN's last phase 4 item) is
+  still open.
+- `bun run check` and `bun run test` pass (590 tests); `init-project --check` OK.
+- Phases 0 to 4b are pushed on `usecase/feedback` (082f0149); phase 5a is local only. The user asks for pushes
+  explicitly.
 - Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954) and
   `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
   `feedback-<version>`, and the upload to the installer's R2 bucket under `feedback/<version>/` (zip, `.sha256`,
@@ -31,10 +40,12 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 
 ## Next
 
-- The user tests the install of `feedback/v0.2.0`; fix what they report, then release a patch (`feedback/v0.2.1`).
-- Phase 5: the user picks which options to build and in what order (PLAN, "Phase 5"); ask before building.
-- When the user has a model: set it in Admin > Pengaturan > Asisten AI, press "Uji koneksi" on `/admin/feedback/ai`,
-  and do the manual pass with a real model (PLAN's last phase 4 item).
+- Push phase 5a and release when the user asks (a minor release, `feedback/v0.3.0`: it has a migration).
+- The user tests the install of `feedback/v0.2.0`; fix what they report.
+- Phase 5: the user picks the next option (PLAN, "Phase 5": email, semantic search, images, AI changelog draft); ask
+  before building.
+- The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the
+  phase 4 flows (PLAN's last phase 4 item).
 
 ## Good to know
 
@@ -62,9 +73,16 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   (RestoKu), whose origins are the seeded widget domains; `?jwt=` on a host page identifies. The SSO secret of
   `kasir-pintar` was set by the manual pass (any 32+ characters; set a new one on the SSO tab to sign your own).
 - AI locally: `bun scripts/fake-ai.ts` (port 5390), then Pengaturan > Asisten AI: base URL
-  `http://localhost:5390/v1`, any key, model `fake`; the local data already has these. Keywords in the visitor's
-  message pick its tools (see the file's header); "gagal" makes it fail. Manual pass script:
-  `<scratchpad>/pw/phase4.mjs`.
+  `http://localhost:5390/v1`, any key, model `fake` (the local data has the user's real provider now; do not change
+  it without asking). Keywords in the visitor's message pick its tools (see the file's header); "gagal" makes it
+  fail; it reads and cites a website page when that is the best hit.
+- Website crawl locally: the alarm fetches from the dev server's Durable Object, so `http://localhost:<port>` works
+  (`parseSiteUrl` accepts `localhost`). Steps run 1 s apart. The local data has the site `http://localhost:5310/` on
+  "Kasir Pintar Pro" from the manual pass (`<scratchpad>/pw/host.ts` served it with the widget host page on :5300);
+  its weekly re-crawl fails when nothing serves that port. Tests make crawl jobs due and run the alarm in a loop
+  (`crawl()` in `web.test.ts`).
+- HTMLRewriter's `Element` has no `canHaveContent` in the types: `onEndTag` throws for an element without an end tag,
+  which `crawl.ts` catches.
 - Agent tests stub `globalThis.fetch` for the provider's URL; the Durable Objects run in the test isolate, so the
   stub reaches `FeedbackAgent` too.
 - A new migration needs a dev server restart (the Durable Object runs migrations when it starts).

@@ -5,7 +5,8 @@
 //   "tim" / "manusia" / "refund"   -> handoff_to_human (with the first support rule whose title appears in the message)
 //   "bug" / "error" / "fitur" / "tolong tambah" -> search_feedback, then vote_feedback or create_feedback
 //   "gagal"                        -> answers with HTTP 500 (to see the failure path)
-//   anything else                  -> search_help, read_article, cite_sources, then a short answer from the article
+//   anything else                  -> search_help, read_article (or read_page when the best hit is a website page),
+//                                     cite_sources, then a short answer from it
 declare const Bun: { serve(options: { port: number; fetch(request: Request): Response | Promise<Response> }): unknown }
 export {}
 const port = Number(process.argv[2] ?? 5390)
@@ -51,11 +52,19 @@ function decide(messages: ChatMessage[]): Step {
     const board = /board_id: name\): (\d+):/.exec(system)
     return { tool: 'create_feedback', args: { board_id: board ? Number(board[1]) : 0, title: visitor.slice(0, 70).replace(/^\w/, c => c.toUpperCase()), body: visitor } }
   }
-  const hits = results.get('search_help') as { results?: { article_id: number }[] } | undefined
+  const hits = results.get('search_help') as { results?: { article_id?: number; page_id?: number }[] } | undefined
   if (!hits) return { tool: 'search_help', args: { queries: [visitor.slice(0, 100)] } }
-  if (!hits.results?.length) return { text: 'Maaf, saya belum menemukan jawabannya di pusat bantuan. Mau saya teruskan ke tim?' }
+  const first = hits.results?.[0]
+  if (!first) return { text: 'Maaf, saya belum menemukan jawabannya di pusat bantuan. Mau saya teruskan ke tim?' }
+  if (first.page_id !== undefined) {
+    const page = results.get('read_page') as { id?: number; title?: string; text?: string } | undefined
+    if (!page) return { tool: 'read_page', args: { id: first.page_id } }
+    if (!results.has('cite_sources')) return { tool: 'cite_sources', args: { page_ids: [page.id] } }
+    const text = (page.text ?? '').replace(/<\/?untrusted_data[^>]*>/g, '').trim().split('\n').filter(Boolean).slice(0, 3).join('\n')
+    return { text: `Menurut halaman **${page.title}**:\n\n${text}` }
+  }
   const article = results.get('read_article') as { id?: number; title?: string; body?: string } | undefined
-  if (!article) return { tool: 'read_article', args: { id: hits.results[0]!.article_id } }
+  if (!article) return { tool: 'read_article', args: { id: first.article_id } }
   if (!results.has('cite_sources')) return { tool: 'cite_sources', args: { ids: [article.id] } }
   const body = (article.body ?? '').replace(/<\/?untrusted_data[^>]*>/g, '').trim().split('\n').filter(Boolean).slice(0, 3).join('\n')
   return { text: `Menurut artikel **${article.title}**:\n\n${body}` }

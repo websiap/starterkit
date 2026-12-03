@@ -15,6 +15,7 @@ import * as products from './products'
 import { rateAllowed, type RateCheck } from './rate'
 import { migrations } from './schema'
 import * as turns from './turns'
+import * as web from './web'
 import { findVisitor } from './visitors'
 
 // Customer support and product feedback for several products of one team (docs/feedback/SPEC.md). Tables are `fb_*`,
@@ -129,6 +130,15 @@ const plugin = definePlugin({
     feedbackDeleteRule: write(({ sql }: RpcContext, productId: number, id: number) => turns.deleteRule(sql, productId, id)),
     feedbackAiUsage: read(({ sql }: RpcContext, days: number) => turns.aiUsage(sql, days)),
 
+    // Websites the AI reads (web.ts): admins manage them; the alarm crawls them; the agent searches and reads pages.
+    feedbackWebSites: read(({ sql }: RpcContext, productId: number) => web.listSites(sql, productId)),
+    feedbackAddWebSite: write(({ storage }: RpcContext, productId: number, site: { url: string; host: string }) => web.addSite(storage, productId, site)),
+    feedbackCrawlWebSite: write(({ storage }: RpcContext, productId: number, id: number) => web.crawlSite(storage, productId, id)),
+    feedbackDeleteWebSite: write(({ storage }: RpcContext, productId: number, id: number) => web.deleteSite(storage, productId, id)),
+    feedbackWebPages: read(({ sql }: RpcContext, productId: number, siteId: number) => web.listPages(sql, productId, siteId)),
+    feedbackSearchWeb: read(({ sql }: RpcContext, productId: number, query: string, limit?: number) => web.searchWeb(sql, productId, query, limit)),
+    feedbackWebPage: read(({ sql }: RpcContext, productId: number, id: number) => web.webPage(sql, productId, id)),
+
     /** Counts a call against its limits (`fb_rate` is short-lived, left out of backups, but still a write). */
     feedbackRateAllowed: write(({ sql }: RpcContext, checks: RateCheck[], windowMs: number) => rateAllowed(sql, checks, windowMs)),
   },
@@ -146,13 +156,13 @@ const plugin = definePlugin({
   webSocketMessage: ({ sql }, socket) => live.receive(sql, socket),
   webSocketClose: (_ctx, socket, code) => socket.close(code === 1005 || code === 1006 ? 1000 : code),
   webSocketError: (_ctx, socket) => socket.close(1011, 'Koneksi berakhir'),
-  // After every write: the alarm points at the next job (snooze wake-ups), then the changes the write recorded go to the
+  // After every write: the alarm points at the next job (snooze wake-ups, crawl steps), then the changes the write recorded go to the
   // open sockets; other plugins' writes (sign out, a deleted or deactivated account) re-check staff sessions.
   afterWrite: ({ sql, state, storage }, method) => {
     jobs.scheduleAlarm(storage)
     live.flush(state, sql, !method.startsWith('feedback'))
   },
-  alarm: ctx => jobs.runAlarm(ctx, { snooze_wake: inbox.wakeSnoozed, run_timeout: turns.timeoutRun }),
+  alarm: ctx => jobs.runAlarm(ctx, { snooze_wake: inbox.wakeSnoozed, run_timeout: turns.timeoutRun, web_crawl: { steps: web.crawlStep } }),
 })
 export default plugin
 

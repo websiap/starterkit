@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { AlarmClock, ArrowLeft, BookOpen, Bot, CheckCircle2, ExternalLink, FileText, Hand, Inbox as InboxIcon, Lightbulb, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react'
+import { AlarmClock, ArrowLeft, BookOpen, Bot, CheckCircle2, ExternalLink, FileText, Globe, Hand, Inbox as InboxIcon, Lightbulb, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CONVERSATION_LABELS, INBOX_FILTERS, MESSAGE_LIMITS, type HelpHit, type InboxFilter, type InboxItem, type InboxPage, type InboxThread, type Message,
   type ProductSummary } from '@/features/feedback/contract'
@@ -269,6 +269,9 @@ function StaffMessage({ message, visitor, productSlug }: { message: Message; vis
     {message.cards.length > 0 && <ul className="space-y-1 text-xs">{message.cards.map(card => card.type === 'source'
       ? <li key={`s${card.article_id}`}><a href={`/p/${productSlug}/bantuan/artikel/${card.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
           <FileText className="size-3.5" aria-hidden="true" />Sumber: {card.title}</a></li>
+      : card.type === 'page'
+      ? <li key={`w${card.page_id}`}><a href={card.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
+          <Globe className="size-3.5" aria-hidden="true" />Sumber: {card.title}</a></li>
       : <li key={`p${card.post_id}${card.action}`}><Link to={`${workspacePath(productSlug ?? '', 'masukan')}?view=${card.post_id}`} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
           <Lightbulb className="size-3.5" aria-hidden="true" />{{ created: 'Membuat', voted: 'Mendukung', commented: 'Mengomentari' }[card.action]} masukan: {card.title}</Link></li>)}</ul>}
   </li>

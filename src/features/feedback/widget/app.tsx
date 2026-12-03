@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, ChevronRight, ExternalLink, FileText, Home, Lightbulb, MessageCircle, RotateCcw, Search, Send, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronRight, ExternalLink, FileText, Globe, Home, Lightbulb, MessageCircle, RotateCcw, Search, Send, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import { MESSAGE_LIMITS, STATUS_LABELS, type AgentEvent, type MessageCard, type Article, type ArticleSummary, type Collection, type HelpHit, type Message, type PostDetail, type PostPage,
   type VisitorConversation, type VisitorThread } from '../contract'
@@ -588,18 +588,24 @@ function TurnBubble({ turn, onArticle }: { turn: Turn; onArticle: (id: number) =
   </li>
 }
 
-/** Sources (help articles, opened in Bantuan) and feedback posts (opened on the portal) under an AI message. */
+/** Sources (help articles, opened in Bantuan; website pages, opened in a new tab) and feedback posts (opened on the portal) under an AI message. */
 function Cards({ cards, onArticle }: { cards: MessageCard[]; onArticle: (id: number) => void }) {
   if (!cards.length) return null
   const sources = cards.filter(card => card.type === 'source')
+  const pages = cards.filter(card => card.type === 'page')
   const posts = cards.filter(card => card.type === 'post')
   const verb = { created: 'Tercatat', voted: 'Didukung', commented: 'Ditambahkan' } as const
   return <div className="space-y-1.5 pt-1 text-left">
-    {sources.length > 0 && <p className="text-xs text-muted-foreground">Sumber:</p>}
+    {sources.length + pages.length > 0 && <p className="text-xs text-muted-foreground">Sumber:</p>}
     {sources.map(card => <button key={`s${card.article_id}`} type="button" onClick={() => onArticle(card.article_id)}
       className="flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-left text-sm hover:bg-muted">
       <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{card.title}</span>
     </button>)}
+    {pages.map(card => <a key={`w${card.page_id}`} href={card.url} target="_blank" rel="noreferrer"
+      className="flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-left text-sm hover:bg-muted">
+      <Globe className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{card.title}</span>
+      <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </a>)}
     {posts.map(card => <a key={`p${card.post_id}${card.action}`} href={`/p/${slug}/masukan/${card.slug}`} target="_blank" rel="noreferrer"
       className="flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm hover:bg-muted">
       <Lightbulb className="size-4 shrink-0 text-primary" aria-hidden="true" />

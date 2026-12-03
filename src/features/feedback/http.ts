@@ -16,6 +16,7 @@ export const invalid = (c: Context<Env>, errors: Record<string, string>) => c.js
 export const invalidId = (c: Context<Env>) => bad(c, 'ID tidak valid.')
 export const productMissing = (c: Context<Env>) => c.json({ error: 'Produk tidak ditemukan.' }, 404)
 export const boardMissing = (c: Context<Env>) => c.json({ error: 'Papan tidak ditemukan.' }, 404)
+export const siteMissing = (c: Context<Env>) => c.json({ error: 'Situs tidak ditemukan.' }, 404)
 
 /** Counts this caller's use of an action in one product, by IP; false once over `limit` in `windowMs`. */
 export const allowed = (c: Context<Env>, productId: number, action: string, limit: number, windowMs: number) =>

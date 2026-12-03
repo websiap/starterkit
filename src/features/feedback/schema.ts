@@ -294,9 +294,44 @@ const AGENT = `CREATE TABLE fb_agent_runs (
   CREATE INDEX fb_rules_product ON fb_rules(product_id, position);
   ALTER TABLE fb_conversations ADD COLUMN handoff_rule_id INTEGER REFERENCES fb_rules(id) ON DELETE SET NULL;`
 
+// Website as knowledge (phase 5a). A site is read page by page by the alarm (`web_crawl` jobs); its pages' text is
+// chunked into `fb_chunks` (`source = 'web'`, `source_id` = the page) in the same write as the page. `crawl` numbers
+// the site's crawls: a step of an older crawl writes nothing, and pages not seen in the latest crawl are removed.
+const WEB = `CREATE TABLE fb_web_sites (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    url TEXT NOT NULL,
+    host TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'idle' CHECK(status IN ('idle', 'crawling')),
+    crawl INTEGER NOT NULL DEFAULT 0,
+    robots TEXT,
+    delay_ms INTEGER NOT NULL DEFAULT 1000,
+    page_count INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    crawled_at INTEGER,
+    next_crawl_at INTEGER,
+    created_at INTEGER NOT NULL,
+    UNIQUE (product_id, url)
+  );
+  CREATE TABLE fb_web_pages (
+    id INTEGER PRIMARY KEY,
+    site_id INTEGER NOT NULL REFERENCES fb_web_sites(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    url TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    hash TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued', 'done', 'skipped', 'failed')),
+    seen_crawl INTEGER NOT NULL,
+    error TEXT,
+    fetched_at INTEGER,
+    UNIQUE (site_id, url)
+  );
+  CREATE INDEX fb_web_pages_queue ON fb_web_pages(site_id, status, id);`
+
 export const migrations: Migration[] = [
   { name: 'feedback_0001_core', sql: CORE },
   { name: 'feedback_0002_help', sql: HELP },
   { name: 'feedback_0003_inbox', sql: INBOX },
   { name: 'feedback_0004_agent', sql: AGENT },
+  { name: 'feedback_0005_web', sql: WEB },
 ]

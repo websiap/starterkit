@@ -61,7 +61,7 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
   }
   if (!config.baseUrl || !config.apiKey || !model) { await fail('AI provider is not configured.'); return }
 
-  const state: TurnState = { read: new Map(), cited: [], cards: [], handoff: null }
+  const state: TurnState = { read: new Map(), readPages: new Map(), cited: [], citedPages: [], cards: [], handoff: null }
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt(context) },
     ...context.history.map((message): ChatMessage => message.role === 'visitor' ? { role: 'user', content: message.body }
@@ -105,7 +105,7 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
     emit({ t: 'delta', text: (text === state.handoff.notice ? '' : '\n\n') + state.handoff.notice })
   }
   const cards = [...sourceCards(state), ...state.cards]
-  for (const card of cards) if (card.type === 'source') emit({ t: 'card', card })
+  for (const card of cards) if (card.type !== 'post') emit({ t: 'card', card })
   const saved = await db.feedbackSaveAiReply(runId, {
     text: text.trim(), cards, model, usage, toolCalls,
     handoff: state.handoff && { reason: state.handoff.reason, ruleId: state.handoff.ruleId },

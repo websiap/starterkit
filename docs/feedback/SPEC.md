@@ -128,7 +128,7 @@ and "Salin alamat portal"; on the left the section navigation (a select on mobil
 | `masukan` (the default) | (top) | staff | Posts table with filters and bulk status, post sheet beside it, board manager for admins. |
 | `bantuan` | Konten | staff | Collections and articles, editor with preview and "Boleh dipakai AI". |
 | `rilis` | Konten | staff | Changelog drafts and published entries, linked posts. |
-| `umum`, `widget`, `ai`, `aturan`, `sso` | Pengaturan | admins | Name, colour, logo, archive; widget (live launcher preview, install snippet); AI; support rules; SSO. |
+| `umum`, `widget`, `ai`, `aturan`, `website`, `sso` | Pengaturan | admins | Name, colour, logo, archive; widget (live launcher preview, install snippet); AI; support rules; websites the AI reads (phase 5a); SSO. |
 
 - An unknown product or section, and a settings section opened by a member, show the 404 page. Admins also open an
   archived product's workspace (to restore it); members do not see archived products.
@@ -352,17 +352,18 @@ page title and URL for context).
 
 | Tool | Does |
 |---|---|
-| `search_help(queries[1..4])` | FTS over the product's `fb_chunks` of published, AI-allowed articles (and phase-5 web pages); returns source id, title, heading, excerpt. |
+| `search_help(queries[1..4])` | FTS over the product's `fb_chunks` of published, AI-allowed articles, then of its website pages (phase 5a); returns `article_id` or `page_id` (with the URL), title, heading, excerpt. |
 | `read_article(id)` | Full Markdown of a published, AI-allowed article. |
+| `read_page(id)` | Text of a website page of the product (phase 5a). |
 | `search_feedback(query)` | FTS over the product's public posts (not merged), with status and votes. |
 | `create_feedback(board_id, title, body)` | New post, source `agent`, author = the visitor, linked to the conversation, voted by the visitor. One per visitor message; a retry returns the same post. |
 | `vote_feedback(post_id)` | Vote for the visitor (and subscribe, phase 5). |
 | `comment_feedback(post_id, body)` | Add the visitor's new details to an existing post. |
-| `cite_sources(ids[1..3])` | The articles that support the final answer; checked after the turn (below). |
+| `cite_sources(ids, page_ids)` | The articles (`ids`) and website pages (`page_ids`) that support the final answer, three at most; checked after the turn (below). |
 | `handoff_to_human(reason, rule_id?, customer_notice)` | Ends AI handling; the conversation becomes `open` with the reason. Only after an explicit request, an accepted offer, or a matching support rule. Never in parallel with another tool. |
 
 - **Citations** are kept only for articles that `read_article` returned in this turn and that are still published and
-  AI-allowed; others are dropped silently. Feedback cards come from tool results, not from the model's text.
+  AI-allowed, and for pages that `read_page` returned in this turn; others are dropped silently. Feedback cards come from tool results, not from the model's text.
 - Every tool runs inside the conversation's product: ids from another product answer "not found" to the model.
 - Tool arguments are validated with the feature's `contract.ts` schemas; a bad call returns an error to the model, not to
   the visitor.
@@ -425,8 +426,9 @@ Keys `feedback.<operation>`, calling the same RPC methods as the routes, with `u
 - **Email**: handoff notice to `feedback.supportEmail` (with the product's name); staff replies emailed to a visitor with an email who is not online
   (batched, 2 minutes); replies by email come back through the `email` hook to the conversation (reply-to
   `c<id>.<hmac>@<domain>`); status changes to subscribers of a post. Needs Email Sending and Email Routing on the domain.
-- **Website as knowledge**: crawl a site (robots.txt, sitemap, same host, at most 200 pages), HTMLRewriter text
-  extraction, chunks with `source = 'web'`, re-crawl on demand or weekly. One page per job step.
+- **Website as knowledge** (built, PLAN "Phase 5a"): crawl a site (robots.txt, sitemap, same host, at most 200 pages),
+  HTMLRewriter text extraction, chunks with `source = 'web'`, re-crawl on demand or weekly. One page per job step.
+  Admins manage up to 5 sites per product in the workspace section "Sumber website"; pages are for the AI only.
 - **Semantic search**: Workers AI embeddings (multilingual model) + a Vectorize index for chunks and posts; FTS stays the
   fallback. Also powers "similar posts" and duplicate suggestions in the staff table.
 - **Images** in chat and posts (R2, 5 MB, JPEG/PNG/WebP), and image input to the model when it supports it.
