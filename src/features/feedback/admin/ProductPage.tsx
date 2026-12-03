@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LIMITS, type Product } from '@/features/feedback/contract'
@@ -8,6 +8,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import Missing from '@/ui/Missing'
 import { PageHeader } from '@/ui/page'
@@ -15,10 +16,15 @@ import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { logoUrl } from '../app/current-product'
 import { ProductMark } from '../app/ProductMark'
 import { ColorPicker } from './ColorPicker'
+import { SsoSettings, WidgetSettings } from './WidgetSettings'
 
-/** `/admin/feedback/produk/:slug`. Tabs Portal, Widget, AI, Aturan, and SSO come with the phases that use them. */
+const TABS = ['umum', 'widget', 'sso'] as const
+
+/** `/admin/feedback/produk/:slug`: tabs Umum, Widget, and SSO (`?tab=`). AI and Aturan come with the AI agent. */
 export default function ProductPage() {
   const { slug } = useParams()
+  const [params, setParams] = useSearchParams()
+  const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab')! : 'umum'
   const { data: products, error } = useQuery<Product[]>({ queryKey: ['/api/admin/feedback/products'] })
   if (error) return <p role="alert" className="text-destructive">{error.message}</p>
   if (!products) return <p role="status">Memuat produk…</p>
@@ -28,9 +34,20 @@ export default function ProductPage() {
     <PageHeader back={{ to: '/admin/feedback/produk', label: 'Semua produk' }}
       title={<span className="flex items-center gap-3"><ProductMark product={{ ...product, color: product.settings.color }} className="size-8 text-base" />{product.name}</span>}
       description={product.archived_at === null ? <>Portal di <a href={`/p/${product.slug}`} target="_blank" rel="noreferrer" className="underline underline-offset-2"><code>/p/{product.slug}</code></a></> : 'Diarsipkan: portal dan widget mati.'} />
-    <General key={product.updated_at} product={product} />
-    <Logo product={product} />
-    {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
+    <Tabs value={tab} onValueChange={value => setParams(current => { const next = new URLSearchParams(current); if (value === 'umum') next.delete('tab'); else next.set('tab', value); return next }, { replace: true })}>
+      <TabsList>
+        <TabsTrigger value="umum">Umum</TabsTrigger>
+        <TabsTrigger value="widget">Widget</TabsTrigger>
+        <TabsTrigger value="sso">SSO</TabsTrigger>
+      </TabsList>
+      <TabsContent value="umum" className="space-y-6 pt-4">
+        <General key={product.updated_at} product={product} />
+        <Logo product={product} />
+        {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
+      </TabsContent>
+      <TabsContent value="widget" className="pt-4"><WidgetSettings key={product.updated_at} product={product} /></TabsContent>
+      <TabsContent value="sso" className="pt-4"><SsoSettings key={product.updated_at} product={product} /></TabsContent>
+    </Tabs>
   </div>
 }
 

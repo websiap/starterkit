@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { clientKey } from '@/features/auth/http'
 import { database } from '@/server/db'
-import type { HelpFailure, PostFailure, Product } from './contract'
+import type { ConversationFailure, HelpFailure, PostFailure, Product } from './contract'
 
 /** A positive integer from a path parameter or a query/body value, or null. */
 export function positiveId(value: unknown): number | null {
@@ -100,10 +100,26 @@ export function helpFailed(c: Context<Env>, error: HelpFailure) {
   return c.json({ error: message, code: error }, status as 400 | 403 | 404 | 409)
 }
 
+const CONVERSATION_FAILURES: Record<ConversationFailure | 'guests-off', [number, string]> = {
+  missing: [404, 'Percakapan tidak ditemukan.'],
+  ai: [409, 'Percakapan ini sedang ditangani AI. Ambil alih dulu.'],
+  closed: [409, 'Percakapan ini sudah selesai.'],
+  'guests-off': [403, 'Masuk lewat aplikasi dulu untuk mengirim pesan.'],
+}
+
+/** The answer for a conversation write that failed. */
+export function conversationFailed(c: Context<Env>, error: ConversationFailure | 'guests-off') {
+  const [status, message] = CONVERSATION_FAILURES[error]
+  return c.json({ error: message, code: error }, status as 403 | 404 | 409)
+}
+
 /** Daily and hourly limits of visitor writes, per visitor (per IP five times these). */
 export const VISITOR_LIMITS = {
   post: [10, 24 * 60 * 60 * 1000],
   comment: [60, 24 * 60 * 60 * 1000],
   vote: [300, 60 * 60 * 1000],
   helpful: [300, 60 * 60 * 1000],
+  conversation: [20, 24 * 60 * 60 * 1000],
+  message: [200, 24 * 60 * 60 * 1000],
+  identify: [60, 60 * 60 * 1000],
 } as const satisfies Record<string, readonly [number, number]>

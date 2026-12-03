@@ -94,32 +94,32 @@ done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other bran
 
 ## Phase 3: widget and Inbox (people only)
 
-- [ ] Migration `feedback_0003_inbox`: conversations (no `handoff_rule_id` yet), messages (with `client_id`), and
+- [x] Migration `feedback_0003_inbox`: conversations (no `handoff_rule_id` yet), messages (with `client_id`), and
       `ALTER TABLE fb_posts ADD COLUMN conversation_id ... REFERENCES fb_conversations`
-- [ ] `/widget.js?p=<slug>` loader generated per product (settings and widget domains written in;
+- [x] `/widget.js?p=<slug>` loader generated per product (settings and widget domains written in;
       no API call; does nothing on an unlisted origin), launcher, close behaviours, hidden iframe after idle,
       `postMessage` with origin checks both ways, unread badge, queue API
-- [ ] `/widget/<slug>`: its own document (boot script, then the full widget), not `spaPage()`; with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
-- [ ] One widget-origin matcher for the loader, the iframe's `postMessage` check, and `frame-ancestors`; tests: the
+- [x] `/widget/<slug>`: its own document (boot script, then the full widget), not `spaPage()`; with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
+- [x] One widget-origin matcher for the loader, the iframe's `postMessage` check, and `frame-ancestors`; tests: the
       wildcard matches `https://a.kasirpintar.id`, not `https://kasirpintar.id`, `https://evilkasirpintar.id`, or
       `http://a.kasirpintar.id`
-- [ ] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (conversations, posts, comments by
+- [x] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (conversations, posts, comments by
       update; votes and article votes insert-or-ignore, recount; test: a guest's post stays editable after identify),
       logout; tests with expired, too-long (`exp` over 10 minutes), forged, non-HS256, and other-product
       tokens; a second browser identifying as the same `sub` keeps the first browser's token
-- [ ] Conversations: start, visitor message (`client_id` idempotency: a retry returns the saved message), `after=<seq>`
+- [x] Conversations: start, visitor message (`client_id` idempotency: a retry returns the saved message), `after=<seq>`
       reads, read marks (team-wide)
-- [ ] Inbox `/app`: all products or one, product chips, list with filters and search, thread, visitor panel, reply, internal note, snooze, close
-- [ ] WebSockets: staff socket (session), widget socket (HMAC ticket, key from `SETTINGS_KEY` by HKDF), `afterWrite` events, reconnect with backoff;
+- [x] Inbox `/app`: all products or one, product chips, list with filters and search, thread, visitor panel, reply, internal note, snooze, close
+- [x] WebSockets: staff socket (session), widget socket (HMAC ticket, key from `SETTINGS_KEY` by HKDF), `afterWrite` events, reconnect with backoff;
       widget `/unread` polling while closed (only with a token and a conversation); deleting a staff account closes
       its sockets
-- [ ] Alarm: snooze wake-ups through `fb_jobs`
-- [ ] "Hapus data pengguna" (admin) in the visitor panel, also deleting the visitor's tokens, article votes (recount),
+- [x] Alarm: snooze wake-ups through `fb_jobs`
+- [x] "Hapus data pengguna" (admin) in the visitor panel, also deleting the visitor's tokens, article votes (recount),
       and guest rows merged into them; "Pengguna dihapus" and "Mantan anggota tim" labels; the visitor's posts lose
       `conversation_id`; tests
-- [ ] Product page tabs Widget (live launcher preview, install snippet with copy, warning while no widget domain is
+- [x] Product page tabs Widget (live launcher preview, install snippet with copy, warning while no widget domain is
       set) and SSO
-- [ ] Manual pass: a test host page on another port embeds the widget; a guest writes, staff replies from the Inbox,
+- [x] Manual pass: a test host page on another port embeds the widget; a guest writes, staff replies from the Inbox,
       the reply appears live; identify with a JWT moves the guest's thread to the identified visitor; a second host page
       with the other product lands in the same Inbox with its own chip
 
@@ -200,3 +200,16 @@ done 2026-12-03. Before each item, check SPEC's "Reuse" table and the other bran
   works for guests even with guests off (it is not a post, vote, or comment); members delete drafts, only admins
   change or delete a published entry; articles reorder with up/down buttons instead of drag; the demo seed adds the
   prototype's articles and changelog, each part skipped for a product that already has some.
+- 2026-12-03: phase 3 built. Deviations from the spec: the Inbox's unread count sits in the top bar (the starter's
+  sidebar has no badge slot), next to the product switcher, which shows per-product counts; the count is conversations
+  in Perlu dibalas a visitor wrote in after the team last read them; `fb_conversations` gained `last_visitor_seq` (the
+  unread mark) and `page_title`; until phase 4 every conversation starts `open` with "Tim kami akan membalas di sini.",
+  and a visitor writing on a closed one reopens it with the same line; a guest may not start a conversation when the
+  product takes no guests; the staff thread refetches whole (the widget asks `after=<seq>`); the loader's launcher
+  lives in an open shadow root, and its close behaviours are a small dismiss button (`collapse` leaves a "Bantuan"
+  side tab, `hide` hides it until reload); the widget's Masukan tab lists and votes on posts and sends new ones, and
+  opens a post on the portal; deleting a staff account closes its sockets through `afterWrite` re-checking sessions
+  (no `userDeleted` hook needed); the alarm reads due jobs under the lock (the lock test requires it); the staff help
+  endpoint takes `?q=` for "Sisipkan artikel"; product page tabs are Umum, Widget, and SSO (AI and Aturan in phase 4);
+  the demo seed adds the prototype's conversations (without AI turns) and widget domains `http://localhost:5300` and
+  `:5301` for the test host pages.

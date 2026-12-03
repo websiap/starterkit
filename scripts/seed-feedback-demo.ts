@@ -1,11 +1,12 @@
 // Demo data for the feedback plugin (usecase/feedback): the prototype's two products, Kasir Pintar and RestoKu, with
-// posts on their boards, votes from many guests, statuses, team comments, internal notes, help articles, and changelog
-// entries. Goes through the app's own API, so counts stay consistent.
+// posts on their boards, votes from many guests, statuses, team comments, internal notes, help articles, changelog
+// entries, widget conversations, and widget domains for local test pages (http://localhost:5300 and :5301). Goes through the app's own API, so counts stay consistent.
 //
 //   SEED_USER=admin SEED_PASSWORD=... bun run seed:demo [http://localhost:5173]
 //
 // For local development only: guests are spread over fake CF-Connecting-IP addresses to stay under the public rate
-// limits. Safe to run again: each part (posts, articles, changelog) is skipped for a product that already has some.
+// limits. Safe to run again: each part (posts, articles, changelog, conversations) is skipped for a product that
+// already has some.
 // Everything is created now (no back-dating).
 const B = (process.argv[2] ?? 'http://localhost:5173').replace(/\/$/, '')
 const USER = process.env.SEED_USER
@@ -43,6 +44,23 @@ type Seed = { board: 0 | 1 | 2; title: string; body: string; status: 'review' | 
 
 type ArticleSeed = { collection: string; title: string; summary?: string; body: string; ai?: boolean; draft?: boolean; helpful?: [number, number] }
 type ReleaseSeed = { version: string; title: string; body: string; posts: string[] }
+/** A widget conversation: the visitor's messages, then the team's replies; `end` closes or snoozes it. */
+type ConversationSeed = { page: string; messages: string[]; replies?: string[]; note?: string; end?: 'closed' | 'snoozed' }
+
+const CONVERSATIONS: Record<string, ConversationSeed[]> = {
+  'kasir-pintar': [
+    { page: '/langganan', messages: ['Saya kepotong dua kali untuk langganan bulan ini, bisa dikembalikan?'], note: 'Cek di dashboard pembayaran, transaksi 2 Des.' },
+    { page: '/produk', messages: ['Cara impor produk dari Excel gimana?'], replies: ['Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya.'], end: 'snoozed' },
+    { page: '/laporan', messages: ['Laporan bulanan bisa diekspor?'], replies: ['Bisa, dari Laporan lalu tombol Ekspor (Excel atau PDF).'], end: 'closed' },
+  ],
+  restoku: [
+    { page: '/meja', messages: ['QR meja tidak bisa dibuka pelanggan sejak tadi siang, tolong dicek.'] },
+    { page: '/kasir', messages: ['Bisa bagi tagihan per orang?'], replies: ['Bisa. Buka pesanan meja, tekan Bagi tagihan, lalu pilih item untuk tiap orang atau bagi rata.'], end: 'closed' },
+  ],
+}
+
+/** The local test pages the manual pass embeds the widget in. */
+const WIDGET_DOMAINS: Record<string, string> = { 'kasir-pintar': 'http://localhost:5300', restoku: 'http://localhost:5301' }
 
 const PRODUCTS: { slug: string; name: string; color: string; posts: Seed[]; collections: string[]; articles: ArticleSeed[]; releases: ReleaseSeed[] }[] = [
   { slug: 'kasir-pintar', name: 'Kasir Pintar', color: '#990f3d', posts: [
@@ -95,6 +113,7 @@ for (const seed of PRODUCTS) {
   await seedPosts(seed, id)
   await seedArticles(seed, id)
   await seedReleases(seed, id)
+  await seedConversations(seed, id)
 }
 
 async function seedPosts(seed: (typeof PRODUCTS)[number], id: number) {
@@ -148,6 +167,26 @@ async function seedReleases(seed: (typeof PRODUCTS)[number], id: number) {
     await ok(`/api/admin/feedback/changelog/${entry.id}/publish`, 'POST', { productId: id, markDone: true })
   }
   console.log(`${seed.slug}: ${seed.releases.length} catatan rilis diterbitkan.`)
+}
+
+async function seedConversations(seed: (typeof PRODUCTS)[number], id: number) {
+  const product = (await ok<{ id: number; widget_domains: string }[]>('/api/admin/feedback/products')).find(item => item.id === id)!
+  if (!product.widget_domains.trim()) await ok(`/api/admin/feedback/products/${id}`, 'PUT', { widgetDomains: WIDGET_DOMAINS[seed.slug] })
+  if ((await ok<{ items: unknown[] }>(`/api/feedback/inbox?productId=${id}&filter=all`)).items.length) { console.log(`${seed.slug}: sudah ada percakapan, dilewati.`); return }
+  const items = CONVERSATIONS[seed.slug] ?? []
+  for (const item of items) {
+    const visitor = guest()
+    const clientId = () => crypto.randomUUID().replace(/-/g, '')
+    const [first, ...rest] = item.messages
+    const { conversation } = await ok<{ conversation: { id: number } }>(`/api/feedback/v/${seed.slug}/conversations`, 'POST',
+      { body: first, clientId: clientId(), pageUrl: `https://app.${seed.slug}.example${item.page}`, pageTitle: seed.name }, visitor)
+    for (const body of rest) await ok(`/api/feedback/v/${seed.slug}/conversations/${conversation.id}/messages`, 'POST', { body, clientId: clientId() }, visitor)
+    if (item.note) await ok(`/api/feedback/conversations/${conversation.id}/messages`, 'POST', { body: item.note, clientId: clientId(), internal: true })
+    for (const body of item.replies ?? []) await ok(`/api/feedback/conversations/${conversation.id}/messages`, 'POST', { body, clientId: clientId() })
+    if (item.end === 'closed') await ok(`/api/feedback/conversations/${conversation.id}/close`, 'POST')
+    if (item.end === 'snoozed') await ok(`/api/feedback/conversations/${conversation.id}/snooze`, 'POST', { until: Date.now() + 24 * 60 * 60 * 1000 })
+  }
+  console.log(`${seed.slug}: ${items.length} percakapan dibuat.`)
 }
 
 export {}

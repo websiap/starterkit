@@ -216,7 +216,53 @@ const HELP = `CREATE TABLE fb_collections (
   );
   CREATE INDEX fb_changelog_posts_post ON fb_changelog_posts(post_id);`
 
+// Widget conversations and the shared Inbox (phase 3). `handoff_rule_id` waits for `fb_rules` (phase 4). Every
+// conversation change bumps `last_seq`; messages carry their `seq`, and `client_id` makes a retried send idempotent.
+const INBOX = `CREATE TABLE fb_conversations (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id),
+    visitor_id INTEGER NOT NULL REFERENCES fb_visitors(id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK(status IN ('ai', 'open', 'snoozed', 'closed')),
+    subject TEXT NOT NULL DEFAULT '',
+    last_seq INTEGER NOT NULL DEFAULT 0,
+    last_message_at INTEGER NOT NULL,
+    last_visitor_seq INTEGER NOT NULL DEFAULT 0,
+    visitor_read_seq INTEGER NOT NULL DEFAULT 0,
+    staff_read_seq INTEGER NOT NULL DEFAULT 0,
+    snooze_until INTEGER,
+    handoff_reason TEXT,
+    takeover_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    takeover_pending_since INTEGER,
+    page_url TEXT,
+    page_title TEXT,
+    created_at INTEGER NOT NULL,
+    closed_at INTEGER
+  );
+  CREATE INDEX fb_conversations_list ON fb_conversations(product_id, status, last_message_at DESC);
+  CREATE INDEX fb_conversations_recent ON fb_conversations(last_message_at DESC);
+  CREATE INDEX fb_conversations_visitor ON fb_conversations(visitor_id, last_message_at DESC);
+  CREATE INDEX fb_conversations_takeover ON fb_conversations(takeover_by) WHERE takeover_by IS NOT NULL;
+  CREATE TABLE fb_messages (
+    id INTEGER PRIMARY KEY,
+    conversation_id INTEGER NOT NULL REFERENCES fb_conversations(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('visitor', 'ai', 'staff', 'system', 'note')),
+    author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    client_id TEXT,
+    body TEXT NOT NULL,
+    cards TEXT NOT NULL DEFAULT '[]',
+    files TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    UNIQUE (conversation_id, seq),
+    UNIQUE (conversation_id, client_id)
+  );
+  CREATE INDEX fb_messages_user ON fb_messages(author_user_id) WHERE author_user_id IS NOT NULL;
+  ALTER TABLE fb_posts ADD COLUMN conversation_id INTEGER REFERENCES fb_conversations(id) ON DELETE SET NULL;
+  CREATE INDEX fb_posts_conversation ON fb_posts(conversation_id) WHERE conversation_id IS NOT NULL;
+  CREATE INDEX fb_jobs_kind ON fb_jobs(kind, run_at);`
+
 export const migrations: Migration[] = [
   { name: 'feedback_0001_core', sql: CORE },
   { name: 'feedback_0002_help', sql: HELP },
+  { name: 'feedback_0003_inbox', sql: INBOX },
 ]

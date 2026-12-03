@@ -1,6 +1,6 @@
 import { BookOpen, Boxes, Inbox, MessagesSquare, Rocket } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
-import { ProductSwitcher } from './app/ProductSwitcher'
+import { StaffHeader } from './app/StaffHeader'
 
 export default defineClient({
   nav: [
@@ -10,5 +10,5 @@ export default defineClient({
     { area: 'app', path: '/app/rilis', label: 'Rilis', icon: Rocket, order: 3 },
     { area: 'admin', path: '/admin/feedback/produk', label: 'Produk', icon: Boxes, order: 10 },
   ],
-  header: { app: ProductSwitcher, admin: ProductSwitcher },
+  header: { app: StaffHeader, admin: StaffHeader },
 })

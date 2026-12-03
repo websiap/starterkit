@@ -5,21 +5,23 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
-- 2026-12-03: **phases 0, 1, and 2 built**, each with its manual pass (PLAN). Phase 2: collections, articles, chunks
-  with FTS, helpful answers (`help.ts`), changelog (`changelog.ts`), staff `/app/bantuan` and `/app/rilis`, portal
-  `/p/<slug>/bantuan...` and `/p/<slug>/rilis...`, help and changelog MCP tools, and the seed's articles and changelog.
+- 2026-12-03: **phases 0 to 3 built**, each with its manual pass (PLAN). Phase 3: conversations and Inbox
+  (`inbox.ts`), SSO identify, claim, logout, and visitor deletion (`identity.ts`, tokens checked in `sso.ts`), live
+  sockets (`live.ts`, staff and widget), snooze jobs and the alarm (`jobs.ts`), the loader `/widget.js?p=` and
+  `/widget/<slug>` (`widget/`: `loader.ts`, `boot.ts`, `bridge.ts`, lazy `app.tsx`), the staff Inbox (`app/Inbox.tsx`,
+  `app/live.ts`, `app/StaffHeader.tsx`), and the product page's Widget and SSO tabs (`admin/WidgetSettings.tsx`).
   Deviations are in PLAN's log.
-- `bun run check` and `bun run test` pass (559 tests); `init-project --check` OK; `bun run build` OK.
-- Phases 0 and 1 are pushed on `usecase/feedback`; phase 2 is committed, not pushed. The user asks for pushes
-  explicitly.
+- `bun run check` and `bun run test` pass (568 tests); `init-project --check` OK; `bun run build` OK.
+- Phases 0 and 1 are pushed on `usecase/feedback`; phases 2 and 3 are committed, not pushed. The user asks for
+  pushes explicitly.
 - The branch lives in the worktree `/home/fadlee/Projects/websiap-starterkit-feedback`; the main checkout stays on
   `main`. Never use a bare `git stash` (the stash is shared between worktrees).
 
 ## Next
 
-- Phase 3 (widget and Inbox) from its first item: `feedback_0003_inbox` (conversations, messages with `client_id`,
-  `fb_posts.conversation_id`). The widget's Bantuan tab uses the visitor API `/api/feedback/v/<slug>/articles` (search
-  and collections) and `/articles/<id>`, already built.
+- Phase 4 (AI agent) starts by choosing the AI provider and model for `.dev.vars` **with the user** (PLAN's first
+  item): ask before building. Then `feedback_0004_agent`. Conversations already have the `ai` status, and the Inbox
+  shows a placeholder where "Ambil alih" goes; `staffReply` refuses a reply in `ai` (409 `ai`).
 
 ## Good to know
 
@@ -42,4 +44,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - The prototype is one static HTML file with fake data (`docs/feedback/prototype/index.html`). A private copy is at
   https://claude.ai/artifact/YJkadFoudydggavcECC4xv (slug `fd85ccad-6045-44de-87b1-ac18449996df`); republish with
   `publish_files` after editing it.
+- Widget manual pass: `bun run <scratchpad>/pw/host.ts` serves test host pages on :5300 (Kasir Pintar) and :5301
+  (RestoKu), whose origins are the seeded widget domains; `?jwt=` on a host page identifies. The SSO secret of
+  `kasir-pintar` was set by the manual pass (any 32+ characters; set a new one on the SSO tab to sign your own).
+- A new migration needs a dev server restart (the Durable Object runs migrations when it starts).
 - Code to reuse from `main` and other branches: SPEC, "Reuse".

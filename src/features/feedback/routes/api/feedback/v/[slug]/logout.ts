@@ -1,0 +1,13 @@
+import type { Handler } from 'hono'
+import type { Env } from '@/server/types'
+import { database } from '@/server/db'
+import { visitorContext } from '@/features/feedback/http'
+
+export const access = 'public'
+
+/** Forgets this browser's token; the browser then makes a new one, and its next write starts a new guest. */
+export const POST: Handler<Env> = async (c) => {
+  const context = await visitorContext(c, true)
+  if (context instanceof Response) return context
+  return c.json(await database(c.env).feedbackLogout(context.product.id, context.tokenHash!))
+}

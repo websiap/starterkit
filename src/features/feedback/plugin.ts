@@ -1,12 +1,18 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { ArticleInput, BoardInput, ChangelogInput, CollectionInput, CommentInput, HelpScope, OwnPostPatch, PostInput, PostQuery, PostStatus,
-  ProductCreateInput, ProductPatch, StaffPostPatch } from './contract'
+import { sessionHash } from '@/features/auth/server'
+import type { ArticleInput, BoardInput, ChangelogInput, CollectionInput, CommentInput, HelpScope, InboxFilter, MessageInput, OwnPostPatch, PostInput,
+  PostQuery, PostStatus, ProductCreateInput, ProductPatch, StaffMessageInput, StaffPostPatch, StartInput } from './contract'
 import * as changelog from './changelog'
 import * as help from './help'
+import * as identity from './identity'
+import * as inbox from './inbox'
+import * as jobs from './jobs'
+import * as live from './live'
 import * as posts from './posts'
 import * as products from './products'
 import { rateAllowed, type RateCheck } from './rate'
 import { migrations } from './schema'
+import { findVisitor } from './visitors'
 
 // Customer support and product feedback for several products of one team (docs/feedback/SPEC.md). Tables are `fb_*`,
 // migrations `feedback_*`, RPC methods start with `feedback`.
@@ -76,9 +82,53 @@ const plugin = definePlugin({
     feedbackDeleteChangelog: write(({ storage }: RpcContext, productId: number, id: number, admin: boolean) => changelog.deleteChangelog(storage, productId, id, admin)),
     feedbackPublishChangelog: write(({ storage }: RpcContext, productId: number, id: number, markDone: boolean) => changelog.publishChangelog(storage, productId, id, markDone)),
 
+    feedbackVisitorConversations: read(({ sql }: RpcContext, productId: number, tokenHash: string | null) => inbox.visitorConversations(sql, productId, tokenHash)),
+    feedbackVisitorThread: read(({ sql }: RpcContext, productId: number, tokenHash: string | null, id: number, after: number) => inbox.visitorThread(sql, productId, tokenHash, id, after)),
+    feedbackVisitorUnread: read(({ sql }: RpcContext, productId: number, tokenHash: string | null) => inbox.visitorUnread(sql, productId, tokenHash)),
+    feedbackVisitorId: read(({ sql }: RpcContext, productId: number, tokenHash: string) => findVisitor(sql, productId, tokenHash)?.id ?? null),
+    feedbackStartConversation: write(({ storage }: RpcContext, productId: number, tokenHash: string, input: StartInput) => inbox.startConversation(storage, productId, tokenHash, input)),
+    feedbackAddVisitorMessage: write(({ storage }: RpcContext, productId: number, tokenHash: string, id: number, input: MessageInput) => inbox.addVisitorMessage(storage, productId, tokenHash, id, input)),
+    feedbackMarkVisitorRead: write(({ sql }: RpcContext, productId: number, tokenHash: string, id: number, seq: number) => inbox.markVisitorRead(sql, productId, tokenHash, id, seq)),
+    feedbackIdentify: write(({ storage }: RpcContext, productId: number, tokenHash: string, claims: identity.SsoClaims) => identity.identify(storage, productId, tokenHash, claims)),
+    feedbackLogout: write(({ sql }: RpcContext, productId: number, tokenHash: string) => identity.logout(sql, productId, tokenHash)),
+
+    feedbackInbox: read(({ sql }: RpcContext, productId: number | null, filter: InboxFilter, q: string, cursor: string | null) => inbox.inboxList(sql, productId, filter, q, cursor)),
+    feedbackInboxCounts: read(({ sql }: RpcContext) => inbox.inboxCounts(sql)),
+    feedbackConversation: read(({ sql }: RpcContext, id: number, after: number) => inbox.staffThread(sql, id, after)),
+    feedbackStaffReply: write(({ storage }: RpcContext, userId: number, id: number, input: StaffMessageInput) => inbox.staffReply(storage, userId, id, input)),
+    feedbackMarkStaffRead: write(({ sql }: RpcContext, id: number) => inbox.markStaffRead(sql, id)),
+    feedbackSnoozeConversation: write(({ storage }: RpcContext, id: number, until: number) => inbox.snoozeConversation(storage, id, until)),
+    feedbackCloseConversation: write(({ storage }: RpcContext, id: number) => inbox.closeConversation(storage, id)),
+    feedbackDeleteVisitor: write(({ storage, state }: RpcContext, productId: number, visitorId: number) => {
+      const result = identity.deleteVisitor(storage, productId, visitorId)
+      for (const id of result?.visitorIds ?? []) live.closeVisitor(state, id)
+      return result
+    }),
+
     /** Counts a call against its limits (`fb_rate` is short-lived, left out of backups, but still a write). */
     feedbackRateAllowed: write(({ sql }: RpcContext, checks: RateCheck[], windowMs: number) => rateAllowed(sql, checks, windowMs)),
   },
+  // Live updates (live.ts): pings are answered by the runtime; the socket handlers only read. The Worker's live routes
+  // forward upgrades here: staff with their session token, a widget with the visitor its ticket names.
+  init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
+  fetch: async ({ state, sql }, request) => {
+    const url = new URL(request.url)
+    if (url.pathname === live.STAFF_PATH) return live.connectStaff(state, sql, await sessionHash(request.headers.get('X-Session-Token')))
+    if (url.pathname === live.VISITOR_PATH) {
+      return live.connectVisitor(state, sql, Number(request.headers.get('X-Feedback-Product')), Number(request.headers.get('X-Feedback-Visitor-Id')))
+    }
+    return null
+  },
+  webSocketMessage: ({ sql }, socket) => live.receive(sql, socket),
+  webSocketClose: (_ctx, socket, code) => socket.close(code === 1005 || code === 1006 ? 1000 : code),
+  webSocketError: (_ctx, socket) => socket.close(1011, 'Koneksi berakhir'),
+  // After every write: the alarm points at the next job (snooze wake-ups), then the changes the write recorded go to the
+  // open sockets; other plugins' writes (sign out, a deleted or deactivated account) re-check staff sessions.
+  afterWrite: ({ sql, state, storage }, method) => {
+    jobs.scheduleAlarm(storage)
+    live.flush(state, sql, !method.startsWith('feedback'))
+  },
+  alarm: ctx => jobs.runAlarm(ctx),
 })
 export default plugin
 

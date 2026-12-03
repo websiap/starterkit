@@ -580,3 +580,178 @@ export function parseChangelog(value: unknown): { input: ChangelogInput } | { er
   if (Object.keys(errors).length) return { errors }
   return { input: { version: (version as { value: string }).value, title: (title as { value: string }).value, body: (body as { value: string }).value, postIds: postIds! } }
 }
+
+// ---- Widget origins (phase 3) ----
+
+/**
+ * Whether a page's `origin` may embed the product's widget: one of `domains` (one origin per line, as
+ * `parseWidgetDomains` stores them), matched as CSP matches a source. A wildcard `https://*.host` matches the same
+ * scheme with one or more labels before `.host` and the default port, never the bare `https://host` and never
+ * `https://evilhost`. Self-contained on purpose: the widget loader embeds this function's source, so the loader, the
+ * iframe's `postMessage` check, and the `frame-ancestors` header (`frameAncestors`) follow one matcher.
+ */
+export function originAllowed(origin: string, domains: string): boolean {
+  const wanted = String(origin).toLowerCase()
+  const lines = String(domains).split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trim().toLowerCase()
+    if (!line) continue
+    if (line === wanted) return true
+    const star = line.indexOf('://*.')
+    if (star < 0) continue
+    const scheme = line.slice(0, star + 3)
+    const suffix = line.slice(star + 4)
+    if (wanted.slice(0, scheme.length) !== scheme) continue
+    const host = wanted.slice(scheme.length)
+    if (host.length <= suffix.length || host.slice(host.length - suffix.length) !== suffix) continue
+    if (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host.slice(0, host.length - suffix.length))) return true
+  }
+  return false
+}
+
+/** The `frame-ancestors` sources of a product's widget page: its widget domains, or `'none'` when there are none. */
+export const frameAncestors = (domains: string) => domains.split('\n').map(line => line.trim()).filter(Boolean).join(' ') || "'none'"
+
+// ---- Conversations (phase 3) ----
+
+export const CONVERSATION_STATUSES = ['ai', 'open', 'snoozed', 'closed'] as const
+export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number]
+export const CONVERSATION_LABELS: Record<ConversationStatus, string> = { ai: 'Ditangani AI', open: 'Perlu dibalas', snoozed: 'Ditunda', closed: 'Selesai' }
+export const MESSAGE_ROLES = ['visitor', 'ai', 'staff', 'system', 'note'] as const
+export type MessageRole = (typeof MESSAGE_ROLES)[number]
+
+/** Inbox filters: Perlu dibalas (open), Ditangani AI, Ditunda, Selesai, Semua. */
+export const INBOX_FILTERS = ['open', 'ai', 'snoozed', 'closed', 'all'] as const
+export type InboxFilter = (typeof INBOX_FILTERS)[number]
+
+export const MESSAGE_LIMITS = { body: 4000, subject: 120, page: 100, list: 40, pageUrl: 500, pageTitle: 200, snoozeDays: 90 } as const
+
+/** The system line of a conversation that waits for people. */
+export const TEAM_REPLIES_HERE = 'Tim kami akan membalas di sini.'
+
+export type Message = {
+  id: number
+  conversation_id: number
+  seq: number
+  role: MessageRole
+  /** The staff member's name for `staff` and `note` ("Mantan anggota tim" when the account is gone). */
+  author: string | null
+  client_id: string | null
+  body: string
+  cards: unknown[]
+  created_at: number
+}
+
+/** A conversation as its visitor sees it in the widget. */
+export type VisitorConversation = {
+  id: number
+  status: ConversationStatus
+  subject: string
+  last_seq: number
+  last_message_at: number
+  /** Messages from the team, the AI, or the system the visitor has not read. */
+  unread: number
+  last_message: { role: MessageRole; body: string } | null
+}
+
+export type VisitorThread = { conversation: VisitorConversation; messages: Message[] }
+
+/** One row of the staff Inbox. */
+export type InboxItem = {
+  id: number
+  product_id: number
+  status: ConversationStatus
+  subject: string
+  last_seq: number
+  last_message_at: number
+  /** A visitor wrote after the team last read it. */
+  unread: boolean
+  snooze_until: number | null
+  visitor: { id: number; name: string; kind: 'guest' | 'sso' }
+  excerpt: string
+}
+
+export type InboxPage = { items: InboxItem[]; next: string | null }
+
+/** The visitor panel beside a thread. */
+export type VisitorPanel = {
+  id: number
+  kind: 'guest' | 'sso'
+  name: string
+  email: string
+  external_id: string | null
+  created_at: number
+  last_seen_at: number
+  conversations: { id: number; subject: string; status: ConversationStatus; last_message_at: number }[]
+  posts: { id: number; slug: string; title: string; status: PostStatus; vote_count: number }[]
+  votes: { id: number; slug: string; title: string; status: PostStatus }[]
+}
+
+/** A conversation as staff see it: the row, its page, its visitor, and its messages (internal notes included). */
+export type InboxThread = InboxItem & {
+  page_url: string | null
+  page_title: string | null
+  handoff_reason: string | null
+  created_at: number
+  closed_at: number | null
+  staff_read_seq: number
+  visitor_panel: VisitorPanel
+  messages: Message[]
+}
+
+/** Unread conversations (a visitor wrote after the team read it) in total and per product. */
+export type InboxCounts = { total: number; products: Record<number, number> }
+
+/** Every way a conversation write can fail besides bad input. */
+export type ConversationFailure = 'missing' | 'ai' | 'closed'
+
+const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/
+
+export type MessageInput = { body: string; clientId: string }
+
+/** A message: its text and the browser's idempotency key (`client_id`, unique per conversation). */
+export function parseMessageInput(value: unknown): { input: MessageInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const body = text(MESSAGE_LIMITS.body, 'Pesan', true)(raw.body)
+  if ('error' in body) errors.body = body.error
+  if (typeof raw.clientId !== 'string' || !CLIENT_ID.test(raw.clientId)) errors.clientId = 'ID pesan tidak valid. Muat ulang halaman.'
+  if (Object.keys(errors).length) return { errors }
+  return { input: { body: (body as { value: string }).value, clientId: raw.clientId as string } }
+}
+
+export type StartInput = MessageInput & { pageUrl: string | null; pageTitle: string | null }
+
+/** The first message of a new conversation, with the host page it was written on (from the loader's `page`). */
+export function parseStartInput(value: unknown): { input: StartInput } | { errors: Record<string, string> } {
+  const parsed = parseMessageInput(value)
+  if ('errors' in parsed) return parsed
+  const raw = value as Record<string, unknown>
+  const pageUrl = typeof raw.pageUrl === 'string' && /^https?:\/\//.test(raw.pageUrl) ? raw.pageUrl.slice(0, MESSAGE_LIMITS.pageUrl) : null
+  const pageTitle = typeof raw.pageTitle === 'string' && raw.pageTitle.trim() ? raw.pageTitle.trim().slice(0, MESSAGE_LIMITS.pageTitle) : null
+  return { input: { ...parsed.input, pageUrl, pageTitle } }
+}
+
+/** A staff reply or internal note. */
+export type StaffMessageInput = MessageInput & { internal: boolean }
+
+export function parseStaffMessage(value: unknown): { input: StaffMessageInput } | { errors: Record<string, string> } {
+  const parsed = parseMessageInput(value)
+  if ('errors' in parsed) return parsed
+  const internal = (value as Record<string, unknown>).internal ?? false
+  if (typeof internal !== 'boolean') return { errors: { internal: 'Catatan internal harus ya atau tidak.' } }
+  return { input: { ...parsed.input, internal } }
+}
+
+/** A snooze end: a time in the future, at most 90 days ahead. */
+export function parseSnooze(value: unknown, now = Date.now()): { until: number } | { error: string } {
+  const until = nonObject(value) ? null : (value as Record<string, unknown>).until
+  if (typeof until !== 'number' || !Number.isSafeInteger(until) || until <= now || until > now + MESSAGE_LIMITS.snoozeDays * 24 * 60 * 60 * 1000) {
+    return { error: 'Waktu tunda tidak valid.' }
+  }
+  return { until }
+}
+
+/** The subject of a conversation: its first message on one line. */
+export const subjectOf = (body: string) => body.replace(/\s+/g, ' ').trim().slice(0, MESSAGE_LIMITS.subject)
