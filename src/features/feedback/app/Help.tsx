@@ -11,9 +11,9 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { EmptyState, PageHeader } from '@/ui/page'
+import { EmptyState } from '@/ui/page'
 import { RequestError, date, request, useUnsaved } from '@/ui/shared'
-import { useCurrentProduct } from './current-product'
+import { SectionHeader } from './SectionHeader'
 import { MarkdownField } from './MarkdownField'
 
 type HelpCenter = { collections: Collection[]; articles: ArticleSummary[] }
@@ -22,15 +22,8 @@ const failed = (error: unknown) => toast.error(error instanceof Error ? error.me
 const selectClass = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 const tagClass = (on: boolean) => `rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'}`
 
-/** `/app/bantuan`: the chosen product's collections and articles, and the article editor (`?artikel=<id>` or `baru`). */
-export default function Help() {
-  const { product } = useCurrentProduct()
-  if (product === undefined) return <p role="status">Memuat…</p>
-  if (product === null) return <EmptyState title="Belum ada produk" description="Pusat bantuan muncul di sini setelah ada produk." />
-  return <HelpOf key={product.id} product={product} />
-}
-
-function HelpOf({ product }: { product: ProductSummary }) {
+/** The workspace section "Bantuan": the product's collections and articles, and the editor (`?artikel=<id>` or `baru`). */
+export function Help({ product }: { product: ProductSummary }) {
   const center = useQuery<HelpCenter>({ queryKey: [`/api/feedback/help?productId=${product.id}`] })
   const [params, setParams] = useSearchParams()
   const [managing, setManaging] = useState(false)
@@ -50,7 +43,7 @@ function HelpOf({ product }: { product: ProductSummary }) {
   }
 
   return <div className="space-y-5">
-    <PageHeader title="Pusat bantuan"
+    <SectionHeader title="Pusat bantuan"
       description={<>Artikel {product.name} yang terbit tampil di portal dan widget. <a className="underline underline-offset-2" href={`/p/${product.slug}/bantuan`} target="_blank" rel="noreferrer">Buka pusat bantuan</a></>}
       actions={<>
         <Button variant="outline" onClick={() => setManaging(true)}><FolderCog />Kelola koleksi</Button>

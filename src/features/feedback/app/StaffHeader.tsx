@@ -2,11 +2,10 @@
 import { Inbox } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useInboxCounts, useInboxLive } from './live'
-import { ProductSwitcher } from './ProductSwitcher'
 
 /**
- * The right end of the staff top bar: the Inbox's unread count (the starter's sidebar has no badge slot) and the
- * product switcher. It also keeps the tab's live socket open.
+ * The right end of the staff top bar: the Inbox's unread count (the starter's sidebar has no badge slot). It also keeps
+ * the tab's live socket open.
  */
 export function StaffHeader() {
   useInboxLive()
@@ -16,6 +15,5 @@ export function StaffHeader() {
       aria-label={`Inbox: ${counts.total} percakapan perlu dibalas`}>
       <Inbox className="size-3.5" aria-hidden="true" />{counts.total}
     </Link>}
-    <ProductSwitcher />
   </div>
 }

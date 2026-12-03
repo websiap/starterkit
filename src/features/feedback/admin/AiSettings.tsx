@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -61,7 +60,7 @@ export function AiSettings({ product }: { product: Product }) {
     <CardContent>
       <form onSubmit={save} className="max-w-xl space-y-5" noValidate>
         {provider && !ready && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
-          Penyedia AI belum lengkap, jadi semua pesan langsung ke tim. Atur di <Link to="/admin/feedback/ai" className="underline">Asisten AI</Link>.</p>}
+          Penyedia AI belum lengkap, jadi semua pesan langsung ke tim. Atur di <a href="/admin/feedback/ai" className="underline">Asisten AI</a>.</p>}
         <label className="flex items-center gap-3 text-sm font-medium">
           <Switch checked={form.aiEnabled} onCheckedChange={value => set('aiEnabled', value)} />AI menjawab lebih dulu
         </label>

@@ -15,7 +15,7 @@ import { EmptyState } from '@/ui/page'
 import { date, queryClient, request, type Workspace } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { ago } from '../portal/format'
-import { useProducts } from './current-product'
+import { useProducts, workspacePath } from './current-product'
 import { useInboxCounts } from './live'
 import { ProductMark } from './ProductMark'
 import { StatusBadge } from './Posts'
@@ -32,7 +32,7 @@ export default function Inbox() {
   if (products.length === 0) {
     return user.role === 'admin'
       ? <EmptyState icon={Plus} title="Buat produk pertama" description="Produk punya portal masukan, pusat bantuan, dan widget sendiri."
-          action={<Button asChild><a href="/admin/feedback/produk?baru=1">Buat produk</a></Button>} />
+          action={<Button asChild><Link to="/app/produk?baru=1">Buat produk</Link></Button>} />
       : <EmptyState icon={InboxIcon} title="Belum ada produk" description="Pengelola belum membuat produk. Hubungi Pengelola tim." />
   }
   return <InboxOf products={products} />
@@ -269,7 +269,7 @@ function StaffMessage({ message, visitor, productSlug }: { message: Message; vis
     {message.cards.length > 0 && <ul className="space-y-1 text-xs">{message.cards.map(card => card.type === 'source'
       ? <li key={`s${card.article_id}`}><a href={`/p/${productSlug}/bantuan/artikel/${card.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
           <FileText className="size-3.5" aria-hidden="true" />Sumber: {card.title}</a></li>
-      : <li key={`p${card.post_id}${card.action}`}><Link to={`/app/masukan?p=${productSlug ?? ''}&view=${card.post_id}`} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
+      : <li key={`p${card.post_id}${card.action}`}><Link to={`${workspacePath(productSlug ?? '', 'masukan')}?view=${card.post_id}`} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
           <Lightbulb className="size-3.5" aria-hidden="true" />{{ created: 'Membuat', voted: 'Mendukung', commented: 'Mengomentari' }[card.action]} masukan: {card.title}</Link></li>)}</ul>}
   </li>
 }
@@ -360,7 +360,7 @@ function VisitorPanel({ thread, product }: { thread: InboxThread; product?: Prod
     {visitor.posts.length > 0 && <section className="space-y-1">
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Masukan</h4>
       <ul className="space-y-1">{visitor.posts.map(post => <li key={post.id} className="flex items-center gap-2">
-        <Link to={`/app/masukan?p=${product?.slug ?? ''}&view=${post.id}`} className="min-w-0 flex-1 truncate hover:underline">{post.title}</Link>
+        <Link to={`${workspacePath(product?.slug ?? '', 'masukan')}?view=${post.id}`} className="min-w-0 flex-1 truncate hover:underline">{post.title}</Link>
         <StatusBadge status={post.status} />
       </li>)}</ul>
     </section>}

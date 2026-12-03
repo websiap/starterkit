@@ -55,7 +55,7 @@ export function WidgetSettings({ product }: { product: Product }) {
   }
 
   const error = (key: string) => errors[key] ?? errors[`settings.${key}`]
-  return <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+  return <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
     <Card>
       <CardHeader><CardTitle>Widget</CardTitle><CardDescription>Tombol bantuan di situs atau aplikasi {product.name}: pesan ke tim, pusat bantuan, dan masukan.</CardDescription></CardHeader>
       <CardContent>

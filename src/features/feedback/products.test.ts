@@ -59,7 +59,7 @@ describe('products', () => {
     expect((await (await call(`/api/admin/feedback/products/${product.id}`, { cookie })).json<Product>()).sso_configured).toBe(false)
   })
 
-  it('archives a product: gone from the switcher and the public, still listed for admins', async () => {
+  it('archives a product: gone from the staff list and the public, still listed for admins', async () => {
     const { cookie } = await bootstrapAdmin()
     const product = await createProduct(cookie, 'RestoKu', 'restoku')
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])

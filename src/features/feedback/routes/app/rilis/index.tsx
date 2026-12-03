@@ -1,1 +1,4 @@
-export { default } from '@/features/feedback/app/Changelog'
+import { legacySection } from '@/features/feedback/app/LegacyRedirect'
+
+// Before the product workspace; see LegacyRedirect.
+export default legacySection('rilis')

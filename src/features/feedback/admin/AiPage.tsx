@@ -67,7 +67,7 @@ export default function AiPage() {
           <tbody>{(products.data ?? []).filter(product => product.archived_at === null).map(product => {
             const usage = byProduct.get(product.id)
             return <tr key={product.id} className="border-b last:border-0">
-              <td className="py-2"><Link to={`/admin/feedback/produk/${product.slug}?tab=ai`} className="hover:underline">{product.name}</Link></td>
+              <td className="py-2"><a href={`/app/produk/${product.slug}/ai`} className="hover:underline">{product.name}</a></td>
               <td className="py-2">{product.ai_enabled ? (product.ai_model ?? 'Bawaan') : <span className="text-muted-foreground">Mati</span>}</td>
               <td className="py-2 text-right tabular-nums">{number.format(usage?.turns ?? 0)}</td>
               <td className="py-2 text-right tabular-nums">{number.format(usage?.tokens ?? 0)}</td>

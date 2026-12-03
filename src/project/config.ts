@@ -9,5 +9,5 @@ export default {
   // The feedback plugin serves `/` (the product list), `/app` (the Inbox), and `/admin`; there are no notes.
   disabled: ['home', 'notes'],
   roleLabels: { admin: 'Pengelola', member: 'Tim support' },
-  nav: { order: ['/app', '/app/masukan', '/app/bantuan', '/app/rilis', '/admin/feedback/produk', '/admin/feedback/ai'] },
+  nav: { order: ['/app', '/app/produk', '/admin/feedback/ai'] },
 } satisfies ProjectConfig

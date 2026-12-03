@@ -23,7 +23,7 @@ export function listProducts(sql: SqlStorage): Product[] {
   return sql.exec<ProductRow>(`SELECT ${PRODUCT_COLUMNS} FROM ${PRODUCT_FROM} ORDER BY p.archived_at IS NOT NULL, p.position, p.id`).toArray().map(toProduct)
 }
 
-/** The products staff work on (the switcher): archived ones left out. */
+/** The products staff work on (the product list and workspace): archived ones left out. */
 export function listProductSummaries(sql: SqlStorage): ProductSummary[] {
   return listProducts(sql).filter(product => product.archived_at === null).map(toSummary)
 }

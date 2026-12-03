@@ -5,13 +5,18 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Where things stand
 
 - Spec, plan, and prototype are done and reviewed (PLAN's log). Do not review the spec again; build.
+- 2026-12-03: **phase 4b built**, the product workspace (PLAN, SPEC "Staff pages"): `/app/produk` (`app/Products.tsx`)
+  and `/app/produk/<slug>/<bagian>` (`app/ProductWorkspace.tsx`); Masukan, Bantuan, Rilis, and the product settings
+  (`admin/ProductGeneral.tsx`, `AiSettings.tsx`, `WidgetSettings.tsx`) are its sections; the top-bar switcher is gone;
+  old paths redirect (`app/LegacyRedirect.tsx`). Manual pass done (admin, member `anggota`, desktop, mobile, old links).
+  Committed, not pushed.
 - 2026-12-03: **phases 0 to 4 built**, each with its manual pass (PLAN). Phase 4, the AI agent: turn control, the
   agent's context, tool writes, saving, failing, takeover, hand-off, rules, and usage in `turns.ts` (all inside `Db`);
   the `FeedbackAgent` Durable Object and the model loop in `agent/agent.ts`, with `agent/client.ts` (OpenAI-compatible
   streaming), `agent/prompt.ts`, `agent/tools.ts`; the provider settings in `settings.ts`; event streams from the start
   and message routes (`http.ts`: `aiOn`, `agentStream`); the widget's live answer, cards, and "Bicara dengan tim"
   (`widget/app.tsx`, `portal/visitor-api.ts`); "Ambil alih" and cards in the Inbox; `/admin/feedback/ai`
-  (`admin/AiPage.tsx`) and the product tabs AI and Aturan (`admin/AiSettings.tsx`); MCP `list_conversations` and
+  (`admin/AiPage.tsx`) and the product's AI and Aturan settings (`admin/AiSettings.tsx`); MCP `list_conversations` and
   `get_conversation`. Deviations are in PLAN's log.
 - No real model yet (the user chose a fake provider for now): the phase 4 manual pass ran with `scripts/fake-ai.ts`;
   the pass with a real model is the one open item of phase 4.
@@ -27,16 +32,14 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 
 ## Next
 
-- Phase 4b, the product workspace (PLAN): planned 2026-12-03, waiting for the user's go-ahead before building. It
-  removes the top-bar product switcher, including its portal and "Produk baru" items from 522790eb (committed, not
-  pushed).
 - The user tests the install of `feedback/v0.1.0`; fix what they report, then release a patch (`feedback/v0.1.1`).
-- Phase 5 (after 4b): the user picks which options to build and in what order (PLAN, "Phase 5"); ask before building.
+- Phase 5: the user picks which options to build and in what order (PLAN, "Phase 5"); ask before building.
 - When the user has a model: set it in Admin > Pengaturan > Asisten AI, press "Uji koneksi" on `/admin/feedback/ai`,
   and do the manual pass with a real model (PLAN's last phase 4 item).
 
 ## Good to know
 
+- Local member account: `anggota` / `Password456!@#x` (made by the phase 4b manual pass).
 - `/app` and `/admin` are separate SPAs even with `areas: 'combined'`: a link from one to the other must be a plain
   `<a href>`, not a React Router `Link`.
 - Portal pages are the same for every visitor (SSR, no token on the server); the client entry asks `/votes?ids=` and

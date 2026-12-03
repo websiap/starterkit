@@ -10,11 +10,10 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { useViewParam } from '@/ui/DetailDrawer'
-import { EmptyState, PageHeader } from '@/ui/page'
 import { date, request, type Workspace } from '@/ui/shared'
 import { STATUS_CLASSES } from '../portal/format'
 import { BoardManager } from './BoardManager'
-import { useCurrentProduct } from './current-product'
+import { SectionHeader } from './SectionHeader'
 import { NewStaffPost } from './NewStaffPost'
 import { PostSheet } from './PostSheet'
 
@@ -26,15 +25,8 @@ export const StatusBadge = ({ status }: { status: PostStatus }) =>
 
 const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm'
 
-/** `/app/masukan`: the chosen product's posts, filters in the URL, bulk status or board, and the post sheet. */
-export default function Posts() {
-  const { product } = useCurrentProduct()
-  if (product === undefined) return <p role="status">Memuat…</p>
-  if (product === null) return <EmptyState title="Belum ada produk" description="Masukan muncul di sini setelah ada produk." />
-  return <PostsOf key={product.id} product={product} />
-}
-
-function PostsOf({ product }: { product: ProductSummary }) {
+/** The workspace section "Masukan": the product's posts, filters in the URL, bulk status or board, and the post sheet. */
+export function Posts({ product }: { product: ProductSummary }) {
   const { user } = useOutletContext<Workspace>()
   const [params, setParams] = useSearchParams()
   const filters = { board: params.get('board') ?? '', status: params.get('status') ?? '', sort: (params.get('sort') ?? 'votes') as PostSort, q: params.get('q') ?? '' }
@@ -82,7 +74,7 @@ function PostsOf({ product }: { product: ProductSummary }) {
   const toggle = (id: number) => setSelected(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
   return <div className="space-y-5">
-    <PageHeader title="Masukan" description={<>Masukan {product.name} dari portal, widget, dan tim. <a className="underline underline-offset-2" href={`/p/${product.slug}`} target="_blank" rel="noreferrer">Buka portal</a></>}
+    <SectionHeader title="Masukan" description={<>Masukan {product.name} dari portal, widget, dan tim.</>}
       actions={<>
         {user.role === 'admin' && <Button variant="outline" onClick={() => setManaging(true)}><Settings2 />Kelola papan</Button>}
         <Button onClick={() => setCreating(true)}><MessageSquarePlus />Masukan baru</Button>

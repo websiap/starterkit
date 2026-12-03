@@ -153,7 +153,7 @@ export type Product = {
   updated_at: number
 }
 
-/** What the product switcher and the staff pages need of every product. */
+/** What the staff pages (product list, workspace, Inbox) need of every product. */
 export type ProductSummary = Pick<Product, 'id' | 'slug' | 'name' | 'archived_at' | 'logo_version'> & { color: string }
 
 export type ProductCreateInput = { name: string; slug: string; color: string }

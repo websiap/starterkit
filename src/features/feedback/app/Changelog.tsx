@@ -10,23 +10,16 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { EmptyState, PageHeader } from '@/ui/page'
+import { EmptyState } from '@/ui/page'
 import { RequestError, date, request, useUnsaved, type Workspace } from '@/ui/shared'
-import { useCurrentProduct } from './current-product'
+import { SectionHeader } from './SectionHeader'
 import { MarkdownField } from './MarkdownField'
 import { StatusBadge } from './Posts'
 
 const failed = (error: unknown) => toast.error(error instanceof Error ? error.message : 'Permintaan gagal. Coba lagi.')
 
-/** `/app/rilis`: the chosen product's changelog drafts and published entries, and the editor (`?catatan=<id>` or `baru`). */
-export default function Changelog() {
-  const { product } = useCurrentProduct()
-  if (product === undefined) return <p role="status">Memuat…</p>
-  if (product === null) return <EmptyState title="Belum ada produk" description="Catatan rilis muncul di sini setelah ada produk." />
-  return <ChangelogOf key={product.id} product={product} />
-}
-
-function ChangelogOf({ product }: { product: ProductSummary }) {
+/** The workspace section "Rilis": the product's changelog drafts and published entries, and the editor (`?catatan=<id>` or `baru`). */
+export function Changelog({ product }: { product: ProductSummary }) {
   const entries = useQuery<ChangelogEntry[]>({ queryKey: [`/api/feedback/changelog?productId=${product.id}`] })
   const [params, setParams] = useSearchParams()
   const selected = params.get('catatan')
@@ -38,7 +31,7 @@ function ChangelogOf({ product }: { product: ProductSummary }) {
   const entry = entries.data?.find(item => String(item.id) === selected)
 
   return <div className="space-y-5">
-    <PageHeader title="Catatan rilis"
+    <SectionHeader title="Catatan rilis"
       description={<>Tampil di halaman Rilis portal {product.name}. <a className="underline underline-offset-2" href={`/p/${product.slug}/rilis`} target="_blank" rel="noreferrer">Buka halaman rilis</a></>}
       actions={<Button onClick={() => select('baru')}><FilePlus2 />Draf baru</Button>} />
     {entries.error && <p className="text-destructive">{entries.error.message}</p>}

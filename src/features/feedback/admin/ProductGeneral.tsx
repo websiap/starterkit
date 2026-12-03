@@ -1,58 +1,22 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LIMITS, type Product } from '@/features/feedback/contract'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import Missing from '@/ui/Missing'
-import { PageHeader } from '@/ui/page'
 import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { logoUrl } from '../app/current-product'
-import { ProductMark } from '../app/ProductMark'
 import { ColorPicker } from './ColorPicker'
-import { AiSettings, RulesSettings } from './AiSettings'
-import { SsoSettings, WidgetSettings } from './WidgetSettings'
 
-const TABS = ['umum', 'widget', 'ai', 'aturan', 'sso'] as const
-
-/** `/admin/feedback/produk/:slug`: tabs Umum, Widget, AI, Aturan, and SSO (`?tab=`). */
-export default function ProductPage() {
-  const { slug } = useParams()
-  const [params, setParams] = useSearchParams()
-  const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab')! : 'umum'
-  const { data: products, error } = useQuery<Product[]>({ queryKey: ['/api/admin/feedback/products'] })
-  if (error) return <p role="alert" className="text-destructive">{error.message}</p>
-  if (!products) return <p role="status">Memuat produk…</p>
-  const product = products.find(item => item.slug === slug)
-  if (!product) return <Missing />
+/** The workspace section "Umum" (admins): name and colour, logo, and archiving or restoring the product. */
+export function GeneralSettings({ product }: { product: Product }) {
   return <div className="space-y-6">
-    <PageHeader back={{ to: '/admin/feedback/produk', label: 'Semua produk' }}
-      title={<span className="flex items-center gap-3"><ProductMark product={{ ...product, color: product.settings.color }} className="size-8 text-base" />{product.name}</span>}
-      description={product.archived_at === null ? <>Portal di <a href={`/p/${product.slug}`} target="_blank" rel="noreferrer" className="underline underline-offset-2"><code>/p/{product.slug}</code></a></> : 'Diarsipkan: portal dan widget mati.'} />
-    <Tabs value={tab} onValueChange={value => setParams(current => { const next = new URLSearchParams(current); if (value === 'umum') next.delete('tab'); else next.set('tab', value); return next }, { replace: true })}>
-      <TabsList>
-        <TabsTrigger value="umum">Umum</TabsTrigger>
-        <TabsTrigger value="widget">Widget</TabsTrigger>
-        <TabsTrigger value="ai">AI</TabsTrigger>
-        <TabsTrigger value="aturan">Aturan</TabsTrigger>
-        <TabsTrigger value="sso">SSO</TabsTrigger>
-      </TabsList>
-      <TabsContent value="umum" className="space-y-6 pt-4">
-        <General key={product.updated_at} product={product} />
-        <Logo product={product} />
-        {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
-      </TabsContent>
-      <TabsContent value="widget" className="pt-4"><WidgetSettings key={product.updated_at} product={product} /></TabsContent>
-      <TabsContent value="ai" className="pt-4"><AiSettings key={product.updated_at} product={product} /></TabsContent>
-      <TabsContent value="aturan" className="pt-4"><RulesSettings product={product} /></TabsContent>
-      <TabsContent value="sso" className="pt-4"><SsoSettings key={product.updated_at} product={product} /></TabsContent>
-    </Tabs>
+    <General key={product.updated_at} product={product} />
+    <Logo product={product} />
+    {product.archived_at === null ? <Archive product={product} /> : <Restore product={product} />}
   </div>
 }
 
@@ -78,7 +42,8 @@ function General({ product }: { product: Product }) {
   }
 
   return <Card>
-    <CardHeader><CardTitle>Umum</CardTitle></CardHeader>
+    <CardHeader><CardTitle>Umum</CardTitle>
+      <CardDescription>Slug <code>{product.slug}</code>: dipakai di <code>widget.js?p=</code> dan <code>/p/{product.slug}</code>, tidak bisa diubah.</CardDescription></CardHeader>
     <CardContent>
       <form onSubmit={save} className="max-w-xl space-y-4" noValidate>
         <div className="space-y-2">
@@ -86,10 +51,6 @@ function General({ product }: { product: Product }) {
           <Input id="product-name" required maxLength={LIMITS.productName} value={form.name} aria-invalid={!!errors.name}
             onChange={event => setForm({ ...form, name: event.target.value })} />
           {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
-        </div>
-        <div className="space-y-1">
-          <Label>Slug</Label>
-          <p className="text-sm"><code>{product.slug}</code> <span className="text-muted-foreground">dipakai di <code>widget.js?p=</code> dan <code>/p/{product.slug}</code>. Tidak bisa diubah.</span></p>
         </div>
         <div className="space-y-2">
           <Label>Warna</Label>
@@ -143,7 +104,7 @@ function Logo({ product }: { product: Product }) {
 function Archive({ product }: { product: Product }) {
   const [asking, setAsking] = useState(false)
   return <Card>
-    <CardHeader><CardTitle>Arsipkan</CardTitle><CardDescription>Portal dan widget berhenti. Data tetap ada dan bisa dipulihkan dari halaman Produk.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Arsipkan</CardTitle><CardDescription>Portal dan widget berhenti. Data tetap ada dan bisa dipulihkan di sini atau dari daftar Produk.</CardDescription></CardHeader>
     <CardContent>
       <Button variant="destructive" onClick={() => setAsking(true)}>Arsipkan {product.name}</Button>
       <ConfirmDialog open={asking} onOpenChange={setAsking} destructive confirmLabel="Arsipkan" title={`Arsipkan ${product.name}?`}

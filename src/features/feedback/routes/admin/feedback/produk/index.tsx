@@ -1,1 +1,1 @@
-export { default } from '@/features/feedback/admin/Products'
+export { AdminRedirect as default } from '@/features/feedback/app/LegacyRedirect'
