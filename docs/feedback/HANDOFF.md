@@ -40,11 +40,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Next
 
 - Agreed with the user (2026-12-04), in this order:
-  1. AI usage page, admins only: rework `/admin/feedback/ai` with totals (today, 30 days, share answered without
-     hand-off, failure share, tokens), a daily chart per product, an estimated model cost from prices per million
-     input and output tokens the admin enters, each product's turns today against its daily limit, and a small usage
-     summary in the workspace's `ai` section. Data from `fb_agent_runs` (no migration expected). Plan it in PLAN
-     first.
+  1. AI usage page, admins only: planned in PLAN "Phase 5b" (prices per model in USD, entered by an admin; local
+     days from the browser's time zone). Build it once the user approves the plan.
   2. Semantic search, optional: without the Workers AI or Vectorize binding everything works as now; FTS stays the
      fallback when either fails or is over quota; the usage page then gains an estimate of Neurons per day and stored
      dimensions against the free allowance (counted by the app).

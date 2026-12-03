@@ -193,6 +193,49 @@ Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Penggun
 - [ ] Semantic search (Workers AI embeddings + Vectorize)
 - [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
+- [ ] AI usage page: phase 5b below (agreed 2026-12-04, before semantic search)
+
+### Phase 5b: AI usage page
+
+`/admin/feedback/ai` (admins only, as now) becomes the place to see how much the AI is used and what it costs; the
+product's `ai` section shows a summary. Data from `fb_agent_runs`, which records each turn's model, tokens, hand-off,
+and status. The estimated cost uses prices per model in US dollars per million tokens, entered by an admin on this
+page (a product may use its own model).
+
+```
+/admin/feedback/ai
+  Penyedia (as now: base URL, key set, default model, "Uji koneksi", link to Pengaturan)
+  Pemakaian   [7 / 30 / 90 hari]  [Semua produk | <product>]
+    tiles: Jawaban AI · Tidak diteruskan ke tim (%) · Gagal (%) · Token (input, output) · Perkiraan biaya (USD)
+           each with its change against the previous period
+    chart: per day (the browser's local day), metric select: jawaban, token, biaya
+    table per product: AI on/off and model · jawaban · diteruskan · gagal · token · biaya · 24 jam terakhir vs batas
+  Harga model: one row per model used in the last 90 days (and each model priced before): input and output USD per
+    1M tokens; a model without a price shows "Belum ada harga" and counts no cost
+/app/produk/<slug>/ai  (top of the section): 24 jam terakhir vs batas · 30 hari: jawaban, token, perkiraan biaya ·
+    link "Lihat pemakaian" (plain <a>, /admin is another SPA)
+
+fb_ai_prices  model PK, input_per_m REAL, output_per_m REAL, updated_at          (global, not per product)
+```
+
+- [ ] Migration `feedback_0006_ai_prices`; `contract.ts`: `AI_USAGE_PERIODS` (7, 30, 90), `parseAiPrice` (model up to
+      200 characters, prices 0 to 1 000), the report types, and a pure `usageCost(rows, prices)`
+- [ ] `turns.ts`: `aiUsageReport(days, offsetMinutes, now)` replaces `aiUsage`: rows per local day, product, and
+      model over twice the period (the previous period for the tiles' change), each product's turns in the last 24
+      hours (how the limit counts) with its `aiTurnsPerDay`, the models used in 90 days, and the prices;
+      `setAiPrice`, `deleteAiPrice`
+- [ ] Routes: `GET /api/admin/feedback/ai?days=&offset=` (the browser's `getTimezoneOffset()`, bounded to ±14 h);
+      `PUT` and `DELETE /api/admin/feedback/ai/prices`; a product's summary for its `ai` section from the same report,
+      filtered on the client
+- [ ] `AiPage.tsx`: period and product selects, `StatCard` tiles with change (`src/ui/StatCard.tsx`), `BarChart`
+      (`src/ui/BarChart.tsx`), the product table, the prices editor; empty states ("Belum ada jawaban AI di periode
+      ini")
+- [ ] `AiSettings.tsx`: the summary at the top of the product's `ai` section
+- [ ] Tests: report grouping by local day (an offset moves a turn to the next day), previous period, last 24 hours
+      per product, products kept apart, prices (validation, update, delete, admins only), `usageCost` with a model
+      without a price; `bun run check`, `bun run test`
+- [ ] Manual pass: desktop and mobile, a period with no turns, a product with its own model, prices entered and
+      removed, the workspace summary
 
 ### Phase 5a: website as knowledge
 
