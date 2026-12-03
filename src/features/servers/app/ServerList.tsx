@@ -1,0 +1,56 @@
+/** @jsxImportSource react */
+import { useState } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Plus, Server as ServerIcon, SquareTerminal } from 'lucide-react'
+import type { Server } from '@/features/servers/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent } from '@/ui/components/card'
+import { EmptyState, PageHeader } from '@/ui/page'
+import type { Workspace } from '@/ui/shared'
+import { statusLabel } from './format'
+import { AddServerDialog } from './ServerDialogs'
+import { ServerActions } from './ServerActions'
+
+export function StatusBadge({ server }: { server: Server }) {
+  return <Badge variant={server.online ? 'success' : server.enrolled ? 'secondary' : 'warning'}>{statusLabel(server)}</Badge>
+}
+
+export default function ServerList() {
+  const { user } = useOutletContext<Workspace>()
+  const admin = user.role === 'admin'
+  const { data, error } = useQuery<Server[]>({ queryKey: ['/api/servers'], refetchInterval: 15_000 })
+  const [adding, setAdding] = useState(false)
+
+  return <div className="space-y-6">
+    <PageHeader title="Server" description={admin ? 'Server yang tersambung lewat agent. Akses terminal adalah akses root.' : 'Server yang boleh Anda akses. Akses terminal adalah akses root.'}
+      actions={admin && <Button onClick={() => setAdding(true)}><Plus />Tambah server</Button>} />
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
+    {!data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat server…</p>}
+    {data?.length === 0 && <EmptyState icon={ServerIcon} title={admin ? 'Belum ada server' : 'Belum ada server untuk Anda'}
+      description={admin ? 'Tambahkan server, lalu jalankan satu perintah di sana. Server tanpa IP publik pun bisa.' : 'Minta admin memberi akses ke server.'}
+      action={admin && <Button onClick={() => setAdding(true)}><Plus />Tambah server</Button>} />}
+    {!!data?.length && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {data.map((server) => <Card key={server.id}>
+        <CardContent className="space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-1">
+              <Link to={`/app/servers/${server.id}`} className="block truncate font-medium hover:text-primary hover:underline">{server.name}</Link>
+              <p className="truncate text-sm text-muted-foreground">{server.hostname ? `${server.hostname} · ${server.os}` : 'Agent belum terpasang'}</p>
+            </div>
+            {admin && <ServerActions server={server} />}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StatusBadge server={server} />
+            {server.online
+              ? <Button size="sm" asChild><Link to={`/app/servers/${server.id}/terminal`}><SquareTerminal />Terminal</Link></Button>
+              : <Button size="sm" variant="outline" disabled><SquareTerminal />Terminal</Button>}
+          </div>
+        </CardContent>
+      </Card>)}
+    </div>}
+    {adding && <AddServerDialog onClose={() => setAdding(false)} />}
+  </div>
+}

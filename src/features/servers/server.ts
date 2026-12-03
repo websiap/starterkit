@@ -1,4 +1,5 @@
 import type { AgentHello, Server } from './contract'
+import { endServerSessions } from './sessions'
 
 // Servers, enrollment, and agent status. Runs inside the Durable Object. Tokens and secrets arrive already hashed.
 
@@ -30,6 +31,13 @@ export function listServers(sql: SqlStorage, viewer: Viewer): Server[] {
     : sql.exec<ServerRow>(`SELECT ${COLUMNS} FROM srv_servers s WHERE EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.id AND g.user_id = ?)
         ORDER BY name COLLATE NOCASE, id`, viewer.id).toArray()
   return rows.map(toServer)
+}
+
+/** A server the viewer may reach, or null (missing and not granted look the same). */
+export function getServer(sql: SqlStorage, viewer: Viewer, id: number): Server | null {
+  const row = sql.exec<ServerRow>(`SELECT ${COLUMNS} FROM srv_servers s WHERE id = ?
+    AND (? = 'admin' OR EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.id AND g.user_id = ?))`, id, viewer.role, viewer.id).toArray()[0]
+  return row ? toServer(row) : null
 }
 
 const byId = (sql: SqlStorage, id: number) => {
@@ -83,9 +91,13 @@ export function agentAllowed(sql: SqlStorage, id: number, secretHash: string): b
   return sql.exec('SELECT 1 FROM srv_servers WHERE id = ? AND secret_hash = ?', id, secretHash).toArray().length > 0
 }
 
-/** The relay reports the agent: online with what it said in its hello, or offline. Written on changes only, not pings. */
+/**
+ * The relay reports the agent: online with what it said in its hello, or offline. Written on changes only, not pings.
+ * A hello starts a new connection: sessions still open from an earlier one lost their shells.
+ */
 export function agentSeen(sql: SqlStorage, id: number, hello: AgentHello | null) {
   if (hello) {
+    endServerSessions(sql, id, 'agent_lost')
     sql.exec('UPDATE srv_servers SET online = 1, last_seen = ?, hostname = ?, os = ?, arch = ?, agent_version = ? WHERE id = ?',
       now(), hello.hostname, hello.os, hello.arch, hello.version, id)
   } else {

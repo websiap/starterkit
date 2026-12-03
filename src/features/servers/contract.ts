@@ -51,3 +51,49 @@ export function parseHello(value: unknown): AgentHello | null {
 
 /** The one-line install command an admin runs on the server. */
 export const installCommand = (origin: string, token: string) => `curl -fsSL ${origin}/install.sh | sudo sh -s ${token}`
+
+/** How a terminal session ended. */
+export type SessionEnd = 'exit' | 'closed' | 'idle' | 'max' | 'forced' | 'agent_lost'
+
+/** A terminal session as the server page lists it. */
+export type TerminalSession = {
+  id: number
+  server_id: number | null
+  server_name: string
+  user_id: number | null
+  user_name: string
+  started_at: string
+  ended_at: string | null
+  end_reason: SessionEnd | null
+}
+
+/** A server's page: the server and its open sessions (an admin sees everyone's, a member their own). */
+export type ServerDetail = { server: Server; sessions: TerminalSession[] }
+
+/** Until when (epoch ms) the password confirmation of this login session lets it open terminals; null when it does not. */
+export type Reauth = { until: number | null }
+
+/** How long a password confirmation holds. */
+export const REAUTH_MS = 10 * 60 * 1000
+/** How long a session created by POST /api/servers/:id/sessions waits for its WebSocket. */
+export const SESSION_CONNECT_MS = 60 * 1000
+
+/** Limits a session runs with, from the settings at the time it starts. */
+export type SessionLimits = { idleMs: number; maxMs: number }
+
+/** Terminal size from untrusted input: whole numbers from 1 to 1000. */
+export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: number } | null {
+  const c = Number(cols), r = Number(rows)
+  return Number.isInteger(c) && Number.isInteger(r) && c >= 1 && c <= 1000 && r >= 1 && r <= 1000 ? { cols: c, rows: r } : null
+}
+
+/** Messages the relay sends a terminal page as text (bytes from the shell come as binary messages). */
+export type TerminalEvent = { t: 'exit'; code: number }
+
+/** Close codes a terminal page sees, with what to tell the user. */
+export const TERMINAL_CLOSE = {
+  forced: 4003,
+  idle: 4004,
+  max: 4005,
+  agentLost: 4006,
+} as const

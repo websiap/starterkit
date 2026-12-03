@@ -1,8 +1,9 @@
 // Servers: enrollment of agents, who may reach which server, and the status the relay reports
 // (docs/server-manager/SPEC.md). Terminal bytes never come here: they go through the ServerRelay object (relay.ts).
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AgentHello } from './contract'
+import type { AgentHello, SessionEnd } from './contract'
 import * as servers from './server'
+import * as sessions from './sessions'
 import type { Viewer } from './server'
 
 const plugin = definePlugin({
@@ -38,9 +39,32 @@ const plugin = definePlugin({
   );
   CREATE INDEX srv_grants_user ON srv_grants(user_id);`,
     },
+    {
+      // Terminal sessions are kept after their server or user is deleted (audit): names are copied.
+      // A session is pending (started_at NULL) until its WebSocket claims it.
+      name: 'servers_0002_sessions',
+      sql: `CREATE TABLE srv_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id INTEGER REFERENCES srv_servers(id) ON DELETE SET NULL,
+    server_name TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    user_name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    started_at TEXT,
+    ended_at TEXT,
+    end_reason TEXT CHECK(end_reason IN ('exit', 'closed', 'idle', 'max', 'forced', 'agent_lost'))
+  );
+  CREATE INDEX srv_sessions_server ON srv_sessions(server_id, ended_at);
+  CREATE INDEX srv_sessions_user ON srv_sessions(user_id);
+  CREATE TABLE srv_reauth (
+    session_hash TEXT PRIMARY KEY REFERENCES auth_sessions(token_hash) ON DELETE CASCADE,
+    until INTEGER NOT NULL
+  );`,
+    },
   ],
-  // Enrollment tokens live 15 minutes: a restored backup has no use for them.
-  rowlessTables: ['srv_enroll_tokens'],
+  // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
+  // leave out too): a restored backup has no use for them.
+  rowlessTables: ['srv_enroll_tokens', 'srv_reauth'],
   // The agent calls these with its own credentials (a one-time token, then its secret), not a browser session.
   serverApi: { prefix: '/api/agent' },
   rpc: {
@@ -52,6 +76,14 @@ const plugin = definePlugin({
     serversEnroll: write(({ sql }: RpcContext, tokenHash: string, secretHash: string) => servers.enroll(sql, tokenHash, secretHash)),
     serversAgentAllowed: read(({ sql }: RpcContext, id: number, secretHash: string) => servers.agentAllowed(sql, id, secretHash)),
     serversAgentSeen: write(({ sql }: RpcContext, id: number, hello: AgentHello | null) => servers.agentSeen(sql, id, hello)),
+    serversGet: read(({ sql }: RpcContext, viewer: Viewer, id: number) => servers.getServer(sql, viewer, id)),
+    serversOpenSessions: read(({ sql }: RpcContext, viewer: Viewer, id: number) => sessions.openSessions(sql, viewer, id)),
+    serversIsOpenSession: read(({ sql }: RpcContext, serverId: number, sessionId: number) => sessions.isOpenSession(sql, serverId, sessionId)),
+    serversConfirmPassword: write(({ storage, env }: RpcContext, token: string | null, password: unknown) => sessions.confirmPassword(storage, env.AUTH_PEPPER, token, password)),
+    serversReauth: read(({ storage }: RpcContext, token: string | null) => sessions.reauthStatus(storage, token)),
+    serversCreateSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number) => sessions.createSession(storage, token, viewer, serverId)),
+    serversStartSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.startSession(storage, token, viewer, serverId, sessionId)),
+    serversEndSessions: write(({ sql }: RpcContext, ids: number[], reason: SessionEnd) => sessions.endSessions(sql, ids, reason)),
   },
 })
 export default plugin

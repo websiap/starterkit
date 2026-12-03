@@ -1,0 +1,22 @@
+import type { Handler } from 'hono'
+import type { Env } from '@/server/types'
+import { database } from '@/server/db'
+import { sessionToken } from '@/features/auth/http'
+import { parseId } from '@/features/servers/contract'
+import { badId, notFound, relayOf } from '@/features/servers/relay-client'
+
+/**
+ * Step one of opening a terminal: checks access, the password confirmation, and that the agent is online, then
+ * records a pending session. Answers `{ id }`; the page opens /api/servers/:id/terminal?session=<id> within a minute.
+ */
+export const POST: Handler<Env> = async c => {
+  const id = parseId(c.req.param('id'))
+  if (id === null) return badId(c)
+  const { id: userId, role } = c.get('user')
+  const db = database(c.env)
+  if (!await db.serversGet({ id: userId, role }, id)) return notFound(c)
+  if (!(await relayOf(c.env, id).status()).connected) return c.json({ error: 'Server sedang offline: agent tidak tersambung.' }, 409)
+  const result = await db.serversCreateSession(sessionToken(c), { id: userId, role }, id)
+  if ('error' in result) return c.json({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.status as 403)
+  return c.json(result, 201)
+}

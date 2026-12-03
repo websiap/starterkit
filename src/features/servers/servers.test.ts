@@ -3,53 +3,10 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import type { EnrollTicket, Server } from './contract'
-import { encodeFrame, FRAME } from './frames'
 import { CLOSE } from './relay'
+import { addServer, agent, connect, enroll, list, serverOf, tokenOf, until } from './test-kit'
 
 // Phase 1: servers, enrollment of an agent, and the agent's connection to the relay, with a fake agent.
-
-const HELLO = { version: '0.1.0', os: 'Ubuntu 24.04', arch: 'amd64', hostname: 'web-1' }
-
-async function addServer(cookie: string, name = 'Web 1') {
-  const response = await call('/api/admin/servers', { method: 'POST', cookie, body: { name } })
-  expect(response.status).toBe(201)
-  return response.json<EnrollTicket>()
-}
-
-const tokenOf = (ticket: EnrollTicket) => ticket.command.split(' ').at(-1)!
-
-async function enroll(token: string) {
-  const response = await call('/api/agent/enroll', { method: 'POST', body: { token }, headers: { Origin: 'https://server.example' } })
-  return { status: response.status, credential: response.ok ? (await response.json<{ credential: string }>()).credential : null }
-}
-
-const connect = (credential: string) => call('/api/agent/connect', { headers: { Upgrade: 'websocket', Authorization: `Bearer ${credential}` } })
-
-/** A connected fake agent that remembers how its socket was closed. */
-async function agent(credential: string, hello: object | null = HELLO) {
-  const response = await connect(credential)
-  expect(response.status).toBe(101)
-  const ws = response.webSocket!
-  ws.accept()
-  let closed: number | null = null
-  const pongs: string[] = []
-  ws.addEventListener('close', event => { closed = event.code })
-  ws.addEventListener('message', event => { if (typeof event.data === 'string') pongs.push(event.data) })
-  if (hello) ws.send(encodeFrame(FRAME.hello, 0, JSON.stringify(hello)))
-  return { ws, closed: () => closed, pongs }
-}
-
-/** Waits until `check` holds (socket events and relay writes arrive asynchronously). */
-async function until(check: () => boolean | Promise<boolean>, timeout = 2000) {
-  const end = Date.now() + timeout
-  while (!await check()) {
-    if (Date.now() > end) throw new Error('timed out')
-    await new Promise(resolve => setTimeout(resolve, 20))
-  }
-}
-
-const list = async (cookie: string) => (await call('/api/servers', { cookie })).json<Server[]>()
-const serverOf = async (cookie: string, id: number) => (await list(cookie)).find(server => server.id === id)
 
 describe('servers', () => {
   it('lets only admins add, rename, and delete servers, and shows the install command once', async () => {

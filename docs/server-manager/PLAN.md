@@ -29,7 +29,7 @@ Rules for every step:
 - [x] Agent API (`serverApi` prefix `/api/agent`): `POST enroll` trades the token for `<serverId>.<secret>` (hash stored, older agent disconnected); `GET connect` checks the secret and forwards the upgrade to the relay.
 - [x] `ServerRelay` (`relay.ts`): one agent socket per server (a new one replaces the old, close 4000), hello frame → online with hostname/OS/arch/version, offline on close (not for a replaced or revoked socket), `ping`→`pong` auto-response, `disconnect()` (close 4001) on delete and re-enroll. Frames in `frames.ts`. Metrics frames are ignored until phase 5.
 - [x] Tests (`servers.test.ts`, 8): admin-only writes, member sees only granted, token single use and expiry, only hashes stored, bad secret refused, online/offline, ping, bad frames closed, replacement keeps online, re-enroll and delete disconnect.
-- [ ] Servers page (list, add with the command, rename, delete, new token): with phase 3's UI, or earlier if the agent is ready first.
+- [x] Servers page (list, add with the command, rename, delete, new token): done in phase 3.
 
 ### 2. Agent (Go)
 - [x] `agent/` (Go, `coder/websocket`, `creack/pty`): enroll, connect, hello, `ping` every 30 s and drop after 90 s of silence, reconnect with backoff 1–60 s, exit 0 when revoked, PTY sessions (`open/data/resize/close/exit`, at most 32), metrics from /proc every 30 s, `uninstall`. Go tests: frames (same bytes as `frames.ts`), sessions in a real PTY (output, resize, exit code, hang-up), metric parsers.
@@ -38,11 +38,11 @@ Rules for every step:
 - [x] `install.sh` in a Debian 13 container with systemd against `bun run dev` (2026-12-03): install → online; reinstall with a new token → old agent revoked and exits, new one online; `uninstall` → service, binary, config, unit removed, offline. Repeatable as `bun run agent:test-install`. A real VPS with a deployed app is still to try with the user.
 
 ### 3. Terminal in the browser
-- [ ] Re-auth: password check, 10 minutes per login session.
-- [ ] Browser upgrade: Origin check, session, grant, re-auth, then forward to the relay; relay pairs a browser socket with an agent session.
-- [ ] Terminal page: xterm.js, fit and resize, phone key bar, end-of-session message.
-- [ ] Idle and maximum time (settings), force close by an admin, `srv_sessions` end reasons.
-- [ ] Tests: refusals (no re-auth, wrong Origin, no grant, agent offline), data both ways through the fake agent, idle and max close, force close.
+- [x] Re-auth: `POST /api/servers/reauth` checks the password (attempt key `servers-reauth:<userId>`, login limits) and stores `srv_reauth` per login session (FK to `auth_sessions`, so logout drops it) for 10 minutes. Users without a password (Google-only) cannot open terminals.
+- [x] Two-step open (a browser cannot read why a WebSocket handshake failed): `POST /api/servers/:id/sessions` checks access, re-auth (`code: 'reauth'`), and that the agent is online, then records a pending session; `GET /api/servers/:id/terminal?session=&cols=&rows=` (same Origin only) claims it within a minute and the relay takes the socket. Migration `servers_0002_sessions` (`srv_sessions`, `srv_reauth`).
+- [x] Relay: bytes both ways, resize, exit (text event), idle and maximum time in one alarm (settings `servers.idleMinutes` 30, `servers.maxHours` 8), force close by an admin (`POST /api/admin/servers/:id/sessions/:sid/close`), every terminal closed when the agent drops or is replaced; each end recorded with its reason. A new hello also ends sessions left open in `Db`.
+- [x] Pages: `/app/servers` (cards, admin actions), `/app/servers/:id` (Ringkasan, running sessions, force close), `/app/servers/:id/terminal` (xterm.js full screen, password dialog, phone key bar with sticky Ctrl/Alt, reconnect).
+- [x] Tests (`terminal.test.ts`, 8): re-auth, refusals (not granted, offline, other Origin, claimed twice), data both ways and resize and exit, page close hangs up, force close admin-only, agent drop closes all, idle and maximum with a fake clock. Checked in Chromium (Playwright) against a real agent in Docker: desktop and phone, no console errors.
 
 ### 4. Access and audit
 - [ ] Grants page (admin): give and revoke root access per server, logged.
@@ -56,6 +56,8 @@ Rules for every step:
 - [ ] Tests with Telegram mocked.
 
 ## Log
+
+- 2026-12-03: Agent 0.1.1: the shell starts in root's home (systemd gives the agent no $HOME).
 
 - 2026-12-03: Agent binaries are committed in `public/agent/` instead of R2 (user's choice): every deploy and installer release carries them.
 

@@ -42,6 +42,8 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 
 ## Terminal sessions
 
+- Opening is two steps, because a browser cannot read why a WebSocket handshake failed: `POST /api/servers/:id/sessions` (access, password confirmation, agent online; clear errors) records a pending session, then the WebSocket `/api/servers/:id/terminal?session=…` claims it within a minute. Pending sessions never claimed are dropped.
+- Close codes a page sees: 1000 the shell exited, 4003 closed by an admin, 4004 idle, 4005 maximum time, 4006 agent lost.
 - Several tabs on one server are allowed, each its own session. A browser that disconnects or reloads ends its session (the shell gets SIGHUP); `tmux` is the answer for long jobs.
 - A session ends after 30 minutes without input or 8 hours in total (settings `servers.idleMinutes`, `servers.maxHours`). An admin can force-close any live session from the server page.
 - `srv_sessions` records who, which server, start, end, and how it ended (`exit`, `closed`, `idle`, `max`, `forced`, `agent_lost`).

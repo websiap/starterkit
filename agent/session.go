@@ -46,11 +46,16 @@ func loginShell() []string {
 	return []string{"/bin/sh", "-l"}
 }
 
-func shellEnv() []string {
-	home, name := "/root", "root"
-	if u, err := user.Current(); err == nil {
-		home, name = u.HomeDir, u.Username
+// account is the agent's user and home, from the user database: systemd starts the agent without $HOME.
+func account() (home, name string) {
+	if u, err := user.Current(); err == nil && u.HomeDir != "" {
+		return u.HomeDir, u.Username
 	}
+	return "/root", "root"
+}
+
+func shellEnv() []string {
+	home, name := account()
 	env := []string{
 		"TERM=xterm-256color", "HOME=" + home, "USER=" + name, "LOGNAME=" + name,
 		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -115,8 +120,10 @@ func (s *sessions) start(id uint32, payload []byte) {
 	}
 	cmd := exec.Command(s.shell[0], s.shell[1:]...)
 	cmd.Env = shellEnv()
-	if home, err := os.UserHomeDir(); err == nil {
-		cmd.Dir = home
+	if home, _ := account(); home != "" {
+		if info, err := os.Stat(home); err == nil && info.IsDir() {
+			cmd.Dir = home
+		}
 	}
 	file, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: sz.Cols, Rows: sz.Rows})
 	if err != nil {

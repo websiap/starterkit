@@ -1,0 +1,118 @@
+import { clearAttemptKeys, reserveAttemptKeys, sessionHash, sessionUser, verifyPassword } from '@/features/auth/server'
+import { getSetting } from '@/features/settings/read'
+import { REAUTH_MS, SESSION_CONNECT_MS, type SessionEnd, type SessionLimits, type TerminalSession } from './contract'
+import { getServer, type Viewer } from './server'
+
+// Password confirmation and terminal sessions. Runs inside the Durable Object.
+//
+// A terminal opens in two steps: `createSession` checks access, the confirmation, and records a pending session
+// (with clear errors for the page); the WebSocket then claims it with `startSession` within SESSION_CONNECT_MS.
+// The relay reports how each session ended through `endSessions`.
+
+/** A refusal with the HTTP status to answer; `reauth`: the page should ask for the password. */
+export type Refusal = { error: string; status: number; code?: 'reauth' }
+
+const wrongPassword: Refusal = { error: 'Kata sandi salah.', status: 400 }
+const attemptKey = (userId: number) => `servers-reauth:${userId}`
+
+/**
+ * Checks the signed-in user's password again and lets this login session open terminals for REAUTH_MS. Wrong
+ * passwords count against the login limits (key `servers-reauth:<userId>`), as the backup password check does.
+ */
+export async function confirmPassword(storage: DurableObjectStorage, pepper: string, token: string | null, password: unknown): Promise<{ until: number } | Refusal> {
+  const hash = await sessionHash(token)
+  const reserved = storage.transactionSync((): Refusal | { user: NonNullable<ReturnType<typeof sessionUser>> } => {
+    const user = sessionUser(storage.sql, hash)
+    if (!user) return { error: 'Silakan login.', status: 401 }
+    const limited = reserveAttemptKeys(storage.sql, [attemptKey(user.id)])
+    return limited ? { error: limited.error, status: limited.status } : { user }
+  })
+  if ('error' in reserved) return reserved
+  const { user } = reserved
+  if (typeof password !== 'string' || password.length > 128 || !user.password_hash || !(await verifyPassword(password, user.password_hash, pepper)).ok) return wrongPassword
+  return storage.transactionSync(() => {
+    const current = sessionUser(storage.sql, hash)
+    if (!current || current.id !== user.id || current.password_hash !== user.password_hash) return wrongPassword
+    clearAttemptKeys(storage.sql, [attemptKey(user.id)])
+    const until = Date.now() + REAUTH_MS
+    storage.sql.exec(`INSERT INTO srv_reauth (session_hash, until) VALUES (?, ?)
+      ON CONFLICT(session_hash) DO UPDATE SET until = excluded.until`, hash, until)
+    return { until }
+  })
+}
+
+function reauthUntil(sql: SqlStorage, hash: string | null): number | null {
+  if (!hash) return null
+  const until = sql.exec<{ until: number }>('SELECT until FROM srv_reauth WHERE session_hash = ?', hash).toArray()[0]?.until
+  return until && until > Date.now() ? until : null
+}
+
+export async function reauthStatus(storage: DurableObjectStorage, token: string | null): Promise<{ until: number | null }> {
+  return { until: reauthUntil(storage.sql, await sessionHash(token)) }
+}
+
+type SessionRow = TerminalSession
+
+const SESSION_COLUMNS = 'id, server_id, server_name, user_id, user_name, started_at, ended_at, end_reason'
+
+/**
+ * Records a pending session on a server the viewer may reach, after a recent password confirmation. Pending
+ * sessions never claimed are dropped here: nothing ran in them.
+ */
+export async function createSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number): Promise<{ id: number } | Refusal> {
+  const hash = await sessionHash(token)
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const server = getServer(sql, viewer, serverId)
+    if (!server) return { error: 'Server tidak ditemukan.', status: 404 }
+    if (!reauthUntil(sql, hash)) return { error: 'Konfirmasi kata sandi dulu.', status: 403, code: 'reauth' }
+    const user = sessionUser(sql, hash)
+    if (!user || user.id !== viewer.id) return { error: 'Silakan login.', status: 401 }
+    const now = Date.now()
+    sql.exec('DELETE FROM srv_sessions WHERE started_at IS NULL AND created_at <= ?', now - SESSION_CONNECT_MS)
+    const { id } = sql.exec<{ id: number }>(`INSERT INTO srv_sessions (server_id, server_name, user_id, user_name, created_at)
+      VALUES (?, ?, ?, ?, ?) RETURNING id`, serverId, server.name, viewer.id, user.display_name || user.username, now).one()
+    return { id }
+  })
+}
+
+/**
+ * The WebSocket claims its pending session: same user and server, not claimed before, not too old, and the
+ * confirmation still holds. Returns the limits it runs with, or null.
+ */
+export async function startSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number, sessionId: number): Promise<SessionLimits | null> {
+  const hash = await sessionHash(token)
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    if (!reauthUntil(sql, hash) || !getServer(sql, viewer, serverId)) return null
+    const claimed = sql.exec(`UPDATE srv_sessions SET started_at = ? WHERE id = ? AND server_id = ? AND user_id = ?
+      AND started_at IS NULL AND created_at > ?`, new Date().toISOString(), sessionId, serverId, viewer.id, Date.now() - SESSION_CONNECT_MS).rowsWritten
+    if (!claimed) return null
+    return { idleMs: getSetting(sql, 'servers.idleMinutes') * 60_000, maxMs: getSetting(sql, 'servers.maxHours') * 3_600_000 }
+  })
+}
+
+/** Ends running sessions; one already ended keeps its first reason. */
+export function endSessions(sql: SqlStorage, ids: number[], reason: SessionEnd) {
+  const now = new Date().toISOString()
+  for (const id of ids) {
+    sql.exec('UPDATE srv_sessions SET ended_at = ?, end_reason = ? WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL', now, reason, id)
+  }
+}
+
+/** A server's agent connected again: shells of its earlier connection are gone. */
+export function endServerSessions(sql: SqlStorage, serverId: number, reason: SessionEnd) {
+  sql.exec(`UPDATE srv_sessions SET ended_at = ?, end_reason = ? WHERE server_id = ? AND started_at IS NOT NULL AND ended_at IS NULL`,
+    new Date().toISOString(), reason, serverId)
+}
+
+/** Running sessions on a server: everyone's for an admin, the viewer's own for a member. */
+export function openSessions(sql: SqlStorage, viewer: Viewer, serverId: number): SessionRow[] {
+  return sql.exec<SessionRow>(`SELECT ${SESSION_COLUMNS} FROM srv_sessions WHERE server_id = ? AND started_at IS NOT NULL AND ended_at IS NULL
+    AND (? = 'admin' OR user_id = ?) ORDER BY started_at`, serverId, viewer.role, viewer.id).toArray()
+}
+
+/** Whether `sessionId` is a running session of `serverId` (for an admin's force close). */
+export function isOpenSession(sql: SqlStorage, serverId: number, sessionId: number): boolean {
+  return sql.exec('SELECT 1 FROM srv_sessions WHERE id = ? AND server_id = ? AND started_at IS NOT NULL AND ended_at IS NULL', sessionId, serverId).toArray().length > 0
+}
