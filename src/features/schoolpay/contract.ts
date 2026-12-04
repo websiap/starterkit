@@ -330,6 +330,16 @@ export type SavingsInput = { studentId: number; type: SavingsType; amount: numbe
 
 /** One open line for the cashier: what is left (positive) or overpaid (negative remaining). */
 export type OpenLine = InvoiceLine & { invoiceId: number; typeName: string; yearName: string }
+
+/**
+ * A line is due from the first day of its month (`today` is `YYYY-MM-DD`); a one-time line always is, as in the arrears
+ * report. The year's start is read from its name, always `YYYY/YYYY+1` (masters.ts).
+ */
+export function lineIsDue(line: { month: number | null; yearName: string }, today: string): boolean {
+  if (line.month === null) return true
+  const start = Number(line.yearName.slice(0, 4))
+  return `${line.month >= 7 ? start : start + 1}-${String(line.month).padStart(2, '0')}` <= today.slice(0, 7)
+}
 export type CashierStudent = { student: Student; lines: OpenLine[]; savings: number; missing: MissingType[] }
 
 const MAX_TOTAL = 1e13
@@ -443,7 +453,7 @@ export function parseScholarship(value: unknown): ScholarshipInput | SchoolpayEr
 // ---------- Reports and dashboard (SPEC 10) ----------
 
 /** Money that moved through a cashier and a method on a day: payments (refunds out) and savings at the counter. */
-export type CashRow = { cashierId: number | null; cashier: string; method: string; source: 'pembayaran' | 'tabungan'; count: number; in: number; out: number }
+export type CashRow = { cashierId: number | null; cashier: string; method: string; kind: 'cash' | 'transfer'; source: 'pembayaran' | 'tabungan'; count: number; in: number; out: number }
 export type DailyCash = { date: string; rows: CashRow[]; in: number; out: number }
 export type ArrearsStudent = { studentId: number; name: string; nis: string; className: string | null; classId: number | null; lines: number; amount: number; /** `SPP: Okt–Des; Uang Gedung`. */ detail: string }
 export type ArrearsClass = { classId: number | null; className: string; students: number; amount: number }

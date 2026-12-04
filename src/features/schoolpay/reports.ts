@@ -26,18 +26,18 @@ export function dailyCash(sql: SqlStorage, userId: number, date: string | null):
   const day = date ?? today(sql)
   const mine = actor.role === 'kasir' ? ' AND x.recorded_by = ?' : ''
   const values = actor.role === 'kasir' ? [day, actor.userId, day, actor.userId] : [day, day]
-  const rows = sql.exec<{ cashier_id: number | null; cashier: string | null; method: string; source: 'pembayaran' | 'tabungan'; count: number; in_amount: number; out_amount: number }>(`
-    SELECT x.recorded_by AS cashier_id, u.username AS cashier, m.name AS method, 'pembayaran' AS source, count(*) AS count,
+  const rows = sql.exec<{ cashier_id: number | null; cashier: string | null; method: string; kind: 'cash' | 'transfer'; source: 'pembayaran' | 'tabungan'; count: number; in_amount: number; out_amount: number }>(`
+    SELECT x.recorded_by AS cashier_id, u.username AS cashier, m.name AS method, m.kind AS kind, 'pembayaran' AS source, count(*) AS count,
       coalesce(sum(CASE WHEN x.total > 0 THEN x.total ELSE 0 END), 0) AS in_amount, coalesce(sum(CASE WHEN x.total < 0 THEN -x.total ELSE 0 END), 0) AS out_amount
     FROM schoolpay_transactions x JOIN schoolpay_methods m ON m.id = x.method_id LEFT JOIN users u ON u.id = x.recorded_by
     WHERE x.date = ? AND x.voided_at IS NULL AND m.kind IN ('cash', 'transfer')${mine} GROUP BY x.recorded_by, m.id
     UNION ALL
-    SELECT x.recorded_by, u.username, m.name, 'tabungan', count(*),
+    SELECT x.recorded_by, u.username, m.name, m.kind, 'tabungan', count(*),
       coalesce(sum(CASE WHEN x.type = 'deposit' THEN x.amount ELSE 0 END), 0), coalesce(sum(CASE WHEN x.type = 'withdrawal' THEN x.amount ELSE 0 END), 0)
     FROM schoolpay_savings x JOIN schoolpay_methods m ON m.id = x.method_id LEFT JOIN users u ON u.id = x.recorded_by
     WHERE x.date = ? AND x.voided_at IS NULL AND x.transaction_id IS NULL AND m.kind IN ('cash', 'transfer')${mine} GROUP BY x.recorded_by, m.id
     ORDER BY cashier, method, source`, ...values).toArray()
-  const list: CashRow[] = rows.map(row => ({ cashierId: row.cashier_id, cashier: row.cashier ?? '(akun dihapus)', method: row.method, source: row.source, count: row.count, in: row.in_amount, out: row.out_amount }))
+  const list: CashRow[] = rows.map(row => ({ cashierId: row.cashier_id, cashier: row.cashier ?? '(akun dihapus)', method: row.method, kind: row.kind, source: row.source, count: row.count, in: row.in_amount, out: row.out_amount }))
   return { date: day, rows: list, in: list.reduce((sum, row) => sum + row.in, 0), out: list.reduce((sum, row) => sum + row.out, 0) }
 }
 

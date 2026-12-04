@@ -113,6 +113,8 @@ export function PortalStudent() {
   const data = query.data
   if (!data) return <EmptyState title="Siswa tidak ditemukan" description={query.error?.message} />
   const remaining = data.invoices.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, line.remaining), 0), 0)
+  // Overpaid lines read as "Lunas" to a guardian; the credit is said once, as the school's to settle (SPEC 6.4).
+  const credit = data.invoices.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, -line.remaining), 0), 0)
   return (
     <div className="space-y-6">
       <PageHeader title={data.student.name} back={{ to: '/app', label: 'Beranda' }} description={`NIS ${data.student.nis} · ${data.student.className ?? 'tanpa kelas'}`}
@@ -121,6 +123,7 @@ export function PortalStudent() {
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Sisa tagihan</p><p className="text-xl font-semibold"><Money value={remaining} /></p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Tabungan</p><p className="text-xl font-semibold"><Money value={data.savings.balance} /></p></CardContent></Card>
       </div>
+      {credit > 0 && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">Ada kelebihan bayar <Money value={credit} className="font-semibold" /> (misalnya karena tarif turun atau beasiswa). Sekolah akan memperhitungkannya ke tagihan lain, menyetorkannya ke tabungan, atau mengembalikannya. Tanyakan ke bagian keuangan bila perlu.</p>}
       <section className="space-y-3">
         <h2 className="font-semibold">Tagihan</h2>
         {data.invoices.length === 0 ? <EmptyState title="Belum ada tagihan" /> : data.invoices.map(invoice => (
@@ -130,8 +133,8 @@ export function PortalStudent() {
             <CardContent className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
               {invoice.lines.map(line => (
                 <div key={line.id} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0">
-                  <span>{line.label}<span className="block text-xs text-muted-foreground"><Money value={line.tariff} /></span></span>
-                  <LineBadge state={line.state} remaining={line.remaining} />
+                  <span>{line.label}<span className="block text-xs text-muted-foreground"><Money value={line.tariff} />{line.tariff < line.baseTariff && <> · keringanan dari <Money value={line.baseTariff} /></>}</span></span>
+                  <LineBadge state={line.state === 'lebih' ? 'lunas' : line.state} />
                 </div>
               ))}
             </CardContent>

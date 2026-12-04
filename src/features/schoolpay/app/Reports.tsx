@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { CopyTsv } from '@/ui/CopyTsv'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type DailyCash, type SavingsBalances, type SchoolClass } from '../contract'
+import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type CashRow, type DailyCash, type SavingsBalances, type SchoolClass } from '../contract'
 import { Money } from './labels'
 import { useMe } from './me'
 import { longDate } from './ReceiptPage'
@@ -33,6 +33,38 @@ function Printable({ title, subtitle, children }: { title: string; subtitle: str
 
 const Num = ({ children, className = '' }: { children: ReactNode; className?: string }) => <TableCell className={`text-right tabular-nums ${className}`}>{children}</TableCell>
 
+const net = (rows: CashRow[], kind: CashRow['kind']) => rows.filter(r => r.kind === kind).reduce((sum, r) => sum + r.in - r.out, 0)
+
+/**
+ * The day's answer in one line per staff member: cash in hand to hand over (cash received less cash paid out), and
+ * transfers, which are already in the school's account. The table below gives the detail.
+ */
+function Handover({ rows, admin }: { rows: CashRow[]; admin: boolean }) {
+  const people = [...Map.groupBy(rows, r => r.cashier)].map(([cashier, own]) => ({ cashier, cash: net(own, 'cash'), transfer: net(own, 'transfer') }))
+  const cash = net(rows, 'cash')
+  const transfer = net(rows, 'transfer')
+  return (
+    <Card className="gap-3 p-4">
+      <div>
+        <p className="text-sm text-muted-foreground">{admin ? 'Uang tunai yang harus disetor' : 'Uang tunai yang harus Anda setor'}</p>
+        <p className="text-2xl font-semibold tabular-nums"><Money value={Math.max(cash, 0)} /></p>
+        {cash < 0 && <p className="text-sm text-amber-700 dark:text-amber-400">Uang tunai yang keluar <Money value={-cash} /> lebih banyak dari yang diterima.</p>}
+        {transfer !== 0 && <p className="text-sm text-muted-foreground">Transfer <Money value={transfer} /> sudah masuk rekening sekolah, tidak perlu disetor.</p>}
+      </div>
+      {admin && people.length > 1 && (
+        <ul className="divide-y border-t text-sm">
+          {people.map(p => (
+            <li key={p.cashier} className="flex flex-wrap justify-between gap-x-4 py-2">
+              <span className="font-medium">{p.cashier}</span>
+              <span className="tabular-nums">tunai <Money value={p.cash} />{p.transfer !== 0 && <span className="text-muted-foreground"> · transfer <Money value={p.transfer} /></span>}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
 function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
   const [params, setParams] = useSearchParams()
   const date = params.get('tanggal') || today
@@ -49,6 +81,7 @@ function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
       <p className="text-sm text-muted-foreground">{admin ? 'Uang yang diterima dan dikeluarkan tiap petugas per metode.' : 'Uang yang Anda terima dan keluarkan per metode.'} Pembayaran dari tabungan dan pemindahan lebih bayar tidak dihitung karena tidak ada uang yang berpindah.</p>
       {query.isLoading ? <Skeleton className="h-40 w-full" /> : !data || data.rows.length === 0 ? <EmptyState title="Tidak ada transaksi" description={`Belum ada uang masuk atau keluar pada ${longDate(date)}.`} /> : (
         <Printable title="Rekap kas harian" subtitle={longDate(date)}>
+          <Handover rows={data.rows} admin={admin} />
           <Card className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow><TableHead className="hidden pl-4 sm:table-cell">Petugas</TableHead><TableHead className="pl-4 sm:pl-2">Metode</TableHead><TableHead className="hidden sm:table-cell">Sumber</TableHead><TableHead className="hidden text-right sm:table-cell">Transaksi</TableHead><TableHead className="hidden text-right sm:table-cell">Masuk</TableHead><TableHead className="hidden text-right sm:table-cell">Keluar</TableHead><TableHead className="pr-4 text-right">Bersih</TableHead></TableRow></TableHeader>

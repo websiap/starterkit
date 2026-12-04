@@ -38,11 +38,11 @@ describe('reports', () => {
 
     const all = await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash'))
     expect(all.date).toBe(c.today)
-    expect(all.rows.map(r => [r.cashier, r.method, r.source, r.count, r.in, r.out])).toEqual([
-      ['kasir1', 'Transfer', 'pembayaran', 1, 800000, 0],
-      ['kasir1', 'Tunai', 'pembayaran', 1, 300000, 0],
-      ['kasir1', 'Tunai', 'tabungan', 1, 200000, 0],
-      ['owner', 'Tunai', 'tabungan', 1, 0, 20000],
+    expect(all.rows.map(r => [r.cashier, r.method, r.kind, r.source, r.count, r.in, r.out])).toEqual([
+      ['kasir1', 'Transfer', 'transfer', 'pembayaran', 1, 800000, 0],
+      ['kasir1', 'Tunai', 'cash', 'pembayaran', 1, 300000, 0],
+      ['kasir1', 'Tunai', 'cash', 'tabungan', 1, 200000, 0],
+      ['owner', 'Tunai', 'cash', 'tabungan', 1, 0, 20000],
     ])
     expect([all.in, all.out]).toEqual([1300000, 20000])
     const mine = await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash', undefined, c.kasir.cookie))

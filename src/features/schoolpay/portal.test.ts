@@ -129,6 +129,17 @@ describe('transfer requests', () => {
     expect((await c.json<PaymentRequest>(c.send('POST', `/api/schoolpay/requests/${second.id}/cancel`, {}, c.wali.cookie))).status).toBe('dibatalkan')
     const mine = await c.json<ListPage<RequestRow>>(c.send('GET', '/api/schoolpay/requests', undefined, c.wali.cookie))
     expect(mine.items.map(row => row.status)).toEqual(['dibatalkan', 'ditolak'])
+
+    // Staff see transfers still waiting first, then the rest newest first; by date when asked.
+    const third = await c.request([10])
+    const fourth = await c.request([11])
+    await c.send('POST', `/api/schoolpay/requests/${fourth.id}/cancel`, {}, c.wali.cookie)
+    await withSql(sql => sql.exec("UPDATE schoolpay_students SET guardian_name = 'Ibu Sari', guardian_phone = 'wali1' WHERE id = ?", c.rina.id))
+    const queue = await c.json<ListPage<RequestRow>>(c.send('GET', '/api/schoolpay/requests', undefined, c.kasir.cookie))
+    expect(queue.items.map(row => row.id)).toEqual([third.id, fourth.id, second.id, first.id])
+    expect(queue.items[0]!.guardian).toBe('Ibu Sari · wali1')
+    const oldest = await c.json<ListPage<RequestRow>>(c.send('GET', '/api/schoolpay/requests?sort=created', undefined, c.kasir.cookie))
+    expect(oldest.items[0]!.id).toBe(first.id)
   })
 
   it('refuses a file that is not a photo or PDF, lines of another student, and a request or proof of someone else', async () => {

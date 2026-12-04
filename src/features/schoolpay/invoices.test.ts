@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
-import { lineState, monthLabel, type Arrears, type AuditRow, type CashierStudent, type Dashboard, type GeneratePreview, type Invoice, type PaymentType, type StudentInvoices, type TariffChangePreview } from './contract'
+import { lineIsDue, lineState, monthLabel, type Arrears, type AuditRow, type CashierStudent, type Dashboard, type GeneratePreview, type Invoice, type PaymentType, type StudentInvoices, type TariffChangePreview } from './contract'
 import { school, withSql } from './test-support'
 
 /** School with types SPP (monthly 300k, grade 8: 350k) and Uang Gedung (once 1.5M) in 2026/2027, and three students. */
@@ -19,6 +19,8 @@ describe('line state and labels', () => {
   it('follows SPEC 5.4', () => {
     expect([lineState(100, 0), lineState(100, 40), lineState(100, 100), lineState(0, 0), lineState(50, 80)]).toEqual(['belum', 'sebagian', 'lunas', 'lunas', 'lebih'])
     expect([monthLabel(7, 2026), monthLabel(1, 2026), monthLabel(null, 2026)]).toEqual(['Juli 2026', 'Januari 2027', 'Sekali bayar'])
+    const due = (month: number | null, today: string) => lineIsDue({ month, yearName: '2026/2027' }, today)
+    expect([due(12, '2026-12-01'), due(1, '2026-12-31'), due(1, '2027-01-01'), due(6, '2027-05-31'), due(null, '2026-07-01'), due(7, '2026-06-30')]).toEqual([true, false, true, false, true, false])
   })
 })
 

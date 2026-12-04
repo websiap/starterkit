@@ -161,7 +161,8 @@ const FROM = `schoolpay_payment_requests r JOIN schoolpay_students s ON s.id = r
   LEFT JOIN users g ON g.id = r.guardian_id LEFT JOIN users d ON d.id = r.decided_by
   LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = (SELECT id FROM schoolpay_academic_years WHERE active = 1)
   LEFT JOIN schoolpay_classes c ON c.id = e.class_id`
-const SELECT = `r.id, r.student_id, s.name AS student_name, s.nis, c.name AS class_name, g.username AS guardian, m.name AS method_name, r.total, r.note, r.status, r.created_at,
+const SELECT = `r.id, r.student_id, s.name AS student_name, s.nis, c.name AS class_name,
+  CASE WHEN s.guardian_name <> '' AND s.guardian_phone = g.username THEN s.guardian_name || ' · ' || g.username ELSE g.username END AS guardian, m.name AS method_name, r.total, r.note, r.status, r.created_at,
   d.username AS decided_name, r.decided_at, r.reject_reason, r.proof_type`
 const toRow = (row: Row): RequestRow => ({ id: row.id, studentId: row.student_id, studentName: row.student_name, nis: row.nis, className: row.class_name, guardian: row.guardian, methodName: row.method_name, total: row.total, status: row.status, createdAt: row.created_at })
 
@@ -188,9 +189,10 @@ function reachable(sql: SqlStorage, actor: Actor, id: number): boolean {
 }
 
 const LIST: ListSpec = {
-  search: "(s.name || ' ' || s.nis || ' ' || coalesce(g.username, ''))",
-  sort: { created: 'r.id', total: 'r.total' },
-  defaultSort: '-created',
+  search: "(s.name || ' ' || s.nis || ' ' || s.guardian_name || ' ' || coalesce(g.username, ''))",
+  // `waiting` (the default) puts transfers still to verify first, newest first; the rest follow, newest first
+  sort: { created: 'r.id', total: 'r.total', waiting: "(r.status = 'menunggu')" },
+  defaultSort: '-waiting',
   facets: { status: { column: 'r.status', values: { menunggu: 'menunggu', disetujui: 'disetujui', ditolak: 'ditolak', dibatalkan: 'dibatalkan' } } },
   tieBreaker: 'r.id',
 }

@@ -31,16 +31,16 @@ const columns: Column<RequestRow>[] = [
   { id: 'status', header: 'Status', className: 'hidden sm:table-cell', cell: row => <RequestBadge status={row.status} /> },
 ]
 
-/** Staff queue of guardians' transfers (SPEC 9): pending first by default. */
+/** Staff queue of guardians' transfers (SPEC 9): waiting ones first by default. */
 export default function Verification() {
   const { me, loading } = useMe()
-  const table = useDataTable<RequestRow>({ endpoint: '/api/schoolpay/requests', facets: ['status'], defaultSort: '-created' })
+  const table = useDataTable<RequestRow>({ endpoint: '/api/schoolpay/requests', facets: ['status'], defaultSort: '-waiting' })
   if (loading) return <Skeleton className="h-40 w-full" />
   if (!isStaff(me?.role)) return <EmptyState icon={Inbox} title="Hanya untuk petugas" />
   return (
     <div className="space-y-6">
       <PageHeader title="Verifikasi transfer" description="Transfer yang dikirim wali lewat portal. Cocokkan bukti dengan mutasi rekening, lalu setujui atau tolak." />
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari siswa, NIS, atau nomor wali…" empty="Belum ada transfer dari wali." />
+      <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari siswa, NIS, atau wali…" empty="Belum ada transfer dari wali." />
     </div>
   )
 }

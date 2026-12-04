@@ -1,22 +1,25 @@
 /** @jsxImportSource react */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Loader2, PiggyBank, ShoppingCart, Wallet } from 'lucide-react'
+import { ListChecks, Loader2, PiggyBank, ShoppingCart, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ListPage } from '@/features/list/contract'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Switch } from '@/ui/components/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { isStaff, METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
+import { cn } from '@/ui/utils'
+import { isStaff, lineIsDue, METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { MissingInvoices } from './MissingInvoices'
@@ -38,31 +41,41 @@ function withParams(current: URLSearchParams, changes: Record<string, string | n
   return next
 }
 
-/** The amount in the cart for a line; an overpaid line holds the credit as a positive number and is sent negative. */
+/** The amount in the cart for each line with something left to pay (positive, at most what is left). */
 type Cart = Record<number, number | null>
 
-function LineRow({ line, amount, canCredit, onToggle, onAmount }: { line: OpenLine; amount: number | null | undefined; canCredit: boolean; onToggle: (on: boolean) => void; onAmount: (value: number | null) => void }) {
-  const credit = line.remaining < 0
-  const limit = Math.abs(line.remaining)
+function LineRow({ line, due, amount, onToggle, onAmount }: { line: OpenLine; due: boolean; amount: number | null | undefined; onToggle: (on: boolean) => void; onAmount: (value: number | null) => void }) {
   const inCart = amount !== undefined
-  const disabled = credit && !canCredit
   return (
     <div className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-2 py-2 sm:grid-cols-[auto_1fr_11rem]">
-      <Checkbox className="mt-1" checked={inCart} disabled={disabled} onCheckedChange={(checked) => onToggle(checked === true)} aria-label={`${line.typeName} ${line.label}`} />
+      <Checkbox className="mt-1" checked={inCart} onCheckedChange={(checked) => onToggle(checked === true)} aria-label={`${line.typeName} ${line.label}`} />
       <div className="min-w-0">
         <div className="text-sm font-medium">{line.label}</div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {credit ? <LineBadge state="lebih" remaining={line.remaining} /> : <>sisa <Money value={line.remaining} /><LineBadge state={line.state} /></>}
+          sisa <Money value={line.remaining} />
+          {line.state === 'belum' && !due ? <Badge variant="outline" className="whitespace-nowrap font-normal">Belum jatuh tempo</Badge> : <LineBadge state={line.state} />}
         </div>
-        {disabled && <div className="text-xs text-muted-foreground">Lebih bayar hanya dipakai oleh bendahara.</div>}
       </div>
       {inCart && (
         <div className="col-start-2 sm:col-start-3">
-          <NumberInput prefix={credit ? '−Rp' : 'Rp'} value={amount} min={1} max={limit} onChange={onAmount} aria-label={`Jumlah ${line.typeName} ${line.label}`} />
+          <NumberInput prefix="Rp" value={amount} min={1} max={line.remaining} onChange={onAmount} aria-label={`Jumlah ${line.typeName} ${line.label}`} />
         </div>
       )}
     </div>
   )
+}
+
+/** Takes `amount` of credit from the overpaid lines in order, as negative cart items (SPEC 6.4). */
+function creditItems(credits: OpenLine[], amount: number): { lineId: number; amount: number }[] {
+  const items = []
+  let left = amount
+  for (const line of credits) {
+    if (left <= 0) break
+    const take = Math.min(left, -line.remaining)
+    items.push({ lineId: line.id, amount: -take })
+    left -= take
+  }
+  return items
 }
 
 /**
@@ -81,19 +94,27 @@ export default function Cashier() {
   const [date, setDate] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [useCredit, setUseCredit] = useState(false)
+  const [creditAmount, setCreditAmount] = useState<number | null>(null)
+  const summary = useRef<HTMLDivElement>(null)
   const data = useQuery<CashierStudent>({ queryKey: [`/api/schoolpay/cashier/${studentId}`], enabled: !!studentId && isStaff(me?.role) })
   const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: isStaff(me?.role) })
   const admin = me?.role === 'bendahara'
 
-  const lines = data.data?.lines ?? []
-  const byId = useMemo(() => new Map(lines.map(line => [line.id, line])), [lines])
-  const items = Object.entries(cart).map(([id, amount]) => {
-    const line = byId.get(Number(id))
-    return { lineId: Number(id), amount: amount === null || !line ? null : line.remaining < 0 ? -amount : amount }
-  })
-  const valid = items.length > 0 && items.every(item => item.amount !== null)
-  const total = items.reduce((sum, item) => sum + (item.amount ?? 0), 0)
+  const all = data.data?.lines ?? []
+  const lines = useMemo(() => all.filter(line => line.remaining > 0), [all])
+  // Overpaid lines are not ticked one by one: the bendahara uses their total with one switch (SPEC 6.4).
+  const credits = useMemo(() => all.filter(line => line.remaining < 0), [all])
+  const available = credits.reduce((sum, line) => sum - line.remaining, 0)
+  const paid = Object.entries(cart).map(([id, amount]) => ({ lineId: Number(id), amount }))
+  const payable = paid.reduce((sum, item) => sum + (item.amount ?? 0), 0)
+  const credit = admin && useCredit ? Math.min(creditAmount ?? 0, available) : 0
+  const items = [...paid, ...creditItems(credits, credit)]
+  const valid = items.length > 0 && paid.every(item => item.amount !== null) && (!useCredit || credit > 0)
+  const total = payable - credit
   const savings = data.data?.savings ?? 0
+  const today = me?.today ?? ''
+  const due = lines.filter(line => lineIsDue(line, today))
 
   // The methods that fit the cart's net total (SPEC 6.4); the server checks the same.
   const usable = items.length === 0 ? [] : (methods.data?.items ?? []).filter(method => method.active && (
@@ -105,12 +126,12 @@ export default function Cashier() {
 
   function pick(option: ComboboxOption | null) {
     setPicked(option)
-    setCart({}); setMethodId(''); setNote('')
+    setCart({}); setMethodId(''); setNote(''); setUseCredit(false); setCreditAmount(null)
     setParams(current => withParams(current, { siswa: option?.value ?? null }), { replace: true })
   }
 
   function switchMode(next: string) {
-    setCart({}); setMethodId(''); setNote('')
+    setCart({}); setMethodId(''); setNote(''); setUseCredit(false); setCreditAmount(null)
     setParams(current => withParams(current, { mode: next === 'tabungan' ? 'tabungan' : null }))
   }
 
@@ -130,12 +151,13 @@ export default function Cashier() {
   const value = picked ?? (student ? { value: String(student.id), label: student.name, hint: student.nis } : null)
   const groups = new Map<number, OpenLine[]>()
   for (const line of lines) groups.set(line.invoiceId, [...(groups.get(line.invoiceId) ?? []), line])
-  const meaning = total > 0 ? (method?.kind === 'savings' ? 'Diambil dari tabungan siswa.' : 'Diterima dari wali.')
-    : total === 0 ? 'Lebih bayar dipindahkan ke tagihan lain; tidak ada uang yang berpindah.'
-      : method?.kind === 'savings' ? 'Sisa lebih bayar disetor ke tabungan siswa.' : 'Dikembalikan ke wali.'
+  const meaning = total > 0 ? (method?.kind === 'savings' ? 'Diambil dari tabungan siswa.' : credit > 0 ? `Lebih bayar ${rupiah(credit)} dipakai; sisanya diterima dari wali.` : 'Diterima dari wali.')
+    : total === 0 ? 'Lebih bayar menutup tagihan yang dicentang; tidak ada uang yang berpindah.'
+      : method?.kind === 'savings' ? 'Lebih bayar disetor ke tabungan siswa.' : 'Lebih bayar dikembalikan ke wali.'
+  const toggleCredit = (on: boolean) => { setUseCredit(on); setCreditAmount(on ? (payable > 0 ? Math.min(available, payable) : available) : null); setMethodId('') }
 
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', items.length > 0 && 'pb-20 lg:pb-0')}>
       <PageHeader title="Kasir" description={mode === 'tabungan' ? 'Setoran dan penarikan tabungan siswa. Penarikan tidak boleh melebihi saldo; koreksi dilakukan dengan membatalkan.' : 'Pilih siswa, centang tagihan yang dibayar, lalu simpan untuk mencetak kuitansi.'} />
       <Field label="Siswa" htmlFor="cashier-student" className="max-w-xl">
         <Combobox id="cashier-student" value={value} onChange={pick} search={searchStudents} placeholder="Cari nama atau NIS…" clearable />
@@ -157,29 +179,44 @@ export default function Cashier() {
                 <section className="space-y-3">
                   <p className="text-sm text-muted-foreground">{student!.className ?? 'Tanpa kelas'} · Tabungan <Money value={savings} className="font-medium text-foreground" /></p>
                   <MissingInvoices studentId={student!.id} studentName={student!.name} missing={data.data.missing} admin={admin} />
-                  {lines.length === 0 ? (data.data.missing.length > 0 ? null : student!.classId === null
+                  {lines.length === 0 ? (data.data.missing.length > 0 ? null : student!.classId === null && credits.length === 0
                     ? <EmptyState title="Belum bisa ditagih" description="Siswa ini belum punya kelas di tahun ajaran aktif. Atur kelasnya di halaman Siswa." />
-                    : <EmptyState title="Tidak ada tagihan terbuka" description="Semua tagihan siswa ini sudah lunas." />)
-                    : [...groups.values()].map(group => (
-                      <Card key={group[0]!.invoiceId}>
-                        <CardHeader className="pb-0"><CardTitle className="text-base">{group[0]!.typeName} <span className="font-normal text-muted-foreground">{group[0]!.yearName}</span></CardTitle></CardHeader>
-                        <CardContent className="divide-y">
-                          {group.map(line => (
-                            <LineRow key={line.id} line={line} amount={cart[line.id]} canCredit={admin}
-                              onToggle={(on) => setCart(current => { const next = { ...current }; if (on) next[line.id] = Math.abs(line.remaining); else delete next[line.id]; return next })}
-                              onAmount={(amount) => setCart(current => ({ ...current, [line.id]: amount }))} />
-                          ))}
-                        </CardContent>
-                      </Card>
-                    ))}
+                    : <EmptyState title="Tidak ada tagihan terbuka" description={credits.length > 0 ? `Semua tagihan sudah lunas. Lebih bayar ${rupiah(available)} bisa dikembalikan atau disetor ke tabungan dari ringkasan pembayaran.` : 'Semua tagihan siswa ini sudah lunas.'} />)
+                    : <>
+                      {due.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm">{due.length} baris jatuh tempo, sisa <Money value={due.reduce((sum, line) => sum + line.remaining, 0)} className="font-medium" /></p>
+                          <Button variant="outline" size="sm" onClick={() => setCart(current => ({ ...current, ...Object.fromEntries(due.map(line => [line.id, line.remaining])) }))}><ListChecks />Centang yang jatuh tempo</Button>
+                        </div>
+                      )}
+                      {[...groups.values()].map(group => (
+                        <Card key={group[0]!.invoiceId}>
+                          <CardHeader className="pb-0"><CardTitle className="text-base">{group[0]!.typeName} <span className="font-normal text-muted-foreground">{group[0]!.yearName}</span></CardTitle></CardHeader>
+                          <CardContent className="divide-y">
+                            {group.map(line => (
+                              <LineRow key={line.id} line={line} due={lineIsDue(line, today)} amount={cart[line.id]}
+                                onToggle={(on) => setCart(current => { const next = { ...current }; if (on) next[line.id] = line.remaining; else delete next[line.id]; return next })}
+                                onAmount={(amount) => setCart(current => ({ ...current, [line.id]: amount }))} />
+                            ))}
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </>}
                 </section>
-                <Card className="h-fit lg:sticky lg:top-4">
+                <Card ref={summary} className="h-fit scroll-mt-4 lg:sticky lg:top-4">
                   <CardHeader><CardTitle className="text-base">Pembayaran</CardTitle></CardHeader>
                   <CardContent className="space-y-4">
+                    {available > 0 && (admin ? (
+                      <div className="space-y-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm dark:border-sky-900 dark:bg-sky-950">
+                        <label className="flex items-center justify-between gap-3"><span>Pakai lebih bayar <span className="whitespace-nowrap">({rupiah(available)})</span></span><Switch checked={useCredit} onCheckedChange={toggleCredit} /></label>
+                        {useCredit && <NumberInput prefix="Rp" value={creditAmount} min={1} max={available} onChange={(value) => { setCreditAmount(value); setMethodId('') }} aria-label="Lebih bayar yang dipakai" />}
+                        <p className="text-xs text-muted-foreground">{useCredit ? 'Mengurangi total. Bila lebih besar dari yang dicentang, sisanya dikembalikan atau disetor ke tabungan.' : 'Dari perubahan tarif atau beasiswa. Pakai untuk menutup tagihan lain, kembalikan, atau setor ke tabungan.'}</p>
+                      </div>
+                    ) : <p className="rounded-md border p-3 text-xs text-muted-foreground">Siswa ini punya lebih bayar {rupiah(available)}. Hanya bendahara yang bisa memakainya.</p>)}
                     <div>
                       <p className="text-sm text-muted-foreground">{total < 0 ? 'Total dikembalikan' : 'Total'}</p>
                       <p className="text-3xl font-semibold tabular-nums">{rupiah(Math.abs(total))}</p>
-                      {items.length > 0 && <p className="text-xs text-muted-foreground">{items.length} baris · {meaning}</p>}
+                      {items.length > 0 && <p className="text-xs text-muted-foreground">{paid.length > 0 ? `${paid.length} baris · ` : ''}{meaning}</p>}
                     </div>
                     <Field label="Metode" htmlFor="cashier-method">
                       <Select value={method ? String(method.id) : ''} onValueChange={setMethodId} disabled={items.length === 0}>
@@ -194,6 +231,12 @@ export default function Cashier() {
                     </Button>
                   </CardContent>
                 </Card>
+                {items.length > 0 && (
+                  <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
+                    <div><p className="text-xs text-muted-foreground">{total < 0 ? 'Dikembalikan' : 'Total'}{paid.length > 0 ? ` · ${paid.length} baris` : ''}</p><p className="text-lg font-semibold tabular-nums">{rupiah(Math.abs(total))}</p></div>
+                    <Button onClick={() => summary.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Wallet />Lanjut bayar</Button>
+                  </div>
+                )}
               </div>
             )}
     </div>
