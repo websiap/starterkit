@@ -10,7 +10,7 @@ export class SeedError extends Error {}
 
 /**
  * One active school year (the current one), six classes, sixty students, a cashier, payment types and their invoices,
- * then payments of the months gone by (most students up to date, some behind) and savings for a third of the students.
+ * scholarships for six students, then payments of the months gone by (most students up to date, some behind) and savings for a third of the students.
  */
 export async function seedDemo(api: Send, password: string, log: (line: string) => void = () => {}) {
   let state = 20261204
@@ -56,11 +56,25 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
   ]) types.push(await api<PaymentType>('POST', `/api/schoolpay/types?tahun=${year.id}`, type))
   for (const type of types) await api('POST', '/api/schoolpay/invoices/generate', { typeId: type.id })
 
+  log('Beasiswa…')
+  const categories: { id: number }[] = []
+  for (const name of ['Yatim', 'Prestasi', 'Saudara kandung']) categories.push(await api<{ id: number }>('POST', '/api/schoolpay/scholarship-categories', { name }))
+  const listed = (await api<{ items: Student[] }>('GET', '/api/schoolpay/students?size=100')).items
+  const spp = types.find(type => type.name === 'SPP')!
+  const scholarships = 6
+  for (let index = 0; index < scholarships; index++) {
+    const free = index % 3 === 0
+    await api('POST', '/api/schoolpay/scholarships', {
+      studentId: listed[index * 9]!.id, typeId: spp.id, categoryId: categories[index % 3]!.id,
+      startMonth: 7, endMonth: 6, reducedTariff: free ? 0 : 175000, basis: `SK ${index + 1}/${start}`,
+    })
+  }
+
   log('Pembayaran dan tabungan…')
   const methods = (await api<{ items: PaymentMethod[] }>('GET', '/api/schoolpay/methods')).items
   const cash = methods.find(m => m.kind === 'cash')!
   const transfer = methods.find(m => m.kind === 'transfer')!
-  const students = (await api<{ items: Student[] }>('GET', '/api/schoolpay/students?size=100')).items
+  const students = listed
   // The 10th of a month of the school year, or null when it is still to come.
   const dateOf = (month: number) => {
     const date = `${month >= 7 ? start : start + 1}-${String(month).padStart(2, '0')}-10`
@@ -77,7 +91,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     // SPP: everything due, except a few months behind for about a quarter of the students.
     const due = lines.filter(line => line.typeName === 'SPP' && line.month !== null && dateOf(line.month) !== null)
     const behind = random() < 0.25 ? 1 + Math.floor(random() * 3) : 0
-    for (const line of due.slice(0, Math.max(0, due.length - behind))) await pay(dateOf(line.month!)!, [{ lineId: line.id, amount: line.remaining }])
+    for (const line of due.slice(0, Math.max(0, due.length - behind)).filter(line => line.remaining > 0)) await pay(dateOf(line.month!)!, [{ lineId: line.id, amount: line.remaining }])
     // Uang Gedung in instalments for most; Kegiatan in full for half.
     const first = dateOf(7)
     if (first) {
@@ -92,5 +106,5 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     }
   }
   log(`${payments} transaksi, ${deposits} setoran tabungan.`)
-  return { yearId: year.id, types, random, payments, deposits }
+  return { yearId: year.id, types, random, payments, deposits, scholarships }
 }

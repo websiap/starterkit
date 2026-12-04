@@ -1,0 +1,11 @@
+import type { Handler } from 'hono'
+import type { Env } from '@/server/types'
+import { database } from '@/server/db'
+import { reply, userId, yearQuery } from '@/features/schoolpay/http'
+
+/** Per category for `?tahun=` (the active year by default). */
+export const GET: Handler<Env> = async (c) => {
+  const year = yearQuery(c)
+  if (year === false) return c.json({ error: 'Tahun ajaran tidak valid.' }, 400)
+  return reply(c, await database(c.env).schoolpayScholarshipRecap(userId(c), year))
+}

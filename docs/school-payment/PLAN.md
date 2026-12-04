@@ -48,8 +48,8 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - [x] Receipt wording for credit lines; tests for each case, including a tariff lowered after payment.
 
 ### 6. Scholarships
-- [ ] Categories; scholarships with month ranges and overlap check; lines retariffed in the same write; overpaid preview.
-- [ ] Recap and paste import.
+- [x] Categories; scholarships with month ranges and overlap check; lines retariffed in the same write; overpaid preview.
+- [x] Recap and paste import.
 
 ### 7. Reports and dashboard
 - [ ] Transactions, daily cash, arrears (port `tunggakanPure`), savings balances; export.
@@ -68,3 +68,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: phase 1 done: `students.ts` (list per year with class/status/archive filters, form, status, archive, paste import into the active year's classes, year-end move or graduation per class), page Siswa; `students.test.ts`; check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 2 done: `types.ts`, `invoices.ts` (generation, student invoices, type invoices, single and bulk tariff changes with overpaid preview, cancel), `seed.ts` + `scripts/seed.ts`, `time.ts`; `/api/schoolpay/me` gives `today`; pages Jenis pembayaran and the student page; tests `invoices.test.ts`, `seed.test.ts`. ahwal-pb's pure modules are shaped for JSON months, so the logic was rewritten for normalized lines rather than ported.
 - 2026-12-04: phases 3, 4 and 5 done: `cashier.ts` (checks of SPEC 6.1/6.2/6.4 in one write, signed cart, pay from savings, receipts, voids, transaction list), `counter.ts`, `savings.ts` (ledger with running balance, deposits, withdrawals, voids, slips), `words.ts` and `wa.ts` (from bimbel), migration `schoolpay_0002_printed`; pages Kasir, Transaksi, Tabungan, the receipt (`/app/kuitansi/:id`, A5 print, reprint mark, WhatsApp) and public `/k/:token`; the student page shows payments and links to the cashier and savings; the seed adds payments and savings; `cashier.test.ts`. Check and test green; browser check at 1280 and 360 px, print views checked.
+- 2026-12-04: phase 6 done: `scholarships.ts` (categories; scholarships per student and monthly type with a month range in school order, no overlap; create, change and remove retariff only the months they leave or enter, in the same write; preview with the overpaid it makes; recap per category; paste import, all rows or none), page Beasiswa (`/app/beasiswa`); the seed adds six scholarships; `scholarships.test.ts`. Check and test green; browser check at 1280 and 360 px.

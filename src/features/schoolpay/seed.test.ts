@@ -13,7 +13,7 @@ describe('bun run seed', () => {
       if (!response.ok && !allow.includes(response.status)) throw new SeedError(`${method} ${path} → ${response.status}: ${data?.error ?? text}`)
       return { ...data, __status: response.status }
     }
-    const { payments, deposits } = await seedDemo(send, PASSWORD)
+    const { payments, deposits, scholarships } = await seedDemo(send, PASSWORD)
     const count = (table: string) => withSql(sql => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table}`).one().n)
     expect(await count('schoolpay_academic_years')).toBe(1)
     expect(await count('schoolpay_classes')).toBe(6)
@@ -25,6 +25,7 @@ describe('bun run seed', () => {
     expect(await count('schoolpay_invoice_lines')).toBe(60 * 12 + 120)
     expect(await count('schoolpay_transactions')).toBe(payments)
     expect(await count('schoolpay_savings')).toBe(deposits)
+    expect(await count('schoolpay_scholarships')).toBe(scholarships)
     expect(await withSql(sql => sql.exec<{ n: number }>('SELECT count(*) AS n FROM schoolpay_invoice_lines WHERE paid > tariff').one().n)).toBe(0)
     await expect(seedDemo(send, PASSWORD)).rejects.toThrow('Sudah ada tahun ajaran')
   }, 60_000)

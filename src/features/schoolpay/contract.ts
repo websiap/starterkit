@@ -362,3 +362,65 @@ export function parseSavings(value: unknown): SavingsInput | SchoolpayError {
   if (note === null) return invalid('Catatan paling banyak 300 karakter.')
   return { studentId, type, amount, methodId, date, note: note! }
 }
+
+// ---------- Scholarships (SPEC 7) ----------
+
+export type ScholarshipCategory = { id: number; name: string; active: boolean; sort: number; /** Scholarships in it (any year). */ used: number }
+export type Scholarship = {
+  id: number; studentId: number; studentName: string; nis: string; className: string | null
+  typeId: number; typeName: string; yearId: number; yearName: string; categoryId: number; categoryName: string
+  startMonth: number; endMonth: number; /** `Juli 2026 – Desember 2026`. */ period: string; reducedTariff: number; basis: string; note: string
+}
+export type ScholarshipInput = { studentId: number; typeId: number; categoryId: number; startMonth: number; endMonth: number; reducedTariff: number; basis: string; note: string }
+/** A line whose tariff a scholarship change sets, before and after; `overpaid` is what was paid above the new tariff. */
+export type RetariffLine = { label: string; from: number; to: number; paid: number; overpaid: number }
+export type ScholarshipPreview = { lines: RetariffLine[]; overpaid: number }
+export type ScholarshipRecapRow = { categoryId: number; categoryName: string; scholarships: number; students: number; reduction: number }
+
+/** A month from 1–12 or an Indonesian month name (`Juli`, `jul`), or null. */
+export function monthValue(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 1 && value <= 12 ? value : null
+  if (typeof value !== 'string') return null
+  const word = value.trim().toLowerCase()
+  if (/^\d{1,2}$/.test(word)) return monthValue(Number(word))
+  if (word.length < 3) return null
+  const index = MONTH_NAMES.findIndex(name => name.toLowerCase().startsWith(word))
+  return index > 0 ? index : null
+}
+
+export function parseCategory(value: unknown): { name: string; active: boolean; sort: number } | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const name = text(input.name, 60)
+  if (!name) return invalid('Nama kategori wajib diisi (paling banyak 60 karakter).', { name: 'Nama kategori wajib diisi.' })
+  const active = input.active === undefined ? true : input.active
+  if (typeof active !== 'boolean') return invalid('Status aktif tidak valid.')
+  const sort = input.sort === undefined ? 0 : input.sort
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || sort < 0 || sort > 999) return invalid('Urutan 0–999.', { sort: 'Urutan 0–999.' })
+  return { name, active, sort }
+}
+
+export function parseScholarship(value: unknown): ScholarshipInput | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const studentId = parseId(input.studentId)
+  if (studentId === null) errors.studentId = 'Pilih siswa.'
+  const typeId = parseId(input.typeId)
+  if (typeId === null) errors.typeId = 'Pilih jenis pembayaran bulanan.'
+  const categoryId = parseId(input.categoryId)
+  if (categoryId === null) errors.categoryId = 'Pilih kategori.'
+  const startMonth = monthValue(input.startMonth)
+  const endMonth = monthValue(input.endMonth)
+  if (startMonth === null) errors.startMonth = 'Bulan mulai tidak valid.'
+  if (endMonth === null) errors.endMonth = 'Bulan akhir tidak valid.'
+  if (startMonth !== null && endMonth !== null && schoolOrder(startMonth) > schoolOrder(endMonth)) errors.endMonth = 'Bulan akhir sebelum bulan mulai (tahun ajaran Juli–Juni).'
+  const reducedTariff = amountValue(input.reducedTariff)
+  if (reducedTariff === null) errors.reducedTariff = 'Tarif setelah beasiswa tidak valid.'
+  const basis = text(input.basis ?? '', 200, true)
+  if (basis === null) errors.basis = 'Dasar paling banyak 200 karakter.'
+  const note = text(input.note ?? '', 300, true)
+  if (note === null) errors.note = 'Catatan paling banyak 300 karakter.'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { studentId: studentId!, typeId: typeId!, categoryId: categoryId!, startMonth: startMonth!, endMonth: endMonth!, reducedTariff: reducedTariff!, basis: basis!, note: note! }
+}

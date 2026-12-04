@@ -8,6 +8,7 @@ import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
 import * as savings from './savings'
+import * as scholarships from './scholarships'
 import * as staff from './staff'
 import * as students from './students'
 import * as types from './types'
@@ -74,6 +75,19 @@ const plugin = definePlugin({
     schoolpaySavingsCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => savings.recordSavings(sql, userId, input)),
     schoolpaySavingsVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => savings.voidSavings(sql, userId, id, input)),
     schoolpaySavingsPrinted: write(({ sql }: RpcContext, userId: number, id: number) => savings.savingsPrinted(sql, userId, id)),
+
+    schoolpayScholarshipCategoryList: read(({ sql }: RpcContext, userId: number) => scholarships.listCategories(sql, userId)),
+    schoolpayScholarshipCategoryCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => scholarships.createCategory(sql, userId, input)),
+    schoolpayScholarshipCategoryUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => scholarships.updateCategory(sql, userId, id, input)),
+    schoolpayScholarshipCategoryDelete: write(({ sql }: RpcContext, userId: number, id: number) => scholarships.deleteCategory(sql, userId, id)),
+    schoolpayScholarshipList: read(({ sql }: RpcContext, userId: number, search: string) => scholarships.listScholarships(sql, userId, search)),
+    schoolpayScholarshipCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => scholarships.createScholarship(sql, userId, input)),
+    schoolpayScholarshipUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => scholarships.updateScholarship(sql, userId, id, input)),
+    schoolpayScholarshipDelete: write(({ sql }: RpcContext, userId: number, id: number) => scholarships.deleteScholarship(sql, userId, id)),
+    schoolpayScholarshipPreview: read(({ sql }: RpcContext, userId: number, input: unknown) => scholarships.previewScholarship(sql, userId, input)),
+    schoolpayScholarshipRecap: read(({ sql }: RpcContext, userId: number, yearId: number | null) => scholarships.scholarshipRecap(sql, userId, yearId)),
+    schoolpayScholarshipImportPreview: read(({ sql }: RpcContext, userId: number, records: unknown) => scholarships.previewScholarshipImport(sql, userId, records)),
+    schoolpayScholarshipImport: write(({ sql }: RpcContext, userId: number, records: unknown) => scholarships.importScholarships(sql, userId, records)),
 
     schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),
