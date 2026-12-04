@@ -71,6 +71,8 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
     vectorizeDenied: false,
     /** What a missing index answers (Cloudflare's status for it is not documented). */
     missingIndexStatus: 404,
+    /** Metadata indexes made but not listed yet, by `<index>/<property>` (creating one is asynchronous). */
+    unlistedMetadata: new Set<string>(),
     hashes: new Set(options.knownHashes ?? []),
     pending: new Set<string>(),
     calls: [] as string[],
@@ -118,7 +120,11 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
       const found = new RegExp(`^${indexes}/([^/]+)(/metadata_index/(list|create))?$`).exec(path)
       const index = found ? state.indexes.get(found[1]!) : undefined
       if (found && !found[2] && call.method === 'GET') return index ? reply({ name: found[1], config: { dimensions: index.dimensions, metric: index.metric } }) : reply(null, state.missingIndexStatus)
-      if (found && index && found[3] === 'list' && call.method === 'GET') return reply({ metadataIndexes: index.metadata })
+      if (found && index && found[3] === 'list' && call.method === 'GET') {
+        const listed = index.metadata.filter(entry => !state.unlistedMetadata.has(`${found[1]}/${entry.propertyName}`))
+        for (const entry of index.metadata) state.unlistedMetadata.delete(`${found[1]}/${entry.propertyName}`) // listed from the next read on
+        return reply({ metadataIndexes: listed })
+      }
       if (found && index && found[3] === 'create' && call.method === 'POST') {
         const meta = call.json as { propertyName: string; indexType: string }
         if (index.metadata.some(entry => entry.propertyName === meta.propertyName)) return reply(null, 409)
@@ -553,6 +559,15 @@ describe('install', () => {
       await install(cf, vectorPlan(next), hooks())
       expect(state.indexes.get('feedback-vectors')!.metadata.map(entry => entry.propertyName)).toEqual(['product_id', 'locale'])
       expect(writes(state.calls).filter(call => call.includes('vectorize'))).toEqual(['POST /accounts/:account/vectorize/v2/indexes/feedback-vectors/metadata_index/create'])
+    })
+
+    it('takes a metadata index an earlier attempt made but Cloudflare did not list yet', async () => {
+      const { cf, state } = fakeAccount()
+      state.indexes.set('feedback-vectors', { dimensions: 256, metric: 'cosine', metadata: [{ propertyName: 'product_id', indexType: 'number' }] })
+      state.unlistedMetadata.add('feedback-vectors/product_id')
+      await install(cf, vectorPlan(), hooks())
+      expect(state.indexes.get('feedback-vectors')!.metadata).toEqual([{ propertyName: 'product_id', indexType: 'number' }])
+      expect(state.scripts.has('feedback')).toBe(true)
     })
 
     it('refuses an index that exists with another shape, before the script is uploaded', async () => {

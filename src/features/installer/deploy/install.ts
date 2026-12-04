@@ -83,7 +83,7 @@ const vectorizeBase = (accountId: string) => `/accounts/${accountId}/vectorize/v
  * Makes `index` exist with its shape, safe to repeat: created when missing, refused when it exists with other
  * dimensions or metric (neither can change in place), then its missing metadata indexes created.
  */
-async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizePlan) {
+async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizePlan, sleep: (ms: number) => Promise<void>) {
   const base = vectorizeBase(accountId)
   type Found = { name?: string; config?: { dimensions?: number; metric?: string } }
   const found = await cf({ method: 'GET', path: `${base}/${index.name}` })
@@ -99,14 +99,25 @@ async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizeP
     throw new Error(`Indeks Vectorize ${index.name} sudah ada dengan ${config.dimensions ?? '?'} dimensi dan metrik ${config.metric ?? '?'}, sedangkan versi ini butuh ${index.dimensions} dimensi dan metrik ${index.metric}. Ukuran dan metrik indeks tidak bisa diubah; hapus indeks itu di dasbor Cloudflare (isinya ikut terhapus) lalu coba lagi.`)
   }
   if (!index.metadataIndexes.length) return
-  const listed = ok<{ metadataIndexes?: { propertyName?: string; indexType?: string }[] } | null>(
+  const list = async () => ok<{ metadataIndexes?: { propertyName?: string; indexType?: string }[] } | null>(
     await cf({ method: 'GET', path: `${base}/${index.name}/metadata_index/list` }), `Membaca indeks metadata ${index.name}`)?.metadataIndexes ?? []
+  const listed = await list()
   for (const meta of index.metadataIndexes) {
     const existing = listed.find(entry => entry.propertyName === meta.propertyName)
     if (existing && existing.indexType !== meta.indexType) {
       throw new Error(`Indeks metadata ${meta.propertyName} di ${index.name} sudah ada dengan tipe ${existing.indexType}, sedangkan versi ini butuh ${meta.indexType}. Hapus indeks metadata itu di dasbor Cloudflare lalu coba lagi.`)
     }
-    if (!existing) ok(await cf({ method: 'POST', path: `${base}/${index.name}/metadata_index/create`, json: meta }), `Membuat indeks metadata ${meta.propertyName} di ${index.name}`)
+    if (existing) continue
+    const created = await cf({ method: 'POST', path: `${base}/${index.name}/metadata_index/create`, json: meta })
+    if (created.status < 400 && created.success) continue
+    // Creating one is asynchronous: one an earlier attempt made may not have been listed yet, and creating it again is
+    // refused. It counts as made once it shows up with the right type.
+    let made = false
+    for (let attempt = 0; attempt < 3 && !made; attempt++) {
+      await sleep(2000)
+      made = (await list()).some(entry => entry.propertyName === meta.propertyName && entry.indexType === meta.indexType)
+    }
+    if (!made) ok(created, `Membuat indeks metadata ${meta.propertyName} di ${index.name}`)
   }
 }
 
@@ -192,7 +203,7 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
     if (found.status === 404) ok(await cf({ method: 'POST', path: `/accounts/${accountId}/r2/buckets`, json: { name: bucket.name } }), `Membuat bucket R2 ${bucket.name}`)
     else ok(found, `Memeriksa bucket R2 ${bucket.name}`)
   }
-  for (const index of indexes) await ensureVectorizeIndex(cf, accountId, index)
+  for (const index of indexes) await ensureVectorizeIndex(cf, accountId, index, sleep)
   const made = [...buckets.map(bucket => bucket.name), ...indexes.map(index => `indeks ${index.name}`)]
   hooks.step('buckets', 'done', made.length ? made.join(', ') : 'tidak dibutuhkan')
 
