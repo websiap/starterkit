@@ -55,8 +55,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   with `[Recorded in this reply: ...]`, and a repeated vote answers a note, no card); a vote and a comment on one post
   showed two cards (one per post now); replies mixed "kamu" and "Anda" (the prompt asks for "kamu", like the widget).
   About 16 000 input tokens per turn is expected (2 to 4 model rounds, each resending prompt, tools, and results).
-- 2026-12-04: **phase 5d built**, "Uji asisten" (PLAN "Phase 5d", deviations in PLAN's log), committed and **not
-  pushed**: migration `feedback_0008_ai_tests`; `agent/trial.ts` (`runAiTest`, `testWrites`); `modelLoop`,
+- 2026-12-04: **phase 5d built**, "Uji asisten" (PLAN "Phase 5d", deviations in PLAN's log), pushed and released as
+  `feedback/v0.6.0` (not deployed): migration `feedback_0008_ai_tests`; `agent/trial.ts` (`runAiTest`, `testWrites`); `modelLoop`,
   `turnMessages`, `turnState` in `agent/agent.ts`; `FeedbackWrites`/`runWrites` and the `trace` callback in
   `agent/tools.ts`; `productContext` and `recordAiTest` in `turns.ts`; `POST /api/admin/feedback/products/:id/ai-test`;
   `admin/AiPlayground.tsx` under the AI settings card; the "Uji asisten" line on `/admin/feedback/ai`. Tests in
@@ -68,7 +68,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954),
   `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), `feedback/v0.3.0` on 16e4855c (phase 5a, run
   47229130673), `feedback/v0.4.0` on 31c2c17b (phase 5b, run 47231689923), `feedback/v0.5.0` on 0a6a3084 (phase 5c, run
-  47300414485), and `feedback/v0.5.1` on adf8e25b (fixes from the production pass, run 47305478186). v0.5.0 binds Workers AI and Vectorize: only the new installer (not deployed yet) can install it. Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
+  47300414485), `feedback/v0.5.1` on adf8e25b (fixes from the production pass, run 47305478186), and `feedback/v0.6.0` on ce63b236
+  (phase 5d, run 47315397398). v0.5.0 binds Workers AI and Vectorize: only the new installer (not deployed yet) can install it. Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
   `feedback-<version>`, and the upload to the installer's R2 bucket under `feedback/<version>/` (zip, `.sha256`,
   `release.json`). No GitHub Release was published and the Worker was not deployed (both need an explicit request).
   An installed copy has the AI off until a provider is set in Admin > Pengaturan > Asisten AI.
@@ -82,7 +83,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
      be deployed before anyone can install `feedback/v0.5.0` with it: older installers refuse it.
   2. The UI and agent fixes are released as `feedback/v0.5.1`; the user upgraded production to it. Repeat scenarios E
      and F of the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the real model.
-  3. Phase 5d: ask the user to push and release; then its production pass ("Uji asisten" with semantic search on).
+  3. Phase 5d is released as `feedback/v0.6.0`. After the user upgrades production: its production pass ("Uji asisten"
+     with semantic search on: "semantik" labels in the trace).
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the
