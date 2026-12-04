@@ -97,6 +97,17 @@ function Promotion({ prep }: { prep: Preparation }) {
  * Persiapan tahun ajaran: the year after the active one, prepared from January (registration and re-registration
  * start then) while the active year runs. Each step uses the page that owns it, or does the bulk action here.
  */
+/** Step 6's line: what the next year has, and what copying would bring over from the active year (and why not the rest). */
+function scholarshipStatus(prep: Preparation, activeName: string, nextName: string) {
+  const { total, copyable } = prep.scholarshipsToCopy
+  const have = `${prep.scholarships} beasiswa di ${nextName}.`
+  if (total === 0) return `${have} Beasiswa berlaku per tahun; ${activeName} tidak punya beasiswa untuk disalin.`
+  const rest = total - copyable
+  const why = rest > 0 ? ` ${rest} lainnya tidak: siswanya lulus atau keluar, belum punya kelas di ${nextName}, jenis bulanannya tidak ada, sudah punya beasiswa di bulan itu, atau tarif beasiswanya tidak lebih rendah dari tarif baru.` : ''
+  if (copyable === 0) return `${have}${why}`
+  return `${have} ${copyable} dari ${total} beasiswa ${activeName} bisa disalin dengan bulan, kategori, dan tarif beasiswa yang sama; periksa lagi di Beasiswa setelahnya.${why}`
+}
+
 export default function PreparationPage() {
   const { me, loading } = useMe()
   const query = useQuery<Preparation>({ queryKey: [PREPARATION], enabled: me?.role === 'bendahara' })
@@ -161,8 +172,11 @@ export default function PreparationPage() {
         {generation && invoicesLeft > 0 && next.students > 0 && <Button disabled={busy} onClick={() => run(async () => { const r = await request<YearGeneration>(`/api/schoolpay/invoices/generate/year?tahun=${id}`, 'POST'); return `${r.create} tagihan ${next.name} dibuat.` })}><FilePlus2 />Buat {invoicesLeft} tagihan</Button>}
       </Step>
 
-      <Step n={6} title="Beasiswa" optional done={prep.scholarships > 0} status={id === null ? 'Setelah langkah 5.' : `${prep.scholarships} beasiswa di ${next.name}. Beasiswa berlaku per tahun: buat atau impor lagi untuk siswa yang masih menerimanya.`}>
-        {id !== null && next.types > 0 && <Button variant="ghost" asChild><Link to={`/app/beasiswa?tahun=${id}`}>Buka Beasiswa {next.name}</Link></Button>}
+      <Step n={6} title="Beasiswa" optional done={prep.scholarships > 0} status={id === null ? 'Setelah langkah 5.' : scholarshipStatus(prep, active.name, next.name)}>
+        {id !== null && <div className="flex flex-wrap gap-2">
+          {prep.scholarshipsToCopy.copyable > 0 && <Button variant="outline" disabled={busy} onClick={() => run(async () => { const r = await request<{ copied: number }>(`/api/schoolpay/scholarships/copy?tahun=${id}`, 'POST'); return `${r.copied} beasiswa disalin ke ${next.name}.` })}><Copy />Salin {prep.scholarshipsToCopy.copyable} beasiswa</Button>}
+          {next.types > 0 && <Button variant="ghost" asChild><Link to={`/app/beasiswa?tahun=${id}`}>Buka Beasiswa {next.name}</Link></Button>}
+        </div>}
       </Step>
 
       <Step n={7} title="Aktifkan" done={false} status={next.late ? `${active.name} sudah berakhir. Aktifkan ${next.name} supaya semua halaman memakai tahun yang baru.` : `Pada awal Juli. Sampai saat itu ${active.name} tetap aktif; pembayaran ${next.name} sudah bisa dicatat.`}>

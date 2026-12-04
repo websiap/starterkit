@@ -479,6 +479,8 @@ export type Preparation = {
   generation: YearGeneration | null
   /** Scholarships on the next year's types. */
   scholarships: number
+  /** The active year's scholarships, and how many of them "Salin beasiswa" would copy into the next year now. */
+  scholarshipsToCopy: { total: number; copyable: number }
   /** Payment types of the active year (something to copy). */
   activeTypes: number
 }

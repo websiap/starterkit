@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PaymentType, Preparation, PromotionResult, StudentInvoices, YearGeneration } from './contract'
+import type { PaymentType, Preparation, PromotionResult, Scholarship, ScholarshipCategory, StudentInvoices, YearGeneration } from './contract'
 import { nextYearStatus } from './preparation'
 import { school, withSql } from './test-support'
 
@@ -69,5 +69,41 @@ describe('preparing the next year', () => {
     const kasir = (await s.member('kasir1', true)).cookie
     for (const [method, path] of [['GET', '/api/schoolpay/preparation'], ['POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`], ['POST', `/api/schoolpay/invoices/generate/year?tahun=${s.next.id}`]] as const)
       expect((await s.send(method, path, method === 'POST' ? {} : undefined, kasir)).status).toBe(403)
+  })
+
+  it('copies the scholarships that still apply into the next year, and retariffs invoices made already', async () => {
+    const s = await school()
+    const prep = () => s.json<Preparation>(s.send('GET', '/api/schoolpay/preparation'))
+    const rina = await s.add('1001', 'Rina')
+    const budi = await s.add('1002', 'Budi')
+    const sari = await s.add('1003', 'Sari', s.c7b.id)
+    const spp = await s.json<PaymentType>(s.send('POST', `/api/schoolpay/types?tahun=${s.year.id}`, { name: 'SPP', kind: 'monthly', amount: 300000, grades: [{ grade: 8, amount: 350000 }] }))
+    await s.send('POST', '/api/schoolpay/invoices/generate', { typeId: spp.id })
+    const yatim = await s.json<ScholarshipCategory>(s.send('POST', '/api/schoolpay/scholarship-categories', { name: 'Yatim' }))
+    const give = (studentId: number, typeId: number, startMonth: number, endMonth: number, reducedTariff: number) =>
+      s.json<Scholarship>(s.send('POST', '/api/schoolpay/scholarships', { studentId, typeId, categoryId: yatim.id, startMonth, endMonth, reducedTariff, basis: 'SK 12/2026' }))
+    await give(rina.id, spp.id, 7, 12, 100000)
+    await give(rina.id, spp.id, 1, 6, 150000)
+    await give(budi.id, spp.id, 7, 6, 100000)
+    await give(sari.id, spp.id, 7, 6, 100000)
+    expect((await prep()).scholarshipsToCopy).toEqual({ total: 4, copyable: 0 })
+    expect((await s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`)).status).toBe(409)
+
+    // Next year: SPP copied (350.000 for grade 8), 7A moved up to 8A and invoiced; Sari (7B) has no class there yet.
+    await s.send('POST', `/api/schoolpay/types/copy?tahun=${s.next.id}`, { typeIds: [spp.id] })
+    const nextSpp = (await s.json<{ items: PaymentType[] }>(s.send('GET', `/api/schoolpay/types?tahun=${s.next.id}`))).items[0]!
+    await s.send('POST', '/api/schoolpay/students/promote-classes', { moves: [{ fromClassId: s.c7a.id, toClassId: s.c8a.id }] })
+    await s.send('POST', `/api/schoolpay/invoices/generate/year?tahun=${s.next.id}`)
+    // Budi already has one for January–March next year, so his whole-year one would overlap.
+    await give(budi.id, nextSpp.id, 1, 3, 200000)
+    expect((await prep()).scholarshipsToCopy).toEqual({ total: 4, copyable: 2 })
+
+    expect((await s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`, {}, (await s.member('kasir1', true)).cookie)).status).toBe(403)
+    expect(await s.json(s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`))).toEqual({ copied: 2, skipped: 2 })
+    expect((await s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`)).status).toBe(409)
+    const state = await prep()
+    expect([state.scholarships, state.scholarshipsToCopy]).toEqual([3, { total: 4, copyable: 0 }])
+    const lines = (await s.json<StudentInvoices>(s.send('GET', `/api/schoolpay/students/${rina.id}/invoices`))).invoices.find(i => i.yearName === '2027/2028')!.lines
+    expect([...new Set(lines.map(line => `${line.month}:${line.tariff}:${line.baseTariff}`))].slice(0, 7)).toEqual(['7:100000:350000', '8:100000:350000', '9:100000:350000', '10:100000:350000', '11:100000:350000', '12:100000:350000', '1:150000:350000'])
   })
 })

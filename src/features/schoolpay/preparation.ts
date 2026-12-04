@@ -2,6 +2,7 @@ import { allow, today } from './access'
 import { isError, type NextYearStatus, type Preparation, type SchoolpayError } from './contract'
 import { generateYear, uninvoicedCount } from './invoices'
 import { activeYearId } from './masters'
+import { copyableScholarships } from './scholarships'
 
 // "Persiapan tahun ajaran" (docs/school-payment/UX-IA-REVIEW.md §10): how far the year after the active one is
 // prepared. The school starts in January, when registration opens, while the active year still runs. Only reads:
@@ -40,7 +41,7 @@ export function preparation(sql: SqlStorage, userId: number): Preparation | Scho
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
   const activeId = activeYearId(sql)
-  if (activeId === null) return { active: null, next: null, classes: [], targets: [], generation: null, scholarships: 0, activeTypes: 0 }
+  if (activeId === null) return { active: null, next: null, classes: [], targets: [], generation: null, scholarships: 0, scholarshipsToCopy: { total: 0, copyable: 0 }, activeTypes: 0 }
   const active = sql.exec<{ id: number; name: string; start_year: number }>('SELECT id, name, start_year FROM schoolpay_academic_years WHERE id = ?', activeId).one()
   const next = nextYearStatus(sql, active.start_year, today(sql))
   const targets = next.id === null ? [] : sql.exec<{ id: number; name: string; grade: number }>('SELECT id, name, grade FROM schoolpay_classes WHERE year_id = ? ORDER BY grade, name COLLATE NOCASE', next.id).toArray()
@@ -52,11 +53,13 @@ export function preparation(sql: SqlStorage, userId: number): Preparation | Scho
     LEFT JOIN schoolpay_enrollments ne ON ne.student_id = s.id AND ne.year_id = ? AND ne.class_id IS NOT NULL
     WHERE c.year_id = ? GROUP BY c.id ORDER BY c.grade, c.name COLLATE NOCASE`, next.id ?? 0, activeId).toArray()
   const generation = next.id === null ? null : generateYear(sql, userId, next.id, false)
+  const copyable = next.id === null ? null : copyableScholarships(sql, next.id)
   return {
     active: { id: active.id, name: active.name }, next, targets,
     classes: classes.map(row => ({ id: row.id, name: row.name, grade: row.grade, students: row.students, waiting: row.waiting, suggestedToId: suggestion(row, targets) })),
     generation: generation && !isError(generation) ? generation : null,
     scholarships: next.id === null ? 0 : sql.exec<{ n: number }>('SELECT count(*) AS n FROM schoolpay_scholarships x JOIN schoolpay_payment_types t ON t.id = x.type_id WHERE t.year_id = ?', next.id).one().n,
+    scholarshipsToCopy: copyable ? { total: copyable.total, copyable: copyable.rows.length } : { total: 0, copyable: 0 },
     activeTypes: sql.exec<{ n: number }>('SELECT count(*) AS n FROM schoolpay_payment_types WHERE year_id = ?', activeId).one().n,
   }
 }
