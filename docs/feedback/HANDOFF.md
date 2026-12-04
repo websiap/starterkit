@@ -81,10 +81,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Agreed with the user (2026-12-04), in this order:
   1. Phase 5c's real-index pass is done in production (above). The installer with `ai` and `vectorize` support must
      be deployed before anyone can install `feedback/v0.5.0` with it: older installers refuse it.
-  2. The UI and agent fixes are released as `feedback/v0.5.1`; the user upgraded production to it. Repeat scenarios E
-     and F of the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the real model.
-  3. Phase 5d is released as `feedback/v0.6.0`. After the user upgrades production: its production pass ("Uji asisten"
-     with semantic search on: "semantik" labels in the trace).
+  2. Production runs `feedback/v0.6.0` (upgraded by the user). Its production pass is done (PLAN's log): "Uji
+     asisten" with semantic labels, and the v0.5.1 agent fixes in the widget. More test data there: posts 7
+     ("Kupon diskon untuk pembeli"), conversations 12 and 13.
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the

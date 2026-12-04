@@ -236,7 +236,7 @@ can show what tests cost without mixing them into visitors' answers or the produ
       events, the test row and report, admins only, refusals
 - [x] Manual pass in local dev with the real model: desktop and mobile, an unsaved instruction used, a simulated
       post, the usage line; no console errors
-- [ ] Manual pass in production after a release (semantic results marked in the trace)
+- [x] Manual pass in production after a release (semantic results marked in the trace)
 
 ### Phase 5c: semantic search (optional)
 
@@ -493,3 +493,8 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   turn still reads an archived product's context); the tools take their writes as `FeedbackWrites` (`runWrites` for a
   visitor's turn, `testWrites` in `agent/trial.ts`); `modelLoop` is the loop both share; the widget's event reader is
   `readEventStream` in `portal/visitor-api.ts`, used by both.
+- 2026-12-04: production pass of v0.6.0: "Uji asisten" traced semantic results (a domain question whose keyword search
+  found one chunk; the rest came from semantic search), used an unsaved assistant name and instruction, simulated a
+  post, kept a follow-up from recording it again, and recorded its tokens apart (the Inbox and the daily limit
+  unchanged). The v0.5.1 agent fixes held in the widget: one card for a vote and a comment, no second vote or
+  repeated comment after "iya tolong dicatat", "kamu" throughout.
