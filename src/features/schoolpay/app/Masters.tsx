@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarRange, CheckCircle2, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -75,6 +75,7 @@ function YearsTab() {
   const [picked, setPicked] = useState<number | null>(() => Number(params.get('tahun')) || null)
   const [dialog, setDialog] = useState<'year' | 'class' | { edit: SchoolClass } | null>(null)
   const [removing, setRemoving] = useState<{ year: AcademicYear } | { schoolClass: SchoolClass } | null>(null)
+  const [activating, setActivating] = useState<AcademicYear | null>(null)
   const items = years.data?.items ?? []
   const selected = items.find(year => year.id === picked) ?? items.find(year => year.active) ?? null
   const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`${CLASSES}?tahun=${selected?.id}`], enabled: selected !== null })
@@ -99,7 +100,7 @@ function YearsTab() {
                   <TableCell><button type="button" className="font-medium hover:text-primary hover:underline" onClick={() => setPicked(year.id)} aria-pressed={selected?.id === year.id}>{year.name}</button></TableCell>
                   <TableCell className="text-right">{year.classes}</TableCell>
                   <TableCell className="text-right">{year.students}</TableCell>
-                  <TableCell>{year.active ? <Badge>Aktif</Badge> : <Button variant="outline" size="sm" onClick={() => void request(`${YEARS}/${year.id}/activate`, 'POST').then(() => toast.success(`${year.name} sekarang aktif.`))}><CheckCircle2 />Jadikan aktif</Button>}</TableCell>
+                  <TableCell>{year.active ? <Badge>Aktif</Badge> : <Button variant="outline" size="sm" onClick={() => setActivating(year)}><CheckCircle2 />Jadikan aktif</Button>}</TableCell>
                   <TableCell><Button variant="ghost" size="icon" aria-label={`Hapus ${year.name}`} onClick={() => setRemoving({ year })} disabled={year.classes > 0}><Trash2 /></Button></TableCell>
                 </TableRow>
               ))}
@@ -140,6 +141,10 @@ function YearsTab() {
       {dialog === 'year' && <YearDialog suggested={suggested} onClose={() => setDialog(null)} />}
       {dialog === 'class' && selected && <ClassDialog yearId={selected.id} onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === 'object' && selected && <ClassDialog yearId={selected.id} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
+      <ConfirmDialog open={activating !== null} onOpenChange={(open) => { if (!open) setActivating(null) }} confirmLabel="Jadikan aktif"
+        title={`Jadikan ${activating?.name ?? ''} tahun ajaran aktif?`}
+        description={<>Tahun aktif menjadi bawaan di kasir, siswa, laporan, dan tunggakan. Untuk menyiapkan tahun depan, tahun ini cukup dibuat, tidak perlu diaktifkan: lihat <Link className="underline" to="/app/persiapan">Persiapan tahun ajaran</Link>.</>}
+        onConfirm={async () => { if (activating) { await request(`${YEARS}/${activating.id}/activate`, 'POST'); toast.success(`${activating.name} sekarang aktif.`) } }} />
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
         title={removing && 'year' in removing ? `Hapus tahun ajaran ${removing.year.name}?` : `Hapus kelas ${removing && 'schoolClass' in removing ? removing.schoolClass.name : ''}?`}
         description="Hanya data yang belum dipakai yang bisa dihapus."

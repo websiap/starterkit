@@ -11,14 +11,14 @@ export default {
   disabled: ['home', 'notes', 'mcp'],
   areas: 'combined',
   roleLabels: { admin: 'Bendahara', member: 'Staf' },
-  // Sidebar: task groups (docs/school-payment/UX-IA-REVIEW.md §4). Tabungan is reached from the student's detail only;
+  // Sidebar: task groups (docs/school-payment/UX-IA-REVIEW.md §4, §10: "Tahunan" holds the yearly preparation). Tabungan is reached from the student's detail only;
   // its page stays at /app/tabungan for the links that open a student's savings.
   nav: {
     hide: ['/app/tabungan'],
     order: [
       '/app', '/app/kasir', '/app/verifikasi', '/app/transaksi',
       '/app/siswa',
-      '/app/jenis-pembayaran', '/app/beasiswa',
+      '/app/persiapan', '/app/jenis-pembayaran', '/app/beasiswa',
       '/app/laporan',
       '/app/data-sekolah', '/app/audit',
       '/admin/settings', '/admin/brand', '/admin/users', '/admin/backup',
@@ -28,8 +28,9 @@ export default {
       '/app/verifikasi': 'Pembayaran',
       '/app/transaksi': 'Pembayaran',
       '/app/siswa': 'Siswa',
-      '/app/jenis-pembayaran': 'Tagihan & tarif',
-      '/app/beasiswa': 'Tagihan & tarif',
+      '/app/persiapan': 'Tahunan',
+      '/app/jenis-pembayaran': 'Tahunan',
+      '/app/beasiswa': 'Tahunan',
       '/app/laporan': 'Laporan',
       '/app/data-sekolah': 'Sekolah',
       '/app/audit': 'Sekolah',

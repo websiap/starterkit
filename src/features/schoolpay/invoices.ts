@@ -4,7 +4,7 @@ import { allow } from './access'
 import { writeAudit } from './audit'
 import {
   amountValue, asRecord, conflict, idList, invalid, isError, lineState, monthLabel, notFound, parseGenerate, parseId, parseTariffChange, SCHOOL_MONTHS, schoolOrder, text,
-  type GenerateInput, type GeneratePreview, type Invoice, type InvoiceLine, type MissingType, type OverpaidLine, type SchoolpayError, type StudentInvoices, type TariffChangeInput, type TariffChangePreview,
+  type GenerateInput, type GeneratePreview, type Invoice, type InvoiceLine, type MissingType, type OverpaidLine, type YearGeneration, type SchoolpayError, type StudentInvoices, type TariffChangeInput, type TariffChangePreview,
 } from './contract'
 import { activeYearId } from './masters'
 import { studentById } from './students'
@@ -118,17 +118,38 @@ export const uninvoicedCount = (sql: SqlStorage, yearId: number): number => sql.
   JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? AND e.class_id IS NOT NULL
   WHERE s.status = 'aktif' AND s.archived_at IS NULL AND ${MISSING_INVOICE}`, yearId).one().n
 
-/** The active year's active types a student would get from generation now, with the tariff they would get. */
+/**
+ * The active types a student would get from generation now, in the active year and the one after it (registration and
+ * re-registration for the next year start in January), with the tariff they would get. Oldest year first.
+ */
 export function missingTypes(sql: SqlStorage, studentId: number): MissingType[] {
   const year = activeYearId(sql)
   if (year === null) return []
-  return sql.exec<{ id: number; name: string; kind: MissingType['kind']; amount: number }>(`SELECT t.id, t.name, t.kind, coalesce(g.amount, t.amount) AS amount
-    FROM schoolpay_students s JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? JOIN schoolpay_classes c ON c.id = e.class_id
+  return sql.exec<{ id: number; name: string; kind: MissingType['kind']; amount: number; year_name: string }>(`SELECT t.id, t.name, t.kind, coalesce(g.amount, t.amount) AS amount, y.name AS year_name
+    FROM schoolpay_students s JOIN schoolpay_enrollments e ON e.student_id = s.id JOIN schoolpay_classes c ON c.id = e.class_id
+    JOIN schoolpay_academic_years y ON y.id = e.year_id
     JOIN schoolpay_payment_types t ON t.year_id = e.year_id AND t.active = 1
     LEFT JOIN schoolpay_type_grade_tariffs g ON g.type_id = t.id AND g.grade = c.grade
     WHERE s.id = ? AND s.status = 'aktif' AND s.archived_at IS NULL
+      AND y.start_year BETWEEN (SELECT start_year FROM schoolpay_academic_years WHERE id = ?) AND (SELECT start_year + 1 FROM schoolpay_academic_years WHERE id = ?)
       AND NOT EXISTS (SELECT 1 FROM schoolpay_invoices i WHERE i.student_id = s.id AND i.type_id = t.id)
-    ORDER BY t.sort, t.name COLLATE NOCASE`, year, studentId).toArray().map(row => ({ typeId: row.id, name: row.name, kind: row.kind, amount: row.amount }))
+    ORDER BY y.start_year, t.sort, t.name COLLATE NOCASE`, studentId, year, year).toArray()
+    .map(row => ({ typeId: row.id, name: row.name, kind: row.kind, amount: row.amount, yearName: row.year_name }))
+}
+
+/** Every active type of `yearId` for every student who has a class that year and no invoice of it yet. Bendahara only. */
+export function generateYear(sql: SqlStorage, userId: number, yearId: number, apply: boolean): YearGeneration | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  const types = sql.exec<{ id: number }>('SELECT id FROM schoolpay_payment_types WHERE year_id = ? AND active = 1 ORDER BY sort, name COLLATE NOCASE', yearId).toArray()
+  const plans: Plan[] = []
+  for (const { id } of types) {
+    const planned = plan(sql, { typeId: id, classIds: [], grades: [], studentIds: [], amount: null })
+    if (isError(planned)) return planned
+    plans.push(planned)
+  }
+  if (apply) for (const planned of plans) createPlanned(sql, planned)
+  return { types: plans.map(({ type, preview }) => ({ typeId: type.id, name: type.name, create: preview.create, skipped: preview.skipped })), create: plans.reduce((sum, p) => sum + p.preview.create, 0) }
 }
 
 /** `{ typeIds }`: invoices of those missing types for one student, as generation would make them. Bendahara only. */

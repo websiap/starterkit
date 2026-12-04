@@ -29,7 +29,7 @@ const STATUS_VARIANT: Record<StudentStatus, 'default' | 'secondary' | 'outline'>
 const IMPORT_FIELDS: ImportField[] = [
   { id: 'nis', label: 'NIS', required: true, aliases: ['nomor induk', 'no induk'] },
   { id: 'name', label: 'Nama', required: true, aliases: ['nama siswa', 'nama lengkap'] },
-  { id: 'className', label: 'Kelas', required: true, hint: 'Nama kelas di tahun ajaran aktif, misalnya 7A' },
+  { id: 'className', label: 'Kelas', required: true, hint: 'Nama kelas di tahun ajaran yang dipilih, misalnya 7A' },
   { id: 'gender', label: 'Jenis kelamin', aliases: ['jk', 'l/p'], hint: 'L atau P' },
   { id: 'guardianName', label: 'Nama wali', aliases: ['wali', 'orang tua', 'nama orang tua'] },
   { id: 'guardianPhone', label: 'HP wali', aliases: ['hp', 'telepon', 'no hp', 'hp orang tua'] },
@@ -42,6 +42,7 @@ export default function Students() {
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: isStaff(me?.role) })
   const yearId = table.extra.tahun || String(years.data?.items.find(year => year.active)?.id ?? '')
   const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`/api/schoolpay/classes?tahun=${yearId}`], enabled: isStaff(me?.role) && yearId !== '' })
+  const yearName = years.data?.items.find(year => String(year.id) === yearId)?.name ?? ''
   const [form, setForm] = useState<{ student?: Student } | null>(null)
   const [importing, setImporting] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -131,10 +132,10 @@ export default function Students() {
           ? change(pending.student, 'status', { status: 'keluar' }, `${pending.student.name} ditandai keluar.`)
           : change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`))} />
 
-      <PasteImport open={importing} onOpenChange={setImporting} title="Impor siswa" description="Salin sel dari Excel atau Google Sheets. Kelas dicocokkan dengan kelas di tahun ajaran aktif. Semua baris disimpan, atau tidak sama sekali."
+      <PasteImport open={importing} onOpenChange={setImporting} title={`Impor siswa ${yearName}`} description={`Salin sel dari Excel atau Google Sheets. Kelas dicocokkan dengan kelas tahun ajaran ${yearName} (pilihan tahun di daftar). Semua baris disimpan, atau tidak sama sekali.`}
         fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
-        preview={async (records) => (await request<{ issues: ImportIssue[] }>('/api/schoolpay/students/import/preview', 'POST', { records })).issues}
-        commit={async (records) => `${(await request<{ created: number }>('/api/schoolpay/students/import', 'POST', { records })).created} siswa ditambahkan. Tagihannya belum dibuat: pilih filter "Belum ditagih", atau Buat tagihan di Jenis pembayaran.`} />
+        preview={async (records) => (await request<{ issues: ImportIssue[] }>(`/api/schoolpay/students/import/preview?tahun=${yearId}`, 'POST', { records })).issues}
+        commit={async (records) => `${(await request<{ created: number }>(`/api/schoolpay/students/import?tahun=${yearId}`, 'POST', { records })).created} siswa ditambahkan. Tagihannya belum dibuat: pilih filter "Belum ditagih", atau Buat tagihan di Jenis pembayaran.`} />
     </div>
   )
 }

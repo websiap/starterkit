@@ -160,12 +160,14 @@ export function setArchived(sql: SqlStorage, userId: number, id: number, value: 
 
 type ImportRow = Omit<StudentInput, 'classId'> & { classId: number }
 
-/** Checks pasted rows against the active year's classes and the NIS already in use (and repeated in the paste). */
-function checkImport(sql: SqlStorage, records: unknown): { rows: ImportRow[] } | { issues: ImportIssue[] } | SchoolpayError {
+/** Checks pasted rows against the classes of `year` (the active year when null) and the NIS already in use (and repeated in the paste). */
+function checkImport(sql: SqlStorage, records: unknown, year: number | null): { rows: ImportRow[] } | { issues: ImportIssue[] } | SchoolpayError {
   if (!Array.isArray(records) || records.length === 0) return invalid('Tidak ada baris untuk diimpor.')
   if (records.length > 1000) return invalid('Paling banyak 1000 baris sekali impor.')
-  const yearId = activeYearId(sql)
+  const yearId = year ?? activeYearId(sql)
   if (yearId === null) return conflict('Buat dan aktifkan tahun ajaran dulu.')
+  const yearName = sql.exec<{ name: string }>('SELECT name FROM schoolpay_academic_years WHERE id = ?', yearId).toArray()[0]?.name
+  if (!yearName) return notFound('Tahun ajaran')
   const classes = new Map(sql.exec<{ id: number; name: string }>('SELECT id, name FROM schoolpay_classes WHERE year_id = ?', yearId).toArray().map(row => [row.name.toLowerCase(), row.id]))
   const rows: ImportRow[] = []
   const issues: ImportIssue[] = []
@@ -177,7 +179,7 @@ function checkImport(sql: SqlStorage, records: unknown): { rows: ImportRow[] } |
     const className = typeof cells.className === 'string' ? cells.className.trim() : ''
     const classId = classes.get(className.toLowerCase())
     if (!className) errors.className = 'Kelas wajib diisi.'
-    else if (!classId) errors.className = `Kelas ${className} tidak ada di tahun ajaran aktif.`
+    else if (!classId) errors.className = `Kelas ${className} tidak ada di tahun ajaran ${yearName}.`
     if (!isError(result)) {
       if (seen.has(result.nis)) errors.nis = `NIS sama dengan baris ${seen.get(result.nis)! + 1}.`
       else if (nisTaken(sql, result.nis)) errors.nis = 'NIS sudah dipakai siswa lain.'
@@ -189,19 +191,19 @@ function checkImport(sql: SqlStorage, records: unknown): { rows: ImportRow[] } |
   return issues.length ? { issues } : { rows }
 }
 
-export function previewImport(sql: SqlStorage, userId: number, records: unknown): { issues: ImportIssue[] } | SchoolpayError {
+export function previewImport(sql: SqlStorage, userId: number, records: unknown, year: number | null = null): { issues: ImportIssue[] } | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
-  const checked = checkImport(sql, records)
+  const checked = checkImport(sql, records, year)
   if (isError(checked)) return checked
   return { issues: 'issues' in checked ? checked.issues : [] }
 }
 
-/** Saves every row or none, each with its class in the active year. */
-export function importStudents(sql: SqlStorage, userId: number, records: unknown): { created: number } | SchoolpayError {
+/** Saves every row or none, each with its class in `year` (the active year when null). */
+export function importStudents(sql: SqlStorage, userId: number, records: unknown, year: number | null = null): { created: number } | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
-  const checked = checkImport(sql, records)
+  const checked = checkImport(sql, records, year)
   if (isError(checked)) return checked
   if ('issues' in checked) return invalid(`${checked.issues.length} sel perlu diperbaiki: ${checked.issues[0]!.message}`)
   for (const input of checked.rows) {
@@ -296,4 +298,36 @@ export function promote(sql: SqlStorage, userId: number, value: unknown): Promot
       : { action: 'Pindah tahun ajaran', detail: { dari: `${from.name} ${from.year_name}`, ke: `${target!.name} ${to!.name}`, jumlah: result.moved } })
   }
   return result
+}
+
+/**
+ * `{ moves: [{ fromClassId, toClassId }] }`: every active student of each class who has no class next year yet moves
+ * to the target, a class of the year after the class's year. All moves are checked before any is written.
+ */
+export function promoteClasses(sql: SqlStorage, userId: number, value: unknown): PromotionResult | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  const raw = asRecord(value)?.moves
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) return invalid('Pilih minimal satu kelas untuk dipindahkan.')
+  const moves: { fromClassId: number; toClassId: number; studentIds: number[] }[] = []
+  for (const item of raw) {
+    const fromId = parseId(asRecord(item)?.fromClassId)
+    const toId = parseId(asRecord(item)?.toClassId)
+    const from = fromId === null ? undefined : source(sql, fromId)
+    if (!from) return invalid('Kelas asal tidak ditemukan.')
+    const to = nextYear(sql, from)
+    const target = toId === null ? undefined : classOf(sql, toId)
+    if (!target || !to || target.year_id !== to.id) return invalid(`Kelas tujuan ${from.name} harus kelas tahun ajaran ${to?.name ?? 'berikutnya'}.`)
+    if (moves.some(move => move.fromClassId === from.id)) return invalid(`Kelas ${from.name} dipilih dua kali.`)
+    moves.push({ fromClassId: from.id, toClassId: target.id, studentIds: movable(sql, from, to.id).filter(row => row.moved_to === null).map(row => row.id) })
+  }
+  const total: PromotionResult = { moved: 0, graduated: 0, skipped: [] }
+  for (const move of moves) {
+    if (move.studentIds.length === 0) continue
+    const result = promote(sql, userId, move)
+    if (isError(result)) return result
+    total.moved += result.moved
+    total.skipped.push(...result.skipped)
+  }
+  return total
 }

@@ -217,9 +217,11 @@ export type Invoice = {
   id: number; typeId: number; typeName: string; kind: TypeKind; yearId: number; yearName: string; note: string
   cancelled: boolean; cancelReason: string | null; tariff: number; paid: number; remaining: number; lines: InvoiceLine[]
 }
-/** An active type of the active year a student has no invoice for yet, with the tariff generation would give. */
-export type MissingType = { typeId: number; name: string; kind: TypeKind; amount: number }
-/** `missing`: the active year's types not invoiced yet ("belum ditagih"). */
+/** An active type of the active or the next year a student has no invoice for yet, with the tariff generation would give. */
+export type MissingType = { typeId: number; name: string; kind: TypeKind; amount: number; yearName: string }
+/** What generating every active type of a year makes (or would make), per type. */
+export type YearGeneration = { types: { typeId: number; name: string; create: number; skipped: number }[]; create: number }
+/** `missing`: the active and next year's types not invoiced yet ("belum ditagih"). */
 export type StudentInvoices = { student: Student; invoices: Invoice[]; missing: MissingType[] }
 
 /** Who gets an invoice: picked classes, grades or students of the type's year (none of them: every student of the year). */
@@ -454,6 +456,21 @@ export type Dashboard = { today: string; incomeToday: number; incomeMonth: numbe
   overpaid: { students: number; amount: number }
   /** Bendahara only, from January of the active year on (registration for the next year starts then); else null. */
   nextYear: NextYearStatus | null
+}
+/** "Persiapan tahun ajaran": the active year, how far the next one is, and what each step would do. */
+export type Preparation = {
+  active: { id: number; name: string } | null
+  next: NextYearStatus | null
+  /** The active year's classes: active students, those still without a class next year, and the suggested target. */
+  classes: { id: number; name: string; grade: number; students: number; waiting: number; suggestedToId: number | null }[]
+  /** The next year's classes. */
+  targets: { id: number; name: string; grade: number }[]
+  /** What generating every active type of the next year would make; null before the year exists. */
+  generation: YearGeneration | null
+  /** Scholarships on the next year's types. */
+  scholarships: number
+  /** Payment types of the active year (something to copy). */
+  activeTypes: number
 }
 /** How far the next academic year is prepared. `id` null: not created yet. `late`: the active year has already ended. */
 export type NextYearStatus = { id: number | null; name: string; classes: number; types: number; students: number; uninvoiced: number; late: boolean }

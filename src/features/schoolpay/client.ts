@@ -1,4 +1,4 @@
-import { BarChart3, BadgeCheck, Database, FileText, GraduationCap, History, Home, PiggyBank, Receipt, ScrollText, Users, Wallet } from 'lucide-react'
+import { BarChart3, BadgeCheck, CalendarRange, Database, FileText, GraduationCap, History, Home, PiggyBank, Receipt, ScrollText, Users, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { isStaff } from './contract'
 import { loadMe, roleNow } from './app/me'
@@ -16,6 +16,7 @@ export default defineClient({
     { area: 'app', path: '/app/transaksi', label: 'Transaksi', icon: History, order: 12, visible: staff },
     { area: 'app', path: '/app/tabungan', label: 'Tabungan', icon: PiggyBank, order: 25, visible: staff },
     { area: 'app', path: '/app/siswa', label: 'Siswa & tagihan', icon: Users, order: 20, visible: staff },
+    { area: 'app', path: '/app/persiapan', label: 'Persiapan tahun ajaran', icon: CalendarRange, order: 29, visible: bendahara },
     { area: 'app', path: '/app/jenis-pembayaran', label: 'Jenis pembayaran', icon: Receipt, order: 30, visible: bendahara },
     { area: 'app', path: '/app/laporan', label: 'Laporan', icon: BarChart3, order: 40, visible: staff },
     { area: 'app', path: '/app/beasiswa', label: 'Beasiswa', icon: GraduationCap, order: 35, visible: bendahara },

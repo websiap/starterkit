@@ -220,7 +220,7 @@ function TariffDialog({ type, onClose }: { type: PaymentType; onClose: () => voi
  * "Salin dari tahun lalu": the previous year's types, each one chosen or not (all but those the year already has, by name,
  * are chosen to start with). The server checks the names again.
  */
-function CopyDialog({ year, previous, current, onClose }: { year: AcademicYear; previous?: AcademicYear; current: PaymentType[]; onClose: () => void }) {
+export function CopyDialog({ year, previous, current, onClose }: { year: AcademicYear; previous?: AcademicYear; current: PaymentType[]; onClose: () => void }) {
   const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${previous?.id}`], enabled: !!previous })
   const rows = types.data?.items ?? []
   const names = new Set(current.map(type => type.name))

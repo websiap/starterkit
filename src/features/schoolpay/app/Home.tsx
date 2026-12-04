@@ -10,6 +10,8 @@ import { isStaff, rupiah, type AcademicYear, type Dashboard, type NextYearStatus
 import { useMe } from './me'
 import { PortalHome } from './Portal'
 
+const PREPARE = '/app/persiapan'
+
 type Task = { key: string; icon: LucideIcon; title: string; detail: string; to: string; tone?: 'warn' }
 
 /**
@@ -20,12 +22,12 @@ function nextYearTask(next: NextYearStatus): Task | null {
   const base = { key: 'next-year', icon: CalendarRange }
   const done = [next.id !== null, next.classes > 0, next.types > 0, next.students > 0, next.students > 0 && next.uninvoiced === 0]
   const progress = `Langkah ${done.indexOf(false) + 1} dari 5.`
-  if (next.id === null) return { ...base, title: `Siapkan tahun ajaran ${next.name}`, detail: `${progress} Buat tahun ajarannya dulu, supaya pendaftaran dan daftar ulang tahun depan bisa dicatat.`, to: '/app/data-sekolah', tone: next.late ? 'warn' : undefined }
-  if (next.classes === 0) return { ...base, title: `Buat kelas ${next.name}`, detail: `${progress} Nama kelas bisa sama dengan tahun ini.`, to: `/app/data-sekolah?tahun=${next.id}` }
-  if (next.types === 0) return { ...base, title: `Jenis pembayaran ${next.name}`, detail: `${progress} Buat jenisnya, atau salin dari tahun ini beserta tarifnya.`, to: `/app/jenis-pembayaran?tahun=${next.id}` }
-  if (next.students === 0) return { ...base, title: `Siswa ${next.name}`, detail: `${progress} Pindahkan siswa ke kelas tahun depan dari halaman Siswa (Pindah tahun ajaran).`, to: '/app/siswa' }
-  if (next.uninvoiced > 0) return { ...base, title: `${next.uninvoiced} siswa ${next.name} belum ditagih`, detail: `${progress} Buat tagihannya agar daftar ulang bisa dibayar.`, to: `/app/siswa?tahun=${next.id}&tagihan=belum` }
-  if (next.late) return { ...base, title: `Aktifkan tahun ajaran ${next.name}`, detail: 'Tahun ajaran aktif sudah berakhir. Setelah diaktifkan, semua halaman memakai tahun yang baru.', to: `/app/data-sekolah?tahun=${next.id}`, tone: 'warn' }
+  if (next.id === null) return { ...base, title: `Siapkan tahun ajaran ${next.name}`, detail: `${progress} Buat tahun ajarannya dulu, supaya pendaftaran dan daftar ulang tahun depan bisa dicatat.`, to: PREPARE, tone: next.late ? 'warn' : undefined }
+  if (next.classes === 0) return { ...base, title: `Buat kelas ${next.name}`, detail: `${progress} Nama kelas bisa sama dengan tahun ini.`, to: PREPARE }
+  if (next.types === 0) return { ...base, title: `Jenis pembayaran ${next.name}`, detail: `${progress} Buat jenisnya, atau salin dari tahun ini beserta tarifnya.`, to: PREPARE }
+  if (next.students === 0) return { ...base, title: `Siswa ${next.name}`, detail: `${progress} Naikkan kelas sekaligus dan daftarkan siswa baru.`, to: PREPARE }
+  if (next.uninvoiced > 0) return { ...base, title: `${next.uninvoiced} siswa ${next.name} belum ditagih`, detail: `${progress} Buat tagihannya agar daftar ulang bisa dibayar.`, to: PREPARE }
+  if (next.late) return { ...base, title: `Aktifkan tahun ajaran ${next.name}`, detail: 'Tahun ajaran aktif sudah berakhir. Setelah diaktifkan, semua halaman memakai tahun yang baru.', to: PREPARE, tone: 'warn' }
   return null
 }
 

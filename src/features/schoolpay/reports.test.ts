@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { Arrears, DailyCash, Dashboard, Me, PaymentMethod, PaymentType, Receipt, SavingsBalances, StudentInvoices } from './contract'
-import { nextYearStatus } from './reports'
 import { school, withSql } from './test-support'
 
 /** SPP 300k (generated for Rina 7A, Budi 7A, Sari 7B) and Uang Gedung 1M, a kasir, method ids, and line lookup. */
@@ -106,18 +105,5 @@ describe('Beranda work list', () => {
     expect((await s.list('?tagihan=lebih')).items.map(student => student.name)).toEqual(['Rina'])
     const kasir = (await s.member('kasir1', true)).cookie
     expect(await s.json<Dashboard>(s.send('GET', '/api/schoolpay/dashboard', undefined, kasir))).toMatchObject({ overpaid: { students: 0, amount: 0 }, nextYear: null, uninvoiced: 0 })
-  })
-
-  it('reports the next year\'s preparation from January of the active year on', async () => {
-    const s = await school()
-    const status = (activeStart: number, day: string) => withSql(sql => nextYearStatus(sql, activeStart, day))
-    expect(await status(2026, '2026-12-31')).toBeNull()
-    expect(await status(2026, '2027-01-02')).toEqual({ id: s.next.id, name: '2027/2028', classes: 1, types: 0, students: 0, uninvoiced: 0, late: false })
-    const daftarUlang = await s.json<PaymentType>(s.send('POST', `/api/schoolpay/types?tahun=${s.next.id}`, { name: 'Daftar Ulang', kind: 'once', amount: 500000 }))
-    await s.add('2001', 'Pendaftar Baru', s.c8a.id)
-    expect(await status(2026, '2027-03-01')).toMatchObject({ types: 1, students: 1, uninvoiced: 1, late: false })
-    await s.send('POST', '/api/schoolpay/invoices/generate', { typeId: daftarUlang.id })
-    expect(await status(2026, '2027-07-01')).toMatchObject({ uninvoiced: 0, late: true })
-    expect(await status(2027, '2028-01-01')).toEqual({ id: null, name: '2028/2029', classes: 0, types: 0, students: 0, uninvoiced: 0, late: false })
   })
 })

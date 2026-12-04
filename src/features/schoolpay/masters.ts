@@ -109,6 +109,27 @@ export function updateClass(sql: SqlStorage, userId: number, id: number, value: 
   return schoolClass(findClass(sql, id)!)
 }
 
+/** Copies the classes of the year before `yearId` into it, names and grades unchanged; a name the year has is skipped. */
+export function copyClasses(sql: SqlStorage, userId: number, yearId: number | null): { copied: number; skipped: number } | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  if (yearId === null) return invalid('Pilih tahun ajaran.')
+  const year = findYear(sql, yearId)
+  if (!year) return notFound('Tahun ajaran')
+  const previous = sql.exec<{ id: number; name: string }>('SELECT id, name FROM schoolpay_academic_years WHERE start_year = ?', year.start_year - 1).toArray()[0]
+  if (!previous) return conflict(`Tahun ajaran ${year.start_year - 1}/${year.start_year} belum ada, jadi tidak ada kelas yang bisa disalin.`)
+  const rows = sql.exec<{ name: string; grade: number }>('SELECT name, grade FROM schoolpay_classes WHERE year_id = ? ORDER BY grade, name COLLATE NOCASE', previous.id).toArray()
+  if (rows.length === 0) return conflict(`${previous.name} belum punya kelas.`)
+  let copied = 0
+  for (const row of rows) {
+    if (nameTaken(sql, yearId, row.name)) continue
+    sql.exec('INSERT INTO schoolpay_classes (year_id, name, grade) VALUES (?, ?, ?)', yearId, row.name, row.grade)
+    copied++
+  }
+  if (copied > 0) writeAudit(sql, actor, { action: 'Kelas disalin', detail: { dari: previous.name, ke: year.name, jumlah: copied } })
+  return { copied, skipped: rows.length - copied }
+}
+
 /** Only an empty class (no student enrolled) can be deleted. */
 export function deleteClass(sql: SqlStorage, userId: number, id: number): { ok: true } | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')

@@ -8,6 +8,7 @@ import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
 import * as portal from './portal'
+import * as preparation from './preparation'
 import * as reports from './reports'
 import * as savings from './savings'
 import * as scholarships from './scholarships'
@@ -30,6 +31,7 @@ const plugin = definePlugin({
     schoolpayClassList: read(({ sql }: RpcContext, userId: number, yearId: number | null) => masters.listClasses(sql, userId, yearId)),
     schoolpayClassCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => masters.createClass(sql, userId, yearId, input)),
     schoolpayClassUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => masters.updateClass(sql, userId, id, input)),
+    schoolpayClassCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null) => masters.copyClasses(sql, userId, yearId)),
     schoolpayClassDelete: write(({ sql }: RpcContext, userId: number, id: number) => masters.deleteClass(sql, userId, id)),
 
     schoolpayMethodList: read(({ sql }: RpcContext, userId: number) => masters.listMethods(sql, userId)),
@@ -45,10 +47,11 @@ const plugin = definePlugin({
     schoolpayStudentUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.updateStudent(sql, userId, id, input)),
     schoolpayStudentStatus: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.setStatus(sql, userId, id, input)),
     schoolpayStudentArchive: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.setArchived(sql, userId, id, input)),
-    schoolpayStudentImportPreview: read(({ sql }: RpcContext, userId: number, records: unknown) => students.previewImport(sql, userId, records)),
-    schoolpayStudentImport: write(({ sql }: RpcContext, userId: number, records: unknown) => students.importStudents(sql, userId, records)),
+    schoolpayStudentImportPreview: read(({ sql }: RpcContext, userId: number, records: unknown, yearId: number | null) => students.previewImport(sql, userId, records, yearId)),
+    schoolpayStudentImport: write(({ sql }: RpcContext, userId: number, records: unknown, yearId: number | null) => students.importStudents(sql, userId, records, yearId)),
     schoolpayPromotionPreview: read(({ sql }: RpcContext, userId: number, classId: number) => students.promotionPreview(sql, userId, classId)),
     schoolpayPromote: write(({ sql }: RpcContext, userId: number, input: unknown) => students.promote(sql, userId, input)),
+    schoolpayPromoteClasses: write(({ sql }: RpcContext, userId: number, input: unknown) => students.promoteClasses(sql, userId, input)),
 
     schoolpayTypeList: read(({ sql }: RpcContext, userId: number, yearId: number | null) => types.listTypes(sql, userId, yearId)),
     schoolpayTypeCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => types.createType(sql, userId, yearId, input)),
@@ -58,6 +61,7 @@ const plugin = definePlugin({
     schoolpayTypeInvoices: read(({ sql }: RpcContext, userId: number, id: number, search: string) => invoices.typeInvoices(sql, userId, id, search)),
 
     schoolpayInvoicePreview: read(({ sql }: RpcContext, userId: number, input: unknown) => invoices.previewGenerate(sql, userId, input)),
+    schoolpayInvoiceGenerateYear: write(({ sql }: RpcContext, userId: number, yearId: number) => invoices.generateYear(sql, userId, yearId, true)),
     schoolpayInvoiceGenerate: write(({ sql }: RpcContext, userId: number, input: unknown) => invoices.generateInvoices(sql, userId, input)),
     schoolpayTariffPreview: read(({ sql }: RpcContext, userId: number, input: unknown) => invoices.previewTariffChange(sql, userId, input)),
     schoolpayTariffApply: write(({ sql }: RpcContext, userId: number, input: unknown) => invoices.applyTariffChange(sql, userId, input)),
@@ -96,6 +100,7 @@ const plugin = definePlugin({
     schoolpayDailyCash: read(({ sql }: RpcContext, userId: number, date: string | null) => reports.dailyCash(sql, userId, date)),
     schoolpayArrears: read(({ sql }: RpcContext, userId: number, yearId: number | null, month: number | null, classId: number | null) => reports.arrears(sql, userId, yearId, month, classId)),
     schoolpaySavingsBalances: read(({ sql }: RpcContext, userId: number) => reports.savingsBalances(sql, userId)),
+    schoolpayPreparation: read(({ sql }: RpcContext, userId: number) => preparation.preparation(sql, userId)),
     schoolpayDashboard: read(({ sql }: RpcContext, userId: number) => reports.dashboard(sql, userId)),
 
     schoolpayGuardianList: read(({ sql }: RpcContext, userId: number, studentId: number) => portal.listGuardians(sql, userId, studentId)),

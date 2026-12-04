@@ -172,8 +172,8 @@ describe('students not invoiced ("belum ditagih")', () => {
     await b.send('POST', '/api/schoolpay/invoices/generate', { typeId: b.spp.id })
     const missing = async (studentId: number) => (await b.json<StudentInvoices>(b.send('GET', `/api/schoolpay/students/${studentId}/invoices`))).missing
     expect(await missing(b.rina.id)).toEqual([
-      { typeId: b.gedung.id, name: 'Uang Gedung', kind: 'once', amount: 1500000 },
-      { typeId: buku.id, name: 'Buku', kind: 'once', amount: 120000 },
+      { typeId: b.gedung.id, name: 'Uang Gedung', kind: 'once', amount: 1500000, yearName: '2026/2027' },
+      { typeId: buku.id, name: 'Buku', kind: 'once', amount: 120000, yearName: '2026/2027' },
     ])
     const counts = async () => ({
       dashboard: (await b.json<Dashboard>(b.send('GET', '/api/schoolpay/dashboard'))).uninvoiced,

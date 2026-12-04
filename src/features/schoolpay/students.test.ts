@@ -74,7 +74,7 @@ describe('paste import', () => {
     const preview = await s.json<{ issues: ImportIssue[] }>(s.send('POST', '/api/schoolpay/students/import/preview', { records }))
     expect(preview.issues).toEqual([
       { row: 1, field: 'nis', message: 'NIS sudah dipakai siswa lain.' },
-      { row: 2, field: 'className', message: 'Kelas 9Z tidak ada di tahun ajaran aktif.' },
+      { row: 2, field: 'className', message: 'Kelas 9Z tidak ada di tahun ajaran 2026/2027.' },
       { row: 2, field: 'nis', message: 'NIS sama dengan baris 1.' },
       { row: 3, field: 'nis', message: 'NIS wajib diisi (paling banyak 30 karakter).' },
       { row: 3, field: 'name', message: 'Nama wajib diisi (paling banyak 120 karakter).' },
