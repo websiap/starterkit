@@ -72,7 +72,7 @@ Pembayaran                    (daily, admin and cashier)
 Siswa                         (daily, admin and cashier)
   Siswa                       list with filters: class, status, arrears
     └ detail: Tagihan | Pembayaran | Tabungan | Beasiswa | Wali
-                              (savings are reached only from here)
+                              (savings: Kasir tab Tabungan, or here)
 
 Tagihan & tarif               (admin, setup and changes)
   Jenis pembayaran            types, tariffs, generate invoices
@@ -96,7 +96,7 @@ Changes against the current menu:
 - Group the menu into 4 to 5 labelled sections instead of one flat list plus "Pengelolaan". Use the section label as the task name.
 - Merge Jenis pembayaran, Beasiswa, and the "overpaid" list into one "Tagihan & tarif" section. The admin goes to one place to set money rules.
 - Hide Koneksi MCP from the menu while the school does not use it (see §8 for how).
-- Remove the sidebar item Tabungan. Savings are reached from the student detail (decision, §8).
+- Remove the sidebar item Tabungan. Savings are handled in Kasir and from the student detail (§8).
 - Keep the Laporan "Saldo tabungan" tab as the only savings report; it is a report, not a place to act.
 - Rename "Setoran kasir" to a term that is not used for savings.
 - Show a count badge on Verifikasi transfer and Lebih bayar, so the admin sees work to do.
@@ -127,7 +127,7 @@ Verifikasi transfer → open request → compare proof with bank statement → a
 
 Flow D: deposit savings (cashier)
 
-Decided: the only path is Siswa (search) → detail → tab Tabungan → setor or tarik. The Kasir shortcut to a student's savings (`StudentExtras.tsx`) stays as a shortcut.
+Revised: savings are handled in Kasir, tab Tabungan (`?mode=tabungan&siswa=…`), and also from the student detail. Old `/app/tabungan` links redirect there.
 
 ## 6. Screen responsibilities (changes only)
 
@@ -150,7 +150,7 @@ Decided: the only path is Siswa (search) → detail → tab Tabungan → setor o
 1. **Main users: admin and cashier, every day.** Both get the Pembayaran and Siswa groups. Kasir stays in the first group for both.
 2. **Admin uses Kasir daily too.** Kasir is not hidden from the admin.
 3. **Cashier accounts stay in Data sekolah.** The code already does this (`app/Masters.tsx`: "Akun kasir" on the Data sekolah page). Pengguna remains for system accounts. Still to do: link to Data sekolah from Kasir when there are no cashiers, if that helps.
-4. **Savings only from the student detail.** No Tabungan item in the sidebar. The Laporan savings tab stays as a report.
+4. **Savings from the student detail and from Kasir.** No Tabungan item in the sidebar. Kasir has two modes, Pembayaran and Tabungan (`?mode=tabungan`), both with the same student picker. The Laporan savings tab stays as a report.
 5. **Koneksi MCP is not used now.** It must leave the menu. Open question for the implementation: `src/features/mcp` comes from `main`, so on this branch it cannot be edited. Options: (a) disable the plugin in `src/project/config.ts` (`disabled: ['mcp']`), which also removes its routes; (b) keep it and ask on `main` for a filter that hides the menu entry. Option (a) is the smaller change and is reversible.
 
 ## 9. Open questions

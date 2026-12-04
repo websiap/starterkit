@@ -66,7 +66,7 @@ export function StudentExtras({ student }: { student: Student }) {
     <>
       <div className="flex flex-wrap gap-2">
         <Button asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>
-        <Button variant="outline" asChild><Link to={`/app/tabungan?siswa=${student.id}`}><PiggyBank />Tabungan{savings.data ? <> · <Money value={savings.data.balance} /></> : null}</Link></Button>
+        <Button variant="outline" asChild><Link to={`/app/kasir?mode=tabungan&siswa=${student.id}`}><PiggyBank />Tabungan{savings.data ? <> · <Money value={savings.data.balance} /></> : null}</Link></Button>
       </div>
       {rows.length > 0 && (
         <section className="space-y-3">

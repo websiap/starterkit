@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Loader2, ShoppingCart, Wallet } from 'lucide-react'
+import { Loader2, PiggyBank, ShoppingCart, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ListPage } from '@/features/list/contract'
 import { Button } from '@/ui/components/button'
@@ -11,6 +11,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -19,10 +20,21 @@ import { isStaff, METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine,
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { useMe } from './me'
+import { SavingsPanel } from './Savings'
 
 export async function searchStudents(query: string): Promise<ComboboxOption[]> {
   const page = await request<ListPage<Student>>(`/api/schoolpay/students?size=10&q=${encodeURIComponent(query)}`)
   return page.items.map(student => ({ value: String(student.id), label: student.name, hint: student.nis, description: student.className ?? 'tanpa kelas' }))
+}
+
+/** The search string with some keys set (a string) or removed (null), the others kept. */
+function withParams(current: URLSearchParams, changes: Record<string, string | null>): URLSearchParams {
+  const next = new URLSearchParams(current)
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) next.delete(key)
+    else next.set(key, value)
+  }
+  return next
 }
 
 /** The amount in the cart for a line; an overpaid line holds the credit as a positive number and is sent negative. */
@@ -52,12 +64,16 @@ function LineRow({ line, amount, canCredit, onToggle, onAmount }: { line: OpenLi
   )
 }
 
-/** The cashier (SPEC 6.1, 6.2, 6.4): pick a student, put open lines in the cart, choose the method, save, then the receipt. */
+/**
+ * The cashier (SPEC 6.1, 6.2, 6.4, 8): pick a student, then either pay open lines (the cart, the method, save, the receipt)
+ * or, in the Tabungan mode (`?mode=tabungan`), deposit and withdraw savings. The student stays picked across the two.
+ */
 export default function Cashier() {
   const { me } = useMe()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const studentId = params.get('siswa')
+  const mode = params.get('mode') === 'tabungan' ? 'tabungan' : 'pembayaran'
   const [picked, setPicked] = useState<ComboboxOption | null>(null)
   const [cart, setCart] = useState<Cart>({})
   const [methodId, setMethodId] = useState('')
@@ -89,7 +105,12 @@ export default function Cashier() {
   function pick(option: ComboboxOption | null) {
     setPicked(option)
     setCart({}); setMethodId(''); setNote('')
-    setParams(option ? { siswa: option.value } : {}, { replace: true })
+    setParams(current => withParams(current, { siswa: option?.value ?? null }), { replace: true })
+  }
+
+  function switchMode(next: string) {
+    setCart({}); setMethodId(''); setNote('')
+    setParams(current => withParams(current, { mode: next === 'tabungan' ? 'tabungan' : null }))
   }
 
   async function save() {
@@ -114,12 +135,21 @@ export default function Cashier() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Kasir" description="Pilih siswa, centang tagihan yang dibayar, lalu simpan untuk mencetak kuitansi." />
+      <PageHeader title="Kasir" description={mode === 'tabungan' ? 'Setoran dan penarikan tabungan siswa. Penarikan tidak boleh melebihi saldo; koreksi dilakukan dengan membatalkan.' : 'Pilih siswa, centang tagihan yang dibayar, lalu simpan untuk mencetak kuitansi.'} />
       <Field label="Siswa" htmlFor="cashier-student" className="max-w-xl">
         <Combobox id="cashier-student" value={value} onChange={pick} search={searchStudents} placeholder="Cari nama atau NIS…" clearable />
       </Field>
-      {!studentId ? <EmptyState icon={ShoppingCart} title="Belum ada siswa dipilih" description="Ketik nama atau NIS siswa untuk melihat tagihannya." />
-        : data.isLoading ? <Skeleton className="h-60 w-full" />
+      <Tabs value={mode} onValueChange={switchMode}>
+        <TabsList>
+          <TabsTrigger value="pembayaran">Pembayaran</TabsTrigger>
+          <TabsTrigger value="tabungan">Tabungan</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {mode === 'tabungan' ? (studentId
+        ? <SavingsPanel key={studentId} studentId={Number(studentId)} named />
+        : <EmptyState icon={PiggyBank} title="Belum ada siswa dipilih" description="Ketik nama atau NIS siswa untuk membuka tabungannya." />)
+        : !studentId ? <EmptyState icon={ShoppingCart} title="Belum ada siswa dipilih" description="Ketik nama atau NIS siswa untuk melihat tagihannya." />
+          : data.isLoading ? <Skeleton className="h-60 w-full" />
           : !data.data ? <EmptyState title="Siswa tidak ditemukan" description={data.error?.message} />
             : (
               <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">

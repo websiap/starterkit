@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ArrowDownToLine, ArrowUpFromLine, PiggyBank, Printer, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -12,14 +12,12 @@ import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
-import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { NumberInput } from '@/ui/NumberInput'
-import { EmptyState, PageHeader } from '@/ui/page'
+import { EmptyState } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { rupiah, type PaymentMethod, type ReceiptSchool, type SavingsEntry, type SavingsType, type Student, type StudentSavings } from '../contract'
 import { rupiahInWords } from '../words'
-import { searchStudents } from './Cashier'
 import { Field } from './fields'
 import { Money } from './labels'
 import { useMe } from './me'
@@ -99,7 +97,7 @@ function PrintArea({ data, school, printing, from, to }: { data: StudentSavings;
   )
 }
 
-/** One student's savings (SPEC 8): balance, history with running balance, deposits, withdrawals, voids, slips and a statement. */
+/** One student's savings (SPEC 8), shown in the Kasir's Tabungan mode: balance, history with running balance, deposits, withdrawals, voids, slips and a statement. */
 export function SavingsPanel({ studentId, named = false }: { studentId: number; /** Show whose savings these are (the savings page). */ named?: boolean }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -173,25 +171,6 @@ export function SavingsPanel({ studentId, named = false }: { studentId: number; 
           <Field label="Alasan" htmlFor="savings-void-reason"><Input id="savings-void-reason" name="reason" required maxLength={300} autoComplete="off" /></Field>
         </FormDialog>
       )}
-    </div>
-  )
-}
-
-/** `/app/tabungan`: pick a student, then their savings. */
-export default function Savings() {
-  const { me } = useMe()
-  const [params, setParams] = useSearchParams()
-  const id = Number(params.get('siswa')) || null
-  const [picked, setPicked] = useState<ComboboxOption | null>(null)
-  if (!me) return <Skeleton className="h-40 w-full" />
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Tabungan" description="Setoran dan penarikan tabungan siswa. Penarikan tidak boleh melebihi saldo; koreksi dilakukan dengan membatalkan." />
-      <Field label="Siswa" htmlFor="savings-student" className="max-w-xl">
-        <Combobox id="savings-student" value={picked} search={searchStudents} placeholder="Cari nama atau NIS…" clearable
-          onChange={(option) => { setPicked(option); setParams(option ? { siswa: option.value } : {}, { replace: true }) }} />
-      </Field>
-      {id ? <SavingsPanel key={id} studentId={id} named /> : <EmptyState icon={PiggyBank} title="Belum ada siswa dipilih" description="Ketik nama atau NIS siswa untuk membuka tabungannya." />}
     </div>
   )
 }
