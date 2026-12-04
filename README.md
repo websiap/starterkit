@@ -604,7 +604,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
-| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
+| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 

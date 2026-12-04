@@ -27,7 +27,7 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `account`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `roleLabel`, `commands`, `search`); slots (`header`, `account`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
@@ -185,6 +185,7 @@ export default defineClient({
   - `session(user, area)`: after `/api/auth/me` answered, before the redirects; `user` is null when signed out.
   - `offlineUser(area)`: when `/api/auth/me` fails with a network error, a user to go on with offline, or null. The first user returned wins; the redirects (password change, admin only) still apply to it. Without one, the page shows its load error as before.
   - `logout(user, next)`: wraps logout. Return `next()` to go on (true once signed out), or false to stay signed in. The first client wraps the others.
+  - `roleLabel(user)`: the name of the user's role in the account menu and on the profile, for a plugin that keeps its own roles (two member accounts that are a cashier and a guardian). Called on render, after `session`; the first non-null answer wins, else ProjectConfig `roleLabels`. Pages read the result as `roleLabel` in the outlet context (`Workspace`).
 - `client.ts` and pages are browser code. They never import `plugin.ts` or server files.
 
 ## Filters
