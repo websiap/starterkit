@@ -109,6 +109,10 @@ function createPlanned(sql: SqlStorage, planned: Plan) {
 export const MISSING_INVOICE = `EXISTS (SELECT 1 FROM schoolpay_payment_types mt WHERE mt.year_id = e.year_id AND mt.active = 1
   AND NOT EXISTS (SELECT 1 FROM schoolpay_invoices mi WHERE mi.student_id = s.id AND mi.type_id = mt.id))`
 
+/** SQL condition, for a query with a student `s`: a line of an invoice not cancelled is paid above its tariff ("lebih bayar"). */
+export const OVERPAID_LINE = `EXISTS (SELECT 1 FROM schoolpay_invoice_lines ol JOIN schoolpay_invoices oi ON oi.id = ol.invoice_id
+  WHERE oi.student_id = s.id AND oi.cancelled_at IS NULL AND ol.paid > ol.tariff)`
+
 /** Active, not archived students with a class in `yearId` who miss an invoice of an active type of that year. */
 export const uninvoicedCount = (sql: SqlStorage, yearId: number): number => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM schoolpay_students s
   JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? AND e.class_id IS NOT NULL

@@ -213,11 +213,18 @@ Small: Kasir mode tabs sit under the student picker; date inputs follow the brow
 | # | Change | Findings | Status |
 |---|---|---|---|
 | 1 | "Belum ditagih" is a visible state: Kasir and the student page say so (bendahara can create the invoices there), Laporan Tunggakan and Beranda count the students, a filter on Siswa, a toast after adding a student | 1–3, 12 | Done |
-| 2 | Beranda as the bendahara's to-do list (not invoiced, transfers, overpaid, next year readiness) | 3, 4 | Open |
-| 3 | "Persiapan tahun ajaran": checklist for the next year (copy classes, promote in one table, copy types, invoice all types, copy scholarships, activate with a confirmation). Replaces the "Tagihan & tarif" group | 4–7 | Open: needs when the school prepares (before July?) and how class names carry over |
+| 2 | Beranda as the bendahara's to-do list: transfers waiting, students not invoiced, overpaid (with a "Lebih bayar" filter on Siswa), and from January the next year's first unfinished step (year, classes, types, students, invoices; activate once the active year has ended). Jenis pembayaran and Data sekolah take `?tahun=` | 3, 4 | Done |
+| 3 | "Persiapan tahun ajaran": checklist for the next year (copy classes, promote in one table, register new students into next year's classes, copy types, invoice all types, copy scholarships, activate with a confirmation). Replaces the "Tagihan & tarif" group; Beranda's next-year step links to it | 4–7 | Open |
 | 4 | Overpaid as a switch in the Kasir summary | 8 | Open |
 | 5 | Kasir on a phone: sticky total, due marks, "tick what is due" | 9, 10 | Open |
 | 6 | Portal wording for overpaid and scholarship months | 14, 15 | Open |
 | 7 | Verifikasi opens on "Menunggu"; plainer daily cash recap | 11, 13 | Open |
 
 "Belum ditagih" means: an active, not archived student with a class in the active year who has no invoice (cancelled ones count as an invoice, as in generation) for an active payment type of that year. Cancelling an invoice is how a student is exempted.
+
+### 10.3 Decisions (user, 2026-12-04, second round)
+
+1. **The next year is prepared from about January**, when registration opens, while the current year is still active. Re-registration (daftar ulang) and other one-time payments for the next year are recorded from then on. Beranda's next-year step therefore appears from 1 January of the active year (`reports.ts` `nextYearStatus`).
+2. **Class names carry over unchanged** (7A exists again next year; its students move up to 8A). "Copy classes" in item 3 copies names and grades as they are.
+
+Found while checking item 3 against decision 1: the server already enrolls a student in a class of any year, generation works for the next year's types, and Kasir lists open lines of every year. What blocks January registration is the UI: the new-student form and the paste import offer only the active year's classes, and "belum ditagih" on Kasir and the student page looks at the active year only. Item 3 must let a new student be registered straight into a class of the next year.

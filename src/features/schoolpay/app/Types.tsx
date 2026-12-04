@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { Copy, FilePlus2, KeyRound, Pencil, Plus, Receipt, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -282,7 +283,9 @@ function CopyDialog({ year, previous, current, onClose }: { year: AcademicYear; 
 export default function Types() {
   const { me, loading } = useMe()
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: me?.role === 'bendahara' })
-  const [yearPick, setYearPick] = useState('')
+  const [params, setParams] = useSearchParams()
+  const yearPick = params.get('tahun') ?? ''
+  const setYearPick = (value: string) => setParams(current => { const next = new URLSearchParams(current); next.set('tahun', value); return next }, { replace: true })
   const yearId = Number(yearPick || years.data?.items.find(year => year.active)?.id || 0)
   const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${yearId}`], enabled: yearId > 0 })
   const [dialog, setDialog] = useState<{ edit?: PaymentType; create?: true; copy?: true; generate?: PaymentType; tariff?: PaymentType } | null>(null)

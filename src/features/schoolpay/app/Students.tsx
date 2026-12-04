@@ -100,13 +100,14 @@ export default function Students() {
             <SelectContent>
               <SelectItem value={ALL}>Semua tagihan</SelectItem>
               <SelectItem value="belum">Belum ditagih</SelectItem>
+              <SelectItem value="lebih">Lebih bayar</SelectItem>
             </SelectContent>
           </Select>
         )}
       </div>
 
       <DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama atau NIS…"
-        empty={archived ? 'Belum ada siswa yang diarsipkan.' : table.extra.tagihan === 'belum' ? 'Semua siswa aktif yang punya kelas sudah ditagih untuk setiap jenis pembayaran aktif.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}
+        empty={archived ? 'Belum ada siswa yang diarsipkan.' : table.extra.tagihan === 'belum' ? 'Semua siswa aktif yang punya kelas sudah ditagih untuk setiap jenis pembayaran aktif.' : table.extra.tagihan === 'lebih' ? 'Tidak ada siswa dengan lebih bayar.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}
         actions={admin ? (s => <RowActions label={`Aksi untuk ${s.name}`}
           actions={[
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },

@@ -449,7 +449,14 @@ export type Arrears = { yearId: number | null; yearName: string; month: number; 
 export type SavingsBalanceRow = { studentId: number; name: string; nis: string; className: string | null; balance: number }
 export type SavingsBalanceClass = { classId: number | null; className: string; students: number; balance: number }
 export type SavingsBalances = { classes: SavingsBalanceClass[]; students: SavingsBalanceRow[]; balance: number }
-export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number; uninvoiced: number }
+export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number; uninvoiced: number
+  /** Bendahara only (zero for a kasir): overpaid lines of invoices not cancelled, students not archived. */
+  overpaid: { students: number; amount: number }
+  /** Bendahara only, from January of the active year on (registration for the next year starts then); else null. */
+  nextYear: NextYearStatus | null
+}
+/** How far the next academic year is prepared. `id` null: not created yet. `late`: the active year has already ended. */
+export type NextYearStatus = { id: number | null; name: string; classes: number; types: number; students: number; uninvoiced: number; late: boolean }
 
 // ---------- Guardian portal (SPEC 9) ----------
 

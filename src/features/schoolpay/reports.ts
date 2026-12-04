@@ -1,7 +1,7 @@
 import { allow, today } from './access'
 import {
   isError, MONTH_NAMES, monthLabel, notFound, schoolOrder, SCHOOL_MONTHS,
-  type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SchoolpayError,
+  type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type NextYearStatus, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SchoolpayError,
 } from './contract'
 import { uninvoicedCount } from './invoices'
 import { activeYearId } from './masters'
@@ -142,8 +142,40 @@ export function dashboard(sql: SqlStorage, userId: number): Dashboard | Schoolpa
   const year = yearOf(sql, null)
   const owed = year ? arrears(sql, userId, year.id, null, null) : null
   const savings = sql.exec<{ b: number }>(`SELECT coalesce(sum(CASE type WHEN 'deposit' THEN amount ELSE -amount END), 0) AS b FROM schoolpay_savings WHERE voided_at IS NULL`).one().b
+  const admin = actor.role === 'bendahara'
   return {
+    overpaid: admin ? overpaidTotal(sql) : { students: 0, amount: 0 },
+    nextYear: admin && year ? nextYearStatus(sql, year.start_year, day) : null,
     today: day, incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
-    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql), uninvoiced: year ? uninvoicedCount(sql, year.id) : 0,
+    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql), uninvoiced: admin && year ? uninvoicedCount(sql, year.id) : 0,
+  }
+}
+
+/** Overpaid lines ("lebih bayar") still to resolve: invoices not cancelled, students not archived. */
+function overpaidTotal(sql: SqlStorage): { students: number; amount: number } {
+  return sql.exec<{ students: number; amount: number }>(`SELECT count(DISTINCT i.student_id) AS students, coalesce(sum(l.paid - l.tariff), 0) AS amount
+    FROM schoolpay_invoice_lines l JOIN schoolpay_invoices i ON i.id = l.invoice_id JOIN schoolpay_students s ON s.id = i.student_id
+    WHERE i.cancelled_at IS NULL AND l.paid > l.tariff AND s.archived_at IS NULL`).one()
+}
+
+/**
+ * The next year's preparation, from January of the active year on (the school opens registration then and records
+ * re-registration and other one-time payments for the next year); null before.
+ */
+export function nextYearStatus(sql: SqlStorage, activeStart: number, day: string): NextYearStatus | null {
+  const start = activeStart + 1
+  if (day < `${start}-01-01`) return null
+  const late = day >= `${start}-07-01`
+  const name = `${start}/${start + 1}`
+  const year = sql.exec<{ id: number }>('SELECT id FROM schoolpay_academic_years WHERE start_year = ?', start).toArray()[0]
+  if (!year) return { id: null, name, classes: 0, types: 0, students: 0, uninvoiced: 0, late }
+  const count = (query: string) => sql.exec<{ n: number }>(query, year.id).one().n
+  return {
+    id: year.id, name, late,
+    classes: count('SELECT count(*) AS n FROM schoolpay_classes WHERE year_id = ?'),
+    types: count('SELECT count(*) AS n FROM schoolpay_payment_types WHERE year_id = ? AND active = 1'),
+    students: count(`SELECT count(*) AS n FROM schoolpay_enrollments e JOIN schoolpay_students s ON s.id = e.student_id
+      WHERE e.year_id = ? AND e.class_id IS NOT NULL AND s.status = 'aktif' AND s.archived_at IS NULL`),
+    uninvoiced: uninvoicedCount(sql, year.id),
   }
 }

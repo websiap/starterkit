@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { CalendarRange, CheckCircle2, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -70,7 +71,8 @@ function ClassDialog({ yearId, schoolClass, onClose }: { yearId: number; schoolC
 
 function YearsTab() {
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: [YEARS] })
-  const [picked, setPicked] = useState<number | null>(null)
+  const [params] = useSearchParams()
+  const [picked, setPicked] = useState<number | null>(() => Number(params.get('tahun')) || null)
   const [dialog, setDialog] = useState<'year' | 'class' | { edit: SchoolClass } | null>(null)
   const [removing, setRemoving] = useState<{ year: AcademicYear } | { schoolClass: SchoolClass } | null>(null)
   const items = years.data?.items ?? []
