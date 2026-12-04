@@ -41,6 +41,9 @@ export function dailyCash(sql: SqlStorage, userId: number, date: string | null):
   return { date: day, rows: list, in: list.reduce((sum, row) => sum + row.in, 0), out: list.reduce((sum, row) => sum + row.out, 0) }
 }
 
+/** Net cash of a day's rows (in minus out, cash methods only). */
+const cashOf = (cash: DailyCash | SchoolpayError) => isError(cash) ? 0 : cash.rows.filter(row => row.kind === 'cash').reduce((sum, row) => sum + row.in - row.out, 0)
+
 const yearOf = (sql: SqlStorage, yearId: number | null) => {
   const id = yearId ?? activeYearId(sql)
   return id === null ? null : sql.exec<{ id: number; name: string; start_year: number }>('SELECT id, name, start_year FROM schoolpay_academic_years WHERE id = ?', id).toArray()[0] ?? null
@@ -148,7 +151,7 @@ export function dashboard(sql: SqlStorage, userId: number): Dashboard | Schoolpa
     overpaid: admin ? overpaidTotal(sql) : { students: 0, amount: 0 },
     nextYear: admin && year && day >= `${year.start_year + 1}-01-01` ? nextYearStatus(sql, year.start_year, day) : null,
     setup: admin ? setupStatus(sql, year?.start_year ?? null) : null,
-    today: day, incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
+    today: day, cashToday: cashOf(dailyCash(sql, userId, day)), incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
     arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql), uninvoiced: admin && year ? uninvoicedCount(sql, year.id) : 0,
   }
 }

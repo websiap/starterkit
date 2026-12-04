@@ -2,11 +2,11 @@ import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
 import { hashPassword, insertAccount, loginValue, validPassword } from '@/features/auth/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { actorOf, allow, type Actor } from './access'
+import { actorOf, allow, today, type Actor } from './access'
 import { writeAudit } from './audit'
 import { openLines, record } from './cashier'
 import {
-  asRecord, conflict, invalid, isError, monthLabel, notFound, parseId, parseTransfer, schoolOrder, text,
+  asRecord, conflict, invalid, isError, lineIsDue, monthLabel, notFound, parseId, parseTransfer, schoolOrder, text,
   type Guardian, type GuardianChild, type GuardianStudent, type PaymentRequest, type RequestLine, type RequestRow, type RequestStatus, type SchoolpayError,
 } from './contract'
 import { invoicesOf } from './invoices'
@@ -99,12 +99,17 @@ export function guardianChildren(sql: SqlStorage, userId: number): { items: Guar
   const actor = allow(sql, userId, 'wali')
   if (isError(actor)) return actor
   const ids = sql.exec<{ student_id: number }>('SELECT student_id FROM schoolpay_guardians WHERE user_id = ?', userId).toArray().map(row => row.student_id)
-  const items = ids.map(id => studentById(sql, id)).filter(student => student !== null).map(student => ({
+  const day = today(sql)
+  const items = ids.map(id => studentById(sql, id)).filter(student => student !== null).map((student) => {
+    const open = openLines(sql, student.id).filter(line => line.remaining > 0)
+    return {
     student,
-    remaining: openLines(sql, student.id).reduce((sum, line) => sum + Math.max(0, line.remaining), 0),
+    due: open.filter(line => lineIsDue(line, day)).reduce((sum, line) => sum + line.remaining, 0),
+    remaining: open.reduce((sum, line) => sum + line.remaining, 0),
     savings: balanceOf(sql, student.id),
     pending: sql.exec<{ n: number }>("SELECT count(*) AS n FROM schoolpay_payment_requests WHERE student_id = ? AND status = 'menunggu'", student.id).one().n,
-  })).sort((a, b) => a.student.name.localeCompare(b.student.name))
+    }
+  }).sort((a, b) => a.student.name.localeCompare(b.student.name))
   return { items }
 }
 

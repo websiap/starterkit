@@ -32,7 +32,7 @@ export function Guardians({ student }: { student: Student }) {
         <Button variant="outline" size="sm" onClick={() => setAdding(true)}><UserPlus />Tautkan</Button>
       </div>
       {items.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada. Wali yang tertaut bisa melihat tagihan dan tabungan, lalu mengirim bukti transfer.</p> : (
-        <Card><CardContent className="divide-y p-0">
+        <Card className="py-0"><CardContent className="divide-y p-0">
           {items.map(g => (
             <div key={g.userId} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
               <span className="flex items-center gap-2"><Smartphone className="size-4 text-muted-foreground" />{g.username}{!g.active && <Badge variant="secondary">nonaktif</Badge>}</span>

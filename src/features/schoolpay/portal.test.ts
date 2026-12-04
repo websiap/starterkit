@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
 import { PASSWORD, call } from '../../../tests/helpers'
-import type { Dashboard, Guardian, GuardianChild, GuardianStudent, Me, PaymentMethod, PaymentRequest, PaymentType, Receipt, RequestRow } from './contract'
+import { lineIsDue, type Dashboard, type Guardian, type GuardianChild, type GuardianStudent, type Me, type PaymentMethod, type PaymentRequest, type PaymentType, type Receipt, type RequestRow } from './contract'
 import { school, withSql } from './test-support'
 
 const ORIGIN = 'http://localhost'
@@ -69,6 +69,9 @@ describe('the portal', () => {
     const c = await setup()
     const children = await c.json<{ items: GuardianChild[] }>(c.send('GET', '/api/schoolpay/portal/children', undefined, c.wali.cookie))
     expect(children.items.map(child => [child.student.name, child.remaining, child.savings, child.pending])).toEqual([['Rina', 12 * 300000, 0, 0]])
+    const { today } = await c.json<Me>(c.send('GET', '/api/schoolpay/me', undefined, c.wali.cookie))
+    const dueMonths = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6].filter(month => lineIsDue({ month, yearName: c.year.name }, today)).length
+    expect(children.items[0]!.due).toBe(dueMonths * 300000)
     const data = await (await c.view(c.rina.id)).json<GuardianStudent>()
     expect(data.invoices[0]!.lines.length).toBe(12)
     expect(data.methods.map(m => m.name)).toEqual(['Transfer BSI'])

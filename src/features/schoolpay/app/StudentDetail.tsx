@@ -178,7 +178,7 @@ export default function StudentDetail() {
         <div className={`grid gap-3 ${overpaid > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <StatCard label="Tunggakan" value={rupiah(arrears)} hint={arrears > 0 ? 'jatuh tempo sampai bulan ini' : 'lunas sampai bulan ini'} />
           <StatCard label="Sisa tagihan setahun" value={rupiah(remaining)} hint="termasuk bulan yang belum jatuh tempo" />
-          {overpaid > 0 && <StatCard className="border-amber-300 dark:border-amber-800" label="Lebih bayar" value={rupiah(overpaid)} hint="Pindahkan, setor ke tabungan, atau kembalikan lewat tombol Bayar." />}
+          {overpaid > 0 && <StatCard className="border-amber-300 dark:border-amber-800" label="Lebih bayar" value={rupiah(overpaid)} hint={admin ? 'Pindahkan, setor ke tabungan, atau kembalikan lewat tombol Bayar.' : 'Hanya bendahara yang bisa memindahkan atau mengembalikannya.'} />}
         </div>
       )}
       <Tabs value={section} onValueChange={(next) => navigate(address(next))}>

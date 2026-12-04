@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, UserX, Wallet, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Banknote, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, UserX, Wallet, type LucideIcon } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -30,6 +30,14 @@ function nextYearTask(next: NextYearStatus): Task | null {
   if (next.uninvoiced > 0) return { ...base, title: `${next.uninvoiced} siswa ${next.name} belum ditagih`, detail: `${progress} Buat tagihannya agar daftar ulang bisa dibayar.`, to: PREPARE }
   if (next.late) return { ...base, title: `Aktifkan tahun ajaran ${next.name}`, detail: 'Tahun ajaran aktif sudah berakhir. Setelah diaktifkan, semua halaman memakai tahun yang baru.', to: PREPARE, tone: 'warn' }
   return null
+}
+
+/** A kasir's work: transfers to check (they may verify) and the day's cash to hand over to the bendahara. */
+function cashierTasks(d: Dashboard): Task[] {
+  const tasks: Task[] = []
+  if (d.pendingRequests > 0) tasks.push({ key: 'requests', icon: Inbox, title: `${d.pendingRequests} transfer menunggu verifikasi`, detail: 'Cocokkan bukti transfer wali dengan mutasi rekening, lalu setujui atau tolak.', to: '/app/verifikasi' })
+  if (d.cashToday > 0) tasks.push({ key: 'cash', icon: Banknote, title: `Setor uang tunai ${rupiah(d.cashToday)} hari ini`, detail: 'Uang tunai yang Anda terima hari ini, untuk diserahkan ke bendahara. Rinciannya di Rekap kas harian.', to: '/app/laporan' })
+  return tasks
 }
 
 function tasksOf(d: Dashboard): Task[] {
@@ -143,6 +151,7 @@ export default function Home() {
       <PageHeader title="Beranda" description={admin ? 'Pekerjaan yang menunggu, lalu ringkasan pembayaran dan tabungan sekolah.' : 'Ringkasan transaksi yang Anda catat.'}
         actions={<Button asChild><Link to="/app/kasir"><Wallet />Kasir</Link></Button>} />
       {admin && d?.setup && <Setup setup={d.setup} />}
+      {!admin && (d ? <Tasks tasks={cashierTasks(d)} /> : <Skeleton className="h-24 w-full" />)}
       {admin && (!d ? <Skeleton className="h-24 w-full" /> : d.setup ? tasksOf(d).some(task => task.key !== 'uninvoiced') && <Tasks tasks={tasksOf(d).filter(task => task.key !== 'uninvoiced')} /> : <Tasks tasks={tasksOf(d)} />)}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <CardLink to={`/app/transaksi?from=${today}&to=${today}`} more="Lihat transaksi">

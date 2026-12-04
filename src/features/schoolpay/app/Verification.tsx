@@ -58,7 +58,7 @@ export default function Verification() {
 }
 
 /** A card on the page; plain in the drawer, which is a panel already. */
-const Box = ({ drawer, children }: { drawer: boolean; children: ReactNode }) => drawer ? <section className="space-y-3">{children}</section> : <Card><CardContent className="space-y-3 p-4 sm:p-6">{children}</CardContent></Card>
+const Box = ({ drawer, children }: { drawer: boolean; children: ReactNode }) => drawer ? <section className="space-y-3">{children}</section> : <Card className="py-0"><CardContent className="space-y-3 p-4 sm:p-6">{children}</CardContent></Card>
 
 /**
  * One request, for its page and the drawer on Verifikasi transfer: lines, proof, and (staff) approve or reject; (guardian)

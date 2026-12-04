@@ -10,7 +10,7 @@ export default {
   appName: 'Pembayaran Sekolah',
   disabled: ['home', 'notes', 'mcp'],
   areas: 'combined',
-  roleLabels: { admin: 'Bendahara', member: 'Staf' },
+  roleLabels: { admin: 'Bendahara', member: 'Pengguna' },
   // Sidebar: task groups (docs/school-payment/UX-IA-REVIEW.md §4, §10: "Tahunan" holds the yearly preparation). Tabungan is reached from the student's detail only;
   // its page stays at /app/tabungan for the links that open a student's savings.
   nav: {

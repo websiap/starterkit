@@ -463,7 +463,8 @@ export type Arrears = { yearId: number | null; yearName: string; month: number; 
 export type SavingsBalanceRow = { studentId: number; name: string; nis: string; className: string | null; balance: number }
 export type SavingsBalanceClass = { classId: number | null; className: string; students: number; balance: number }
 export type SavingsBalances = { classes: SavingsBalanceClass[]; students: SavingsBalanceRow[]; balance: number }
-export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number; uninvoiced: number
+/** `cashToday`: net cash received today (payments and savings), the kasir's own; what Laporan's handover card says to hand over. */
+export type Dashboard = { today: string; cashToday: number; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number; uninvoiced: number
   /** Bendahara only (zero for a kasir): overpaid lines of invoices not cancelled, students not archived. */
   overpaid: { students: number; amount: number }
   /** Bendahara only, from January of the active year on (registration for the next year starts then); else null. */
@@ -507,7 +508,8 @@ export type PaymentRequest = {
 }
 export type RequestRow = Omit<PaymentRequest, 'lines' | 'note' | 'decidedBy' | 'decidedAt' | 'rejectReason' | 'proofType' | 'transaction'>
 /** A linked student as the guardian sees them on the portal's first page. */
-export type GuardianChild = { student: Student; remaining: number; savings: number; pending: number }
+/** `due`: what is left on lines due by today (the amount to pay now); `remaining`: what is left for the whole year. */
+export type GuardianChild = { student: Student; due: number; remaining: number; savings: number; pending: number }
 export type GuardianStudent = {
   student: Student; invoices: Invoice[]; savings: { balance: number; entries: SavingsEntry[] }
   receipts: { number: string; token: string; date: string; total: number; methodName: string; voided: boolean }[]

@@ -260,13 +260,13 @@ export default function Scholarships() {
       {(recap.data?.items.length ?? 0) > 0 && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {recap.data!.items.map(row => (
-            <Card key={row.categoryId}><CardContent className="p-4">
+            <Card key={row.categoryId} className="py-0"><CardContent className="p-4">
               <p className="text-sm text-muted-foreground">{row.categoryName}</p>
               <p className="text-lg font-semibold"><Money value={row.reduction} /></p>
               <p className="text-xs text-muted-foreground">{row.students} siswa · {row.scholarships} beasiswa</p>
             </CardContent></Card>
           ))}
-          <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Total keringanan</p><p className="text-lg font-semibold"><Money value={total} /></p><p className="text-xs text-muted-foreground">tagihan yang tidak dibatalkan</p></CardContent></Card>
+          <Card className="py-0"><CardContent className="p-4"><p className="text-sm text-muted-foreground">Total keringanan</p><p className="text-lg font-semibold"><Money value={total} /></p><p className="text-xs text-muted-foreground">tagihan yang tidak dibatalkan</p></CardContent></Card>
         </div>
       )}
       <div className="flex flex-wrap items-end gap-3">

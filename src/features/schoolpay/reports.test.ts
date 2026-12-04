@@ -88,6 +88,9 @@ describe('reports', () => {
     expect(board).toMatchObject({ today: c.today, incomeToday: 600000, transactionsToday: 2, incomeMonth: 600000, savings: 200000, pendingRequests: 0 })
     expect(board.arrears).toBeGreaterThan(0)
     expect((await c.json<Dashboard>(c.send('GET', '/api/schoolpay/dashboard', undefined, c.kasir.cookie))).incomeToday).toBe(300000)
+    // Cash to hand over: the bendahara's savings counter (200k net) and the kasir's cash payment; transfers and savings payments are not cash.
+    expect(board.cashToday).toBe(500000)
+    expect((await c.json<Dashboard>(c.send('GET', '/api/schoolpay/dashboard', undefined, c.kasir.cookie))).cashToday).toBe(300000)
   })
 })
 
