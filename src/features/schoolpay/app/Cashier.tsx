@@ -139,7 +139,7 @@ export default function Cashier() {
     if (!data.data || !method || !valid) return
     setBusy(true)
     try {
-      const receipt = await request<Receipt>('/api/schoolpay/payments', 'POST', { studentId: data.data.student.id, methodId: method.id, date: admin && date ? date : null, note, lines: items })
+      const receipt = await request<Receipt>('/api/schoolpay/payments', 'POST', { studentId: data.data.student.id, methodId: method.id, date: admin && date && date !== me?.today ? date : null, note, lines: items })
       toast.success(`Tersimpan: ${receipt.number}`)
       navigate(`/app/kuitansi/${receipt.id}`)
     } catch (error) {
@@ -224,11 +224,12 @@ export default function Cashier() {
                         <SelectContent>{usable.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}{m.kind === 'savings' ? ` (saldo ${rupiah(savings)})` : m.name === METHOD_KIND_LABEL[m.kind] ? '' : ` · ${METHOD_KIND_LABEL[m.kind]}`}</SelectItem>)}</SelectContent>
                       </Select>
                     </Field>
-                    {admin && <Field label="Tanggal" htmlFor="cashier-date" hint="Kosong: hari ini."><Input id="cashier-date" type="date" value={date} max={me?.today} onChange={(event) => setDate(event.target.value)} /></Field>}
+                    {admin && <Field label="Tanggal" htmlFor="cashier-date" hint="Ganti hanya untuk mencatat pembayaran hari sebelumnya."><Input id="cashier-date" type="date" value={date || me?.today || ''} max={me?.today} onChange={(event) => setDate(event.target.value)} /></Field>}
                     <Field label="Catatan" htmlFor="cashier-note"><Input id="cashier-note" value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} autoComplete="off" /></Field>
                     <Button className="w-full" disabled={!valid || !method || busy} onClick={() => void save()}>
                       {busy ? <Loader2 className="animate-spin" /> : <Wallet />}{busy ? 'Menyimpan…' : 'Simpan & cetak kuitansi'}
                     </Button>
+                    {!busy && (!valid || !method) && <p className="text-center text-xs text-muted-foreground">{items.length === 0 ? 'Centang tagihan yang dibayar dulu.' : !method ? 'Pilih metode pembayaran dulu.' : 'Periksa jumlah yang dibayar.'}</p>}
                   </CardContent>
                 </Card>
                 {items.length > 0 && (

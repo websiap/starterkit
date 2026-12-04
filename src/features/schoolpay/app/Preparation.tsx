@@ -80,7 +80,7 @@ function Promotion({ prep }: { prep: Preparation }) {
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">Kelas akhir: pilih "Jangan pindahkan"; tandai lulus di halaman Siswa setelah tahun ajaran berakhir. Siswa yang tidak naik atau pindah kelas lain: pindahkan satu per satu dengan "Pindah tahun ajaran" di halaman Siswa sebelum langkah ini.</p>
+      <p className="text-xs text-muted-foreground">Kelas akhir: pilih "Jangan pindahkan"; tandai lulus di halaman Siswa setelah tahun ajaran berakhir. Siswa yang tidak naik atau pindah kelas lain: pindahkan satu per satu dengan "Naik / pindah kelas" di halaman Siswa sebelum langkah ini.</p>
       <Button disabled={busy || count === 0} onClick={() => {
         setBusy(true)
         void busyAction(async () => {

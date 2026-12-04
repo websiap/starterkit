@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Wallet } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -13,6 +13,7 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { isStaff, type CashierList, type PaymentMethod, type TransactionRow } from '../contract'
+import { Field } from './fields'
 import { Money } from './labels'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
@@ -49,10 +50,10 @@ export default function Payments() {
   return (
     <div className="space-y-6">
       <PageHeader title="Transaksi" description={me.role === 'kasir' ? 'Transaksi yang Anda catat.' : 'Semua transaksi pembayaran.'}
-        actions={<Button asChild><Link to="/app/kasir"><Plus />Transaksi baru</Link></Button>} />
+        actions={<Button asChild><Link to="/app/kasir"><Wallet />Kasir</Link></Button>} />
       <div className="flex flex-wrap items-end gap-3">
-        <Input type="date" className="w-40" aria-label="Dari tanggal" value={extra.from} onChange={(event) => setExtra({ from: event.target.value })} />
-        <Input type="date" className="w-40" aria-label="Sampai tanggal" value={extra.to} onChange={(event) => setExtra({ to: event.target.value })} />
+        <Field label="Dari tanggal" htmlFor="trx-from"><Input id="trx-from" type="date" className="w-40" value={extra.from} max={extra.to || undefined} onChange={(event) => setExtra({ from: event.target.value })} /></Field>
+        <Field label="Sampai tanggal" htmlFor="trx-to"><Input id="trx-to" type="date" className="w-40" value={extra.to} min={extra.from || undefined} onChange={(event) => setExtra({ to: event.target.value })} /></Field>
         <Select value={extra.metode || ANY} onValueChange={(value) => setExtra({ metode: value === ANY ? '' : value })}>
           <SelectTrigger className="w-44" aria-label="Metode"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ANY}>Semua metode</SelectItem>{methods.data?.items.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}</SelectContent>

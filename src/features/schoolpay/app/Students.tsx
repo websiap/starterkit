@@ -73,9 +73,9 @@ export default function Students() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Siswa & tagihan" description="Data siswa dan kelasnya per tahun ajaran. Buka nama siswa untuk melihat tagihannya."
+      <PageHeader title="Siswa & tagihan" description="Data siswa dan kelasnya per tahun ajaran. Klik siswa untuk melihat tagihan, pembayaran, dan tabungannya."
         actions={admin && <>
-          <Button variant="outline" onClick={() => setMoving(true)}><GraduationCap />Pindah tahun ajaran</Button>
+          <Button variant="outline" onClick={() => setMoving(true)}><GraduationCap />Naik / pindah kelas</Button>
           <Button variant="outline" onClick={() => setImporting(true)}><ClipboardPaste />Impor</Button>
           <Button onClick={() => setForm({})}><Plus />Siswa baru</Button>
         </>} />

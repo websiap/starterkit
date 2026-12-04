@@ -48,7 +48,7 @@ export function useReceiptView(id: string | null) {
     <Button onClick={() => void print()}><Printer />{r.printed > 0 ? 'Cetak ulang' : 'Cetak'}</Button>
     {r.guardianPhone && <Button variant="outline" disabled={r.voided} onClick={() => window.open(waLink(r.guardianPhone, receiptMessage(r, url)), '_blank', 'noopener')}><Send />Kirim WA</Button>}
     {r.voidable && <Button variant="outline" onClick={() => setVoiding(true)}><Undo2 />Batalkan</Button>}
-    <Button variant="ghost" asChild><Link to={`/app/kasir?siswa=${r.studentId}`}><Plus />Transaksi baru</Link></Button>
+    <Button variant="ghost" asChild><Link to={`/app/kasir?siswa=${r.studentId}`}><Plus />Bayar lagi</Link></Button>
   </>
   const body = <>
       <style>{PRINT_A5}</style>

@@ -49,7 +49,7 @@ function EntryDialog({ student, type, balance, onClose }: { student: Student; ty
           <SelectContent>{usable.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}</SelectContent>
         </Select>
       </Field>
-      {me?.role === 'bendahara' && <Field label="Tanggal" htmlFor="savings-date" hint="Kosong: hari ini."><Input id="savings-date" name="date" type="date" max={me.today} /></Field>}
+      {me?.role === 'bendahara' && <Field label="Tanggal" htmlFor="savings-date" hint="Ganti hanya untuk mencatat transaksi hari sebelumnya."><Input id="savings-date" name="date" type="date" defaultValue={me.today} max={me.today} /></Field>}
       <Field label="Catatan" htmlFor="savings-note"><Input id="savings-note" name="note" maxLength={300} autoComplete="off" /></Field>
     </FormDialog>
   )

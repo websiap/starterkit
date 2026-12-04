@@ -48,8 +48,8 @@ export function PromotionDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(value) => { if (!value && !busy) onClose() }}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Pindah tahun ajaran</DialogTitle>
-          <DialogDescription>Pilih kelas asal, centang siswanya, lalu pilih kelas tujuan di tahun ajaran berikutnya, atau tandai lulus. Siswa yang tidak dicentang tetap di kelasnya.</DialogDescription>
+          <DialogTitle>Naik / pindah kelas</DialogTitle>
+          <DialogDescription>Memindahkan siswa ke kelas di tahun ajaran berikutnya. Pilih kelas asal, centang siswanya, lalu pilih kelas tujuan, atau tandai lulus. Siswa yang tidak dicentang tetap di kelasnya.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2">
