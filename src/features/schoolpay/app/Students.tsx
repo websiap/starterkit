@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { Archive, ClipboardPaste, GraduationCap, Pencil, Play, Plus, RotateCcw, UserMinus, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
@@ -10,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { useViewParam } from '@/ui/DetailDrawer'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -19,6 +19,7 @@ import { request } from '@/ui/shared'
 import { isStaff, STUDENT_STATUS_LABEL, STUDENT_STATUSES, type AcademicYear, type ImportIssue, type SchoolClass, type Student, type StudentStatus } from '../contract'
 import { useMe } from './me'
 import { PromotionDialog } from './PromotionDialog'
+import { StudentDrawer } from './StudentDrawer'
 import { StudentForm } from './StudentForm'
 import { ABOVE_ROW, ClickableRows, ROW_LINK } from './rows'
 
@@ -26,6 +27,13 @@ const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: STUDENT_STATU
 const EXTRA = ['tahun', 'kelas', 'arsip', 'tagihan', 'semua'] as const
 const ALL = '_all'
 const STATUS_VARIANT: Record<StudentStatus, 'default' | 'secondary' | 'outline'> = { aktif: 'default', lulus: 'secondary', keluar: 'outline' }
+
+/** The questions before a change of status or the archive. */
+const CONFIRM: Record<'lulus' | 'keluar' | 'archive', { label: string; title: (name: string) => string; description: string }> = {
+  lulus: { label: 'Tandai lulus', title: name => `Tandai ${name} lulus?`, description: 'Siswa lulus tidak dibuatkan tagihan baru dan tidak ikut naik kelas. Tagihan, pembayaran, dan tabungannya tetap tersimpan; tunggakannya masih bisa dibayar di kasir. Bisa diaktifkan kembali.' },
+  keluar: { label: 'Tandai keluar', title: name => `Tandai ${name} keluar?`, description: 'Siswa keluar tidak dibuatkan tagihan baru. Tagihan dan pembayarannya tetap tersimpan.' },
+  archive: { label: 'Arsipkan', title: name => `Arsipkan ${name}?`, description: 'Siswa hilang dari daftar dan tagihan baru, tetapi tagihan, pembayaran, dan tabungannya tetap tersimpan. Siswa bisa dipulihkan.' },
+}
 
 const IMPORT_FIELDS: ImportField[] = [
   { id: 'nis', label: 'NIS', required: true, aliases: ['nomor induk', 'no induk'] },
@@ -60,7 +68,8 @@ export default function Students() {
   const [form, setForm] = useState<{ student?: Student } | null>(null)
   const [importing, setImporting] = useState(false)
   const [moving, setMoving] = useState(false)
-  const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' } | null>(null)
+  const [pending, setPending] = useState<{ student: Student; kind: 'lulus' | 'keluar' | 'archive' } | null>(null)
+  const view = useViewParam()
 
   if (loading) return <Skeleton className="h-40 w-full" />
   if (!isStaff(me?.role)) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Hubungi bendahara." />
@@ -74,7 +83,7 @@ export default function Students() {
     toast.success(done)
   }
   const nameCell = (s: Student) => <div>
-    <Link to={`/app/siswa/${s.id}`} data-row-link className={ROW_LINK}>{s.name}</Link>
+    <button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.id)}>{s.name}</button>
     <div className="text-xs text-muted-foreground sm:hidden">{s.nis} · {s.className ?? 'tanpa kelas'}{everyYear && s.className && s.classYear !== yearName ? ` ${s.classYear}` : ''}{s.status !== 'aktif' ? ` · ${STUDENT_STATUS_LABEL[s.status]}` : ''}</div>
   </div>
   const wide = 'hidden sm:table-cell'
@@ -142,7 +151,7 @@ export default function Students() {
         actions={admin ? (s => <div className={ABOVE_ROW}><RowActions label={`Aksi untuk ${s.name}`}
           actions={[
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
-            { label: 'Tandai lulus', icon: GraduationCap, onSelect: () => void change(s, 'status', { status: 'lulus' }, `${s.name} ditandai lulus.`), hidden: s.status !== 'aktif' || s.archived },
+            { label: 'Tandai lulus', icon: GraduationCap, onSelect: () => setPending({ student: s, kind: 'lulus' }), hidden: s.status !== 'aktif' || s.archived },
             { label: 'Aktifkan kembali', icon: Play, onSelect: () => void change(s, 'status', { status: 'aktif' }, `${s.name} aktif kembali.`), hidden: s.status === 'aktif' || s.archived },
             { label: 'Pulihkan dari arsip', icon: RotateCcw, onSelect: () => void change(s, 'archive', { archived: false }, `${s.name} dipulihkan.`), hidden: !s.archived },
           ]}
@@ -154,13 +163,14 @@ export default function Students() {
       {form && <StudentForm student={form.student} onClose={() => setForm(null)} />}
       {moving && <PromotionDialog onClose={() => setMoving(false)} />}
 
-      <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }} destructive
-        confirmLabel={pending?.kind === 'keluar' ? 'Tandai keluar' : 'Arsipkan'}
-        title={pending?.kind === 'keluar' ? `Tandai ${pending.student.name} keluar?` : `Arsipkan ${pending?.student.name ?? ''}?`}
-        description={pending?.kind === 'keluar' ? 'Siswa keluar tidak dibuatkan tagihan baru. Tagihan dan pembayarannya tetap tersimpan.' : 'Siswa hilang dari daftar dan tagihan baru, tetapi tagihan, pembayaran, dan tabungannya tetap tersimpan. Siswa bisa dipulihkan.'}
-        onConfirm={() => pending && (pending.kind === 'keluar'
-          ? change(pending.student, 'status', { status: 'keluar' }, `${pending.student.name} ditandai keluar.`)
-          : change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`))} />
+      <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }} destructive={pending?.kind !== 'lulus'}
+        confirmLabel={pending ? CONFIRM[pending.kind].label : ''}
+        title={pending ? CONFIRM[pending.kind].title(pending.student.name) : ''}
+        description={pending ? CONFIRM[pending.kind].description : ''}
+        onConfirm={() => pending && (pending.kind === 'archive'
+          ? change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`)
+          : change(pending.student, 'status', { status: pending.kind }, `${pending.student.name} ditandai ${pending.kind}.`))} />
+      <StudentDrawer view={view} rows={table.data?.items ?? []} today={me.today} />
 
       <StudentImport open={importing} onOpenChange={setImporting} yearId={yearId} yearName={yearName} />
     </div>

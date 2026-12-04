@@ -17,7 +17,7 @@ import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { request } from '@/ui/shared'
-import { isStaff, lineIsDue, rupiah, STUDENT_STATUS_LABEL, type Invoice, type InvoiceLine, type StudentInvoices, type StudentSavings } from '../contract'
+import { invoiceTotals, isStaff, rupiah, STUDENT_STATUS_LABEL, type Invoice, type InvoiceLine, type StudentInvoices, type StudentSavings } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { MissingInvoices } from './MissingInvoices'
@@ -164,9 +164,7 @@ export default function StudentDetail() {
   const sections = SECTIONS.filter(name => name !== 'wali' || admin)
   if (!sections.includes(section as (typeof SECTIONS)[number])) return <Navigate replace to={`/app/siswa/${student.id}`} />
   const open = invoices.filter(invoice => !invoice.cancelled)
-  const remaining = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, line.remaining), 0), 0)
-  const arrears = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + (lineIsDue({ month: line.month, yearName: invoice.yearName }, me.today) ? Math.max(0, line.remaining) : 0), 0), 0)
-  const overpaid = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, -line.remaining), 0), 0)
+  const { arrears, remaining, overpaid } = invoiceTotals(invoices, me.today)
   const address = (name: string) => name === 'tagihan' ? `/app/siswa/${student.id}` : `/app/siswa/${student.id}/${name}`
 
   return (

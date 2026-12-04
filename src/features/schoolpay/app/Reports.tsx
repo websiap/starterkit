@@ -11,11 +11,14 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { CopyTsv } from '@/ui/CopyTsv'
+import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type CashRow, type DailyCash, type SavingsBalances, type SchoolClass } from '../contract'
 import { Money } from './labels'
 import { useMe } from './me'
 import { longDate } from './ReceiptPage'
+import { ClickableRows, ROW_LINK } from './rows'
+import { StudentDrawer } from './StudentDrawer'
 
 const PRINT_A4 = `@media print{@page{size:A4 portrait;margin:12mm}body *{visibility:hidden}#print,#print *{visibility:visible}#print{position:absolute;left:0;top:0;width:100%}#print .no-print{display:none}}`
 const ANY = 'any'
@@ -106,8 +109,9 @@ function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
   )
 }
 
-function ArrearsTab() {
+function ArrearsTab({ today }: { today: string }) {
   const [params, setParams] = useSearchParams()
+  const view = useViewParam()
   const set = (key: string, value: string) => setParams(current => { const next = new URLSearchParams(current); if (value) next.set(key, value); else next.delete(key); return next }, { replace: true })
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'] })
   const yearId = params.get('tahun') || String(years.data?.items.find(year => year.active)?.id ?? '')
@@ -146,13 +150,13 @@ function ArrearsTab() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {data.classes.map(k => <div key={k.classId ?? 0} className="rounded-md border p-3"><p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.amount} /></p></div>)}
           </div>
-          <Card className="overflow-x-auto">
+          <ClickableRows><Card className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow><TableHead className="pl-4">Siswa</TableHead><TableHead className="hidden sm:table-cell">Kelas</TableHead><TableHead className="hidden md:table-cell">Rincian</TableHead><TableHead className="pr-4 text-right">Tunggakan</TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.students.map(s => (
                   <TableRow key={s.studentId}>
-                    <TableCell className="pl-4"><Link className="font-medium underline-offset-4 hover:underline" to={`/app/siswa/${s.studentId}`}>{s.name}</Link><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div><div className="whitespace-normal text-xs text-muted-foreground md:hidden">{s.detail}</div></TableCell>
+                    <TableCell className="pl-4"><button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.studentId)}>{s.name}</button><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div><div className="whitespace-normal text-xs text-muted-foreground md:hidden">{s.detail}</div></TableCell>
                     <TableCell className="hidden sm:table-cell">{s.className ?? '–'}</TableCell>
                     <TableCell className="hidden whitespace-normal text-sm md:table-cell">{s.detail}</TableCell>
                     <Num className="pr-4"><Money value={s.amount} /></Num>
@@ -160,14 +164,16 @@ function ArrearsTab() {
                 ))}
               </TableBody>
             </Table>
-          </Card>
+          </Card></ClickableRows>
         </Printable>
       )}
+      <StudentDrawer view={view} rows={(data?.students ?? []).map(s => ({ id: s.studentId }))} today={today} />
     </div>
   )
 }
 
-function SavingsTab() {
+function SavingsTab({ today }: { today: string }) {
+  const view = useViewParam()
   const query = useQuery<SavingsBalances>({ queryKey: ['/api/schoolpay/reports/savings'] })
   const data = query.data
   const tsv = () => [['NIS', 'Nama', 'Kelas', 'Saldo'], ...(data?.students ?? []).map(s => [s.nis, s.name, s.className ?? '', s.balance])]
@@ -184,22 +190,23 @@ function SavingsTab() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {data.classes.map(k => <div key={k.classId ?? 0} className="rounded-md border p-3"><p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.balance} /></p></div>)}
           </div>
-          <Card className="overflow-x-auto">
+          <ClickableRows><Card className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow><TableHead className="pl-4">Siswa</TableHead><TableHead className="hidden sm:table-cell">Kelas</TableHead><TableHead className="pr-4 text-right">Saldo</TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.students.map(s => (
                   <TableRow key={s.studentId}>
-                    <TableCell className="pl-4"><Link className="font-medium underline-offset-4 hover:underline" to={`/app/siswa/${s.studentId}/tabungan`}>{s.name}</Link><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div></TableCell>
+                    <TableCell className="pl-4"><button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.studentId)}>{s.name}</button><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div></TableCell>
                     <TableCell className="hidden sm:table-cell">{s.className ?? '–'}</TableCell>
                     <Num className="pr-4"><Money value={s.balance} /></Num>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          </Card>
+          </Card></ClickableRows>
         </Printable>
       )}
+      <StudentDrawer view={view} rows={data.students.map(s => ({ id: s.studentId }))} today={today} />
     </div>
   )
 }
@@ -217,8 +224,8 @@ export default function Reports() {
       <Tabs value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
         <TabsList><TabsTrigger value="setoran">Rekap kas harian</TabsTrigger><TabsTrigger value="tunggakan">Tunggakan</TabsTrigger><TabsTrigger value="tabungan">Tabungan</TabsTrigger></TabsList>
         <TabsContent value="setoran" className="pt-4"><DailyCashTab admin={me.role === 'bendahara'} today={me.today} /></TabsContent>
-        <TabsContent value="tunggakan" className="pt-4"><ArrearsTab /></TabsContent>
-        <TabsContent value="tabungan" className="pt-4"><SavingsTab /></TabsContent>
+        <TabsContent value="tunggakan" className="pt-4"><ArrearsTab today={me.today} /></TabsContent>
+        <TabsContent value="tabungan" className="pt-4"><SavingsTab today={me.today} /></TabsContent>
       </Tabs>
     </div>
   )

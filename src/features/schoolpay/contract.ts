@@ -355,6 +355,19 @@ export function lineIsDue(line: { month: number | null; yearName: string }, toda
   const start = Number(line.yearName.slice(0, 4))
   return `${line.month >= 7 ? start : start + 1}-${String(line.month).padStart(2, '0')}` <= today.slice(0, 7)
 }
+/** A student's money over their invoices not cancelled: due and unpaid by `today`, all that is left, and overpaid. */
+export function invoiceTotals(invoices: Invoice[], today: string): { arrears: number; remaining: number; overpaid: number } {
+  const totals = { arrears: 0, remaining: 0, overpaid: 0 }
+  for (const invoice of invoices) {
+    if (invoice.cancelled) continue
+    for (const line of invoice.lines) {
+      totals.remaining += Math.max(0, line.remaining)
+      totals.overpaid += Math.max(0, -line.remaining)
+      if (lineIsDue({ month: line.month, yearName: invoice.yearName }, today)) totals.arrears += Math.max(0, line.remaining)
+    }
+  }
+  return totals
+}
 export type CashierStudent = { student: Student; lines: OpenLine[]; savings: number; missing: MissingType[] }
 
 const MAX_TOTAL = 1e13
