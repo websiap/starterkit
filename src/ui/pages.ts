@@ -83,6 +83,12 @@ export type ClientPlugin = {
    * stay signed in (the user cancelled). Work after `next()` resolves true runs before the page leaves for /login.
    */
   logout?: (user: AuthUser, next: () => Promise<boolean>) => Promise<boolean>
+  /**
+   * The name of the signed-in user's role in the account menu and on the profile, for a plugin that keeps its own roles
+   * ("Kasir" or "Wali" for two member accounts, say). Called on render, after `session`; null leaves it to the next
+   * client, then to ProjectConfig `roleLabels`.
+   */
+  roleLabel?: (user: AuthUser) => string | null
 }
 export type AccountItemProps = { variant: 'menu' } | { variant: 'drawer'; className: string }
 export const defineClient = (client: ClientPlugin) => client
@@ -215,6 +221,15 @@ export function navLinks(area: AreaName, role: string, modules: ClientModules, p
 
 /** The enabled clients, in hook order (plugins by name, then the project). */
 export const clientHooks = (modules: ClientModules, project: ProjectConfig): ClientPlugin[] => enabledClients(modules, project)
+
+/** The first client `roleLabel` that names `user`'s role, else `fallback` (ProjectConfig `roleLabels`). Pure, for tests. */
+export const accountRoleLabel = (clients: readonly ClientPlugin[], user: AuthUser, fallback: string): string => {
+  for (const client of clients) {
+    const label = client.roleLabel?.(user)
+    if (label) return label
+  }
+  return fallback
+}
 
 /**
  * Logs `user` out through every client's `logout` wrapper, the first outermost, around `signOut`. True once signed
