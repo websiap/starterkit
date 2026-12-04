@@ -48,7 +48,7 @@ function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
       </div>
       <p className="text-sm text-muted-foreground">{admin ? 'Uang yang diterima dan dikeluarkan tiap petugas per metode.' : 'Uang yang Anda terima dan keluarkan per metode.'} Pembayaran dari tabungan dan pemindahan lebih bayar tidak dihitung karena tidak ada uang yang berpindah.</p>
       {query.isLoading ? <Skeleton className="h-40 w-full" /> : !data || data.rows.length === 0 ? <EmptyState title="Tidak ada transaksi" description={`Belum ada uang masuk atau keluar pada ${longDate(date)}.`} /> : (
-        <Printable title="Setoran kasir" subtitle={longDate(date)}>
+        <Printable title="Rekap kas harian" subtitle={longDate(date)}>
           <Card className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow><TableHead className="hidden pl-4 sm:table-cell">Petugas</TableHead><TableHead className="pl-4 sm:pl-2">Metode</TableHead><TableHead className="hidden sm:table-cell">Sumber</TableHead><TableHead className="hidden text-right sm:table-cell">Transaksi</TableHead><TableHead className="hidden text-right sm:table-cell">Masuk</TableHead><TableHead className="hidden text-right sm:table-cell">Keluar</TableHead><TableHead className="pr-4 text-right">Bersih</TableHead></TableRow></TableHeader>
@@ -174,9 +174,9 @@ export default function Reports() {
   const tab = params.get('tab') ?? 'setoran'
   return (
     <div className="space-y-6">
-      <PageHeader title="Laporan" description={<>Setoran kasir, tunggakan, dan saldo tabungan. Daftar semua transaksi ada di <Link className="underline" to="/app/transaksi">Transaksi</Link>.</>} />
+      <PageHeader title="Laporan" description={<>Rekap kas harian, tunggakan, dan saldo tabungan. Daftar semua transaksi ada di <Link className="underline" to="/app/transaksi">Transaksi</Link>.</>} />
       <Tabs value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
-        <TabsList><TabsTrigger value="setoran">Setoran kasir</TabsTrigger><TabsTrigger value="tunggakan">Tunggakan</TabsTrigger><TabsTrigger value="tabungan">Tabungan</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="setoran">Rekap kas harian</TabsTrigger><TabsTrigger value="tunggakan">Tunggakan</TabsTrigger><TabsTrigger value="tabungan">Tabungan</TabsTrigger></TabsList>
         <TabsContent value="setoran" className="pt-4"><DailyCashTab admin={me.role === 'bendahara'} today={me.today} /></TabsContent>
         <TabsContent value="tunggakan" className="pt-4"><ArrearsTab /></TabsContent>
         <TabsContent value="tabungan" className="pt-4"><SavingsTab /></TabsContent>

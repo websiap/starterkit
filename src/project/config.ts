@@ -4,12 +4,41 @@ import type { ProjectConfig } from '@/server/plugin'
 import { loginName } from '../features/schoolpay/contract'
 
 // The schoolpay plugin serves its own landing pages (/, /app, /admin), so the starter's `home` and `notes` are off.
+// `mcp` is off: the school does not use it (docs/school-payment/UX-IA-REVIEW.md §8).
 // One app to the user: the starter's admin pages (Pengguna, Pengaturan, Backup) join the same sidebar.
 export default {
   appName: 'Pembayaran Sekolah',
-  disabled: ['home', 'notes'],
+  disabled: ['home', 'notes', 'mcp'],
   areas: 'combined',
   roleLabels: { admin: 'Bendahara', member: 'Staf' },
+  // Sidebar: task groups (docs/school-payment/UX-IA-REVIEW.md §4). Tabungan is reached from the student's detail only;
+  // its page stays at /app/tabungan for the links that open a student's savings.
+  nav: {
+    hide: ['/app/tabungan'],
+    order: [
+      '/app', '/app/kasir', '/app/verifikasi', '/app/transaksi',
+      '/app/siswa',
+      '/app/jenis-pembayaran', '/app/beasiswa',
+      '/app/laporan',
+      '/app/data-sekolah', '/app/audit',
+      '/admin/settings', '/admin/brand', '/admin/users', '/admin/backup',
+    ],
+    group: {
+      '/app/kasir': 'Pembayaran',
+      '/app/verifikasi': 'Pembayaran',
+      '/app/transaksi': 'Pembayaran',
+      '/app/siswa': 'Siswa',
+      '/app/jenis-pembayaran': 'Tagihan & tarif',
+      '/app/beasiswa': 'Tagihan & tarif',
+      '/app/laporan': 'Laporan',
+      '/app/data-sekolah': 'Sekolah',
+      '/app/audit': 'Sekolah',
+      '/admin/settings': 'Sistem',
+      '/admin/brand': 'Sistem',
+      '/admin/users': 'Sistem',
+      '/admin/backup': 'Sistem',
+    },
+  },
   // Guardians sign in with their phone number, stored as digits (`628…`); staff keep their usernames (SPEC 9).
   username: {
     label: 'Username atau nomor HP',

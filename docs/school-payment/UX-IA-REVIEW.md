@@ -1,0 +1,174 @@
+# School payment: review of domain and navigation (IA)
+
+Status: decisions from the user on 2026-12-04 recorded in §8; navigation changes implemented in `src/project/config.ts` (groups, order, hidden Tabungan, MCP disabled) and the label "Rekap kas harian" in `Reports.tsx`; not yet checked in a browser. Based on the sidebar in the admin view (screenshot), `docs/school-payment/SPEC.md`, and the code in `src/features/schoolpay/client.ts` and `src/features/schoolpay/app/`.
+
+## 1. Purpose and scope
+
+Review how the admin (Bendahara) and cashier (Kasir) move through the school payment app, and propose navigation changes. Covers the sidebar, the grouping of pages, and the main tasks. Out of scope: visual style, and the guardian portal (its menu is short and not the source of the confusion).
+
+## 2. Model summary (domain)
+
+The concepts behind the menu, from the spec:
+
+| Concept | What it is | Where users meet it today |
+|---|---|---|
+| Tahun ajaran, kelas | Setup per year | Data sekolah |
+| Jenis pembayaran | A payment type with a tariff (monthly or one-time) | Jenis pembayaran (invoices are generated here) |
+| Tagihan (invoice, invoice lines per month) | What a student owes | Siswa & tagihan (per student) |
+| Beasiswa | Reduces a line's tariff for months | Beasiswa |
+| Transaksi (kuitansi) | A payment that settles several lines | Kasir (create), Transaksi (list), Kuitansi (print) |
+| Lebih bayar | A line paid above its tariff; can be moved, refunded, or put in savings | Kasir cart (admin only), shown on the student |
+| Tabungan | Student savings ledger: deposit, withdrawal | Tabungan, Siswa detail, Kasir (method "Tabungan"), Laporan |
+| Transfer (request) | Guardian's transfer with proof, waiting for staff | Transfer saya (guardian), Verifikasi transfer (staff) |
+| Setoran kasir | Cash a cashier hands over at the end of the day | Laporan tab "Setoran kasir" |
+
+Key business facts that matter for navigation:
+
+- The same student is the main object: their invoices, payments, savings, scholarships, and guardian all hang from one student. Users think "Budi", not "tagihan #123".
+- Money moves in three flows: tuition (Kasir), savings (Tabungan), transfer (Verifikasi). They end up in the same Transaksi list.
+- Setup (types, scholarships, years) happens once a year; the daily work is Kasir, Verifikasi, and looking up a student.
+
+## 3. Findings: why the menu feels confusing
+
+Ranked by impact on users.
+
+1. **Daily work and yearly setup have the same weight.** Kasir (used all day) sits between Verifikasi and Transaksi, next to Jenis pembayaran and Beasiswa (used a few times a year). The menu shows 10 items at the top for the admin, with no sign of which ones matter now. For the cashier, most of these are hidden, which is good, but the admin sees the full list all the time.
+
+2. **The same thing has several homes.**
+   - Tagihan: generated in Jenis pembayaran, viewed and edited in Siswa & tagihan, paid in Kasir, reported in Laporan.
+   - Tabungan: its own menu item, a tab in Laporan, a card in Siswa detail, and a payment method in Kasir.
+   - Transaksi: a list in its own page, and the daily cash in Laporan (same data, a different cut).
+   A user cannot know which page is "the" place. Pick one owner per concept and link to it from the others.
+
+3. **The word "Setoran" means two things.**
+   - Savings deposit ("Setoran" in Tabungan, "Setor tabungan").
+   - Cash handover at closing ("Setoran kasir" in Laporan).
+   A cashier who sees "Setoran" in Laporan may think it is a savings deposit. The savings page also says "Setoran pertama akan muncul di sini". Rename the cash handover, for example "Rekap kas harian" or "Serah terima kas".
+
+4. **One payment has four names.** Menu "Transaksi", receipt "Kuitansi", API and code "payment", daily report "Setoran". Choose "Transaksi" for the record and "Kuitansi" for the printout, and use them the same way everywhere.
+
+5. **"Pengelolaan" mixes two kinds of things.** Data sekolah and Log audit are school data and history. Pengguna, Pengaturan, Logo & aplikasi, and Backup are system settings. Koneksi MCP (an integration for AI tools) sits in the main menu above all of them, although it is a setting most schools never touch.
+
+6. **Students have no clear home.** "Siswa & tagihan" is a list of students with invoices as the detail. But the list has no fast way to see who owes money, who has savings, or who has an overpaid line. Those questions go to Laporan or to a different page.
+
+7. **Overpaid balances are hard to find.** They appear only as a line on a student and as an option in the admin's Kasir cart. There is no list of "lebih bayar" to resolve. The spec says only the admin resolves them (§11), so this should be a visible task for the admin, not a hidden one.
+
+8. **Beranda does not tell the admin what to do.** It shows numbers (income, arrears, savings) but not the queue: transfers waiting, overpaid lines, students with arrears. The cards are not clickable to the work, except the arrears card.
+
+9. **Cashier management is in an unclear place.** Cashier accounts appear as a cashiers API, but the admin finds "Pengguna" (system accounts) and "Data sekolah" (school data). It is not obvious where to add or remove a cashier.
+
+## 4. Proposed navigation
+
+Group by the user's task and frequency. Labels follow the user's words.
+
+```
+Beranda                       (admin: what needs action now; cashier: own today)
+
+Pembayaran                    (daily, admin and cashier)
+  Kasir                       record payment, print kuitansi
+  Verifikasi transfer  [n]    pending guardian transfers (count badge)
+  Transaksi                   list of all payments, voids, kuitansi
+
+Siswa                         (daily, admin and cashier)
+  Siswa                       list with filters: class, status, arrears
+    └ detail: Tagihan | Pembayaran | Tabungan | Beasiswa | Wali
+                              (savings are reached only from here)
+
+Tagihan & tarif               (admin, setup and changes)
+  Jenis pembayaran            types, tariffs, generate invoices
+  Beasiswa                    categories, scholarships, import
+  Lebih bayar                 overpaid lines to resolve (admin only; later)
+
+Laporan                       (daily and periodic)
+  Rekap kas harian | Tunggakan | Saldo tabungan | Transaksi
+
+Data sekolah                  (admin)
+  Tahun ajaran, kelas, metode pembayaran, akun kasir (already here)
+  Log audit
+
+Pengaturan                    (admin, occasional)
+  Pengaturan, Logo & aplikasi, Pengguna, Backup
+  Koneksi MCP: not in the menu while the school does not use it
+```
+
+Changes against the current menu:
+
+- Group the menu into 4 to 5 labelled sections instead of one flat list plus "Pengelolaan". Use the section label as the task name.
+- Merge Jenis pembayaran, Beasiswa, and the "overpaid" list into one "Tagihan & tarif" section. The admin goes to one place to set money rules.
+- Hide Koneksi MCP from the menu while the school does not use it (see §8 for how).
+- Remove the sidebar item Tabungan. Savings are reached from the student detail (decision, §8).
+- Keep the Laporan "Saldo tabungan" tab as the only savings report; it is a report, not a place to act.
+- Rename "Setoran kasir" to a term that is not used for savings.
+- Show a count badge on Verifikasi transfer and Lebih bayar, so the admin sees work to do.
+
+## 5. Key task flows
+
+Flow A: a parent pays tuition at the counter (cashier), today
+
+```mermaid
+flowchart LR
+  A[Kasir] --> B[Cari siswa]
+  B --> C{Tagihan terbuka?}
+  C -- ya --> D[Centang baris, pilih metode]
+  C -- tidak --> E[Lihat tagihan di Siswa]
+  D --> F[Simpan]
+  F --> G[Kuitansi]
+```
+
+Today the cashier starts from Kasir, which is fine. The gap is step E: when nothing is open, the cashier does not know whether the student has no invoice yet (go to Jenis pembayaran?) or everything is paid. Show the reason on the student search result.
+
+Flow B: a tariff is lowered after payment (admin)
+
+Today: Jenis pembayaran → change tariff → preview shows overpaid lines → save. Then the overpaid amount is on the student and must be resolved in Kasir. Proposed: after saving, show "N baris lebih bayar" with a link to the "Lebih bayar" list. The admin does not have to remember the next step.
+
+Flow C: guardian transfer (staff)
+
+Verifikasi transfer → open request → compare proof with bank statement → approve (creates a Transaksi) or reject with reason. Okay as is. The result appears in Transaksi with the request link; add the link back to the request.
+
+Flow D: deposit savings (cashier)
+
+Decided: the only path is Siswa (search) → detail → tab Tabungan → setor or tarik. The Kasir shortcut to a student's savings (`StudentExtras.tsx`) stays as a shortcut.
+
+## 6. Screen responsibilities (changes only)
+
+| Screen | Change |
+|---|---|
+| Beranda (admin) | Action cards: transfers waiting, lebih bayar, arrears, tabungan. Each card opens the list where the work is done. |
+| Beranda (cashier) | Own today's totals and the Kasir button. Keep as is. |
+| Siswa | Filters for arrears and savings. Detail tabs in the order Tagihan, Pembayaran, Tabungan, Beasiswa, Wali. |
+| Jenis pembayaran | Add a step-by-step "Buat tagihan" after save. Show a link to Lebih bayar after a tariff change. |
+| Laporan | Remove duplicated tabs; name the cash handover clearly. |
+| Pengaturan | Holds integrations (MCP) and number formats; no daily tasks. |
+
+## 7. Responsive and accessibility
+
+- The sidebar must still be usable on a phone: group headings collapse, and the badge counts stay visible. The cashier often works on a tablet at the counter, so the Kasir button should be reachable in one tap.
+- Menu labels and section names must be understood by a cashier with no finance background: avoid "Setoran" for two meanings, and avoid "Pengelolaan" for school data.
+
+## 8. Decisions (user, 2026-12-04)
+
+1. **Main users: admin and cashier, every day.** Both get the Pembayaran and Siswa groups. Kasir stays in the first group for both.
+2. **Admin uses Kasir daily too.** Kasir is not hidden from the admin.
+3. **Cashier accounts stay in Data sekolah.** The code already does this (`app/Masters.tsx`: "Akun kasir" on the Data sekolah page). Pengguna remains for system accounts. Still to do: link to Data sekolah from Kasir when there are no cashiers, if that helps.
+4. **Savings only from the student detail.** No Tabungan item in the sidebar. The Laporan savings tab stays as a report.
+5. **Koneksi MCP is not used now.** It must leave the menu. Open question for the implementation: `src/features/mcp` comes from `main`, so on this branch it cannot be edited. Options: (a) disable the plugin in `src/project/config.ts` (`disabled: ['mcp']`), which also removes its routes; (b) keep it and ask on `main` for a filter that hides the menu entry. Option (a) is the smaller change and is reversible.
+
+## 9. Open questions
+
+1. **Lebih bayar as its own page, or a filter on Transaksi and Siswa?** Admin-only (spec §11). Not built yet; the first version can be a filter on Siswa.
+2. **Option (a) or (b) for MCP** (see §8.5). Needs a decision before the code change.
+
+## 9. Traceability
+
+| Finding | Source |
+|---|---|
+| Menu items and roles | `src/features/schoolpay/client.ts` (nav list) |
+| Invoice generation in Jenis pembayaran | `src/features/schoolpay/app/Types.tsx:131` |
+| "Setoran kasir" tab in Laporan | `src/features/schoolpay/app/Reports.tsx:51, 179` |
+| Savings page wording | `src/features/schoolpay/app/Savings.tsx:138, 189` |
+| Cards on Beranda | `src/features/schoolpay/app/Home.tsx` |
+| Student shortcuts to Kasir and Tabungan | `src/features/schoolpay/app/StudentExtras.tsx:68-69` |
+| Koneksi MCP in the app area | `src/features/mcp/client.ts:8` |
+| Pengelolaan items from admin area | `src/features/auth/client.ts`, `settings/client.ts`, `brand/client.ts`, `backup/client.ts` |
+| Overpaid rules and who may resolve | `docs/school-payment/SPEC.md` §6.4, §11 |
+| Roles | `docs/school-payment/SPEC.md` §2 |
