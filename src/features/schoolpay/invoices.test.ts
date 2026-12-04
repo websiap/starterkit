@@ -48,6 +48,21 @@ describe('payment types', () => {
     expect(copied.items.map(t => [t.name, t.amount, t.grades])).toEqual([['SPP', 300000, [{ grade: 8, amount: 350000 }]], ['Uang Gedung', 1500000, []]])
     expect((await b.send('POST', `/api/schoolpay/types/copy?tahun=${b.year.id}`, { typeIds: [b.spp.id] })).status).toBe(409)
   })
+
+  it('lists the payments that paid an invoice line, voided ones marked', async () => {
+    const b = await billing()
+    await b.send('POST', '/api/schoolpay/invoices/generate', { typeId: b.spp.id })
+    const methods = await b.json<{ items: { id: number; name: string }[] }>(b.send('GET', '/api/schoolpay/methods'))
+    const cash = methods.items.find(method => method.name === 'Tunai')!
+    const spp = (await b.invoices(b.rina.id)).find(invoice => invoice.typeName === 'SPP')!
+    const line = spp.lines[0]!
+    const receipt = await b.json<{ id: number; number: string }>(b.send('POST', '/api/schoolpay/payments', { studentId: b.rina.id, methodId: cash.id, lines: [{ lineId: line.id, amount: 100000 }] }))
+    const history = () => b.json<{ transactionId: number; number: string; date: string; methodName: string; amount: number; voided: boolean }[]>(b.send('GET', `/api/schoolpay/invoices/lines/${line.id}/payments`))
+    expect(await history()).toEqual([{ transactionId: receipt.id, number: receipt.number, date: expect.any(String), methodName: 'Tunai', amount: 100000, voided: false }])
+    expect((await b.send('POST', `/api/schoolpay/payments/${receipt.id}/void`, { reason: 'salah input' })).status).toBe(200)
+    expect(await history()).toMatchObject([{ number: receipt.number, amount: 100000, voided: true }])
+    expect((await b.send('GET', '/api/schoolpay/invoices/lines/999999/payments')).status).toBe(404)
+  })
 })
 
 describe('generating invoices', () => {

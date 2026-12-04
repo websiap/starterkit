@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { ListPage } from '@/features/list/contract'
-import { PiggyBank, Smartphone, Trash2, UserPlus, Wallet } from 'lucide-react'
+import { Receipt, Smartphone, Trash2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Badge } from '@/ui/components/badge'
@@ -14,14 +14,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { request } from '@/ui/shared'
-import type { Guardian, Student, StudentSavings, TransactionRow } from '../contract'
+import type { Guardian, Student, TransactionRow } from '../contract'
 import { Field } from './fields'
+import { EmptyState } from '@/ui/page'
 import { Money } from './labels'
-import { useMe } from './me'
-import { SavingsPanel } from './Savings'
 
 /** Bendahara: the accounts that see this student on the guardian portal, signing in with a phone number. */
-function Guardians({ student }: { student: Student }) {
+export function Guardians({ student }: { student: Student }) {
   const query = useQuery<{ items: Guardian[] }>({ queryKey: [`/api/schoolpay/students/${student.id}/guardians`] })
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<Guardian | null>(null)
@@ -57,27 +56,13 @@ function Guardians({ student }: { student: Student }) {
   )
 }
 
-/** On the student page: the cashier link, the savings opened in place, and the student's payments. */
-export function StudentExtras({ student }: { student: Student }) {
-  const { me } = useMe()
-  const savings = useQuery<StudentSavings>({ queryKey: [`/api/schoolpay/students/${student.id}/savings`] })
+/** The student's latest payments, each with its receipt. */
+export function PaymentHistory({ student }: { student: Student }) {
   const payments = useQuery<ListPage<TransactionRow>>({ queryKey: [`/api/schoolpay/payments?siswa=${student.id}&size=20`] })
-  const [savingsOpen, setSavingsOpen] = useState(false)
   const rows = payments.data?.items ?? []
+  if (payments.data && rows.length === 0) return <EmptyState icon={Receipt} title="Belum ada pembayaran" description="Pembayaran yang dicatat kasir muncul di sini." />
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <Button asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>
-        <Button variant="outline" aria-expanded={savingsOpen} aria-controls="student-savings" onClick={() => setSavingsOpen(open => !open)}>
-          <PiggyBank />Tabungan{savings.data ? <> · <Money value={savings.data.balance} /></> : null}
-        </Button>
-      </div>
-      {savingsOpen && (
-        <section id="student-savings" className="space-y-3">
-          <h2 className="font-semibold">Tabungan</h2>
-          <SavingsPanel studentId={student.id} />
-        </section>
-      )}
       {rows.length > 0 && (
         <section className="space-y-3">
           <h2 className="font-semibold">Pembayaran{payments.data!.total > rows.length ? ` (${rows.length} terakhir dari ${payments.data!.total})` : ''}</h2>
@@ -98,7 +83,6 @@ export function StudentExtras({ student }: { student: Student }) {
           </Card>
         </section>
       )}
-      {me?.role === 'bendahara' && <Guardians student={student} />}
     </>
   )
 }

@@ -133,6 +133,21 @@ export function studentInvoices(sql: SqlStorage, userId: number, studentId: numb
   return { student, invoices: invoicesOf(sql, 'i.student_id = ?', studentId) }
 }
 
+/** A payment that paid one invoice line: its signed amount on that line. A voided payment stays listed, marked. */
+export type LinePayment = { transactionId: number; number: string; date: string; methodName: string; amount: number; voided: boolean }
+type LinePaymentRow = { transaction_id: number; number: string; date: string; method_name: string; amount: number; voided_at: string | null }
+
+/** The payments that paid an invoice line, oldest first (the history a line opens with). Bendahara and kasir. */
+export function linePayments(sql: SqlStorage, userId: number, lineId: number): LinePayment[] | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara', 'kasir')
+  if (isError(actor)) return actor
+  if (sql.exec('SELECT 1 FROM schoolpay_invoice_lines WHERE id = ?', lineId).toArray().length === 0) return notFound('Baris tagihan')
+  const rows = sql.exec<LinePaymentRow>(`SELECT t.id AS transaction_id, t.number, t.date, m.name AS method_name, tl.amount, t.voided_at
+    FROM schoolpay_transaction_lines tl JOIN schoolpay_transactions t ON t.id = tl.transaction_id JOIN schoolpay_methods m ON m.id = t.method_id
+    WHERE tl.line_id = ? ORDER BY t.date, t.id`, lineId).toArray()
+  return rows.map(row => ({ transactionId: row.transaction_id, number: row.number, date: row.date, methodName: row.method_name, amount: row.amount, voided: row.voided_at !== null }))
+}
+
 export type TypeInvoiceRow = { id: number; studentId: number; nis: string; studentName: string; className: string | null; cancelled: boolean; tariff: number; paid: number; overpaid: number }
 type TypeRow = { id: number; student_id: number; nis: string; student_name: string; class_name: string | null; cancelled_at: string | null; tariff: number; paid: number; overpaid: number }
 

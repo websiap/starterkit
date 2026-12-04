@@ -151,7 +151,7 @@ function SavingsTab() {
               <TableBody>
                 {data.students.map(s => (
                   <TableRow key={s.studentId}>
-                    <TableCell className="pl-4"><Link className="font-medium underline-offset-4 hover:underline" to={`/app/kasir?mode=tabungan&siswa=${s.studentId}`}>{s.name}</Link><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div></TableCell>
+                    <TableCell className="pl-4"><Link className="font-medium underline-offset-4 hover:underline" to={`/app/siswa/${s.studentId}/tabungan`}>{s.name}</Link><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div></TableCell>
                     <TableCell className="hidden sm:table-cell">{s.className ?? '–'}</TableCell>
                     <Num className="pr-4"><Money value={s.balance} /></Num>
                   </TableRow>

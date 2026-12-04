@@ -1,24 +1,28 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
-import { Ban, Pencil, Receipt } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Ban, ChevronDown, Pencil, Receipt, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { isStaff, STUDENT_STATUS_LABEL, type Invoice, type StudentInvoices } from '../contract'
+import { isStaff, STUDENT_STATUS_LABEL, type Invoice, type InvoiceLine, type StudentInvoices, type StudentSavings } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { useMe } from './me'
-import { StudentExtras } from './StudentExtras'
+import { longDate } from './ReceiptPage'
+import { SavingsPanel } from './Savings'
+import { Guardians, PaymentHistory } from './StudentExtras'
 
 function EditLines({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const [tariffs, setTariffs] = useState<(number | null)[]>(invoice.lines.map(line => line.tariff))
@@ -60,7 +64,37 @@ function CancelInvoice({ invoice, onClose }: { invoice: Invoice; onClose: () => 
   )
 }
 
-function InvoiceCard({ invoice, admin, onEdit, onCancel }: { invoice: Invoice; admin: boolean; onEdit: () => void; onCancel: () => void }) {
+/** One line's payments, as a sheet from the invoice (the payments that paid it, voided ones marked). */
+function LinePayments({ line, typeName, onClose }: { line: InvoiceLine; typeName: string; onClose: () => void }) {
+  const query = useQuery<{ transactionId: number; number: string; date: string; methodName: string; amount: number; voided: boolean }[]>({ queryKey: [`/api/schoolpay/invoices/lines/${line.id}/payments`] })
+  const payments = query.data ?? []
+  return (
+    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{typeName} · {line.label}</SheetTitle>
+          <SheetDescription>Dibayar <Money value={line.paid} /> dari tagihan <Money value={line.tariff} />.</SheetDescription>
+        </SheetHeader>
+        <div className="space-y-2 px-4 pb-4">
+          {query.isLoading ? <Skeleton className="h-24 w-full" /> : query.error ? <EmptyState title="Riwayat tidak bisa dibuka" description={query.error.message} />
+            : payments.length === 0 ? <EmptyState icon={Receipt} title="Belum ada pembayaran" description="Baris ini belum dibayar." />
+              : payments.map(payment => (
+                <div key={payment.transactionId} className="flex items-center justify-between gap-3 rounded-md border p-3">
+                  <div className="min-w-0 text-sm">
+                    <Link className="font-medium underline-offset-4 hover:underline" to={`/app/kuitansi/${payment.transactionId}`}>{payment.number}</Link>
+                    <div className="text-xs text-muted-foreground">{longDate(payment.date)} · {payment.methodName}{payment.voided ? ' · Dibatalkan' : ''}</div>
+                  </div>
+                  <Money value={payment.amount} className={payment.voided ? 'text-muted-foreground line-through' : undefined} />
+                </div>
+              ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function InvoiceCard({ invoice, admin, onEdit, onCancel, onHistory }: { invoice: Invoice; admin: boolean; onEdit: () => void; onCancel: () => void; onHistory: (line: InvoiceLine) => void }) {
+  const [open, setOpen] = useState(false)
   const paidAny = invoice.lines.some(line => line.paid !== 0)
   return (
     <Card className={invoice.cancelled ? 'opacity-70' : undefined}>
@@ -70,61 +104,93 @@ function InvoiceCard({ invoice, admin, onEdit, onCancel }: { invoice: Invoice; a
           <p className="text-sm text-muted-foreground">Tagihan <Money value={invoice.tariff} /> · dibayar <Money value={invoice.paid} /> · {invoice.remaining < 0 ? <>lebih bayar <Money value={-invoice.remaining} /></> : <>sisa <Money value={invoice.remaining} className="font-medium text-foreground" /></>}</p>
           {invoice.cancelled && invoice.cancelReason && <p className="text-xs text-muted-foreground">Alasan: {invoice.cancelReason}</p>}
         </div>
-        {admin && !invoice.cancelled && <div className="flex gap-1">
-          <Button variant="outline" size="sm" onClick={onEdit}><Pencil />Ubah tarif</Button>
-          <Button variant="ghost" size="sm" onClick={onCancel} disabled={paidAny} title={paidAny ? 'Sudah ada pembayaran' : undefined}><Ban />Batalkan</Button>
-        </div>}
+        <div className="flex flex-wrap gap-1">
+          {admin && !invoice.cancelled && <>
+            <Button variant="outline" size="sm" onClick={onEdit}><Pencil />Ubah tarif</Button>
+            <Button variant="ghost" size="sm" onClick={onCancel} disabled={paidAny} title={paidAny ? 'Sudah ada pembayaran' : undefined}><Ban />Batalkan</Button>
+          </>}
+          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={`invoice-${invoice.id}`} onClick={() => setOpen(current => !current)}>
+            <ChevronDown className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />{open ? 'Tutup' : 'Detail'}
+          </Button>
+        </div>
       </CardHeader>
-      <CardContent className="overflow-x-auto p-0 pb-2">
-        <Table>
-          <TableHeader><TableRow><TableHead className="pl-4 sm:pl-6">Bulan</TableHead><TableHead className="hidden text-right sm:table-cell">Tarif</TableHead><TableHead className="hidden text-right sm:table-cell">Dibayar</TableHead><TableHead className="hidden text-right sm:table-cell">Sisa</TableHead><TableHead className="pr-4 sm:pr-6">Status</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {invoice.lines.map(line => (
-              <TableRow key={line.id}>
-                <TableCell className="pl-4 sm:pl-6">{line.label}<div className="text-xs text-muted-foreground sm:hidden"><Money value={line.tariff} /></div>{line.tariff !== line.baseTariff && <div className="text-xs text-muted-foreground line-through"><Money value={line.baseTariff} /></div>}</TableCell>
-                <TableCell className="hidden text-right sm:table-cell"><Money value={line.tariff} /></TableCell>
-                <TableCell className="hidden text-right sm:table-cell"><Money value={line.paid} /></TableCell>
-                <TableCell className="hidden text-right sm:table-cell"><Money value={Math.max(0, line.remaining)} /></TableCell>
-                <TableCell className="pr-4 sm:pr-6"><LineBadge state={line.state} remaining={line.remaining} /></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
+      {open && (
+        <CardContent id={`invoice-${invoice.id}`} className="overflow-x-auto p-0 pb-2">
+          <Table>
+            <TableHeader><TableRow><TableHead className="pl-4 sm:pl-6">Bulan</TableHead><TableHead className="hidden text-right sm:table-cell">Tarif</TableHead><TableHead className="hidden text-right sm:table-cell">Dibayar</TableHead><TableHead className="hidden text-right sm:table-cell">Sisa</TableHead><TableHead className="pr-4 sm:pr-6">Status</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {invoice.lines.map(line => (
+                <TableRow key={line.id}>
+                  <TableCell className="pl-4 sm:pl-6">{line.label}<div className="text-xs text-muted-foreground sm:hidden"><Money value={line.tariff} /></div>{line.tariff !== line.baseTariff && <div className="text-xs text-muted-foreground line-through"><Money value={line.baseTariff} /></div>}</TableCell>
+                  <TableCell className="hidden text-right sm:table-cell"><Money value={line.tariff} /></TableCell>
+                  <TableCell className="hidden text-right sm:table-cell"><Money value={line.paid} /></TableCell>
+                  <TableCell className="hidden text-right sm:table-cell"><Money value={Math.max(0, line.remaining)} /></TableCell>
+                  <TableCell className="pr-4 sm:pr-6">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <LineBadge state={line.state} remaining={line.remaining} />
+                      {line.paid !== 0 && <Button variant="ghost" size="sm" className="h-7 px-2" aria-label={`Lihat pembayaran ${line.label}`} onClick={() => onHistory(line)}><Receipt />Pembayaran</Button>}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      )}
     </Card>
   )
 }
 
-/** One student: details and invoices of every year, newest first. Bendahara edits tariffs and cancels invoices. */
+/** The sections of a student's page; each has its own address, and the Wali section is for bendahara only. */
+const SECTIONS = ['tagihan', 'pembayaran', 'tabungan', 'wali'] as const
+
+/**
+ * One student, laid out like a campaign's workspace: the header (name, balance, Bayar) stays on top while the tabs
+ * switch between sections, each at its own address (`/app/siswa/:id/tabungan`). Bendahara edits tariffs and cancels invoices.
+ */
 export default function StudentDetail() {
-  const { id } = useParams()
+  const { id, section = 'tagihan' } = useParams()
+  const navigate = useNavigate()
   const { me } = useMe()
   const query = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${id}/invoices`], enabled: isStaff(me?.role) })
-  const [dialog, setDialog] = useState<{ edit?: Invoice; cancel?: Invoice } | null>(null)
+  const savings = useQuery<StudentSavings>({ queryKey: [`/api/schoolpay/students/${id}/savings`], enabled: isStaff(me?.role) })
+  const [dialog, setDialog] = useState<{ edit?: Invoice; cancel?: Invoice; history?: { line: InvoiceLine; typeName: string } } | null>(null)
   if (query.isLoading || !me) return <Skeleton className="h-60 w-full" />
   if (!query.data) return <EmptyState title="Siswa tidak ditemukan" description={query.error?.message} />
   const { student, invoices } = query.data
   const admin = me.role === 'bendahara'
+  const sections = SECTIONS.filter(name => name !== 'wali' || admin)
+  if (!sections.includes(section as (typeof SECTIONS)[number])) return <Navigate replace to={`/app/siswa/${student.id}`} />
   const open = invoices.filter(invoice => !invoice.cancelled)
   const remaining = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, line.remaining), 0), 0)
   const overpaid = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, -line.remaining), 0), 0)
+  const address = (name: string) => name === 'tagihan' ? `/app/siswa/${student.id}` : `/app/siswa/${student.id}/${name}`
 
   return (
     <div className="space-y-6">
       <PageHeader title={student.name} back={{ to: '/app/siswa', label: 'Siswa' }}
-        description={<>NIS {student.nis} · {student.className ?? 'tanpa kelas'} · {STUDENT_STATUS_LABEL[student.status]}{student.archived ? ' · diarsipkan' : ''}{student.guardianName ? ` · Wali: ${student.guardianName}` : ''}{student.guardianPhone ? ` (${student.guardianPhone})` : ''}</>} />
+        description={<>NIS {student.nis} · {student.className ?? 'tanpa kelas'} · {STUDENT_STATUS_LABEL[student.status]}{student.archived ? ' · diarsipkan' : ''}{student.guardianName ? ` · Wali: ${student.guardianName}` : ''}{student.guardianPhone ? ` (${student.guardianPhone})` : ''}</>}
+        actions={<Button asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>} />
       <div className="grid grid-cols-2 gap-3">
         <Card><CardContent className="p-4 sm:p-6"><p className="text-sm text-muted-foreground">Sisa tagihan</p><p className="text-xl font-semibold sm:text-2xl"><Money value={remaining} /></p></CardContent></Card>
         <Card><CardContent className="p-4 sm:p-6"><p className="text-sm text-muted-foreground">Lebih bayar</p><p className="text-xl font-semibold sm:text-2xl"><Money value={overpaid} /></p></CardContent></Card>
       </div>
-      <StudentExtras student={student} />
-      <section className="space-y-3">
-        <h2 className="font-semibold">Tagihan</h2>
-        {invoices.length === 0 ? <EmptyState icon={Receipt} title="Belum ada tagihan" description={admin ? 'Buat tagihan dari halaman Jenis pembayaran.' : 'Bendahara belum membuat tagihan untuk siswa ini.'} />
-          : invoices.map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} admin={admin} onEdit={() => setDialog({ edit: invoice })} onCancel={() => setDialog({ cancel: invoice })} />)}
-      </section>
+      <Tabs value={section} onValueChange={(next) => navigate(address(next))}>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
+          <TabsTrigger value="tagihan">Tagihan</TabsTrigger>
+          <TabsTrigger value="pembayaran">Pembayaran</TabsTrigger>
+          <TabsTrigger value="tabungan">Tabungan{savings.data ? <> · <Money value={savings.data.balance} /></> : null}</TabsTrigger>
+          {admin && <TabsTrigger value="wali">Wali</TabsTrigger>}
+        </TabsList>
+      </Tabs>
+      {section === 'tagihan' && (invoices.length === 0 ? <EmptyState icon={Receipt} title="Belum ada tagihan" description={admin ? 'Buat tagihan dari halaman Jenis pembayaran.' : 'Bendahara belum membuat tagihan untuk siswa ini.'} />
+        : <div className="space-y-4">{invoices.map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} admin={admin} onEdit={() => setDialog({ edit: invoice })} onCancel={() => setDialog({ cancel: invoice })} onHistory={(line) => setDialog({ history: { line, typeName: invoice.typeName } })} />)}</div>)}
+      {section === 'pembayaran' && <PaymentHistory student={student} />}
+      {section === 'tabungan' && <SavingsPanel key={student.id} studentId={student.id} />}
+      {section === 'wali' && <Guardians student={student} />}
       {dialog?.edit && <EditLines invoice={dialog.edit} onClose={() => setDialog(null)} />}
       {dialog?.cancel && <CancelInvoice invoice={dialog.cancel} onClose={() => setDialog(null)} />}
+      {dialog?.history && <LinePayments line={dialog.history.line} typeName={dialog.history.typeName} onClose={() => setDialog(null)} />}
     </div>
   )
 }
