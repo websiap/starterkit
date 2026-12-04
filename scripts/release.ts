@@ -9,7 +9,9 @@
 //
 // The zip never holds .dev.vars: `vite build` copies the local one into dist/, so it is left out by name.
 // A usecase is listed by the installer only when release.json has a title, from src/project/installer.json
-// ({ "title": "...", "description": "..." }, Indonesian).
+// ({ "title": "...", "description": "..." }, Indonesian). Its `vectorize` gives the shape of each Vectorize index the Worker
+// binds, which wrangler.json cannot hold and the installer needs to create the index:
+// [{ "binding": "VECTORS", "dimensions": 1024, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }].
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync, cpSync } from 'node:fs'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -25,6 +27,36 @@ const PREVIEW_PORT = 4317
 const EXCLUDED = new Set(['.dev.vars', '.vite'])
 
 const fail = (message: string): never => { console.error(`\n${message}`); process.exit(1) }
+
+/** Vectorize's limits (developers.cloudflare.com/vectorize/platform/limits): the installer refuses more. */
+const VECTORIZE_MAX_DIMENSIONS = 1536
+const VECTORIZE_MAX_METADATA_INDEXES = 10
+
+type VectorizeIndex = {
+  binding: string
+  dimensions: number
+  metric: 'cosine' | 'euclidean' | 'dot-product'
+  metadataIndexes: { propertyName: string; indexType: 'string' | 'number' | 'boolean' }[]
+}
+
+/** The installer.json shape of each Vectorize binding in wrangler.json: exactly one per binding, and none for another. */
+function vectorizeIndexes(bindings: { binding: string }[], declared: VectorizeIndex[]): VectorizeIndex[] {
+  const names = bindings.map(binding => binding.binding)
+  const unknown = declared.filter(index => !names.includes(index.binding)).map(index => index.binding)
+  if (unknown.length) fail(`src/project/installer.json describes Vectorize indexes wrangler.jsonc does not bind: ${unknown.join(', ')}.`)
+  return names.map(name => {
+    const found = declared.filter(index => index.binding === name)
+    if (found.length !== 1) fail(`src/project/installer.json must describe the Vectorize binding ${name} once (vectorize: dimensions, metric, metadataIndexes).`)
+    const index = found[0]!
+    if (!Number.isInteger(index.dimensions) || index.dimensions < 1 || index.dimensions > VECTORIZE_MAX_DIMENSIONS
+      || !['cosine', 'euclidean', 'dot-product'].includes(index.metric)
+      || !Array.isArray(index.metadataIndexes) || index.metadataIndexes.length > VECTORIZE_MAX_METADATA_INDEXES
+      || index.metadataIndexes.some(meta => !meta.propertyName || !['string', 'number', 'boolean'].includes(meta.indexType))
+      || new Set(index.metadataIndexes.map(meta => meta.propertyName)).size !== index.metadataIndexes.length)
+      fail(`src/project/installer.json: the Vectorize index ${name} needs dimensions (an integer from 1 to ${VECTORIZE_MAX_DIMENSIONS}), metric (cosine, euclidean, dot-product), and metadataIndexes (at most ${VECTORIZE_MAX_METADATA_INDEXES}, each property once: [{ propertyName, indexType: string|number|boolean }]).`)
+    return { binding: name, dimensions: index.dimensions, metric: index.metric, metadataIndexes: index.metadataIndexes.map(({ propertyName, indexType }) => ({ propertyName, indexType })) }
+  })
+}
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const build = buildInfo()
 if (!build.usecase || build.version.endsWith('-dev')) fail('Set RELEASE_USECASE and RELEASE_VERSION (MAJOR.MINOR.PATCH).')
@@ -88,8 +120,9 @@ try {
 
   // 4. Stage and zip.
   const listing = existsSync(join(root, 'src/project/installer.json'))
-    ? JSON.parse(readFileSync(join(root, 'src/project/installer.json'), 'utf8')) as { title?: string; description?: string }
+    ? JSON.parse(readFileSync(join(root, 'src/project/installer.json'), 'utf8')) as { title?: string; description?: string; vectorize?: VectorizeIndex[] }
     : {}
+  const vectorize = vectorizeIndexes((wrangler.vectorize ?? []) as { binding: string }[], listing.vectorize ?? [])
   const release = {
     format: 1,
     usecase: build.usecase,
@@ -108,6 +141,7 @@ try {
     })),
     r2Buckets: (wrangler.r2_buckets ?? []).map((bucket: { binding: string; bucket_name: string }) => ({ binding: bucket.binding, bucketName: bucket.bucket_name })),
     durableObjects: wrangler.durable_objects?.bindings ?? [],
+    ...(vectorize.length ? { vectorize } : {}),
     worker: { gzipBytes, freePlan: gzipBytes <= FREE_PLAN_LIMIT },
   }
   const out = join(root, 'release')
