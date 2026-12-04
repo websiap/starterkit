@@ -37,6 +37,19 @@ const IMPORT_FIELDS: ImportField[] = [
 ]
 const IMPORT_EXAMPLE = [['NIS', 'Nama', 'Kelas', 'Jenis kelamin', 'Nama wali', 'HP wali'], ['2026001', 'Rina Putri', '7A', 'P', 'Ibu Sari', '081234567890']]
 
+/**
+ * Students pasted from a spreadsheet into one year's classes; all rows are saved, or none. Used on Siswa (the year picked
+ * in the list) and on Persiapan (the next year).
+ */
+export function StudentImport({ open, onOpenChange, yearId, yearName }: { open: boolean; onOpenChange: (open: boolean) => void; yearId: string | number; yearName: string }) {
+  return (
+    <PasteImport open={open} onOpenChange={onOpenChange} title={`Impor siswa ${yearName}`} description={`Salin sel dari Excel atau Google Sheets. Kelas dicocokkan dengan kelas tahun ajaran ${yearName}. Anda melihat pratinjau dulu sebelum disimpan; semua baris disimpan, atau tidak sama sekali.`}
+      fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
+      preview={async (records) => (await request<{ issues: ImportIssue[] }>(`/api/schoolpay/students/import/preview?tahun=${yearId}`, 'POST', { records })).issues}
+      commit={async (records) => `${(await request<{ created: number }>(`/api/schoolpay/students/import?tahun=${yearId}`, 'POST', { records })).created} siswa ditambahkan ke ${yearName}. Tagihannya belum dibuat: buat lewat Jenis pembayaran, atau langkah 5 di Persiapan untuk tahun depan.`} />
+  )
+}
+
 export default function Students() {
   const { me, loading } = useMe()
   const table = useDataTable<Student>({ endpoint: '/api/schoolpay/students', facets: ['status'], defaultSort: 'name', extra: EXTRA })
@@ -133,10 +146,7 @@ export default function Students() {
           ? change(pending.student, 'status', { status: 'keluar' }, `${pending.student.name} ditandai keluar.`)
           : change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`))} />
 
-      <PasteImport open={importing} onOpenChange={setImporting} title={`Impor siswa ${yearName}`} description={`Salin sel dari Excel atau Google Sheets. Kelas dicocokkan dengan kelas tahun ajaran ${yearName} (pilihan tahun di daftar). Semua baris disimpan, atau tidak sama sekali.`}
-        fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
-        preview={async (records) => (await request<{ issues: ImportIssue[] }>(`/api/schoolpay/students/import/preview?tahun=${yearId}`, 'POST', { records })).issues}
-        commit={async (records) => `${(await request<{ created: number }>(`/api/schoolpay/students/import?tahun=${yearId}`, 'POST', { records })).created} siswa ditambahkan. Tagihannya belum dibuat: pilih filter "Belum ditagih", atau Buat tagihan di Jenis pembayaran.`} />
+      <StudentImport open={importing} onOpenChange={setImporting} yearId={yearId} yearName={yearName} />
     </div>
   )
 }

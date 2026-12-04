@@ -50,7 +50,7 @@ function YearDialog({ suggested, onClose }: { suggested: number; onClose: () => 
   )
 }
 
-function ClassDialog({ year, schoolClass, onClose }: { year: AcademicYear; schoolClass?: SchoolClass; onClose: () => void }) {
+function ClassDialog({ year, schoolClass, onClose }: { year: Pick<AcademicYear, 'id' | 'name'>; schoolClass?: SchoolClass; onClose: () => void }) {
   const [grade, setGrade] = useState(schoolClass ? String(schoolClass.grade) : '')
   return (
     <FormDialog title={schoolClass ? `Ubah kelas ${schoolClass.name} (${year.name})` : `Kelas baru ${year.name}`} description="Tingkat menentukan tarif per tingkat pada jenis pembayaran."
@@ -72,18 +72,23 @@ function ClassDialog({ year, schoolClass, onClose }: { year: AcademicYear; schoo
   )
 }
 
-/** A year's classes, in the year's drawer: classes belong to one year, so each year gets its own (moved up in Persiapan). */
-function YearClasses({ year, onAdd, onEdit, onRemove }: { year: AcademicYear; onAdd: () => void; onEdit: (schoolClass: SchoolClass) => void; onRemove: (schoolClass: SchoolClass) => void }) {
+/**
+ * A year's classes with their own add, edit and delete dialogs: classes belong to one year, so each year gets its own.
+ * Shown in the year's drawer on Data sekolah and in a sheet on Persiapan (`fromPreparation` drops the link back to it).
+ */
+export function YearClasses({ year, fromPreparation = false }: { year: Pick<AcademicYear, 'id' | 'name'>; fromPreparation?: boolean }) {
   const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`${CLASSES}?tahun=${year.id}`] })
+  const [dialog, setDialog] = useState<{ edit?: SchoolClass } | null>(null)
+  const [removingClass, setRemovingClass] = useState<SchoolClass | null>(null)
   const items = classes.data?.items ?? []
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-semibold">Kelas</h3>
-        <Button variant="outline" size="sm" onClick={onAdd}><Plus />Kelas baru</Button>
+      <div className={`flex items-center gap-3 ${fromPreparation ? 'justify-end' : 'justify-between'}`}>
+        {!fromPreparation && <h3 className="font-semibold">Kelas {year.name}</h3>}
+        <Button variant="outline" size="sm" onClick={() => setDialog({})}><Plus />Kelas baru</Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Setiap tahun ajaran punya daftar kelasnya sendiri. Siswa dinaikkan ke kelas tahun berikutnya di <Link className="underline underline-offset-4" to="/app/persiapan">Persiapan tahun ajaran</Link>.
+        Setiap tahun ajaran punya daftar kelasnya sendiri.{fromPreparation ? ' Tingkat menentukan tarif per tingkat dan saran kelas tujuan saat siswa dinaikkan.' : <> Siswa dinaikkan ke kelas tahun berikutnya di <Link className="underline underline-offset-4" to="/app/persiapan">Persiapan tahun ajaran</Link>.</>}
       </p>
       {classes.isLoading ? <Skeleton className="h-24 w-full" /> : items.length === 0 ? (
         <EmptyState icon={School} title="Belum ada kelas" description={`Buat kelas untuk tahun ajaran ${year.name}. Nama kelas boleh sama dengan tahun lain.`} />
@@ -97,14 +102,18 @@ function YearClasses({ year, onAdd, onEdit, onRemove }: { year: AcademicYear; on
                 <TableCell>{schoolClass.grade}</TableCell>
                 <TableCell className="text-right">{schoolClass.students}</TableCell>
                 <TableCell className="whitespace-nowrap">
-                  <Button variant="ghost" size="icon" aria-label={`Ubah ${schoolClass.name}`} onClick={() => onEdit(schoolClass)}><Pencil /></Button>
-                  <Button variant="ghost" size="icon" aria-label={`Hapus ${schoolClass.name}`} onClick={() => onRemove(schoolClass)} disabled={schoolClass.students > 0}><Trash2 /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Ubah ${schoolClass.name}`} onClick={() => setDialog({ edit: schoolClass })}><Pencil /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Hapus ${schoolClass.name}`} onClick={() => setRemovingClass(schoolClass)} disabled={schoolClass.students > 0} title={schoolClass.students > 0 ? 'Kelas yang punya siswa tidak bisa dihapus.' : undefined}><Trash2 /></Button>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Frame>
       )}
+      {dialog && <ClassDialog year={year} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
+      <ConfirmDialog open={removingClass !== null} onOpenChange={(open) => { if (!open) setRemovingClass(null) }} destructive confirmLabel="Hapus"
+        title={`Hapus kelas ${removingClass?.name ?? ''} (${year.name})?`} description="Hanya kelas yang belum punya siswa yang bisa dihapus."
+        onConfirm={async () => { if (removingClass) { await request(`${CLASSES}/${removingClass.id}`, 'DELETE'); toast.success(`Kelas ${removingClass.name} dihapus.`) } }} />
     </section>
   )
 }
@@ -113,8 +122,8 @@ function YearClasses({ year, onAdd, onEdit, onRemove }: { year: AcademicYear; on
 function YearsTab() {
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: [YEARS] })
   const view = useViewParam('tahun')
-  const [dialog, setDialog] = useState<'year' | 'class' | { edit: SchoolClass } | null>(null)
-  const [removing, setRemoving] = useState<{ year: AcademicYear } | { schoolClass: SchoolClass } | null>(null)
+  const [dialog, setDialog] = useState<'year' | null>(null)
+  const [removing, setRemoving] = useState<AcademicYear | null>(null)
   const [activating, setActivating] = useState<AcademicYear | null>(null)
   const items = years.data?.items ?? []
   const viewed = items.find(year => String(year.id) === view.id) ?? null
@@ -151,27 +160,19 @@ function YearsTab() {
         subtitle={viewed && `Juli ${viewed.startYear} – Juni ${viewed.startYear + 1} · ${viewed.classes} kelas · ${viewed.students} siswa`}
         actions={viewed && <>
           {!viewed.active && <Button variant="outline" onClick={() => setActivating(viewed)}><CheckCircle2 />Jadikan aktif</Button>}
-          <Button variant="outline" onClick={() => setRemoving({ year: viewed })} disabled={viewed.classes > 0} title={viewed.classes > 0 ? 'Hapus kelasnya dulu.' : undefined}><Trash2 />Hapus</Button>
+          <Button variant="outline" onClick={() => setRemoving(viewed)} disabled={viewed.classes > 0} title={viewed.classes > 0 ? 'Hapus kelasnya dulu.' : undefined}><Trash2 />Hapus</Button>
         </>}>
-        {viewed && <YearClasses year={viewed} onAdd={() => setDialog('class')} onEdit={schoolClass => setDialog({ edit: schoolClass })} onRemove={schoolClass => setRemoving({ schoolClass })} />}
+        {viewed && <YearClasses year={viewed} />}
       </ListDrawer>
 
       {dialog === 'year' && <YearDialog suggested={suggested} onClose={() => setDialog(null)} />}
-      {dialog === 'class' && viewed && <ClassDialog year={viewed} onClose={() => setDialog(null)} />}
-      {dialog && typeof dialog === 'object' && viewed && <ClassDialog year={viewed} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={activating !== null} onOpenChange={(open) => { if (!open) setActivating(null) }} confirmLabel="Jadikan aktif"
         title={`Jadikan ${activating?.name ?? ''} tahun ajaran aktif?`}
         description={<>Tahun aktif menjadi bawaan di kasir, siswa, laporan, dan tunggakan. Untuk menyiapkan tahun depan, tahun ini cukup dibuat, tidak perlu diaktifkan: lihat <Link className="underline" to="/app/persiapan">Persiapan tahun ajaran</Link>.</>}
         onConfirm={async () => { if (activating) { await request(`${YEARS}/${activating.id}/activate`, 'POST'); toast.success(`${activating.name} sekarang aktif.`) } }} />
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
-        title={removing && 'year' in removing ? `Hapus tahun ajaran ${removing.year.name}?` : `Hapus kelas ${removing && 'schoolClass' in removing ? removing.schoolClass.name : ''}?`}
-        description="Hanya data yang belum dipakai yang bisa dihapus."
-        onConfirm={async () => {
-          if (!removing) return
-          if ('year' in removing) { await request(`${YEARS}/${removing.year.id}`, 'DELETE'); view.close() }
-          else await request(`${CLASSES}/${removing.schoolClass.id}`, 'DELETE')
-          toast.success('Dihapus.')
-        }} />
+        title={`Hapus tahun ajaran ${removing?.name ?? ''}?`} description="Hanya tahun ajaran yang belum punya kelas yang bisa dihapus."
+        onConfirm={async () => { if (removing) { await request(`${YEARS}/${removing.id}`, 'DELETE'); view.close(); toast.success(`Tahun ajaran ${removing.name} dihapus.`) } }} />
     </div>
   )
 }

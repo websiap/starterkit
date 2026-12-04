@@ -279,38 +279,20 @@ export function CopyDialog({ year, previous, current, onClose }: { year: Academi
   )
 }
 
-/** Jenis pembayaran: types per year, their invoices, tariff changes. Bendahara only. */
-export default function Types() {
-  const { me, loading } = useMe()
-  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: me?.role === 'bendahara' })
-  const [params, setParams] = useSearchParams()
-  const yearPick = params.get('tahun') ?? ''
-  const setYearPick = (value: string) => setParams(current => { const next = new URLSearchParams(current); next.set('tahun', value); return next }, { replace: true })
-  const yearId = Number(yearPick || years.data?.items.find(year => year.active)?.id || 0)
+/**
+ * A year's payment types with their invoices and tariff changes, and the dialogs for them. Shown on Jenis pembayaran
+ * and in a sheet on Persiapan (`withNew` adds a "Jenis baru" button, which the page has in its header instead).
+ */
+export function YearTypes({ yearId, yearName, withNew = false }: { yearId: number; yearName: string; withNew?: boolean }) {
   const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${yearId}`], enabled: yearId > 0 })
-  const [dialog, setDialog] = useState<{ edit?: PaymentType; create?: true; copy?: true; generate?: PaymentType; tariff?: PaymentType } | null>(null)
+  const [dialog, setDialog] = useState<{ edit?: PaymentType; create?: true; generate?: PaymentType; tariff?: PaymentType } | null>(null)
   const [removing, setRemoving] = useState<PaymentType | null>(null)
-
-  if (loading) return <Skeleton className="h-40 w-full" />
-  if (me?.role !== 'bendahara') return <EmptyState icon={KeyRound} title="Hanya untuk bendahara" description="Halaman ini mengatur jenis pembayaran dan tagihan siswa." />
   const items = types.data?.items ?? []
-  const year = years.data?.items.find(y => y.id === yearId)
-
   return (
-    <div className="space-y-6">
-      <PageHeader title="Jenis pembayaran" description="Jenis dan tarif per tahun ajaran, lalu tagihan untuk siswa."
-        actions={yearId > 0 && <>
-          <Button variant="outline" onClick={() => setDialog({ copy: true })}><Copy />Salin dari tahun lalu</Button>
-          <Button onClick={() => setDialog({ create: true })}><Plus />Jenis baru</Button>
-        </>} />
-      <Select value={yearId ? String(yearId) : ''} onValueChange={setYearPick}>
-        <SelectTrigger className="w-44" aria-label="Tahun ajaran"><SelectValue placeholder="Tahun ajaran" /></SelectTrigger>
-        <SelectContent>{(years.data?.items ?? []).map(y => <SelectItem key={y.id} value={String(y.id)}>{y.name}{y.active ? ' (aktif)' : ''}</SelectItem>)}</SelectContent>
-      </Select>
-      {years.isLoading || types.isLoading ? <Skeleton className="h-32 w-full" /> : yearId === 0 ? (
-        <EmptyState icon={Receipt} title="Belum ada tahun ajaran" description="Buat tahun ajaran di Data sekolah dulu." />
-      ) : items.length === 0 ? (
-        <EmptyState icon={Receipt} title={`Belum ada jenis pembayaran ${year?.name ?? ''}`} description="Buat jenis baru, atau salin dari tahun ajaran sebelumnya." />
+    <div className="space-y-3">
+      {withNew && <div className="flex justify-end"><Button variant="outline" size="sm" onClick={() => setDialog({ create: true })}><Plus />Jenis baru</Button></div>}
+      {types.isLoading ? <Skeleton className="h-32 w-full" /> : items.length === 0 ? (
+        <EmptyState icon={Receipt} title={`Belum ada jenis pembayaran ${yearName}`} description="Buat jenis baru, atau salin dari tahun ajaran sebelumnya." />
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
@@ -338,13 +320,47 @@ export default function Types() {
           </Table>
         </div>
       )}
-      {dialog?.copy && year && <CopyDialog year={year} previous={years.data?.items.find(y => y.startYear === year.startYear - 1)} current={items} onClose={() => setDialog(null)} />}
       {dialog?.create && <TypeDialog yearId={yearId} onClose={() => setDialog(null)} />}
       {dialog?.edit && <TypeDialog yearId={yearId} type={dialog.edit} onClose={() => setDialog(null)} />}
       {dialog?.generate && <GenerateDialog type={dialog.generate} yearId={yearId} onClose={() => setDialog(null)} />}
       {dialog?.tariff && <TariffDialog type={dialog.tariff} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus" title={`Hapus ${removing?.name ?? ''}?`}
         description="Hanya jenis yang belum punya tagihan yang bisa dihapus." onConfirm={async () => { if (removing) { await request(`${TYPES}/${removing.id}`, 'DELETE'); toast.success('Dihapus.') } }} />
+    </div>
+  )
+}
+
+/** Jenis pembayaran: types per year, their invoices, tariff changes. Bendahara only. */
+export default function Types() {
+  const { me, loading } = useMe()
+  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: me?.role === 'bendahara' })
+  const [params, setParams] = useSearchParams()
+  const yearPick = params.get('tahun') ?? ''
+  const setYearPick = (value: string) => setParams(current => { const next = new URLSearchParams(current); next.set('tahun', value); return next }, { replace: true })
+  const yearId = Number(yearPick || years.data?.items.find(year => year.active)?.id || 0)
+  const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${yearId}`], enabled: yearId > 0 })
+  const [dialog, setDialog] = useState<'create' | 'copy' | null>(null)
+
+  if (loading) return <Skeleton className="h-40 w-full" />
+  if (me?.role !== 'bendahara') return <EmptyState icon={KeyRound} title="Hanya untuk bendahara" description="Halaman ini mengatur jenis pembayaran dan tagihan siswa." />
+  const year = years.data?.items.find(y => y.id === yearId)
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Jenis pembayaran" description="Jenis dan tarif per tahun ajaran, lalu tagihan untuk siswa."
+        actions={yearId > 0 && <>
+          <Button variant="outline" onClick={() => setDialog('copy')}><Copy />Salin dari tahun lalu</Button>
+          <Button onClick={() => setDialog('create')}><Plus />Jenis baru</Button>
+        </>} />
+      <Select value={yearId ? String(yearId) : ''} onValueChange={setYearPick}>
+        <SelectTrigger className="w-44" aria-label="Tahun ajaran"><SelectValue placeholder="Tahun ajaran" /></SelectTrigger>
+        <SelectContent>{(years.data?.items ?? []).map(y => <SelectItem key={y.id} value={String(y.id)}>{y.name}{y.active ? ' (aktif)' : ''}</SelectItem>)}</SelectContent>
+      </Select>
+      {years.isLoading ? <Skeleton className="h-32 w-full" /> : yearId === 0 ? (
+        <EmptyState icon={Receipt} title="Belum ada tahun ajaran" description="Buat tahun ajaran di Data sekolah dulu." />
+      ) : <YearTypes yearId={yearId} yearName={year?.name ?? ''} />}
+      {dialog === 'copy' && year && <CopyDialog year={year} previous={years.data?.items.find(y => y.startYear === year.startYear - 1)} current={types.data?.items ?? []} onClose={() => setDialog(null)} />}
+      {dialog === 'create' && <TypeDialog yearId={yearId} onClose={() => setDialog(null)} />}
     </div>
   )
 }

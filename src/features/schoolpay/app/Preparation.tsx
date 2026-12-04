@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Copy, FilePlus2, KeyRound, Plus, UserPlus } from 'lucide-react'
+import { CheckCircle2, ClipboardPaste, Copy, FilePlus2, KeyRound, Pencil, Plus, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -11,12 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { DetailDrawer } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import type { AcademicYear, PaymentType, Preparation, PromotionResult, YearGeneration } from '../contract'
+import { rupiah, type AcademicYear, type PaymentType, type Preparation, type PromotionResult, type YearGeneration } from '../contract'
+import { YearClasses } from './Masters'
 import { useMe } from './me'
 import { StudentForm } from './StudentForm'
-import { CopyDialog } from './Types'
+import { StudentImport } from './Students'
+import { CopyDialog, YearTypes } from './Types'
 
 const PREPARATION = '/api/schoolpay/preparation'
 const SKIP = 'skip'
@@ -41,14 +44,13 @@ function Step({ n, title, done, optional, status, children }: { n: number; title
   )
 }
 
-const busyAction = async (run: () => Promise<string>) => {
-  try { toast.success(await run()) } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal.') }
-}
+/** A list of what a confirmation will do, one line each. */
+const Plan = ({ items }: { items: ReactNode[] }) => <ul className="max-h-56 space-y-1 overflow-auto rounded-md border p-3 text-sm">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
 
 /** Step 4: every waiting student of a class moves up to the class picked for it (suggested: 7A → 8A). */
 function Promotion({ prep }: { prep: Preparation }) {
   const [picks, setPicks] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const waiting = prep.classes.filter(row => row.waiting > 0)
   const pickOf = (id: number, suggested: number | null) => picks[id] ?? (suggested === null ? SKIP : String(suggested))
   const moves = waiting.map(row => ({ row, to: pickOf(row.id, row.suggestedToId) })).filter(move => move.to !== SKIP)
@@ -80,15 +82,22 @@ function Promotion({ prep }: { prep: Preparation }) {
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">Kelas akhir: pilih "Jangan pindahkan"; tandai lulus di halaman Siswa setelah tahun ajaran berakhir. Siswa yang tidak naik atau pindah kelas lain: pindahkan satu per satu dengan "Naik / pindah kelas" di halaman Siswa sebelum langkah ini.</p>
-      <Button disabled={busy || count === 0} onClick={() => {
-        setBusy(true)
-        void busyAction(async () => {
+      <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+        <li>Kelas tingkat akhir: pilih "Jangan pindahkan", lalu tandai lulus di halaman Siswa setelah tahun ajaran berakhir.</li>
+        <li>Siswa yang tinggal kelas atau pindah ke kelas lain: atur satu per satu dengan "Naik / pindah kelas" di halaman Siswa sebelum langkah ini.</li>
+      </ul>
+      <Button disabled={count === 0} onClick={() => setConfirming(true)}>Pindahkan {count} siswa…</Button>
+      <ConfirmDialog open={confirming} onOpenChange={setConfirming} confirmLabel={`Pindahkan ${count} siswa`}
+        title={`Pindahkan ${count} siswa ke ${prep.next?.name}?`}
+        description={`Setiap siswa aktif di kelas asal mendapat kelas di ${prep.next?.name}. Kelas dan tagihan mereka di ${prep.active?.name} tetap tercatat. Tagihan ${prep.next?.name} belum dibuat; itu langkah 5.`}
+        onConfirm={async () => {
           const result = await request<PromotionResult>('/api/schoolpay/students/promote-classes', 'POST', { moves: moves.map(move => ({ fromClassId: move.row.id, toClassId: Number(move.to) })) })
           setPicks({})
-          return `${result.moved} siswa dipindah ke tahun ajaran ${prep.next?.name}.${result.skipped.length ? ` ${result.skipped.length} dilewati.` : ''}`
-        }).finally(() => setBusy(false))
-      }}>{busy ? 'Memindahkan…' : `Pindahkan ${count} siswa`}</Button>
+          toast.success(`${result.moved} siswa dipindah ke tahun ajaran ${prep.next?.name}.`)
+          for (const skipped of result.skipped) toast.error(`${skipped.name}: ${skipped.message}`)
+        }}>
+        <Plan items={moves.map(move => <><span className="font-medium">{move.row.name}</span> → {prep.targets.find(target => String(target.id) === move.to)?.name}: {move.row.waiting} siswa</>)} />
+      </ConfirmDialog>
     </div>
   )
 }
@@ -112,10 +121,10 @@ export default function PreparationPage() {
   const { me, loading } = useMe()
   const query = useQuery<Preparation>({ queryKey: [PREPARATION], enabled: me?.role === 'bendahara' })
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: me?.role === 'bendahara' })
-  const [dialog, setDialog] = useState<'copy' | 'student' | 'activate' | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [dialog, setDialog] = useState<'year' | 'classes' | 'copy' | 'student' | 'import' | 'invoices' | 'scholarships' | 'activate' | null>(null)
+  const [sheet, setSheet] = useState<'classes' | 'types' | null>(null)
   const nextYear = query.data?.next?.id ? years.data?.items.find(year => year.id === query.data!.next!.id) : undefined
-  const copyTypes = useQuery<{ items: PaymentType[] }>({ queryKey: [`/api/schoolpay/types?tahun=${nextYear?.id}`], enabled: dialog === 'copy' && !!nextYear })
+  const nextTypes = useQuery<{ items: PaymentType[] }>({ queryKey: [`/api/schoolpay/types?tahun=${nextYear?.id}`], enabled: !!nextYear })
 
   if (loading || (me?.role === 'bendahara' && query.isLoading)) return <Skeleton className="h-60 w-full" />
   if (me?.role !== 'bendahara') return <EmptyState icon={KeyRound} title="Hanya untuk bendahara" description="Halaman ini menyiapkan tahun ajaran berikutnya." />
@@ -123,7 +132,10 @@ export default function PreparationPage() {
   if (!prep?.active || !prep.next) return <EmptyState title="Belum ada tahun ajaran aktif" description="Buat tahun ajaran pertama di Data sekolah." action={<Button asChild><Link to="/app/data-sekolah">Buka Data sekolah</Link></Button>} />
   const { active, next, generation } = prep
   const id = next.id
-  const run = (action: () => Promise<string>) => { setBusy(true); void busyAction(action).finally(() => setBusy(false)) }
+  const close = (open: boolean) => { if (!open) setDialog(null) }
+  const taken = new Set(prep.targets.map(target => target.name.toLowerCase()))
+  const classesToCopy = prep.classes.filter(row => !taken.has(row.name.toLowerCase()))
+  const typeOf = (typeId: number) => nextTypes.data?.items.find(type => type.id === typeId)
   const waiting = prep.classes.reduce((sum, row) => sum + row.waiting, 0)
   const invoicesLeft = generation?.create ?? 0
   const warnings = [
@@ -138,20 +150,20 @@ export default function PreparationPage() {
         description={`Biasanya mulai saat pendaftaran dibuka (sekitar Januari), sementara ${active.name} masih berjalan. Daftar ulang dan pembayaran sekali bayar ${next.name} sudah bisa dicatat setelah langkah 5. Kerjakan berurutan; setiap langkah bisa diulang.`} />
 
       <Step n={1} title="Tahun ajaran" done={id !== null} status={id !== null ? `${next.name} sudah dibuat.` : `${next.name} belum dibuat.`}>
-        {id === null && <Button disabled={busy} onClick={() => run(async () => { await request('/api/schoolpay/years', 'POST', { startYear: Number(next.name.slice(0, 4)) }); return `Tahun ajaran ${next.name} dibuat.` })}><Plus />Buat tahun ajaran {next.name}</Button>}
+        {id === null && <Button onClick={() => setDialog('year')}><Plus />Buat tahun ajaran {next.name}…</Button>}
       </Step>
 
-      <Step n={2} title="Kelas" done={next.classes > 0} status={id === null ? 'Setelah langkah 1.' : next.classes > 0 ? `${next.classes} kelas.` : 'Belum ada kelas. Nama kelas sama dengan tahun ini.'}>
+      <Step n={2} title="Kelas" done={next.classes > 0} status={id === null ? 'Setelah langkah 1.' : next.classes > 0 ? `${next.classes} kelas: ${prep.targets.map(target => target.name).join(', ')}.` : `Belum ada kelas. Salin dari ${active.name} (nama dan tingkat sama), lalu tambah atau ubah bila perlu.`}>
         {id !== null && <div className="flex flex-wrap gap-2">
-          <Button variant={next.classes > 0 ? 'outline' : 'default'} disabled={busy} onClick={() => run(async () => { const r = await request<{ copied: number; skipped: number }>(`/api/schoolpay/classes/copy?tahun=${id}`, 'POST'); return `${r.copied} kelas disalin${r.skipped ? `, ${r.skipped} sudah ada` : ''}.` })}><Copy />Salin kelas dari {active.name}</Button>
-          <Button variant="ghost" asChild><Link to={`/app/data-sekolah?tahun=${id}`}>Atur kelas</Link></Button>
+          {classesToCopy.length > 0 && <Button variant={next.classes > 0 ? 'outline' : 'default'} onClick={() => setDialog('classes')}><Copy />Salin {classesToCopy.length} kelas dari {active.name}…</Button>}
+          <Button variant="outline" onClick={() => setSheet('classes')}><Pencil />Atur kelas</Button>
         </div>}
       </Step>
 
       <Step n={3} title="Jenis pembayaran dan tarif" done={next.types > 0} status={id === null ? 'Setelah langkah 1.' : next.types > 0 ? `${next.types} jenis aktif.` : `Belum ada. Salin dari ${active.name} beserta tarifnya, lalu ubah tarif yang naik; tambahkan Daftar Ulang bila perlu.`}>
         {id !== null && <div className="flex flex-wrap gap-2">
-          <Button variant={next.types > 0 ? 'outline' : 'default'} disabled={prep.activeTypes === 0} onClick={() => setDialog('copy')}><Copy />Salin dari {active.name}</Button>
-          <Button variant="ghost" asChild><Link to={`/app/jenis-pembayaran?tahun=${id}`}>Atur jenis dan tarif</Link></Button>
+          <Button variant={next.types > 0 ? 'outline' : 'default'} disabled={prep.activeTypes === 0} onClick={() => setDialog('copy')}><Copy />Salin dari {active.name}…</Button>
+          <Button variant="outline" onClick={() => setSheet('types')}><Pencil />Atur jenis dan tarif</Button>
         </div>}
       </Step>
 
@@ -162,29 +174,57 @@ export default function PreparationPage() {
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
             <span className="text-sm">Pendaftar baru:</span>
             <Button variant="outline" size="sm" onClick={() => setDialog('student')}><UserPlus />Tambah siswa</Button>
-            <Button variant="ghost" size="sm" asChild><Link to={`/app/siswa?tahun=${id}`}>Impor dari spreadsheet</Link></Button>
+            <Button variant="outline" size="sm" onClick={() => setDialog('import')}><ClipboardPaste />Impor dari spreadsheet</Button>
           </div>
         </>}
       </Step>
 
       <Step n={5} title="Tagihan" done={next.students > 0 && next.types > 0 && invoicesLeft === 0}
         status={!generation || next.types === 0 || next.students === 0 ? 'Setelah langkah 3 dan 4.' : invoicesLeft === 0 ? 'Semua siswa sudah ditagih. Ulangi langkah ini setelah menambah siswa.' : `${invoicesLeft} tagihan akan dibuat: ${generation.types.filter(t => t.create > 0).map(t => `${t.name} ${t.create}`).join(', ')}.`}>
-        {generation && invoicesLeft > 0 && next.students > 0 && <Button disabled={busy} onClick={() => run(async () => { const r = await request<YearGeneration>(`/api/schoolpay/invoices/generate/year?tahun=${id}`, 'POST'); return `${r.create} tagihan ${next.name} dibuat.` })}><FilePlus2 />Buat {invoicesLeft} tagihan</Button>}
+        {generation && invoicesLeft > 0 && next.students > 0 && <Button onClick={() => setDialog('invoices')}><FilePlus2 />Buat {invoicesLeft} tagihan…</Button>}
       </Step>
 
       <Step n={6} title="Beasiswa" optional done={prep.scholarships > 0} status={id === null ? 'Setelah langkah 5.' : scholarshipStatus(prep, active.name, next.name)}>
         {id !== null && <div className="flex flex-wrap gap-2">
-          {prep.scholarshipsToCopy.copyable > 0 && <Button variant="outline" disabled={busy} onClick={() => run(async () => { const r = await request<{ copied: number }>(`/api/schoolpay/scholarships/copy?tahun=${id}`, 'POST'); return `${r.copied} beasiswa disalin ke ${next.name}.` })}><Copy />Salin {prep.scholarshipsToCopy.copyable} beasiswa</Button>}
-          {next.types > 0 && <Button variant="ghost" asChild><Link to={`/app/beasiswa?tahun=${id}`}>Buka Beasiswa {next.name}</Link></Button>}
+          {prep.scholarshipsToCopy.copyable > 0 && <Button variant="outline" onClick={() => setDialog('scholarships')}><Copy />Salin {prep.scholarshipsToCopy.copyable} beasiswa…</Button>}
+          {next.types > 0 && <Button variant="ghost" asChild><Link to={`/app/beasiswa?tahun=${id}`}>Lihat di Beasiswa</Link></Button>}
         </div>}
       </Step>
 
       <Step n={7} title="Aktifkan" done={false} status={next.late ? `${active.name} sudah berakhir. Aktifkan ${next.name} supaya semua halaman memakai tahun yang baru.` : `Pada awal Juli. Sampai saat itu ${active.name} tetap aktif; pembayaran ${next.name} sudah bisa dicatat.`}>
-        {id !== null && <Button variant={next.late ? 'default' : 'outline'} onClick={() => setDialog('activate')}>Aktifkan {next.name}</Button>}
+        {id !== null && <Button variant={next.late ? 'default' : 'outline'} onClick={() => setDialog('activate')}>Aktifkan {next.name}…</Button>}
       </Step>
 
-      {dialog === 'copy' && nextYear && <CopyDialog year={nextYear} previous={years.data?.items.find(year => year.id === active.id)} current={copyTypes.data?.items ?? []} onClose={() => setDialog(null)} />}
+      {dialog === 'copy' && nextYear && <CopyDialog year={nextYear} previous={years.data?.items.find(year => year.id === active.id)} current={nextTypes.data?.items ?? []} onClose={() => setDialog(null)} />}
       {dialog === 'student' && <StudentForm onClose={() => setDialog(null)} />}
+      {id !== null && <StudentImport open={dialog === 'import'} onOpenChange={close} yearId={id} yearName={next.name} />}
+
+      <ConfirmDialog open={dialog === 'year'} onOpenChange={close} confirmLabel={`Buat ${next.name}`} title={`Buat tahun ajaran ${next.name}?`}
+        description={`Tahun ajaran ${next.name} (Juli ${next.name.slice(0, 4)} – Juni ${next.name.slice(5)}) dibuat tanpa kelas, jenis, atau siswa. ${active.name} tetap aktif sampai Anda mengaktifkan yang baru di langkah 7.`}
+        onConfirm={async () => { await request('/api/schoolpay/years', 'POST', { startYear: Number(next.name.slice(0, 4)) }); toast.success(`Tahun ajaran ${next.name} dibuat.`) }} />
+      <ConfirmDialog open={dialog === 'classes'} onOpenChange={close} confirmLabel={`Salin ${classesToCopy.length} kelas`} title={`Salin ${classesToCopy.length} kelas ke ${next.name}?`}
+        description={`Kelas dibuat di ${next.name} dengan nama dan tingkat yang sama. Kelas yang namanya sudah ada dilewati. Siswa belum ikut pindah; itu langkah 4.`}
+        onConfirm={async () => { const r = await request<{ copied: number }>(`/api/schoolpay/classes/copy?tahun=${id}`, 'POST'); toast.success(`${r.copied} kelas disalin ke ${next.name}.`) }}>
+        <Plan items={classesToCopy.map(row => <><span className="font-medium">{row.name}</span> <span className="text-muted-foreground">tingkat {row.grade}</span></>)} />
+      </ConfirmDialog>
+      {generation && <ConfirmDialog open={dialog === 'invoices'} onOpenChange={close} confirmLabel={`Buat ${invoicesLeft} tagihan`} title={`Buat ${invoicesLeft} tagihan ${next.name}?`}
+        description={`Setiap siswa ${next.name} yang belum ditagih mendapat tagihan untuk tiap jenis aktif. Tarif mengikuti jenis dan tingkat kelasnya; bulan beasiswa memakai tarif beasiswa. Tagihan yang sudah ada tidak berubah. Setelah dibuat, tagihan bisa dibayar di Kasir dan terlihat oleh wali di portal.`}
+        onConfirm={async () => { const r = await request<YearGeneration>(`/api/schoolpay/invoices/generate/year?tahun=${id}`, 'POST'); toast.success(`${r.create} tagihan ${next.name} dibuat.`) }}>
+        <Plan items={generation.types.filter(type => type.create > 0).map(type => {
+          const known = typeOf(type.typeId)
+          return <><span className="font-medium">{type.name}</span>: {type.create} siswa{known ? <span className="text-muted-foreground"> · {known.kind === 'monthly' ? `${rupiah(known.amount)} per bulan, 12 bulan` : `${rupiah(known.amount)} sekali bayar`}{known.grades.length > 0 ? ', ada tarif per tingkat' : ''}</span> : null}</>
+        })} />
+      </ConfirmDialog>}
+      <ConfirmDialog open={dialog === 'scholarships'} onOpenChange={close} confirmLabel={`Salin ${prep.scholarshipsToCopy.copyable} beasiswa`} title={`Salin ${prep.scholarshipsToCopy.copyable} beasiswa ke ${next.name}?`}
+        description={`Beasiswa ${active.name} disalin ke jenis bulanan ${next.name} dengan nama yang sama, dengan kategori, bulan, dan tarif beasiswa yang sama. Tagihan ${next.name} yang sudah dibuat di bulan itu ikut memakai tarif beasiswa. Periksa lagi di Beasiswa setelahnya, terutama bila tarif ${next.name} naik.`}
+        onConfirm={async () => { const r = await request<{ copied: number }>(`/api/schoolpay/scholarships/copy?tahun=${id}`, 'POST'); toast.success(`${r.copied} beasiswa disalin ke ${next.name}.`) }} />
+
+      {id !== null && <DetailDrawer open={sheet !== null} onOpenChange={(open) => { if (!open) setSheet(null) }} wide
+        title={sheet === 'classes' ? `Kelas ${next.name}` : `Jenis pembayaran ${next.name}`}
+        subtitle={sheet === 'classes' ? 'Perubahan langsung tersimpan. Tutup untuk kembali ke daftar langkah.' : 'Ubah tarif yang naik, atau tambah jenis seperti Daftar Ulang. Tutup untuk kembali ke daftar langkah.'}>
+        {sheet === 'classes' && <YearClasses year={{ id, name: next.name }} fromPreparation />}
+        {sheet === 'types' && <YearTypes yearId={id} yearName={next.name} withNew />}
+      </DetailDrawer>}
       <ConfirmDialog open={dialog === 'activate'} onOpenChange={(open) => { if (!open) setDialog(null) }} confirmLabel={`Aktifkan ${next.name}`}
         title={`Aktifkan tahun ajaran ${next.name}?`} description="Tahun aktif menjadi bawaan di kasir, siswa, laporan, dan tunggakan. Bisa dikembalikan dengan mengaktifkan tahun lama di Data sekolah."
         onConfirm={async () => { await request(`/api/schoolpay/years/${id}/activate`, 'POST'); toast.success(`${next.name} sekarang aktif.`) }}>
