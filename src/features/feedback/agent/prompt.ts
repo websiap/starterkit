@@ -7,7 +7,7 @@ import type { AgentContext } from '../turns'
 export const untrusted = (source: string, text: string) =>
   `<untrusted_data source="${source.replace(/"/g, '')}">\n${text.replace(/<\/?untrusted_data[^>]*>/gi, '')}\n</untrusted_data>`
 
-export function systemPrompt(context: AgentContext): string {
+export function systemPrompt(context: Omit<AgentContext, 'run' | 'history'>): string {
   const { product, rules, boards, articles, visitor, page } = context
   const lines = [
     `You are ${product.assistantName}, the support assistant of ${product.name}, inside the help widget of its website or app.`,

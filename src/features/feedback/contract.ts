@@ -784,9 +784,68 @@ export type AgentEvent =
   | { t: 'done' }
   | { t: 'error'; text: string }
 
+/** An admin's test ("Uji asisten"): the history the browser keeps, ending with the visitor's message. */
+export type AiTestMessage = { role: 'visitor' | 'ai'; body: string; posts: { post_id: number; title: string; action: string }[] }
+export type AiTestInput = { messages: AiTestMessage[]; draft: { assistantName: string; model: string; instructions: string } }
+export const AI_TEST_LIMITS = { messages: 20, posts: 3 } as const
+
+/** `{ messages, draft: { assistantName, model, instructions } }`, the draft checked like the product's settings. */
+export function parseAiTestInput(value: unknown): { input: AiTestInput } | { errors: Record<string, string> } {
+  if (nonObject(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const raw = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const list = Array.isArray(raw.messages) ? raw.messages : []
+  const messages: AiTestMessage[] = []
+  for (const item of list.slice(-AI_TEST_LIMITS.messages)) {
+    const entry = (nonObject(item) ? {} : item) as Record<string, unknown>
+    const body = text(MESSAGE_LIMITS.body, 'Pesan', true)(entry.body)
+    if ((entry.role !== 'visitor' && entry.role !== 'ai') || 'error' in body) { errors.messages = 'error' in body ? body.error : 'Riwayat tidak valid.'; break }
+    const posts = (Array.isArray(entry.posts) ? entry.posts : []).slice(0, AI_TEST_LIMITS.posts).flatMap(post => {
+      const card = (nonObject(post) ? {} : post) as Record<string, unknown>
+      return Number.isSafeInteger(card.post_id) && typeof card.title === 'string' && typeof card.action === 'string'
+        ? [{ post_id: card.post_id as number, title: card.title.slice(0, 200), action: card.action.slice(0, 20) }] : []
+    })
+    messages.push({ role: entry.role, body: body.value as string, posts })
+  }
+  if (!errors.messages && messages.at(-1)?.role !== 'visitor') errors.messages = 'Tulis pesan untuk diuji.'
+  const draft = (nonObject(raw.draft) ? {} : raw.draft) as Record<string, unknown>
+  const assistantName = SETTING_CHECKS.assistantName!(draft.assistantName)
+  if ('error' in assistantName) errors.assistantName = assistantName.error
+  const model = text(LIMITS.aiModel, 'Model AI')(draft.model ?? '')
+  if ('error' in model) errors.aiModel = model.error
+  const instructions = SETTING_CHECKS.aiInstructions!(draft.instructions ?? '')
+  if ('error' in instructions) errors.aiInstructions = instructions.error
+  if (Object.keys(errors).length) return { errors }
+  const checkedText = (checked: ReturnType<Check>) => (checked as { value: string }).value
+  return { input: { messages, draft: { assistantName: checkedText(assistantName), model: checkedText(model), instructions: checkedText(instructions) } } }
+}
+
+/** A result `search_help` gave in an admin's test, and which search found it. */
+export type TraceHit = { kind: 'article' | 'page'; id: number; title: string; heading: string; via: ('keyword' | 'semantic')[] }
+
+/** One tool call of an admin's test answer: its arguments and what it did. */
+export type TraceStep = {
+  tool: string
+  args: Record<string, unknown>
+  error?: string
+  note?: string
+  /** search_help: whether semantic search took part (off, not bound, or failed: false). */
+  semantic?: boolean
+  hits?: TraceHit[]
+  /** read_article, read_page: what was read. */
+  title?: string
+  /** search_feedback: the posts found. */
+  posts?: { post_id: number; title: string; status: PostStatus; votes: number }[]
+}
+
+/** An admin's test answer ("Uji asisten"): a turn's events, plus each tool call and the answer's usage. */
+export type TestEvent = AgentEvent
+  | { t: 'trace'; step: TraceStep }
+  | { t: 'usage'; model: string; input: number; output: number; rounds: number; ms: number }
+
 const sseEncoder = new TextEncoder()
 /** One `text/event-stream` event of an AI turn. */
-export const sseEvent = (event: AgentEvent) => sseEncoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+export const sseEvent = (event: TestEvent) => sseEncoder.encode(`data: ${JSON.stringify(event)}\n\n`)
 
 export const RULE_LIMITS = { count: 20, title: 80, when: 500, instruction: 1000 } as const
 
@@ -839,6 +898,8 @@ export type AiUsageReport = {
   rows: AiUsageRow[]
   /** Each product's turns in the last 24 hours, the window its daily limit counts. */
   limits: { product_id: number; last_24h: number; limit: number }[]
+  /** Admins' test answers ("Uji asisten") of this period, per product and model; not in `rows` or `limits`. */
+  tests: { product_id: number; model: string; turns: number; tokens_in: number; tokens_out: number }[]
   /** Models with turns in the last 90 days, and every model with a price. */
   models: string[]
   prices: AiPrice[]

@@ -2,7 +2,7 @@
 // `Db` RPC methods scoped to the conversation's product. A bad call returns an error to the model, never to the visitor.
 // Article, page, and post text goes back wrapped as untrusted data. Runs in `FeedbackAgent`.
 import type { database } from '@/server/db'
-import { parsePostInput, type ChunkHit, type MessageCard } from '../contract'
+import { parsePostInput, type ChunkHit, type MessageCard, type PostInput, type TraceHit, type TraceStep } from '../contract'
 import { vectorStore } from '../vectors'
 import type { ToolDefinition } from './client'
 import { untrusted } from './prompt'
@@ -46,6 +46,23 @@ const isId = (value: unknown): value is number => Number.isSafeInteger(value) &&
 const text = (value: unknown, max: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null
 
 type Db = ReturnType<typeof database>
+
+type PostCard = Extract<MessageCard, { type: 'post' }>
+type WriteResult = PostCard | { error: string } | { note: string }
+
+/** What the feedback tools write: through the run in a visitor's turn, only checked in an admin's test. */
+export type FeedbackWrites = {
+  create(input: PostInput): Promise<WriteResult>
+  vote(postId: number): Promise<WriteResult>
+  comment(postId: number, body: string): Promise<WriteResult>
+}
+
+/** A visitor's turn: writes through run `runId` (which checks that it is still running). */
+export const runWrites = (db: Db, runId: number): FeedbackWrites => ({
+  create: input => db.feedbackAgentCreatePost(runId, input),
+  vote: postId => db.feedbackAgentVote(runId, postId),
+  comment: (postId, body) => db.feedbackAgentComment(runId, postId, body),
+})
 
 /** Semantic search for `search_help`: the chunks found per query, best first; null when it is off or failed. */
 export type SemanticSearch = (queries: string[]) => Promise<ChunkHit[][] | null>
@@ -91,14 +108,30 @@ export function fuseRanked(lists: Found[][]): Found['result'][] {
 const articleKey = (id: number, heading: string) => `article:${id}:${heading}`
 const pageKey = (id: number) => `page:${id}`
 
-/** Runs one tool call and returns what the model reads back (JSON text). */
-export async function runTool(db: Db, productId: number, runId: number, name: string, rawArgs: string, state: TurnState, onCard: (card: MessageCard) => void,
-  semantic: SemanticSearch = async () => null): Promise<string> {
-  let args: Record<string, unknown>
-  try { args = JSON.parse(rawArgs || '{}') } catch { return JSON.stringify({ error: 'Arguments must be a JSON object.' }) }
-  if (!args || typeof args !== 'object' || Array.isArray(args)) return JSON.stringify({ error: 'Arguments must be a JSON object.' })
+/**
+ * Runs one tool call and returns what the model reads back (JSON text). `trace` (an admin's test) gets what the call
+ * did: its arguments, error or note, and what it found.
+ */
+export async function runTool(db: Db, productId: number, writes: FeedbackWrites, name: string, rawArgs: string, state: TurnState,
+  onCard: (card: MessageCard) => void, semantic: SemanticSearch = async () => null, trace?: (step: TraceStep) => void): Promise<string> {
+  let args: Record<string, unknown> = {}
+  try { args = JSON.parse(rawArgs || '{}') } catch { /* answered below */ }
+  const found: Omit<TraceStep, 'tool' | 'args'> = {}
+  const output = !args || typeof args !== 'object' || Array.isArray(args)
+    ? JSON.stringify({ error: 'Arguments must be a JSON object.' })
+    : await callTool(db, productId, writes, name, args, state, onCard, semantic, found)
+  if (trace) {
+    const answer = JSON.parse(output) as { error?: string; note?: string }
+    trace({ tool: name, args: args && typeof args === 'object' && !Array.isArray(args) ? args : {}, ...found,
+      ...(answer.error ? { error: answer.error } : {}), ...(answer.note ? { note: answer.note } : {}) })
+  }
+  return output
+}
+
+async function callTool(db: Db, productId: number, writes: FeedbackWrites, name: string, args: Record<string, unknown>, state: TurnState,
+  onCard: (card: MessageCard) => void, semantic: SemanticSearch, found: Omit<TraceStep, 'tool' | 'args'>): Promise<string> {
   // One card per post and turn: its first action (a vote followed by a comment shows as the vote).
-  const card = (value: MessageCard | { error: string } | { note: string }) => {
+  const card = (value: WriteResult) => {
     if ('error' in value) return JSON.stringify(value)
     if ('note' in value) return JSON.stringify({ ok: true, note: value.note })
     if (!state.cards.some(item => item.type === 'post' && value.type === 'post' && item.post_id === value.post_id)) {
@@ -113,27 +146,41 @@ export async function runTool(db: Db, productId: number, runId: number, name: st
       if (!queries.length) return JSON.stringify({ error: 'Give 1 to 4 queries.' })
       // Keyword lists (articles, pages) per query, and the semantic list per query when it is on, fused by rank.
       const lists: Found[][] = []
+      const keywordKeys = new Set<string>()
       for (const query of queries) {
         lists.push((await db.feedbackSearchHelp(productId, query, 'ai', 5)).map(hit => ({ key: articleKey(hit.article_id, hit.heading),
           result: { article_id: hit.article_id, title: hit.title, heading: hit.heading, excerpt: untrusted(`article ${hit.article_id}`, hit.excerpt) } })))
         lists.push((await db.feedbackSearchWeb(productId, query)).map(hit => ({ key: pageKey(hit.page_id),
           result: { page_id: hit.page_id, title: hit.title, url: hit.url, heading: hit.heading, excerpt: untrusted(`page ${hit.page_id}`, hit.excerpt) } })))
       }
-      for (const list of await semantic(queries) ?? []) {
+      for (const list of lists) for (const item of list) keywordKeys.add(item.key)
+      const semanticLists = await semantic(queries)
+      const semanticKeys = new Set<string>()
+      for (const list of semanticLists ?? []) {
         lists.push(list.map(hit => hit.source === 'article'
           ? { key: articleKey(hit.article_id, hit.heading), result: { article_id: hit.article_id, title: hit.title, heading: hit.heading, excerpt: untrusted(`article ${hit.article_id}`, hit.excerpt) } }
           : { key: pageKey(hit.page_id), result: { page_id: hit.page_id, title: hit.title, url: hit.url, heading: hit.heading, excerpt: untrusted(`page ${hit.page_id}`, hit.excerpt) } }))
+        for (const item of lists.at(-1)!) semanticKeys.add(item.key)
       }
       const fused = fuseRanked(lists)
-      const hits = fused.filter(result => 'article_id' in result)
-      const pages = fused.filter(result => 'page_id' in result)
-      return JSON.stringify({ results: [...hits.slice(0, 10), ...pages.slice(0, 6)] })
+      const results = [...fused.filter(result => 'article_id' in result).slice(0, 10), ...fused.filter(result => 'page_id' in result).slice(0, 6)]
+      found.semantic = semanticLists !== null
+      found.hits = results.map((result): TraceHit => {
+        const article = 'article_id' in result
+        const id = (article ? result.article_id : result.page_id) as number
+        const key = article ? articleKey(id, String(result.heading)) : pageKey(id)
+        return { kind: article ? 'article' : 'page', id,
+          title: String(result.title), heading: String(result.heading ?? ''),
+          via: [...(keywordKeys.has(key) ? ['keyword' as const] : []), ...(semanticKeys.has(key) ? ['semantic' as const] : [])] }
+      })
+      return JSON.stringify({ results })
     }
     case 'read_article': {
       if (!isId(args.id)) return JSON.stringify({ error: 'id must be an article id.' })
       const article = await db.feedbackArticle(productId, { id: args.id }, 'ai', null)
       if (!article) return JSON.stringify({ error: 'Article not found.' })
       state.read.set(article.id, { slug: article.slug, title: article.title })
+      found.title = article.title
       return JSON.stringify({ id: article.id, title: article.title, body: untrusted(`article ${article.id}`, article.body) })
     }
     case 'read_page': {
@@ -141,25 +188,27 @@ export async function runTool(db: Db, productId: number, runId: number, name: st
       const page = await db.feedbackWebPage(productId, args.id)
       if (!page) return JSON.stringify({ error: 'Page not found.' })
       state.readPages.set(page.id, { url: page.url, title: page.title })
+      found.title = page.title
       return JSON.stringify({ id: page.id, title: page.title, url: page.url, text: untrusted(`page ${page.id}`, page.text) })
     }
     case 'search_feedback': {
       const query = text(args.query, 200)
       if (!query) return JSON.stringify({ error: 'query is required.' })
       const posts = await db.feedbackSimilarPosts(productId, query, 'public')
+      found.posts = posts.map(post => ({ post_id: post.id, title: post.title, status: post.status, votes: post.vote_count }))
       return JSON.stringify({ results: posts.map(post => ({ post_id: post.id, title: untrusted(`post ${post.id}`, post.title), status: post.status, votes: post.vote_count })) })
     }
     case 'create_feedback': {
       const parsed = parsePostInput({ boardId: args.board_id, title: args.title, body: args.body ?? '' })
       if ('errors' in parsed) return JSON.stringify({ error: Object.values(parsed.errors).join(' ') })
-      return card(await db.feedbackAgentCreatePost(runId, parsed.input))
+      return card(await writes.create(parsed.input))
     }
     case 'vote_feedback':
-      return isId(args.post_id) ? card(await db.feedbackAgentVote(runId, args.post_id)) : JSON.stringify({ error: 'post_id is required.' })
+      return isId(args.post_id) ? card(await writes.vote(args.post_id)) : JSON.stringify({ error: 'post_id is required.' })
     case 'comment_feedback': {
       const body = text(args.body, 2000)
       if (!isId(args.post_id) || !body) return JSON.stringify({ error: 'post_id and body are required.' })
-      return card(await db.feedbackAgentComment(runId, args.post_id, body))
+      return card(await writes.comment(args.post_id, body))
     }
     case 'cite_sources': {
       const ids = Array.isArray(args.ids) ? args.ids.filter(isId).slice(0, 3) : []

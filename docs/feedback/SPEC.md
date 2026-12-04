@@ -128,7 +128,7 @@ and "Salin alamat portal"; on the left the section navigation (a select on mobil
 | `masukan` (the default) | (top) | staff | Posts table with filters and bulk status, post sheet beside it, board manager for admins. |
 | `bantuan` | Konten | staff | Collections and articles, editor with preview and "Boleh dipakai AI". |
 | `rilis` | Konten | staff | Changelog drafts and published entries, linked posts. |
-| `umum`, `widget`, `ai`, `aturan`, `website`, `sso` | Pengaturan | admins | Name, colour, logo, archive; widget (live launcher preview, install snippet); AI; support rules; websites the AI reads (phase 5a); SSO. |
+| `umum`, `widget`, `ai`, `aturan`, `website`, `sso` | Pengaturan | admins | Name, colour, logo, archive; widget (live launcher preview, install snippet); AI, with "Uji asisten" (phase 5d: chat with the assistant using the unsaved form, nothing stored but the tokens, each step traced); support rules; websites the AI reads (phase 5a); SSO. |
 
 - An unknown product or section, and a settings section opened by a member, show the 404 page. Admins also open an
   archived product's workspace (to restore it); members do not see archived products.

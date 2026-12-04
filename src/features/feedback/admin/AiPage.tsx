@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Bot, CheckCircle2, CircleDollarSign, Coins, Hand, Settings, TriangleAlert, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { AI_USAGE_PERIODS, type AiPrice, type AiUsagePeriod, type AiUsageReport, type Product, type SemanticStatus, SEMANTIC_DIMENSIONS } from '@/features/feedback/contract'
+import { AI_USAGE_PERIODS, type AiPrice, type AiUsagePeriod, type AiUsageReport, type Product, type SemanticStatus, SEMANTIC_DIMENSIONS, usageCost } from '@/features/feedback/contract'
 import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -63,6 +63,7 @@ export default function AiPage() {
         </div>
       </div>
       <Tiles report={report} productId={productId} />
+      {report && <TestsLine report={report} productId={productId} />}
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="space-y-1.5"><CardTitle>Per hari</CardTitle><CardDescription>{METRICS[metric]} setiap hari pada periode ini.</CardDescription></div>
@@ -104,6 +105,18 @@ function ProviderCard({ data }: { data: AiResponse | undefined }) {
       {data && !ready && <p className="text-sm text-muted-foreground">Selama penyedia belum lengkap, semua pesan widget langsung ke tim.</p>}
     </CardContent>
   </Card>
+}
+
+/** Admins' test answers ("Uji asisten") of the period: apart from the tiles, which count visitors' answers. */
+function TestsLine({ report, productId }: { report: AiUsageReport; productId: number | null }) {
+  const rows = report.tests.filter(row => productId === null || row.product_id === productId)
+  if (!rows.length) return null
+  const turns = rows.reduce((sum, row) => sum + row.turns, 0)
+  const tokens = rows.reduce((sum, row) => sum + row.tokens_in + row.tokens_out, 0)
+  const priced = new Set(report.prices.map(price => price.model))
+  const unpriced = rows.some(row => !priced.has(row.model))
+  return <p className="text-sm text-muted-foreground">Uji asisten (tidak termasuk di atas): {formatNumber(turns)} jawaban, {formatCompact(tokens)} token,
+    perkiraan {formatUsd(usageCost(rows, report.prices))}{unpriced ? '*' : ''}.</p>
 }
 
 function Tiles({ report, productId }: { report: AiUsageReport | undefined; productId: number | null }) {

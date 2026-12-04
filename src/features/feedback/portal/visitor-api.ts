@@ -56,24 +56,27 @@ function readEvents<T>(body: ReadableStream<Uint8Array>, onEvent: (event: AgentE
       onEvent(event)
     }
     void (async () => {
-      const reader = body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      try {
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, { stream: true })
-          let end
-          while ((end = buffer.indexOf('\n\n')) >= 0) {
-            const part = buffer.slice(0, end)
-            buffer = buffer.slice(end + 2)
-            if (part.startsWith('data: ')) handle(JSON.parse(part.slice(6)) as AgentEvent)
-          }
-        }
-      } catch { /* the connection broke: the thread is read again below */ }
+      await readEventStream<AgentEvent>(body, handle).catch(() => { /* the connection broke: the thread is read again below */ })
       if (first) reject(new VisitorError('Koneksi terputus. Coba lagi.', 0))
       else if (!ended) onEvent({ t: 'done' })
     })()
   })
+}
+
+/** Reads a `text/event-stream` of JSON events (`data: {...}` blocks) to its end; rejects when the connection breaks. */
+export async function readEventStream<E>(body: ReadableStream<Uint8Array>, onEvent: (event: E) => void) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    buffer += decoder.decode(value, { stream: true })
+    let end
+    while ((end = buffer.indexOf('\n\n')) >= 0) {
+      const part = buffer.slice(0, end)
+      buffer = buffer.slice(end + 2)
+      if (part.startsWith('data: ')) onEvent(JSON.parse(part.slice(6)) as E)
+    }
+  }
 }

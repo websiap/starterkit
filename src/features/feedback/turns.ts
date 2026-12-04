@@ -69,16 +69,33 @@ export type AgentContext = {
 }
 
 const HISTORY_MESSAGES = 20
-const HISTORY_CHARS = 12_000
+export const HISTORY_CHARS = 12_000
+
+/**
+ * What the agent knows of a product, for a visitor's turn or an admin's test: null for a missing product, and for an
+ * archived one unless `archived` (a turn already started there still finishes).
+ */
+export type ProductContext = Pick<AgentContext, 'product' | 'rules' | 'boards' | 'articles'>
+
+export function productContext(sql: SqlStorage, productId: number, archived = false): ProductContext | null {
+  const product = sql.exec<{ id: number; slug: string; name: string; settings: string; ai_model: string | null }>(
+    `SELECT id, slug, name, settings, ai_model FROM fb_products WHERE id = ?${archived ? '' : ' AND archived_at IS NULL'}`, productId).toArray()[0]
+  if (!product) return null
+  const settings = readSettings(product.settings)
+  return {
+    product: { id: product.id, slug: product.slug, name: product.name, assistantName: settings.assistantName, instructions: settings.aiInstructions.slice(0, 2000), model: product.ai_model },
+    rules: sql.exec<AgentContext['rules'][number]>('SELECT id, title, when_text, instruction FROM fb_rules WHERE product_id = ? AND enabled = 1 ORDER BY position, id', product.id).toArray(),
+    boards: sql.exec<AgentContext['boards'][number]>('SELECT id, name, description FROM fb_boards WHERE product_id = ? AND is_public = 1 AND accepts_posts = 1 ORDER BY position', product.id).toArray(),
+    articles: sql.exec<AgentContext['articles'][number]>(`SELECT id, title, summary FROM fb_articles WHERE product_id = ? AND status = 'published' AND ai_allowed = 1
+      ORDER BY position, id LIMIT 200`, product.id).toArray(),
+  }
+}
 
 /** Everything a turn needs, in one read; null when the run is no longer running. */
 export function agentContext(sql: SqlStorage, runId: number): AgentContext | null {
   const run = runningRun(sql, runId)
   if (!run) return null
   const row = conversation(sql, run.conversation_id)!
-  const product = sql.exec<{ id: number; slug: string; name: string; settings: string; ai_model: string | null }>(
-    'SELECT id, slug, name, settings, ai_model FROM fb_products WHERE id = ?', run.product_id).one()
-  const settings = readSettings(product.settings)
   const recent = sql.exec<{ role: AgentContext['history'][number]['role']; body: string; cards: string }>(`SELECT role, body, cards FROM fb_messages
     WHERE conversation_id = ? AND role != 'note' ORDER BY seq DESC LIMIT ?`, row.id, HISTORY_MESSAGES).toArray()
   const history: AgentContext['history'] = []
@@ -90,13 +107,10 @@ export function agentContext(sql: SqlStorage, runId: number): AgentContext | nul
     history.unshift({ role: message.role, body: message.body, posts })
   }
   const visitor = sql.exec<{ kind: 'guest' | 'sso'; name: string }>('SELECT kind, name FROM fb_visitors WHERE id = ?', row.visitor_id).one()
+  const product = productContext(sql, run.product_id, true)!
   return {
     run: { id: run.id, conversation_id: row.id },
-    product: { id: product.id, slug: product.slug, name: product.name, assistantName: settings.assistantName, instructions: settings.aiInstructions.slice(0, 2000), model: product.ai_model },
-    rules: sql.exec<AgentContext['rules'][number]>('SELECT id, title, when_text, instruction FROM fb_rules WHERE product_id = ? AND enabled = 1 ORDER BY position, id', product.id).toArray(),
-    boards: sql.exec<AgentContext['boards'][number]>('SELECT id, name, description FROM fb_boards WHERE product_id = ? AND is_public = 1 AND accepts_posts = 1 ORDER BY position', product.id).toArray(),
-    articles: sql.exec<AgentContext['articles'][number]>(`SELECT id, title, summary FROM fb_articles WHERE product_id = ? AND status = 'published' AND ai_allowed = 1
-      ORDER BY position, id LIMIT 200`, product.id).toArray(),
+    ...product,
     history,
     visitor: { kind: visitor.kind, name: visitor.name },
     page: row.page_url ? { url: row.page_url, title: row.page_title } : null,
@@ -109,7 +123,7 @@ type PostCard = Extract<MessageCard, { type: 'post' }>
 type ToolFail = { error: string }
 
 /** A public, live post of the run's product (the root when it was merged), as a card. */
-function postCard(sql: SqlStorage, productId: number, postId: number, action: PostCard['action']): PostCard | null {
+export function postCard(sql: SqlStorage, productId: number, postId: number, action: PostCard['action']): PostCard | null {
   const row = sql.exec<{ id: number; slug: string; title: string; status: PostStatus; merged_into: number | null }>(`SELECT p.id, p.slug, p.title, p.status, p.merged_into
     FROM fb_posts p JOIN fb_boards b ON b.id = p.board_id WHERE p.product_id = ? AND p.id = ? AND b.is_public = 1`, productId, postId).toArray()[0]
   if (!row) return null
@@ -328,10 +342,19 @@ export function aiUsageReport(sql: SqlStorage, days: AiUsagePeriod, offsetMinute
       (SELECT COUNT(*) FROM fb_agent_runs r WHERE r.product_id = p.id AND r.started_at > ?) AS last_24h
     FROM fb_products p ORDER BY p.position, p.id`, now - DAY_MS).toArray()
     .map(({ settings, ...row }) => ({ ...row, limit: readSettings(settings).aiTurnsPerDay }))
+  const tests = sql.exec<AiUsageReport['tests'][number]>(`SELECT product_id, model, COUNT(*) AS turns, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out
+    FROM fb_ai_tests WHERE created_at >= ? GROUP BY product_id, model ORDER BY product_id, model`, today - (days - 1) * DAY_MS + shift).toArray()
   const prices = listAiPrices(sql)
-  const used = sql.exec<{ model: string }>("SELECT DISTINCT model FROM fb_agent_runs WHERE started_at > ? AND model != ''", now - 90 * DAY_MS).toArray().map(row => row.model)
+  const used = sql.exec<{ model: string }>(`SELECT model FROM fb_agent_runs WHERE started_at > ? AND model != ''
+    UNION SELECT model FROM fb_ai_tests WHERE created_at > ? AND model != ''`, now - 90 * DAY_MS, now - 90 * DAY_MS).toArray().map(row => row.model)
   const models = [...new Set([...used, ...prices.map(price => price.model)])].sort()
-  return { days, from: day(today - (days - 1) * DAY_MS), to: day(today), rows, limits, models, prices }
+  return { days, from: day(today - (days - 1) * DAY_MS), to: day(today), rows, limits, tests, models, prices }
+}
+
+/** One admin's test answer: its tokens, for the usage page. */
+export function recordAiTest(sql: SqlStorage, productId: number, model: string, usage: { input: number; output: number }, now = Date.now()) {
+  sql.exec('INSERT INTO fb_ai_tests (product_id, model, tokens_in, tokens_out, created_at) SELECT id, ?, ?, ?, ? FROM fb_products WHERE id = ?',
+    model.slice(0, 200), usage.input, usage.output, now, productId)
 }
 
 // ---- Model prices ----

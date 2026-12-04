@@ -2,7 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Collection, Product, SemanticStatus } from '@/features/feedback/contract'
-import { runTool, semanticSearch, type TurnState } from '@/features/feedback/agent/tools'
+import { runTool, runWrites, semanticSearch, type TurnState } from '@/features/feedback/agent/tools'
 import { setVectorStoreDouble, type VectorStore } from '@/features/feedback/vectors'
 import { database } from '@/server/db'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
@@ -194,7 +194,7 @@ describe('semantic search for the agent', () => {
     const keyword = await article(product.id, 'Printer tidak terdeteksi', 'Periksa kabel USB dan nyalakan ulang.')
     const db = database(env)
     const search = (semantic = semanticSearch(env, db, product.id)) =>
-      runTool(db, product.id, 0, 'search_help', JSON.stringify({ queries: ['printer'] }), turnState(), () => {}, semantic)
+      runTool(db, product.id, runWrites(db, 0), 'search_help', JSON.stringify({ queries: ['printer'] }), turnState(), () => {}, semantic)
     const articleIds = (text: string) => (JSON.parse(text) as { results: { article_id?: number }[] }).results.map(result => result.article_id)
 
     // Off: keywords only, so the article that says "pencetak" is not found.

@@ -6,9 +6,10 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { AI_FAILED, sseEvent, type AgentEvent } from '../contract'
-import { complete, type ChatMessage } from './client'
+import type { AgentContext } from '../turns'
+import { complete, type ChatMessage, type ProviderConfig } from './client'
 import { systemPrompt } from './prompt'
-import { TOOL_STATUS, TOOLS, runTool, semanticSearch, sourceCards, type TurnState } from './tools'
+import { TOOL_STATUS, TOOLS, runTool, runWrites, semanticSearch, sourceCards, type TurnState } from './tools'
 
 /** At most this many rounds of tool calls in one turn, and this long in total. */
 export const MAX_TOOL_ROUNDS = 6
@@ -62,57 +63,77 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
   }
   if (!config.baseUrl || !config.apiKey || !model) { await fail('AI provider is not configured.'); return }
 
-  const state: TurnState = { read: new Map(), readPages: new Map(), cited: [], citedPages: [], cards: [], handoff: null }
-  const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt(context) },
-    ...context.history.map((message): ChatMessage => message.role === 'visitor' ? { role: 'user', content: message.body }
-      : message.role === 'system' ? { role: 'user', content: `[system note: ${message.body}]` }
-        : { role: 'assistant', content: message.role === 'staff' ? `[team member] ${message.body}` : withPosts(message.body, message.posts) }),
-  ]
-  const usage = { input: 0, output: 0 }
-  let text = ''
-  let toolCalls = 0
-  const signal = AbortSignal.timeout(TURN_TIMEOUT_MS)
+  const state = turnState()
+  let answer: LoopResult
   try {
-    for (let round = 0; ; round++) {
-      const last = round >= MAX_TOOL_ROUNDS
-      const result = await complete({ baseUrl: config.baseUrl, apiKey: config.apiKey, model }, messages, last ? [] : TOOLS, delta => {
-        text += delta
-        emit({ t: 'delta', text: delta })
-      }, signal)
-      usage.input += result.usage.input
-      usage.output += result.usage.output
-      if (!result.toolCalls.length) break
-      messages.push({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls })
-      const alone = result.toolCalls.length === 1
-      for (const call of result.toolCalls) {
-        toolCalls++
-        const name = call.function.name
-        if (TOOL_STATUS[name]) emit({ t: 'status', text: TOOL_STATUS[name] })
-        const output = name === 'handoff_to_human' && !alone
-          ? JSON.stringify({ error: 'handoff_to_human must be called alone. Call it again by itself if still needed.' })
-          : await runTool(db, context.product.id, runId, name, call.function.arguments, state, card => emit({ t: 'card', card }), semantic)
-        messages.push({ role: 'tool', tool_call_id: call.id, content: output })
-      }
-      if (state.handoff) break
-    }
+    answer = await modelLoop({ baseUrl: config.baseUrl, apiKey: config.apiKey, model }, turnMessages(context), state, emit,
+      (name, args) => runTool(db, context.product.id, runWrites(db, runId), name, args, state, card => emit({ t: 'card', card }), semantic))
   } catch (error) {
     await fail(error instanceof Error ? error.message : String(error))
     return
   }
-  if (state.handoff) {
-    if (text) text += '\n\n'
-    text += state.handoff.notice
-    emit({ t: 'delta', text: (text === state.handoff.notice ? '' : '\n\n') + state.handoff.notice })
-  }
   const cards = [...sourceCards(state), ...state.cards]
   for (const card of cards) if (card.type !== 'post') emit({ t: 'card', card })
   const saved = await db.feedbackSaveAiReply(runId, {
-    text: text.trim(), cards, model, usage, toolCalls,
+    text: answer.text.trim(), cards, model, usage: answer.usage, toolCalls: answer.toolCalls,
     handoff: state.handoff && { reason: state.handoff.reason, ruleId: state.handoff.ruleId },
   })
   if (saved.saved && state.handoff) emit({ t: 'handoff' })
   emit({ t: 'done' })
+}
+
+export const turnState = (): TurnState => ({ read: new Map(), readPages: new Map(), cited: [], citedPages: [], cards: [], handoff: null })
+
+/** The system prompt and the history, as the model reads them. */
+export const turnMessages = (context: Omit<AgentContext, 'run'>): ChatMessage[] => [
+  { role: 'system', content: systemPrompt(context) },
+  ...context.history.map((message): ChatMessage => message.role === 'visitor' ? { role: 'user', content: message.body }
+    : message.role === 'system' ? { role: 'user', content: `[system note: ${message.body}]` }
+      : { role: 'assistant', content: message.role === 'staff' ? `[team member] ${message.body}` : withPosts(message.body, message.posts) }),
+]
+
+export type LoopResult = { text: string; usage: { input: number; output: number }; toolCalls: number; rounds: number }
+
+/**
+ * The model with tools, shared by a visitor's turn and an admin's test: at most 6 tool rounds and 90 seconds, a hand-off
+ * alone, and its notice added to the text. `tool` runs one call; a provider error or the timeout throws.
+ */
+export async function modelLoop(provider: ProviderConfig, messages: ChatMessage[], state: TurnState, emit: (event: AgentEvent) => void,
+  tool: (name: string, args: string) => Promise<string>): Promise<LoopResult> {
+  const usage = { input: 0, output: 0 }
+  let text = ''
+  let toolCalls = 0
+  let rounds = 0
+  const signal = AbortSignal.timeout(TURN_TIMEOUT_MS)
+  for (let round = 0; ; round++) {
+    const last = round >= MAX_TOOL_ROUNDS
+    rounds++
+    const result = await complete(provider, messages, last ? [] : TOOLS, delta => {
+      text += delta
+      emit({ t: 'delta', text: delta })
+    }, signal)
+    usage.input += result.usage.input
+    usage.output += result.usage.output
+    if (!result.toolCalls.length) break
+    messages.push({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls })
+    const alone = result.toolCalls.length === 1
+    for (const call of result.toolCalls) {
+      toolCalls++
+      const name = call.function.name
+      if (TOOL_STATUS[name]) emit({ t: 'status', text: TOOL_STATUS[name] })
+      const output = name === 'handoff_to_human' && !alone
+        ? JSON.stringify({ error: 'handoff_to_human must be called alone. Call it again by itself if still needed.' })
+        : await tool(name, call.function.arguments)
+      messages.push({ role: 'tool', tool_call_id: call.id, content: output })
+    }
+    if (state.handoff) break
+  }
+  if (state.handoff) {
+    const notice = state.handoff.notice
+    emit({ t: 'delta', text: (text ? '\n\n' : '') + notice })
+    text += (text ? '\n\n' : '') + notice
+  }
+  return { text, usage, toolCalls, rounds }
 }
 
 /** An earlier AI reply as the model reads it again: with the feedback it recorded, so that is not recorded twice. */

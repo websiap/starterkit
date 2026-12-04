@@ -12,6 +12,7 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
+import { AiPlayground } from './AiPlayground'
 import { formatCompact, formatNumber, formatUsd, periods, totals, usageKey } from './usage'
 
 const fieldErrors = (error: unknown) => (error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined)
@@ -56,7 +57,7 @@ export function AiSettings({ product }: { product: Product }) {
     {error(key) && <p className="text-sm text-destructive">{error(key)}</p>}
   </div>
 
-  return <Card>
+  return <div className="space-y-6"><Card>
     <CardHeader>
       <CardTitle>Asisten AI</CardTitle>
       <CardDescription>Menjawab pesan di widget dari pusat bantuan, mencatat masukan, dan meneruskan ke tim bila perlu.</CardDescription>
@@ -96,6 +97,8 @@ export function AiSettings({ product }: { product: Product }) {
       </form>
     </CardContent>
   </Card>
+  <AiPlayground product={product} ready={Boolean(ready)} draft={{ assistantName: form.assistantName, model: form.aiModel.trim(), instructions: form.aiInstructions }} />
+  </div>
 }
 
 /** Turns in the last 24 hours against the product's daily limit. */

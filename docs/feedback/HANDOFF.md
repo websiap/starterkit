@@ -32,7 +32,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - The local data now has a real provider (`cx/gpt-6.2-sol`, set by the user in Pengaturan > Asisten AI). The phase 5a
   manual pass used it for a website answer; the full phase 4 pass with a real model (PLAN's last phase 4 item) is
   still open.
-- `bun run check` and `bun run test` pass (601 tests); `init-project --check` OK.
+- `bun run check` and `bun run test` pass (605 tests); `init-project --check` OK.
 - Phases 0 to 5b are pushed on `usecase/feedback` (31c2c17b). The user asks for pushes explicitly.
 - 2026-12-04: **phase 5c built**, semantic search (PLAN "Phase 5c", deviations in PLAN's log): migration
   `feedback_0007_semantic` (`fb_semantic`, the rowless `fb_chunk_vectors` and `fb_vector_deletes`, triggers that queue
@@ -55,6 +55,13 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   with `[Recorded in this reply: ...]`, and a repeated vote answers a note, no card); a vote and a comment on one post
   showed two cards (one per post now); replies mixed "kamu" and "Anda" (the prompt asks for "kamu", like the widget).
   About 16 000 input tokens per turn is expected (2 to 4 model rounds, each resending prompt, tools, and results).
+- 2026-12-04: **phase 5d built**, "Uji asisten" (PLAN "Phase 5d", deviations in PLAN's log), committed and **not
+  pushed**: migration `feedback_0008_ai_tests`; `agent/trial.ts` (`runAiTest`, `testWrites`); `modelLoop`,
+  `turnMessages`, `turnState` in `agent/agent.ts`; `FeedbackWrites`/`runWrites` and the `trace` callback in
+  `agent/tools.ts`; `productContext` and `recordAiTest` in `turns.ts`; `POST /api/admin/feedback/products/:id/ai-test`;
+  `admin/AiPlayground.tsx` under the AI settings card; the "Uji asisten" line on `/admin/feedback/ai`. Tests in
+  `ai-test.test.ts`. Manual pass done in local dev with the real model (desktop, mobile). The installer fix for
+  metadata index types (`usecase/installer` 216fbf43) was handled by the user.
 - Work outside this branch for 5c: `main` (bae5bbfa, pushed: Vectorize shapes in `release.json`, remote bindings off
   in dev, preview, and tests) and `usecase/installer` (pushed: the `ai` and `vectorize` bindings; not released or
   deployed; the user allowed the `vectorize.write` OAuth scope and checked the token link).
@@ -73,9 +80,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Agreed with the user (2026-12-04), in this order:
   1. Phase 5c's real-index pass is done in production (above). The installer with `ai` and `vectorize` support must
      be deployed before anyone can install `feedback/v0.5.0` with it: older installers refuse it.
-  2. The UI and agent fixes are pushed and released as `feedback/v0.5.1` (not deployed). Once the user deploys it,
-     repeat scenarios E and F of the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the
-     real model.
+  2. The UI and agent fixes are released as `feedback/v0.5.1`; the user upgraded production to it. Repeat scenarios E
+     and F of the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the real model.
+  3. Phase 5d: ask the user to push and release; then its production pass ("Uji asisten" with semantic search on).
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the

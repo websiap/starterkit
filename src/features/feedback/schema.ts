@@ -369,6 +369,17 @@ const SEMANTIC = `CREATE TABLE fb_semantic (
     INSERT INTO fb_jobs (kind, run_at) VALUES ('vector_sync', 0);
   END;`
 
+// Phase 5d: the tokens of each admin's test answer ("Uji asisten"), apart from visitors' turns (fb_agent_runs).
+const AI_TESTS = `CREATE TABLE fb_ai_tests (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES fb_products(id) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    tokens_in INTEGER NOT NULL,
+    tokens_out INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX fb_ai_tests_created ON fb_ai_tests(created_at);`
+
 export const migrations: Migration[] = [
   { name: 'feedback_0001_core', sql: CORE },
   { name: 'feedback_0002_help', sql: HELP },
@@ -377,4 +388,5 @@ export const migrations: Migration[] = [
   { name: 'feedback_0005_web', sql: WEB },
   { name: 'feedback_0006_ai_prices', sql: AI_PRICES },
   { name: 'feedback_0007_semantic', sql: SEMANTIC },
+  { name: 'feedback_0008_ai_tests', sql: AI_TESTS },
 ]

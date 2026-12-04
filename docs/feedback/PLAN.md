@@ -194,6 +194,49 @@ Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Penggun
 - [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
 - [x] AI usage page: phase 5b below (agreed 2026-12-04, before semantic search)
+- [x] AI test room ("Uji asisten"): phase 5d below (agreed 2026-12-04, after the production pass)
+
+### Phase 5d: AI test room ("Uji asisten")
+
+Admins try the agent in the product's `ai` section before visitors meet it: the same prompt, tools, articles, website
+pages, rules, boards, and semantic search, with the settings form as it stands (saved or not). Nothing a test does is
+stored as data: no conversation, no post, vote, comment, or hand-off. Its tokens are recorded apart, so the usage page
+can show what tests cost without mixing them into visitors' answers or the product's daily limit.
+
+```
+/app/produk/<slug>/ai   (admins; under the settings form)
+  Uji asisten   "Memakai pengaturan di atas, termasuk yang belum disimpan. Tidak ada yang tersimpan."
+    chat (left): visitor bubbles, AI answers with source cards; post cards and hand-offs marked "Simulasi"
+      composer · "Mulai ulang"
+    trace (right; under the chat on mobile), per answer: each tool call in order
+      search_help: the queries, each result (article or page) and where it came from (kata kunci, semantik, or both),
+        or "Pencarian semantik mati" / "tidak tersedia"
+      read_article / read_page: title · search_feedback: the posts found
+      create/vote/comment: what would be written · handoff: reason and rule
+      model · rounds · tokens in/out · seconds
+/admin/feedback/ai  Pemakaian: one line "Uji asisten: N jawaban, X token, ~$Y" for the period and product filter
+```
+
+- `POST /api/admin/feedback/products/:id/ai-test` (admins, as `/api/admin`): `{ messages: [{ role: 'visitor'|'ai',
+  body, posts? }], draft: { assistantName, model, instructions } }`, the last message the visitor's; at most 20
+  messages and the history limits of a turn; the draft checked like the product settings. The browser keeps the
+  history. The answer is the turn's event stream plus `trace` and `usage` events (`TestEvent` in `contract.ts`).
+- The turn runs in the route's request (no `FeedbackAgent`, no run row), with the turn's limits (6 tool rounds, 90 s).
+  The model loop is shared with `runTurn`; the tools take their writes as a parameter: the real ones go through the
+  run's RPC methods, the test ones only check (the board exists and takes posts, the post is public) and answer as if
+  done (a created post has id 0).
+- Migration `feedback_0008_ai_tests`: `fb_ai_tests(id, product_id, model, tokens_in, tokens_out, created_at)`, one row
+  per test answer (write RPC). The usage report adds `tests` (per product and model in the period).
+- Works with the product's AI off (to try it first); refuses with the provider not configured.
+
+- [x] Shared model loop; tool writes as a parameter (real, test); `trace` from `search_help` (keyword or semantic)
+- [x] Route, context without a conversation, `fb_ai_tests`, the report's `tests`
+- [x] "Uji asisten" in the `ai` section; the usage line on `/admin/feedback/ai`
+- [x] Tests: nothing written by a test (posts, votes, comments, conversations, runs), the draft used, trace and usage
+      events, the test row and report, admins only, refusals
+- [x] Manual pass in local dev with the real model: desktop and mobile, an unsaved instruction used, a simulated
+      post, the usage line; no console errors
+- [ ] Manual pass in production after a release (semantic results marked in the trace)
 
 ### Phase 5c: semantic search (optional)
 
@@ -445,3 +488,8 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   every chunk; the real model found articles from paraphrases sharing no keyword, kept an `aiAllowed: false` article
   and a draft out, voted, commented, and created posts, handed off on request, and answered in English. Two UI fixes
   followed (the full "Terindeks" bar was red; a time ahead of the device's clock read "dalam 2 detik").
+- 2026-12-04: phase 5d built, "Uji asisten". As planned, plus: the panel sits under the AI settings card, so saving the
+  form starts the test chat over (the section remounts on save); `productContext` is shared by a turn and a test (a
+  turn still reads an archived product's context); the tools take their writes as `FeedbackWrites` (`runWrites` for a
+  visitor's turn, `testWrites` in `agent/trial.ts`); `modelLoop` is the loop both share; the widget's event reader is
+  `readEventStream` in `portal/visitor-api.ts`, used by both.
