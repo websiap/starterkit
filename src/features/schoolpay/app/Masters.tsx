@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarRange, CheckCircle2, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CalendarRange, CheckCircle2, ChevronRight, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Badge } from '@/ui/components/badge'
@@ -14,11 +14,13 @@ import { Switch } from '@/ui/components/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { useViewParam } from '@/ui/DetailDrawer'
 import { NewPasswordField } from '@/ui/NewPasswordField'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { date, request } from '@/ui/shared'
 import { METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMethod, type SchoolClass } from '../contract'
 import { Field } from './fields'
+import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
 
 const YEARS = '/api/schoolpay/years'
@@ -47,14 +49,14 @@ function YearDialog({ suggested, onClose }: { suggested: number; onClose: () => 
   )
 }
 
-function ClassDialog({ yearId, schoolClass, onClose }: { yearId: number; schoolClass?: SchoolClass; onClose: () => void }) {
+function ClassDialog({ year, schoolClass, onClose }: { year: AcademicYear; schoolClass?: SchoolClass; onClose: () => void }) {
   const [grade, setGrade] = useState(schoolClass ? String(schoolClass.grade) : '')
   return (
-    <FormDialog title={schoolClass ? `Ubah kelas ${schoolClass.name}` : 'Kelas baru'} description="Tingkat menentukan tarif per tingkat pada jenis pembayaran."
+    <FormDialog title={schoolClass ? `Ubah kelas ${schoolClass.name} (${year.name})` : `Kelas baru ${year.name}`} description="Tingkat menentukan tarif per tingkat pada jenis pembayaran."
       submit={schoolClass ? 'Simpan' : 'Buat kelas'} busyLabel="Menyimpan…" canSubmit={grade !== ''} onClose={onClose}
       onSubmit={async (data) => {
         const body = { name: data.get('name'), grade: Number(grade) }
-        if (schoolClass) await request(`${CLASSES}/${schoolClass.id}`, 'PUT', body); else await request(`${CLASSES}?tahun=${yearId}`, 'POST', body)
+        if (schoolClass) await request(`${CLASSES}/${schoolClass.id}`, 'PUT', body); else await request(`${CLASSES}?tahun=${year.id}`, 'POST', body)
         toast.success(schoolClass ? 'Kelas disimpan.' : `Kelas ${String(body.name)} dibuat.`)
         onClose()
       }}>
@@ -69,78 +71,93 @@ function ClassDialog({ yearId, schoolClass, onClose }: { yearId: number; schoolC
   )
 }
 
+/** A year's classes, in the year's drawer: classes belong to one year, so each year gets its own (moved up in Persiapan). */
+function YearClasses({ year, onAdd, onEdit, onRemove }: { year: AcademicYear; onAdd: () => void; onEdit: (schoolClass: SchoolClass) => void; onRemove: (schoolClass: SchoolClass) => void }) {
+  const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`${CLASSES}?tahun=${year.id}`] })
+  const items = classes.data?.items ?? []
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold">Kelas</h3>
+        <Button variant="outline" size="sm" onClick={onAdd}><Plus />Kelas baru</Button>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Setiap tahun ajaran punya daftar kelasnya sendiri. Siswa dinaikkan ke kelas tahun berikutnya di <Link className="underline underline-offset-4" to="/app/persiapan">Persiapan tahun ajaran</Link>.
+      </p>
+      {classes.isLoading ? <Skeleton className="h-24 w-full" /> : items.length === 0 ? (
+        <EmptyState icon={School} title="Belum ada kelas" description={`Buat kelas untuk tahun ajaran ${year.name}. Nama kelas boleh sama dengan tahun lain.`} />
+      ) : (
+        <Frame>
+          <TableHeader><TableRow><TableHead>Kelas</TableHead><TableHead>Tingkat</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
+          <TableBody>
+            {items.map(schoolClass => (
+              <TableRow key={schoolClass.id}>
+                <TableCell className="font-medium">{schoolClass.name}</TableCell>
+                <TableCell>{schoolClass.grade}</TableCell>
+                <TableCell className="text-right">{schoolClass.students}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <Button variant="ghost" size="icon" aria-label={`Ubah ${schoolClass.name}`} onClick={() => onEdit(schoolClass)}><Pencil /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Hapus ${schoolClass.name}`} onClick={() => onRemove(schoolClass)} disabled={schoolClass.students > 0}><Trash2 /></Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Frame>
+      )}
+    </section>
+  )
+}
+
+/** Tahun ajaran: each row opens the year's drawer (`?tahun=<id>`) with its classes, activation, and delete. */
 function YearsTab() {
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: [YEARS] })
-  const [params] = useSearchParams()
-  const [picked, setPicked] = useState<number | null>(() => Number(params.get('tahun')) || null)
+  const view = useViewParam('tahun')
   const [dialog, setDialog] = useState<'year' | 'class' | { edit: SchoolClass } | null>(null)
   const [removing, setRemoving] = useState<{ year: AcademicYear } | { schoolClass: SchoolClass } | null>(null)
   const [activating, setActivating] = useState<AcademicYear | null>(null)
   const items = years.data?.items ?? []
-  const selected = items.find(year => year.id === picked) ?? items.find(year => year.active) ?? null
-  const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`${CLASSES}?tahun=${selected?.id}`], enabled: selected !== null })
+  const viewed = items.find(year => String(year.id) === view.id) ?? null
   const suggested = items.length ? Math.max(...items.map(year => year.startYear)) + 1 : new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1
 
   if (years.isLoading) return <Skeleton className="h-32 w-full" />
   return (
-    <div className="space-y-6">
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">Tahun ajaran</h2>
-          <Button onClick={() => setDialog('year')}><Plus />Tahun ajaran baru</Button>
-        </div>
-        {items.length === 0 ? (
-          <EmptyState icon={CalendarRange} title="Belum ada tahun ajaran" description="Buat tahun ajaran pertama; tahun itu langsung aktif dan menjadi bawaan di semua halaman." />
-        ) : (
-          <Frame>
-            <TableHeader><TableRow><TableHead>Tahun</TableHead><TableHead className="text-right">Kelas</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead>Status</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
-            <TableBody>
-              {items.map(year => (
-                <TableRow key={year.id} data-state={selected?.id === year.id ? 'selected' : undefined}>
-                  <TableCell><button type="button" className="font-medium hover:text-primary hover:underline" onClick={() => setPicked(year.id)} aria-pressed={selected?.id === year.id}>{year.name}</button></TableCell>
-                  <TableCell className="text-right">{year.classes}</TableCell>
-                  <TableCell className="text-right">{year.students}</TableCell>
-                  <TableCell>{year.active ? <Badge>Aktif</Badge> : <Button variant="outline" size="sm" onClick={() => setActivating(year)}><CheckCircle2 />Jadikan aktif</Button>}</TableCell>
-                  <TableCell><Button variant="ghost" size="icon" aria-label={`Hapus ${year.name}`} onClick={() => setRemoving({ year })} disabled={year.classes > 0}><Trash2 /></Button></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Frame>
-        )}
-      </section>
-
-      {selected && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold">Kelas {selected.name}</h2>
-            <Button variant="outline" onClick={() => setDialog('class')}><Plus />Kelas baru</Button>
-          </div>
-          {classes.isLoading ? <Skeleton className="h-24 w-full" /> : (classes.data?.items.length ?? 0) === 0 ? (
-            <EmptyState icon={School} title="Belum ada kelas" description={`Buat kelas untuk tahun ajaran ${selected.name}.`} />
-          ) : (
-            <Frame>
-              <TableHeader><TableRow><TableHead>Kelas</TableHead><TableHead>Tingkat</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
-              <TableBody>
-                {classes.data!.items.map(schoolClass => (
-                  <TableRow key={schoolClass.id}>
-                    <TableCell className="font-medium">{schoolClass.name}</TableCell>
-                    <TableCell>{schoolClass.grade}</TableCell>
-                    <TableCell className="text-right">{schoolClass.students}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <Button variant="ghost" size="icon" aria-label={`Ubah ${schoolClass.name}`} onClick={() => setDialog({ edit: schoolClass })}><Pencil /></Button>
-                      <Button variant="ghost" size="icon" aria-label={`Hapus ${schoolClass.name}`} onClick={() => setRemoving({ schoolClass })} disabled={schoolClass.students > 0}><Trash2 /></Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Frame>
-          )}
-        </section>
+    <div className="space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">Kelas dibuat per tahun ajaran. Pilih tahun untuk mengatur kelasnya.</p>
+        <Button onClick={() => setDialog('year')}><Plus />Tahun ajaran baru</Button>
+      </div>
+      {items.length === 0 ? (
+        <EmptyState icon={CalendarRange} title="Belum ada tahun ajaran" description="Buat tahun ajaran pertama; tahun itu langsung aktif dan menjadi bawaan di semua halaman." />
+      ) : (
+        <Frame>
+          <TableHeader><TableRow><TableHead>Tahun ajaran</TableHead><TableHead className="text-right">Kelas</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead>Status</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
+          <TableBody>
+            {items.map(year => (
+              <TableRow key={year.id} className="cursor-pointer" data-state={view.id === String(year.id) ? 'selected' : undefined} onClick={() => view.open(year.id)}>
+                <TableCell><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={(event) => { event.stopPropagation(); view.open(year.id) }}>{year.name}</button></TableCell>
+                <TableCell className="text-right">{year.classes}</TableCell>
+                <TableCell className="text-right">{year.students}</TableCell>
+                <TableCell>{year.active && <Badge>Aktif</Badge>}</TableCell>
+                <TableCell className="whitespace-nowrap text-sm text-muted-foreground"><span className="inline-flex items-center gap-1">Atur kelas<ChevronRight className="size-4" aria-hidden /></span></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Frame>
       )}
 
+      <ListDrawer view={view} rows={items} loading={false} error="Tahun ajaran tidak ditemukan."
+        title={viewed && `Tahun ajaran ${viewed.name}`} status={viewed?.active && <Badge>Aktif</Badge>}
+        subtitle={viewed && `Juli ${viewed.startYear} – Juni ${viewed.startYear + 1} · ${viewed.classes} kelas · ${viewed.students} siswa`}
+        actions={viewed && <>
+          {!viewed.active && <Button variant="outline" onClick={() => setActivating(viewed)}><CheckCircle2 />Jadikan aktif</Button>}
+          <Button variant="outline" onClick={() => setRemoving({ year: viewed })} disabled={viewed.classes > 0} title={viewed.classes > 0 ? 'Hapus kelasnya dulu.' : undefined}><Trash2 />Hapus</Button>
+        </>}>
+        {viewed && <YearClasses year={viewed} onAdd={() => setDialog('class')} onEdit={schoolClass => setDialog({ edit: schoolClass })} onRemove={schoolClass => setRemoving({ schoolClass })} />}
+      </ListDrawer>
+
       {dialog === 'year' && <YearDialog suggested={suggested} onClose={() => setDialog(null)} />}
-      {dialog === 'class' && selected && <ClassDialog yearId={selected.id} onClose={() => setDialog(null)} />}
-      {dialog && typeof dialog === 'object' && selected && <ClassDialog yearId={selected.id} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
+      {dialog === 'class' && viewed && <ClassDialog year={viewed} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === 'object' && viewed && <ClassDialog year={viewed} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={activating !== null} onOpenChange={(open) => { if (!open) setActivating(null) }} confirmLabel="Jadikan aktif"
         title={`Jadikan ${activating?.name ?? ''} tahun ajaran aktif?`}
         description={<>Tahun aktif menjadi bawaan di kasir, siswa, laporan, dan tunggakan. Untuk menyiapkan tahun depan, tahun ini cukup dibuat, tidak perlu diaktifkan: lihat <Link className="underline" to="/app/persiapan">Persiapan tahun ajaran</Link>.</>}
@@ -150,7 +167,7 @@ function YearsTab() {
         description="Hanya data yang belum dipakai yang bisa dihapus."
         onConfirm={async () => {
           if (!removing) return
-          if ('year' in removing) { await request(`${YEARS}/${removing.year.id}`, 'DELETE'); if (picked === removing.year.id) setPicked(null) }
+          if ('year' in removing) { await request(`${YEARS}/${removing.year.id}`, 'DELETE'); view.close() }
           else await request(`${CLASSES}/${removing.schoolClass.id}`, 'DELETE')
           toast.success('Dihapus.')
         }} />

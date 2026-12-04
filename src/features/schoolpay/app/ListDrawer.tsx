@@ -4,7 +4,7 @@ import { DetailDrawer, type useViewParam } from '@/ui/DetailDrawer'
 
 /**
  * A list page's record in the starter's drawer, opened by `?view=<id>`; ↑ ↓ (J / K) step through the rows on screen.
- * Shared by Transaksi (receipts) and Verifikasi transfer (requests).
+ * Shared by Transaksi (receipts), Verifikasi transfer (requests), Beasiswa, and Data sekolah (years).
  */
 export function ListDrawer({ view, rows, title, subtitle, status, actions, loading, error, children }: {
   view: ReturnType<typeof useViewParam>
