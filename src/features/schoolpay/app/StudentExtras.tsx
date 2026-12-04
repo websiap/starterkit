@@ -18,6 +18,7 @@ import type { Guardian, Student, StudentSavings, TransactionRow } from '../contr
 import { Field } from './fields'
 import { Money } from './labels'
 import { useMe } from './me'
+import { SavingsPanel } from './Savings'
 
 /** Bendahara: the accounts that see this student on the guardian portal, signing in with a phone number. */
 function Guardians({ student }: { student: Student }) {
@@ -56,18 +57,27 @@ function Guardians({ student }: { student: Student }) {
   )
 }
 
-/** On the student page: links to the cashier and savings, and the student's payments. */
+/** On the student page: the cashier link, the savings opened in place, and the student's payments. */
 export function StudentExtras({ student }: { student: Student }) {
   const { me } = useMe()
   const savings = useQuery<StudentSavings>({ queryKey: [`/api/schoolpay/students/${student.id}/savings`] })
   const payments = useQuery<ListPage<TransactionRow>>({ queryKey: [`/api/schoolpay/payments?siswa=${student.id}&size=20`] })
+  const [savingsOpen, setSavingsOpen] = useState(false)
   const rows = payments.data?.items ?? []
   return (
     <>
       <div className="flex flex-wrap gap-2">
         <Button asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>
-        <Button variant="outline" asChild><Link to={`/app/kasir?mode=tabungan&siswa=${student.id}`}><PiggyBank />Tabungan{savings.data ? <> · <Money value={savings.data.balance} /></> : null}</Link></Button>
+        <Button variant="outline" aria-expanded={savingsOpen} aria-controls="student-savings" onClick={() => setSavingsOpen(open => !open)}>
+          <PiggyBank />Tabungan{savings.data ? <> · <Money value={savings.data.balance} /></> : null}
+        </Button>
       </div>
+      {savingsOpen && (
+        <section id="student-savings" className="space-y-3">
+          <h2 className="font-semibold">Tabungan</h2>
+          <SavingsPanel studentId={student.id} />
+        </section>
+      )}
       {rows.length > 0 && (
         <section className="space-y-3">
           <h2 className="font-semibold">Pembayaran{payments.data!.total > rows.length ? ` (${rows.length} terakhir dari ${payments.data!.total})` : ''}</h2>
