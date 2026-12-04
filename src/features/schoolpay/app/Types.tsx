@@ -215,6 +215,69 @@ function TariffDialog({ type, onClose }: { type: PaymentType; onClose: () => voi
   )
 }
 
+/**
+ * "Salin dari tahun lalu": the previous year's types, each one chosen or not (all but those the year already has, by name,
+ * are chosen to start with). The server checks the names again.
+ */
+function CopyDialog({ year, previous, current, onClose }: { year: AcademicYear; previous?: AcademicYear; current: PaymentType[]; onClose: () => void }) {
+  const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${previous?.id}`], enabled: !!previous })
+  const rows = types.data?.items ?? []
+  const names = new Set(current.map(type => type.name))
+  const [picked, setPicked] = useState<Set<number> | null>(null)
+  const chosen = picked ?? new Set(rows.filter(type => !names.has(type.name)).map(type => type.id))
+  const allowed = rows.filter(type => !names.has(type.name)).map(type => type.id)
+  const everyChosen = allowed.length > 0 && allowed.every(id => chosen.has(id))
+
+  function toggle(id: number, on: boolean) {
+    const next = new Set(chosen)
+    if (on) next.add(id)
+    else next.delete(id)
+    setPicked(next)
+  }
+
+  return (
+    <FormDialog title={`Salin jenis ke ${year.name}`}
+      description={previous ? `Jenis dari ${previous.name} yang dipilih disalin beserta tarifnya. Jenis yang namanya sudah ada di ${year.name} dilewati.` : `Tahun ajaran ${year.startYear - 1}/${year.startYear} belum ada, jadi tidak ada yang bisa disalin.`}
+      submit={`Salin ${chosen.size} jenis`} busyLabel="Menyalin…" canSubmit={!!previous && chosen.size > 0} onClose={onClose}
+      onSubmit={async () => {
+        const result = await request<{ copied: number; skipped: number }>(`${TYPES}/copy?tahun=${year.id}`, 'POST', { typeIds: [...chosen] })
+        toast.success(`${result.copied} jenis disalin${result.skipped ? `, ${result.skipped} sudah ada` : ''}.`)
+        onClose()
+      }}>
+      {previous && (
+        <>
+          {types.isLoading ? <Skeleton className="h-40 w-full" /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{previous.name} belum punya jenis pembayaran.</p> : (
+            <>
+              <div className="flex justify-end">
+                <Button type="button" variant="ghost" size="sm" disabled={allowed.length === 0} onClick={() => setPicked(everyChosen ? new Set() : new Set(allowed))}>{everyChosen ? 'Hapus semua pilihan' : 'Pilih semua'}</Button>
+              </div>
+              <ul className="max-h-72 divide-y overflow-y-auto rounded-md border">
+                {rows.map(type => {
+                  const taken = names.has(type.name)
+                  const id = `copy-type-${type.id}`
+                  return (
+                    <li key={type.id} className="flex items-start gap-3 p-3">
+                      <Checkbox id={id} className="mt-1" checked={!taken && chosen.has(type.id)} disabled={taken} onCheckedChange={(on) => toggle(type.id, on === true)} />
+                      <Label htmlFor={id} className="grid flex-1 cursor-pointer gap-0.5 font-normal">
+                        <span className="text-sm font-medium">{type.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {type.kind === 'monthly' ? `${rupiah(type.amount)} per bulan` : `${rupiah(type.amount)} sekali bayar`}
+                          {type.grades.length > 0 ? ` · ${type.grades.length} tarif kelas` : ''}
+                          {taken ? ` · sudah ada di ${year.name}` : ''}
+                        </span>
+                      </Label>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </FormDialog>
+  )
+}
+
 /** Jenis pembayaran: types per year, their invoices, tariff changes. Bendahara only. */
 export default function Types() {
   const { me, loading } = useMe()
@@ -222,7 +285,7 @@ export default function Types() {
   const [yearPick, setYearPick] = useState('')
   const yearId = Number(yearPick || years.data?.items.find(year => year.active)?.id || 0)
   const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${yearId}`], enabled: yearId > 0 })
-  const [dialog, setDialog] = useState<{ edit?: PaymentType; create?: true; generate?: PaymentType; tariff?: PaymentType } | null>(null)
+  const [dialog, setDialog] = useState<{ edit?: PaymentType; create?: true; copy?: true; generate?: PaymentType; tariff?: PaymentType } | null>(null)
   const [removing, setRemoving] = useState<PaymentType | null>(null)
 
   if (loading) return <Skeleton className="h-40 w-full" />
@@ -234,7 +297,7 @@ export default function Types() {
     <div className="space-y-6">
       <PageHeader title="Jenis pembayaran" description="Jenis dan tarif per tahun ajaran, lalu tagihan untuk siswa."
         actions={yearId > 0 && <>
-          <Button variant="outline" onClick={() => void request<{ copied: number; skipped: number }>(`${TYPES}/copy?tahun=${yearId}`, 'POST').then(r => toast.success(`${r.copied} jenis disalin${r.skipped ? `, ${r.skipped} sudah ada` : ''}.`)).catch((e: Error) => toast.error(e.message))}><Copy />Salin dari tahun lalu</Button>
+          <Button variant="outline" onClick={() => setDialog({ copy: true })}><Copy />Salin dari tahun lalu</Button>
           <Button onClick={() => setDialog({ create: true })}><Plus />Jenis baru</Button>
         </>} />
       <Select value={yearId ? String(yearId) : ''} onValueChange={setYearPick}>
@@ -270,6 +333,7 @@ export default function Types() {
           </Table>
         </div>
       )}
+      {dialog?.copy && year && <CopyDialog year={year} previous={years.data?.items.find(y => y.startYear === year.startYear - 1)} current={items} onClose={() => setDialog(null)} />}
       {dialog?.create && <TypeDialog yearId={yearId} onClose={() => setDialog(null)} />}
       {dialog?.edit && <TypeDialog yearId={yearId} type={dialog.edit} onClose={() => setDialog(null)} />}
       {dialog?.generate && <GenerateDialog type={dialog.generate} yearId={yearId} onClose={() => setDialog(null)} />}

@@ -84,8 +84,11 @@ export function deleteType(sql: SqlStorage, userId: number, id: number): { ok: t
   return { ok: true }
 }
 
-/** "Salin dari tahun lalu": copies the previous year's types (tariffs included) into `yearId`, skipping names it has. */
-export function copyTypes(sql: SqlStorage, userId: number, requested: number | null): { copied: number; skipped: number } | SchoolpayError {
+/**
+ * "Salin dari tahun lalu": copies the chosen types of the previous year (tariffs included) into `yearId`. `typeIds` are
+ * ids of that previous year's types; a chosen name the year already has is skipped and counted.
+ */
+export function copyTypes(sql: SqlStorage, userId: number, requested: number | null, typeIds: unknown): { copied: number; skipped: number } | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
   const yearId = requested ?? activeYearId(sql)
@@ -96,12 +99,16 @@ export function copyTypes(sql: SqlStorage, userId: number, requested: number | n
   if (!previous) return conflict(`Tahun ajaran ${year.start_year - 1}/${year.start_year} belum ada, jadi tidak ada yang disalin.`)
   const rows = sql.exec<Row>(`${SELECT} WHERE t.year_id = ? ORDER BY t.sort, t.id`, previous.id).toArray()
   if (rows.length === 0) return conflict(`Tahun ajaran ${previous.name} belum punya jenis pembayaran.`)
+  if (!Array.isArray(typeIds) || typeIds.length === 0 || !typeIds.every(id => Number.isInteger(id) && id > 0)) return invalid('Pilih jenis pembayaran yang akan disalin.')
+  const chosen = new Set(typeIds as number[])
+  const picked = rows.filter(row => chosen.has(row.id))
+  if (picked.length !== chosen.size) return invalid(`Ada jenis yang bukan milik ${previous.name}.`)
   let copied = 0
-  for (const row of rows) {
+  for (const row of picked) {
     if (nameTaken(sql, yearId, row.name)) continue
     insert(sql, yearId, { name: row.name, kind: row.kind, amount: row.amount, sort: row.sort, active: row.active === 1, grades: gradesOf(sql, row.id) }, row.id)
     copied++
   }
   if (copied > 0) writeAudit(sql, actor, { action: 'Jenis pembayaran disalin', detail: { dari: previous.name, ke: year.name, jumlah: copied } })
-  return { copied, skipped: rows.length - copied }
+  return { copied, skipped: picked.length - copied }
 }

@@ -36,13 +36,17 @@ describe('payment types', () => {
     expect(list.items.map(t => [t.name, t.invoices])).toEqual([['Uang Gedung', 3]])
   })
 
-  it('copies the previous year\'s types once, tariffs included', async () => {
+  it('copies only the chosen types of the previous year once, tariffs included', async () => {
     const b = await billing()
-    expect(await b.json(b.send('POST', `/api/schoolpay/types/copy?tahun=${b.next.id}`))).toEqual({ copied: 2, skipped: 0 })
-    expect(await b.json(b.send('POST', `/api/schoolpay/types/copy?tahun=${b.next.id}`))).toEqual({ copied: 0, skipped: 2 })
+    const copy = (typeIds: unknown) => b.send('POST', `/api/schoolpay/types/copy?tahun=${b.next.id}`, { typeIds })
+    expect((await copy([])).status).toBe(400)
+    expect((await copy([b.spp.id, b.spp.id + 999])).status).toBe(400)
+    expect((await b.send('POST', `/api/schoolpay/types/copy?tahun=${b.next.id}`)).status).toBe(400)
+    expect(await b.json(copy([b.spp.id]))).toEqual({ copied: 1, skipped: 0 })
+    expect(await b.json(copy([b.spp.id, b.gedung.id]))).toEqual({ copied: 1, skipped: 1 })
     const copied = await b.json<{ items: PaymentType[] }>(b.send('GET', `/api/schoolpay/types?tahun=${b.next.id}`))
     expect(copied.items.map(t => [t.name, t.amount, t.grades])).toEqual([['SPP', 300000, [{ grade: 8, amount: 350000 }]], ['Uang Gedung', 1500000, []]])
-    expect((await b.send('POST', `/api/schoolpay/types/copy?tahun=${b.year.id}`)).status).toBe(409)
+    expect((await b.send('POST', `/api/schoolpay/types/copy?tahun=${b.year.id}`, { typeIds: [b.spp.id] })).status).toBe(409)
   })
 })
 
