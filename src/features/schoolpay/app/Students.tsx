@@ -16,7 +16,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
-import { STUDENT_STATUS_LABEL, STUDENT_STATUSES, type AcademicYear, type ImportIssue, type SchoolClass, type Student, type StudentStatus } from '../contract'
+import { isStaff, STUDENT_STATUS_LABEL, STUDENT_STATUSES, type AcademicYear, type ImportIssue, type SchoolClass, type Student, type StudentStatus } from '../contract'
 import { useMe } from './me'
 import { PromotionDialog } from './PromotionDialog'
 import { StudentForm } from './StudentForm'
@@ -39,16 +39,16 @@ const IMPORT_EXAMPLE = [['NIS', 'Nama', 'Kelas', 'Jenis kelamin', 'Nama wali', '
 export default function Students() {
   const { me, loading } = useMe()
   const table = useDataTable<Student>({ endpoint: '/api/schoolpay/students', facets: ['status'], defaultSort: 'name', extra: EXTRA })
-  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: !!me?.role })
+  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: isStaff(me?.role) })
   const yearId = table.extra.tahun || String(years.data?.items.find(year => year.active)?.id ?? '')
-  const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`/api/schoolpay/classes?tahun=${yearId}`], enabled: !!me?.role && yearId !== '' })
+  const classes = useQuery<{ items: SchoolClass[] }>({ queryKey: [`/api/schoolpay/classes?tahun=${yearId}`], enabled: isStaff(me?.role) && yearId !== '' })
   const [form, setForm] = useState<{ student?: Student } | null>(null)
   const [importing, setImporting] = useState(false)
   const [moving, setMoving] = useState(false)
   const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' } | null>(null)
 
   if (loading) return <Skeleton className="h-40 w-full" />
-  if (!me?.role) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Hubungi bendahara." />
+  if (!isStaff(me?.role)) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Hubungi bendahara." />
   const admin = me.role === 'bendahara'
   const archived = table.extra.arsip === '1'
 

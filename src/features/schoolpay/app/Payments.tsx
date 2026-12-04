@@ -10,7 +10,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { EmptyState, PageHeader } from '@/ui/page'
-import type { CashierList, PaymentMethod, TransactionRow } from '../contract'
+import { isStaff, type CashierList, type PaymentMethod, type TransactionRow } from '../contract'
 import { Money } from './labels'
 import { useMe } from './me'
 
@@ -31,10 +31,10 @@ const columns: Column<TransactionRow>[] = [
 export default function Payments() {
   const { me, loading } = useMe()
   const table = useDataTable<TransactionRow>({ endpoint: '/api/schoolpay/payments', facets: ['status'], defaultSort: '-date', extra: EXTRA })
-  const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: !!me?.role })
+  const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: isStaff(me?.role) })
   const cashiers = useQuery<CashierList>({ queryKey: ['/api/schoolpay/cashiers'], enabled: me?.role === 'bendahara' })
   if (loading) return <Skeleton className="h-40 w-full" />
-  if (!me?.role) return <EmptyState title="Hanya untuk petugas" />
+  if (!isStaff(me?.role)) return <EmptyState title="Hanya untuk petugas" />
   const { extra, setExtra } = table
   const sum = (table.data as { sum?: number } | undefined)?.sum
 

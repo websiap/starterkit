@@ -33,7 +33,7 @@ try {
   if (!login.user) fail('Login gagal. Periksa --username dan SEED_PASSWORD.')
   if (login.user!.role !== 'admin') fail('Akun ini bukan admin (bendahara).')
   await seedDemo(send, password, console.log)
-  console.log(`\n✓ Selesai. Masuk sebagai ${values.username} (bendahara) atau kasir1 (kata sandi sama; kasir1 wajib menggantinya).`)
+  console.log(`\n✓ Selesai. Masuk sebagai ${values.username} (bendahara) atau kasir1, atau wali 0812 0000 0001 (kata sandi sama; kasir1 dan wali wajib menggantinya).`)
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error))
 }

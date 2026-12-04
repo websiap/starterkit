@@ -180,4 +180,42 @@ export const migrations: Migration[] = [
     sql: `ALTER TABLE schoolpay_transactions ADD COLUMN printed INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE schoolpay_savings ADD COLUMN printed INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // The guardian portal (SPEC 9): member accounts linked to students, and manual transfer requests with a proof
+    // image in the private bucket, approved into a normal transaction.
+    name: 'schoolpay_0003_portal',
+    sql: `CREATE TABLE schoolpay_guardians (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    student_id INTEGER NOT NULL REFERENCES schoolpay_students(id),
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    PRIMARY KEY (user_id, student_id)
+  );
+  CREATE INDEX schoolpay_guardians_student ON schoolpay_guardians(student_id);
+  CREATE TABLE schoolpay_payment_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES schoolpay_students(id),
+    guardian_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    method_id INTEGER NOT NULL REFERENCES schoolpay_methods(id),
+    total INTEGER NOT NULL CHECK(total > 0),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 300),
+    proof_key TEXT NOT NULL CHECK(length(proof_key) <= 100),
+    proof_type TEXT NOT NULL CHECK(proof_type IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+    proof_size INTEGER NOT NULL CHECK(proof_size > 0),
+    status TEXT NOT NULL DEFAULT 'menunggu' CHECK(status IN ('menunggu', 'disetujui', 'ditolak', 'dibatalkan')),
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    reject_reason TEXT ${REASON('reject_reason')},
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE INDEX schoolpay_payment_requests_status ON schoolpay_payment_requests(status, id);
+  CREATE INDEX schoolpay_payment_requests_student ON schoolpay_payment_requests(student_id);
+  CREATE TABLE schoolpay_payment_request_lines (
+    request_id INTEGER NOT NULL REFERENCES schoolpay_payment_requests(id),
+    line_id INTEGER NOT NULL REFERENCES schoolpay_invoice_lines(id),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    PRIMARY KEY (request_id, line_id)
+  );
+  ALTER TABLE schoolpay_transactions ADD COLUMN request_id INTEGER REFERENCES schoolpay_payment_requests(id);
+  CREATE UNIQUE INDEX schoolpay_transactions_request ON schoolpay_transactions(request_id) WHERE request_id IS NOT NULL;`,
+  },
 ]

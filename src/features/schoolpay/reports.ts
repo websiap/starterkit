@@ -4,6 +4,7 @@ import {
   type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SchoolpayError,
 } from './contract'
 import { activeYearId } from './masters'
+import { pendingCount } from './portal'
 import { schoolYearStart } from './time'
 
 // Reports (SPEC 10): daily cash per cashier and method, arrears per class and student up to a month, savings
@@ -142,6 +143,6 @@ export function dashboard(sql: SqlStorage, userId: number): Dashboard | Schoolpa
   const savings = sql.exec<{ b: number }>(`SELECT coalesce(sum(CASE type WHEN 'deposit' THEN amount ELSE -amount END), 0) AS b FROM schoolpay_savings WHERE voided_at IS NULL`).one().b
   return {
     today: day, incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
-    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: 0,
+    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql),
   }
 }

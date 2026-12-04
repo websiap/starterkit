@@ -6,12 +6,12 @@ import type { Me } from './contract'
 import { withSql, world } from './test-support'
 
 describe('migration and plugin', () => {
-  it('creates the core tables and the system payment methods', async () => {
+  it('creates the tables and the system payment methods', async () => {
     await world()
     const tables = await withSql(sql => sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'schoolpay_%' ORDER BY name").toArray().map(row => row.name))
     expect(tables).toEqual([
-      'schoolpay_academic_years', 'schoolpay_audit', 'schoolpay_classes', 'schoolpay_counters', 'schoolpay_enrollments', 'schoolpay_invoice_lines',
-      'schoolpay_invoices', 'schoolpay_methods', 'schoolpay_payment_types', 'schoolpay_savings', 'schoolpay_scholarship_categories', 'schoolpay_scholarships',
+      'schoolpay_academic_years', 'schoolpay_audit', 'schoolpay_classes', 'schoolpay_counters', 'schoolpay_enrollments', 'schoolpay_guardians', 'schoolpay_invoice_lines',
+      'schoolpay_invoices', 'schoolpay_methods', 'schoolpay_payment_request_lines', 'schoolpay_payment_requests', 'schoolpay_payment_types', 'schoolpay_savings', 'schoolpay_scholarship_categories', 'schoolpay_scholarships',
       'schoolpay_staff', 'schoolpay_students', 'schoolpay_transaction_lines', 'schoolpay_transactions', 'schoolpay_type_grade_tariffs',
     ])
     const methods = await withSql(sql => sql.exec<{ kind: string }>('SELECT kind FROM schoolpay_methods ORDER BY sort').toArray().map(row => row.kind))

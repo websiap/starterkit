@@ -30,7 +30,7 @@ const SELECT = `SELECT v.id, v.number, v.date, v.type, v.amount, m.name AS metho
   LEFT JOIN schoolpay_transactions t ON t.id = v.transaction_id`
 
 /** Entries oldest first with the running balance of the entries not voided, and whether `actor` may void each. */
-function ledger(sql: SqlStorage, actor: Actor, studentId: number): SavingsEntry[] {
+export function ledger(sql: SqlStorage, actor: Actor, studentId: number): SavingsEntry[] {
   let balance = 0
   return sql.exec<Row>(`${SELECT} WHERE v.student_id = ? ORDER BY v.date, v.id`, studentId).toArray().map(row => {
     const voided = row.voided_at !== null

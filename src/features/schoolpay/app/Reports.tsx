@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { CopyTsv } from '@/ui/CopyTsv'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type DailyCash, type SavingsBalances, type SchoolClass } from '../contract'
+import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type DailyCash, type SavingsBalances, type SchoolClass } from '../contract'
 import { Money } from './labels'
 import { useMe } from './me'
 import { longDate } from './ReceiptPage'
@@ -170,7 +170,7 @@ export default function Reports() {
   const { me, loading } = useMe()
   const [params, setParams] = useSearchParams()
   if (loading || !me) return <Skeleton className="h-40 w-full" />
-  if (!me.role) return <EmptyState icon={BarChart3} title="Hanya untuk petugas" />
+  if (!isStaff(me.role)) return <EmptyState icon={BarChart3} title="Hanya untuk petugas" />
   const tab = params.get('tab') ?? 'setoran'
   return (
     <div className="space-y-6">

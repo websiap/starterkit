@@ -1,14 +1,18 @@
-import { BarChart3, Database, GraduationCap, History, Home, PiggyBank, Receipt, ScrollText, Users, Wallet } from 'lucide-react'
+import { BarChart3, BadgeCheck, Database, FileText, GraduationCap, History, Home, PiggyBank, Receipt, ScrollText, Users, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { isStaff } from './contract'
 import { loadMe, roleNow } from './app/me'
 
 const bendahara = () => roleNow() === 'bendahara'
-const staff = () => roleNow() !== null
+const staff = () => isStaff(roleNow())
+const wali = () => roleNow() === 'wali'
 
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
     { area: 'app', path: '/app/kasir', label: 'Kasir', icon: Wallet, order: 10, visible: staff },
+    { area: 'app', path: '/app/verifikasi', label: 'Verifikasi transfer', icon: BadgeCheck, order: 11, visible: staff },
+    { area: 'app', path: '/app/transfer', label: 'Transfer saya', icon: FileText, order: 10, visible: wali },
     { area: 'app', path: '/app/transaksi', label: 'Transaksi', icon: History, order: 12, visible: staff },
     { area: 'app', path: '/app/tabungan', label: 'Tabungan', icon: PiggyBank, order: 25, visible: staff },
     { area: 'app', path: '/app/siswa', label: 'Siswa & tagihan', icon: Users, order: 20, visible: staff },

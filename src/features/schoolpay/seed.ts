@@ -106,5 +106,9 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     }
   }
   log(`${payments} transaksi, ${deposits} setoran tabungan.`)
+
+  log('Akun wali…')
+  await api('POST', '/api/schoolpay/methods', { name: 'Transfer Mandiri', kind: 'transfer', sort: 11 })
+  await api('POST', `/api/schoolpay/students/${listed[0]!.id}/guardians`, { phone: '0812 0000 0001', password })
   return { yearId: year.id, types, random, payments, deposits, scholarships }
 }

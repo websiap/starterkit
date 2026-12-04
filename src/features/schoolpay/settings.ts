@@ -24,6 +24,11 @@ const declaration = defineSettings({
       description: 'Teks di bagian bawah kuitansi.',
       default: 'Simpan kuitansi ini sebagai bukti pembayaran yang sah.', maxLength: 300,
     },
+    'schoolpay.bankAccounts': {
+      section: 'schoolpay', type: 'textarea', label: 'Rekening untuk transfer wali',
+      description: 'Tampil di portal wali saat membayar lewat transfer. Satu rekening per baris, misalnya: BSI 7123456789 a.n. Yayasan Contoh.',
+      default: '', maxLength: 600,
+    },
     'schoolpay.timezone': {
       section: 'schoolpay', type: 'text', label: 'Zona waktu',
       description: 'Nama zona IANA, misalnya Asia/Jakarta. Menentukan tanggal transaksi hari ini.',

@@ -7,14 +7,16 @@ import { localDate } from './time'
 
 export type Actor = { userId: number; username: string; role: Role | null }
 
-/** Bendahara: an active core admin. Kasir: an active member with a `schoolpay_staff` row. Else no role. */
+/** Bendahara: an active core admin. Kasir: an active member with a `schoolpay_staff` row. Wali: an active member linked to a student. Else no role. */
 export function actorOf(sql: SqlStorage, userId: number): Actor {
   const user = sql.exec<{ username: string; role: string; active: number }>('SELECT username, role, active FROM users WHERE id = ?', userId).toArray()[0]
   const none: Actor = { userId, username: user?.username ?? '', role: null }
   if (!user || user.active !== 1) return none
   if (user.role === 'admin') return { ...none, role: 'bendahara' }
   const staff = sql.exec('SELECT 1 FROM schoolpay_staff WHERE user_id = ?', userId).toArray().length > 0
-  return staff ? { ...none, role: 'kasir' } : none
+  if (staff) return { ...none, role: 'kasir' }
+  const guardian = sql.exec('SELECT 1 FROM schoolpay_guardians WHERE user_id = ? LIMIT 1', userId).toArray().length > 0
+  return guardian ? { ...none, role: 'wali' } : none
 }
 
 /** The actor when their role is one of `roles`, else a 403 error. */

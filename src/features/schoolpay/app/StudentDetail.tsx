@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { STUDENT_STATUS_LABEL, type Invoice, type StudentInvoices } from '../contract'
+import { isStaff, STUDENT_STATUS_LABEL, type Invoice, type StudentInvoices } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { useMe } from './me'
@@ -99,7 +99,7 @@ function InvoiceCard({ invoice, admin, onEdit, onCancel }: { invoice: Invoice; a
 export default function StudentDetail() {
   const { id } = useParams()
   const { me } = useMe()
-  const query = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${id}/invoices`], enabled: !!me?.role })
+  const query = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${id}/invoices`], enabled: isStaff(me?.role) })
   const [dialog, setDialog] = useState<{ edit?: Invoice; cancel?: Invoice } | null>(null)
   if (query.isLoading || !me) return <Skeleton className="h-60 w-full" />
   if (!query.data) return <EmptyState title="Siswa tidak ditemukan" description={query.error?.message} />

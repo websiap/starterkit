@@ -26,6 +26,7 @@ describe('bun run seed', () => {
     expect(await count('schoolpay_transactions')).toBe(payments)
     expect(await count('schoolpay_savings')).toBe(deposits)
     expect(await count('schoolpay_scholarships')).toBe(scholarships)
+    expect(await count('schoolpay_guardians')).toBe(1)
     expect(await withSql(sql => sql.exec<{ n: number }>('SELECT count(*) AS n FROM schoolpay_invoice_lines WHERE paid > tariff').one().n)).toBe(0)
     await expect(seedDemo(send, PASSWORD)).rejects.toThrow('Sudah ada tahun ajaran')
   }, 60_000)

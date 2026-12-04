@@ -1,7 +1,16 @@
 // Shared by routes, server code and the browser: types and input parsing. No React, Hono, or database imports.
 
-/** Bendahara is a core admin; kasir a member with a `schoolpay_staff` row (SPEC 2). */
-export type Role = 'bendahara' | 'kasir'
+/** Bendahara is a core admin; kasir a member with a `schoolpay_staff` row; wali a member linked to students (SPEC 2, 9). */
+export type Role = 'bendahara' | 'kasir' | 'wali'
+
+/** Bendahara or kasir: the school's staff, as opposed to a guardian. */
+export const isStaff = (role: Role | null | undefined): role is 'bendahara' | 'kasir' => role === 'bendahara' || role === 'kasir'
+
+/**
+ * ProjectConfig `username.normalize`: a phone number typed any common way (`0812-3456-7890`, `+62 812…`) becomes its
+ * stored digits (`62812…`), so guardians sign in with their number; anything else (staff usernames) stays as typed.
+ */
+export const loginName = (typed: string): string => (/^[+\d\s().-]+$/.test(typed.trim()) ? phoneValue(typed.trim()) : null) ?? typed
 
 /** What the browser learns about the signed-in account. It only hides menu entries; every RPC resolves the actor again. */
 export type Me = { role: Role | null; /** Today in the school's timezone. */ today: string }
@@ -437,3 +446,41 @@ export type SavingsBalanceRow = { studentId: number; name: string; nis: string; 
 export type SavingsBalanceClass = { classId: number | null; className: string; students: number; balance: number }
 export type SavingsBalances = { classes: SavingsBalanceClass[]; students: SavingsBalanceRow[]; balance: number }
 export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number }
+
+// ---------- Guardian portal (SPEC 9) ----------
+
+export type Guardian = { userId: number; username: string; active: boolean }
+export type RequestStatus = 'menunggu' | 'disetujui' | 'ditolak' | 'dibatalkan'
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = { menunggu: 'Menunggu verifikasi', disetujui: 'Disetujui', ditolak: 'Ditolak', dibatalkan: 'Dibatalkan' }
+export type RequestLine = { lineId: number; typeName: string; yearName: string; label: string; amount: number; /** What is left on the line now. */ remaining: number }
+export type PaymentRequest = {
+  id: number; studentId: number; studentName: string; nis: string; className: string | null; guardian: string | null
+  methodName: string; total: number; note: string; status: RequestStatus; createdAt: string
+  decidedBy: string | null; decidedAt: string | null; rejectReason: string | null
+  proofType: string; transaction: { id: number; number: string; token: string; voided: boolean } | null; lines: RequestLine[]
+}
+export type RequestRow = Omit<PaymentRequest, 'lines' | 'note' | 'decidedBy' | 'decidedAt' | 'rejectReason' | 'proofType' | 'transaction'>
+/** A linked student as the guardian sees them on the portal's first page. */
+export type GuardianChild = { student: Student; remaining: number; savings: number; pending: number }
+export type GuardianStudent = {
+  student: Student; invoices: Invoice[]; savings: { balance: number; entries: SavingsEntry[] }
+  receipts: { number: string; token: string; date: string; total: number; methodName: string; voided: boolean }[]
+  /** Lines in a pending request cannot go into another one. */ pendingLines: number[]
+  methods: { id: number; name: string }[]; bankAccounts: string
+}
+export type TransferInput = { studentId: number; methodId: number; note: string; lineIds: number[] }
+
+export function parseTransfer(value: unknown): TransferInput | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const studentId = parseId(input.studentId)
+  if (studentId === null) return invalid('Siswa tidak valid.')
+  const methodId = parseId(input.methodId)
+  if (methodId === null) return invalid('Pilih rekening tujuan transfer.')
+  const note = text(input.note ?? '', 300, true)
+  if (note === null) return invalid('Catatan paling banyak 300 karakter.')
+  const ids = Array.isArray(input.lineIds) ? input.lineIds.map(parseId) : []
+  if (ids.length === 0 || ids.length > 60 || ids.some(id => id === null)) return invalid('Pilih tagihan yang dibayar.')
+  if (new Set(ids).size !== ids.length) return invalid('Ada tagihan yang dipilih dua kali.')
+  return { studentId, methodId, note, lineIds: ids as number[] }
+}

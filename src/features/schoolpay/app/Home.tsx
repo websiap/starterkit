@@ -6,16 +6,18 @@ import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
-import { rupiah, type AcademicYear, type Dashboard } from '../contract'
+import { isStaff, rupiah, type AcademicYear, type Dashboard } from '../contract'
 import { useMe } from './me'
+import { PortalHome } from './Portal'
 
 /** Beranda: today's and this month's income, arrears up to this month, savings; a kasir sees their own income. */
 export default function Home() {
   const { me } = useMe()
-  const board = useQuery<Dashboard>({ queryKey: ['/api/schoolpay/dashboard'], enabled: !!me?.role })
+  const board = useQuery<Dashboard>({ queryKey: ['/api/schoolpay/dashboard'], enabled: isStaff(me?.role) })
   const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: me?.role === 'bendahara' })
   if (!me) return <Skeleton className="h-40 w-full" />
-  if (!me.role) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Akun Anda belum terdaftar sebagai kasir. Hubungi bendahara." />
+  if (!me.role) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Akun Anda belum tertaut ke siswa atau terdaftar sebagai kasir. Hubungi bendahara sekolah." />
+  if (me.role === 'wali') return <PortalHome />
   const admin = me.role === 'bendahara'
   if (admin && years.data && years.data.items.length === 0) {
     return (

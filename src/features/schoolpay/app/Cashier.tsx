@@ -15,7 +15,7 @@ import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
+import { isStaff, METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { useMe } from './me'
@@ -64,8 +64,8 @@ export default function Cashier() {
   const [date, setDate] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const data = useQuery<CashierStudent>({ queryKey: [`/api/schoolpay/cashier/${studentId}`], enabled: !!studentId && !!me?.role })
-  const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: !!me?.role })
+  const data = useQuery<CashierStudent>({ queryKey: [`/api/schoolpay/cashier/${studentId}`], enabled: !!studentId && isStaff(me?.role) })
+  const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: isStaff(me?.role) })
   const admin = me?.role === 'bendahara'
 
   const lines = data.data?.lines ?? []

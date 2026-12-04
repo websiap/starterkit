@@ -4,6 +4,8 @@
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  // Proofs of transfer uploaded by guardians (SPEC 9). Private: served only through an authorized API route.
+  "r2_buckets": [{ "binding": "PRIVATE_FILES", "bucket_name": "school-payment-private-files" }],
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "SchoolPaymentDb" }]
   },

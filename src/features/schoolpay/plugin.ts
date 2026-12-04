@@ -7,6 +7,7 @@ import * as cashier from './cashier'
 import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
+import * as portal from './portal'
 import * as reports from './reports'
 import * as savings from './savings'
 import * as scholarships from './scholarships'
@@ -94,6 +95,19 @@ const plugin = definePlugin({
     schoolpayArrears: read(({ sql }: RpcContext, userId: number, yearId: number | null, month: number | null, classId: number | null) => reports.arrears(sql, userId, yearId, month, classId)),
     schoolpaySavingsBalances: read(({ sql }: RpcContext, userId: number) => reports.savingsBalances(sql, userId)),
     schoolpayDashboard: read(({ sql }: RpcContext, userId: number) => reports.dashboard(sql, userId)),
+
+    schoolpayGuardianList: read(({ sql }: RpcContext, userId: number, studentId: number) => portal.listGuardians(sql, userId, studentId)),
+    schoolpayGuardianAdd: write(({ storage, env }: RpcContext, userId: number, studentId: number, input: unknown) => portal.addGuardian(storage, env.AUTH_PEPPER, userId, studentId, input)),
+    schoolpayGuardianRemove: write(({ sql }: RpcContext, userId: number, studentId: number, memberId: number) => portal.removeGuardian(sql, userId, studentId, memberId)),
+    schoolpayPortalChildren: read(({ sql }: RpcContext, userId: number) => portal.guardianChildren(sql, userId)),
+    schoolpayPortalStudent: read(({ sql }: RpcContext, userId: number, studentId: number) => portal.guardianStudent(sql, userId, studentId)),
+    schoolpayRequestCreate: write(({ sql }: RpcContext, userId: number, input: unknown, proof: { key: string; type: string; size: number }) => portal.createRequest(sql, userId, input, proof)),
+    schoolpayRequestList: read(({ sql }: RpcContext, userId: number, search: string) => portal.listRequests(sql, userId, search)),
+    schoolpayRequestGet: read(({ sql }: RpcContext, userId: number, id: number) => portal.getRequest(sql, userId, id)),
+    schoolpayRequestProof: read(({ sql }: RpcContext, userId: number, id: number) => portal.requestProof(sql, userId, id)),
+    schoolpayRequestApprove: write(({ sql }: RpcContext, userId: number, id: number) => portal.approveRequest(sql, userId, id)),
+    schoolpayRequestReject: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => portal.rejectRequest(sql, userId, id, input)),
+    schoolpayRequestCancel: write(({ sql }: RpcContext, userId: number, id: number) => portal.cancelRequest(sql, userId, id)),
 
     schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

@@ -20,7 +20,7 @@ import { studentById } from './students'
 type OpenRow = { id: number; invoice_id: number; month: number | null; base_tariff: number; tariff: number; paid: number; type_name: string; year_name: string; start_year: number; type_sort: number }
 
 /** Lines of the student's invoices that are not cancelled and not settled: something left, or overpaid. */
-function openLines(sql: SqlStorage, studentId: number): OpenLine[] {
+export function openLines(sql: SqlStorage, studentId: number): OpenLine[] {
   return sql.exec<OpenRow>(`SELECT l.id, l.invoice_id, l.month, l.base_tariff, l.tariff, l.paid, t.name AS type_name, y.name AS year_name, y.start_year, t.sort AS type_sort
     FROM schoolpay_invoice_lines l JOIN schoolpay_invoices i ON i.id = l.invoice_id JOIN schoolpay_payment_types t ON t.id = i.type_id
     JOIN schoolpay_academic_years y ON y.id = t.year_id
@@ -82,11 +82,21 @@ export function pay(sql: SqlStorage, userId: number, value: unknown): Receipt | 
   if (isError(actor)) return actor
   const input = parsePay(value)
   if (isError(input)) return input
+  const id = record(sql, actor, input, null)
+  return isError(id) ? id : receipt(sql, actor, id)!
+}
+
+/**
+ * Checks a payment against the current rows and records it: the transaction, its lines, `paid` of each line, and a
+ * linked savings entry for method Tabungan. Also the approval of a guardian's transfer (`requestId`). Returns its id.
+ */
+export function record(sql: SqlStorage, actor: Actor, input: PayInput, requestId: number | null): number | SchoolpayError {
+  const userId = actor.userId
   const checked = check(sql, actor, input)
   if (isError(checked)) return checked
   const number = nextNumber(sql, 'payment', checked.date)
-  const id = sql.exec<{ id: number }>(`INSERT INTO schoolpay_transactions (number, token, student_id, date, method_id, total, note, recorded_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, number, receiptToken(), input.studentId, checked.date, checked.methodId, checked.total, input.note, userId).one().id
+  const id = sql.exec<{ id: number }>(`INSERT INTO schoolpay_transactions (number, token, student_id, date, method_id, total, note, recorded_by, request_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, number, receiptToken(), input.studentId, checked.date, checked.methodId, checked.total, input.note, userId, requestId).one().id
   for (const item of input.lines) {
     sql.exec('INSERT INTO schoolpay_transaction_lines (transaction_id, line_id, amount) VALUES (?, ?, ?)', id, item.lineId, item.amount)
     sql.exec('UPDATE schoolpay_invoice_lines SET paid = paid + ? WHERE id = ?', item.amount, item.lineId)
@@ -97,7 +107,7 @@ export function pay(sql: SqlStorage, userId: number, value: unknown): Receipt | 
   if (input.lines.some(item => item.amount < 0)) {
     writeAudit(sql, actor, { action: 'Lebih bayar dipakai', detail: { nomor: number, total: checked.total, kredit: input.lines.filter(item => item.amount < 0).reduce((sum, item) => sum - item.amount, 0) } })
   }
-  return receipt(sql, actor, id)!
+  return id
 }
 
 // ---------- Reading ----------
