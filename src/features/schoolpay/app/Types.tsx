@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Copy, FilePlus2, KeyRound, Pencil, Plus, Receipt, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Copy, FilePlus2, KeyRound, Pencil, Plus, Receipt, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Badge } from '@/ui/components/badge'
@@ -319,12 +319,14 @@ export default function Types() {
               {items.map(type => (
                 <TableRow key={type.id}>
                   <TableCell><div className="font-medium">{type.name}{!type.active && <Badge variant="secondary" className="ml-2">Nonaktif</Badge>}</div>
-                    {type.grades.length > 0 && <div className="text-xs text-muted-foreground">{type.grades.map(g => `Tk ${g.grade}: ${rupiah(g.amount)}`).join(' · ')}</div>}</TableCell>
+                    {type.grades.length > 0 && <div className="text-xs text-muted-foreground">{type.grades.map(g => `Tingkat ${g.grade}: ${rupiah(g.amount)}`).join(' · ')}</div>}</TableCell>
                   <TableCell className="hidden sm:table-cell">{type.kind === 'monthly' ? 'Bulanan' : 'Sekali bayar'}</TableCell>
                   <TableCell className="text-right"><Money value={type.amount} />{type.kind === 'monthly' && <span className="text-xs text-muted-foreground">/bln</span>}</TableCell>
                   <TableCell className="hidden text-right md:table-cell">{type.invoices}</TableCell>
                   <TableCell className="whitespace-nowrap text-right">
-                    <Button variant="outline" size="sm" onClick={() => setDialog({ generate: type })} disabled={!type.active}><FilePlus2 /><span className="hidden lg:inline">Buat tagihan</span></Button>
+                    {!type.active ? null : type.uninvoiced > 0
+                      ? <Button variant="outline" size="sm" onClick={() => setDialog({ generate: type })}><FilePlus2 />Buat {type.uninvoiced} tagihan</Button>
+                      : <span className="inline-flex items-center gap-1 px-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-emerald-600" aria-hidden />Semua sudah ditagih</span>}
                     <RowActions label={`Aksi untuk ${type.name}`} actions={[
                       { label: 'Ubah tarif tagihan', icon: SlidersHorizontal, onSelect: () => setDialog({ tariff: type }), hidden: type.invoices === 0 },
                       { label: 'Ubah jenis', icon: Pencil, onSelect: () => setDialog({ edit: type }) },

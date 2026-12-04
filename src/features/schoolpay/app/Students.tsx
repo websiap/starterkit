@@ -20,6 +20,7 @@ import { isStaff, STUDENT_STATUS_LABEL, STUDENT_STATUSES, type AcademicYear, typ
 import { useMe } from './me'
 import { PromotionDialog } from './PromotionDialog'
 import { StudentForm } from './StudentForm'
+import { ABOVE_ROW, ClickableRows, ROW_LINK } from './rows'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: STUDENT_STATUSES.map(value => ({ value, label: STUDENT_STATUS_LABEL[value] })) }]
 const EXTRA = ['tahun', 'kelas', 'arsip', 'tagihan'] as const
@@ -58,7 +59,7 @@ export default function Students() {
     toast.success(done)
   }
   const nameCell = (s: Student) => <div>
-    <Link to={`/app/siswa/${s.id}`} className="font-medium hover:text-primary hover:underline">{s.name}</Link>
+    <Link to={`/app/siswa/${s.id}`} data-row-link className={ROW_LINK}>{s.name}</Link>
     <div className="text-xs text-muted-foreground sm:hidden">{s.nis} · {s.className ?? 'tanpa kelas'}{s.status !== 'aktif' ? ` · ${STUDENT_STATUS_LABEL[s.status]}` : ''}</div>
   </div>
   const wide = 'hidden sm:table-cell'
@@ -107,9 +108,9 @@ export default function Students() {
         )}
       </div>
 
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama atau NIS…"
+      <ClickableRows><DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama atau NIS…"
         empty={archived ? 'Belum ada siswa yang diarsipkan.' : table.extra.tagihan === 'belum' ? 'Semua siswa aktif yang punya kelas sudah ditagih untuk setiap jenis pembayaran aktif.' : table.extra.tagihan === 'lebih' ? 'Tidak ada siswa dengan lebih bayar.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}
-        actions={admin ? (s => <RowActions label={`Aksi untuk ${s.name}`}
+        actions={admin ? (s => <div className={ABOVE_ROW}><RowActions label={`Aksi untuk ${s.name}`}
           actions={[
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
             { label: 'Tandai lulus', icon: GraduationCap, onSelect: () => void change(s, 'status', { status: 'lulus' }, `${s.name} ditandai lulus.`), hidden: s.status !== 'aktif' || s.archived },
@@ -119,7 +120,7 @@ export default function Students() {
           danger={[
             { label: 'Siswa keluar', icon: UserMinus, onSelect: () => setPending({ student: s, kind: 'keluar' }), hidden: s.status === 'keluar' || s.archived },
             { label: 'Arsipkan', icon: Archive, onSelect: () => setPending({ student: s, kind: 'archive' }), hidden: s.archived },
-          ]} />) : undefined} />
+          ]} /></div>) : undefined} /></ClickableRows>
 
       {form && <StudentForm student={form.student} onClose={() => setForm(null)} />}
       {moving && <PromotionDialog onClose={() => setMoving(false)} />}

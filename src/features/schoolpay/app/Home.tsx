@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertCircle, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, School, UserX, Wallet, type LucideIcon } from 'lucide-react'
@@ -62,6 +63,16 @@ function Tasks({ tasks }: { tasks: Task[] }) {
   )
 }
 
+/** A Beranda figure that opens the page behind it; `more` says where, so the card reads as something to open. */
+function CardLink({ to, more, children }: { to: string; more: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="group relative block rounded-lg transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>div]:pb-9 [&>div]:transition-colors group-hover:[&>div]:border-primary/40">
+      {children}
+      <span className="absolute bottom-3 left-4 inline-flex items-center gap-1 text-xs font-medium text-primary">{more}<ChevronRight className="size-3.5" aria-hidden /></span>
+    </Link>
+  )
+}
+
 /** Beranda: the bendahara's work to do, then today's and this month's income, arrears up to this month, savings; a kasir sees their own income. */
 export default function Home() {
   const { me } = useMe()
@@ -80,6 +91,7 @@ export default function Home() {
     )
   }
   const d = board.data
+  const today = me.today
   const loading = board.isLoading
   return (
     <div className="space-y-6">
@@ -87,10 +99,18 @@ export default function Home() {
         actions={<Button asChild><Link to="/app/kasir"><Wallet />Kasir</Link></Button>} />
       {admin && (d ? <Tasks tasks={tasksOf(d)} /> : <Skeleton className="h-24 w-full" />)}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={admin ? 'Pemasukan hari ini' : 'Pemasukan Anda hari ini'} icon={Wallet} loading={loading} value={rupiah(d?.incomeToday ?? 0)} hint={`${d?.transactionsToday ?? 0} transaksi tunai/transfer`} />
-        <StatCard label={admin ? 'Pemasukan bulan ini' : 'Pemasukan Anda bulan ini'} icon={CalendarDays} loading={loading} value={rupiah(d?.incomeMonth ?? 0)} />
-        <StatCard label="Tunggakan" icon={AlertCircle} loading={loading} value={rupiah(d?.arrears ?? 0)} hint={d?.arrearsMonthLabel ? <Link className="underline-offset-4 hover:underline" to="/app/laporan?tab=tunggakan">sampai {d.arrearsMonthLabel}</Link> : undefined} />
-        <StatCard label="Saldo tabungan" icon={PiggyBank} loading={loading} value={rupiah(d?.savings ?? 0)} hint={<Link className="underline-offset-4 hover:underline" to="/app/laporan?tab=tabungan">per kelas</Link>} />
+        <CardLink to={`/app/transaksi?from=${today}&to=${today}`} more="Lihat transaksi">
+          <StatCard className="h-full" label={admin ? 'Pemasukan hari ini' : 'Pemasukan Anda hari ini'} icon={Wallet} loading={loading} value={rupiah(d?.incomeToday ?? 0)} hint={`${d?.transactionsToday ?? 0} transaksi tunai/transfer`} />
+        </CardLink>
+        <CardLink to={`/app/transaksi?from=${today.slice(0, 8)}01&to=${today}`} more="Lihat transaksi">
+          <StatCard className="h-full" label={admin ? 'Pemasukan bulan ini' : 'Pemasukan Anda bulan ini'} icon={CalendarDays} loading={loading} value={rupiah(d?.incomeMonth ?? 0)} />
+        </CardLink>
+        <CardLink to="/app/laporan?tab=tunggakan" more="Lihat per siswa">
+          <StatCard className="h-full" label="Tunggakan" icon={AlertCircle} loading={loading} value={rupiah(d?.arrears ?? 0)} hint={d?.arrearsMonthLabel ? `sampai ${d.arrearsMonthLabel}` : undefined} />
+        </CardLink>
+        <CardLink to="/app/laporan?tab=tabungan" more="Lihat per kelas">
+          <StatCard className="h-full" label="Saldo tabungan" icon={PiggyBank} loading={loading} value={rupiah(d?.savings ?? 0)} />
+        </CardLink>
       </div>
     </div>
   )

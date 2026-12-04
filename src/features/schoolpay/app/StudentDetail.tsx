@@ -15,8 +15,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
+import { StatCard } from '@/ui/StatCard'
 import { request } from '@/ui/shared'
-import { isStaff, STUDENT_STATUS_LABEL, type Invoice, type InvoiceLine, type StudentInvoices, type StudentSavings } from '../contract'
+import { isStaff, lineIsDue, rupiah, STUDENT_STATUS_LABEL, type Invoice, type InvoiceLine, type StudentInvoices, type StudentSavings } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { MissingInvoices } from './MissingInvoices'
@@ -164,6 +165,7 @@ export default function StudentDetail() {
   if (!sections.includes(section as (typeof SECTIONS)[number])) return <Navigate replace to={`/app/siswa/${student.id}`} />
   const open = invoices.filter(invoice => !invoice.cancelled)
   const remaining = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, line.remaining), 0), 0)
+  const arrears = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + (lineIsDue({ month: line.month, yearName: invoice.yearName }, me.today) ? Math.max(0, line.remaining) : 0), 0), 0)
   const overpaid = open.reduce((sum, invoice) => sum + invoice.lines.reduce((s, line) => s + Math.max(0, -line.remaining), 0), 0)
   const address = (name: string) => name === 'tagihan' ? `/app/siswa/${student.id}` : `/app/siswa/${student.id}/${name}`
 
@@ -172,10 +174,13 @@ export default function StudentDetail() {
       <PageHeader title={student.name} back={{ to: '/app/siswa', label: 'Siswa' }}
         description={<>NIS {student.nis} · {student.className ?? 'tanpa kelas'} · {STUDENT_STATUS_LABEL[student.status]}{student.archived ? ' · diarsipkan' : ''}{student.guardianName ? ` · Wali: ${student.guardianName}` : ''}{student.guardianPhone ? ` (${student.guardianPhone})` : ''}</>}
         actions={<Button asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>} />
-      <div className="grid grid-cols-2 gap-3">
-        <Card><CardContent className="p-4 sm:p-6"><p className="text-sm text-muted-foreground">Sisa tagihan</p><p className="text-xl font-semibold sm:text-2xl"><Money value={remaining} /></p></CardContent></Card>
-        <Card><CardContent className="p-4 sm:p-6"><p className="text-sm text-muted-foreground">Lebih bayar</p><p className="text-xl font-semibold sm:text-2xl"><Money value={overpaid} /></p></CardContent></Card>
-      </div>
+      {open.length > 0 && (
+        <div className={`grid gap-3 ${overpaid > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          <StatCard label="Tunggakan" value={rupiah(arrears)} hint={arrears > 0 ? 'jatuh tempo sampai bulan ini' : 'lunas sampai bulan ini'} />
+          <StatCard label="Sisa tagihan setahun" value={rupiah(remaining)} hint="termasuk bulan yang belum jatuh tempo" />
+          {overpaid > 0 && <StatCard className="border-amber-300 dark:border-amber-800" label="Lebih bayar" value={rupiah(overpaid)} hint="Pindahkan, setor ke tabungan, atau kembalikan lewat tombol Bayar." />}
+        </div>
+      )}
       <Tabs value={section} onValueChange={(next) => navigate(address(next))}>
         <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="tagihan">Tagihan</TabsTrigger>

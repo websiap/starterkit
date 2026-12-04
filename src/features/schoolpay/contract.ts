@@ -191,6 +191,8 @@ export type GradeTariff = { grade: number; amount: number }
 export type PaymentType = {
   id: number; yearId: number; name: string; kind: TypeKind; amount: number; sort: number; active: boolean
   grades: GradeTariff[]; /** Invoices of this type, cancelled ones included. */ invoices: number
+  /** Active students of the type's year with a class and no invoice of it: what "Buat tagihan" for everyone would make. */
+  uninvoiced: number
 }
 export type TypeInput = { name: string; kind: TypeKind; amount: number; sort: number; active: boolean; grades: GradeTariff[] }
 

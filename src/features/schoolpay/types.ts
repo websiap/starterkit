@@ -6,16 +6,19 @@ import { activeYearId } from './masters'
 // Payment types per academic year with optional per-grade tariffs (SPEC 5.1). Changing a type never changes invoices
 // already made: tariff changes on invoices are explicit (invoices.ts, SPEC 5.3).
 
-type Row = { id: number; year_id: number; name: string; kind: PaymentType['kind']; amount: number; sort: number; active: number; invoices: number }
+type Row = { id: number; year_id: number; name: string; kind: PaymentType['kind']; amount: number; sort: number; active: number; invoices: number; uninvoiced: number }
 const SELECT = `SELECT t.id, t.year_id, t.name, t.kind, t.amount, t.sort, t.active,
-  (SELECT count(*) FROM schoolpay_invoices i WHERE i.type_id = t.id) AS invoices FROM schoolpay_payment_types t`
+  (SELECT count(*) FROM schoolpay_invoices i WHERE i.type_id = t.id) AS invoices,
+  (SELECT count(*) FROM schoolpay_students s JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = t.year_id
+    WHERE s.status = 'aktif' AND s.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM schoolpay_invoices i WHERE i.student_id = s.id AND i.type_id = t.id)) AS uninvoiced
+  FROM schoolpay_payment_types t`
 
 export const gradesOf = (sql: SqlStorage, typeId: number): GradeTariff[] =>
   sql.exec<{ grade: number; amount: number }>('SELECT grade, amount FROM schoolpay_type_grade_tariffs WHERE type_id = ? ORDER BY grade', typeId).toArray()
 
 const paymentType = (sql: SqlStorage, row: Row): PaymentType => ({
   id: row.id, yearId: row.year_id, name: row.name, kind: row.kind, amount: row.amount, sort: row.sort, active: row.active === 1,
-  grades: gradesOf(sql, row.id), invoices: row.invoices,
+  grades: gradesOf(sql, row.id), invoices: row.invoices, uninvoiced: row.uninvoiced,
 })
 
 export const findType = (sql: SqlStorage, id: number) => sql.exec<Row>(`${SELECT} WHERE t.id = ?`, id).toArray()[0]

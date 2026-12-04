@@ -22,6 +22,7 @@ import { METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMet
 import { Field } from './fields'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
+import { ClickableRows, ROW_LINK } from './rows'
 
 const YEARS = '/api/schoolpay/years'
 const CLASSES = '/api/schoolpay/classes'
@@ -129,12 +130,12 @@ function YearsTab() {
       {items.length === 0 ? (
         <EmptyState icon={CalendarRange} title="Belum ada tahun ajaran" description="Buat tahun ajaran pertama; tahun itu langsung aktif dan menjadi bawaan di semua halaman." />
       ) : (
-        <Frame>
+        <ClickableRows><Frame>
           <TableHeader><TableRow><TableHead>Tahun ajaran</TableHead><TableHead className="text-right">Kelas</TableHead><TableHead className="text-right">Siswa</TableHead><TableHead>Status</TableHead><TableHead className="w-0" /></TableRow></TableHeader>
           <TableBody>
             {items.map(year => (
-              <TableRow key={year.id} className="cursor-pointer" data-state={view.id === String(year.id) ? 'selected' : undefined} onClick={() => view.open(year.id)}>
-                <TableCell><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={(event) => { event.stopPropagation(); view.open(year.id) }}>{year.name}</button></TableCell>
+              <TableRow key={year.id} data-state={view.id === String(year.id) ? 'selected' : undefined}>
+                <TableCell><button type="button" data-row-link className={ROW_LINK} onClick={() => view.open(year.id)}>{year.name}</button></TableCell>
                 <TableCell className="text-right">{year.classes}</TableCell>
                 <TableCell className="text-right">{year.students}</TableCell>
                 <TableCell>{year.active && <Badge>Aktif</Badge>}</TableCell>
@@ -142,7 +143,7 @@ function YearsTab() {
               </TableRow>
             ))}
           </TableBody>
-        </Frame>
+        </Frame></ClickableRows>
       )}
 
       <ListDrawer view={view} rows={items} loading={false} error="Tahun ajaran tidak ditemukan."

@@ -21,12 +21,13 @@ import { Money } from './labels'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
 import { RequestBadge } from './Portal'
+import { ClickableRows, ROW_LINK } from './rows'
 
 const stamp = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const FACETS = [{ id: 'status', title: 'Status', options: [{ value: 'menunggu', label: 'Menunggu' }, { value: 'disetujui', label: 'Disetujui' }, { value: 'ditolak', label: 'Ditolak' }, { value: 'dibatalkan', label: 'Dibatalkan' }] }]
 
 const columnsFor = (open: (id: number) => void): Column<RequestRow>[] => [
-  { id: 'created', header: 'Dikirim', sortable: true, cell: row => <><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={() => open(row.id)}>{row.studentName}</button><div className="text-xs text-muted-foreground">{stamp.format(new Date(row.createdAt))}<span className="sm:hidden"> · {row.className ?? '–'}</span></div></> },
+  { id: 'created', header: 'Dikirim', sortable: true, cell: row => <><button type="button" data-row-link className={ROW_LINK} onClick={() => open(row.id)}>{row.studentName}</button><div className="text-xs text-muted-foreground">{stamp.format(new Date(row.createdAt))}<span className="sm:hidden"> · {row.className ?? '–'}</span></div></> },
   { id: 'class', header: 'Kelas', className: 'hidden sm:table-cell', cell: row => row.className ?? '–' },
   { id: 'guardian', header: 'Wali', className: 'hidden md:table-cell', cell: row => row.guardian ?? '–' },
   { id: 'total', header: 'Total', sortable: true, className: 'text-right', cell: row => <Money value={row.total} /> },
@@ -48,7 +49,7 @@ export default function Verification() {
   return (
     <div className="space-y-6">
       <PageHeader title="Verifikasi transfer" description="Transfer yang dikirim wali lewat portal. Cocokkan bukti dengan mutasi rekening, lalu setujui atau tolak." />
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari siswa, NIS, atau wali…" empty="Belum ada transfer dari wali." />
+      <ClickableRows><DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari siswa, NIS, atau wali…" empty="Belum ada transfer dari wali." /></ClickableRows>
       <ListDrawer view={view} rows={rows} loading={detail.query.isLoading} error={detail.query.error?.message}
         title={detail.request && `Transfer ${detail.request.studentName}`} status={detail.request && <RequestBadge status={detail.request.status} />}
         subtitle={detail.sent} actions={detail.actions}>{detail.body}</ListDrawer>

@@ -31,6 +31,7 @@ import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
+import { ABOVE_ROW, ClickableRows, ROW_LINK } from './rows'
 
 const EXTRA = ['tahun', 'kategori'] as const
 const ANY = 'any'
@@ -241,11 +242,11 @@ export default function Scholarships() {
   const total = recap.data?.items.reduce((sum, row) => sum + row.reduction, 0) ?? 0
 
   const columns: Column<Scholarship>[] = [
-    { id: 'student', header: 'Siswa', sortable: true, cell: row => <><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={() => view.open(row.id)}>{row.studentName}</button><div className="text-xs text-muted-foreground">{row.nis}{row.className ? ` · ${row.className}` : ''}</div><div className="whitespace-normal text-xs text-muted-foreground md:hidden">{row.typeName} {row.period}<span className="sm:hidden"> · {rupiah(row.reducedTariff)}</span></div></> },
+    { id: 'student', header: 'Siswa', sortable: true, cell: row => <><button type="button" data-row-link className={ROW_LINK} onClick={() => view.open(row.id)}>{row.studentName}</button><div className="text-xs text-muted-foreground">{row.nis}{row.className ? ` · ${row.className}` : ''}</div><div className="whitespace-normal text-xs text-muted-foreground md:hidden">{row.typeName} {row.period}<span className="sm:hidden"> · {rupiah(row.reducedTariff)}</span></div></> },
     { id: 'type', header: 'Jenis', sortable: true, className: 'hidden md:table-cell', cell: row => <>{row.typeName}<div className="text-xs text-muted-foreground">{row.period}</div></> },
     { id: 'category', header: 'Kategori', className: 'hidden sm:table-cell', cell: row => <Badge variant="outline">{row.categoryName}</Badge> },
     { id: 'reduced', header: 'Tarif', sortable: true, className: 'hidden text-right sm:table-cell', cell: row => <Money value={row.reducedTariff} /> },
-    { id: 'actions', header: '', className: 'w-10', cell: row => <RowActions label={`Aksi untuk ${row.studentName}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setDialog({ edit: row }) }]} danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setDialog({ remove: row }) }]} /> },
+    { id: 'actions', header: '', className: 'w-10', cell: row => <div className={ABOVE_ROW}><RowActions label={`Aksi untuk ${row.studentName}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setDialog({ edit: row }) }]} danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setDialog({ remove: row }) }]} /></div> },
   ]
 
   return (
@@ -278,7 +279,7 @@ export default function Scholarships() {
           <SelectContent><SelectItem value={ANY}>Semua kategori</SelectItem>{categories.data?.items.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-      <DataTable table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari nama atau NIS…" empty={categories.data?.items.length === 0 ? 'Buat kategori dulu, lalu tambahkan beasiswa.' : 'Belum ada beasiswa di tahun ini.'} />
+      <ClickableRows><DataTable table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari nama atau NIS…" empty={categories.data?.items.length === 0 ? 'Buat kategori dulu, lalu tambahkan beasiswa.' : 'Belum ada beasiswa di tahun ini.'} /></ClickableRows>
       {dialog?.edit !== undefined && <ScholarshipDialog yearId={yearId} current={dialog.edit} onClose={() => setDialog(null)} />}
       {dialog?.remove && <DeleteScholarship item={dialog.remove} onClose={() => setDialog(null)} onDeleted={() => { if (view.id === String(dialog.remove!.id)) view.close() }} />}
       <ListDrawer view={view} rows={table.data?.items ?? []} loading={viewed.isLoading} error={viewed.error?.message}

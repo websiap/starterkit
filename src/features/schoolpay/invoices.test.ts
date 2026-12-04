@@ -73,8 +73,12 @@ describe('generating invoices', () => {
     await b.send('PUT', `/api/schoolpay/students/${b.budi.id}`, { nis: '1002', name: 'Budi', classId: (await b.json<{ id: number }>(b.send('POST', `/api/schoolpay/classes?tahun=${b.year.id}`, { name: '8A', grade: 8 }))).id })
     const preview = await b.json<GeneratePreview>(b.send('POST', '/api/schoolpay/invoices/generate/preview', { typeId: b.spp.id }))
     expect(preview).toEqual({ groups: [{ label: 'Tarif umum', count: 2, amount: 300000 }, { label: 'Tingkat 8', count: 1, amount: 350000 }], create: 3, skipped: 0 })
+    const uninvoiced = async () => (await b.json<{ items: PaymentType[] }>(b.send('GET', `/api/schoolpay/types?tahun=${b.year.id}`))).items.find(t => t.id === b.spp.id)!.uninvoiced
+    expect(await uninvoiced()).toBe(3)
     expect(await b.json(b.send('POST', '/api/schoolpay/invoices/generate', { typeId: b.spp.id, classIds: [b.c7a.id] }))).toMatchObject({ create: 2, skipped: 0 })
+    expect(await uninvoiced()).toBe(1)
     expect(await b.json(b.send('POST', '/api/schoolpay/invoices/generate', { typeId: b.spp.id }))).toMatchObject({ create: 1, skipped: 2 })
+    expect(await uninvoiced()).toBe(0)
 
     const [rinaSpp] = await b.invoices(b.rina.id)
     expect(rinaSpp!.lines.map(l => l.label).slice(0, 2)).toEqual(['Juli 2026', 'Agustus 2026'])

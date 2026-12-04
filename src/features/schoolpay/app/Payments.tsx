@@ -17,15 +17,16 @@ import { Money } from './labels'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
 import { printedLabel, useReceiptView } from './ReceiptPage'
+import { ABOVE_ROW, ClickableRows, ROW_LINK } from './rows'
 
 const EXTRA = ['from', 'to', 'metode', 'kasir'] as const
 const ANY = 'any'
 const FACETS = [{ id: 'status', title: 'Status', options: [{ value: 'sah', label: 'Sah' }, { value: 'batal', label: 'Dibatalkan' }] }]
 
 const columnsFor = (open: (id: number) => void): Column<TransactionRow>[] => [
-  { id: 'number', header: 'Nomor', sortable: true, cell: row => <><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={() => open(row.id)}>{row.number}</button>{row.voided && <Badge variant="secondary" className="ml-2">Batal</Badge>}<div className="text-xs text-muted-foreground md:hidden">{row.date} · {row.studentName}</div></> },
+  { id: 'number', header: 'Nomor', sortable: true, cell: row => <><button type="button" data-row-link className={ROW_LINK} onClick={() => open(row.id)}>{row.number}</button>{row.voided && <Badge variant="secondary" className="ml-2">Batal</Badge>}<div className="text-xs text-muted-foreground md:hidden">{row.date} · {row.studentName}</div></> },
   { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden md:table-cell', cell: row => <span className="whitespace-nowrap">{row.date}</span> },
-  { id: 'student', header: 'Siswa', className: 'hidden md:table-cell', cell: row => <Link className="underline-offset-4 hover:underline" to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link> },
+  { id: 'student', header: 'Siswa', className: 'hidden md:table-cell', cell: row => <Link className={`${ABOVE_ROW} underline-offset-4 hover:underline`} to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link> },
   { id: 'method', header: 'Metode', className: 'hidden sm:table-cell', cell: row => row.methodName },
   { id: 'cashier', header: 'Petugas', className: 'hidden lg:table-cell', cell: row => row.recordedBy ?? '–' },
   { id: 'total', header: 'Total', sortable: true, className: 'text-right', cell: row => <Money value={row.total} className={row.voided ? 'text-muted-foreground line-through' : undefined} /> },
@@ -64,7 +65,7 @@ export default function Payments() {
         )}
         {sum !== undefined && <p className="ml-auto text-sm text-muted-foreground">Jumlah (tanpa yang batal): <Money value={sum} className="text-base font-semibold text-foreground" /></p>}
       </div>
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari nomor, nama, atau NIS…" empty="Belum ada transaksi." />
+      <ClickableRows><DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari nomor, nama, atau NIS…" empty="Belum ada transaksi." /></ClickableRows>
       <ListDrawer view={view} rows={table.data?.items ?? []} loading={receipt.query.isLoading} error={receipt.query.error?.message}
         title={receipt.receipt && `Kuitansi ${receipt.receipt.number}`} status={receipt.receipt?.voided && <Badge variant="secondary">Batal</Badge>}
         subtitle={receipt.receipt && <>{receipt.receipt.studentName} · {printedLabel(receipt.receipt)} <Link className="underline underline-offset-4" to={`/app/kuitansi/${receipt.receipt.id}`}>Buka halaman</Link></>}
