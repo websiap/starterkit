@@ -190,10 +190,68 @@ Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Penggun
 
 - [ ] Email: handoff notice, offline replies, replies by email, subscriber notices (migration: subscriptions)
 - [x] Website as knowledge (crawl, chunks, re-crawl): phase 5a below
-- [ ] Semantic search (Workers AI embeddings + Vectorize)
+- [ ] Semantic search (Workers AI embeddings + Vectorize): phase 5c below
 - [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
 - [x] AI usage page: phase 5b below (agreed 2026-12-04, before semantic search)
+
+### Phase 5c: semantic search (optional)
+
+Agreed 2026-12-04: Workers AI makes the vectors and Vectorize stores and searches them, through bindings (no API key).
+The search for the agent's `search_help` gains meaning ("cara bayar" finds "metode pembayaran"); the FTS search stays
+and both are fused. Off until an admin turns it on; without the bindings working (local dev, tests) it stays off and
+everything works as now.
+
+Depends on work outside this branch, in this order:
+
+1. `main` (committed locally, not pushed): `scripts/release.ts` copies `vectorize` from `src/project/installer.json`
+   into `release.json` (dimensions, metric, metadata indexes, which `wrangler.json` cannot hold); `vite.config.ts` and
+   `vitest.config.ts` turn remote bindings off (else `preview`, the release smoke test, and the tests need a Cloudflare
+   login: checked, they fail without one), `CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev` turns them on.
+2. `usecase/installer`: the `ai` and `vectorize` bindings, one index per installation (`<worker>-<binding>`) created
+   with its metadata indexes, relay rules, the token's Vectorize permission. Released and deployed before a feedback
+   release with these bindings, which older installers refuse.
+
+```
+wrangler.jsonc       "ai": { "binding": "AI" }, "vectorize": [{ "binding": "VECTORS", "index_name": "feedback-chunks" }]
+installer.json       "vectorize": [{ "binding": "VECTORS", "dimensions": 256, "metric": "cosine",
+                                     "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }]
+model                @cf/google/embeddinggemma-2, dimensions 256 (Matryoshka; 768 native), multilingual, $0.0017 per
+                     1M tokens. 256 rather than bge-m3's 1024: Vectorize Free stores 5M dimensions (~19 500 chunks
+                     at 256, ~4 900 at 1024). Prefixes: "title: <heading> | text: <text>", "task: search result | query: <q>"
+vector               id = fb_chunks.id, metadata { product_id }; queries filter on product_id
+
+fb_chunk_vectors     chunk_id PK, product_id          rowless: chunks that are in the index
+fb_vector_deletes    chunk_id PK                      rowless: vectors to delete from the index
+  trigger: a deleted chunk that is in fb_chunk_vectors moves to fb_vector_deletes
+  rowless (left out of backups, as the index is): a restored database starts with both empty, so every chunk is
+  embedded again (upsert overwrites by id); vectors of chunks gone since stay as orphans, which searches skip
+setting            feedback.semanticSearch (off): /admin/feedback/ai, "Pencarian semantik", with "N dari M potongan
+                   terindeks", the last error, and "Bangun ulang indeks"
+```
+
+- [ ] `main` and installer done first (above); this branch merges `main` (`sync-main`)
+- [ ] Bindings in `wrangler.jsonc` and `src/project/env.d.ts`; `src/project/installer.json` gains `vectorize`
+- [ ] Migration `feedback_0007_vectors` (both tables, the trigger); `rowlessTables` gains them
+- [ ] `vectors.ts`: the only code that touches `env.AI` and `env.VECTORS` (embed a batch, upsert, delete by ids,
+      query with the product filter), and a test double set by tests (workerd cannot reach the real ones)
+- [ ] Job `vector_sync` in the alarm (`{ steps }`): read up to 50 chunks not in the index and up to 500 pending
+      deletes; embed and upsert, delete; write: record the upserted chunks still present (one deleted meanwhile goes
+      to `fb_vector_deletes`), clear the deleted. Scheduled after an article save, a crawl, a product delete, and
+      when the setting turns on; turning it off queues every vector for deletion. A failure keeps the work and
+      retries with the job's backoff; the error shows on the page
+- [ ] Search: `search_help` embeds its queries in one call, queries Vectorize (topK 20, per query), resolves the ids
+      through a new RPC that applies the same visibility as the FTS search (`feedbackChunkHits(productId, ids,
+      scope)`: articles the AI may see, pages that were read), and fuses both lists by reciprocal rank (k = 60).
+      Any failure falls back to FTS alone
+- [ ] Usage page: the semantic card (setting, indexed count, last error, rebuild) and an estimate against the free
+      allowance: stored dimensions (indexed chunks × 256 / 5M) and queried dimensions this month
+- [ ] Tests (with the double): sync embeds new chunks, deletes vectors of removed and re-chunked articles, a deleted
+      product, the setting off; a restore starts re-embedding; search fuses and respects visibility and product;
+      failure falls back to FTS; `bun run check`, `bun run test`
+- [ ] Manual pass with `CLOUDFLARE_REMOTE_BINDINGS=1` against a real index made by hand (`wrangler vectorize create
+      feedback-chunks --dimensions 256 --metric cosine`, plus the metadata index), then a release once the installer
+      supports the bindings
 
 ### Phase 5b: AI usage page
 

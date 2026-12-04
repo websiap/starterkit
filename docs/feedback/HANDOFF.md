@@ -10,7 +10,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   takes `days` and `offset` and answers `report`; `/api/admin/feedback/ai/prices`; `admin/AiPage.tsx` (tiles, daily
   chart, product table, model prices), `admin/usage.ts` (sums and formats), the summary in `admin/AiSettings.tsx`.
   Tests in `usage.test.ts`. Manual pass done (desktop, mobile, periods, product filter, a price set and removed,
-  workspace summary). Committed, not pushed.
+  workspace summary).
 - 2026-12-04: **phase 5a built**, website as knowledge (PLAN "Phase 5a", deviations in PLAN's log): migration
   `feedback_0005_web`; `crawl.ts` (fetch within limits, robots.txt, sitemaps, HTMLRewriter text) and `web.ts` (sites,
   pages, the `web_crawl` job steps, `searchWeb`, `webPage`); `jobs.ts` runs handlers with a network stage; the agent's
@@ -33,10 +33,18 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   manual pass used it for a website answer; the full phase 4 pass with a real model (PLAN's last phase 4 item) is
   still open.
 - `bun run check` and `bun run test` pass (594 tests); `init-project --check` OK.
-- Phases 0 to 5a are pushed on `usecase/feedback` (c35ceb5c); the phase 5b plan and build are local. The user asks for pushes explicitly.
-- Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954) and
-  `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), and `feedback/v0.3.0` on 16e4855c (phase 5a, run
-  47229130673). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
+- Phases 0 to 5b are pushed on `usecase/feedback` (31c2c17b). The user asks for pushes explicitly.
+- 2026-12-04: **phase 5c planned**, semantic search (PLAN "Phase 5c"), agreed with the user: Workers AI + Vectorize
+  through bindings, `embeddinggemma-2` at 256 dimensions, off until an admin turns it on. Not built. It waits for:
+  - `main`, two commits made in `/home/fadlee/Projects/websiap-starterkit` and **not pushed** (pushing `main` starts
+    `check-branches` for every project): `fb30733f` (release.json carries Vectorize index shapes from
+    `src/project/installer.json`) and `fd9ec7a4` (remote bindings off in dev, preview, and tests, else they need a
+    Cloudflare login; `CLOUDFLARE_REMOTE_BINDINGS=1` turns them on for dev and preview).
+  - `usecase/installer` (worktree `/home/fadlee/Projects/websiap-starterkit-installer`): support for the `ai` and
+    `vectorize` bindings, being built by a subagent in this session; see that branch's HANDOFF.
+- Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954),
+  `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), `feedback/v0.3.0` on 16e4855c (phase 5a, run
+  47229130673), and `feedback/v0.4.0` on 31c2c17b (phase 5b, run 47231689923). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
   `feedback-<version>`, and the upload to the installer's R2 bucket under `feedback/<version>/` (zip, `.sha256`,
   `release.json`). No GitHub Release was published and the Worker was not deployed (both need an explicit request).
   An installed copy has the AI off until a provider is set in Admin > Pengaturan > Asisten AI.
@@ -46,10 +54,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Next
 
 - Agreed with the user (2026-12-04), in this order:
-  1. Push phase 5b and release when the user asks (`feedback/v0.4.0`: it has a migration).
-  2. Semantic search, optional: without the Workers AI or Vectorize binding everything works as now; FTS stays the
-     fallback when either fails or is over quota; the usage page then gains an estimate of Neurons per day and stored
-     dimensions against the free allowance (counted by the app).
+  1. Semantic search (PLAN "Phase 5c"): push `main` when the user agrees, finish and release the installer
+     support, `sync-main` here, then build 5c. A feedback release with the new bindings must wait for the installer's
+     release and deploy: older installers refuse it.
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the
