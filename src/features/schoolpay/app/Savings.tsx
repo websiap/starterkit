@@ -121,7 +121,7 @@ export function SavingsPanel({ studentId, named = false }: { studentId: number; 
   return (
     <div className="space-y-4">
       <style>{PRINT_A5}</style>
-      <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6">
+      <Card className="py-0"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6">
         <div><p className="text-sm text-muted-foreground">Saldo tabungan{named && <> · <Link className="font-medium text-foreground underline-offset-4 hover:underline" to={`/app/siswa/${data.student.id}`}>{data.student.name}</Link> ({data.student.nis})</>}</p><p className="text-2xl font-semibold"><Money value={data.balance} /></p></div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setDialog({ type: 'deposit' })}><ArrowDownToLine />Setor</Button>
@@ -134,7 +134,7 @@ export function SavingsPanel({ studentId, named = false }: { studentId: number; 
         <Button variant="outline" onClick={() => { setPrinting({ statement: true }); printSoon() }}><Printer />Cetak rekening</Button>
       </div>
       {newest.length === 0 ? <EmptyState icon={PiggyBank} title="Belum ada catatan" description={period ? 'Tidak ada catatan pada periode ini.' : 'Setoran pertama akan muncul di sini.'} /> : (
-        <Card className="overflow-x-auto">
+        <Card className="overflow-x-auto py-0">
           <Table>
             <TableHeader><TableRow><TableHead className="pl-4 sm:pl-6">Tanggal</TableHead><TableHead className="hidden sm:table-cell">Nomor</TableHead><TableHead className="text-right">Jumlah</TableHead><TableHead className="hidden text-right sm:table-cell">Saldo</TableHead><TableHead className="w-10 pr-4 sm:pr-6" /></TableRow></TableHeader>
             <TableBody>

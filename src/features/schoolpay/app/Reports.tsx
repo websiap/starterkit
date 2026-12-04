@@ -206,7 +206,7 @@ function SavingsTab({ today }: { today: string }) {
           </Card></ClickableRows>
         </Printable>
       )}
-      <StudentDrawer view={view} rows={data.students.map(s => ({ id: s.studentId }))} today={today} />
+      <StudentDrawer view={view} rows={data.students.map(s => ({ id: s.studentId }))} today={today} ledger />
     </div>
   )
 }

@@ -9,30 +9,32 @@ import { StatCard } from '@/ui/StatCard'
 import { invoiceTotals, lineIsDue, rupiah, STUDENT_STATUS_LABEL, type StudentInvoices, type StudentSavings } from '../contract'
 import { Money } from './labels'
 import { ListDrawer } from './ListDrawer'
+import { SavingsPanel } from './Savings'
 
 /**
- * A student at a glance, in the drawer of a list (`?view=<student id>`): what is due, savings, class and guardian, and
- * what is still unpaid per invoice; Bayar opens the cashier, and the full page is one click away. Used by Siswa and the
- * arrears and savings reports.
+ * A student in the drawer of a list (`?view=<student id>`). At a glance (Siswa, the arrears report): what is due,
+ * savings, class and guardian, what is still unpaid per invoice, and Bayar. With `ledger` (the savings report): the
+ * savings history with deposits, withdrawals and slips, as on the student's Tabungan tab. The full page is one click away.
  */
-export function StudentDrawer({ view, rows, today }: { view: ReturnType<typeof useViewParam>; rows: { id: number }[]; today: string }) {
+export function StudentDrawer({ view, rows, today, ledger = false }: { view: ReturnType<typeof useViewParam>; rows: { id: number }[]; today: string; ledger?: boolean }) {
   const id = view.id
-  const query = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${id}/invoices`], enabled: id !== null })
+  const query = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${id}/invoices`], enabled: id !== null && !ledger })
   const savings = useQuery<StudentSavings>({ queryKey: [`/api/schoolpay/students/${id}/savings`], enabled: id !== null })
   const data = query.data
-  const student = data?.student
+  const student = ledger ? savings.data?.student : data?.student
   const totals = data ? invoiceTotals(data.invoices, today) : null
   const unpaid = (data?.invoices ?? []).filter(invoice => !invoice.cancelled && invoice.remaining > 0)
   return (
-    <ListDrawer view={view} rows={rows} loading={query.isLoading} error={query.error?.message}
+    <ListDrawer view={view} rows={rows} wide={ledger} loading={ledger ? savings.isLoading : query.isLoading} error={(ledger ? savings.error : query.error)?.message}
       title={student?.name}
       status={student && student.status !== 'aktif' && <Badge variant="secondary">{STUDENT_STATUS_LABEL[student.status]}</Badge>}
       subtitle={student && <>NIS {student.nis} · {student.className ?? 'tanpa kelas'}{student.archived ? ' · diarsipkan' : ''}</>}
       actions={student && <>
-        <Button size="sm" asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>
-        <Button size="sm" variant="outline" asChild><Link to={`/app/siswa/${student.id}`}><ExternalLink />Buka halaman siswa</Link></Button>
+        {!ledger && <Button size="sm" asChild><Link to={`/app/kasir?siswa=${student.id}`}><Wallet />Bayar</Link></Button>}
+        <Button size="sm" variant="outline" asChild><Link to={`/app/siswa/${student.id}${ledger ? '/tabungan' : ''}`}><ExternalLink />Buka halaman siswa</Link></Button>
       </>}>
-      {student && totals && (
+      {ledger && student && <SavingsPanel key={student.id} studentId={student.id} />}
+      {!ledger && student && totals && (
         <div className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-2">
             <StatCard label="Tunggakan" value={rupiah(totals.arrears)} hint={totals.arrears > 0 ? 'jatuh tempo sampai bulan ini' : 'lunas sampai bulan ini'} />
