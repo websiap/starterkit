@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
@@ -9,17 +10,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
+import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { isStaff, type CashierList, type PaymentMethod, type TransactionRow } from '../contract'
 import { Money } from './labels'
+import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
+import { printedLabel, useReceiptView } from './ReceiptPage'
 
 const EXTRA = ['from', 'to', 'metode', 'kasir'] as const
 const ANY = 'any'
 const FACETS = [{ id: 'status', title: 'Status', options: [{ value: 'sah', label: 'Sah' }, { value: 'batal', label: 'Dibatalkan' }] }]
 
-const columns: Column<TransactionRow>[] = [
-  { id: 'number', header: 'Nomor', sortable: true, cell: row => <><Link className="font-medium underline-offset-4 hover:underline" to={`/app/kuitansi/${row.id}`}>{row.number}</Link>{row.voided && <Badge variant="secondary" className="ml-2">Batal</Badge>}<div className="text-xs text-muted-foreground md:hidden">{row.date} · {row.studentName}</div></> },
+const columnsFor = (open: (id: number) => void): Column<TransactionRow>[] => [
+  { id: 'number', header: 'Nomor', sortable: true, cell: row => <><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={() => open(row.id)}>{row.number}</button>{row.voided && <Badge variant="secondary" className="ml-2">Batal</Badge>}<div className="text-xs text-muted-foreground md:hidden">{row.date} · {row.studentName}</div></> },
   { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden md:table-cell', cell: row => <span className="whitespace-nowrap">{row.date}</span> },
   { id: 'student', header: 'Siswa', className: 'hidden md:table-cell', cell: row => <Link className="underline-offset-4 hover:underline" to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link> },
   { id: 'method', header: 'Metode', className: 'hidden sm:table-cell', cell: row => row.methodName },
@@ -27,12 +31,15 @@ const columns: Column<TransactionRow>[] = [
   { id: 'total', header: 'Total', sortable: true, className: 'text-right', cell: row => <Money value={row.total} className={row.voided ? 'text-muted-foreground line-through' : undefined} /> },
 ]
 
-/** Transactions with filters and the total of those not voided. A kasir sees only their own. */
+/** Transactions with filters and the total of those not voided; a number opens its receipt in a drawer (`?view=`). A kasir sees only their own. */
 export default function Payments() {
   const { me, loading } = useMe()
   const table = useDataTable<TransactionRow>({ endpoint: '/api/schoolpay/payments', facets: ['status'], defaultSort: '-date', extra: EXTRA })
   const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: isStaff(me?.role) })
   const cashiers = useQuery<CashierList>({ queryKey: ['/api/schoolpay/cashiers'], enabled: me?.role === 'bendahara' })
+  const view = useViewParam()
+  const receipt = useReceiptView(view.id)
+  const columns = useMemo(() => columnsFor(view.open), [view.open])
   if (loading) return <Skeleton className="h-40 w-full" />
   if (!isStaff(me?.role)) return <EmptyState title="Hanya untuk petugas" />
   const { extra, setExtra } = table
@@ -58,6 +65,10 @@ export default function Payments() {
         {sum !== undefined && <p className="ml-auto text-sm text-muted-foreground">Jumlah (tanpa yang batal): <Money value={sum} className="text-base font-semibold text-foreground" /></p>}
       </div>
       <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari nomor, nama, atau NIS…" empty="Belum ada transaksi." />
+      <ListDrawer view={view} rows={table.data?.items ?? []} loading={receipt.query.isLoading} error={receipt.query.error?.message}
+        title={receipt.receipt && `Kuitansi ${receipt.receipt.number}`} status={receipt.receipt?.voided && <Badge variant="secondary">Batal</Badge>}
+        subtitle={receipt.receipt && <>{receipt.receipt.studentName} · {printedLabel(receipt.receipt)} <Link className="underline underline-offset-4" to={`/app/kuitansi/${receipt.receipt.id}`}>Buka halaman</Link></>}
+        actions={receipt.actions}>{receipt.body}</ListDrawer>
     </div>
   )
 }

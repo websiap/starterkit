@@ -91,6 +91,7 @@ const plugin = definePlugin({
     schoolpayScholarshipCategoryDelete: write(({ sql }: RpcContext, userId: number, id: number) => scholarships.deleteCategory(sql, userId, id)),
     schoolpayScholarshipList: read(({ sql }: RpcContext, userId: number, search: string) => scholarships.listScholarships(sql, userId, search)),
     schoolpayScholarshipCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => scholarships.createScholarship(sql, userId, input)),
+    schoolpayScholarshipGet: read(({ sql }: RpcContext, userId: number, id: number) => scholarships.getScholarship(sql, userId, id)),
     schoolpayScholarshipUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => scholarships.updateScholarship(sql, userId, id, input)),
     schoolpayScholarshipDelete: write(({ sql }: RpcContext, userId: number, id: number) => scholarships.deleteScholarship(sql, userId, id)),
     schoolpayScholarshipPreview: read(({ sql }: RpcContext, userId: number, input: unknown) => scholarships.previewScholarship(sql, userId, input)),

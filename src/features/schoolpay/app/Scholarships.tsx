@@ -17,17 +17,19 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { NumberInput } from '@/ui/NumberInput'
+import { DetailItem, DetailList, useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import {
   MONTH_NAMES, rupiah, SCHOOL_MONTHS, type AcademicYear, type ImportIssue, type PaymentType, type Scholarship, type ScholarshipCategory,
-  type ScholarshipPreview, type ScholarshipRecapRow,
+  type ScholarshipPreview, type ScholarshipRecapRow, type StudentInvoices, schoolOrder,
 } from '../contract'
 import { searchStudents } from './Cashier'
 import { Field } from './fields'
-import { Money } from './labels'
+import { LineBadge, Money } from './labels'
+import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
 
 const EXTRA = ['tahun', 'kategori'] as const
@@ -164,18 +166,62 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function DeleteScholarship({ item, onClose }: { item: Scholarship; onClose: () => void }) {
+function DeleteScholarship({ item, onClose, onDeleted }: { item: Scholarship; onClose: () => void; onDeleted?: () => void }) {
   const preview = useQuery<ScholarshipPreview>({ queryKey: ['scholarship-remove', item.id], queryFn: () => request('/api/schoolpay/scholarships/preview', 'POST', { id: item.id, remove: true }) })
   return (
     <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} title={`Hapus beasiswa ${item.studentName}?`} destructive confirmLabel="Hapus"
       description={`${item.typeName} ${item.period}: tarif bulan-bulan ini kembali ke tarif dasar.`}
-      onConfirm={async () => { await request(`/api/schoolpay/scholarships/${item.id}`, 'DELETE'); toast.success('Beasiswa dihapus.'); onClose() }}>
+      onConfirm={async () => { await request(`/api/schoolpay/scholarships/${item.id}`, 'DELETE'); toast.success('Beasiswa dihapus.'); onClose(); onDeleted?.() }}>
       <PreviewTable preview={preview.data ?? null} remove />
     </ConfirmDialog>
   )
 }
 
 /** Scholarships of a year (SPEC 7): list, recap per category, add or change with a preview, paste import. Bendahara only. */
+/**
+ * What a scholarship does, for the drawer on Beasiswa: who and what it covers, then each month of the student's invoice
+ * in range with its normal and reduced tariff, what was paid and its state, and the total reduction.
+ */
+function ScholarshipDetail({ item }: { item: Scholarship }) {
+  const invoices = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${item.studentId}/invoices`] })
+  const inRange = (month: number) => schoolOrder(item.startMonth) <= schoolOrder(month) && schoolOrder(month) <= schoolOrder(item.endMonth)
+  const invoice = invoices.data?.invoices.find(i => i.typeId === item.typeId && !i.cancelled)
+  const lines = invoice?.lines.filter(line => line.month !== null && inRange(line.month)) ?? []
+  const reduction = lines.reduce((sum, line) => sum + line.baseTariff - line.tariff, 0)
+  return (
+    <div className="space-y-6">
+      <DetailList>
+        <DetailItem label="Siswa"><Link className="underline-offset-4 hover:underline" to={`/app/siswa/${item.studentId}`}>{item.studentName}</Link> ({item.nis}){item.className ? ` · ${item.className}` : ''}</DetailItem>
+        <DetailItem label="Jenis pembayaran">{item.typeName} {item.yearName}</DetailItem>
+        <DetailItem label="Periode">{item.period}</DetailItem>
+        <DetailItem label="Tarif beasiswa"><Money value={item.reducedTariff} /> per bulan</DetailItem>
+        <DetailItem label="Dasar">{item.basis || '–'}</DetailItem>
+        <DetailItem label="Catatan">{item.note || '–'}</DetailItem>
+      </DetailList>
+      <section className="space-y-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-semibold">Bulan yang mendapat keringanan</h3>
+          {lines.length > 0 && <span className="text-sm text-muted-foreground">Total <Money value={reduction} className="font-medium text-foreground" /></span>}
+        </div>
+        {invoices.isLoading ? <Skeleton className="h-32 w-full" /> : !invoice ? (
+          <p className="rounded-md border p-3 text-sm text-muted-foreground">Tagihan {item.typeName} {item.yearName} untuk siswa ini belum dibuat. Tarif beasiswa dipakai saat tagihannya dibuat.</p>
+        ) : (
+          <ul className="divide-y rounded-md border text-sm">
+            {lines.map(line => (
+              <li key={line.id} className="flex items-center gap-3 p-3">
+                <span className="min-w-0 flex-1">{line.label}<span className="block text-xs text-muted-foreground">
+                  <Money value={line.tariff} />{line.tariff !== line.baseTariff && <> dari <span className="line-through"><Money value={line.baseTariff} /></span></>} · dibayar <Money value={line.paid} />
+                </span></span>
+                <LineBadge state={line.state} remaining={line.remaining} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
 export default function Scholarships() {
   const { me, loading } = useMe()
   const table = useDataTable<Scholarship>({ endpoint: '/api/schoolpay/scholarships', defaultSort: 'student', extra: EXTRA })
@@ -186,6 +232,8 @@ export default function Scholarships() {
   const recap = useQuery<{ items: ScholarshipRecapRow[] }>({ queryKey: [`/api/schoolpay/scholarships/recap?tahun=${yearId}`], enabled: admin && yearId !== '' })
   const [dialog, setDialog] = useState<{ edit?: Scholarship | null; remove?: Scholarship; categories?: true } | null>(null)
   const [importing, setImporting] = useState(false)
+  const view = useViewParam()
+  const viewed = useQuery<Scholarship>({ queryKey: [`/api/schoolpay/scholarships/${view.id}`], enabled: admin && view.id !== null })
   if (loading) return <Skeleton className="h-40 w-full" />
   if (!admin) return <EmptyState icon={GraduationCap} title="Hanya untuk bendahara" description="Beasiswa mengubah tarif tagihan siswa." />
   const { extra, setExtra } = table
@@ -193,7 +241,7 @@ export default function Scholarships() {
   const total = recap.data?.items.reduce((sum, row) => sum + row.reduction, 0) ?? 0
 
   const columns: Column<Scholarship>[] = [
-    { id: 'student', header: 'Siswa', sortable: true, cell: row => <><Link className="font-medium underline-offset-4 hover:underline" to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link><div className="text-xs text-muted-foreground">{row.nis}{row.className ? ` · ${row.className}` : ''}</div><div className="whitespace-normal text-xs text-muted-foreground md:hidden">{row.typeName} {row.period}<span className="sm:hidden"> · {rupiah(row.reducedTariff)}</span></div></> },
+    { id: 'student', header: 'Siswa', sortable: true, cell: row => <><button type="button" className="font-medium underline-offset-4 hover:underline" onClick={() => view.open(row.id)}>{row.studentName}</button><div className="text-xs text-muted-foreground">{row.nis}{row.className ? ` · ${row.className}` : ''}</div><div className="whitespace-normal text-xs text-muted-foreground md:hidden">{row.typeName} {row.period}<span className="sm:hidden"> · {rupiah(row.reducedTariff)}</span></div></> },
     { id: 'type', header: 'Jenis', sortable: true, className: 'hidden md:table-cell', cell: row => <>{row.typeName}<div className="text-xs text-muted-foreground">{row.period}</div></> },
     { id: 'category', header: 'Kategori', className: 'hidden sm:table-cell', cell: row => <Badge variant="outline">{row.categoryName}</Badge> },
     { id: 'reduced', header: 'Tarif', sortable: true, className: 'hidden text-right sm:table-cell', cell: row => <Money value={row.reducedTariff} /> },
@@ -232,7 +280,14 @@ export default function Scholarships() {
       </div>
       <DataTable table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari nama atau NIS…" empty={categories.data?.items.length === 0 ? 'Buat kategori dulu, lalu tambahkan beasiswa.' : 'Belum ada beasiswa di tahun ini.'} />
       {dialog?.edit !== undefined && <ScholarshipDialog yearId={yearId} current={dialog.edit} onClose={() => setDialog(null)} />}
-      {dialog?.remove && <DeleteScholarship item={dialog.remove} onClose={() => setDialog(null)} />}
+      {dialog?.remove && <DeleteScholarship item={dialog.remove} onClose={() => setDialog(null)} onDeleted={() => { if (view.id === String(dialog.remove!.id)) view.close() }} />}
+      <ListDrawer view={view} rows={table.data?.items ?? []} loading={viewed.isLoading} error={viewed.error?.message}
+        title={viewed.data && `Beasiswa ${viewed.data.studentName}`} status={viewed.data && <Badge variant="outline">{viewed.data.categoryName}</Badge>}
+        subtitle={viewed.data && `${viewed.data.typeName} · ${viewed.data.period}`}
+        actions={viewed.data && <>
+          <Button variant="outline" onClick={() => setDialog({ edit: viewed.data })}><Pencil />Ubah</Button>
+          <Button variant="outline" onClick={() => setDialog({ remove: viewed.data })}><Trash2 />Hapus</Button>
+        </>}>{viewed.data && <ScholarshipDetail item={viewed.data} />}</ListDrawer>
       {dialog?.categories && <CategoriesDialog onClose={() => setDialog(null)} />}
       <PasteImport open={importing} onOpenChange={setImporting} title="Impor beasiswa" description={`Salin sel dari Excel atau Google Sheets. Jenis dicocokkan dengan jenis bulanan tahun ajaran aktif (${activeYear?.name ?? '–'}). Semua baris disimpan, atau tidak sama sekali.`}
         fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}

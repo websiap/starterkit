@@ -179,6 +179,12 @@ export function listScholarships(sql: SqlStorage, userId: number, search: string
   return { items: page.items.map(toScholarship), total: page.total, yearId }
 }
 
+export function getScholarship(sql: SqlStorage, userId: number, id: number): Scholarship | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  return byId(sql, id) ?? notFound('Beasiswa')
+}
+
 /** `{ ...input, id? }` or `{ id, remove: true }`: the lines the save would retariff, and the overpaid it would make. */
 export function previewScholarship(sql: SqlStorage, userId: number, value: unknown): ScholarshipPreview | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
