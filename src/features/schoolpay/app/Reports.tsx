@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { CopyTsv } from '@/ui/CopyTsv'
 import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type CashRow, type DailyCash, type SavingsBalances, type SchoolClass } from '../contract'
+import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type CashRow, type DailyCash, type SavingsBalanceRow, type SavingsBalances, type SchoolClass, STUDENT_STATUS_LABEL } from '../contract'
 import { Money } from './labels'
 import { useMe } from './me'
 import { longDate } from './ReceiptPage'
@@ -172,12 +172,18 @@ function ArrearsTab({ today }: { today: string }) {
   )
 }
 
+/** A balance's class in the active year, or for a graduate, a leaver or an archived student their status and last class. */
+const placeOf = (s: SavingsBalanceRow) => s.group === 'kelas' ? s.className!
+  : s.group === 'tanpa' ? 'Tanpa kelas'
+  : [s.group === 'arsip' ? `Diarsipkan (${STUDENT_STATUS_LABEL[s.status].toLowerCase()})` : STUDENT_STATUS_LABEL[s.status], s.lastClass].filter(Boolean).join(' · ')
+
 function SavingsTab({ today }: { today: string }) {
   const view = useViewParam()
   const query = useQuery<SavingsBalances>({ queryKey: ['/api/schoolpay/reports/savings'] })
   const data = query.data
-  const tsv = () => [['NIS', 'Nama', 'Kelas', 'Saldo'], ...(data?.students ?? []).map(s => [s.nis, s.name, s.className ?? '', s.balance])]
+  const tsv = () => [['NIS', 'Nama', 'Kelas', 'Saldo'], ...(data?.students ?? []).map(s => [s.nis, s.name, placeOf(s), s.balance])]
   if (query.isLoading || !data) return <Skeleton className="h-40 w-full" />
+  const waiting = data.classes.filter(k => k.group === 'lulus' || k.group === 'keluar')
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -187,8 +193,11 @@ function SavingsTab({ today }: { today: string }) {
       </div>
       {data.students.length === 0 ? <EmptyState title="Belum ada saldo tabungan" /> : (
         <Printable title="Saldo tabungan" subtitle={`Kelas tahun ajaran aktif. Total ${data.balance.toLocaleString('id-ID')}.`}>
+          {waiting.length > 0 && <p className="text-sm text-muted-foreground print:hidden">
+            {waiting.map(k => `${k.students} siswa ${k.group === 'lulus' ? 'lulus' : 'keluar'}`).join(' dan ')} belum mengambil saldo <Money value={waiting.reduce((sum, k) => sum + k.balance, 0)} className="font-medium text-foreground" />. Buka siswanya untuk mencatat penarikan.
+          </p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {data.classes.map(k => <div key={k.classId ?? 0} className="rounded-md border p-3"><p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.balance} /></p></div>)}
+            {data.classes.map(k => <div key={k.key} className={`rounded-md border p-3${k.group === 'lulus' || k.group === 'keluar' ? ' border-amber-300 dark:border-amber-800' : ''}`}><p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.balance} /></p></div>)}
           </div>
           <ClickableRows><Card className="overflow-x-auto">
             <Table>
@@ -196,8 +205,8 @@ function SavingsTab({ today }: { today: string }) {
               <TableBody>
                 {data.students.map(s => (
                   <TableRow key={s.studentId}>
-                    <TableCell className="pl-4"><button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.studentId)}>{s.name}</button><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {s.className ?? 'tanpa kelas'}</span></div></TableCell>
-                    <TableCell className="hidden sm:table-cell">{s.className ?? '–'}</TableCell>
+                    <TableCell className="pl-4"><button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.studentId)}>{s.name}</button><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {placeOf(s)}</span></div></TableCell>
+                    <TableCell className="hidden whitespace-normal sm:table-cell">{placeOf(s)}</TableCell>
                     <Num className="pr-4"><Money value={s.balance} /></Num>
                   </TableRow>
                 ))}

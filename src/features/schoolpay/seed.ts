@@ -106,6 +106,8 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
   let previousClasses: SchoolClass[] = []
   let demoOlder: Pupil | null = null
   let demoYounger: Pupil | null = null
+  /** Graduates who left their savings and come for them in the next school year. */
+  let lateClaims: Pupil[] = []
 
   for (let y = 0; y < YEARS; y++) {
     const start = first + y
@@ -225,6 +227,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     // What each family pays and saves this year, by habit; run in date order afterwards.
     type Op = { date: string; order: number; run: () => Promise<void> }
     const ops: Op[] = []
+    const claims: Pupil[] = []
     const reasons = ['Salah pilih bulan', 'Nominal salah ketik', 'Salah pilih metode pembayaran', 'Salah pilih siswa']
     const methodFor = (pupil: Pupil) => {
       const preferred = methodId[pupil.method]
@@ -346,11 +349,24 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
             totals.payments++
           } })
         }
-        entry(`${start + 1}-06-25`, 3, 'withdrawal', pupil.balance, 'Penarikan saldo, lulus')
+        // About one in six leave their balance: half of them come for it in the next school year, the rest never do.
+        if (chance(5 / 6)) entry(`${start + 1}-06-25`, 3, 'withdrawal', pupil.balance, 'Penarikan saldo, lulus')
+        else if (pupil.balance > 0 && chance(0.5)) claims.push(pupil)
       } else if (leaving.has(pupil.id)) {
-        entry(cutoff.slice(0, 8) + '16', 3, 'withdrawal', pupil.balance, 'Penarikan saldo, pindah sekolah')
+        if (chance(2 / 3)) entry(cutoff.slice(0, 8) + '16', 3, 'withdrawal', pupil.balance, 'Penarikan saldo, pindah sekolah')
       }
     }
+    for (const pupil of lateClaims) {
+      const date = `${start}-${pad(between(8, 10))}-${pad(between(1, 28))}`
+      if (date > end) continue
+      const amount = pupil.balance
+      pupil.balance = 0
+      ops.push({ date, order: 3, run: async () => {
+        await api('POST', '/api/schoolpay/savings', { studentId: pupil.id, type: 'withdrawal', amount, methodId: methodId.cash, date, note: 'Penarikan saldo, sudah lulus' })
+        totals.withdrawals++
+      } })
+    }
+    lateClaims = claims
     ops.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
     for (let i = 0; i < ops.length;) {
       let j = i

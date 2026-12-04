@@ -33,6 +33,9 @@ describe('bun run seed', () => {
     expect(await count(`SELECT count(*) AS n FROM (SELECT student_id, sum(CASE type WHEN 'deposit' THEN amount ELSE -amount END) AS balance
       FROM schoolpay_savings WHERE voided_at IS NULL GROUP BY student_id) WHERE balance < 0`)).toBe(0)
     expect(await count('SELECT count(*) AS n FROM schoolpay_scholarships')).toBe(result.scholarships)
+    // Some graduates and leavers have not taken their savings.
+    expect(await count(`SELECT count(*) AS n FROM schoolpay_students s WHERE s.status <> 'aktif'
+      AND (SELECT sum(CASE type WHEN 'deposit' THEN amount ELSE -amount END) FROM schoolpay_savings v WHERE v.student_id = s.id AND v.voided_at IS NULL) > 0`)).toBeGreaterThan(0)
     expect(await count('SELECT count(*) AS n FROM schoolpay_guardians')).toBe(2)
     // Arrears in the current year; overpayment, if any, only there.
     const lines = `schoolpay_invoice_lines l JOIN schoolpay_invoices i ON i.id = l.invoice_id JOIN schoolpay_payment_types t ON t.id = i.type_id`

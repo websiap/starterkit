@@ -1,7 +1,7 @@
 import { allow, today } from './access'
 import {
   isError, MONTH_NAMES, monthLabel, notFound, schoolOrder, SCHOOL_MONTHS,
-  type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SchoolpayError, type SetupStatus,
+  type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SavingsGroup, type StudentStatus, type SchoolpayError, type SetupStatus,
 } from './contract'
 import { uninvoicedCount } from './invoices'
 import { activeYearId } from './masters'
@@ -114,18 +114,29 @@ export function arrears(sql: SqlStorage, userId: number, yearId: number | null, 
 export function savingsBalances(sql: SqlStorage, userId: number): SavingsBalances | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara', 'kasir')
   if (isError(actor)) return actor
-  const rows = sql.exec<{ id: number; name: string; nis: string; class_id: number | null; class_name: string | null; balance: number }>(`
-    SELECT s.id, s.name, s.nis, c.id AS class_id, c.name AS class_name,
+  // Every balance above 0, archived students included, so the total is the dashboard's.
+  const rows = sql.exec<{ id: number; name: string; nis: string; status: StudentStatus; archived: number; class_id: number | null; class_name: string | null; grade: number | null; last_class: string | null; balance: number }>(`
+    SELECT s.id, s.name, s.nis, s.status, s.archived_at IS NOT NULL AS archived, c.id AS class_id, c.name AS class_name, c.grade,
+      (SELECT lc.name || ' ' || ly.name FROM schoolpay_enrollments le JOIN schoolpay_classes lc ON lc.id = le.class_id JOIN schoolpay_academic_years ly ON ly.id = le.year_id
+        WHERE le.student_id = s.id ORDER BY ly.start_year DESC LIMIT 1) AS last_class,
       sum(CASE v.type WHEN 'deposit' THEN v.amount ELSE -v.amount END) AS balance
     FROM schoolpay_savings v JOIN schoolpay_students s ON s.id = v.student_id
     LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? LEFT JOIN schoolpay_classes c ON c.id = e.class_id
-    WHERE v.voided_at IS NULL AND s.archived_at IS NULL GROUP BY s.id HAVING balance > 0
-    ORDER BY c.grade IS NULL, c.grade, c.name COLLATE NOCASE, s.name COLLATE NOCASE`, activeYearId(sql) ?? 0).toArray()
-  const students: SavingsBalanceRow[] = rows.map(row => ({ studentId: row.id, name: row.name, nis: row.nis, className: row.class_name, balance: row.balance }))
+    WHERE v.voided_at IS NULL GROUP BY s.id HAVING balance > 0`, activeYearId(sql) ?? 0).toArray()
+  const groupOf = (row: typeof rows[number]): SavingsGroup =>
+    row.archived ? 'arsip' : row.status !== 'aktif' ? row.status : row.class_id !== null ? 'kelas' : 'tanpa'
+  const ORDER: SavingsGroup[] = ['kelas', 'tanpa', 'lulus', 'keluar', 'arsip']
+  const listed = rows.map(row => ({ row, group: groupOf(row) })).sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group)
+    || (a.row.grade ?? 0) - (b.row.grade ?? 0) || (a.row.class_name ?? '').localeCompare(b.row.class_name ?? '') || a.row.name.localeCompare(b.row.name))
+  const students: SavingsBalanceRow[] = listed.map(({ row, group }) => ({
+    studentId: row.id, name: row.name, nis: row.nis, className: group === 'kelas' ? row.class_name : null, balance: row.balance, group, status: row.status,
+    lastClass: group === 'kelas' ? null : row.last_class,
+  }))
+  const LABEL: Record<Exclude<SavingsGroup, 'kelas'>, string> = { tanpa: 'Tanpa kelas', lulus: 'Lulus, belum diambil', keluar: 'Keluar, belum diambil', arsip: 'Diarsipkan' }
   const classes = new Map<string, SavingsBalanceClass>()
-  for (const row of rows) {
-    const key = String(row.class_id ?? 0)
-    const entry = classes.get(key) ?? { classId: row.class_id, className: row.class_name ?? 'Tanpa kelas', students: 0, balance: 0 }
+  for (const { row, group } of listed) {
+    const key = group === 'kelas' ? `c${row.class_id}` : group
+    const entry = classes.get(key) ?? { key, classId: group === 'kelas' ? row.class_id : null, className: group === 'kelas' ? row.class_name! : LABEL[group], group, students: 0, balance: 0 }
     entry.students++
     entry.balance += row.balance
     classes.set(key, entry)

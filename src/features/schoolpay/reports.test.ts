@@ -71,6 +71,26 @@ describe('reports', () => {
     expect(only7b.students.map(s => [s.name, s.amount, s.detail])).toEqual([['Sari', 12 * 300000, 'SPP: Jul–Jun']])
   })
 
+  it('savings balances of graduates, leavers and archived students are listed apart, and add up to the dashboard', async () => {
+    const c = await setup()
+    const dina = await c.add('1004', 'Dina', null)
+    const eko = await c.add('1005', 'Eko')
+    for (const [student, amount] of [[c.rina, 100000], [c.budi, 50000], [c.sari, 30000], [dina, 20000], [eko, 10000]] as const) {
+      await c.send('POST', '/api/schoolpay/savings', { studentId: student.id, type: 'deposit', amount, methodId: c.method('cash') })
+    }
+    await c.send('POST', `/api/schoolpay/students/${c.sari.id}/status`, { status: 'lulus' })
+    await c.send('POST', `/api/schoolpay/students/${c.budi.id}/status`, { status: 'keluar' })
+    await c.send('POST', `/api/schoolpay/students/${eko.id}/archive`, { archived: true })
+    const balances = await c.json<SavingsBalances>(c.send('GET', '/api/schoolpay/reports/savings'))
+    expect(balances.classes.map(k => [k.group, k.className, k.students, k.balance])).toEqual([
+      ['kelas', '7A', 1, 100000], ['tanpa', 'Tanpa kelas', 1, 20000], ['lulus', 'Lulus, belum diambil', 1, 30000], ['keluar', 'Keluar, belum diambil', 1, 50000], ['arsip', 'Diarsipkan', 1, 10000],
+    ])
+    expect(balances.students.map(s => [s.name, s.className, s.lastClass])).toEqual([
+      ['Rina', '7A', null], ['Dina', null, null], ['Sari', null, `7B ${c.year.name}`], ['Budi', null, `7A ${c.year.name}`], ['Eko', null, `7A ${c.year.name}`],
+    ])
+    expect(balances.balance).toBe((await c.json<Dashboard>(c.send('GET', '/api/schoolpay/dashboard'))).savings)
+  })
+
   it('savings balances per class, and the dashboard', async () => {
     const c = await setup()
     await c.send('POST', '/api/schoolpay/savings', { studentId: c.rina.id, type: 'deposit', amount: 200000, methodId: c.method('cash') })
