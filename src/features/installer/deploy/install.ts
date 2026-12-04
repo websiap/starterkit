@@ -95,17 +95,19 @@ async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizeP
     if (listed.some(entry => entry.name === index.name)) ok(found, `Memeriksa indeks Vectorize ${index.name}`)
     ok(await cf({ method: 'POST', path: base, json: { name: index.name, description: `${index.binding} (Websiap)`, config: { dimensions: index.dimensions, metric: index.metric } } }), `Membuat indeks Vectorize ${index.name}`)
   }
-  if (config && (config.dimensions !== index.dimensions || config.metric !== index.metric)) {
+  if (config && (config.dimensions !== index.dimensions || config.metric?.toLowerCase() !== index.metric)) {
     throw new Error(`Indeks Vectorize ${index.name} sudah ada dengan ${config.dimensions ?? '?'} dimensi dan metrik ${config.metric ?? '?'}, sedangkan versi ini butuh ${index.dimensions} dimensi dan metrik ${index.metric}. Ukuran dan metrik indeks tidak bisa diubah; hapus indeks itu di dasbor Cloudflare (isinya ikut terhapus) lalu coba lagi.`)
   }
   if (!index.metadataIndexes.length) return
   const list = async () => ok<{ metadataIndexes?: { propertyName?: string; indexType?: string }[] } | null>(
     await cf({ method: 'GET', path: `${base}/${index.name}/metadata_index/list` }), `Membaca indeks metadata ${index.name}`)?.metadataIndexes ?? []
+  // Cloudflare lists a type capitalized ("Number") while it takes and documents it in lower case ("number").
+  const type = (entry: { indexType?: string }) => entry.indexType?.toLowerCase()
   const listed = await list()
   for (const meta of index.metadataIndexes) {
     const existing = listed.find(entry => entry.propertyName === meta.propertyName)
-    if (existing && existing.indexType !== meta.indexType) {
-      throw new Error(`Indeks metadata ${meta.propertyName} di ${index.name} sudah ada dengan tipe ${existing.indexType}, sedangkan versi ini butuh ${meta.indexType}. Hapus indeks metadata itu di dasbor Cloudflare lalu coba lagi.`)
+    if (existing && type(existing) !== meta.indexType) {
+      throw new Error(`Indeks metadata ${meta.propertyName} di ${index.name} sudah ada dengan tipe ${type(existing)}, sedangkan versi ini butuh ${meta.indexType}. Hapus indeks metadata itu di dasbor Cloudflare lalu coba lagi.`)
     }
     if (existing) continue
     const created = await cf({ method: 'POST', path: `${base}/${index.name}/metadata_index/create`, json: meta })
@@ -115,7 +117,7 @@ async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizeP
     let made = false
     for (let attempt = 0; attempt < 3 && !made; attempt++) {
       await sleep(2000)
-      made = (await list()).some(entry => entry.propertyName === meta.propertyName && entry.indexType === meta.indexType)
+      made = (await list()).some(entry => entry.propertyName === meta.propertyName && type(entry) === meta.indexType)
     }
     if (!made) ok(created, `Membuat indeks metadata ${meta.propertyName} di ${index.name}`)
   }

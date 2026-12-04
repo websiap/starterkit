@@ -123,7 +123,8 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
       if (found && index && found[3] === 'list' && call.method === 'GET') {
         const listed = index.metadata.filter(entry => !state.unlistedMetadata.has(`${found[1]}/${entry.propertyName}`))
         for (const entry of index.metadata) state.unlistedMetadata.delete(`${found[1]}/${entry.propertyName}`) // listed from the next read on
-        return reply({ metadataIndexes: listed })
+        // As Cloudflare answers: the type capitalized ("Number"), unlike what it takes.
+        return reply({ metadataIndexes: listed.map(entry => ({ ...entry, indexType: entry.indexType[0]!.toUpperCase() + entry.indexType.slice(1) })) })
       }
       if (found && index && found[3] === 'create' && call.method === 'POST') {
         const meta = call.json as { propertyName: string; indexType: string }
