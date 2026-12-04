@@ -16,9 +16,11 @@ export type AreaName = 'app' | 'admin'
  */
 export type NavEntry = {
   area: AreaName; path: string; label: string; icon: LucideIcon; order: number; group?: string
+  /** The label on a button of the phone's bottom bar (`mobileNav`), when `label` is too long there ("Verifikasi" for "Verifikasi transfer"). Dropped when the project renames the entry. */
+  shortLabel?: string
   visible?: (user: AuthUser) => boolean
 }
-export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string }
+export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
 /** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
 export type Command = {
   id: string
@@ -141,9 +143,10 @@ export function navItems(area: AreaName, modules: ClientModules, project: Projec
     .flatMap(client => client.nav ?? [])
     .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
-    .map(({ path, label, icon, group: own }) => {
+    .map(({ path, label, icon, group: own, shortLabel }) => {
       const group = regroup[path] ?? own
-      return { path, label: rename[path] ?? label, icon, ...(group ? { group } : {}) }
+      const short = rename[path] === undefined ? shortLabel : undefined
+      return { path, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
     })
 }
 
