@@ -336,6 +336,39 @@ const AI_PRICES = `CREATE TABLE fb_ai_prices (
     updated_at INTEGER NOT NULL
   );`
 
+// Semantic search (phase 5c): the switch and the index's state. Vectors live in Vectorize under the chunk's id;
+// `fb_chunk_vectors` lists the chunks it holds and `fb_vector_deletes` the vectors still to remove. Both describe the
+// index, which is outside the database: they are rowless (a restored database starts with them empty and embeds every
+// chunk again). A new chunk, or a vector to delete, puts the `vector_sync` job in `fb_jobs` (due now).
+const SEMANTIC = `CREATE TABLE fb_semantic (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    error_at INTEGER,
+    synced_at INTEGER
+  );
+  INSERT INTO fb_semantic (id) VALUES (1);
+  CREATE TABLE fb_chunk_vectors (
+    chunk_id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL
+  );
+  CREATE TABLE fb_vector_deletes (
+    chunk_id INTEGER PRIMARY KEY
+  );
+  CREATE TRIGGER fb_chunks_vector_ai AFTER INSERT ON fb_chunks
+    WHEN (SELECT enabled FROM fb_semantic) = 1 AND NOT EXISTS (SELECT 1 FROM fb_jobs WHERE kind = 'vector_sync') BEGIN
+    INSERT INTO fb_jobs (kind, run_at) VALUES ('vector_sync', 0);
+  END;
+  CREATE TRIGGER fb_chunks_vector_ad AFTER DELETE ON fb_chunks
+    WHEN EXISTS (SELECT 1 FROM fb_chunk_vectors WHERE chunk_id = OLD.id) BEGIN
+    DELETE FROM fb_chunk_vectors WHERE chunk_id = OLD.id;
+    INSERT OR IGNORE INTO fb_vector_deletes (chunk_id) VALUES (OLD.id);
+  END;
+  CREATE TRIGGER fb_vector_deletes_ai AFTER INSERT ON fb_vector_deletes
+    WHEN NOT EXISTS (SELECT 1 FROM fb_jobs WHERE kind = 'vector_sync') BEGIN
+    INSERT INTO fb_jobs (kind, run_at) VALUES ('vector_sync', 0);
+  END;`
+
 export const migrations: Migration[] = [
   { name: 'feedback_0001_core', sql: CORE },
   { name: 'feedback_0002_help', sql: HELP },
@@ -343,4 +376,5 @@ export const migrations: Migration[] = [
   { name: 'feedback_0004_agent', sql: AGENT },
   { name: 'feedback_0005_web', sql: WEB },
   { name: 'feedback_0006_ai_prices', sql: AI_PRICES },
+  { name: 'feedback_0007_semantic', sql: SEMANTIC },
 ]

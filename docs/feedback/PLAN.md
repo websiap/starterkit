@@ -190,7 +190,7 @@ Sidebar: Inbox (/app) · Produk (/app/produk) · for admins: Asisten AI, Penggun
 
 - [ ] Email: handoff notice, offline replies, replies by email, subscriber notices (migration: subscriptions)
 - [x] Website as knowledge (crawl, chunks, re-crawl): phase 5a below
-- [ ] Semantic search (Workers AI embeddings + Vectorize): phase 5c below
+- [x] Semantic search (Workers AI embeddings + Vectorize): phase 5c below
 - [ ] Images in chat and posts (migration: files; R2 `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`)
 - [ ] AI changelog draft
 - [x] AI usage page: phase 5b below (agreed 2026-12-04, before semantic search)
@@ -230,24 +230,24 @@ setting            feedback.semanticSearch (off): /admin/feedback/ai, "Pencarian
                    terindeks", the last error, and "Bangun ulang indeks"
 ```
 
-- [ ] `main` and installer done first (above); this branch merges `main` (`sync-main`)
-- [ ] Bindings in `wrangler.jsonc` and `src/project/env.d.ts`; `src/project/installer.json` gains `vectorize`
-- [ ] Migration `feedback_0007_vectors` (both tables, the trigger); `rowlessTables` gains them
-- [ ] `vectors.ts`: the only code that touches `env.AI` and `env.VECTORS` (embed a batch, upsert, delete by ids,
+- [x] `main` and installer done first (above); this branch merges `main` (`sync-main`)
+- [x] Bindings in `wrangler.jsonc` and `src/project/env.d.ts`; `src/project/installer.json` gains `vectorize`
+- [x] Migration `feedback_0007_semantic` (`fb_semantic`, both tables, the triggers); `rowlessTables` gains them
+- [x] `vectors.ts`: the only code that touches `env.AI` and `env.VECTORS` (embed a batch, upsert, delete by ids,
       query with the product filter), and a test double set by tests (workerd cannot reach the real ones)
-- [ ] Job `vector_sync` in the alarm (`{ steps }`): read up to 50 chunks not in the index and up to 500 pending
+- [x] Job `vector_sync` in the alarm (`{ steps }`): read up to 20 chunks not in the index and up to 500 pending
       deletes; embed and upsert, delete; write: record the upserted chunks still present (one deleted meanwhile goes
       to `fb_vector_deletes`), clear the deleted. Scheduled after an article save, a crawl, a product delete, and
       when the setting turns on; turning it off queues every vector for deletion. A failure keeps the work and
       retries with the job's backoff; the error shows on the page
-- [ ] Search: `search_help` embeds its queries in one call, queries Vectorize (topK 20, per query), resolves the ids
+- [x] Search: `search_help` embeds its queries in one call, queries Vectorize (topK 20, per query), resolves the ids
       through a new RPC that applies the same visibility as the FTS search (`feedbackChunkHits(productId, ids,
       scope)`: articles the AI may see, pages that were read), and fuses both lists by reciprocal rank (k = 60).
       Any failure falls back to FTS alone
-- [ ] Usage page: the semantic card (setting, indexed count, last error, rebuild) and an estimate against the free
+- [x] Usage page: the semantic card (setting, indexed count, last error, rebuild) and an estimate against the free
       allowance: stored dimensions (indexed chunks × 256 / 5M) and queried dimensions this month
-- [ ] Tests (with the double): sync embeds new chunks, deletes vectors of removed and re-chunked articles, a deleted
-      product, the setting off; a restore starts re-embedding; search fuses and respects visibility and product;
+- [x] Tests (with the double): sync embeds new chunks, deletes vectors of removed and re-chunked articles (products are archived,
+      never deleted), the setting off; a failure kept and caught up; a rebuild embeds again; search fuses and respects visibility and product;
       failure falls back to FTS; `bun run check`, `bun run test`
 - [ ] Manual pass with `CLOUDFLARE_REMOTE_BINDINGS=1` against a real index made by hand (`wrangler vectorize create
       feedback-chunks --dimensions 256 --metric cosine`, plus the metadata index), then a release once the installer
@@ -433,3 +433,12 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   always lists every product; turns without a model (a failure before the model answered) count in totals but have no
   price row; `useAiState` and the workspace summary share the page's 30-day query; prices accept a comma as the
   decimal mark.
+- 2026-12-04: phase 5c built (semantic search). `main` gained the Vectorize shapes in `release.json` and remote
+  bindings off by default (pushed, bae5bbfa); the installer supports `ai` and `vectorize` (pushed on
+  `usecase/installer`, not released). Deviations from the plan: the switch lives in its own `fb_semantic` row (not a
+  setting), so turning it on queues the job in the same write; a new chunk or a vector to delete queues the job through
+  triggers on `fb_chunks` and `fb_vector_deletes`, so every write path (articles, crawls) is covered without code in
+  each; the usage estimate shows stored dimensions only (queried dimensions depend on how many searches run, which the
+  app does not count); a binding's failure is named on the page ("Workers AI gagal: ..."); an admin's switch or
+  rebuild runs the job at once with fresh retries. Local dev and tests cannot reach the bindings: the page shows the
+  binding's error and the agent keeps to keywords. The pass against a real index is still open.

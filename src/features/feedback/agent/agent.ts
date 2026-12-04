@@ -8,7 +8,7 @@ import { database } from '@/server/db'
 import { AI_FAILED, sseEvent, type AgentEvent } from '../contract'
 import { complete, type ChatMessage } from './client'
 import { systemPrompt } from './prompt'
-import { TOOL_STATUS, TOOLS, runTool, sourceCards, type TurnState } from './tools'
+import { TOOL_STATUS, TOOLS, runTool, semanticSearch, sourceCards, type TurnState } from './tools'
 
 /** At most this many rounds of tool calls in one turn, and this long in total. */
 export const MAX_TOOL_ROUNDS = 6
@@ -54,6 +54,7 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
   if (!context) { emit({ t: 'done' }); return }
   const config = await db.feedbackAiConfig()
   const model = context.product.model || config.model
+  const semantic = semanticSearch(env, db, context.product.id)
   const fail = async (error: string) => {
     await db.feedbackFailRun(runId, error)
     emit({ t: 'error', text: AI_FAILED })
@@ -90,7 +91,7 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
         if (TOOL_STATUS[name]) emit({ t: 'status', text: TOOL_STATUS[name] })
         const output = name === 'handoff_to_human' && !alone
           ? JSON.stringify({ error: 'handoff_to_human must be called alone. Call it again by itself if still needed.' })
-          : await runTool(db, context.product.id, runId, name, call.function.arguments, state, card => emit({ t: 'card', card }))
+          : await runTool(db, context.product.id, runId, name, call.function.arguments, state, card => emit({ t: 'card', card }), semantic)
         messages.push({ role: 'tool', tool_call_id: call.id, content: output })
       }
       if (state.handoff) break

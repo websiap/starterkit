@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { RULE_LIMITS, type AiUsageReport, type Product, type Rule } from '@/features/feedback/contract'
+import { RULE_LIMITS, type AiUsageReport, type Product, type Rule, type SemanticStatus } from '@/features/feedback/contract'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
@@ -18,8 +18,8 @@ const fieldErrors = (error: unknown) => (error instanceof RequestError ? (error.
   ?? { form: error instanceof Error ? error.message : 'Gagal menyimpan.' }
 
 export type AiState = { baseUrl: string; keySet: boolean; model: string }
-/** What `/api/admin/feedback/ai` answers: the provider's state and the usage report. */
-export type AiResponse = AiState & { report: AiUsageReport }
+/** What `/api/admin/feedback/ai` answers: the provider's state, the usage report, and semantic search's state. */
+export type AiResponse = AiState & { report: AiUsageReport; semantic: SemanticStatus }
 /** The provider's state with the last 30 days of usage (the same query as `/admin/feedback/ai`'s default period). */
 export const useAiState = () => useQuery<AiResponse>({ queryKey: [usageKey(30)] })
 
@@ -99,11 +99,11 @@ export function AiSettings({ product }: { product: Product }) {
 }
 
 /** Turns in the last 24 hours against the product's daily limit. */
-export function LimitBar({ used, limit }: { used: number; limit: number }) {
+export function LimitBar({ used, limit, label = 'Jawaban AI 24 jam terakhir dibanding batas' }: { used: number; limit: number; label?: string }) {
   const share = Math.min(1, used / limit)
   return <div className="min-w-36 space-y-1">
     <p className="text-xs tabular-nums">{formatNumber(used)} dari {formatNumber(limit)}</p>
-    <div className="h-1.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label="Jawaban AI 24 jam terakhir dibanding batas">
+    <div className="h-1.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label={label}>
       <div className={`h-full rounded-full ${share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${share * 100}%` }} />
     </div>
   </div>

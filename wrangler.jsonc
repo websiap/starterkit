@@ -4,6 +4,10 @@
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  // Semantic search (src/features/feedback/vectors.ts): embeddings and the index. Optional at run time: an admin turns
+  // it on. The web installer creates one index per installation (shape in src/project/installer.json).
+  "ai": { "binding": "AI" },
+  "vectorize": [{ "binding": "VECTORS", "index_name": "feedback-chunks" }],
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "FeedbackDb" }, { "name": "AGENT", "class_name": "FeedbackAgent" }]
   },

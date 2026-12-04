@@ -4,17 +4,18 @@ import { Link } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Bot, CheckCircle2, CircleDollarSign, Coins, Hand, Settings, TriangleAlert, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { AI_USAGE_PERIODS, type AiPrice, type AiUsagePeriod, type AiUsageReport, type Product } from '@/features/feedback/contract'
+import { AI_USAGE_PERIODS, type AiPrice, type AiUsagePeriod, type AiUsageReport, type Product, type SemanticStatus, SEMANTIC_DIMENSIONS } from '@/features/feedback/contract'
 import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Switch } from '@/ui/components/switch'
 import { PageHeader } from '@/ui/page'
 import { RequestError, queryClient, request } from '@/ui/shared'
 import { StatCard, change } from '@/ui/StatCard'
 import { LimitBar, type AiResponse } from './AiSettings'
-import { formatCompact, formatDay, formatNumber, formatShare, formatUsd, periodDays, periods, totals, usageKey } from './usage'
+import { formatCompact, formatDay, formatNumber, formatShare, formatUsd, periodDays, periods, totals, usageKey, VECTORIZE_FREE_DIMENSIONS, VECTORIZE_PAID_DIMENSIONS } from './usage'
 
 type Metric = 'turns' | 'tokens' | 'cost'
 const METRICS: Record<Metric, string> = { turns: 'Jawaban AI', tokens: 'Token', cost: 'Perkiraan biaya' }
@@ -28,7 +29,9 @@ export default function AiPage() {
   const [days, setDays] = useState<AiUsagePeriod>(30)
   const [productId, setProductId] = useState<number | null>(null)
   const [metric, setMetric] = useState<Metric>('turns')
-  const state = useQuery<AiResponse>({ queryKey: [usageKey(days)], placeholderData: keepPreviousData })
+  // While the index catches up (or empties), the page follows it.
+  const state = useQuery<AiResponse>({ queryKey: [usageKey(days)], placeholderData: keepPreviousData,
+    refetchInterval: query => semanticBusy(query.state.data?.semantic) ? 5000 : false })
   const products = useQuery<Product[]>({ queryKey: ['/api/admin/feedback/products'] })
   const data = state.data
   const report = data?.report
@@ -38,6 +41,7 @@ export default function AiPage() {
     <PageHeader title="Asisten AI" description="Satu penyedia model untuk semua produk, dan pemakaian AI di semua produk. Nyalakan per produk di bagian Asisten AI produknya." />
     {state.error && <p role="alert" className="text-destructive">{state.error.message}</p>}
     <ProviderCard data={data} />
+    {data && <SemanticCard status={data.semantic} />}
     <section aria-labelledby="fb-usage-title" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -161,6 +165,52 @@ function ProductTable({ report, products }: { report: AiUsageReport | undefined;
           </tr>
         })}</tbody>
       </table>
+    </CardContent>
+  </Card>
+}
+
+const semanticBusy = (status: SemanticStatus | undefined) => !!status && !status.error && (status.deletes > 0 || (status.enabled && status.indexed < status.chunks))
+const timeFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const refreshAi = () => queryClient.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith('/api/admin/feedback/ai') })
+
+/** Semantic search: the switch, how much of the help is in the index, its room in Vectorize, the last error. */
+function SemanticCard({ status }: { status: SemanticStatus }) {
+  const [busy, setBusy] = useState(false)
+  const stored = status.indexed * SEMANTIC_DIMENSIONS
+  async function run(action: () => Promise<unknown>, done: string) {
+    if (busy) return
+    setBusy(true)
+    try { await action(); await refreshAi(); toast.success(done) }
+    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan.') }
+    finally { setBusy(false) }
+  }
+  const toggle = (enabled: boolean) => run(() => request('/api/admin/feedback/ai/semantic', 'PUT', { enabled }),
+    enabled ? 'Pencarian semantik menyala. Isi bantuan diindeks di latar belakang.' : 'Pencarian semantik mati. Indeks dikosongkan.')
+  return <Card>
+    <CardHeader>
+      <CardTitle>Pencarian semantik</CardTitle>
+      <CardDescription>AI juga mencari menurut makna, bukan hanya kata yang sama: "cara bayar" menemukan "metode pembayaran". Memakai Workers AI dan Vectorize di akun Cloudflare aplikasi ini; keduanya punya jatah gratis. Mati: AI mencari dengan kata kunci saja.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      <label className="flex items-center gap-3 text-sm font-medium">
+        <Switch checked={status.enabled} disabled={busy} onCheckedChange={value => void toggle(value)} />Pencarian semantik
+      </label>
+      {(status.enabled || status.deletes > 0) && <dl className="grid max-w-xl grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+        {status.enabled && <><dt className="text-muted-foreground">Terindeks</dt>
+          <dd><LimitBar used={status.indexed} limit={Math.max(status.chunks, 1)} label="Potongan bantuan yang sudah terindeks" />
+            <span className="sr-only"> potongan bantuan dan halaman situs</span></dd></>}
+        {status.deletes > 0 && <><dt className="text-muted-foreground">Dihapus dari indeks</dt><dd className="tabular-nums">{formatNumber(status.deletes)} vektor tersisa</dd></>}
+        {status.enabled && <><dt className="text-muted-foreground">Ruang Vectorize</dt>
+          <dd className="tabular-nums">{formatCompact(stored)} dimensi tersimpan ({formatShare(stored, VECTORIZE_FREE_DIMENSIONS)} jatah paket Free, {formatShare(stored, VECTORIZE_PAID_DIMENSIONS)} jatah paket Paid)</dd></>}
+        {status.synced_at && <><dt className="text-muted-foreground">Sinkron berhasil</dt><dd>{timeFormat.format(status.synced_at)}</dd></>}
+      </dl>}
+      {semanticBusy(status) && <p role="status" className="text-sm text-muted-foreground">Sedang menyelaraskan indeks…</p>}
+      {status.error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>Sinkron terakhir gagal{status.error_at ? ` (${timeFormat.format(status.error_at)})` : ''}: {/[.!?]$/.test(status.error) ? status.error : `${status.error}.`} Selama itu AI tetap mencari dengan kata kunci.</span></p>}
+      {status.enabled && <div className="space-y-1">
+        <Button variant="outline" disabled={busy} onClick={() => void run(() => request('/api/admin/feedback/ai/semantic', 'POST', {}), 'Indeks dibangun ulang di latar belakang.')}>Bangun ulang indeks</Button>
+        <p className="text-xs text-muted-foreground">Setelah memulihkan backup, atau bila hasil pencarian terasa usang.</p>
+      </div>}
     </CardContent>
   </Card>
 }

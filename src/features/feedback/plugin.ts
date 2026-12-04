@@ -12,6 +12,7 @@ import * as jobs from './jobs'
 import * as live from './live'
 import * as posts from './posts'
 import * as products from './products'
+import * as semantic from './semantic'
 import { rateAllowed, type RateCheck } from './rate'
 import { migrations } from './schema'
 import * as turns from './turns'
@@ -24,7 +25,8 @@ const plugin = definePlugin({
   name: 'feedback',
   after: ['auth'],
   migrations,
-  rowlessTables: ['fb_rate'],
+  // fb_chunk_vectors and fb_vector_deletes describe the Vectorize index, which no backup holds (semantic.ts).
+  rowlessTables: ['fb_rate', 'fb_chunk_vectors', 'fb_vector_deletes'],
   rpc: {
     feedbackProducts: read(({ sql }: RpcContext) => products.listProducts(sql)),
     feedbackProductSummaries: read(({ sql }: RpcContext) => products.listProductSummaries(sql)),
@@ -141,6 +143,13 @@ const plugin = definePlugin({
     feedbackSearchWeb: read(({ sql }: RpcContext, productId: number, query: string, limit?: number) => web.searchWeb(sql, productId, query, limit)),
     feedbackWebPage: read(({ sql }: RpcContext, productId: number, id: number) => web.webPage(sql, productId, id)),
 
+    // Semantic search (semantic.ts): admins turn it on or off and rebuild the index; the agent resolves what it found.
+    feedbackSemanticStatus: read(({ sql }: RpcContext) => semantic.semanticStatus(sql)),
+    feedbackSemanticEnabled: read(({ sql }: RpcContext) => semantic.semanticEnabled(sql)),
+    feedbackSetSemantic: write(({ storage }: RpcContext, enabled: boolean) => semantic.setSemantic(storage, enabled)),
+    feedbackRebuildSemantic: write(({ storage }: RpcContext) => semantic.rebuildSemantic(storage)),
+    feedbackChunkHits: read(({ sql }: RpcContext, productId: number, ids: number[]) => semantic.chunkHits(sql, productId, ids)),
+
     /** Counts a call against its limits (`fb_rate` is short-lived, left out of backups, but still a write). */
     feedbackRateAllowed: write(({ sql }: RpcContext, checks: RateCheck[], windowMs: number) => rateAllowed(sql, checks, windowMs)),
   },
@@ -164,7 +173,7 @@ const plugin = definePlugin({
     jobs.scheduleAlarm(storage)
     live.flush(state, sql, !method.startsWith('feedback'))
   },
-  alarm: ctx => jobs.runAlarm(ctx, { snooze_wake: inbox.wakeSnoozed, run_timeout: turns.timeoutRun, web_crawl: { steps: web.crawlStep } }),
+  alarm: ctx => jobs.runAlarm(ctx, { snooze_wake: inbox.wakeSnoozed, run_timeout: turns.timeoutRun, web_crawl: { steps: web.crawlStep }, vector_sync: { steps: semantic.syncStep } }),
 })
 export default plugin
 

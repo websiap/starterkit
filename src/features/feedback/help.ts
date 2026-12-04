@@ -16,12 +16,12 @@ const productExists = (sql: SqlStorage, productId: number, live = false) =>
   sql.exec(`SELECT 1 FROM fb_products WHERE id = ? ${live ? 'AND archived_at IS NULL' : ''}`, productId).toArray().length > 0
 
 /** Who may see an article: the portal and widget (published, public collection), the AI (published, allowed), staff (all). */
-function visibleArticle(scope: HelpScope): string {
+export function visibleArticle(scope: HelpScope): string {
   if (scope === 'public') return "AND a.status = 'published' AND c.is_public = 1 AND pr.archived_at IS NULL"
   if (scope === 'ai') return "AND a.status = 'published' AND a.ai_allowed = 1 AND pr.archived_at IS NULL"
   return ''
 }
-const ARTICLE_JOINS = 'JOIN fb_collections c ON c.id = a.collection_id JOIN fb_products pr ON pr.id = a.product_id'
+export const ARTICLE_JOINS = 'JOIN fb_collections c ON c.id = a.collection_id JOIN fb_products pr ON pr.id = a.product_id'
 
 // ---- Chunks ----
 

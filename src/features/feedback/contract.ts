@@ -907,6 +907,27 @@ export type WebPage = { id: number; url: string; title: string; status: WebPageS
 /** One search result from a website page (the AI's `search_help`). */
 export type WebHit = { page_id: number; url: string; title: string; heading: string; excerpt: string }
 
+/** The size of semantic search's vectors (`src/project/installer.json` creates the index with the same). */
+export const SEMANTIC_DIMENSIONS = 256
+
+/** Semantic search's state (`/admin/feedback/ai`): the switch, how much of the help is in the index, the last error. */
+export type SemanticStatus = {
+  enabled: boolean
+  /** Chunks of help articles and website pages, and how many of them are in the index. */
+  chunks: number
+  indexed: number
+  /** Vectors still to remove from the index. */
+  deletes: number
+  error: string | null
+  error_at: number | null
+  synced_at: number | null
+}
+
+/** A chunk the semantic search found, resolved with the same visibility as the keyword search. */
+export type ChunkHit =
+  | { chunk_id: number; source: 'article'; article_id: number; title: string; heading: string; excerpt: string }
+  | { chunk_id: number; source: 'web'; page_id: number; url: string; title: string; heading: string; excerpt: string }
+
 /** A page's text as the agent reads it. */
 export type WebPageText = { id: number; url: string; title: string; text: string }
 

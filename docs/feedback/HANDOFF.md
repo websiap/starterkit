@@ -32,16 +32,20 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - The local data now has a real provider (`cx/gpt-6.2-sol`, set by the user in Pengaturan > Asisten AI). The phase 5a
   manual pass used it for a website answer; the full phase 4 pass with a real model (PLAN's last phase 4 item) is
   still open.
-- `bun run check` and `bun run test` pass (594 tests); `init-project --check` OK.
+- `bun run check` and `bun run test` pass (601 tests); `init-project --check` OK.
 - Phases 0 to 5b are pushed on `usecase/feedback` (31c2c17b). The user asks for pushes explicitly.
-- 2026-12-04: **phase 5c planned**, semantic search (PLAN "Phase 5c"), agreed with the user: Workers AI + Vectorize
-  through bindings, `embeddinggemma-2` at 256 dimensions, off until an admin turns it on. Not built. It waits for:
-  - `main`, two commits made in `/home/fadlee/Projects/websiap-starterkit` and **not pushed** (pushing `main` starts
-    `check-branches` for every project): `fb30733f` (release.json carries Vectorize index shapes from
-    `src/project/installer.json`) and `fd9ec7a4` (remote bindings off in dev, preview, and tests, else they need a
-    Cloudflare login; `CLOUDFLARE_REMOTE_BINDINGS=1` turns them on for dev and preview).
-  - `usecase/installer` (worktree `/home/fadlee/Projects/websiap-starterkit-installer`): support for the `ai` and
-    `vectorize` bindings, being built by a subagent in this session; see that branch's HANDOFF.
+- 2026-12-04: **phase 5c built**, semantic search (PLAN "Phase 5c", deviations in PLAN's log): migration
+  `feedback_0007_semantic` (`fb_semantic`, the rowless `fb_chunk_vectors` and `fb_vector_deletes`, triggers that queue
+  the `vector_sync` job); `vectors.ts` (the only code on `env.AI` and `env.VECTORS`, with a test double);
+  `semantic.ts` (switch, sync steps, `chunkHits`); `search_help` fuses keyword and semantic lists (`fuseRanked`,
+  `semanticSearch` in `agent/tools.ts`); `PUT`/`POST /api/admin/feedback/ai/semantic`; the "Pencarian semantik" card
+  on `/admin/feedback/ai`. Bindings `AI` and `VECTORS` in `wrangler.jsonc`; `src/project/installer.json` holds the
+  index shape (256, cosine, `product_id` number). Tests in `semantic.test.ts`. Manual pass done in local dev (the
+  bindings fail there: the card shows "Workers AI gagal: Binding AI needs to be run remotely", desktop and mobile).
+  Committed, not pushed. Not yet run against a real index.
+- Work outside this branch for 5c: `main` (bae5bbfa, pushed: Vectorize shapes in `release.json`, remote bindings off
+  in dev, preview, and tests) and `usecase/installer` (pushed: the `ai` and `vectorize` bindings; not released or
+  deployed; the user allowed the `vectorize.write` OAuth scope and checked the token link).
 - Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954),
   `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), `feedback/v0.3.0` on 16e4855c (phase 5a, run
   47229130673), and `feedback/v0.4.0` on 31c2c17b (phase 5b, run 47231689923). Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
@@ -54,9 +58,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Next
 
 - Agreed with the user (2026-12-04), in this order:
-  1. Semantic search (PLAN "Phase 5c"): push `main` when the user agrees, finish and release the installer
-     support, `sync-main` here, then build 5c. A feedback release with the new bindings must wait for the installer's
-     release and deploy: older installers refuse it.
+  1. Phase 5c: the pass against a real index (`CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev` after `wrangler login`,
+     with `wrangler vectorize create feedback-chunks --dimensions 256 --metric cosine` and
+     `wrangler vectorize create-metadata-index feedback-chunks --propertyName product_id --type number`; both act on
+     the user's Cloudflare account, so ask first). Then push and release. A feedback release with the new bindings
+     must wait for the installer's release and deploy: older installers refuse it.
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the

@@ -1,6 +1,10 @@
 // Sums and formats for the AI usage report (`/admin/feedback/ai` and the product's `ai` section). Pure, browser code.
 import { usageCost, type AiPrice, type AiUsagePeriod, type AiUsageReport, type AiUsageRow } from '@/features/feedback/contract'
 
+/** Vectorize's stored dimensions included in the Workers Free and Paid plans (per account, every index together). */
+export const VECTORIZE_FREE_DIMENSIONS = 5_000_000
+export const VECTORIZE_PAID_DIMENSIONS = 10_000_000
+
 /** The report's address for a period, in the browser's time zone. */
 export const usageKey = (days: AiUsagePeriod) => `/api/admin/feedback/ai?days=${days}&offset=${new Date().getTimezoneOffset()}`
 

@@ -2,10 +2,11 @@
 // add or remove jobs in the same block as their change; `afterWrite` points the Durable Object's alarm at the earliest
 // one; the alarm runs due jobs one step at a time under the write lock (`ctx.write`). Kinds: a snoozed conversation
 // wakes up (`inbox.ts`), an AI run that never ended fails (`turns.ts`), a website is read one page per step
-// (`web.ts`, which fetches between its locked steps). Runs inside the Durable Object.
+// (`web.ts`, which fetches between its locked steps), the semantic index catches up with the chunks (`semantic.ts`,
+// which calls Workers AI and Vectorize between its locked steps). Runs inside the Durable Object.
 import type { RpcContext } from '@/server/plugin'
 
-export const JOB_KINDS = ['snooze_wake', 'run_timeout', 'web_crawl'] as const
+export const JOB_KINDS = ['snooze_wake', 'run_timeout', 'web_crawl', 'vector_sync'] as const
 export type JobKind = (typeof JOB_KINDS)[number]
 
 type JobRow = { id: number; product_id: number | null; kind: JobKind; run_at: number; payload: string; attempts: number }
@@ -15,11 +16,11 @@ export type JobPayload = { conversation: number; run?: number }
 /** Runs one due conversation job inside its locked step. Throwing retries it later. */
 export type JobHandler = (sql: SqlStorage, payload: JobPayload, now: number) => void
 /**
- * Runs one due website job, which calls the network: it takes the lock for each of its writes with `ctx.write` and
- * keeps its job itself (moves it later or removes it). Throwing retries it later.
+ * Runs one due job that calls the network: it takes the lock for each of its writes with `ctx.write` and keeps its job
+ * itself (moves it later or removes it). Throwing retries it later.
  */
-export type SiteJobHandler = { steps: (ctx: RpcContext, payload: { site: number }) => Promise<void> }
-type Handlers = { snooze_wake: JobHandler; run_timeout: JobHandler; web_crawl: SiteJobHandler }
+export type StepsHandler<Payload> = { steps: (ctx: RpcContext, payload: Payload) => Promise<void> }
+type Handlers = { snooze_wake: JobHandler; run_timeout: JobHandler; web_crawl: StepsHandler<{ site: number }>; vector_sync: StepsHandler<Record<string, never>> }
 
 /** Sets the job of `kind` about conversation `ref` to run at `runAt`, replacing an earlier one; null removes it. */
 export function setConversationJob(sql: SqlStorage, kind: JobKind, productId: number, conversationId: number, runAt: number | null, extra: Omit<JobPayload, 'conversation'> = {}) {
@@ -73,7 +74,7 @@ export async function runAlarm(ctx: RpcContext, handlers: Handlers) {
     const handler = handlers[job.kind]
     const payload = JSON.parse(job.payload)
     if (typeof handler === 'object') {
-      await handler.steps(ctx, payload as { site: number }).catch(error => ctx.write(() => {
+      await (handler.steps as (ctx: RpcContext, payload: unknown) => Promise<void>)(ctx, payload).catch(error => ctx.write(() => {
         if (ctx.sql.exec('SELECT 1 FROM fb_jobs WHERE id = ?', job.id).toArray().length) retry(job, error)
       }))
       continue

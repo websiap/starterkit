@@ -1,0 +1,5 @@
+{
+  "vectorize": [
+    { "binding": "VECTORS", "dimensions": 256, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }
+  ]
+}

@@ -2,7 +2,8 @@
 // `Db` RPC methods scoped to the conversation's product. A bad call returns an error to the model, never to the visitor.
 // Article, page, and post text goes back wrapped as untrusted data. Runs in `FeedbackAgent`.
 import type { database } from '@/server/db'
-import { parsePostInput, type MessageCard } from '../contract'
+import { parsePostInput, type ChunkHit, type MessageCard } from '../contract'
+import { vectorStore } from '../vectors'
 import type { ToolDefinition } from './client'
 import { untrusted } from './prompt'
 
@@ -44,8 +45,55 @@ export type TurnState = {
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 const text = (value: unknown, max: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null
 
+type Db = ReturnType<typeof database>
+
+/** Semantic search for `search_help`: the chunks found per query, best first; null when it is off or failed. */
+export type SemanticSearch = (queries: string[]) => Promise<ChunkHit[][] | null>
+
+/** Chunks a vector query keeps per query, before visibility. */
+const SEMANTIC_TOP_K = 20
+
+/**
+ * Semantic search through Workers AI and Vectorize, when an admin turned it on. Any failure (no binding, local dev,
+ * over the allowance) gives null, and `search_help` keeps to the keyword search.
+ */
+export const semanticSearch = (env: Cloudflare.Env, db: Db, productId: number): SemanticSearch => async queries => {
+  try {
+    const store = vectorStore(env)
+    if (!store || !await db.feedbackSemanticEnabled()) return null
+    const vectors = await store.embed(queries, 'query')
+    const matches = await Promise.all(vectors.map(values => store.query(values, productId, SEMANTIC_TOP_K)))
+    const hits = new Map((await db.feedbackChunkHits(productId, matches.flat().map(match => match.id))).map(hit => [hit.chunk_id, hit]))
+    return matches.map(list => list.flatMap(match => hits.get(match.id) ?? []))
+  } catch {
+    return null
+  }
+}
+
+/** Reciprocal rank fusion's constant: a lower rank in any list adds 1 / (K + rank). */
+const RRF_K = 60
+
+type Found = { key: string; result: Record<string, unknown> & ({ article_id: number } | { page_id: number }) }
+
+/** Ranked lists of results fused into one, best first; a result in several lists (or queries) adds up. */
+export function fuseRanked(lists: Found[][]): Found['result'][] {
+  const scores = new Map<string, { score: number; result: Found['result'] }>()
+  for (const list of lists) {
+    list.forEach(({ key, result }, rank) => {
+      const entry = scores.get(key) ?? { score: 0, result }
+      entry.score += 1 / (RRF_K + rank + 1)
+      scores.set(key, entry)
+    })
+  }
+  return [...scores.values()].sort((a, b) => b.score - a.score).map(entry => entry.result)
+}
+
+const articleKey = (id: number, heading: string) => `article:${id}:${heading}`
+const pageKey = (id: number) => `page:${id}`
+
 /** Runs one tool call and returns what the model reads back (JSON text). */
-export async function runTool(db: ReturnType<typeof database>, productId: number, runId: number, name: string, rawArgs: string, state: TurnState, onCard: (card: MessageCard) => void): Promise<string> {
+export async function runTool(db: Db, productId: number, runId: number, name: string, rawArgs: string, state: TurnState, onCard: (card: MessageCard) => void,
+  semantic: SemanticSearch = async () => null): Promise<string> {
   let args: Record<string, unknown>
   try { args = JSON.parse(rawArgs || '{}') } catch { return JSON.stringify({ error: 'Arguments must be a JSON object.' }) }
   if (!args || typeof args !== 'object' || Array.isArray(args)) return JSON.stringify({ error: 'Arguments must be a JSON object.' })
@@ -61,25 +109,22 @@ export async function runTool(db: ReturnType<typeof database>, productId: number
     case 'search_help': {
       const queries = Array.isArray(args.queries) ? args.queries.map(query => text(query, 200)).filter((query): query is string => query !== null).slice(0, 4) : []
       if (!queries.length) return JSON.stringify({ error: 'Give 1 to 4 queries.' })
-      const seen = new Set<string>()
-      const hits = []
+      // Keyword lists (articles, pages) per query, and the semantic list per query when it is on, fused by rank.
+      const lists: Found[][] = []
       for (const query of queries) {
-        for (const hit of await db.feedbackSearchHelp(productId, query, 'ai', 5)) {
-          const key = `${hit.article_id}:${hit.heading}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          hits.push({ article_id: hit.article_id, title: hit.title, heading: hit.heading, excerpt: untrusted(`article ${hit.article_id}`, hit.excerpt) })
-        }
+        lists.push((await db.feedbackSearchHelp(productId, query, 'ai', 5)).map(hit => ({ key: articleKey(hit.article_id, hit.heading),
+          result: { article_id: hit.article_id, title: hit.title, heading: hit.heading, excerpt: untrusted(`article ${hit.article_id}`, hit.excerpt) } })))
+        lists.push((await db.feedbackSearchWeb(productId, query)).map(hit => ({ key: pageKey(hit.page_id),
+          result: { page_id: hit.page_id, title: hit.title, url: hit.url, heading: hit.heading, excerpt: untrusted(`page ${hit.page_id}`, hit.excerpt) } })))
       }
-      const pages = []
-      for (const query of queries) {
-        for (const hit of await db.feedbackSearchWeb(productId, query)) {
-          const key = `page:${hit.page_id}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          pages.push({ page_id: hit.page_id, title: hit.title, url: hit.url, heading: hit.heading, excerpt: untrusted(`page ${hit.page_id}`, hit.excerpt) })
-        }
+      for (const list of await semantic(queries) ?? []) {
+        lists.push(list.map(hit => hit.source === 'article'
+          ? { key: articleKey(hit.article_id, hit.heading), result: { article_id: hit.article_id, title: hit.title, heading: hit.heading, excerpt: untrusted(`article ${hit.article_id}`, hit.excerpt) } }
+          : { key: pageKey(hit.page_id), result: { page_id: hit.page_id, title: hit.title, url: hit.url, heading: hit.heading, excerpt: untrusted(`page ${hit.page_id}`, hit.excerpt) } }))
       }
+      const fused = fuseRanked(lists)
+      const hits = fused.filter(result => 'article_id' in result)
+      const pages = fused.filter(result => 'page_id' in result)
       return JSON.stringify({ results: [...hits.slice(0, 10), ...pages.slice(0, 6)] })
     }
     case 'read_article': {
