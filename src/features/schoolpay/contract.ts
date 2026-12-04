@@ -4,7 +4,7 @@
 export type Role = 'bendahara' | 'kasir'
 
 /** What the browser learns about the signed-in account. It only hides menu entries; every RPC resolves the actor again. */
-export type Me = { role: Role | null }
+export type Me = { role: Role | null; /** Today in the school's timezone. */ today: string }
 
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
 export type SchoolpayError = { error: string; status: 400 | 403 | 404 | 409; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
@@ -173,4 +173,112 @@ export function parseStudent(value: unknown): StudentInput | SchoolpayError {
   if (classId === null && input.classId !== undefined && input.classId !== null && input.classId !== '') errors.classId = 'Kelas tidak valid.'
   if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
   return { nis: nis!, name: name!, gender: gender!, guardianName: guardianName!, guardianPhone: guardianPhone!, classId }
+}
+
+// ---------- Payment types and invoices (PLAN phase 2) ----------
+
+export type TypeKind = 'monthly' | 'once'
+export type GradeTariff = { grade: number; amount: number }
+export type PaymentType = {
+  id: number; yearId: number; name: string; kind: TypeKind; amount: number; sort: number; active: boolean
+  grades: GradeTariff[]; /** Invoices of this type, cancelled ones included. */ invoices: number
+}
+export type TypeInput = { name: string; kind: TypeKind; amount: number; sort: number; active: boolean; grades: GradeTariff[] }
+
+/** SPEC 5.4. A line with tariff 0 and nothing paid is lunas. */
+export type LineState = 'belum' | 'sebagian' | 'lunas' | 'lebih'
+export const LINE_STATE_LABEL: Record<LineState, string> = { belum: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', lebih: 'Lebih bayar' }
+export function lineState(tariff: number, paid: number): LineState {
+  if (paid > tariff) return 'lebih'
+  if (paid === tariff) return 'lunas'
+  return paid === 0 ? 'belum' : 'sebagian'
+}
+
+/** "Juli 2026" for month 7 of the year starting 2026; "Januari 2027" for month 1. Null month: a one-time line. */
+export function monthLabel(month: number | null, startYear: number): string {
+  if (month === null) return 'Sekali bayar'
+  return `${MONTH_NAMES[month]} ${month >= 7 ? startYear : startYear + 1}`
+}
+
+/** Position of a month in the school year (July = 0 … June = 11); a one-time line comes first. */
+export const schoolOrder = (month: number | null) => month === null ? -1 : SCHOOL_MONTHS.indexOf(month)
+
+export type InvoiceLine = { id: number; month: number | null; label: string; baseTariff: number; tariff: number; paid: number; remaining: number; state: LineState }
+export type Invoice = {
+  id: number; typeId: number; typeName: string; kind: TypeKind; yearId: number; yearName: string; note: string
+  cancelled: boolean; cancelReason: string | null; tariff: number; paid: number; remaining: number; lines: InvoiceLine[]
+}
+export type StudentInvoices = { student: Student; invoices: Invoice[] }
+
+/** Who gets an invoice: picked classes, grades or students of the type's year (none of them: every student of the year). */
+export type GenerateInput = { typeId: number; classIds: number[]; grades: number[]; studentIds: number[]; amount: number | null }
+export type GeneratePreview = { groups: { label: string; count: number; amount: number }[]; create: number; skipped: number }
+export type TariffChangeInput = { typeId: number; invoiceIds: number[] | null; months: number[] | null; tariff: number }
+export type OverpaidLine = { invoiceId: number; studentName: string; label: string; tariff: number; paid: number; over: number }
+export type TariffChangePreview = { lines: number; invoices: number; overpaid: OverpaidLine[] }
+
+const idList = (value: unknown, max = 5000): number[] | null => {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value) || value.length > max) return null
+  const ids = value.map(parseId)
+  return ids.includes(null) ? null : [...new Set(ids as number[])]
+}
+
+export function parseType(value: unknown): TypeInput | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const name = text(input.name, 100)
+  if (!name) errors.name = 'Nama jenis pembayaran wajib diisi (paling banyak 100 karakter).'
+  const kind = input.kind === 'monthly' || input.kind === 'once' ? input.kind : null
+  if (!kind) errors.kind = 'Pilih bulanan atau sekali bayar.'
+  const amount = amountValue(input.amount)
+  if (amount === null) errors.amount = 'Tarif tidak valid.'
+  const sort = input.sort === undefined ? 0 : input.sort
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || sort < 0 || sort > 999) errors.sort = 'Urutan 0–999.'
+  const active = input.active === undefined ? true : input.active
+  if (typeof active !== 'boolean') errors.active = 'Status aktif tidak valid.'
+  const grades: GradeTariff[] = []
+  if (input.grades !== undefined) {
+    if (!Array.isArray(input.grades) || input.grades.length > 12) errors.grades = 'Tarif per tingkat tidak valid.'
+    else for (const entry of input.grades) {
+      const row = asRecord(entry)
+      const grade = gradeValue(row?.grade)
+      const gradeAmount = amountValue(row?.amount)
+      if (grade === null || gradeAmount === null || grades.some(g => g.grade === grade)) { errors.grades = 'Tarif per tingkat tidak valid.'; break }
+      grades.push({ grade, amount: gradeAmount })
+    }
+  }
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { name: name!, kind: kind!, amount: amount!, sort: sort as number, active: active as boolean, grades: grades.sort((a, b) => a.grade - b.grade) }
+}
+
+export function parseGenerate(value: unknown): GenerateInput | SchoolpayError {
+  const input = asRecord(value)
+  const typeId = parseId(input?.typeId)
+  if (typeId === null) return invalid('Pilih jenis pembayaran.')
+  const classIds = idList(input?.classIds)
+  const studentIds = idList(input?.studentIds)
+  const grades = input?.grades === undefined ? [] : Array.isArray(input.grades) ? input.grades.map(gradeValue) : null
+  if (!classIds || !studentIds || !grades || grades.includes(null)) return invalid('Pilihan siswa tidak valid.')
+  const amount = input?.amount === undefined || input.amount === null ? null : amountValue(input.amount)
+  if (amount === null && input?.amount !== undefined && input.amount !== null) return invalid('Tarif tidak valid.')
+  return { typeId, classIds, grades: grades as number[], studentIds, amount }
+}
+
+export function parseTariffChange(value: unknown): TariffChangeInput | SchoolpayError {
+  const input = asRecord(value)
+  const typeId = parseId(input?.typeId)
+  if (typeId === null) return invalid('Pilih jenis pembayaran.')
+  const invoiceIds = input?.invoiceIds === undefined || input.invoiceIds === null ? null : idList(input.invoiceIds)
+  if (invoiceIds !== null && invoiceIds.length === 0) return invalid('Pilih minimal satu tagihan.')
+  if (input?.invoiceIds !== undefined && input.invoiceIds !== null && invoiceIds === null) return invalid('Pilihan tagihan tidak valid.')
+  let months: number[] | null = null
+  if (input?.months !== undefined && input.months !== null) {
+    if (!Array.isArray(input.months) || input.months.length === 0 || input.months.some(m => typeof m !== 'number' || !Number.isInteger(m) || m < 1 || m > 12)) return invalid('Pilihan bulan tidak valid.')
+    months = [...new Set(input.months as number[])]
+  }
+  const tariff = amountValue(input?.tariff)
+  if (tariff === null) return invalid('Tarif baru tidak valid (paling kecil 0).')
+  return { typeId, invoiceIds, months, tariff }
 }

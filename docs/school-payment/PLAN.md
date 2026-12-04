@@ -27,11 +27,11 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - [x] Audit writer and page (`/app/audit`).
 
 ### 2. Payment types and invoices
-- [ ] Seed script (`bun run seed -- --url <worker>`, as bimbel's): a year, classes, about sixty students, payment types, invoices; refuses a non-empty database.
-- [ ] Types per year with grade tariffs; copy from the previous year.
-- [ ] Invoice generation with preview (port `planInvoiceTariffs`).
-- [ ] Student invoice page (lines in school order, states of SPEC §5.4).
-- [ ] Tariff changes, single and bulk, with the overpaid preview; invoice cancel.
+- [x] Seed script (`bun run seed -- --url <worker>`, as bimbel's): a year, classes, about sixty students, payment types, invoices; refuses a non-empty database. Later phases add payments, savings and scholarships to it.
+- [x] Types per year with grade tariffs; copy from the previous year (`/app/jenis-pembayaran`).
+- [x] Invoice generation with preview (`planInvoiceTariffs` rewritten for grades; scholarships applied at generation).
+- [x] Student invoice page (`/app/siswa/:id`, lines in school order, states of SPEC §5.4).
+- [x] Tariff changes, single and bulk, with the overpaid preview; invoice cancel.
 
 ### 3. Cashier and receipts
 - [ ] Cashier page: student picker, cart, method, total; `schoolpayPay` (port `validateItems`).
@@ -66,3 +66,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: phase 0 done: config, plugin skeleton, migration, settings, role check, tests (`schoolpay.test.ts`, `numbers.test.ts`); check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 1 step 1 and 3 done: `masters.ts` (years, classes, methods), `staff.ts` (cashier accounts: new account or an existing member), `audit.ts`; pages Data sekolah and Log audit; `masters.test.ts`; check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 1 done: `students.ts` (list per year with class/status/archive filters, form, status, archive, paste import into the active year's classes, year-end move or graduation per class), page Siswa; `students.test.ts`; check and test green; browser check at 1280 and 360 px.
+- 2026-12-04: phase 2 done: `types.ts`, `invoices.ts` (generation, student invoices, type invoices, single and bulk tariff changes with overpaid preview, cancel), `seed.ts` + `scripts/seed.ts`, `time.ts`; `/api/schoolpay/me` gives `today`; pages Jenis pembayaran and the student page; tests `invoices.test.ts`, `seed.test.ts`. ahwal-pb's pure modules are shaped for JSON months, so the logic was rewritten for normalized lines rather than ported.

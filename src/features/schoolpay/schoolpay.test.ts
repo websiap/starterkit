@@ -54,8 +54,8 @@ describe('who the actor is', () => {
   it('makes the admin the bendahara, a staff member a kasir, and anyone else nobody', async () => {
     const w = await world()
     const me = async (cookie: string) => (await w.get('/api/schoolpay/me', cookie)).json<Me>()
-    expect(await me(w.admin)).toEqual({ role: 'bendahara' })
-    expect(await me((await w.member('rina', true)).cookie)).toEqual({ role: 'kasir' })
-    expect(await me((await w.member('tamu')).cookie)).toEqual({ role: null })
+    expect(await me(w.admin)).toMatchObject({ role: 'bendahara' })
+    expect(await me((await w.member('rina', true)).cookie)).toMatchObject({ role: 'kasir' })
+    expect(await me((await w.member('tamu')).cookie)).toMatchObject({ role: null })
   })
 })

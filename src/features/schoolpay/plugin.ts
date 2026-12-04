@@ -3,10 +3,12 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { meOf } from './access'
 import * as audit from './audit'
+import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
 import * as staff from './staff'
 import * as students from './students'
+import * as types from './types'
 
 const plugin = definePlugin({
   name: 'schoolpay',
@@ -42,6 +44,21 @@ const plugin = definePlugin({
     schoolpayStudentImport: write(({ sql }: RpcContext, userId: number, records: unknown) => students.importStudents(sql, userId, records)),
     schoolpayPromotionPreview: read(({ sql }: RpcContext, userId: number, classId: number) => students.promotionPreview(sql, userId, classId)),
     schoolpayPromote: write(({ sql }: RpcContext, userId: number, input: unknown) => students.promote(sql, userId, input)),
+
+    schoolpayTypeList: read(({ sql }: RpcContext, userId: number, yearId: number | null) => types.listTypes(sql, userId, yearId)),
+    schoolpayTypeCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => types.createType(sql, userId, yearId, input)),
+    schoolpayTypeUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => types.updateType(sql, userId, id, input)),
+    schoolpayTypeDelete: write(({ sql }: RpcContext, userId: number, id: number) => types.deleteType(sql, userId, id)),
+    schoolpayTypeCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null) => types.copyTypes(sql, userId, yearId)),
+    schoolpayTypeInvoices: read(({ sql }: RpcContext, userId: number, id: number, search: string) => invoices.typeInvoices(sql, userId, id, search)),
+
+    schoolpayInvoicePreview: read(({ sql }: RpcContext, userId: number, input: unknown) => invoices.previewGenerate(sql, userId, input)),
+    schoolpayInvoiceGenerate: write(({ sql }: RpcContext, userId: number, input: unknown) => invoices.generateInvoices(sql, userId, input)),
+    schoolpayTariffPreview: read(({ sql }: RpcContext, userId: number, input: unknown) => invoices.previewTariffChange(sql, userId, input)),
+    schoolpayTariffApply: write(({ sql }: RpcContext, userId: number, input: unknown) => invoices.applyTariffChange(sql, userId, input)),
+    schoolpayInvoiceLines: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.editInvoiceLines(sql, userId, id, input)),
+    schoolpayInvoiceCancel: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.cancelInvoice(sql, userId, id, input)),
+    schoolpayStudentInvoices: read(({ sql }: RpcContext, userId: number, id: number) => invoices.studentInvoices(sql, userId, id)),
 
     schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

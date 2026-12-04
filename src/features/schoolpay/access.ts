@@ -1,4 +1,6 @@
+import { getSetting } from '@/features/settings/read'
 import { forbidden, type Me, type Role, type SchoolpayError } from './contract'
+import { localDate } from './time'
 
 // Runs inside the Durable Object. The browser's session hint only hides menu entries: every RPC method resolves the
 // actor again from the user id, and a record outside the actor's reach answers like a missing one (404).
@@ -23,5 +25,8 @@ export function allow(sql: SqlStorage, userId: number, ...roles: Role[]): Actor 
 
 /** What `GET /api/schoolpay/me` returns. */
 export function meOf(sql: SqlStorage, userId: number): Me {
-  return { role: actorOf(sql, userId).role }
+  return { role: actorOf(sql, userId).role, today: today(sql) }
 }
+
+/** Today in the school's timezone. */
+export const today = (sql: SqlStorage) => localDate(getSetting(sql, 'schoolpay.timezone'))

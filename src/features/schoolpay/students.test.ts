@@ -1,23 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
-import type { AcademicYear, AuditRow, ImportIssue, PromotionPreview, PromotionResult, SchoolClass, Student } from './contract'
-import { world } from './test-support'
-
-type StudentPage = ListPage<Student> & { yearId: number | null }
-
-/** A world with the active year 2026/2027 (classes 7A, 7B) and the next year 2027/2028 (class 8A). */
-async function school() {
-  const w = await world()
-  const json = async <T>(response: Promise<Response>) => (await response).json<T>()
-  const year = await json<AcademicYear>(w.send('POST', '/api/schoolpay/years', { startYear: 2026 }))
-  const next = await json<AcademicYear>(w.send('POST', '/api/schoolpay/years', { startYear: 2027 }))
-  const c7a = await json<SchoolClass>(w.send('POST', `/api/schoolpay/classes?tahun=${year.id}`, { name: '7A', grade: 7 }))
-  const c7b = await json<SchoolClass>(w.send('POST', `/api/schoolpay/classes?tahun=${year.id}`, { name: '7B', grade: 7 }))
-  const c8a = await json<SchoolClass>(w.send('POST', `/api/schoolpay/classes?tahun=${next.id}`, { name: '8A', grade: 8 }))
-  const add = (nis: string, name: string, classId: number | null = c7a.id) => json<Student>(w.send('POST', '/api/schoolpay/students', { nis, name, classId, guardianPhone: '0812 3456 7890' }))
-  const list = (query = '', cookie?: string) => json<StudentPage>(w.send('GET', `/api/schoolpay/students${query}`, undefined, cookie))
-  return { ...w, json, year, next, c7a, c7b, c8a, add, list }
-}
+import type { AuditRow, ImportIssue, PromotionPreview, PromotionResult, Student } from './contract'
+import { school } from './test-support'
 
 describe('students', () => {
   it('creates a student in a class, normalises the phone, and refuses a NIS in use', async () => {

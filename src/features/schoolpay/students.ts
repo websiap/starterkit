@@ -37,6 +37,11 @@ const STUDENT_LIST: ListSpec = {
 
 const find = (sql: SqlStorage, id: number, yearId: number | null) =>
   sql.exec<Row>(`SELECT ${COLUMNS} FROM ${from(yearId ?? 0)} WHERE s.id = ?`, id).toArray()[0]
+/** A student with the class of the active year, for other domains (invoices, cashier). */
+export function studentById(sql: SqlStorage, id: number): Student | null {
+  const row = find(sql, id, activeYearId(sql))
+  return row ? student(row) : null
+}
 const nisTaken = (sql: SqlStorage, nis: string, except = 0) => sql.exec('SELECT 1 FROM schoolpay_students WHERE nis = ? AND id <> ?', nis, except).toArray().length > 0
 const classOf = (sql: SqlStorage, id: number) => sql.exec<{ id: number; year_id: number; name: string }>('SELECT id, year_id, name FROM schoolpay_classes WHERE id = ?', id).toArray()[0]
 

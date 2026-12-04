@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Archive, ClipboardPaste, GraduationCap, Pencil, Play, Plus, RotateCcw, UserMinus, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
@@ -56,7 +57,7 @@ export default function Students() {
     toast.success(done)
   }
   const nameCell = (s: Student) => <div>
-    {admin ? <button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setForm({ student: s })}>{s.name}</button> : <span className="font-medium">{s.name}</span>}
+    <Link to={`/app/siswa/${s.id}`} className="font-medium hover:text-primary hover:underline">{s.name}</Link>
     <div className="text-xs text-muted-foreground sm:hidden">{s.nis} · {s.className ?? 'tanpa kelas'}{s.status !== 'aktif' ? ` · ${STUDENT_STATUS_LABEL[s.status]}` : ''}</div>
   </div>
   const wide = 'hidden sm:table-cell'
@@ -70,7 +71,7 @@ export default function Students() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Siswa" description="Data siswa dan kelasnya per tahun ajaran."
+      <PageHeader title="Siswa & tagihan" description="Data siswa dan kelasnya per tahun ajaran. Buka nama siswa untuk melihat tagihannya."
         actions={admin && <>
           <Button variant="outline" onClick={() => setMoving(true)}><GraduationCap />Pindah tahun ajaran</Button>
           <Button variant="outline" onClick={() => setImporting(true)}><ClipboardPaste />Impor</Button>
