@@ -1,6 +1,7 @@
 // The Worker script upload (PUT /accounts/:account/workers/scripts/:name): one multipart body with the metadata
 // (bindings, Durable Object migrations, secrets, assets, tags) and the modules. What `wrangler deploy` would send for
 // the generated wrangler.json, for the subset of bindings the usecases use.
+import type { VectorizeIndex } from '../contract'
 import type { Bundle, WranglerJson, WranglerMigration } from './bundle'
 
 /** Tags the installer puts on scripts it made, to find its installations in an account. */
@@ -14,11 +15,67 @@ export const bucketName = (workerName: string, index: number, binding: string) =
 export const r2Buckets = (bundle: Bundle, workerName: string) =>
   (bundle.wrangler.r2_buckets ?? []).map((bucket, index) => ({ binding: bucket.binding, name: bucketName(workerName, index, bucket.binding) }))
 
+/** 32-bit FNV-1a of `text`, 8 hex characters: a short, stable tag for a name that had to be cut. */
+function shortHash(text: string) {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+/** Vectorize index names: a lowercase letter first, then lowercase letters, digits, `_` or `-`, ending in a letter or digit, at most 64 bytes. */
+export const VECTORIZE_INDEX = /^[a-z][a-z0-9_-]{0,62}[a-z0-9]$/
+
+/**
+ * The Vectorize index for a binding, one per installation like an R2 bucket: `<worker>-<binding>` lowercased, never the
+ * name in wrangler.json. A Worker name that starts with a digit gets `v-` in front (an index name starts with a
+ * letter); one too long for 64 bytes is cut to 55 characters and ends in a hash of the full name, so it stays the same
+ * on every upgrade and differs between Workers.
+ */
+export function vectorizeIndexName(workerName: string, binding: string) {
+  const slug = binding.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'index'
+  const name = `${/^[a-z]/.test(workerName) ? '' : 'v-'}${workerName}-${slug}`
+  return name.length <= 64 ? name : `${name.slice(0, 55).replace(/-+$/, '')}-${shortHash(name)}`
+}
+
+export type VectorizePlan = VectorizeIndex & { name: string }
+
+const METRICS = ['cosine', 'euclidean', 'dot-product']
+const INDEX_TYPES = ['string', 'number', 'boolean']
+
+/**
+ * The Vectorize indexes to create for `workerName`: each `vectorize` binding of wrangler.json with its shape from
+ * release.json. Throws an Indonesian message when a binding has no shape there (an older release.json), since the
+ * installer cannot guess its dimensions and metric.
+ */
+export function vectorizeIndexes(bundle: Bundle, workerName: string): VectorizePlan[] {
+  const bindings = (bundle.wrangler.vectorize ?? []) as { binding?: unknown }[]
+  const shapes = Array.isArray(bundle.release.vectorize) ? bundle.release.vectorize : []
+  const plans = bindings.map(({ binding }) => {
+    const shape = shapes.find(entry => entry?.binding === binding)
+    if (typeof binding !== 'string' || !shape) {
+      throw new Error(`Rilis ini memakai indeks Vectorize ${String(binding)} tanpa ukuran dan metriknya di release.json, jadi installer tidak bisa membuatnya. Buat rilis ulang dengan scripts/release.ts terbaru.`)
+    }
+    const valid = Number.isInteger(shape.dimensions) && shape.dimensions >= 1 && shape.dimensions <= 1536 && METRICS.includes(shape.metric)
+      && Array.isArray(shape.metadataIndexes) && shape.metadataIndexes.length <= 10
+      && shape.metadataIndexes.every(meta => typeof meta?.propertyName === 'string' && meta.propertyName.length > 0 && INDEX_TYPES.includes(meta.indexType))
+    if (!valid) throw new Error(`Bentuk indeks Vectorize ${binding} di release.json tidak valid.`)
+    return { binding, dimensions: shape.dimensions, metric: shape.metric, metadataIndexes: shape.metadataIndexes.map(({ propertyName, indexType }) => ({ propertyName, indexType })), name: vectorizeIndexName(workerName, binding) }
+  })
+  if (new Set(plans.map(plan => plan.name)).size < plans.length) throw new Error('Dua binding Vectorize rilis ini menghasilkan nama indeks yang sama.')
+  return plans
+}
+
+/** The Workers AI binding's name, when the release uses Workers AI. Needs nothing created: the binding is enough. */
+export const aiBinding = (wrangler: WranglerJson): string | null => {
+  const ai = wrangler.ai as { binding?: unknown } | undefined
+  return typeof ai?.binding === 'string' && ai.binding ? ai.binding : null
+}
+
 // Binding kinds a generated wrangler.json may list that the installer cannot create yet.
 const UNSUPPORTED_LISTS = ['kv_namespaces', 'd1_databases', 'services', 'analytics_engine_datasets', 'dispatch_namespaces', 'mtls_certificates',
-  'pipelines', 'vectorize', 'hyperdrive', 'send_email', 'workflows', 'ratelimits', 'secrets_store_secrets', 'worker_loaders', 'ai_search_namespaces',
+  'pipelines', 'hyperdrive', 'send_email', 'workflows', 'ratelimits', 'secrets_store_secrets', 'worker_loaders', 'ai_search_namespaces',
   'ai_search', 'agent_memory', 'k2', 'artifacts', 'flagship', 'vpc_services', 'vpc_networks', 'containers', 'tail_consumers']
-const UNSUPPORTED_OBJECTS = ['ai', 'browser', 'images', 'version_metadata', 'media']
+const UNSUPPORTED_OBJECTS = ['browser', 'images', 'version_metadata', 'media']
 
 /** Binding kinds in `wrangler` the installer cannot set up. Empty when it can install the release. */
 export function unsupportedBindings(wrangler: WranglerJson): string[] {
@@ -27,6 +84,7 @@ export function unsupportedBindings(wrangler: WranglerJson): string[] {
   const queues = wrangler.queues as { producers?: unknown[]; consumers?: unknown[] } | undefined
   if (queues?.producers?.length || queues?.consumers?.length) found.push('queues')
   if (wrangler.durable_objects?.bindings?.some(binding => binding.script_name)) found.push('durable_objects (script_name)')
+  if (wrangler.ai && typeof wrangler.ai === 'object' && Object.keys(wrangler.ai).length && !aiBinding(wrangler)) found.push('ai')
   return found
 }
 
@@ -66,6 +124,8 @@ export function scriptMetadata(bundle: Bundle, options: ScriptOptions) {
   const bindings: Record<string, unknown>[] = [
     ...(wrangler.durable_objects?.bindings ?? []).map(binding => ({ type: 'durable_object_namespace', name: binding.name, class_name: binding.class_name })),
     ...r2Buckets(bundle, options.workerName).map(bucket => ({ type: 'r2_bucket', name: bucket.binding, bucket_name: bucket.name })),
+    ...vectorizeIndexes(bundle, options.workerName).map(index => ({ type: 'vectorize', name: index.binding, index_name: index.name })),
+    ...(aiBinding(wrangler) ? [{ type: 'ai', name: aiBinding(wrangler) }] : []),
     ...Object.entries(wrangler.vars ?? {}).map(([name, value]) =>
       typeof value === 'string' ? { type: 'plain_text', name, text: value } : { type: 'json', name, json: value }),
     ...Object.entries(options.secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),

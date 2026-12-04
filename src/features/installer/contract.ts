@@ -4,6 +4,11 @@ import { isAppIcon, type AppIconKey } from './icons'
 /** A secret of a release, from its .dev.vars.example (scripts/lib/dev-vars-template.ts). */
 export type ReleaseSecret = { name: string; generate: string | null; prompt: boolean; min: number; help: string }
 
+export type VectorizeMetric = 'cosine' | 'euclidean' | 'dot-product'
+export type VectorizeMetadataIndex = { propertyName: string; indexType: 'string' | 'number' | 'boolean' }
+/** The shape of a Vectorize index a release binds; fixed once the index exists, except that metadata indexes may be added. */
+export type VectorizeIndex = { binding: string; dimensions: number; metric: VectorizeMetric; metadataIndexes: VectorizeMetadataIndex[] }
+
 /** release.json, written by scripts/release.ts. */
 export type Release = {
   format: 1
@@ -17,6 +22,8 @@ export type Release = {
   secrets: ReleaseSecret[]
   r2Buckets: { binding: string; bucketName: string }[]
   durableObjects: { name: string; class_name: string }[]
+  /** Vectorize indexes the release needs, by binding (absent in older releases): what wrangler.json cannot hold. */
+  vectorize?: VectorizeIndex[]
   worker: { gzipBytes: number; freePlan: boolean }
 }
 
@@ -57,8 +64,8 @@ export const USECASE = /^[a-z0-9][a-z0-9-]*$/
 export const VERSION = /^\d+\.\d+\.\d+$/
 export const ACCOUNT_ID = /^[0-9a-f]{32}$/
 export const WORKER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-/** What deleting an app left (POST /api/installations/uninstall): R2 buckets kept, custom domains not removed, the kit. */
-export type UninstallResult = { buckets: string[]; domains: string[]; kit: 'deleted' | 'kept' | 'none' | 'failed' }
+/** What deleting an app left (POST /api/installations/uninstall): R2 buckets and Vectorize indexes kept, custom domains not removed, the kit. */
+export type UninstallResult = { buckets: string[]; indexes: string[]; domains: string[]; kit: 'deleted' | 'kept' | 'none' | 'failed' }
 /** The recovery kit's Workers KV namespace in the member's account (deploy/kit.ts). */
 export const kitNamespaceTitle = (workerName: string) => `${workerName}-kit`
 export const WORKERS_DEV_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/

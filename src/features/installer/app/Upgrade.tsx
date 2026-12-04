@@ -10,10 +10,10 @@ import { Label } from '@/ui/components/label'
 import { canExportBackup, type Installation, type InstallationInput, type Offer, type Probe } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
-import { activeToken } from '../deploy/connections'
+import { activeToken, connectionFor } from '../deploy/connections'
 import { inspectInstalled, install, STEPS, type Installed, type StepId } from '../deploy/install'
 import { saveKit } from '../deploy/kit'
-import { unsupportedBindings } from '../deploy/script'
+import { aiBinding, r2Buckets, unsupportedBindings, vectorizeIndexes } from '../deploy/script'
 import { kitData, makeSecrets, recoveryKit, secretProblem, typedSecrets, type KitData } from '../deploy/secrets'
 import { NeedsToken } from './Accounts'
 import { BackupButton } from './Tabs'
@@ -32,8 +32,24 @@ export async function loadRelease(usecase: string): Promise<{ offer: Offer; bund
   const bundle = readBundle(bytes)
   const unsupported = unsupportedBindings(bundle.wrangler)
   if (unsupported.length) throw new Error(`Aplikasi ini memakai binding yang belum didukung installer: ${unsupported.join(', ')}.`)
+  vectorizeIndexes(bundle, offer.usecase) // throws when release.json lacks an index's shape
   return { offer, bundle }
 }
+
+/** What the release sets up in the member's account besides the Worker, in Indonesian; '' when nothing. */
+export function resourcesNote(bundle: Bundle, workerName: string) {
+  const notes: string[] = []
+  const buckets = r2Buckets(bundle, workerName).map(bucket => bucket.name)
+  if (buckets.length) notes.push(`Bucket R2: ${buckets.join(', ')}.`)
+  const indexes = vectorizeIndexes(bundle, workerName).map(index => index.name)
+  if (indexes.length) notes.push(`Indeks Vectorize: ${indexes.join(', ')} (dibuat bila belum ada).`)
+  if (aiBinding(bundle.wrangler)) notes.push('Memakai Workers AI.')
+  if (indexes.length || aiBinding(bundle.wrangler)) notes.push('Workers AI dan Vectorize punya jatah gratis di paket Workers Free.')
+  return notes.join(' ')
+}
+
+/** Whether the account's token was found able to use Vectorize (unknown for one tested before Vectorize: no). */
+export const canVectorize = (accountId: string) => connectionFor(accountId)?.can[accountId]?.vectorize === true
 
 /** Adds the finished install to "Aplikasi saya": '' when recorded, otherwise why not. */
 export async function recordInstallation(token: string, input: InstallationInput): Promise<string> {
@@ -117,6 +133,10 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
 
   const { offer, bundle, installed } = plan
   const release = bundle.release
+  // Stopped before anything changes when the new version needs Vectorize and the token was not found able to use it.
+  const needsVectorize = vectorizeIndexes(bundle, workerName).length > 0
+  if (needsVectorize && !canVectorize(accountId)) return <NeedsToken accountId={accountId} accountName={installation.account_name} need="vectorize" returnTo={`/app?view=${installation.id}&tab=perbarui`}>{null}</NeedsToken>
+  const resources = resourcesNote(bundle, workerName)
   const toType = typedSecrets(release).filter(secret => !installed.secretNames.includes(secret.name))
   const migrations = installed.newMigrations
   const typedReady = toType.every(secret => !secretProblem(secret, typed[secret.name] ?? ''))
@@ -175,6 +195,7 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
     <div className="flex items-center gap-3 text-lg font-medium"><span>v{installed.version}</span><ArrowRight className="size-4 text-muted-foreground" /><span>v{release.version}</span></div>
     {offer.notes && <div className="space-y-1"><p className="text-sm font-medium">Yang baru</p><p className="text-sm whitespace-pre-line text-muted-foreground">{offer.notes}</p></div>}
     <p className="text-sm text-muted-foreground">Akun, data, dan rahasia yang sudah ada dipertahankan. Hanya kode aplikasi yang diganti{toType.length ? ', ditambah rahasia baru yang dibutuhkan versi ini' : ''}.</p>
+    {resources && <p className="text-sm text-muted-foreground">{resources}</p>}
 
     <fieldset disabled={running || !!secrets} className="space-y-4">
       {toType.map(secret => {

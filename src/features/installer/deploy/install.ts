@@ -4,11 +4,11 @@ import { compareVersions, WORKER_NAME, type Probe, type Release } from '../contr
 import { uploadAssets } from './assets'
 import type { Bundle } from './bundle'
 import { ok, type Cf } from './cloudflare'
-import { r2Buckets, scriptForm } from './script'
+import { r2Buckets, scriptForm, vectorizeIndexes, type VectorizePlan } from './script'
 
 export const STEPS = [
   { id: 'verify', label: 'Memeriksa akun dan token' },
-  { id: 'buckets', label: 'Menyiapkan penyimpanan R2' },
+  { id: 'buckets', label: 'Menyiapkan penyimpanan (R2, Vectorize)' },
   { id: 'assets', label: 'Mengunggah berkas statis' },
   { id: 'script', label: 'Mengunggah Worker, database, dan rahasia' },
   { id: 'subdomain', label: 'Mengaktifkan alamat workers.dev' },
@@ -72,6 +72,42 @@ export async function accountSubdomain(cf: Cf, accountId: string): Promise<strin
   const response = await cf({ method: 'GET', path: `/accounts/${accountId}/workers/subdomain` })
   if (response.status === 404) return null
   return ok<{ subdomain?: string } | null>(response, 'Membaca subdomain workers.dev')?.subdomain || null
+}
+
+/** Said when a token may not use Vectorize: which permission to add, before anything is changed. */
+export const VECTORIZE_PERMISSION = 'Token ini tidak punya izin Vectorize, padahal aplikasi ini memakai indeks Vectorize. Tambahkan izin akun "Vectorize: Edit" ke API token (atau hubungkan lagi lewat OAuth), lalu coba lagi.'
+
+const vectorizeBase = (accountId: string) => `/accounts/${accountId}/vectorize/v2/indexes`
+
+/**
+ * Makes `index` exist with its shape, safe to repeat: created when missing, refused when it exists with other
+ * dimensions or metric (neither can change in place), then its missing metadata indexes created.
+ */
+async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizePlan) {
+  const base = vectorizeBase(accountId)
+  type Found = { name?: string; config?: { dimensions?: number; metric?: string } }
+  const found = await cf({ method: 'GET', path: `${base}/${index.name}` })
+  let config: Found['config'] | null = null
+  if (found.status < 400 && found.success) config = (found.result as Found | null)?.config ?? {}
+  else {
+    // Not found (whatever status Cloudflare uses for it) only when the account's list does not have it either.
+    const listed = ok<Found[] | null>(await cf({ method: 'GET', path: base }), 'Membaca indeks Vectorize') ?? []
+    if (listed.some(entry => entry.name === index.name)) ok(found, `Memeriksa indeks Vectorize ${index.name}`)
+    ok(await cf({ method: 'POST', path: base, json: { name: index.name, description: `${index.binding} (Websiap)`, config: { dimensions: index.dimensions, metric: index.metric } } }), `Membuat indeks Vectorize ${index.name}`)
+  }
+  if (config && (config.dimensions !== index.dimensions || config.metric !== index.metric)) {
+    throw new Error(`Indeks Vectorize ${index.name} sudah ada dengan ${config.dimensions ?? '?'} dimensi dan metrik ${config.metric ?? '?'}, sedangkan versi ini butuh ${index.dimensions} dimensi dan metrik ${index.metric}. Ukuran dan metrik indeks tidak bisa diubah; hapus indeks itu di dasbor Cloudflare (isinya ikut terhapus) lalu coba lagi.`)
+  }
+  if (!index.metadataIndexes.length) return
+  const listed = ok<{ metadataIndexes?: { propertyName?: string; indexType?: string }[] } | null>(
+    await cf({ method: 'GET', path: `${base}/${index.name}/metadata_index/list` }), `Membaca indeks metadata ${index.name}`)?.metadataIndexes ?? []
+  for (const meta of index.metadataIndexes) {
+    const existing = listed.find(entry => entry.propertyName === meta.propertyName)
+    if (existing && existing.indexType !== meta.indexType) {
+      throw new Error(`Indeks metadata ${meta.propertyName} di ${index.name} sudah ada dengan tipe ${existing.indexType}, sedangkan versi ini butuh ${meta.indexType}. Hapus indeks metadata itu di dasbor Cloudflare lalu coba lagi.`)
+    }
+    if (!existing) ok(await cf({ method: 'POST', path: `${base}/${index.name}/metadata_index/create`, json: meta }), `Membuat indeks metadata ${meta.propertyName} di ${index.name}`)
+  }
 }
 
 const randomSuffix = () => Array.from(crypto.getRandomValues(new Uint8Array(2)), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -140,6 +176,13 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
     const lacking = [...(bundle.wrangler.secrets?.required ?? []), ...bundle.release.secrets.map(secret => secret.name)].filter(name => !(name in secrets) && !upgrade.secretNames.includes(name))
     if (lacking.length) throw new Error(`Versi ini membutuhkan rahasia baru yang belum diisi: ${[...new Set(lacking)].join(', ')}.`)
   }
+  const indexes = vectorizeIndexes(bundle, workerName)
+  // A token without Vectorize is stopped here, before anything in the account changes.
+  if (indexes.length) {
+    const probe = await cf({ method: 'GET', path: vectorizeBase(accountId) })
+    if (probe.status === 401 || probe.status === 403) throw new Error(VECTORIZE_PERMISSION)
+    ok(probe, 'Membaca indeks Vectorize')
+  }
   hooks.step('verify', 'done', upgrade ? `memperbarui dari versi ${upgrade.version}` : undefined)
 
   hooks.step('buckets', 'running')
@@ -149,7 +192,9 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
     if (found.status === 404) ok(await cf({ method: 'POST', path: `/accounts/${accountId}/r2/buckets`, json: { name: bucket.name } }), `Membuat bucket R2 ${bucket.name}`)
     else ok(found, `Memeriksa bucket R2 ${bucket.name}`)
   }
-  hooks.step('buckets', 'done', buckets.length ? buckets.map(bucket => bucket.name).join(', ') : 'tidak dibutuhkan')
+  for (const index of indexes) await ensureVectorizeIndex(cf, accountId, index)
+  const made = [...buckets.map(bucket => bucket.name), ...indexes.map(index => `indeks ${index.name}`)]
+  hooks.step('buckets', 'done', made.length ? made.join(', ') : 'tidak dibutuhkan')
 
   hooks.step('assets', 'running')
   const assetsJwt = bundle.client.size

@@ -95,7 +95,7 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
     <div class="app-body">
       <h3 class="app-title"><span class="app-icon"><Icon icon={app.icon} size={20} /></span>{app.title}</h3>
       {app.description && <p class="app-text">{app.description}</p>}
-      <p class="app-meta">Versi {app.version}{app.r2Buckets.length ? '. Menyimpan berkas di R2.' : ''}</p>
+      <p class="app-meta">Versi {app.version}{app.r2Buckets.length || app.vectorize?.length ? '.' : ''}{app.r2Buckets.length ? ' Menyimpan berkas di R2.' : ''}{app.vectorize?.length ? ' Memakai pencarian Vectorize.' : ''}</p>
       <a class="button button-small" href={installHref(app.usecase, signedIn)}>Pasang {app.title}</a>
     </div>
   </li>

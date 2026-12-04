@@ -16,11 +16,12 @@ const ACCOUNT = '[0-9a-f]{32}'
 const SCRIPT = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 const BUCKET = '[a-z0-9][a-z0-9-]{1,61}[a-z0-9]'
 const NAMESPACE = '[0-9a-f]{32}'
+const INDEX = '[a-z][a-z0-9_-]{0,62}[a-z0-9]'
 const QUERY = '(?:\\?[A-Za-z0-9_=&:,.%-]*)?'
 const rule = (method: Rule['method'], path: string, kind: RelayKind = 'json'): Rule =>
-  ({ method, path: new RegExp(`^${path.replace(/:account/g, ACCOUNT).replace(/:script/g, SCRIPT).replace(/:bucket/g, BUCKET).replace(/:namespace/g, NAMESPACE)}$`), kind })
+  ({ method, path: new RegExp(`^${path.replace(/:account/g, ACCOUNT).replace(/:script/g, SCRIPT).replace(/:bucket/g, BUCKET).replace(/:namespace/g, NAMESPACE).replace(/:index/g, INDEX)}$`), kind })
 
-/** Every Cloudflare API call the installer makes. Nothing deletes, and nothing reaches outside Workers, R2, the kit, and a Worker's custom domains. */
+/** Every Cloudflare API call the installer makes. Nothing deletes, and nothing reaches outside Workers, R2, Vectorize indexes, the kit, and a Worker's custom domains. */
 export const RULES: readonly Rule[] = [
   rule('GET', `/accounts${QUERY}`),
   rule('GET', '/accounts/:account/workers/subdomain'),
@@ -40,6 +41,13 @@ export const RULES: readonly Rule[] = [
   rule('GET', `/accounts/:account/r2/buckets${QUERY}`),
   rule('GET', '/accounts/:account/r2/buckets/:bucket'),
   rule('POST', '/accounts/:account/r2/buckets'),
+  // Vectorize (deploy/install.ts): list (the token probe), read and create an index, list and create its metadata
+  // indexes. Never its vectors, never a delete.
+  rule('GET', '/accounts/:account/vectorize/v2/indexes'),
+  rule('GET', '/accounts/:account/vectorize/v2/indexes/:index'),
+  rule('POST', '/accounts/:account/vectorize/v2/indexes'),
+  rule('GET', '/accounts/:account/vectorize/v2/indexes/:index/metadata_index/list'),
+  rule('POST', '/accounts/:account/vectorize/v2/indexes/:index/metadata_index/create'),
   // The recovery kit (deploy/kit.ts): a namespace, and only its one key.
   rule('GET', `/accounts/:account/storage/kv/namespaces${QUERY}`),
   rule('POST', '/accounts/:account/storage/kv/namespaces'),

@@ -61,6 +61,28 @@ describe('relay allowlist', () => {
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/workers/scripts/Bad_Name/settings`)).toBe(false)
     expect(allowed('json', 'GET', '//evil.example/accounts')).toBe(false)
   })
+
+  it('allows reading and creating Vectorize indexes and their metadata indexes, and nothing else of Vectorize', () => {
+    const base = `/accounts/${ACCOUNT}/vectorize/v2/indexes`
+    expect(allowed('json', 'GET', base)).toBe(true)
+    expect(allowed('json', 'POST', base)).toBe(true)
+    expect(allowed('json', 'GET', `${base}/feedback-vectors`)).toBe(true)
+    expect(allowed('json', 'GET', `${base}/v-1app-vectors/metadata_index/list`)).toBe(true)
+    expect(allowed('json', 'POST', `${base}/feedback-vectors/metadata_index/create`)).toBe(true)
+
+    expect(allowed('json', 'DELETE', `${base}/feedback-vectors`)).toBe(false)
+    expect(allowed('json', 'POST', `${base}/feedback-vectors/metadata_index/delete`)).toBe(false)
+    for (const action of ['query', 'insert', 'upsert', 'get_by_ids', 'delete_by_ids', 'list', 'info']) {
+      expect(allowed('json', 'POST', `${base}/feedback-vectors/${action}`)).toBe(false) // never the vectors
+      expect(allowed('json', 'GET', `${base}/feedback-vectors/${action}`)).toBe(false)
+    }
+    expect(allowed('json', 'GET', `${base}/1app-vectors`)).toBe(false) // an index name starts with a letter
+    expect(allowed('json', 'GET', `${base}/Feedback`)).toBe(false)
+    expect(allowed('json', 'GET', `${base}/${'a'.repeat(65)}`)).toBe(false)
+    expect(allowed('json', 'GET', `${base}?per_page=1`)).toBe(false)
+    expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/vectorize/indexes/feedback-vectors`)).toBe(false) // not the deprecated v1 API
+    expect(allowed('multipart', 'POST', `${base}/feedback-vectors/insert`)).toBe(false)
+  })
 })
 
 describe('POST /api/relay', () => {

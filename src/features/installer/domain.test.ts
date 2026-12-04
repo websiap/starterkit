@@ -83,6 +83,6 @@ describe('custom domain', () => {
 
   it('asks for every permission the installer uses in one API token link', () => {
     const keys = (JSON.parse(new URL(apiTokenLink()).searchParams.get('permissionGroupKeys')!) as { key: string }[]).map(entry => entry.key)
-    expect(keys).toEqual(expect.arrayContaining(['workers_scripts', 'workers_r2', 'workers_kv_storage', 'account_settings', 'zone', 'dns', 'workers_routes']))
+    expect(keys).toEqual(expect.arrayContaining(['workers_scripts', 'workers_r2', 'workers_kv_storage', 'account_settings', 'zone', 'dns', 'workers_routes', 'vectorize']))
   })
 })

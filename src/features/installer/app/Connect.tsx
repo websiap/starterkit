@@ -118,7 +118,7 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
     {oauth && !manual && <button type="button" className="text-sm underline" onClick={() => setManual(true)}>Pakai API token sendiri</button>}
     {manual && <form className="space-y-3" onSubmit={submit}>
       <Label htmlFor="api-token">API token Cloudflare</Label>
-      <p className="text-sm text-muted-foreground"><a className="underline" href={apiTokenLink()} target="_blank" rel="noreferrer">Buat token</a> dengan izin yang sudah diisi (Workers Scripts, R2, dan KV edit, Account Settings read, Zone read, DNS edit, Workers Routes edit), sebaiknya dengan tanggal kedaluwarsa. Satu token bisa dipakai untuk semua aksi di akun itu.</p>
+      <p className="text-sm text-muted-foreground"><a className="underline" href={apiTokenLink()} target="_blank" rel="noreferrer">Buat token</a> dengan izin yang sudah diisi (Workers Scripts, R2, Vectorize, dan KV edit, Account Settings read, Zone read, DNS edit, Workers Routes edit), sebaiknya dengan tanggal kedaluwarsa. Satu token bisa dipakai untuk semua aksi di akun itu.</p>
       <div className="flex gap-2">
         <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
         <Button type="submit" variant="outline" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai token</Button>

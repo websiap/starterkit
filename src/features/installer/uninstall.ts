@@ -1,8 +1,9 @@
 // Deleting a member's app from their Cloudflare account ("Hapus aplikasi"), with their own token, passed through and
 // never stored. Server-side, not through the relay, so the relay still never deletes and only a Worker the member has
 // recorded can be deleted (the route checks it). The Worker goes with its Durable Object data and secrets; custom
-// domains left on it and, when asked, its recovery kit namespace are removed after it. R2 buckets are kept: Cloudflare
-// deletes only empty buckets, and the files in them may still be wanted.
+// domains left on it and, when asked, its recovery kit namespace are removed after it. R2 buckets and Vectorize indexes
+// are kept: the installer never deletes data (Cloudflare deletes only empty buckets, and the files in them may still be
+// wanted), and both are named in the answer.
 import { CLOUDFLARE_API } from './relay'
 import { kitNamespaceTitle, type UninstallResult } from './contract'
 
@@ -19,10 +20,12 @@ async function cloudflare<T>(authorization: string, method: 'GET' | 'DELETE', pa
 /** What is left to say, or an Indonesian message and status when the Worker could not be deleted (nothing changed). */
 export async function uninstall(authorization: string, accountId: string, workerName: string, deleteKit: boolean): Promise<UninstallResult | { error: string; status: 403 | 502 }> {
   const base = `/accounts/${accountId}`
-  const settings = await cloudflare<{ bindings?: { type?: string; bucket_name?: string }[] }>(authorization, 'GET', `${base}/workers/scripts/${workerName}/settings`)
+  const settings = await cloudflare<{ bindings?: { type?: string; bucket_name?: string; index_name?: string }[] }>(authorization, 'GET', `${base}/workers/scripts/${workerName}/settings`)
   // 404: already gone from the account (deleted in the dashboard); the rest still runs, so the record can go.
   if (!settings.ok && settings.status !== 404) return { error: 'Worker tidak bisa dibaca. Pastikan token Cloudflare masih berlaku dan punya izin mengubah Worker di akun ini.', status: 403 }
-  const buckets = [...new Set((settings.result?.bindings ?? []).filter(binding => binding.type === 'r2_bucket' && typeof binding.bucket_name === 'string').map(binding => binding.bucket_name!))].sort()
+  const bindings = settings.result?.bindings ?? []
+  const buckets = [...new Set(bindings.filter(binding => binding.type === 'r2_bucket' && typeof binding.bucket_name === 'string').map(binding => binding.bucket_name!))].sort()
+  const indexes = [...new Set(bindings.filter(binding => binding.type === 'vectorize' && typeof binding.index_name === 'string').map(binding => binding.index_name!))].sort()
 
   if (settings.ok) {
     // force: the Worker defines its own Durable Object class, which would otherwise block the delete.
@@ -39,7 +42,7 @@ export async function uninstall(authorization: string, accountId: string, worker
     if (!removed.ok && removed.status !== 404) domains.push(String(domain.hostname ?? domain.id))
   }
 
-  return { buckets, domains, kit: deleteKit ? await deleteKitNamespace(authorization, accountId, workerName) : 'kept' }
+  return { buckets, indexes, domains, kit: deleteKit ? await deleteKitNamespace(authorization, accountId, workerName) : 'kept' }
 }
 
 async function deleteKitNamespace(authorization: string, accountId: string, workerName: string): Promise<UninstallResult['kit']> {

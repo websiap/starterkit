@@ -4,8 +4,8 @@ import type { Release } from './contract'
 import { assetHash, base64, manifestOf, uploadAssets } from './deploy/assets'
 import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
 import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
-import { inspectInstalled, install, type InstallHooks, type StepId } from './deploy/install'
-import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
+import { inspectInstalled, install, VECTORIZE_PERMISSION, type InstallHooks, type StepId } from './deploy/install'
+import { migrationsAfter, scriptMetadata, unsupportedBindings, VECTORIZE_INDEX, vectorizeIndexes, vectorizeIndexName } from './deploy/script'
 import { inspectToken, isActive, lostPermissions, parseConnections, withConnection, type Connection } from './deploy/connections'
 import { kitData, makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
 import { readKit, saveKit, setupLink } from './deploy/kit'
@@ -34,6 +34,13 @@ const WRANGLER: WranglerJson = {
   assets: { directory: '../client' }, triggers: {}, kv_namespaces: [], queues: { producers: [], consumers: [] }, cloudchamber: {},
 }
 
+/** A release with Workers AI and one Vectorize index (the feedback app's help center search). */
+const VECTOR_RELEASE: Release = {
+  ...RELEASE,
+  vectorize: [{ binding: 'VECTORS', dimensions: 256, metric: 'cosine', metadataIndexes: [{ propertyName: 'product_id', indexType: 'number' }] }],
+}
+const VECTOR_WRANGLER: WranglerJson = { ...WRANGLER, ai: { binding: 'AI' }, vectorize: [{ binding: 'VECTORS', index_name: 'feedback-help' }] }
+
 function releaseZip(wrangler: WranglerJson = WRANGLER, release: Release = RELEASE) {
   return zipSync({
     'release.json': strToU8(JSON.stringify(release)),
@@ -60,6 +67,10 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
     buckets: new Set<string>(),
     namespaces: new Map<string, { title: string; values: Map<string, string> }>(),
     kvDenied: false,
+    indexes: new Map<string, { dimensions: number; metric: string; metadata: { propertyName: string; indexType: string }[] }>(),
+    vectorizeDenied: false,
+    /** What a missing index answers (Cloudflare's status for it is not documented). */
+    missingIndexStatus: 404,
     hashes: new Set(options.knownHashes ?? []),
     pending: new Set<string>(),
     calls: [] as string[],
@@ -93,6 +104,27 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
       // A KV read answers the stored value itself, not an envelope.
       const value = namespace.values.get(match[2]!)
       return value === undefined ? reply(null, 404) : { status: 200, success: !!call.raw, result: call.raw ? JSON.parse(value) : null, errors: [] }
+    }
+    if (path.startsWith(`${base}/vectorize/`)) {
+      if (state.vectorizeDenied) return reply(null, 403)
+      const indexes = `${base}/vectorize/v2/indexes`
+      if (call.method === 'GET' && path === indexes) return reply([...state.indexes].map(([name, index]) => ({ name, config: { dimensions: index.dimensions, metric: index.metric } })))
+      if (call.method === 'POST' && path === indexes) {
+        const body = call.json as { name: string; config: { dimensions: number; metric: string } }
+        if (state.indexes.has(body.name)) return reply(null, 409)
+        state.indexes.set(body.name, { ...body.config, metadata: [] })
+        return reply({ name: body.name, config: body.config })
+      }
+      const found = new RegExp(`^${indexes}/([^/]+)(/metadata_index/(list|create))?$`).exec(path)
+      const index = found ? state.indexes.get(found[1]!) : undefined
+      if (found && !found[2] && call.method === 'GET') return index ? reply({ name: found[1], config: { dimensions: index.dimensions, metric: index.metric } }) : reply(null, state.missingIndexStatus)
+      if (found && index && found[3] === 'list' && call.method === 'GET') return reply({ metadataIndexes: index.metadata })
+      if (found && index && found[3] === 'create' && call.method === 'POST') {
+        const meta = call.json as { propertyName: string; indexType: string }
+        if (index.metadata.some(entry => entry.propertyName === meta.propertyName)) return reply(null, 409)
+        index.metadata.push(meta)
+        return reply({ mutationId: 'm' })
+      }
     }
     match = /\/r2\/buckets\/([^/]+)$/.exec(path)
     if (call.method === 'GET' && match) return state.buckets.has(match[1]!) ? reply({ name: match[1] }) : reply(null, 404)
@@ -227,8 +259,44 @@ describe('script metadata', () => {
 
   it('names the bindings the installer cannot create', () => {
     expect(unsupportedBindings(WRANGLER)).toEqual([])
-    expect(unsupportedBindings({ ...WRANGLER, kv_namespaces: [{ binding: 'KV', id: 'x' }], ai: { binding: 'AI' }, queues: { producers: [{}] } }))
-      .toEqual(['kv_namespaces', 'ai', 'queues'])
+    expect(unsupportedBindings(VECTOR_WRANGLER)).toEqual([])
+    expect(unsupportedBindings({ ...WRANGLER, kv_namespaces: [{ binding: 'KV', id: 'x' }], browser: { binding: 'B' }, queues: { producers: [{}] } }))
+      .toEqual(['kv_namespaces', 'browser', 'queues'])
+    expect(unsupportedBindings({ ...WRANGLER, ai: { remote: true } })).toEqual(['ai']) // an ai entry without a binding name
+  })
+
+  it('binds Workers AI and each Vectorize index under a name per installation', () => {
+    const metadata = scriptMetadata(readBundle(releaseZip(VECTOR_WRANGLER, VECTOR_RELEASE)), { workerName: 'warung', secrets: {} })
+    expect(metadata.bindings).toEqual(expect.arrayContaining([
+      { type: 'vectorize', name: 'VECTORS', index_name: 'warung-vectors' },
+      { type: 'ai', name: 'AI' },
+    ]))
+    expect(JSON.stringify(metadata)).not.toContain('feedback-help') // never the name in wrangler.json
+  })
+
+  it('names a Vectorize index validly and the same way every time, for any Worker name', () => {
+    expect(vectorizeIndexName('feedback', 'VECTORS')).toBe('feedback-vectors')
+    expect(vectorizeIndexName('toko', 'HELP_INDEX')).toBe('toko-help-index')
+    expect(vectorizeIndexName('1app', 'VECTORS')).toBe('v-1app-vectors')
+    expect(vectorizeIndexName('toko', '__')).toBe('toko-index')
+    const long = 'a'.repeat(62) + 'b'
+    const other = 'a'.repeat(62) + 'c'
+    for (const [worker, binding] of [[long, 'VECTORS'], [other, 'VECTORS'], ['9' + 'x'.repeat(62), 'SEARCH_INDEX'], ['a-'.repeat(31) + 'a', 'V'], ['ab', 'X'.repeat(40)]] as const) {
+      const name = vectorizeIndexName(worker, binding)
+      expect(name, `${worker} ${binding}`).toMatch(VECTORIZE_INDEX)
+      expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(64)
+      expect(vectorizeIndexName(worker, binding)).toBe(name)
+    }
+    expect(vectorizeIndexName(long, 'VECTORS')).not.toBe(vectorizeIndexName(other, 'VECTORS')) // cut names still differ
+    expect(vectorizeIndexName('toko', 'VECTORS')).not.toBe(vectorizeIndexName('toko', 'OTHER'))
+  })
+
+  it('refuses a Vectorize binding whose shape release.json does not give, or gives wrongly', () => {
+    expect(() => vectorizeIndexes(readBundle(releaseZip(VECTOR_WRANGLER, RELEASE)), 'feedback')).toThrow(/VECTORS tanpa ukuran dan metriknya di release\.json/)
+    expect(() => scriptMetadata(readBundle(releaseZip(VECTOR_WRANGLER, RELEASE)), { workerName: 'feedback', secrets: {} })).toThrow(/release\.json/)
+    const wrong = { ...VECTOR_RELEASE, vectorize: [{ ...VECTOR_RELEASE.vectorize![0]!, metric: 'manhattan' as 'cosine' }] }
+    expect(() => vectorizeIndexes(readBundle(releaseZip(VECTOR_WRANGLER, wrong)), 'feedback')).toThrow(/tidak valid/)
+    expect(vectorizeIndexes(readBundle(releaseZip()), 'resto')).toEqual([])
   })
 })
 
@@ -449,6 +517,75 @@ describe('install', () => {
     })
   })
 
+  describe('Workers AI and Vectorize', () => {
+    const vectorPlan = (release: Release = VECTOR_RELEASE, more: object = {}) =>
+      ({ accountId: ACCOUNT, workerName: 'feedback', bundle: readBundle(releaseZip(VECTOR_WRANGLER, release)), secrets: secrets(), ownScripts: new Set<string>(), ...more })
+    const writes = (calls: string[]) => calls.filter(call => !call.startsWith('GET'))
+
+    it('creates the index with its shape and metadata indexes, binds it and Workers AI, and creates nothing on a retry', async () => {
+      const { cf, state } = fakeAccount()
+      const run = hooks()
+      const plan = vectorPlan()
+      await install(cf, plan, run)
+      expect(state.indexes).toEqual(new Map([['feedback-vectors', { dimensions: 256, metric: 'cosine', metadata: [{ propertyName: 'product_id', indexType: 'number' }] }]]))
+      expect(state.scripts.get('feedback')!.metadata!.bindings).toEqual(expect.arrayContaining([
+        { type: 'vectorize', name: 'VECTORS', index_name: 'feedback-vectors' }, { type: 'ai', name: 'AI' },
+      ]))
+      // The index exists before the script that binds it is uploaded.
+      expect(state.calls.indexOf('POST /accounts/:account/vectorize/v2/indexes')).toBeLessThan(state.calls.indexOf('PUT /accounts/:account/workers/scripts/feedback'))
+      state.calls = []
+      await install(cf, plan, hooks())
+      expect(writes(state.calls).filter(call => call.includes('vectorize'))).toEqual([])
+      expect(state.calls.some(call => call.startsWith('DELETE'))).toBe(false)
+    })
+
+    it('creates a missing index whatever status Cloudflare answers for it', async () => {
+      const { cf, state } = fakeAccount()
+      state.missingIndexStatus = 410
+      await install(cf, vectorPlan(), hooks())
+      expect(state.indexes.has('feedback-vectors')).toBe(true)
+    })
+
+    it('adds a metadata index a new version brings, keeping the index and its other metadata indexes', async () => {
+      const { cf, state } = fakeAccount()
+      state.indexes.set('feedback-vectors', { dimensions: 256, metric: 'cosine', metadata: [{ propertyName: 'product_id', indexType: 'number' }] })
+      const next: Release = { ...VECTOR_RELEASE, vectorize: [{ ...VECTOR_RELEASE.vectorize![0]!, metadataIndexes: [{ propertyName: 'product_id', indexType: 'number' }, { propertyName: 'locale', indexType: 'string' }] }] }
+      await install(cf, vectorPlan(next), hooks())
+      expect(state.indexes.get('feedback-vectors')!.metadata.map(entry => entry.propertyName)).toEqual(['product_id', 'locale'])
+      expect(writes(state.calls).filter(call => call.includes('vectorize'))).toEqual(['POST /accounts/:account/vectorize/v2/indexes/feedback-vectors/metadata_index/create'])
+    })
+
+    it('refuses an index that exists with another shape, before the script is uploaded', async () => {
+      for (const existing of [{ dimensions: 1024, metric: 'cosine' }, { dimensions: 256, metric: 'euclidean' }]) {
+        const { cf, state } = fakeAccount()
+        state.indexes.set('feedback-vectors', { ...existing, metadata: [] })
+        await expect(install(cf, vectorPlan(), hooks())).rejects.toThrow(/sudah ada dengan .* tidak bisa diubah/)
+        expect(state.calls.some(call => call.startsWith('PUT'))).toBe(false)
+        expect(state.indexes.get('feedback-vectors')).toEqual({ ...existing, metadata: [] })
+      }
+      const { cf, state } = fakeAccount()
+      state.indexes.set('feedback-vectors', { dimensions: 256, metric: 'cosine', metadata: [{ propertyName: 'product_id', indexType: 'string' }] })
+      await expect(install(cf, vectorPlan(), hooks())).rejects.toThrow(/product_id .* tipe string/)
+    })
+
+    it('stops a token without Vectorize before anything in the account changes', async () => {
+      const { cf, state } = fakeAccount()
+      state.vectorizeDenied = true
+      await expect(install(cf, vectorPlan(), hooks())).rejects.toThrow(VECTORIZE_PERMISSION)
+      expect(writes(state.calls)).toEqual([])
+    })
+
+    it('creates the index on the upgrade that first brings it', async () => {
+      const { cf, state } = fakeAccount({ scripts: { feedback: 'v2' } })
+      state.scripts.get('feedback')!.secrets = new Map([['AUTH_PEPPER', 'old'], ['SETTINGS_KEY', 'old'], ['GOBIZ_KEY', 'old'], [SETUP_CODE, 'old']])
+      const next: Release = { ...VECTOR_RELEASE, version: '1.1.0' }
+      const run = { ...hooks(), probe: async () => ({ status: 200, version: { usecase: 'resto', version: state.scripts.get('feedback')!.metadata ? '1.1.0' : '1.0.0', commit: 'x', migrations: ['0001_auth'] } }) }
+      await install(cf, vectorPlan(next, { secrets: {} }), run)
+      expect(state.indexes.has('feedback-vectors')).toBe(true)
+      expect(state.scripts.get('feedback')!.secrets!.get('AUTH_PEPPER')).toBe('old')
+    })
+  })
+
   it('can be repeated after a failure: the script it uploaded is updated, not refused', async () => {
     const { cf, state } = fakeAccount()
     const plan = { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set<string>() }
@@ -485,7 +622,7 @@ describe('install', () => {
 describe('the member\'s Cloudflare connections', () => {
   const now = 1_000_000
   const OTHER = 'b'.repeat(32)
-  const all = { r2: true, kv: true, zone: true }
+  const all = { r2: true, kv: true, zone: true, vectorize: true }
   const connection = (token: string, accounts: string[], changes: Partial<Connection> = {}): Connection => ({
     token: token.padEnd(24, 'x'), expiresAt: now + 3_600_000, via: 'token', remember: false, addedAt: now,
     accounts: accounts.map(id => ({ id, name: `akun ${id.slice(0, 1)}` })), can: Object.fromEntries(accounts.map(id => [id, all])), ...changes,
@@ -511,8 +648,8 @@ describe('the member\'s Cloudflare connections', () => {
   })
 
   it('names the permissions a replacing token would take away', () => {
-    expect(lostPermissions(all, { r2: true, kv: true, zone: false })).toEqual(['zone'])
-    expect(lostPermissions({ r2: true, kv: false, zone: false }, all)).toEqual([])
+    expect(lostPermissions(all, { r2: true, kv: true, zone: false, vectorize: false })).toEqual(['zone', 'vectorize'])
+    expect(lostPermissions({ r2: true, kv: false, zone: false, vectorize: false }, all)).toEqual([])
     expect(lostPermissions(undefined, undefined)).toEqual([])
   })
 
@@ -521,11 +658,11 @@ describe('the member\'s Cloudflare connections', () => {
     const cf: Cf = async call => {
       paths.push(call.path)
       if (call.path.startsWith('/accounts?')) return { status: 200, success: true, result: [{ id: ACCOUNT, name: 'Toko', extra: 1 }], errors: [] }
-      const denied = call.path.startsWith('/zones')
+      const denied = call.path.startsWith('/zones') || call.path.includes('/vectorize/')
       return { status: denied ? 403 : 200, success: !denied, result: [], errors: [] }
     }
-    expect(await inspectToken(cf)).toEqual({ accounts: [{ id: ACCOUNT, name: 'Toko' }], can: { [ACCOUNT]: { r2: true, kv: true, zone: false } } })
-    expect(paths).toEqual(['/accounts?per_page=50', `/accounts/${ACCOUNT}/r2/buckets?per_page=1`, `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=1`, `/zones?account.id=${ACCOUNT}&per_page=1`])
+    expect(await inspectToken(cf)).toEqual({ accounts: [{ id: ACCOUNT, name: 'Toko' }], can: { [ACCOUNT]: { r2: true, kv: true, zone: false, vectorize: false } } })
+    expect(paths).toEqual(['/accounts?per_page=50', `/accounts/${ACCOUNT}/r2/buckets?per_page=1`, `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=1`, `/zones?account.id=${ACCOUNT}&per_page=1`, `/accounts/${ACCOUNT}/vectorize/v2/indexes`])
     await expect(inspectToken(async () => ({ status: 200, success: true, result: [], errors: [] }))).rejects.toThrow(/tidak punya akses/)
   })
 })

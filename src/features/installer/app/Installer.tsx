@@ -13,11 +13,12 @@ import { kitNamespaceTitle, type Catalog, type InstallerConfig, type Offer } fro
 import { AppIcon } from './AppIcon'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient, type Cf } from '../deploy/cloudflare'
-import { accountSubdomain, inspectInstalled, install, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
+import { accountSubdomain, inspectInstalled, install, VECTORIZE_PERMISSION, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
+import { vectorizeIndexes } from '../deploy/script'
 import { activeToken, connectionFor, isActive } from '../deploy/connections'
 import { finishOAuth } from '../deploy/oauth'
 import { Connect, download, getJson, isWanted, useAddToken, useConnections, type Wanted } from './Connect'
-import { loadRelease, probeHost, recordInstallation, StepList, waitingSteps } from './Upgrade'
+import { canVectorize, loadRelease, probeHost, recordInstallation, resourcesNote, StepList, waitingSteps } from './Upgrade'
 import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
 import { saveKit } from '../deploy/kit'
 
@@ -175,6 +176,7 @@ export default function Installer() {
     try {
       if (!WORKER_NAME.test(workerName)) throw new Error('Nama Worker hanya boleh huruf kecil, angka, dan tanda hubung (maksimal 63 karakter).')
       if (nameProblem) throw new Error(nameProblem)
+      if (vectorizeIndexes(bundle, workerName).length && !canVectorize(accountId)) throw new Error(VECTORIZE_PERMISSION)
       const made = makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed, installed?.secretNames)
       setSecrets(made)
       // Keep the kit in the account before anything is installed; a download is asked for only when that fails.
@@ -258,7 +260,7 @@ export default function Installer() {
               className={`rounded-lg border p-4 text-left transition enabled:hover:border-primary disabled:cursor-not-allowed ${selected ? 'border-primary ring-2 ring-primary/30' : ''}`}>
               <span className="flex items-center gap-3"><AppIcon icon={release.icon} className="size-9" /><span className="flex-1 font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
               {release.description && <span className="mt-1 block text-sm text-muted-foreground">{release.description}</span>}
-              <span className="mt-2 block text-xs text-muted-foreground">Worker {megabytes(release.worker.gzipBytes)} terkompresi{release.r2Buckets.length ? ' · memakai R2' : ''}</span>
+              <span className="mt-2 block text-xs text-muted-foreground">Worker {megabytes(release.worker.gzipBytes)} terkompresi{release.r2Buckets.length ? ' · memakai R2' : ''}{release.vectorize?.length ? ' · memakai Vectorize' : ''}</span>
               {selected && busy && !bundle && <span className="mt-2 flex items-center gap-2 text-xs"><Loader2 className="size-3 animate-spin" />Mengunduh…</span>}
             </button>
           })}
@@ -274,7 +276,7 @@ export default function Installer() {
               <Input id="worker-name" value={workerName} onChange={event => setWorkerName(event.target.value.toLowerCase())} pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" required maxLength={63} aria-describedby="worker-name-help" />
               {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa nama…</p>}
               {nameProblem && <p className="text-xs text-destructive" role="alert">{nameProblem}</p>}
-              <p id="worker-name-help" className="text-xs text-muted-foreground">Menjadi alamat <code>{workerName || 'nama'}.{subdomain ?? '<subdomain>'}.workers.dev</code>.{subdomain === null ? ' Akun ini belum punya subdomain workers.dev; dibuat otomatis saat dipasang.' : ''} Tidak bisa diganti setelah dipasang.{bundle.wrangler.r2_buckets?.length ? ` Bucket R2: ${workerName}-files.` : ''}</p>
+              <p id="worker-name-help" className="text-xs text-muted-foreground">Menjadi alamat <code>{workerName || 'nama'}.{subdomain ?? '<subdomain>'}.workers.dev</code>.{subdomain === null ? ' Akun ini belum punya subdomain workers.dev; dibuat otomatis saat dipasang.' : ''} Tidak bisa diganti setelah dipasang.{WORKER_NAME.test(workerName) && resourcesNote(bundle, workerName) ? ` ${resourcesNote(bundle, workerName)}` : ''}</p>
             </div>
             {typedList.map(secret => {
               const value = typed[secret.name] ?? ''

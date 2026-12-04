@@ -52,7 +52,7 @@ export function NeedsToken({ accountId, accountName, need, returnTo, children }:
   if (status.active && (!need || status.can?.[need])) return <>{children}</>
   const message = !status.connection ? `Aksi ini butuh token Cloudflare untuk akun ${accountName}.`
     : !status.active ? `Token akun ${accountName} sudah kedaluwarsa. Hubungkan lagi untuk melanjutkan.`
-    : `Token akun ${accountName} tidak punya izin ${CAN_LABELS[need!]}. Hubungkan dengan API token dari link di bawah; token itu menggantikan token sekarang.`
+    : `Token akun ${accountName} tidak punya izin ${CAN_LABELS[need!]}.${need === 'vectorize' ? ' Aplikasi ini butuh izin akun "Vectorize: Edit".' : ''} Hubungkan dengan API token dari link di bawah; token itu menggantikan token sekarang.`
   return <div className="space-y-4 rounded-lg border p-4">
     <p className="flex items-start gap-2 text-sm"><KeyRound className="mt-0.5 size-4 shrink-0" />{message}</p>
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}

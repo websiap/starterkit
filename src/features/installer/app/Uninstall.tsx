@@ -20,6 +20,7 @@ import { BackupButton, sheetPath } from './Tabs'
 export function uninstallSummary(installation: Installation, result: UninstallResult): string {
   const notes: string[] = []
   if (result.buckets.length) notes.push(`Bucket R2 dibiarkan: ${result.buckets.join(', ')}. Hapus lewat dasbor Cloudflare bila isinya tidak dibutuhkan lagi.`)
+  if (result.indexes.length) notes.push(`Indeks Vectorize dibiarkan: ${result.indexes.join(', ')}. Hapus lewat dasbor Cloudflare bila tidak dibutuhkan lagi.`)
   if (result.domains.length) notes.push(`Domain belum terlepas: ${result.domains.join(', ')}. Lepaskan di dasbor Cloudflare (Workers › Domains).`)
   if (result.kit === 'failed') notes.push(`Kit pemulihan gagal dihapus: hapus namespace KV ${kitNamespaceTitle(installation.worker_name)} di dasbor Cloudflare.`)
   if (result.kit === 'kept') notes.push(`Kit pemulihan tetap ada di namespace KV ${kitNamespaceTitle(installation.worker_name)}.`)
@@ -87,7 +88,7 @@ function UninstallForm({ installation, canBackup, onBusy, onDone, onCancel }: { 
         <Checkbox id="uninstall-kit" checked={kit} disabled={running} onCheckedChange={checked => setKit(checked === true)} />
         <Label htmlFor="uninstall-kit" className="font-normal">Hapus juga kit pemulihan (namespace KV <code>{kitNamespaceTitle(installation.worker_name)}</code>). Kit berisi rahasia aplikasi ini.</Label>
       </div>
-      <p className="text-xs text-muted-foreground">Bucket R2 aplikasi (file unggahan) tidak dihapus. Hapus sendiri di dasbor Cloudflare bila isinya tidak dibutuhkan lagi.</p>
+      <p className="text-xs text-muted-foreground">Bucket R2 aplikasi (file unggahan) dan indeks Vectorize-nya tidak dihapus. Hapus sendiri di dasbor Cloudflare bila isinya tidak dibutuhkan lagi.</p>
     </div>
     <div className="space-y-2">
       <Label htmlFor="uninstall-name">Ketik <code>{installation.worker_name}</code> untuk konfirmasi</Label>

@@ -6,10 +6,12 @@ export const AUTHORIZE_URL = 'https://dash.cloudflare.com/oauth2/auth'
 export const TOKEN_URL = 'https://dash.cloudflare.com/oauth2/token'
 /**
  * "Workers Admin" is the narrowest scope that can upload a script (spike findings). KV write keeps the recovery kit
- * (deploy/kit.ts). Every scope here must be allowed on the OAuth client, or Cloudflare answers `invalid_scope`.
+ * (deploy/kit.ts). Vectorize write creates an app's Vectorize indexes; a Workers AI binding needs no scope of its own
+ * (deploying a binding needs no permission on what it binds). Every scope here must be allowed on the OAuth client, or
+ * Cloudflare answers `invalid_scope`.
  */
 export const SCOPES = [
-  'user-details.read', 'account-settings.read', 'workers-scripts.admin', 'workers-r2.write', 'workers-kv-storage.write',
+  'user-details.read', 'account-settings.read', 'workers-scripts.admin', 'workers-r2.write', 'workers-kv-storage.write', 'vectorize.write',
 ]
 /** The redirect URI registered with the OAuth client. It sends the browser on to RETURN_PATH with the same query. */
 export const CALLBACK_PATH = '/oauth/callback'
@@ -61,14 +63,17 @@ export async function finishOAuth(clientId: string): Promise<{ token: NewToken; 
 
 /**
  * The dashboard's "create token" page with the permissions filled in: one token per Cloudflare account does everything
- * the installer offers. Workers Scripts edit and R2 edit (installing), KV edit (the recovery kit), account settings
- * read (listing the account), and Zone read, DNS edit, and Workers Routes edit (custom domains). OAuth asks for no zone
- * scope, so a domain needs this token.
+ * the installer offers. Workers Scripts edit and R2 edit (installing), Vectorize edit (apps with a Vectorize index), KV
+ * edit (the recovery kit), account settings read (listing the account), and Zone read, DNS edit, and Workers Routes
+ * edit (custom domains). OAuth asks for no zone scope, so a domain needs this token. `vectorize` is not in Cloudflare's
+ * published list of short keys, and a user-token link drops a key it does not know without a word: the token probe
+ * (connections.ts) and the install's own check catch a token without it.
  */
 export function apiTokenLink() {
   const permissions = [
     { key: 'workers_scripts', type: 'edit' },
     { key: 'workers_r2', type: 'edit' },
+    { key: 'vectorize', type: 'edit' }, // apps with a Vectorize index (deploy/install.ts)
     { key: 'workers_kv_storage', type: 'edit' }, // the recovery kit (deploy/kit.ts)
     { key: 'account_settings', type: 'read' },
     { key: 'zone', type: 'read' },

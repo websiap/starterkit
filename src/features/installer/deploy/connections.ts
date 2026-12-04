@@ -5,8 +5,12 @@
 import { ok, relayClient, type Cf } from './cloudflare'
 
 export type Account = { id: string; name: string }
-/** What a token may do in one account, tested once when it is added: R2 (installing), KV (the kit), Zone (domains). */
-export type Can = { r2: boolean; kv: boolean; zone: boolean }
+/**
+ * What a token may do in one account, tested once when it is added: R2 (installing), KV (the kit), Zone (domains),
+ * Vectorize (installing an app that uses it). A connection saved before Vectorize was tested lacks the key: unknown,
+ * which the page treats as not allowed, and the install itself checks again.
+ */
+export type Can = { r2: boolean; kv: boolean; zone: boolean; vectorize: boolean }
 export type Connection = {
   token: string
   expiresAt: number
@@ -24,7 +28,7 @@ const SESSION = 'installer:connections'
 const LOCAL = 'installer:connections:'
 /** A token this close to its end is not worth starting with: an install would stop halfway. */
 export const EXPIRY_MARGIN_MS = 60_000
-export const CAN_LABELS: Record<keyof Can, string> = { r2: 'pasang aplikasi (R2)', kv: 'kit pemulihan (KV)', zone: 'domain (Zone)' }
+export const CAN_LABELS: Record<keyof Can, string> = { r2: 'pasang aplikasi (R2)', kv: 'kit pemulihan (KV)', zone: 'domain (Zone)', vectorize: 'pencarian AI (Vectorize)' }
 
 const isAccount = (value: unknown): value is Account =>
   !!value && typeof (value as Account).id === 'string' && /^[0-9a-f]{32}$/.test((value as Account).id) && typeof (value as Account).name === 'string'
@@ -71,6 +75,7 @@ export async function inspectToken(cf: Cf): Promise<{ accounts: Account[]; can: 
     r2: await allowed(`/accounts/${id}/r2/buckets?per_page=1`),
     kv: await allowed(`/accounts/${id}/storage/kv/namespaces?per_page=1`),
     zone: await allowed(`/zones?account.id=${id}&per_page=1`),
+    vectorize: await allowed(`/accounts/${id}/vectorize/v2/indexes`),
   }] as const)))
   return { accounts, can }
 }

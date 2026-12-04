@@ -234,7 +234,7 @@ describe('installations', () => {
       const path = request.url.slice(base.length)
       calls.push(`${request.method} ${path}`)
       if (request.method === 'GET' && path === '/workers/scripts/resto/settings') {
-        return answer(200, { bindings: [{ type: 'r2_bucket', name: 'FILES', bucket_name: 'resto-files' }, { type: 'durable_object_namespace', name: 'DB' }] })
+        return answer(200, { bindings: [{ type: 'r2_bucket', name: 'FILES', bucket_name: 'resto-files' }, { type: 'vectorize', name: 'VECTORS', index_name: 'resto-vectors' }, { type: 'ai', name: 'AI' }, { type: 'durable_object_namespace', name: 'DB' }] })
       }
       if (request.method === 'DELETE' && path === '/workers/scripts/resto?force=true') return answer(scriptDelete, null)
       if (request.method === 'GET' && path === '/workers/domains?service=resto') return answer(200, [{ id: 'dom1', hostname: 'resto.toko.id', service: 'resto' }, { id: 'dom2', hostname: 'other.toko.id', service: 'other' }])
@@ -258,7 +258,8 @@ describe('installations', () => {
     calls.length = 0
     const response = await remove(alice)
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ buckets: ['resto-files'], domains: ['resto.toko.id'], kit: 'deleted' })
+    expect(await response.json()).toEqual({ buckets: ['resto-files'], indexes: ['resto-vectors'], domains: ['resto.toko.id'], kit: 'deleted' })
+    expect(calls.some(call => call.includes('vectorize'))).toBe(false) // indexes are kept, never touched
     expect(calls).toContain(`DELETE /storage/kv/namespaces/${'b'.repeat(32)}`)
     expect(calls).not.toContain('DELETE /workers/domains/dom2')
     expect(await list(alice)).toEqual([])
