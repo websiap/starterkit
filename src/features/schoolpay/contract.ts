@@ -92,6 +92,17 @@ export function gradeValue(value: unknown): number | null {
   return typeof grade === 'number' && Number.isInteger(grade) && grade >= 1 && grade <= 12 ? grade : null
 }
 
+const ROMAN: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 }
+
+/** The grade a class name starts with, Arabic or Roman (7A → 7, X IPA 1 → 10, XII-2 → 12), else null. A guess the user can change. */
+export function gradeFromName(name: string): number | null {
+  const arabic = /^\s*(\d{1,2})(?!\d)/.exec(name)
+  if (arabic) return gradeValue(Number(arabic[1]))
+  // Capitals only, and not followed by a small letter, so a word such as "Ibnu Sina" is not read as grade 1.
+  const roman = /^\s*([IVX]+)(?![a-z])/.exec(name)
+  return roman ? ROMAN[roman[1]!] ?? null : null
+}
+
 export function parseClass(value: unknown): { name: string; grade: number } | SchoolpayError {
   const input = asRecord(value)
   if (!input) return invalid('Isi permintaan tidak valid.')

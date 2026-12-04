@@ -1,7 +1,7 @@
 import { allow } from './access'
 import { writeAudit } from './audit'
 import {
-  conflict, invalid, isError, notFound, parseClass, parseMethod, parseYear,
+  asRecord, conflict, invalid, isError, notFound, parseClass, parseMethod, parseYear,
   type AcademicYear, type PaymentMethod, type SchoolClass, type SchoolpayError,
 } from './contract'
 
@@ -108,6 +108,34 @@ export function updateClass(sql: SqlStorage, userId: number, id: number, value: 
   sql.exec('UPDATE schoolpay_classes SET name = ?, grade = ? WHERE id = ?', input.name, input.grade, id)
   return schoolClass(findClass(sql, id)!)
 }
+
+/**
+ * `{ classes: [{ name, grade }] }`: several classes of `yearId` at once (the "Kelas baru" dialog). All or none: a bad row,
+ * a name the year has, or a name twice in the list refuses the whole list, naming the row.
+ */
+export function createClasses(sql: SqlStorage, userId: number, yearId: number | null, value: unknown): { items: SchoolClass[] } | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  if (yearId === null) return invalid('Pilih tahun ajaran.')
+  if (!findYear(sql, yearId)) return notFound('Tahun ajaran')
+  const list = asRecord(value)?.classes
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_CLASSES) return invalid(`Isi 1–${MAX_CLASSES} kelas.`)
+  const inputs: { name: string; grade: number }[] = []
+  const seen = new Set<string>()
+  for (const [index, entry] of list.entries()) {
+    const input = parseClass(entry)
+    if (isError(input)) return invalid(`Baris ${index + 1}: ${input.error}`)
+    const key = input.name.toLowerCase()
+    if (seen.has(key)) return invalid(`Baris ${index + 1}: kelas ${input.name} tertulis dua kali.`)
+    if (nameTaken(sql, yearId, input.name)) return invalid(`Baris ${index + 1}: kelas ${input.name} sudah ada di tahun ajaran ini.`)
+    seen.add(key)
+    inputs.push(input)
+  }
+  const ids = inputs.map(input => sql.exec<{ id: number }>('INSERT INTO schoolpay_classes (year_id, name, grade) VALUES (?, ?, ?) RETURNING id', yearId, input.name, input.grade).one().id)
+  return { items: ids.map(id => schoolClass(findClass(sql, id)!)) }
+}
+
+const MAX_CLASSES = 50
 
 /** Copies the classes of the year before `yearId` into it, names and grades unchanged; a name the year has is skipped. */
 export function copyClasses(sql: SqlStorage, userId: number, yearId: number | null): { copied: number; skipped: number } | SchoolpayError {

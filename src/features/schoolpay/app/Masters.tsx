@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarRange, CheckCircle2, ChevronRight, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
+import { CalendarRange, CheckCircle2, ChevronRight, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Badge } from '@/ui/components/badge'
@@ -18,7 +18,7 @@ import { useViewParam } from '@/ui/DetailDrawer'
 import { NewPasswordField } from '@/ui/NewPasswordField'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { date, request } from '@/ui/shared'
-import { METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMethod, type SchoolClass } from '../contract'
+import { gradeFromName, METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMethod, type SchoolClass } from '../contract'
 import { Field } from './fields'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
@@ -50,24 +50,110 @@ function YearDialog({ suggested, onClose }: { suggested: number; onClose: () => 
   )
 }
 
-function ClassDialog({ year, schoolClass, onClose }: { year: Pick<AcademicYear, 'id' | 'name'>; schoolClass?: SchoolClass; onClose: () => void }) {
-  const [grade, setGrade] = useState(schoolClass ? String(schoolClass.grade) : '')
+function ClassDialog({ year, schoolClass, onClose }: { year: Pick<AcademicYear, 'id' | 'name'>; schoolClass: SchoolClass; onClose: () => void }) {
+  const [grade, setGrade] = useState(String(schoolClass.grade))
   return (
-    <FormDialog title={schoolClass ? `Ubah kelas ${schoolClass.name} (${year.name})` : `Kelas baru ${year.name}`} description="Tingkat menentukan tarif per tingkat pada jenis pembayaran."
-      submit={schoolClass ? 'Simpan' : 'Buat kelas'} busyLabel="Menyimpan…" canSubmit={grade !== ''} onClose={onClose}
+    <FormDialog title={`Ubah kelas ${schoolClass.name} (${year.name})`} description="Tingkat menentukan tarif per tingkat pada jenis pembayaran."
+      submit="Simpan" busyLabel="Menyimpan…" canSubmit={grade !== ''} onClose={onClose}
       onSubmit={async (data) => {
-        const body = { name: data.get('name'), grade: Number(grade) }
-        if (schoolClass) await request(`${CLASSES}/${schoolClass.id}`, 'PUT', body); else await request(`${CLASSES}?tahun=${year.id}`, 'POST', body)
-        toast.success(schoolClass ? 'Kelas disimpan.' : `Kelas ${String(body.name)} dibuat.`)
+        await request(`${CLASSES}/${schoolClass.id}`, 'PUT', { name: data.get('name'), grade: Number(grade) })
+        toast.success('Kelas disimpan.')
         onClose()
       }}>
-      <Field label="Nama kelas" htmlFor="class-name" hint="Misalnya 7A atau X IPA 1."><Input id="class-name" name="name" required maxLength={60} defaultValue={schoolClass?.name} autoComplete="off" /></Field>
+      <Field label="Nama kelas" htmlFor="class-name" hint="Misalnya 7A atau X IPA 1."><Input id="class-name" name="name" required maxLength={60} defaultValue={schoolClass.name} autoComplete="off" /></Field>
       <Field label="Tingkat" htmlFor="class-grade">
         <Select value={grade} onValueChange={setGrade}>
           <SelectTrigger id="class-grade" className="w-full"><SelectValue placeholder="Pilih tingkat" /></SelectTrigger>
           <SelectContent>{GRADES.map(value => <SelectItem key={value} value={value}>Tingkat {value}</SelectItem>)}</SelectContent>
         </Select>
       </Field>
+    </FormDialog>
+  )
+}
+
+type ClassRow = { key: number; name: string; grade: string; /** The user picked the grade: typing no longer changes it. */ picked: boolean }
+let rowKey = 0
+const blankRow = (): ClassRow => ({ key: ++rowKey, name: '', grade: '', picked: false })
+const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_7.5rem_2.25rem] items-center gap-2'
+
+/**
+ * Several new classes at once, one row each: Enter goes to the next row, the grade is guessed from the name, and the year's
+ * classes are shown so a name is not made twice. A name the year has, or one written twice, is marked and left out.
+ */
+function NewClassesDialog({ year, existing, onClose }: { year: Pick<AcademicYear, 'id' | 'name'>; existing: SchoolClass[]; onClose: () => void }) {
+  const [rows, setRows] = useState<ClassRow[]>(() => [blankRow()])
+  const inputs = useRef(new Map<number, HTMLInputElement>())
+  const focusKey = useRef<number | null>(null)
+  useEffect(() => { if (focusKey.current !== null) { inputs.current.get(focusKey.current)?.focus(); focusKey.current = null } })
+  const taken = new Set(existing.map(row => row.name.toLowerCase()))
+  const seen = new Set<string>()
+  const checked = rows.map(row => {
+    const name = row.name.trim()
+    const key = name.toLowerCase()
+    const problem = !name ? null : taken.has(key) ? 'sudah ada' : seen.has(key) ? 'tertulis dua kali' : null
+    if (name) seen.add(key)
+    return { row, name, problem }
+  })
+  const toCreate = checked.filter(entry => entry.name && !entry.problem)
+  const update = (key: number, change: Partial<ClassRow>) => setRows(list => list.map(row => row.key === key ? { ...row, ...change } : row))
+  const typeName = (row: ClassRow, name: string) => {
+    const guess = gradeFromName(name)
+    update(row.key, row.picked ? { name } : { name, grade: guess ? String(guess) : '' })
+  }
+  const addAfter = (key: number) => {
+    const row = blankRow()
+    focusKey.current = row.key
+    setRows(list => { const at = list.findIndex(item => item.key === key) + 1; return [...list.slice(0, at), row, ...list.slice(at)] })
+  }
+  const next = (key: number) => {
+    const at = rows.findIndex(row => row.key === key)
+    const following = rows[at + 1]
+    if (following) inputs.current.get(following.key)?.focus(); else addAfter(key)
+  }
+  const remove = (key: number) => setRows(list => list.length > 1 ? list.filter(row => row.key !== key) : [blankRow()])
+  return (
+    <FormDialog title={`Kelas baru ${year.name}`} description="Satu baris satu kelas; tekan Enter untuk baris berikutnya. Tingkat terisi dari angka di depan nama kelas (7A, X IPA 1); ubah bila perlu. Tingkat menentukan tarif per tingkat."
+      submit={toCreate.length > 1 ? `Buat ${toCreate.length} kelas` : 'Buat kelas'} busyLabel="Menyimpan…"
+      canSubmit={toCreate.length > 0 && toCreate.every(entry => entry.row.grade !== '')} onClose={onClose}
+      onSubmit={async () => {
+        await request(`${CLASSES}/batch?tahun=${year.id}`, 'POST', { classes: toCreate.map(entry => ({ name: entry.name, grade: Number(entry.row.grade) })) })
+        toast.success(`${toCreate.length} kelas dibuat di ${year.name}: ${toCreate.map(entry => entry.name).join(', ')}.`)
+        onClose()
+      }}>
+      <div className="space-y-1.5">
+        <p className="text-sm font-medium">Sudah ada di {year.name}</p>
+        {existing.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada kelas.</p>
+          : <dl className="space-y-1.5 text-sm">{[...new Set(existing.map(row => row.grade))].sort((a, b) => a - b).map(grade => (
+            <div key={grade} className="flex flex-wrap items-center gap-1.5">
+              <dt className="w-20 shrink-0 text-muted-foreground">Tingkat {grade}</dt>
+              {existing.filter(row => row.grade === grade).map(row => <dd key={row.id}><Badge variant="secondary">{row.name}</Badge></dd>)}
+            </div>
+          ))}</dl>}
+      </div>
+      <div className="space-y-2">
+        <div className={`${ROW_GRID} text-sm font-medium`}><span>Nama kelas</span><span>Tingkat</span></div>
+        <div className="max-h-[45vh] space-y-2 overflow-y-auto p-0.5">
+          {checked.map(({ row, name, problem }, index) => (
+            <div key={row.key}>
+              <div className={ROW_GRID}>
+                <Input ref={(element) => { if (element) inputs.current.set(row.key, element); else inputs.current.delete(row.key) }}
+                  aria-label={`Nama kelas baris ${index + 1}`} value={row.name} maxLength={60} autoComplete="off" aria-invalid={problem !== null}
+                  placeholder={index === 0 ? 'Misalnya 7A' : undefined} autoFocus={index === 0}
+                  onChange={(event) => typeName(row, event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); next(row.key) } }} />
+                <Select value={row.grade} onValueChange={(grade) => update(row.key, { grade, picked: true })}>
+                  <SelectTrigger aria-label={`Tingkat baris ${index + 1}`} className="w-full"><SelectValue placeholder="Pilih" /></SelectTrigger>
+                  <SelectContent>{GRADES.map(value => <SelectItem key={value} value={value}>Tingkat {value}</SelectItem>)}</SelectContent>
+                </Select>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Hapus baris ${index + 1}`} onClick={() => remove(row.key)}><X /></Button>
+              </div>
+              {problem && <p className="mt-1 text-xs text-destructive">{name} {problem}; tidak ikut dibuat.</p>}
+              {!problem && name && row.grade === '' && <p className="mt-1 text-xs text-muted-foreground">Pilih tingkat untuk {name}.</p>}
+            </div>
+          ))}
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => addAfter(rows[rows.length - 1]!.key)}><Plus />Tambah baris</Button>
+      </div>
     </FormDialog>
   )
 }
@@ -110,7 +196,8 @@ export function YearClasses({ year, fromPreparation = false }: { year: Pick<Acad
           </TableBody>
         </Frame>
       )}
-      {dialog && <ClassDialog year={year} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
+      {dialog?.edit && <ClassDialog year={year} schoolClass={dialog.edit} onClose={() => setDialog(null)} />}
+      {dialog && !dialog.edit && <NewClassesDialog year={year} existing={items} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={removingClass !== null} onOpenChange={(open) => { if (!open) setRemovingClass(null) }} destructive confirmLabel="Hapus"
         title={`Hapus kelas ${removingClass?.name ?? ''} (${year.name})?`} description="Hanya kelas yang belum punya siswa yang bisa dihapus."
         onConfirm={async () => { if (removingClass) { await request(`${CLASSES}/${removingClass.id}`, 'DELETE'); toast.success(`Kelas ${removingClass.name} dihapus.`) } }} />

@@ -30,6 +30,7 @@ const plugin = definePlugin({
 
     schoolpayClassList: read(({ sql }: RpcContext, userId: number, yearId: number | null) => masters.listClasses(sql, userId, yearId)),
     schoolpayClassCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => masters.createClass(sql, userId, yearId, input)),
+    schoolpayClassCreateMany: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => masters.createClasses(sql, userId, yearId, input)),
     schoolpayClassUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => masters.updateClass(sql, userId, id, input)),
     schoolpayClassCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null) => masters.copyClasses(sql, userId, yearId)),
     schoolpayClassDelete: write(({ sql }: RpcContext, userId: number, id: number) => masters.deleteClass(sql, userId, id)),

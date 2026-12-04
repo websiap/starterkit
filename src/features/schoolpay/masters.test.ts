@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AcademicYear, AuditRow, CashierList, Me, PaymentMethod, SchoolClass } from './contract'
+import { gradeFromName, type AcademicYear, type AuditRow, type CashierList, type Me, type PaymentMethod, type SchoolClass } from './contract'
 import type { ListPage } from '@/features/list/contract'
 import { call } from '../../../tests/helpers'
 import { world } from './test-support'
@@ -35,6 +35,30 @@ describe('academic years', () => {
 })
 
 describe('classes', () => {
+  it('creates several classes at once, or none when a row is refused', async () => {
+    const w = await world()
+    const year = await (await w.send('POST', '/api/schoolpay/years', { startYear: 2026 })).json<AcademicYear>()
+    await w.send('POST', `/api/schoolpay/classes?tahun=${year.id}`, { name: '7A', grade: 7 })
+    const batch = (classes: unknown) => w.send('POST', `/api/schoolpay/classes/batch?tahun=${year.id}`, { classes })
+    const names = async () => (await (await w.get(`/api/schoolpay/classes?tahun=${year.id}`)).json<{ items: SchoolClass[] }>()).items.map(c => c.name)
+
+    expect(await (await batch([{ name: '7B', grade: 7 }, { name: '7a', grade: 7 }])).json()).toMatchObject({ error: 'Baris 2: kelas 7a sudah ada di tahun ajaran ini.' })
+    expect(await (await batch([{ name: '8A', grade: 8 }, { name: '8a', grade: 8 }])).json()).toMatchObject({ error: 'Baris 2: kelas 8a tertulis dua kali.' })
+    expect((await batch([{ name: '8A', grade: 8 }, { name: '9A', grade: 13 }])).status).toBe(400)
+    expect((await batch([])).status).toBe(400)
+    expect(await names()).toEqual(['7A'])
+
+    const created = await batch([{ name: '7B', grade: 7 }, { name: 'X IPA 1', grade: '10' }])
+    expect(created.status).toBe(201)
+    expect((await created.json<{ items: SchoolClass[] }>()).items.map(c => [c.name, c.grade, c.yearId])).toEqual([['7B', 7, year.id], ['X IPA 1', 10, year.id]])
+    expect(await names()).toEqual(['7A', '7B', 'X IPA 1'])
+  })
+
+  it('guesses a grade from the start of a class name', () => {
+    expect(['7A', '12 IPA', 'X IPA 1', 'XII-2', 'VIIA', 'XA', 'Ibnu Sina', 'Kelas 7', '13A', ''].map(gradeFromName))
+      .toEqual([7, 12, 10, 12, 7, 10, null, null, null, null])
+  })
+
   it('lists the active year by default, refuses a duplicate name, and deletes an empty class', async () => {
     const w = await world()
     expect(await (await w.get('/api/schoolpay/classes')).json()).toEqual({ yearId: null, items: [] })
