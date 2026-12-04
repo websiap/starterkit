@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { body, reply, search, userId } from '@/features/schoolpay/http'
 
-/** q, sort, page, size, status, tahun, kelas (an id or `none`), arsip=1. */
+/** q, sort, page, size, status, tahun, kelas (an id or `none`), arsip=1, tagihan, semua=1 (every year). */
 export const GET: Handler<Env> = async (c) => reply(c, await database(c.env).schoolpayStudentList(userId(c), search(c)))
 
 /** `{ nis, name, gender, guardianName, guardianPhone, classId }`. */

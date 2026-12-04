@@ -14,18 +14,26 @@ import { activeYearId } from './masters'
 
 type Row = {
   id: number; nis: string; name: string; gender: Student['gender']; guardian_name: string; guardian_phone: string
-  status: StudentStatus; archived_at: string | null; class_id: number | null; class_name: string | null; grade: number | null
+  status: StudentStatus; archived_at: string | null; class_id: number | null; class_name: string | null; grade: number | null; class_year: string | null
 }
 
-const COLUMNS = `s.id, s.nis, s.name, s.gender, s.guardian_name, s.guardian_phone, s.status, s.archived_at, c.id AS class_id, c.name AS class_name, c.grade`
-/** FROM for one year. `yearId` is always an integer id from the database or `parseId`, so it is safe in the SQL text. */
-const from = (yearId: number) => `schoolpay_students s
-  LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ${Math.trunc(yearId)}
-  LEFT JOIN schoolpay_classes c ON c.id = e.class_id`
+const COLUMNS = `s.id, s.nis, s.name, s.gender, s.guardian_name, s.guardian_phone, s.status, s.archived_at, c.id AS class_id, c.name AS class_name, c.grade, cy.name AS class_year`
+/**
+ * FROM with the student's class in one year. With `latest`, a student who has no class that year gets the class of
+ * their latest year instead (a graduate's last class). `yearId` is always an integer id from the database or `parseId`,
+ * so it is safe in the SQL text.
+ */
+const from = (yearId: number, latest = false) => `schoolpay_students s
+  LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ${latest
+    ? `coalesce((SELECT ${Math.trunc(yearId)} FROM schoolpay_enrollments WHERE student_id = s.id AND year_id = ${Math.trunc(yearId)}),
+      (SELECT le.year_id FROM schoolpay_enrollments le JOIN schoolpay_academic_years ly ON ly.id = le.year_id WHERE le.student_id = s.id ORDER BY ly.start_year DESC LIMIT 1))`
+    : Math.trunc(yearId)}
+  LEFT JOIN schoolpay_classes c ON c.id = e.class_id
+  LEFT JOIN schoolpay_academic_years cy ON cy.id = e.year_id`
 
 const student = (row: Row): Student => ({
   id: row.id, nis: row.nis, name: row.name, gender: row.gender, guardianName: row.guardian_name, guardianPhone: row.guardian_phone,
-  status: row.status, archived: row.archived_at !== null, classId: row.class_id, className: row.class_name, grade: row.grade,
+  status: row.status, archived: row.archived_at !== null, classId: row.class_id, className: row.class_name, grade: row.grade, classYear: row.class_year,
 })
 
 const STUDENT_LIST: ListSpec = {
@@ -50,6 +58,8 @@ const classOf = (sql: SqlStorage, id: number) => sql.exec<{ id: number; year_id:
  * `search` is the query string: q (name or NIS), sort, page, size, status, plus tahun (a year id; the active year when
  * absent), kelas (a class id, or `none` for no class that year), arsip=1 for archived students, and tagihan=belum for
  * active students of a class that year who miss an invoice of an active type of that year (`MISSING_INVOICE`), or tagihan=lebih for students with an overpaid line in any year.
+ * Without arsip, tagihan=lebih or semua=1 the list holds the year's students (and, from the active year on, active
+ * students with no class yet); semua=1 searches every year.
  */
 export function listStudents(sql: SqlStorage, userId: number, search: string): (ListPage<Student> & { yearId: number | null }) | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara', 'kasir')
@@ -58,8 +68,19 @@ export function listStudents(sql: SqlStorage, userId: number, search: string): (
   const requested = params.get('tahun')
   const yearId = requested ? parseId(requested) : activeYearId(sql)
   if (requested && (yearId === null || !sql.exec('SELECT 1 FROM schoolpay_academic_years WHERE id = ?', yearId).toArray().length)) return notFound('Tahun ajaran')
-  const where = [params.get('arsip') === '1' ? 's.archived_at IS NOT NULL' : 's.archived_at IS NULL']
+  const archive = params.get('arsip') === '1'
+  const billing = params.get('tagihan')
+  // Every year: the archive, overpayment (Beranda counts it over all students), and `semua=1` (search in all years;
+  // a student without a class that year shows their latest class). Otherwise the year's students, and active students
+  // still to be placed when the year is the active one or later.
+  const everyYear = archive || billing === 'lebih' || params.get('semua') === '1'
+  const where = [archive ? 's.archived_at IS NOT NULL' : 's.archived_at IS NULL']
   const values: SqlStorageValue[] = []
+  if (!everyYear) {
+    where.push(`(c.id IS NOT NULL OR (s.status = 'aktif'
+      AND (SELECT start_year FROM schoolpay_academic_years WHERE id = ?) >= coalesce((SELECT start_year FROM schoolpay_academic_years WHERE active = 1), 0)))`)
+    values.push(yearId ?? 0)
+  }
   const kelas = params.get('kelas')
   if (kelas === 'none') where.push('c.id IS NULL')
   else if (kelas) {
@@ -67,10 +88,9 @@ export function listStudents(sql: SqlStorage, userId: number, search: string): (
     if (classId === null) return invalid('Kelas tidak valid.')
     where.push('c.id = ?'); values.push(classId)
   }
-  const billing = params.get('tagihan')
   if (billing === 'belum') where.push(`s.status = 'aktif' AND c.id IS NOT NULL AND ${MISSING_INVOICE}`)
   else if (billing === 'lebih') where.push(OVERPAID_LINE)
-  const page = listPage<Row>(sql, from(yearId ?? 0), COLUMNS, STUDENT_LIST, parseListQuery(params, STUDENT_LIST), { where: where.join(' AND '), params: values })
+  const page = listPage<Row>(sql, from(yearId ?? 0, everyYear && !archive), COLUMNS, STUDENT_LIST, parseListQuery(params, STUDENT_LIST), { where: where.join(' AND '), params: values })
   return { items: page.items.map(student), total: page.total, yearId }
 }
 

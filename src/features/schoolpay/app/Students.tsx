@@ -23,7 +23,7 @@ import { StudentForm } from './StudentForm'
 import { ABOVE_ROW, ClickableRows, ROW_LINK } from './rows'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: STUDENT_STATUSES.map(value => ({ value, label: STUDENT_STATUS_LABEL[value] })) }]
-const EXTRA = ['tahun', 'kelas', 'arsip', 'tagihan'] as const
+const EXTRA = ['tahun', 'kelas', 'arsip', 'tagihan', 'semua'] as const
 const ALL = '_all'
 const STATUS_VARIANT: Record<StudentStatus, 'default' | 'secondary' | 'outline'> = { aktif: 'default', lulus: 'secondary', keluar: 'outline' }
 
@@ -66,6 +66,8 @@ export default function Students() {
   if (!isStaff(me?.role)) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Hubungi bendahara." />
   const admin = me.role === 'bendahara'
   const archived = table.extra.arsip === '1'
+  const everyYear = table.extra.semua === '1' && !archived
+  const searching = table.state.q !== ''
 
   async function change(student: Student, path: 'status' | 'archive', body: unknown, done: string) {
     await request(`/api/schoolpay/students/${student.id}/${path}`, 'POST', body)
@@ -73,13 +75,15 @@ export default function Students() {
   }
   const nameCell = (s: Student) => <div>
     <Link to={`/app/siswa/${s.id}`} data-row-link className={ROW_LINK}>{s.name}</Link>
-    <div className="text-xs text-muted-foreground sm:hidden">{s.nis} · {s.className ?? 'tanpa kelas'}{s.status !== 'aktif' ? ` · ${STUDENT_STATUS_LABEL[s.status]}` : ''}</div>
+    <div className="text-xs text-muted-foreground sm:hidden">{s.nis} · {s.className ?? 'tanpa kelas'}{everyYear && s.className && s.classYear !== yearName ? ` ${s.classYear}` : ''}{s.status !== 'aktif' ? ` · ${STUDENT_STATUS_LABEL[s.status]}` : ''}</div>
   </div>
   const wide = 'hidden sm:table-cell'
   const columns: Column<Student>[] = [
     { id: 'nis', header: 'NIS', sortable: true, className: wide, cell: s => <span className="font-mono text-xs">{s.nis}</span> },
     { id: 'name', header: 'Nama', sortable: true, className: 'min-w-40', cell: nameCell },
-    { id: 'class', header: 'Kelas', sortable: true, className: wide, cell: s => s.className ?? <span className="text-muted-foreground">–</span> },
+    { id: 'class', header: 'Kelas', sortable: true, className: wide, cell: s => s.className
+      ? <div>{s.className}{everyYear && s.classYear !== yearName && <div className="text-xs text-muted-foreground">{s.classYear}</div>}</div>
+      : <span className="text-muted-foreground">–</span> },
     { id: 'guardian', header: 'Wali', className: 'hidden md:table-cell', cell: s => s.guardianName || s.guardianPhone ? <div><div>{s.guardianName || '–'}</div><div className="text-xs text-muted-foreground">{s.guardianPhone}</div></div> : <span className="text-muted-foreground">–</span> },
     { id: 'status', header: 'Status', sortable: true, className: wide, cell: s => <Badge variant={STATUS_VARIANT[s.status]}>{STUDENT_STATUS_LABEL[s.status]}</Badge> },
   ]
@@ -97,7 +101,7 @@ export default function Students() {
         <Tabs value={archived ? 'arsip' : 'aktif'} onValueChange={(value) => table.setExtra({ arsip: value === 'arsip' ? '1' : '' })}>
           <TabsList><TabsTrigger value="aktif">Siswa</TabsTrigger><TabsTrigger value="arsip">Arsip</TabsTrigger></TabsList>
         </Tabs>
-        <Select value={yearId} onValueChange={(value) => table.setExtra({ tahun: value, kelas: '' })}>
+        <Select value={yearId} onValueChange={(value) => table.setExtra({ tahun: value, kelas: '', semua: '' })}>
           <SelectTrigger className="w-40" aria-label="Tahun ajaran"><SelectValue placeholder="Tahun ajaran" /></SelectTrigger>
           <SelectContent>{(years.data?.items ?? []).map(year => <SelectItem key={year.id} value={String(year.id)}>{year.name}{year.active ? ' (aktif)' : ''}</SelectItem>)}</SelectContent>
         </Select>
@@ -120,6 +124,18 @@ export default function Students() {
           </Select>
         )}
       </div>
+
+      {everyYear ? (
+        <p className="text-sm text-muted-foreground">
+          Menampilkan siswa dari semua tahun ajaran; kelas yang ditulis tahunnya adalah kelas terakhir siswa.{' '}
+          <Button variant="link" className="h-auto p-0" onClick={() => table.setExtra({ semua: '' })}>Kembali ke {yearName}</Button>
+        </p>
+      ) : !archived && searching && table.data?.items.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          Pencarian hanya di tahun ajaran {yearName}.{' '}
+          <Button variant="link" className="h-auto p-0" onClick={() => table.setExtra({ semua: '1', kelas: '', tagihan: '' })}>Cari di semua tahun ajaran</Button>
+        </p>
+      )}
 
       <ClickableRows><DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama atau NIS…"
         empty={archived ? 'Belum ada siswa yang diarsipkan.' : table.extra.tagihan === 'belum' ? 'Semua siswa aktif yang punya kelas sudah ditagih untuk setiap jenis pembayaran aktif.' : table.extra.tagihan === 'lebih' ? 'Tidak ada siswa dengan lebih bayar.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}

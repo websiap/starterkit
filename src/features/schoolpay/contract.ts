@@ -141,6 +141,8 @@ export type Gender = '' | 'L' | 'P'
 export type Student = {
   id: number; nis: string; name: string; gender: Gender; guardianName: string; guardianPhone: string
   status: StudentStatus; archived: boolean; classId: number | null; className: string | null; grade: number | null
+  /** The academic year of `className`: the year asked for, or the student's latest year in a search over all years. */
+  classYear: string | null
 }
 export type StudentInput = { nis: string; name: string; gender: Gender; guardianName: string; guardianPhone: string; classId: number | null }
 export type ImportIssue = { row: number; field?: string; message: string }

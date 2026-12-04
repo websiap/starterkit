@@ -46,6 +46,31 @@ describe('students', () => {
     expect(audit.items.map(row => row.action)).toEqual(['Siswa diarsipkan', 'Siswa keluar'])
   })
 
+  it('lists the students of the chosen year, and searches every year with semua=1', async () => {
+    const s = await school()
+    await s.add('1001', 'Rina')
+    await s.add('1002', 'Budi', null)
+    const past = await s.json<{ id: number; name: string }>(s.send('POST', '/api/schoolpay/years', { startYear: 2025 }))
+    const c9a = await s.json<{ id: number }>(s.send('POST', `/api/schoolpay/classes?tahun=${past.id}`, { name: '9A', grade: 9 }))
+    await s.send('POST', `/api/schoolpay/students/import?tahun=${past.id}`, { records: [{ nis: '0901', name: 'Dodi', className: '9A' }, { nis: '0902', name: 'Euis', className: '9A' }] })
+    const graduates = (await s.list(`?tahun=${past.id}`)).items
+    await s.send('POST', '/api/schoolpay/students/promotion', { fromClassId: c9a.id, studentIds: graduates.map(x => x.id), graduate: true })
+
+    // The active year: its class members and active students still to be placed, not last year's graduates.
+    expect((await s.list()).items.map(x => [x.name, x.className])).toEqual([['Budi', null], ['Rina', '7A']])
+    expect((await s.list('?kelas=none')).items.map(x => x.name)).toEqual(['Budi'])
+    // A past year: only its own students, none to be placed.
+    expect((await s.list(`?tahun=${past.id}`)).items.map(x => [x.name, x.className, x.status])).toEqual([['Dodi', '9A', 'lulus'], ['Euis', '9A', 'lulus']])
+    expect((await s.list(`?tahun=${past.id}&kelas=none`)).total).toBe(0)
+    // The next year: active students not moved yet.
+    expect((await s.list(`?tahun=${s.next.id}`)).items.map(x => x.name)).toEqual(['Budi', 'Rina'])
+
+    // Searching: the chosen year by default; every year with semua=1, a graduate with their last class.
+    expect((await s.list('?q=dodi')).total).toBe(0)
+    expect((await s.list('?q=dodi&semua=1')).items).toMatchObject([{ name: 'Dodi', className: '9A', classYear: past.name, status: 'lulus' }])
+    expect((await s.list('?q=rina&semua=1')).items).toMatchObject([{ name: 'Rina', className: '7A', classYear: s.year.name }])
+  })
+
   it('lets a kasir read the list but not write, and refuses an unlinked member', async () => {
     const s = await school()
     const rina = await s.add('1001', 'Rina')

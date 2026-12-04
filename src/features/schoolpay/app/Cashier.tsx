@@ -19,7 +19,7 @@ import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { isStaff, lineIsDue, METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
+import { isStaff, lineIsDue, METHOD_KIND_LABEL, rupiah, STUDENT_STATUS_LABEL, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { MissingInvoices } from './MissingInvoices'
@@ -27,8 +27,8 @@ import { useMe } from './me'
 import { SavingsPanel } from './Savings'
 
 export async function searchStudents(query: string): Promise<ComboboxOption[]> {
-  const page = await request<ListPage<Student>>(`/api/schoolpay/students?size=10&q=${encodeURIComponent(query)}`)
-  return page.items.map(student => ({ value: String(student.id), label: student.name, hint: student.nis, description: student.className ?? 'tanpa kelas' }))
+  const page = await request<ListPage<Student>>(`/api/schoolpay/students?size=10&semua=1&q=${encodeURIComponent(query)}`)
+  return page.items.map(student => ({ value: String(student.id), label: student.name, hint: student.nis, description: studentHint(student) }))
 }
 
 /** The search string with some keys set (a string) or removed (null), the others kept. */
@@ -82,6 +82,11 @@ function creditItems(credits: OpenLine[], amount: number): { lineId: number; amo
  * The cashier (SPEC 6.1, 6.2, 6.4, 8): pick a student, then either pay open lines (the cart, the method, save, the receipt)
  * or, in the Tabungan mode (`?mode=tabungan`), deposit and withdraw savings. The student stays picked across the two.
  */
+/** The class, and for a graduate or a leaver their status and the year of their last class (found by a search over all years). */
+const studentHint = (student: Student) => student.status === 'aktif'
+  ? student.className ?? 'tanpa kelas'
+  : `${STUDENT_STATUS_LABEL[student.status]}${student.className ? ` · ${student.className} ${student.classYear ?? ''}`.trimEnd() : ''}`
+
 export default function Cashier() {
   const { me } = useMe()
   const navigate = useNavigate()
