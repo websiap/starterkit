@@ -4,6 +4,11 @@ import ssrPlugin from 'vite-ssr-components/plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { buildDefine } from './scripts/lib/build-info'
 
+// Bindings that only exist on Cloudflare (Workers AI, Vectorize) would make `dev` and `preview` open a remote session,
+// which needs a Cloudflare login (the release smoke test in CI has none) and spends the account's usage. Off unless
+// CLOUDFLARE_REMOTE_BINDINGS=1; the Worker then sees such a binding fail when it is used.
+const remoteBindings = process.env.CLOUDFLARE_REMOTE_BINDINGS === '1'
+
 export default defineConfig({
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
   define: buildDefine(),
@@ -16,7 +21,7 @@ export default defineConfig({
     },
   },
   plugins: [
-    cloudflare(),
+    cloudflare({ remoteBindings }),
     ssrPlugin(),
     tailwindcss(),
   ]
