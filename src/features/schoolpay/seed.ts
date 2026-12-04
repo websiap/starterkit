@@ -1,6 +1,6 @@
 // The demo data of `bun run seed` (scripts/seed.ts), written against a `send` function so the same code runs over HTTP
 // against a Worker and, in the plugin's tests, through the Worker's own `fetch`. Fictional data only.
-import type { Me, PaymentType, SchoolClass } from './contract'
+import type { CashierStudent, Me, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
 import { schoolYearStart } from './time'
 
 export type Send = <T = unknown>(method: string, path: string, body?: unknown, allow?: number[]) => Promise<T & { __status: number }>
@@ -8,7 +8,10 @@ export type Send = <T = unknown>(method: string, path: string, body?: unknown, a
 /** Thrown when the database is not empty or a call fails, with a message for the person running the seed. */
 export class SeedError extends Error {}
 
-/** One active school year (the current one), six classes, sixty students, a cashier, payment types and their invoices. */
+/**
+ * One active school year (the current one), six classes, sixty students, a cashier, payment types and their invoices,
+ * then payments of the months gone by (most students up to date, some behind) and savings for a third of the students.
+ */
 export async function seedDemo(api: Send, password: string, log: (line: string) => void = () => {}) {
   let state = 20261204
   const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 2 ** 32 }
@@ -52,5 +55,42 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     { name: 'Kegiatan', kind: 'once', amount: 500000, sort: 3 },
   ]) types.push(await api<PaymentType>('POST', `/api/schoolpay/types?tahun=${year.id}`, type))
   for (const type of types) await api('POST', '/api/schoolpay/invoices/generate', { typeId: type.id })
-  return { yearId: year.id, types, random }
+
+  log('Pembayaran dan tabungan…')
+  const methods = (await api<{ items: PaymentMethod[] }>('GET', '/api/schoolpay/methods')).items
+  const cash = methods.find(m => m.kind === 'cash')!
+  const transfer = methods.find(m => m.kind === 'transfer')!
+  const students = (await api<{ items: Student[] }>('GET', '/api/schoolpay/students?size=100')).items
+  // The 10th of a month of the school year, or null when it is still to come.
+  const dateOf = (month: number) => {
+    const date = `${month >= 7 ? start : start + 1}-${String(month).padStart(2, '0')}-10`
+    return date <= today ? date : null
+  }
+  let payments = 0
+  let deposits = 0
+  for (const student of students) {
+    const { lines } = await api<CashierStudent>('GET', `/api/schoolpay/cashier/${student.id}`)
+    const pay = async (date: string, items: { lineId: number; amount: number }[]) => {
+      await api('POST', '/api/schoolpay/payments', { studentId: student.id, methodId: random() < 0.7 ? cash.id : transfer.id, date, note: '', lines: items })
+      payments++
+    }
+    // SPP: everything due, except a few months behind for about a quarter of the students.
+    const due = lines.filter(line => line.typeName === 'SPP' && line.month !== null && dateOf(line.month) !== null)
+    const behind = random() < 0.25 ? 1 + Math.floor(random() * 3) : 0
+    for (const line of due.slice(0, Math.max(0, due.length - behind))) await pay(dateOf(line.month!)!, [{ lineId: line.id, amount: line.remaining }])
+    // Uang Gedung in instalments for most; Kegiatan in full for half.
+    const first = dateOf(7)
+    if (first) {
+      const building = lines.find(line => line.typeName === 'Uang Gedung')
+      if (building && random() < 0.8) await pay(first, [{ lineId: building.id, amount: random() < 0.4 ? building.remaining : 1000000 }])
+      const activity = lines.find(line => line.typeName === 'Kegiatan')
+      if (activity && random() < 0.5) await pay(dateOf(8) ?? first, [{ lineId: activity.id, amount: activity.remaining }])
+      if (random() < 0.33) {
+        await api('POST', '/api/schoolpay/savings', { studentId: student.id, type: 'deposit', amount: 50000 * (1 + Math.floor(random() * 10)), methodId: cash.id, date: first, note: 'Setoran' })
+        deposits++
+      }
+    }
+  }
+  log(`${payments} transaksi, ${deposits} setoran tabungan.`)
+  return { yearId: year.id, types, random, payments, deposits }
 }

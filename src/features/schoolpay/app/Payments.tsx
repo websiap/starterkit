@@ -1,0 +1,63 @@
+/** @jsxImportSource react */
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Plus } from 'lucide-react'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Input } from '@/ui/components/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
+import { DataTable, type Column } from '@/ui/data-table/DataTable'
+import { useDataTable } from '@/ui/data-table/use-data-table'
+import { EmptyState, PageHeader } from '@/ui/page'
+import type { CashierList, PaymentMethod, TransactionRow } from '../contract'
+import { Money } from './labels'
+import { useMe } from './me'
+
+const EXTRA = ['from', 'to', 'metode', 'kasir'] as const
+const ANY = 'any'
+const FACETS = [{ id: 'status', title: 'Status', options: [{ value: 'sah', label: 'Sah' }, { value: 'batal', label: 'Dibatalkan' }] }]
+
+const columns: Column<TransactionRow>[] = [
+  { id: 'number', header: 'Nomor', sortable: true, cell: row => <><Link className="font-medium underline-offset-4 hover:underline" to={`/app/kuitansi/${row.id}`}>{row.number}</Link>{row.voided && <Badge variant="secondary" className="ml-2">Batal</Badge>}<div className="text-xs text-muted-foreground md:hidden">{row.date} · {row.studentName}</div></> },
+  { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden md:table-cell', cell: row => <span className="whitespace-nowrap">{row.date}</span> },
+  { id: 'student', header: 'Siswa', className: 'hidden md:table-cell', cell: row => <Link className="underline-offset-4 hover:underline" to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link> },
+  { id: 'method', header: 'Metode', className: 'hidden sm:table-cell', cell: row => row.methodName },
+  { id: 'cashier', header: 'Petugas', className: 'hidden lg:table-cell', cell: row => row.recordedBy ?? '–' },
+  { id: 'total', header: 'Total', sortable: true, className: 'text-right', cell: row => <Money value={row.total} className={row.voided ? 'text-muted-foreground line-through' : undefined} /> },
+]
+
+/** Transactions with filters and the total of those not voided. A kasir sees only their own. */
+export default function Payments() {
+  const { me, loading } = useMe()
+  const table = useDataTable<TransactionRow>({ endpoint: '/api/schoolpay/payments', facets: ['status'], defaultSort: '-date', extra: EXTRA })
+  const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: !!me?.role })
+  const cashiers = useQuery<CashierList>({ queryKey: ['/api/schoolpay/cashiers'], enabled: me?.role === 'bendahara' })
+  if (loading) return <Skeleton className="h-40 w-full" />
+  if (!me?.role) return <EmptyState title="Hanya untuk petugas" />
+  const { extra, setExtra } = table
+  const sum = (table.data as { sum?: number } | undefined)?.sum
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Transaksi" description={me.role === 'kasir' ? 'Transaksi yang Anda catat.' : 'Semua transaksi pembayaran.'}
+        actions={<Button asChild><Link to="/app/kasir"><Plus />Transaksi baru</Link></Button>} />
+      <div className="flex flex-wrap items-end gap-3">
+        <Input type="date" className="w-40" aria-label="Dari tanggal" value={extra.from} onChange={(event) => setExtra({ from: event.target.value })} />
+        <Input type="date" className="w-40" aria-label="Sampai tanggal" value={extra.to} onChange={(event) => setExtra({ to: event.target.value })} />
+        <Select value={extra.metode || ANY} onValueChange={(value) => setExtra({ metode: value === ANY ? '' : value })}>
+          <SelectTrigger className="w-44" aria-label="Metode"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value={ANY}>Semua metode</SelectItem>{methods.data?.items.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}</SelectContent>
+        </Select>
+        {me.role === 'bendahara' && (
+          <Select value={extra.kasir || ANY} onValueChange={(value) => setExtra({ kasir: value === ANY ? '' : value })}>
+            <SelectTrigger className="w-44" aria-label="Petugas"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value={ANY}>Semua petugas</SelectItem>{cashiers.data?.items.map(c => <SelectItem key={c.userId} value={String(c.userId)}>{c.username}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {sum !== undefined && <p className="ml-auto text-sm text-muted-foreground">Jumlah (tanpa yang batal): <Money value={sum} className="text-base font-semibold text-foreground" /></p>}
+      </div>
+      <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari nomor, nama, atau NIS…" empty="Belum ada transaksi." />
+    </div>
+  )
+}

@@ -3,9 +3,11 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { meOf } from './access'
 import * as audit from './audit'
+import * as cashier from './cashier'
 import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
+import * as savings from './savings'
 import * as staff from './staff'
 import * as students from './students'
 import * as types from './types'
@@ -59,6 +61,19 @@ const plugin = definePlugin({
     schoolpayInvoiceLines: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.editInvoiceLines(sql, userId, id, input)),
     schoolpayInvoiceCancel: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.cancelInvoice(sql, userId, id, input)),
     schoolpayStudentInvoices: read(({ sql }: RpcContext, userId: number, id: number) => invoices.studentInvoices(sql, userId, id)),
+
+    schoolpayCashierStudent: read(({ sql }: RpcContext, userId: number, studentId: number) => cashier.cashierStudent(sql, userId, studentId)),
+    schoolpayPay: write(({ sql }: RpcContext, userId: number, input: unknown) => cashier.pay(sql, userId, input)),
+    schoolpayPaymentList: read(({ sql }: RpcContext, userId: number, search: string) => cashier.listTransactions(sql, userId, search)),
+    schoolpayReceipt: read(({ sql }: RpcContext, userId: number, id: number) => cashier.getReceipt(sql, userId, id)),
+    schoolpayReceiptPublic: read(({ sql }: RpcContext, token: string) => cashier.publicReceipt(sql, token)),
+    schoolpayPaymentVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => cashier.voidTransaction(sql, userId, id, input)),
+    schoolpayPaymentPrinted: write(({ sql }: RpcContext, userId: number, id: number) => cashier.receiptPrinted(sql, userId, id)),
+
+    schoolpayStudentSavings: read(({ sql }: RpcContext, userId: number, studentId: number, from: string | null, to: string | null) => savings.studentSavings(sql, userId, studentId, from, to)),
+    schoolpaySavingsCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => savings.recordSavings(sql, userId, input)),
+    schoolpaySavingsVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => savings.voidSavings(sql, userId, id, input)),
+    schoolpaySavingsPrinted: write(({ sql }: RpcContext, userId: number, id: number) => savings.savingsPrinted(sql, userId, id)),
 
     schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

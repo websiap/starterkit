@@ -282,3 +282,83 @@ export function parseTariffChange(value: unknown): TariffChangeInput | Schoolpay
   if (tariff === null) return invalid('Tarif baru tidak valid (paling kecil 0).')
   return { typeId, invoiceIds, months, tariff }
 }
+
+// ---------- Cashier, receipts, savings (PLAN phases 3–5) ----------
+
+export type PayLineInput = { lineId: number; amount: number }
+/** `date` null: today. A negative amount takes credit off an overpaid line (bendahara only, SPEC 6.4). */
+export type PayInput = { studentId: number; methodId: number; date: string | null; note: string; lines: PayLineInput[] }
+
+export type TransactionLine = { lineId: number; typeName: string; yearName: string; label: string; amount: number; /** What is left on the line now. */ remaining: number }
+export type Transaction = {
+  id: number; number: string; token: string; date: string; studentId: number; studentName: string; nis: string; className: string | null
+  methodName: string; methodKind: MethodKind; total: number; note: string; recordedBy: string | null; createdAt: string
+  voided: boolean; voidedAt: string | null; voidedBy: string | null; voidReason: string | null; printed: number
+  /** The savings entry the payment drew from or paid into (method Tabungan). */ savings: { number: string; type: SavingsType } | null
+  lines: TransactionLine[]
+}
+/** One row of the transactions list. */
+export type TransactionRow = { id: number; number: string; date: string; studentId: number; studentName: string; nis: string; methodName: string; total: number; recordedBy: string | null; voided: boolean }
+export type ReceiptSchool = { schoolName: string; schoolAddress: string; footer: string }
+export type Receipt = Transaction & ReceiptSchool & { guardianPhone: string; /** The cashier may void it now. */ voidable: boolean }
+
+export type SavingsType = 'deposit' | 'withdrawal'
+export type SavingsEntry = {
+  id: number; number: string; date: string; type: SavingsType; amount: number; methodName: string; note: string; recordedBy: string | null
+  transactionId: number | null; transactionNumber: string | null; voided: boolean; voidReason: string | null; createdAt: string
+  /** The balance after this entry, counting only entries not voided (null for a voided one). */ balance: number | null
+  /** The caller may void it on its own (not linked to a transaction). */ voidable: boolean; printed: number
+}
+/** A student's savings: balance now, the balance before the period asked for, and that period's entries (oldest first). */
+export type StudentSavings = { student: Student; balance: number; opening: number; entries: SavingsEntry[]; school: ReceiptSchool }
+export type SavingsInput = { studentId: number; type: SavingsType; amount: number; methodId: number; date: string | null; note: string }
+
+/** One open line for the cashier: what is left (positive) or overpaid (negative remaining). */
+export type OpenLine = InvoiceLine & { invoiceId: number; typeName: string; yearName: string }
+export type CashierStudent = { student: Student; lines: OpenLine[]; savings: number }
+
+const MAX_TOTAL = 1e13
+
+/** The shape of a payment; the server checks each line against the current rows (cashier.ts). */
+export function parsePay(value: unknown): PayInput | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const studentId = parseId(input.studentId)
+  if (studentId === null) return invalid('Pilih siswa.')
+  const methodId = parseId(input.methodId)
+  if (methodId === null) return invalid('Pilih metode pembayaran.')
+  const date = input.date === undefined || input.date === null || input.date === '' ? null : dateValue(input.date)
+  if (date === null && input.date !== undefined && input.date !== null && input.date !== '') return invalid('Tanggal tidak valid.')
+  const note = text(input.note, 300, true)
+  if (note === null) return invalid('Catatan paling banyak 300 karakter.')
+  if (!Array.isArray(input.lines) || input.lines.length === 0) return invalid('Pilih minimal satu tagihan.')
+  if (input.lines.length > 200) return invalid('Terlalu banyak baris dalam satu transaksi.')
+  const lines: PayLineInput[] = []
+  for (const entry of input.lines) {
+    const row = asRecord(entry)
+    const lineId = parseId(row?.lineId)
+    const amount = row?.amount
+    if (lineId === null || typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > MAX_TOTAL) return invalid('Jumlah setiap baris harus bilangan bulat dan tidak nol.')
+    if (lines.some(line => line.lineId === lineId)) return invalid('Satu baris tagihan hanya boleh muncul sekali.')
+    lines.push({ lineId, amount })
+  }
+  return { studentId, methodId, date, note: note!, lines }
+}
+
+export function parseSavings(value: unknown): SavingsInput | SchoolpayError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const studentId = parseId(input.studentId)
+  if (studentId === null) return invalid('Pilih siswa.')
+  const type = input.type === 'deposit' || input.type === 'withdrawal' ? input.type : null
+  if (!type) return invalid('Pilih setor atau tarik.')
+  const amount = amountValue(input.amount, 1)
+  if (amount === null || amount > MAX_TOTAL) return invalid('Jumlah minimal Rp 1.', { amount: 'Jumlah minimal Rp 1.' })
+  const methodId = parseId(input.methodId)
+  if (methodId === null) return invalid('Pilih metode.')
+  const date = input.date === undefined || input.date === null || input.date === '' ? null : dateValue(input.date)
+  if (date === null && input.date !== undefined && input.date !== null && input.date !== '') return invalid('Tanggal tidak valid.')
+  const note = text(input.note, 300, true)
+  if (note === null) return invalid('Catatan paling banyak 300 karakter.')
+  return { studentId, type, amount, methodId, date, note: note! }
+}

@@ -174,4 +174,10 @@ export const migrations: Migration[] = [
   CREATE TRIGGER schoolpay_audit_no_update BEFORE UPDATE ON schoolpay_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
   CREATE TRIGGER schoolpay_audit_no_delete BEFORE DELETE ON schoolpay_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;`,
   },
+  {
+    // How many times a receipt was printed: a reprint says "Cetak ulang" (SPEC 6.3).
+    name: 'schoolpay_0002_printed',
+    sql: `ALTER TABLE schoolpay_transactions ADD COLUMN printed INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE schoolpay_savings ADD COLUMN printed INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]

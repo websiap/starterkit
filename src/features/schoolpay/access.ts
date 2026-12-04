@@ -1,5 +1,5 @@
 import { getSetting } from '@/features/settings/read'
-import { forbidden, type Me, type Role, type SchoolpayError } from './contract'
+import { forbidden, type Me, type ReceiptSchool, type Role, type SchoolpayError } from './contract'
 import { localDate } from './time'
 
 // Runs inside the Durable Object. The browser's session hint only hides menu entries: every RPC method resolves the
@@ -30,3 +30,8 @@ export function meOf(sql: SqlStorage, userId: number): Me {
 
 /** Today in the school's timezone. */
 export const today = (sql: SqlStorage) => localDate(getSetting(sql, 'schoolpay.timezone'))
+
+/** The school's name, address and receipt footer, for receipts and savings slips. */
+export const schoolOf = (sql: SqlStorage): ReceiptSchool => ({
+  schoolName: getSetting(sql, 'schoolpay.schoolName'), schoolAddress: getSetting(sql, 'schoolpay.schoolAddress'), footer: getSetting(sql, 'schoolpay.receiptFooter'),
+})

@@ -34,18 +34,18 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - [x] Tariff changes, single and bulk, with the overpaid preview; invoice cancel.
 
 ### 3. Cashier and receipts
-- [ ] Cashier page: student picker, cart, method, total; `schoolpayPay` (port `validateItems`).
-- [ ] Counter, receipt page (print layouts), public `/k/:token`, WhatsApp link.
-- [ ] Void with the cashier/admin rule.
+- [x] Cashier page: student picker, cart, method, total; `schoolpayPay` (port `validateItems`).
+- [x] Counter, receipt page (print layouts), public `/k/:token`, WhatsApp link.
+- [x] Void with the cashier/admin rule.
 
 ### 4. Savings
-- [ ] Deposit, withdrawal, balance, history with running balance, statement print.
-- [ ] Pay from savings in the cashier (one write).
-- [ ] Void rules (balance stays ≥ 0).
+- [x] Deposit, withdrawal, balance, history with running balance, statement print.
+- [x] Pay from savings in the cashier (one write).
+- [x] Void rules (balance stays ≥ 0).
 
 ### 5. Overpaid balances
-- [ ] Negative lines in the cart (admin), net > 0 / = 0 / < 0, refund or deposit to savings.
-- [ ] Receipt wording for credit lines; tests for each case, including a tariff lowered after payment.
+- [x] Negative lines in the cart (admin), net > 0 / = 0 / < 0, refund or deposit to savings.
+- [x] Receipt wording for credit lines; tests for each case, including a tariff lowered after payment.
 
 ### 6. Scholarships
 - [ ] Categories; scholarships with month ranges and overlap check; lines retariffed in the same write; overpaid preview.
@@ -67,3 +67,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: phase 1 step 1 and 3 done: `masters.ts` (years, classes, methods), `staff.ts` (cashier accounts: new account or an existing member), `audit.ts`; pages Data sekolah and Log audit; `masters.test.ts`; check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 1 done: `students.ts` (list per year with class/status/archive filters, form, status, archive, paste import into the active year's classes, year-end move or graduation per class), page Siswa; `students.test.ts`; check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 2 done: `types.ts`, `invoices.ts` (generation, student invoices, type invoices, single and bulk tariff changes with overpaid preview, cancel), `seed.ts` + `scripts/seed.ts`, `time.ts`; `/api/schoolpay/me` gives `today`; pages Jenis pembayaran and the student page; tests `invoices.test.ts`, `seed.test.ts`. ahwal-pb's pure modules are shaped for JSON months, so the logic was rewritten for normalized lines rather than ported.
+- 2026-12-04: phases 3, 4 and 5 done: `cashier.ts` (checks of SPEC 6.1/6.2/6.4 in one write, signed cart, pay from savings, receipts, voids, transaction list), `counter.ts`, `savings.ts` (ledger with running balance, deposits, withdrawals, voids, slips), `words.ts` and `wa.ts` (from bimbel), migration `schoolpay_0002_printed`; pages Kasir, Transaksi, Tabungan, the receipt (`/app/kuitansi/:id`, A5 print, reprint mark, WhatsApp) and public `/k/:token`; the student page shows payments and links to the cashier and savings; the seed adds payments and savings; `cashier.test.ts`. Check and test green; browser check at 1280 and 360 px, print views checked.
