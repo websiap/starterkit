@@ -60,7 +60,8 @@ Create a self-managed OAuth client in the Cloudflare dashboard:
 - Redirect URI: `https://<installer host>/oauth/callback`
 - Allowed CORS origins: `https://<installer host>` (the page exchanges the code itself, with PKCE and no secret)
 - Scopes: `user-details.read`, `account-settings.read`, `workers-scripts.admin`, `workers-r2.write`,
-  `workers-kv-storage.write` (the recovery kit, kept in the user's Workers KV)
+  `workers-kv-storage.write` (the recovery kit, kept in the user's Workers KV), `vectorize.write` (apps with a
+  Vectorize index; a Workers AI binding needs no scope)
 
 The page asks for exactly these scopes (`SCOPES` in `deploy/oauth.ts`); one the client does not allow fails every
 sign-in with `invalid_scope`, so allow a new scope on the client before deploying a page that asks for it.
