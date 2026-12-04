@@ -45,6 +45,15 @@ describe('reports', () => {
       ['owner', 'Tunai', 'cash', 'tabungan', 1, 0, 20000],
     ])
     expect([all.in, all.out]).toEqual([1300000, 20000])
+    // The printed list: every receipt and counter slip in cash or transfer, the voided one marked; not the payment from savings.
+    expect(all.items.map(i => [i.source, i.studentName, i.method, i.amount, i.voided, i.what])).toEqual([
+      ['tabungan', 'Rina', 'Tunai', 200000, false, 'Setor tabungan'],
+      ['tabungan', 'Rina', 'Tunai', -20000, false, 'Tarik tabungan'],
+      ['pembayaran', 'Rina', 'Tunai', 300000, false, 'SPP Jul'],
+      ['pembayaran', 'Budi', 'Transfer', 800000, false, 'SPP Jul, Uang Gedung'],
+      ['pembayaran', 'Sari', 'Tunai', 300000, true, 'SPP Jul'],
+    ])
+    expect(all.items.find(i => i.voided)!.voidReason).toBe('Salah siswa')
     const mine = await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash', undefined, c.kasir.cookie))
     expect(mine.rows.every(r => r.cashier === 'kasir1')).toBe(true)
     expect((await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash?tanggal=2026-07-01'))).rows).toEqual([])
@@ -69,6 +78,12 @@ describe('reports', () => {
     expect(report.amount).toBe(3900000)
     const only7b = await c.json<Arrears>(c.send('GET', `/api/schoolpay/reports/arrears?tahun=${c.year.id}&bulan=juni&kelas=${c.c7b.id}`))
     expect(only7b.students.map(s => [s.name, s.amount, s.detail])).toEqual([['Sari', 12 * 300000, 'SPP: Jul–Jun']])
+    // Per type, for the printed report: months, how many, how much, and a one-time line partly paid.
+    expect(report.students.find(s => s.name === 'Budi')!.items).toEqual([
+      { typeName: 'SPP', months: 'Jul–Okt', count: 4, amount: 1200000, partial: false },
+      { typeName: 'Uang Gedung', months: null, count: 1, amount: 1000000, partial: false },
+    ])
+    expect(report.students.find(s => s.name === 'Budi')!.guardianPhone).toBe('6281234567890')
   })
 
   it('savings balances of graduates, leavers and archived students are listed apart, and add up to the dashboard', async () => {

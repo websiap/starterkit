@@ -113,7 +113,7 @@ describe('cashier accounts', () => {
     expect(list.candidates).toEqual([{ userId: tamu.id, username: 'tamu' }])
     expect((await w.send('POST', '/api/schoolpay/cashiers', { userId: tamu.id })).status).toBe(201)
     expect((await w.send('POST', '/api/schoolpay/cashiers', { userId: tamu.id })).status).toBe(409)
-    expect(await (await w.get('/api/schoolpay/me', tamu.cookie)).json<Me>()).toMatchObject({ role: 'kasir' })
+    expect(await (await w.get('/api/schoolpay/me', tamu.cookie)).json<Me>()).toMatchObject({ role: 'kasir', username: 'tamu', school: { schoolName: 'Nama Sekolah' } })
 
     expect((await w.send('DELETE', `/api/schoolpay/cashiers/${tamu.id}`)).status).toBe(200)
     expect(await (await w.get('/api/schoolpay/me', tamu.cookie)).json<Me>()).toMatchObject({ role: null })

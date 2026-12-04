@@ -13,7 +13,10 @@ export const isStaff = (role: Role | null | undefined): role is 'bendahara' | 'k
 export const loginName = (typed: string): string => (/^[+\d\s().-]+$/.test(typed.trim()) ? phoneValue(typed.trim()) : null) ?? typed
 
 /** What the browser learns about the signed-in account. It only hides menu entries; every RPC resolves the actor again. */
-export type Me = { role: Role | null; /** Today in the school's timezone. */ today: string }
+export type Me = {
+  role: Role | null; /** Today in the school's timezone. */ today: string
+  /** For printed reports: who prints, and the school's letterhead. */ username: string; school: ReceiptSchool
+}
 
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
 export type SchoolpayError = { error: string; status: 400 | 403 | 404 | 409; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
@@ -482,8 +485,18 @@ export function parseScholarship(value: unknown): ScholarshipInput | SchoolpayEr
 
 /** Money that moved through a cashier and a method on a day: payments (refunds out) and savings at the counter. */
 export type CashRow = { cashierId: number | null; cashier: string; method: string; kind: 'cash' | 'transfer'; source: 'pembayaran' | 'tabungan'; count: number; in: number; out: number }
-export type DailyCash = { date: string; rows: CashRow[]; in: number; out: number }
-export type ArrearsStudent = { studentId: number; name: string; nis: string; className: string | null; classId: number | null; lines: number; amount: number; /** `SPP: Okt–Des; Uang Gedung`. */ detail: string }
+/** One payment or counter savings entry of the day, for the printed list (amount: money in, negative when paid out). */
+export type CashItem = {
+  source: 'pembayaran' | 'tabungan'; id: number; number: string; studentName: string; nis: string; method: string; kind: 'cash' | 'transfer'
+  cashier: string; amount: number; voided: boolean; voidReason: string | null; what: string
+}
+export type DailyCash = { date: string; rows: CashRow[]; in: number; out: number; /** In number order; voided ones too. */ items: CashItem[] }
+/** What a student owes on one payment type: the months (`Okt–Des`, null for a one-time type), how many lines, and how much. */
+export type ArrearsItem = { typeName: string; months: string | null; count: number; amount: number; /** Part of a one-time line is paid. */ partial: boolean }
+export type ArrearsStudent = {
+  studentId: number; name: string; nis: string; className: string | null; classId: number | null; guardianPhone: string; lines: number; amount: number
+  /** `SPP: Okt–Des; Uang Gedung`. */ detail: string; items: ArrearsItem[]
+}
 export type ArrearsClass = { classId: number | null; className: string; students: number; amount: number }
 export type Arrears = { yearId: number | null; yearName: string; month: number; monthLabel: string; classes: ArrearsClass[]; students: ArrearsStudent[]; amount: number; uninvoiced: number }
 /**
@@ -493,6 +506,8 @@ export type Arrears = { yearId: number | null; yearName: string; month: number; 
 export type SavingsGroup = 'kelas' | 'tanpa' | 'lulus' | 'keluar' | 'arsip'
 export type SavingsBalanceRow = {
   studentId: number; name: string; nis: string; className: string | null; balance: number; group: SavingsGroup; status: StudentStatus
+  /** The `key` of its entry in `classes`. */
+  groupKey: string
   /** The student's latest class and its year (`9B 2024/2025`), for those outside the active year's classes. */
   lastClass: string | null
 }

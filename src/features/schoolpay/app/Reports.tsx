@@ -13,26 +13,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { CopyTsv } from '@/ui/CopyTsv'
 import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type CashRow, type DailyCash, type SavingsBalanceRow, type SavingsBalances, type SchoolClass, STUDENT_STATUS_LABEL } from '../contract'
+import { isStaff, MONTH_NAMES, SCHOOL_MONTHS, type AcademicYear, type Arrears, type CashRow, type DailyCash, type Me, type SavingsBalances, type SchoolClass } from '../contract'
 import { Money } from './labels'
 import { useMe } from './me'
+import { usePrint } from './print'
 import { longDate } from './ReceiptPage'
+import { ArrearsPaper, DailyCashPaper, placeOf, SavingsPaper } from './ReportPapers'
 import { ClickableRows, ROW_LINK } from './rows'
 import { StudentDrawer } from './StudentDrawer'
 
-const PRINT_A4 = `@media print{@page{size:A4 portrait;margin:12mm}body *{visibility:hidden}#print,#print *{visibility:visible}#print{position:absolute;left:0;top:0;width:100%}#print .no-print{display:none}}`
 const ANY = 'any'
-
-/** The printable part of a report, with a heading that only shows on paper. */
-function Printable({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
-  return (
-    <div id="print" className="space-y-4">
-      <style>{PRINT_A4}</style>
-      <div className="hidden print:block"><h2 className="text-lg font-semibold">{title}</h2><p className="text-sm">{subtitle}</p></div>
-      {children}
-    </div>
-  )
-}
 
 const Num = ({ children, className = '' }: { children: ReactNode; className?: string }) => <TableCell className={`text-right tabular-nums ${className}`}>{children}</TableCell>
 
@@ -68,7 +58,10 @@ function Handover({ rows, admin }: { rows: CashRow[]; admin: boolean }) {
   )
 }
 
-function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
+function DailyCashTab({ me }: { me: Me }) {
+  const admin = me.role === 'bendahara'
+  const today = me.today
+  const { printing, print } = usePrint<true>()
   const [params, setParams] = useSearchParams()
   const date = params.get('tanggal') || today
   const query = useQuery<DailyCash>({ queryKey: [`/api/schoolpay/reports/daily-cash?tanggal=${date}`] })
@@ -79,11 +72,11 @@ function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
       <div className="flex flex-wrap items-end gap-2">
         <Input type="date" className="w-44" aria-label="Tanggal" value={date} max={today} onChange={(event) => setParams(current => { const next = new URLSearchParams(current); next.set('tanggal', event.target.value); return next }, { replace: true })} />
         <CopyTsv rows={tsv} />
-        <Button variant="outline" size="sm" onClick={() => window.print()}><Printer />Cetak</Button>
+        <Button variant="outline" size="sm" disabled={!data} onClick={() => print(true)}><Printer />Cetak</Button>
       </div>
       <p className="text-sm text-muted-foreground">{admin ? 'Uang yang diterima dan dikeluarkan tiap petugas per metode.' : 'Uang yang Anda terima dan keluarkan per metode.'} Pembayaran dari tabungan dan pemindahan lebih bayar tidak dihitung karena tidak ada uang yang berpindah.</p>
       {query.isLoading ? <Skeleton className="h-40 w-full" /> : !data || data.rows.length === 0 ? <EmptyState title="Tidak ada transaksi" description={`Belum ada uang masuk atau keluar pada ${longDate(date)}.`} /> : (
-        <Printable title="Rekap kas harian" subtitle={longDate(date)}>
+        <div className="space-y-4">
           <Handover rows={data.rows} admin={admin} />
           <Card className="overflow-x-auto">
             <Table>
@@ -102,14 +95,16 @@ function DailyCashTab({ admin, today }: { admin: boolean; today: string }) {
               <TableFooter><TableRow><TableCell className="hidden sm:table-cell" /><TableCell className="pl-4 font-semibold sm:pl-2">Total</TableCell><TableCell className="hidden sm:table-cell" colSpan={2} /><Num className="hidden sm:table-cell"><Money value={data.in} /></Num><Num className="hidden sm:table-cell"><Money value={data.out} /></Num><Num className="pr-4 font-semibold"><Money value={data.in - data.out} /></Num></TableRow></TableFooter>
             </Table>
           </Card>
-          <p className="hidden pt-10 text-sm print:grid print:grid-cols-2"><span>Diserahkan oleh</span><span>Diterima oleh</span></p>
-        </Printable>
+        </div>
       )}
+      {printing && data && <DailyCashPaper data={data} me={me} />}
     </div>
   )
 }
 
-function ArrearsTab({ today }: { today: string }) {
+function ArrearsTab({ me }: { me: Me }) {
+  const today = me.today
+  const { printing, print } = usePrint<true>()
   const [params, setParams] = useSearchParams()
   const view = useViewParam()
   const set = (key: string, value: string) => setParams(current => { const next = new URLSearchParams(current); if (value) next.set(key, value); else next.delete(key); return next }, { replace: true })
@@ -136,7 +131,7 @@ function ArrearsTab({ today }: { today: string }) {
           <SelectContent><SelectItem value={ANY}>Semua kelas</SelectItem>{classes.data?.items.map(k => <SelectItem key={k.id} value={String(k.id)}>{k.name}</SelectItem>)}<SelectItem value="none">Tanpa kelas</SelectItem></SelectContent>
         </Select>
         <CopyTsv rows={tsv} />
-        <Button variant="outline" size="sm" onClick={() => window.print()}><Printer />Cetak</Button>
+        <Button variant="outline" size="sm" disabled={!data} onClick={() => print(true)}><Printer />Cetak</Button>
       </div>
       {data && data.uninvoiced > 0 && (
         <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 print:hidden dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
@@ -145,7 +140,7 @@ function ArrearsTab({ today }: { today: string }) {
         </p>
       )}
       {query.isLoading || !data ? <Skeleton className="h-40 w-full" /> : data.students.length === 0 ? <EmptyState title="Tidak ada tunggakan" description={`Semua tagihan sampai ${data.monthLabel} sudah lunas.`} /> : (
-        <Printable title={`Tunggakan ${data.yearName}`} subtitle={`Sampai ${data.monthLabel}, termasuk tagihan sekali bayar.`}>
+        <div className="space-y-4">
           <p className="text-sm text-muted-foreground">Sampai {data.monthLabel}: <Money value={data.amount} className="text-base font-semibold text-foreground" /> dari {data.students.length} siswa. Tagihan sekali bayar selalu dihitung.</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {data.classes.map(k => <div key={k.classId ?? 0} className="rounded-md border p-3"><p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.amount} /></p></div>)}
@@ -165,19 +160,17 @@ function ArrearsTab({ today }: { today: string }) {
               </TableBody>
             </Table>
           </Card></ClickableRows>
-        </Printable>
+        </div>
       )}
       <StudentDrawer view={view} rows={(data?.students ?? []).map(s => ({ id: s.studentId }))} today={today} />
+      {printing && data && <ArrearsPaper data={data} me={me} className={params.get('kelas') === 'none' ? 'tanpa kelas' : classes.data?.items.find(k => String(k.id) === params.get('kelas'))?.name ?? null} />}
     </div>
   )
 }
 
-/** A balance's class in the active year, or for a graduate, a leaver or an archived student their status and last class. */
-const placeOf = (s: SavingsBalanceRow) => s.group === 'kelas' ? s.className!
-  : s.group === 'tanpa' ? 'Tanpa kelas'
-  : [s.group === 'arsip' ? `Diarsipkan (${STUDENT_STATUS_LABEL[s.status].toLowerCase()})` : STUDENT_STATUS_LABEL[s.status], s.lastClass].filter(Boolean).join(' · ')
-
-function SavingsTab({ today }: { today: string }) {
+function SavingsTab({ me }: { me: Me }) {
+  const today = me.today
+  const { printing, print } = usePrint<true>()
   const view = useViewParam()
   const query = useQuery<SavingsBalances>({ queryKey: ['/api/schoolpay/reports/savings'] })
   const data = query.data
@@ -189,10 +182,10 @@ function SavingsTab({ today }: { today: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-sm text-muted-foreground">Saldo semua tabungan: <Money value={data.balance} className="text-base font-semibold text-foreground" /></p>
         <CopyTsv rows={tsv} />
-        <Button variant="outline" size="sm" onClick={() => window.print()}><Printer />Cetak</Button>
+        <Button variant="outline" size="sm" disabled={!data} onClick={() => print(true)}><Printer />Cetak</Button>
       </div>
       {data.students.length === 0 ? <EmptyState title="Belum ada saldo tabungan" /> : (
-        <Printable title="Saldo tabungan" subtitle={`Kelas tahun ajaran aktif. Total ${data.balance.toLocaleString('id-ID')}.`}>
+        <div className="space-y-4">
           {waiting.length > 0 && <p className="text-sm text-muted-foreground print:hidden">
             {waiting.map(k => `${k.students} siswa ${k.group === 'lulus' ? 'lulus' : 'keluar'}`).join(' dan ')} belum mengambil saldo <Money value={waiting.reduce((sum, k) => sum + k.balance, 0)} className="font-medium text-foreground" />. Buka siswanya untuk mencatat penarikan.
           </p>}
@@ -213,9 +206,10 @@ function SavingsTab({ today }: { today: string }) {
               </TableBody>
             </Table>
           </Card></ClickableRows>
-        </Printable>
+        </div>
       )}
       <StudentDrawer view={view} rows={data.students.map(s => ({ id: s.studentId }))} today={today} ledger />
+      {printing && <SavingsPaper data={data} me={me} />}
     </div>
   )
 }
@@ -232,9 +226,9 @@ export default function Reports() {
       <PageHeader title="Laporan" description={<>Rekap kas harian, tunggakan, dan saldo tabungan. Daftar semua transaksi ada di <Link className="underline" to="/app/transaksi">Transaksi</Link>.</>} />
       <Tabs value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
         <TabsList><TabsTrigger value="setoran">Rekap kas harian</TabsTrigger><TabsTrigger value="tunggakan">Tunggakan</TabsTrigger><TabsTrigger value="tabungan">Tabungan</TabsTrigger></TabsList>
-        <TabsContent value="setoran" className="pt-4"><DailyCashTab admin={me.role === 'bendahara'} today={me.today} /></TabsContent>
-        <TabsContent value="tunggakan" className="pt-4"><ArrearsTab today={me.today} /></TabsContent>
-        <TabsContent value="tabungan" className="pt-4"><SavingsTab today={me.today} /></TabsContent>
+        <TabsContent value="setoran" className="pt-4"><DailyCashTab me={me} /></TabsContent>
+        <TabsContent value="tunggakan" className="pt-4"><ArrearsTab me={me} /></TabsContent>
+        <TabsContent value="tabungan" className="pt-4"><SavingsTab me={me} /></TabsContent>
       </Tabs>
     </div>
   )

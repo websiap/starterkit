@@ -17,6 +17,8 @@ export class SeedError extends Error {}
 /** The phone number the demo guardian signs in with (two children: one in grade 9, one in grade 7). */
 export const DEMO_GUARDIAN = '0812 0000 0001'
 
+/** A fictional school, for letterheads on receipts and reports. */
+const SCHOOL = { name: 'SMP Cendekia Mandiri', address: 'Jl. Flamboyan No. 8, Sukamaju, Bandung' }
 const YEARS = 5
 /** Grade 7 classes opened each year, oldest first: the school grows. */
 const INTAKE_CLASSES = [2, 3, 3, 3, 4]
@@ -63,7 +65,8 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
   const current = schoolYearStart(today)
   const first = current - (YEARS - 1)
 
-  log('Metode pembayaran, kasir, dan kategori beasiswa…')
+  log('Identitas sekolah, metode pembayaran, kasir, dan kategori beasiswa…')
+  await api('PUT', '/api/admin/settings/schoolpay', { changes: { 'schoolpay.schoolName': SCHOOL.name, 'schoolpay.schoolAddress': SCHOOL.address } })
   await api('POST', '/api/schoolpay/methods', { name: 'Transfer BSI', kind: 'transfer', sort: 10 })
   await api('POST', '/api/schoolpay/methods', { name: 'Transfer Mandiri', kind: 'transfer', sort: 11 })
   await api('POST', '/api/schoolpay/cashiers', { username: 'kasir1', password })

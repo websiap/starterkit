@@ -16,6 +16,7 @@ describe('bun run seed', () => {
     const result = await seedDemo(send, PASSWORD)
     const count = (query: string) => withSql(sql => sql.exec<{ n: number }>(query).one().n)
     expect(await count('SELECT count(*) AS n FROM schoolpay_academic_years')).toBe(5)
+    expect((await (await call('/api/schoolpay/me', { cookie: admin })).json<{ school: { schoolName: string } }>()).school.schoolName).toBe('SMP Cendekia Mandiri')
     expect(await count(`SELECT id AS n FROM schoolpay_academic_years WHERE active = 1`)).toBe(result.yearIds.at(-1))
     // Grade 7 only in the first year; grades 7–9 from the third.
     expect(await count(`SELECT count(DISTINCT grade) AS n FROM schoolpay_classes WHERE year_id = ${result.yearIds[0]}`)).toBe(1)

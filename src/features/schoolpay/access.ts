@@ -27,7 +27,8 @@ export function allow(sql: SqlStorage, userId: number, ...roles: Role[]): Actor 
 
 /** What `GET /api/schoolpay/me` returns. */
 export function meOf(sql: SqlStorage, userId: number): Me {
-  return { role: actorOf(sql, userId).role, today: today(sql) }
+  const username = sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', userId).toArray()[0]?.username ?? ''
+  return { role: actorOf(sql, userId).role, today: today(sql), username, school: schoolOf(sql) }
 }
 
 /** Today in the school's timezone. */

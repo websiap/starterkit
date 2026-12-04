@@ -1,7 +1,7 @@
 import { allow, today } from './access'
 import {
   isError, MONTH_NAMES, monthLabel, notFound, schoolOrder, SCHOOL_MONTHS,
-  type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SavingsGroup, type StudentStatus, type SchoolpayError, type SetupStatus,
+  type Arrears, type ArrearsClass, type ArrearsItem, type ArrearsStudent, type CashItem, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SavingsGroup, type StudentStatus, type SchoolpayError, type SetupStatus,
 } from './contract'
 import { uninvoicedCount } from './invoices'
 import { activeYearId } from './masters'
@@ -38,7 +38,29 @@ export function dailyCash(sql: SqlStorage, userId: number, date: string | null):
     WHERE x.date = ? AND x.voided_at IS NULL AND x.transaction_id IS NULL AND m.kind IN ('cash', 'transfer')${mine} GROUP BY x.recorded_by, m.id
     ORDER BY cashier, method, source`, ...values).toArray()
   const list: CashRow[] = rows.map(row => ({ cashierId: row.cashier_id, cashier: row.cashier ?? '(akun dihapus)', method: row.method, kind: row.kind, source: row.source, count: row.count, in: row.in_amount, out: row.out_amount }))
-  return { date: day, rows: list, in: list.reduce((sum, row) => sum + row.in, 0), out: list.reduce((sum, row) => sum + row.out, 0) }
+  return { date: day, rows: list, in: list.reduce((sum, row) => sum + row.in, 0), out: list.reduce((sum, row) => sum + row.out, 0), items: cashItems(sql, day, mine, actor.userId) }
+}
+
+/** The day's payments and counter savings entries in cash or transfer, voided ones included, for the printed list. */
+function cashItems(sql: SqlStorage, day: string, mine: string, userId: number): CashItem[] {
+  const values = mine ? [day, userId, day, userId] : [day, day]
+  type Row = { source: CashItem['source']; id: number; number: string; student_name: string; nis: string; method: string; kind: CashItem['kind']; cashier: string | null; amount: number; voided_at: string | null; void_reason: string | null; what: string | null }
+  return sql.exec<Row>(`
+    SELECT 'pembayaran' AS source, x.id, x.number, s.name AS student_name, s.nis, m.name AS method, m.kind, u.username AS cashier, x.total AS amount, x.voided_at, x.void_reason,
+      (SELECT group_concat(t.name || CASE WHEN l.month IS NULL THEN '' ELSE ' ' || substr('JanFebMarAprMeiJunJulAguSepOktNovDes', l.month * 3 - 2, 3) END, ', ')
+        FROM schoolpay_transaction_lines tl JOIN schoolpay_invoice_lines l ON l.id = tl.line_id JOIN schoolpay_invoices i ON i.id = l.invoice_id
+        JOIN schoolpay_payment_types t ON t.id = i.type_id WHERE tl.transaction_id = x.id) AS what
+    FROM schoolpay_transactions x JOIN schoolpay_students s ON s.id = x.student_id JOIN schoolpay_methods m ON m.id = x.method_id LEFT JOIN users u ON u.id = x.recorded_by
+    WHERE x.date = ? AND m.kind IN ('cash', 'transfer')${mine}
+    UNION ALL
+    SELECT 'tabungan', x.id, x.number, s.name, s.nis, m.name, m.kind, u.username, CASE x.type WHEN 'deposit' THEN x.amount ELSE -x.amount END, x.voided_at, x.void_reason,
+      CASE x.type WHEN 'deposit' THEN 'Setor tabungan' ELSE 'Tarik tabungan' END
+    FROM schoolpay_savings x JOIN schoolpay_students s ON s.id = x.student_id JOIN schoolpay_methods m ON m.id = x.method_id LEFT JOIN users u ON u.id = x.recorded_by
+    WHERE x.date = ? AND x.transaction_id IS NULL AND m.kind IN ('cash', 'transfer')${mine}
+    ORDER BY number`, ...values).toArray().map(row => ({
+    source: row.source, id: row.id, number: row.number, studentName: row.student_name, nis: row.nis, method: row.method, kind: row.kind, cashier: row.cashier ?? '(akun dihapus)',
+    amount: row.amount, voided: row.voided_at !== null, voidReason: row.void_reason, what: row.what ?? '',
+  }))
 }
 
 /** Net cash of a day's rows (in minus out, cash methods only). */
@@ -58,8 +80,8 @@ function defaultMonth(sql: SqlStorage, startYear: number): number {
 /** What is left on lines of a year's invoices (not cancelled), monthly lines up to `month` and one-time lines; students not archived. */
 function arrearsOf(sql: SqlStorage, yearId: number, month: number, classId: number | null) {
   const where = classId === null ? '' : classId === 0 ? ' AND e.class_id IS NULL' : ' AND e.class_id = ?'
-  return sql.exec<{ student_id: number; name: string; nis: string; class_id: number | null; class_name: string | null; type_name: string; month: number | null; start_year: number; remaining: number }>(`
-    SELECT s.id AS student_id, s.name, s.nis, c.id AS class_id, c.name AS class_name, t.name AS type_name, l.month, y.start_year, l.tariff - l.paid AS remaining
+  return sql.exec<{ student_id: number; name: string; nis: string; guardian_phone: string; class_id: number | null; class_name: string | null; type_name: string; month: number | null; start_year: number; remaining: number; paid: number }>(`
+    SELECT s.id AS student_id, s.name, s.nis, s.guardian_phone, c.id AS class_id, c.name AS class_name, t.name AS type_name, l.month, y.start_year, l.tariff - l.paid AS remaining, l.paid
     FROM schoolpay_invoice_lines l JOIN schoolpay_invoices i ON i.id = l.invoice_id JOIN schoolpay_payment_types t ON t.id = i.type_id
     JOIN schoolpay_academic_years y ON y.id = t.year_id JOIN schoolpay_students s ON s.id = i.student_id
     LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = t.year_id LEFT JOIN schoolpay_classes c ON c.id = e.class_id
@@ -89,16 +111,24 @@ export function arrears(sql: SqlStorage, userId: number, yearId: number | null, 
   if (!year) return yearId === null ? { yearId: null, yearName: '', month: 6, monthLabel: '', classes: [], students: [], amount: 0, uninvoiced: 0 } : notFound('Tahun ajaran')
   const upTo = month !== null && SCHOOL_MONTHS.includes(month) ? month : defaultMonth(sql, year.start_year)
   const rows = arrearsOf(sql, year.id, upTo, classId)
-  const students = new Map<number, ArrearsStudent & { parts: Map<string, number[] | null> }>()
+  type Part = { months: number[]; count: number; amount: number; partial: boolean; once: boolean }
+  const students = new Map<number, Omit<ArrearsStudent, 'items' | 'detail'> & { parts: Map<string, Part> }>()
   for (const row of rows) {
     let student = students.get(row.student_id)
-    if (!student) students.set(row.student_id, student = { studentId: row.student_id, name: row.name, nis: row.nis, className: row.class_name, classId: row.class_id, lines: 0, amount: 0, detail: '', parts: new Map() })
+    if (!student) students.set(row.student_id, student = { studentId: row.student_id, name: row.name, nis: row.nis, guardianPhone: row.guardian_phone, className: row.class_name, classId: row.class_id, lines: 0, amount: 0, parts: new Map() })
     student.lines++
     student.amount += row.remaining
-    if (row.month === null) student.parts.set(row.type_name, null)
-    else student.parts.set(row.type_name, [...(student.parts.get(row.type_name) ?? []), row.month])
+    const part = student.parts.get(row.type_name) ?? { months: [], count: 0, amount: 0, partial: false, once: row.month === null }
+    if (row.month !== null) part.months.push(row.month)
+    part.count++
+    part.amount += row.remaining
+    part.partial ||= row.month === null && row.paid > 0
+    student.parts.set(row.type_name, part)
   }
-  const list: ArrearsStudent[] = [...students.values()].map(({ parts, ...student }) => ({ ...student, detail: [...parts].map(([type, months]) => months ? `${type}: ${monthRuns(months)}` : type).join('; ') }))
+  const list: ArrearsStudent[] = [...students.values()].map(({ parts, ...student }) => {
+    const items: ArrearsItem[] = [...parts].map(([typeName, part]) => ({ typeName, months: part.once ? null : monthRuns(part.months), count: part.count, amount: part.amount, partial: part.partial }))
+    return { ...student, items, detail: items.map(item => item.months ? `${item.typeName}: ${item.months}` : item.typeName).join('; ') }
+  })
   const classes = new Map<string, ArrearsClass>()
   for (const student of list) {
     const key = String(student.classId ?? 0)
@@ -128,14 +158,15 @@ export function savingsBalances(sql: SqlStorage, userId: number): SavingsBalance
   const ORDER: SavingsGroup[] = ['kelas', 'tanpa', 'lulus', 'keluar', 'arsip']
   const listed = rows.map(row => ({ row, group: groupOf(row) })).sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group)
     || (a.row.grade ?? 0) - (b.row.grade ?? 0) || (a.row.class_name ?? '').localeCompare(b.row.class_name ?? '') || a.row.name.localeCompare(b.row.name))
+  const keyOf = (row: typeof rows[number], group: SavingsGroup) => group === 'kelas' ? `c${row.class_id}` : group
   const students: SavingsBalanceRow[] = listed.map(({ row, group }) => ({
-    studentId: row.id, name: row.name, nis: row.nis, className: group === 'kelas' ? row.class_name : null, balance: row.balance, group, status: row.status,
+    groupKey: keyOf(row, group), studentId: row.id, name: row.name, nis: row.nis, className: group === 'kelas' ? row.class_name : null, balance: row.balance, group, status: row.status,
     lastClass: group === 'kelas' ? null : row.last_class,
   }))
   const LABEL: Record<Exclude<SavingsGroup, 'kelas'>, string> = { tanpa: 'Tanpa kelas', lulus: 'Lulus, belum diambil', keluar: 'Keluar, belum diambil', arsip: 'Diarsipkan' }
   const classes = new Map<string, SavingsBalanceClass>()
   for (const { row, group } of listed) {
-    const key = group === 'kelas' ? `c${row.class_id}` : group
+    const key = keyOf(row, group)
     const entry = classes.get(key) ?? { key, classId: group === 'kelas' ? row.class_id : null, className: group === 'kelas' ? row.class_name! : LABEL[group], group, students: 0, balance: 0 }
     entry.students++
     entry.balance += row.balance

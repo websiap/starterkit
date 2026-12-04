@@ -21,7 +21,8 @@ import { rupiahInWords } from '../words'
 import { Field } from './fields'
 import { Money } from './labels'
 import { useMe } from './me'
-import { longDate, PRINT_A5, printSoon } from './ReceiptPage'
+import { PrintDocument, usePrint } from './print'
+import { longDate } from './ReceiptPage'
 
 function EntryDialog({ student, type, balance, onClose }: { student: Student; type: SavingsType; balance: number; onClose: () => void }) {
   const { me } = useMe()
@@ -58,6 +59,7 @@ function EntryDialog({ student, type, balance, onClose }: { student: Student; ty
 /** What the print area holds: one entry's slip or the statement of the period on screen. */
 type Printing = { slip: SavingsEntry; reprint: boolean } | { statement: true }
 
+/** A slip (A5, one entry) or the statement of a period (A5, with page numbers when it runs long). */
 function PrintArea({ data, school, printing, from, to }: { data: StudentSavings; school: ReceiptSchool; printing: Printing | null; from: string; to: string }) {
   if (!printing) return null
   const head = <header><h2 className="text-lg font-semibold">{school.schoolName}</h2>{school.schoolAddress && <p className="text-zinc-500">{school.schoolAddress}</p>}</header>
@@ -65,7 +67,7 @@ function PrintArea({ data, school, printing, from, to }: { data: StudentSavings;
   if ('slip' in printing) {
     const e = printing.slip
     return (
-      <article id="print" className="hidden space-y-3 bg-white text-sm text-zinc-900 print:block">
+      <PrintDocument size="A5"><article className="space-y-3 text-sm">
         {head}
         <div className="flex justify-between"><p className="font-semibold">BUKTI {e.type === 'deposit' ? 'SETORAN' : 'PENARIKAN'} TABUNGAN</p><p>{e.number}{printing.reprint ? ' · CETAK ULANG' : ''}</p></div>
         {e.voided && <p className="font-semibold text-red-800">DIBATALKAN{e.voidReason ? `: ${e.voidReason}` : ''}</p>}
@@ -75,25 +77,25 @@ function PrintArea({ data, school, printing, from, to }: { data: StudentSavings;
         {e.balance !== null && <p>Saldo setelah transaksi: {rupiah(e.balance)}</p>}
         {e.note && <p className="text-zinc-500">Catatan: {e.note}</p>}
         <p className="pt-8 text-right">Petugas: {e.recordedBy ?? '–'}</p>
-      </article>
+      </article></PrintDocument>
     )
   }
   const rows = data.entries.filter(e => !e.voided)
   return (
-    <article id="print" className="hidden space-y-3 bg-white text-xs text-zinc-900 print:block">
+    <PrintDocument size="A5" footer={`Rekening tabungan ${data.student.name} (${data.student.nis})`}><article className="space-y-3">
       {head}
       <p className="text-sm font-semibold">REKENING TABUNGAN</p>
       {who}
       <p>Periode {from ? longDate(from) : 'awal'} s.d. {to ? longDate(to) : 'sekarang'}</p>
-      <table className="w-full border-collapse">
-        <thead><tr className="border-b text-left"><th className="py-1">Tanggal</th><th>Nomor</th><th className="text-right">Setor</th><th className="text-right">Tarik</th><th className="text-right">Saldo</th></tr></thead>
+      <table>
+        <thead><tr><th>Tanggal</th><th>Nomor</th><th className="num">Setor</th><th className="num">Tarik</th><th className="num">Saldo</th></tr></thead>
         <tbody>
-          <tr className="border-b border-zinc-100"><td className="py-1" colSpan={4}>Saldo awal</td><td className="text-right">{rupiah(data.opening)}</td></tr>
-          {rows.map(e => <tr key={e.id} className="border-b border-zinc-100"><td className="py-1">{e.date}</td><td>{e.number}</td><td className="text-right">{e.type === 'deposit' ? rupiah(e.amount) : ''}</td><td className="text-right">{e.type === 'withdrawal' ? rupiah(e.amount) : ''}</td><td className="text-right">{rupiah(e.balance ?? 0)}</td></tr>)}
+          <tr><td colSpan={4}>Saldo awal</td><td className="num">{rupiah(data.opening)}</td></tr>
+          {rows.map(e => <tr key={e.id}><td className="whitespace-nowrap">{e.date}</td><td>{e.number}</td><td className="num">{e.type === 'deposit' ? rupiah(e.amount) : ''}</td><td className="num">{e.type === 'withdrawal' ? rupiah(e.amount) : ''}</td><td className="num">{rupiah(e.balance ?? 0)}</td></tr>)}
         </tbody>
       </table>
       <p className="text-sm">Saldo akhir: <strong>{rupiah(rows.at(-1)?.balance ?? data.opening)}</strong></p>
-    </article>
+    </article></PrintDocument>
   )
 }
 
@@ -104,7 +106,7 @@ export function SavingsPanel({ studentId, named = false }: { studentId: number; 
   const period = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString()
   const query = useQuery<StudentSavings>({ queryKey: [`/api/schoolpay/students/${studentId}/savings${period ? `?${period}` : ''}`] })
   const [dialog, setDialog] = useState<{ type?: SavingsType; void?: SavingsEntry } | null>(null)
-  const [printing, setPrinting] = useState<Printing | null>(null)
+  const { printing, print } = usePrint<Printing>()
   if (query.isLoading) return <Skeleton className="h-60 w-full" />
   const data = query.data
   if (!data) return <EmptyState title="Tabungan tidak bisa dibuka" description={query.error?.message} />
@@ -112,15 +114,13 @@ export function SavingsPanel({ studentId, named = false }: { studentId: number; 
   async function slip(entry: SavingsEntry) {
     try {
       const { printed } = await request<{ printed: number }>(`/api/schoolpay/savings/${entry.id}/printed`, 'POST', {})
-      setPrinting({ slip: entry, reprint: printed > 0 })
-      printSoon()
+      print({ slip: entry, reprint: printed > 0 })
     } catch (error) { toast.error((error as Error).message) }
   }
   const newest = [...data.entries].reverse()
 
   return (
     <div className="space-y-4">
-      <style>{PRINT_A5}</style>
       <Card className="py-0"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6">
         <div><p className="text-sm text-muted-foreground">Saldo tabungan{named && <> · <Link className="font-medium text-foreground underline-offset-4 hover:underline" to={`/app/siswa/${data.student.id}`}>{data.student.name}</Link> ({data.student.nis})</>}</p><p className="text-2xl font-semibold"><Money value={data.balance} /></p></div>
         <div className="flex flex-wrap gap-2">
@@ -131,7 +131,7 @@ export function SavingsPanel({ studentId, named = false }: { studentId: number; 
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Dari" htmlFor="savings-from"><Input id="savings-from" type="date" className="w-40" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
         <Field label="Sampai" htmlFor="savings-to"><Input id="savings-to" type="date" className="w-40" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
-        <Button variant="outline" onClick={() => { setPrinting({ statement: true }); printSoon() }}><Printer />Cetak rekening</Button>
+        <Button variant="outline" onClick={() => print({ statement: true })}><Printer />Cetak rekening</Button>
       </div>
       {newest.length === 0 ? <EmptyState icon={PiggyBank} title="Belum ada catatan" description={period ? 'Tidak ada catatan pada periode ini.' : 'Setoran pertama akan muncul di sini.'} /> : (
         <Card className="overflow-x-auto py-0">
