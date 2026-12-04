@@ -48,9 +48,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   widget scenarios (paraphrases with no shared keyword, an `aiAllowed: false` article and a draft kept out, voting and
   commenting an existing post, creating a post, a handoff, a question no article answers, English). Test data on the
   product "Websiap" there: articles 1 to 9, posts 2 to 6, conversations 1 to 11. Fixed after it, committed and **not
-  pushed**: the "Terindeks" bar turned red at 19 of 19 (`LimitBar progress`), and a message time ahead of the
+  pushed then**: the "Terindeks" bar turned red at 19 of 19 (`LimitBar progress`), and a message time ahead of the
   device's clock read "dalam 2 detik" (`ago` clamps to "sekarang").
-- Agent behaviour seen there, then fixed (committed, **not pushed**; not checked against the real model yet): a
+- Agent behaviour seen there, then fixed (not checked against the real model yet): a
   follow-up "iya tolong dicatat" voted again and commented the post's own text (earlier replies now reach the model
   with `[Recorded in this reply: ...]`, and a repeated vote answers a note, no card); a vote and a comment on one post
   showed two cards (one per post now); replies mixed "kamu" and "Anda" (the prompt asks for "kamu", like the widget).
@@ -60,8 +60,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   deployed; the user allowed the `vectorize.write` OAuth scope and checked the token link).
 - Releases (lightweight tags, pushed alone): `feedback/v0.1.0` on 42a7ac7c (phases 0 to 4, run 47073515954),
   `feedback/v0.2.0` on 082f0149 (phase 4b, run 47115824339), `feedback/v0.3.0` on 16e4855c (phase 5a, run
-  47229130673), `feedback/v0.4.0` on 31c2c17b (phase 5b, run 47231689923), and `feedback/v0.5.0` on 0a6a3084 (phase 5c, run
-  47300414485). v0.5.0 binds Workers AI and Vectorize: only the new installer (not deployed yet) can install it. Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
+  47229130673), `feedback/v0.4.0` on 31c2c17b (phase 5b, run 47231689923), `feedback/v0.5.0` on 0a6a3084 (phase 5c, run
+  47300414485), and `feedback/v0.5.1` on adf8e25b (fixes from the production pass, run 47305478186). v0.5.0 binds Workers AI and Vectorize: only the new installer (not deployed yet) can install it. Each Release workflow passed: check, test, `scripts/release.ts`, the artifact
   `feedback-<version>`, and the upload to the installer's R2 bucket under `feedback/<version>/` (zip, `.sha256`,
   `release.json`). No GitHub Release was published and the Worker was not deployed (both need an explicit request).
   An installed copy has the AI off until a provider is set in Admin > Pengaturan > Asisten AI.
@@ -73,8 +73,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Agreed with the user (2026-12-04), in this order:
   1. Phase 5c's real-index pass is done in production (above). The installer with `ai` and `vectorize` support must
      be deployed before anyone can install `feedback/v0.5.0` with it: older installers refuse it.
-  2. Ask the user whether to push the UI and agent fixes (and release); after a deploy, repeat scenarios E and F of
-     the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the real model.
+  2. The UI and agent fixes are pushed and released as `feedback/v0.5.1` (not deployed). Once the user deploys it,
+     repeat scenarios E and F of the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the
+     real model.
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the
