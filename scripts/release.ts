@@ -28,6 +28,10 @@ const EXCLUDED = new Set(['.dev.vars', '.vite'])
 
 const fail = (message: string): never => { console.error(`\n${message}`); process.exit(1) }
 
+/** Vectorize's limits (developers.cloudflare.com/vectorize/platform/limits): the installer refuses more. */
+const VECTORIZE_MAX_DIMENSIONS = 1536
+const VECTORIZE_MAX_METADATA_INDEXES = 10
+
 type VectorizeIndex = {
   binding: string
   dimensions: number
@@ -44,9 +48,12 @@ function vectorizeIndexes(bindings: { binding: string }[], declared: VectorizeIn
     const found = declared.filter(index => index.binding === name)
     if (found.length !== 1) fail(`src/project/installer.json must describe the Vectorize binding ${name} once (vectorize: dimensions, metric, metadataIndexes).`)
     const index = found[0]!
-    if (!Number.isInteger(index.dimensions) || index.dimensions < 1 || !['cosine', 'euclidean', 'dot-product'].includes(index.metric)
-      || !Array.isArray(index.metadataIndexes) || index.metadataIndexes.some(meta => !meta.propertyName || !['string', 'number', 'boolean'].includes(meta.indexType)))
-      fail(`src/project/installer.json: the Vectorize index ${name} needs dimensions (a positive integer), metric (cosine, euclidean, dot-product), and metadataIndexes ([{ propertyName, indexType: string|number|boolean }]).`)
+    if (!Number.isInteger(index.dimensions) || index.dimensions < 1 || index.dimensions > VECTORIZE_MAX_DIMENSIONS
+      || !['cosine', 'euclidean', 'dot-product'].includes(index.metric)
+      || !Array.isArray(index.metadataIndexes) || index.metadataIndexes.length > VECTORIZE_MAX_METADATA_INDEXES
+      || index.metadataIndexes.some(meta => !meta.propertyName || !['string', 'number', 'boolean'].includes(meta.indexType))
+      || new Set(index.metadataIndexes.map(meta => meta.propertyName)).size !== index.metadataIndexes.length)
+      fail(`src/project/installer.json: the Vectorize index ${name} needs dimensions (an integer from 1 to ${VECTORIZE_MAX_DIMENSIONS}), metric (cosine, euclidean, dot-product), and metadataIndexes (at most ${VECTORIZE_MAX_METADATA_INDEXES}, each property once: [{ propertyName, indexType: string|number|boolean }]).`)
     return { binding: name, dimensions: index.dimensions, metric: index.metric, metadataIndexes: index.metadataIndexes.map(({ propertyName, indexType }) => ({ propertyName, indexType })) }
   })
 }
