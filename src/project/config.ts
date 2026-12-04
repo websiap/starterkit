@@ -11,6 +11,9 @@ export default {
   disabled: ['home', 'notes', 'mcp'],
   areas: 'combined',
   roleLabels: { admin: 'Bendahara', member: 'Pengguna' },
+  // Phones: a bottom bar. Each role sees only its own entries, so staff get Beranda, Kasir, Verifikasi and Siswa, a guardian
+  // Beranda and Transfer saya; everything else (Laporan, Persiapan, Data sekolah, the account) is under "Lainnya".
+  mobileNav: { primary: ['/app', '/app/kasir', '/app/verifikasi', '/app/siswa', '/app/transfer'] },
   // Sidebar: task groups (docs/school-payment/UX-IA-REVIEW.md §4, §10: "Tahunan" holds the yearly preparation). Tabungan is reached from the student's detail only;
   // its page stays at /app/tabungan for the links that open a student's savings.
   nav: {

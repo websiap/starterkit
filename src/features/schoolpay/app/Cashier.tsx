@@ -233,7 +233,7 @@ export default function Cashier() {
                   </CardContent>
                 </Card>
                 {items.length > 0 && (
-                  <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
+                  <div className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] z-20 flex md:bottom-0 items-center justify-between gap-3 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
                     <div><p className="text-xs text-muted-foreground">{total < 0 ? 'Dikembalikan' : 'Total'}{paid.length > 0 ? ` · ${paid.length} baris` : ''}</p><p className="text-lg font-semibold tabular-nums">{rupiah(Math.abs(total))}</p></div>
                     <Button onClick={() => summary.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Wallet />Lanjut bayar</Button>
                   </div>
