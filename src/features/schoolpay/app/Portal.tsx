@@ -98,7 +98,8 @@ function TransferDialog({ data, today, onClose }: { data: GuardianStudent; today
           return (
             <label key={line.id} className={`flex items-center gap-3 rounded px-1 py-1 text-sm ${busy ? 'opacity-60' : 'cursor-pointer hover:bg-accent'}`}>
               <Checkbox checked={picked.has(line.id)} disabled={busy} onCheckedChange={(checked) => setPicked(current => { const next = new Set(current); if (checked === true) next.add(line.id); else next.delete(line.id); return next })} />
-              <span className="flex-1">{line.typeName} {line.label}{busy ? <span className="block text-xs text-muted-foreground">menunggu verifikasi</span> : !line.due && <span className="block text-xs text-muted-foreground">belum jatuh tempo</span>}</span>
+              <span className="flex-1">{line.typeName} <span className="text-muted-foreground">{line.yearName}</span>
+                <span className="block text-xs text-muted-foreground">{[line.label, busy ? 'menunggu verifikasi' : !line.due && 'belum jatuh tempo'].filter(Boolean).join(' · ')}</span></span>
               <Money value={line.remaining} />
             </label>
           )
