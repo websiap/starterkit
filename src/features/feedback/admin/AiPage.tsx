@@ -197,7 +197,7 @@ function SemanticCard({ status }: { status: SemanticStatus }) {
       </label>
       {(status.enabled || status.deletes > 0) && <dl className="grid max-w-xl grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
         {status.enabled && <><dt className="text-muted-foreground">Terindeks</dt>
-          <dd><LimitBar used={status.indexed} limit={Math.max(status.chunks, 1)} label="Potongan bantuan yang sudah terindeks" />
+          <dd><LimitBar used={status.indexed} limit={Math.max(status.chunks, 1)} label="Potongan bantuan yang sudah terindeks" progress />
             <span className="sr-only"> potongan bantuan dan halaman situs</span></dd></>}
         {status.deletes > 0 && <><dt className="text-muted-foreground">Dihapus dari indeks</dt><dd className="tabular-nums">{formatNumber(status.deletes)} vektor tersisa</dd></>}
         {status.enabled && <><dt className="text-muted-foreground">Ruang Vectorize</dt>

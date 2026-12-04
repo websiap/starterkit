@@ -42,7 +42,17 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   on `/admin/feedback/ai`. Bindings `AI` and `VECTORS` in `wrangler.jsonc`; `src/project/installer.json` holds the
   index shape (256, cosine, `product_id` number). Tests in `semantic.test.ts`. Manual pass done in local dev (the
   bindings fail there: the card shows "Workers AI gagal: Binding AI needs to be run remotely", desktop and mobile).
-  Pushed and released as `feedback/v0.5.0`. Not yet run against a real index.
+  Pushed and released as `feedback/v0.5.0`.
+- 2026-12-04: **production pass** on `https://feedback.websiap-dev.workers.dev` (v0.5.0, the user's admin `fadlee`):
+  real Workers AI and Vectorize index 19 of 19 chunks with no error; the real model (`cx/gpt-6.2-sol`) answered 11
+  widget scenarios (paraphrases with no shared keyword, an `aiAllowed: false` article and a draft kept out, voting and
+  commenting an existing post, creating a post, a handoff, a question no article answers, English). Test data on the
+  product "Websiap" there: articles 1 to 9, posts 2 to 6, conversations 1 to 11. Fixed after it, committed and **not
+  pushed**: the "Terindeks" bar turned red at 19 of 19 (`LimitBar progress`), and a message time ahead of the
+  device's clock read "dalam 2 detik" (`ago` clamps to "sekarang").
+- Agent behaviour seen there, not changed: after creating a post, a follow-up "iya tolong dicatat" voted again (no-op)
+  and added a comment repeating the post's own text; a vote and a comment on one post show two cards; the reply mixes
+  "kamu" and "Anda" between conversations; a turn uses about 16 000 input tokens.
 - Work outside this branch for 5c: `main` (bae5bbfa, pushed: Vectorize shapes in `release.json`, remote bindings off
   in dev, preview, and tests) and `usecase/installer` (pushed: the `ai` and `vectorize` bindings; not released or
   deployed; the user allowed the `vectorize.write` OAuth scope and checked the token link).
@@ -59,11 +69,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 ## Next
 
 - Agreed with the user (2026-12-04), in this order:
-  1. Phase 5c: the pass against a real index (`CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev` after `wrangler login`,
-     with `wrangler vectorize create feedback-chunks --dimensions 256 --metric cosine` and
-     `wrangler vectorize create-metadata-index feedback-chunks --propertyName product_id --type number`; both act on
-     the user's Cloudflare account, so ask first). The installer with `ai` and `vectorize` support must be deployed
-     before anyone can install `feedback/v0.5.0`: older installers refuse it.
+  1. Phase 5c's real-index pass is done in production (above). The installer with `ai` and `vectorize` support must
+     be deployed before anyone can install `feedback/v0.5.0` with it: older installers refuse it.
+  2. Ask the user whether to push the two UI fixes and whether to tune the agent behaviour listed above.
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the

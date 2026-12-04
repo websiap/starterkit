@@ -4,9 +4,9 @@ import type { PostStatus } from '../contract'
 const relative = new Intl.RelativeTimeFormat('id', { numeric: 'auto' })
 const STEPS: [number, Intl.RelativeTimeFormatUnit][] = [[60, 'second'], [60, 'minute'], [24, 'hour'], [7, 'day'], [4.35, 'week'], [12, 'month'], [Infinity, 'year']]
 
-/** "3 hari yang lalu" for a time in ms. */
+/** "3 hari yang lalu" for a time in ms. A time ahead of this device's clock (a skewed clock) reads as "sekarang". */
 export function ago(ms: number, now = Date.now()): string {
-  let value = (ms - now) / 1000
+  let value = Math.min(ms - now, 0) / 1000
   for (const [size, unit] of STEPS) {
     if (Math.abs(value) < size) return relative.format(Math.round(value), unit)
     value /= size

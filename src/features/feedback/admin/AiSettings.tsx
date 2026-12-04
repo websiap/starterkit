@@ -99,12 +99,14 @@ export function AiSettings({ product }: { product: Product }) {
 }
 
 /** Turns in the last 24 hours against the product's daily limit. */
-export function LimitBar({ used, limit, label = 'Jawaban AI 24 jam terakhir dibanding batas' }: { used: number; limit: number; label?: string }) {
+/** `used` against `limit`: amber from 80%, red when reached. With `progress`, a full bar is the goal and stays plain. */
+export function LimitBar({ used, limit, label = 'Jawaban AI 24 jam terakhir dibanding batas', progress = false }: { used: number; limit: number; label?: string; progress?: boolean }) {
   const share = Math.min(1, used / limit)
+  const tone = progress ? 'bg-primary' : share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-warning' : 'bg-primary'
   return <div className="min-w-36 space-y-1">
     <p className="text-xs tabular-nums">{formatNumber(used)} dari {formatNumber(limit)}</p>
     <div className="h-1.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label={label}>
-      <div className={`h-full rounded-full ${share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${share * 100}%` }} />
+      <div className={`h-full rounded-full ${tone}`} style={{ width: `${share * 100}%` }} />
     </div>
   </div>
 }

@@ -249,9 +249,8 @@ setting            feedback.semanticSearch (off): /admin/feedback/ai, "Pencarian
 - [x] Tests (with the double): sync embeds new chunks, deletes vectors of removed and re-chunked articles (products are archived,
       never deleted), the setting off; a failure kept and caught up; a rebuild embeds again; search fuses and respects visibility and product;
       failure falls back to FTS; `bun run check`, `bun run test`
-- [ ] Manual pass with `CLOUDFLARE_REMOTE_BINDINGS=1` against a real index made by hand (`wrangler vectorize create
-      feedback-chunks --dimensions 256 --metric cosine`, plus the metadata index), then a release once the installer
-      supports the bindings
+- [x] Manual pass against a real index, then a release once the installer supports the bindings (done in production
+      on v0.5.0 instead of with `CLOUDFLARE_REMOTE_BINDINGS=1`; see the log)
 
 ### Phase 5b: AI usage page
 
@@ -442,3 +441,7 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   app does not count); a binding's failure is named on the page ("Workers AI gagal: ..."); an admin's switch or
   rebuild runs the job at once with fresh retries. Local dev and tests cannot reach the bindings: the page shows the
   binding's error and the agent keeps to keywords. The pass against a real index is still open.
+- 2026-12-04: production pass of v0.5.0 (`feedback.websiap-dev.workers.dev`): real Workers AI and Vectorize indexed
+  every chunk; the real model found articles from paraphrases sharing no keyword, kept an `aiAllowed: false` article
+  and a draft out, voted, commented, and created posts, handed off on request, and answered in English. Two UI fixes
+  followed (the full "Terindeks" bar was red; a time ahead of the device's clock read "dalam 2 detik").
