@@ -5,7 +5,8 @@ import type { AuthUser } from '@/features/auth/contract'
 
 export const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 /** Outlet context shared by every page in both SPAs. */
-export type Workspace = { user: AuthUser; refresh: () => Promise<void> }
+/** What an area's pages get from the Shell (`useOutletContext`): the user, a reload, and the name of their role. */
+export type Workspace = { user: AuthUser; refresh: () => Promise<void>; roleLabel: string }
 
 /**
  * Server data for both SPAs. A query key is `[url]` (list filters are part of the url); the default `queryFn` GETs it.
