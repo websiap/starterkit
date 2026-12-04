@@ -7,6 +7,7 @@ import * as cashier from './cashier'
 import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
+import * as reports from './reports'
 import * as savings from './savings'
 import * as scholarships from './scholarships'
 import * as staff from './staff'
@@ -88,6 +89,11 @@ const plugin = definePlugin({
     schoolpayScholarshipRecap: read(({ sql }: RpcContext, userId: number, yearId: number | null) => scholarships.scholarshipRecap(sql, userId, yearId)),
     schoolpayScholarshipImportPreview: read(({ sql }: RpcContext, userId: number, records: unknown) => scholarships.previewScholarshipImport(sql, userId, records)),
     schoolpayScholarshipImport: write(({ sql }: RpcContext, userId: number, records: unknown) => scholarships.importScholarships(sql, userId, records)),
+
+    schoolpayDailyCash: read(({ sql }: RpcContext, userId: number, date: string | null) => reports.dailyCash(sql, userId, date)),
+    schoolpayArrears: read(({ sql }: RpcContext, userId: number, yearId: number | null, month: number | null, classId: number | null) => reports.arrears(sql, userId, yearId, month, classId)),
+    schoolpaySavingsBalances: read(({ sql }: RpcContext, userId: number) => reports.savingsBalances(sql, userId)),
+    schoolpayDashboard: read(({ sql }: RpcContext, userId: number) => reports.dashboard(sql, userId)),
 
     schoolpayAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     schoolpayAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

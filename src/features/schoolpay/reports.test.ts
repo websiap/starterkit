@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import type { Arrears, DailyCash, Dashboard, Me, PaymentMethod, PaymentType, Receipt, SavingsBalances, StudentInvoices } from './contract'
+import { school } from './test-support'
+
+/** SPP 300k (generated for Rina 7A, Budi 7A, Sari 7B) and Uang Gedung 1M, a kasir, method ids, and line lookup. */
+async function setup() {
+  const s = await school()
+  const spp = await s.json<PaymentType>(s.send('POST', `/api/schoolpay/types?tahun=${s.year.id}`, { name: 'SPP', kind: 'monthly', amount: 300000, sort: 1 }))
+  const gedung = await s.json<PaymentType>(s.send('POST', `/api/schoolpay/types?tahun=${s.year.id}`, { name: 'Uang Gedung', kind: 'once', amount: 1000000, sort: 2 }))
+  const rina = await s.add('1001', 'Rina')
+  const budi = await s.add('1002', 'Budi')
+  const sari = await s.add('1003', 'Sari', s.c7b.id)
+  for (const type of [spp, gedung]) await s.send('POST', '/api/schoolpay/invoices/generate', { typeId: type.id })
+  const kasir = await s.member('kasir1', true)
+  await s.send('POST', '/api/schoolpay/methods', { name: 'Transfer', kind: 'transfer' })
+  const methods = (await s.json<{ items: PaymentMethod[] }>(s.send('GET', '/api/schoolpay/methods'))).items
+  const method = (kind: string) => methods.find(m => m.kind === kind)!.id
+  const { today } = await s.json<Me>(s.send('GET', '/api/schoolpay/me'))
+  const line = async (studentId: number, type: string, month: number | null) => {
+    const { invoices } = await s.json<StudentInvoices>(s.send('GET', `/api/schoolpay/students/${studentId}/invoices`))
+    return invoices.find(i => i.typeName === type)!.lines.find(l => l.month === month)!
+  }
+  const pay = async (studentId: number, methodKind: string, lines: [string, number | null, number][], cookie?: string) =>
+    s.json<Receipt>(s.send('POST', '/api/schoolpay/payments', { studentId, methodId: method(methodKind), lines: await Promise.all(lines.map(async ([type, month, amount]) => ({ lineId: (await line(studentId, type, month)).id, amount }))) }, cookie))
+  return { ...s, spp, gedung, rina, budi, sari, kasir, method, today, line, pay }
+}
+
+describe('reports', () => {
+  it('daily cash sums payments and counter savings per cashier and method, leaving out voids and savings payments', async () => {
+    const c = await setup()
+    await c.pay(c.rina.id, 'cash', [['SPP', 7, 300000]], c.kasir.cookie)
+    await c.pay(c.budi.id, 'transfer', [['SPP', 7, 300000], ['Uang Gedung', null, 500000]], c.kasir.cookie)
+    const voided = await c.pay(c.sari.id, 'cash', [['SPP', 7, 300000]], c.kasir.cookie)
+    await c.send('POST', `/api/schoolpay/payments/${voided.id}/void`, { reason: 'Salah siswa' }, c.kasir.cookie)
+    await c.send('POST', '/api/schoolpay/savings', { studentId: c.rina.id, type: 'deposit', amount: 200000, methodId: c.method('cash') }, c.kasir.cookie)
+    await c.pay(c.rina.id, 'savings', [['SPP', 8, 150000]])
+    await c.send('POST', '/api/schoolpay/savings', { studentId: c.rina.id, type: 'withdrawal', amount: 20000, methodId: c.method('cash') })
+
+    const all = await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash'))
+    expect(all.date).toBe(c.today)
+    expect(all.rows.map(r => [r.cashier, r.method, r.source, r.count, r.in, r.out])).toEqual([
+      ['kasir1', 'Transfer', 'pembayaran', 1, 800000, 0],
+      ['kasir1', 'Tunai', 'pembayaran', 1, 300000, 0],
+      ['kasir1', 'Tunai', 'tabungan', 1, 200000, 0],
+      ['owner', 'Tunai', 'tabungan', 1, 0, 20000],
+    ])
+    expect([all.in, all.out]).toEqual([1300000, 20000])
+    const mine = await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash', undefined, c.kasir.cookie))
+    expect(mine.rows.every(r => r.cashier === 'kasir1')).toBe(true)
+    expect((await c.json<DailyCash>(c.send('GET', '/api/schoolpay/reports/daily-cash?tanggal=2026-07-01'))).rows).toEqual([])
+  })
+
+  it('arrears count what is left up to a month, per class and student, with one-time lines and without cancelled invoices', async () => {
+    const c = await setup()
+    await c.pay(c.rina.id, 'cash', [['SPP', 7, 300000], ['SPP', 8, 300000], ['SPP', 9, 100000], ['Uang Gedung', null, 1000000]])
+    const gedungSari = await c.line(c.sari.id, 'Uang Gedung', null)
+    const { invoices } = await c.json<StudentInvoices>(c.send('GET', `/api/schoolpay/students/${c.sari.id}/invoices`))
+    await c.send('POST', `/api/schoolpay/invoices/${invoices.find(i => i.lines.some(l => l.id === gedungSari.id))!.id}/cancel`, { reason: 'Pindahan' })
+
+    const report = await c.json<Arrears>(c.send('GET', `/api/schoolpay/reports/arrears?tahun=${c.year.id}&bulan=10`))
+    expect(report).toMatchObject({ yearName: '2026/2027', month: 10, monthLabel: 'Oktober 2026' })
+    const by = Object.fromEntries(report.students.map(s => [s.name, [s.amount, s.detail]]))
+    expect(by).toEqual({
+      Budi: [4 * 300000 + 1000000, 'SPP: Jul–Okt; Uang Gedung'],
+      Rina: [200000 + 300000, 'SPP: Sep–Okt'],
+      Sari: [4 * 300000, 'SPP: Jul–Okt'],
+    })
+    expect(report.classes.map(k => [k.className, k.students, k.amount])).toEqual([['7A', 2, 2700000], ['7B', 1, 1200000]])
+    expect(report.amount).toBe(3900000)
+    const only7b = await c.json<Arrears>(c.send('GET', `/api/schoolpay/reports/arrears?tahun=${c.year.id}&bulan=juni&kelas=${c.c7b.id}`))
+    expect(only7b.students.map(s => [s.name, s.amount, s.detail])).toEqual([['Sari', 12 * 300000, 'SPP: Jul–Jun']])
+  })
+
+  it('savings balances per class, and the dashboard', async () => {
+    const c = await setup()
+    await c.send('POST', '/api/schoolpay/savings', { studentId: c.rina.id, type: 'deposit', amount: 200000, methodId: c.method('cash') })
+    await c.send('POST', '/api/schoolpay/savings', { studentId: c.sari.id, type: 'deposit', amount: 50000, methodId: c.method('cash') })
+    await c.send('POST', '/api/schoolpay/savings', { studentId: c.sari.id, type: 'withdrawal', amount: 50000, methodId: c.method('cash') })
+    await c.send('POST', '/api/schoolpay/savings', { studentId: c.budi.id, type: 'deposit', amount: 70000, methodId: c.method('transfer') })
+    const balances = await c.json<SavingsBalances>(c.send('GET', '/api/schoolpay/reports/savings'))
+    expect(balances.classes.map(k => [k.className, k.students, k.balance])).toEqual([['7A', 2, 270000]])
+    expect(balances.balance).toBe(270000)
+
+    await c.pay(c.rina.id, 'cash', [['SPP', 7, 300000]], c.kasir.cookie)
+    await c.pay(c.budi.id, 'transfer', [['SPP', 7, 300000]])
+    await c.pay(c.budi.id, 'savings', [['SPP', 8, 70000]])
+    const board = await c.json<Dashboard>(c.send('GET', '/api/schoolpay/dashboard'))
+    expect(board).toMatchObject({ today: c.today, incomeToday: 600000, transactionsToday: 2, incomeMonth: 600000, savings: 200000, pendingRequests: 0 })
+    expect(board.arrears).toBeGreaterThan(0)
+    expect((await c.json<Dashboard>(c.send('GET', '/api/schoolpay/dashboard', undefined, c.kasir.cookie))).incomeToday).toBe(300000)
+  })
+})

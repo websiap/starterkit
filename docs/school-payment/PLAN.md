@@ -52,8 +52,8 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - [x] Recap and paste import.
 
 ### 7. Reports and dashboard
-- [ ] Transactions, daily cash, arrears (port `tunggakanPure`), savings balances; export.
-- [ ] Dashboard cards.
+- [x] Transactions, daily cash, arrears (port `tunggakanPure`), savings balances; export.
+- [x] Dashboard cards.
 
 ### 8. Guardian portal
 - [ ] Guardian links and phone login; portal pages (invoices, receipts, savings).
@@ -69,3 +69,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: phase 2 done: `types.ts`, `invoices.ts` (generation, student invoices, type invoices, single and bulk tariff changes with overpaid preview, cancel), `seed.ts` + `scripts/seed.ts`, `time.ts`; `/api/schoolpay/me` gives `today`; pages Jenis pembayaran and the student page; tests `invoices.test.ts`, `seed.test.ts`. ahwal-pb's pure modules are shaped for JSON months, so the logic was rewritten for normalized lines rather than ported.
 - 2026-12-04: phases 3, 4 and 5 done: `cashier.ts` (checks of SPEC 6.1/6.2/6.4 in one write, signed cart, pay from savings, receipts, voids, transaction list), `counter.ts`, `savings.ts` (ledger with running balance, deposits, withdrawals, voids, slips), `words.ts` and `wa.ts` (from bimbel), migration `schoolpay_0002_printed`; pages Kasir, Transaksi, Tabungan, the receipt (`/app/kuitansi/:id`, A5 print, reprint mark, WhatsApp) and public `/k/:token`; the student page shows payments and links to the cashier and savings; the seed adds payments and savings; `cashier.test.ts`. Check and test green; browser check at 1280 and 360 px, print views checked.
 - 2026-12-04: phase 6 done: `scholarships.ts` (categories; scholarships per student and monthly type with a month range in school order, no overlap; create, change and remove retariff only the months they leave or enter, in the same write; preview with the overpaid it makes; recap per category; paste import, all rows or none), page Beasiswa (`/app/beasiswa`); the seed adds six scholarships; `scholarships.test.ts`. Check and test green; browser check at 1280 and 360 px.
+- 2026-12-04: phase 7 done: `reports.ts` (daily cash per cashier and method, payments and counter savings, without voids and money-less methods; arrears per class and student up to a month with one-time lines, as month runs `SPP: Okt–Des`; savings balances per class; dashboard), page Laporan (`/app/laporan`, tabs Setoran kasir, Tunggakan, Tabungan, each with copy to spreadsheet and A4 print) and Beranda cards; `reports.test.ts`. ahwal-pb's `tunggakanPure` (aging, due days, letters) was not ported: SPEC asks for arrears up to a month only. Check and test green; browser check at 1280 and 360 px.

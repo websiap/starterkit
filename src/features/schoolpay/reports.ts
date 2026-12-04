@@ -1,0 +1,147 @@
+import { allow, today } from './access'
+import {
+  isError, MONTH_NAMES, monthLabel, notFound, schoolOrder, SCHOOL_MONTHS,
+  type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SchoolpayError,
+} from './contract'
+import { activeYearId } from './masters'
+import { schoolYearStart } from './time'
+
+// Reports (SPEC 10): daily cash per cashier and method, arrears per class and student up to a month, savings
+// balances per class, and the dashboard. The transaction list is `listTransactions` in cashier.ts.
+
+/** A month's place in school order inside SQL (July = 0 … June = 11). */
+const ORDER = (column: string) => `((${column} + 5) % 12)`
+
+/**
+ * Setoran kasir for a day: payments in cash or transfer (a refund counts out) and savings deposits and withdrawals at
+ * the counter, per cashier and method, without voided records. Paying from savings and moving credit move no money.
+ * A kasir sees only their own.
+ */
+export function dailyCash(sql: SqlStorage, userId: number, date: string | null): DailyCash | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara', 'kasir')
+  if (isError(actor)) return actor
+  const day = date ?? today(sql)
+  const mine = actor.role === 'kasir' ? ' AND x.recorded_by = ?' : ''
+  const values = actor.role === 'kasir' ? [day, actor.userId, day, actor.userId] : [day, day]
+  const rows = sql.exec<{ cashier_id: number | null; cashier: string | null; method: string; source: 'pembayaran' | 'tabungan'; count: number; in_amount: number; out_amount: number }>(`
+    SELECT x.recorded_by AS cashier_id, u.username AS cashier, m.name AS method, 'pembayaran' AS source, count(*) AS count,
+      coalesce(sum(CASE WHEN x.total > 0 THEN x.total ELSE 0 END), 0) AS in_amount, coalesce(sum(CASE WHEN x.total < 0 THEN -x.total ELSE 0 END), 0) AS out_amount
+    FROM schoolpay_transactions x JOIN schoolpay_methods m ON m.id = x.method_id LEFT JOIN users u ON u.id = x.recorded_by
+    WHERE x.date = ? AND x.voided_at IS NULL AND m.kind IN ('cash', 'transfer')${mine} GROUP BY x.recorded_by, m.id
+    UNION ALL
+    SELECT x.recorded_by, u.username, m.name, 'tabungan', count(*),
+      coalesce(sum(CASE WHEN x.type = 'deposit' THEN x.amount ELSE 0 END), 0), coalesce(sum(CASE WHEN x.type = 'withdrawal' THEN x.amount ELSE 0 END), 0)
+    FROM schoolpay_savings x JOIN schoolpay_methods m ON m.id = x.method_id LEFT JOIN users u ON u.id = x.recorded_by
+    WHERE x.date = ? AND x.voided_at IS NULL AND x.transaction_id IS NULL AND m.kind IN ('cash', 'transfer')${mine} GROUP BY x.recorded_by, m.id
+    ORDER BY cashier, method, source`, ...values).toArray()
+  const list: CashRow[] = rows.map(row => ({ cashierId: row.cashier_id, cashier: row.cashier ?? '(akun dihapus)', method: row.method, source: row.source, count: row.count, in: row.in_amount, out: row.out_amount }))
+  return { date: day, rows: list, in: list.reduce((sum, row) => sum + row.in, 0), out: list.reduce((sum, row) => sum + row.out, 0) }
+}
+
+const yearOf = (sql: SqlStorage, yearId: number | null) => {
+  const id = yearId ?? activeYearId(sql)
+  return id === null ? null : sql.exec<{ id: number; name: string; start_year: number }>('SELECT id, name, start_year FROM schoolpay_academic_years WHERE id = ?', id).toArray()[0] ?? null
+}
+
+/** The month arrears count up to by default: this month while inside the year, else its last month (June). */
+function defaultMonth(sql: SqlStorage, startYear: number): number {
+  const now = today(sql)
+  return schoolYearStart(now) === startYear ? Number(now.slice(5, 7)) : 6
+}
+
+/** What is left on lines of a year's invoices (not cancelled), monthly lines up to `month` and one-time lines; students not archived. */
+function arrearsOf(sql: SqlStorage, yearId: number, month: number, classId: number | null) {
+  const where = classId === null ? '' : classId === 0 ? ' AND e.class_id IS NULL' : ' AND e.class_id = ?'
+  return sql.exec<{ student_id: number; name: string; nis: string; class_id: number | null; class_name: string | null; type_name: string; month: number | null; start_year: number; remaining: number }>(`
+    SELECT s.id AS student_id, s.name, s.nis, c.id AS class_id, c.name AS class_name, t.name AS type_name, l.month, y.start_year, l.tariff - l.paid AS remaining
+    FROM schoolpay_invoice_lines l JOIN schoolpay_invoices i ON i.id = l.invoice_id JOIN schoolpay_payment_types t ON t.id = i.type_id
+    JOIN schoolpay_academic_years y ON y.id = t.year_id JOIN schoolpay_students s ON s.id = i.student_id
+    LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = t.year_id LEFT JOIN schoolpay_classes c ON c.id = e.class_id
+    WHERE t.year_id = ? AND i.cancelled_at IS NULL AND s.archived_at IS NULL AND l.tariff > l.paid
+      AND (l.month IS NULL OR ${ORDER('l.month')} <= ?)${where}
+    ORDER BY c.grade, c.name COLLATE NOCASE, s.name COLLATE NOCASE, t.sort, t.name, ${ORDER('coalesce(l.month, 7)')}`, yearId, schoolOrder(month), ...(classId ? [classId] : [])).toArray()
+}
+
+/** `Okt–Des` for consecutive months, joined with commas otherwise. */
+function monthRuns(months: number[]): string {
+  const short = (m: number) => MONTH_NAMES[m]!.slice(0, 3)
+  const sorted = [...months].sort((a, b) => schoolOrder(a) - schoolOrder(b))
+  const runs: number[][] = []
+  for (const m of sorted) {
+    const last = runs.at(-1)
+    if (last && schoolOrder(m) === schoolOrder(last.at(-1)!) + 1) last.push(m)
+    else runs.push([m])
+  }
+  return runs.map(run => run.length === 1 ? short(run[0]!) : `${short(run[0]!)}–${short(run.at(-1)!)}`).join(', ')
+}
+
+/** Tunggakan of a year up to a month (`month` 1–12; this month by default), per class and per student; `classId` 0 = without a class. */
+export function arrears(sql: SqlStorage, userId: number, yearId: number | null, month: number | null, classId: number | null): Arrears | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara', 'kasir')
+  if (isError(actor)) return actor
+  const year = yearOf(sql, yearId)
+  if (!year) return yearId === null ? { yearId: null, yearName: '', month: 6, monthLabel: '', classes: [], students: [], amount: 0 } : notFound('Tahun ajaran')
+  const upTo = month !== null && SCHOOL_MONTHS.includes(month) ? month : defaultMonth(sql, year.start_year)
+  const rows = arrearsOf(sql, year.id, upTo, classId)
+  const students = new Map<number, ArrearsStudent & { parts: Map<string, number[] | null> }>()
+  for (const row of rows) {
+    let student = students.get(row.student_id)
+    if (!student) students.set(row.student_id, student = { studentId: row.student_id, name: row.name, nis: row.nis, className: row.class_name, classId: row.class_id, lines: 0, amount: 0, detail: '', parts: new Map() })
+    student.lines++
+    student.amount += row.remaining
+    if (row.month === null) student.parts.set(row.type_name, null)
+    else student.parts.set(row.type_name, [...(student.parts.get(row.type_name) ?? []), row.month])
+  }
+  const list: ArrearsStudent[] = [...students.values()].map(({ parts, ...student }) => ({ ...student, detail: [...parts].map(([type, months]) => months ? `${type}: ${monthRuns(months)}` : type).join('; ') }))
+  const classes = new Map<string, ArrearsClass>()
+  for (const student of list) {
+    const key = String(student.classId ?? 0)
+    const entry = classes.get(key) ?? { classId: student.classId, className: student.className ?? 'Tanpa kelas', students: 0, amount: 0 }
+    entry.students++
+    entry.amount += student.amount
+    classes.set(key, entry)
+  }
+  return { yearId: year.id, yearName: year.name, month: upTo, monthLabel: monthLabel(upTo, year.start_year), classes: [...classes.values()], students: list, amount: list.reduce((sum, s) => sum + s.amount, 0) }
+}
+
+/** Savings balances of students not archived, grouped by their class in the active year; only balances above 0. */
+export function savingsBalances(sql: SqlStorage, userId: number): SavingsBalances | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara', 'kasir')
+  if (isError(actor)) return actor
+  const rows = sql.exec<{ id: number; name: string; nis: string; class_id: number | null; class_name: string | null; balance: number }>(`
+    SELECT s.id, s.name, s.nis, c.id AS class_id, c.name AS class_name,
+      sum(CASE v.type WHEN 'deposit' THEN v.amount ELSE -v.amount END) AS balance
+    FROM schoolpay_savings v JOIN schoolpay_students s ON s.id = v.student_id
+    LEFT JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? LEFT JOIN schoolpay_classes c ON c.id = e.class_id
+    WHERE v.voided_at IS NULL AND s.archived_at IS NULL GROUP BY s.id HAVING balance > 0
+    ORDER BY c.grade IS NULL, c.grade, c.name COLLATE NOCASE, s.name COLLATE NOCASE`, activeYearId(sql) ?? 0).toArray()
+  const students: SavingsBalanceRow[] = rows.map(row => ({ studentId: row.id, name: row.name, nis: row.nis, className: row.class_name, balance: row.balance }))
+  const classes = new Map<string, SavingsBalanceClass>()
+  for (const row of rows) {
+    const key = String(row.class_id ?? 0)
+    const entry = classes.get(key) ?? { classId: row.class_id, className: row.class_name ?? 'Tanpa kelas', students: 0, balance: 0 }
+    entry.students++
+    entry.balance += row.balance
+    classes.set(key, entry)
+  }
+  return { classes: [...classes.values()], students, balance: students.reduce((sum, s) => sum + s.balance, 0) }
+}
+
+/** Beranda: money received today and this month (payments in cash or transfer, net of refunds), arrears up to this month, savings. A kasir's income is their own. */
+export function dashboard(sql: SqlStorage, userId: number): Dashboard | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara', 'kasir')
+  if (isError(actor)) return actor
+  const day = today(sql)
+  const mine = actor.role === 'kasir' ? ' AND x.recorded_by = ?' : ''
+  const income = (from: string) => sql.exec<{ total: number; count: number }>(`SELECT coalesce(sum(x.total), 0) AS total, count(*) AS count FROM schoolpay_transactions x
+    JOIN schoolpay_methods m ON m.id = x.method_id WHERE x.voided_at IS NULL AND m.kind IN ('cash', 'transfer') AND x.date BETWEEN ? AND ?${mine}`,
+    from, day, ...(actor.role === 'kasir' ? [actor.userId] : [])).one()
+  const todays = income(day)
+  const year = yearOf(sql, null)
+  const owed = year ? arrears(sql, userId, year.id, null, null) : null
+  const savings = sql.exec<{ b: number }>(`SELECT coalesce(sum(CASE type WHEN 'deposit' THEN amount ELSE -amount END), 0) AS b FROM schoolpay_savings WHERE voided_at IS NULL`).one().b
+  return {
+    today: day, incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
+    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: 0,
+  }
+}

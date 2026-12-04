@@ -424,3 +424,16 @@ export function parseScholarship(value: unknown): ScholarshipInput | SchoolpayEr
   if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
   return { studentId: studentId!, typeId: typeId!, categoryId: categoryId!, startMonth: startMonth!, endMonth: endMonth!, reducedTariff: reducedTariff!, basis: basis!, note: note! }
 }
+
+// ---------- Reports and dashboard (SPEC 10) ----------
+
+/** Money that moved through a cashier and a method on a day: payments (refunds out) and savings at the counter. */
+export type CashRow = { cashierId: number | null; cashier: string; method: string; source: 'pembayaran' | 'tabungan'; count: number; in: number; out: number }
+export type DailyCash = { date: string; rows: CashRow[]; in: number; out: number }
+export type ArrearsStudent = { studentId: number; name: string; nis: string; className: string | null; classId: number | null; lines: number; amount: number; /** `SPP: Okt–Des; Uang Gedung`. */ detail: string }
+export type ArrearsClass = { classId: number | null; className: string; students: number; amount: number }
+export type Arrears = { yearId: number | null; yearName: string; month: number; monthLabel: string; classes: ArrearsClass[]; students: ArrearsStudent[]; amount: number }
+export type SavingsBalanceRow = { studentId: number; name: string; nis: string; className: string | null; balance: number }
+export type SavingsBalanceClass = { classId: number | null; className: string; students: number; balance: number }
+export type SavingsBalances = { classes: SavingsBalanceClass[]; students: SavingsBalanceRow[]; balance: number }
+export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number }
