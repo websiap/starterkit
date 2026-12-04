@@ -1,11 +1,12 @@
 import { BarChart3, BadgeCheck, CalendarRange, Database, FileText, GraduationCap, History, Home, PiggyBank, Receipt, ScrollText, Users, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
-import { isStaff } from './contract'
+import { isStaff, type Role } from './contract'
 import { loadMe, roleNow } from './app/me'
 
 const bendahara = () => roleNow() === 'bendahara'
 const staff = () => isStaff(roleNow())
 const wali = () => roleNow() === 'wali'
+const ROLE_LABELS: Record<Role, string> = { bendahara: 'Bendahara', kasir: 'Kasir', wali: 'Wali' }
 
 export default defineClient({
   nav: [
@@ -24,4 +25,6 @@ export default defineClient({
     { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: bendahara },
   ],
   session: (user) => loadMe(user !== null),
+  // Sidebar, header and profile name the school role rather than the account's admin/member.
+  roleLabel: () => { const role = roleNow(); return role ? ROLE_LABELS[role] : null },
 })
