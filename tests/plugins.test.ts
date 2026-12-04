@@ -7,7 +7,7 @@ import worker from '@/index'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
-import { areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -415,6 +415,19 @@ describe('logoutThrough', () => {
     expect(await logoutThrough([wrap('a'), wrap('b', true)], user, signOut)).toBe(false)
     expect(calls).toEqual(['a>', 'b>', '<a'])
     expect(await logoutThrough([], user, signOut)).toBe(true)
+  })
+})
+
+describe('accountRoleLabel', () => {
+  it('takes the first client that names the role, else the project label', () => {
+    const cashier = { id: 1, username: 'kasir1', role: 'member' } as AuthUser
+    const guardian = { id: 2, username: '0812', role: 'member' } as AuthUser
+    const kasir: ClientPlugin = { roleLabel: (user) => user.id === 1 ? 'Kasir' : null }
+    const other: ClientPlugin = { roleLabel: () => 'Lainnya' }
+    expect(accountRoleLabel([{}, kasir], cashier, 'Staf')).toBe('Kasir')
+    expect(accountRoleLabel([kasir], guardian, 'Staf')).toBe('Staf')
+    expect(accountRoleLabel([kasir, other], guardian, 'Staf')).toBe('Lainnya')
+    expect(accountRoleLabel([], cashier, 'Staf')).toBe('Staf')
   })
 })
 
