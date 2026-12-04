@@ -97,9 +97,11 @@ export async function runTool(db: Db, productId: number, runId: number, name: st
   let args: Record<string, unknown>
   try { args = JSON.parse(rawArgs || '{}') } catch { return JSON.stringify({ error: 'Arguments must be a JSON object.' }) }
   if (!args || typeof args !== 'object' || Array.isArray(args)) return JSON.stringify({ error: 'Arguments must be a JSON object.' })
-  const card = (value: MessageCard | { error: string }) => {
+  // One card per post and turn: its first action (a vote followed by a comment shows as the vote).
+  const card = (value: MessageCard | { error: string } | { note: string }) => {
     if ('error' in value) return JSON.stringify(value)
-    if (!state.cards.some(item => item.type === 'post' && value.type === 'post' && item.post_id === value.post_id && item.action === value.action)) {
+    if ('note' in value) return JSON.stringify({ ok: true, note: value.note })
+    if (!state.cards.some(item => item.type === 'post' && value.type === 'post' && item.post_id === value.post_id)) {
       state.cards.push(value)
       onCard(value)
     }

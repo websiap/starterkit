@@ -62,7 +62,8 @@ export type AgentContext = {
   rules: { id: number; title: string; when_text: string; instruction: string }[]
   boards: { id: number; name: string; description: string }[]
   articles: { id: number; title: string; summary: string }[]
-  history: { role: 'visitor' | 'ai' | 'staff' | 'system'; body: string }[]
+  /** `posts`: what an AI reply recorded for the visitor (its post cards), so a later turn does not record it again. */
+  history: { role: 'visitor' | 'ai' | 'staff' | 'system'; body: string; posts: { post_id: number; title: string; action: string }[] }[]
   visitor: { kind: 'guest' | 'sso'; name: string }
   page: { url: string; title: string | null } | null
 }
@@ -78,14 +79,15 @@ export function agentContext(sql: SqlStorage, runId: number): AgentContext | nul
   const product = sql.exec<{ id: number; slug: string; name: string; settings: string; ai_model: string | null }>(
     'SELECT id, slug, name, settings, ai_model FROM fb_products WHERE id = ?', run.product_id).one()
   const settings = readSettings(product.settings)
-  const recent = sql.exec<{ role: AgentContext['history'][number]['role']; body: string }>(`SELECT role, body FROM fb_messages
+  const recent = sql.exec<{ role: AgentContext['history'][number]['role']; body: string; cards: string }>(`SELECT role, body, cards FROM fb_messages
     WHERE conversation_id = ? AND role != 'note' ORDER BY seq DESC LIMIT ?`, row.id, HISTORY_MESSAGES).toArray()
   const history: AgentContext['history'] = []
   let chars = 0
   for (const message of recent) {
     chars += message.body.length
     if (chars > HISTORY_CHARS && history.length) break
-    history.unshift(message)
+    const posts = (JSON.parse(message.cards) as MessageCard[]).flatMap(card => card.type === 'post' ? [{ post_id: card.post_id, title: card.title, action: card.action }] : [])
+    history.unshift({ role: message.role, body: message.body, posts })
   }
   const visitor = sql.exec<{ kind: 'guest' | 'sso'; name: string }>('SELECT kind, name FROM fb_visitors WHERE id = ?', row.visitor_id).one()
   return {
@@ -142,15 +144,22 @@ export function agentCreatePost(storage: Storage, runId: number, input: PostInpu
   })
 }
 
-/** `vote_feedback`: the visitor's vote on a public post (on the root of a merged one); voting twice keeps one vote. */
-export function agentVote(storage: Storage, runId: number, postId: number, now = Date.now()): PostCard | ToolFail {
+/** A tool call that changed nothing, told to the model (no card). */
+type ToolNote = { note: string }
+
+/**
+ * `vote_feedback`: the visitor's vote on a public post (on the root of a merged one). A post the visitor already voted
+ * for (their own posts included) keeps its one vote and answers with a note instead of a card.
+ */
+export function agentVote(storage: Storage, runId: number, postId: number, now = Date.now()): PostCard | ToolFail | ToolNote {
   const { sql } = storage
   const run = runningRun(sql, runId)
   if (!run) return { error: 'The turn has ended.' }
   const card = postCard(sql, run.product_id, postId, 'voted')
   if (!card) return { error: 'Post not found.' }
   return storage.transactionSync(() => {
-    sql.exec('INSERT OR IGNORE INTO fb_votes (post_id, visitor_id, created_at) VALUES (?, ?, ?)', card.post_id, runVisitor(sql, run).visitor_id, now)
+    const voted = sql.exec('INSERT OR IGNORE INTO fb_votes (post_id, visitor_id, created_at) VALUES (?, ?, ?)', card.post_id, runVisitor(sql, run).visitor_id, now).rowsWritten > 0
+    if (!voted) return { note: 'The visitor had already voted for this post (or wrote it); nothing changed. Do not say you added a vote.' }
     recount(sql, card.post_id)
     return card
   })

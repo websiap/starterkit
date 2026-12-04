@@ -50,9 +50,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   product "Websiap" there: articles 1 to 9, posts 2 to 6, conversations 1 to 11. Fixed after it, committed and **not
   pushed**: the "Terindeks" bar turned red at 19 of 19 (`LimitBar progress`), and a message time ahead of the
   device's clock read "dalam 2 detik" (`ago` clamps to "sekarang").
-- Agent behaviour seen there, not changed: after creating a post, a follow-up "iya tolong dicatat" voted again (no-op)
-  and added a comment repeating the post's own text; a vote and a comment on one post show two cards; the reply mixes
-  "kamu" and "Anda" between conversations; a turn uses about 16 000 input tokens.
+- Agent behaviour seen there, then fixed (committed, **not pushed**; not checked against the real model yet): a
+  follow-up "iya tolong dicatat" voted again and commented the post's own text (earlier replies now reach the model
+  with `[Recorded in this reply: ...]`, and a repeated vote answers a note, no card); a vote and a comment on one post
+  showed two cards (one per post now); replies mixed "kamu" and "Anda" (the prompt asks for "kamu", like the widget).
+  About 16 000 input tokens per turn is expected (2 to 4 model rounds, each resending prompt, tools, and results).
 - Work outside this branch for 5c: `main` (bae5bbfa, pushed: Vectorize shapes in `release.json`, remote bindings off
   in dev, preview, and tests) and `usecase/installer` (pushed: the `ai` and `vectorize` bindings; not released or
   deployed; the user allowed the `vectorize.write` OAuth scope and checked the token link).
@@ -71,7 +73,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Agreed with the user (2026-12-04), in this order:
   1. Phase 5c's real-index pass is done in production (above). The installer with `ai` and `vectorize` support must
      be deployed before anyone can install `feedback/v0.5.0` with it: older installers refuse it.
-  2. Ask the user whether to push the two UI fixes and whether to tune the agent behaviour listed above.
+  2. Ask the user whether to push the UI and agent fixes (and release); after a deploy, repeat scenarios E and F of
+     the production pass (`<scratchpad>/prod/chat.ts`) to check the agent fixes with the real model.
 - The user tests installs of `feedback/v0.2.0` / `v0.3.0`; fix what they report.
 - Other phase 5 options still open: email, images, AI changelog draft.
 - The manual pass of phase 4 with the real model now set: press "Uji koneksi" on `/admin/feedback/ai`, then the

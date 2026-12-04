@@ -148,6 +148,41 @@ describe('AI turns', () => {
     expect(posts[0]!.author_visitor_id).not.toBeNull()
   })
 
+  it('remembers what an earlier reply recorded: no second vote, and one card per post', async () => {
+    const { boards } = await setup()
+    const requests = provider(
+      { tools: [{ name: 'create_feedback', args: { board_id: boards[0]!.id, title: 'Blog multi-penulis', body: 'Tiap penulis punya akun.' } }] },
+      { text: 'Sudah saya catat.' },
+      { tools: [{ name: 'vote_feedback', args: { post_id: 1 } }] },
+      { text: 'Masukanmu sudah tercatat.' },
+    )
+    const visitorToken = token()
+    const { events: first } = await start(visitorToken, 'Saya mau blog dengan beberapa penulis')
+    const id = threadOf(first!).conversation.id
+    const postId = (first!.find(event => event.t === 'card') as Extract<AgentEvent, { t: 'card' }>).card
+    expect(postId).toMatchObject({ type: 'post', post_id: 1, action: 'created' })
+
+    const second = events(await (await visitor(visitorToken, `/conversations/${id}/messages`, { method: 'POST', body: { body: 'Iya tolong dicatat', clientId: clientId() } })).text())
+    // The earlier reply reaches the model with what it recorded; voting again changes nothing and shows no card.
+    const history = requests[2]!.messages.find(message => message.role === 'assistant' && message.content?.startsWith('Sudah saya catat.'))
+    expect(history?.content).toContain('[Recorded in this reply: post 1 "Blog multi-penulis" (created)]')
+    const toolResult = requests[3]!.messages.filter(message => message.role === 'tool').at(-1)!.content!
+    expect(JSON.parse(toolResult)).toMatchObject({ ok: true, note: expect.stringContaining('already voted') })
+    expect(second.filter(event => event.t === 'card')).toEqual([])
+    expect(await sql(db => db.exec<{ n: number }>('SELECT vote_count AS n FROM fb_posts WHERE id = 1').one().n)).toBe(1)
+
+    // Another visitor's vote and comment on the same post in one turn: one card, its first action.
+    provider(
+      { tools: [{ name: 'vote_feedback', args: { post_id: 1 } }, { name: 'comment_feedback', args: { post_id: 1, body: 'Perlu peran editor juga.' } }] },
+      { text: 'Dukunganmu sudah ditambahkan.' },
+    )
+    const { events: other } = await start(token(), 'Saya juga butuh blog multi-penulis, dengan peran editor')
+    const cards = other!.filter(event => event.t === 'card')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({ card: { post_id: 1, action: 'voted' } })
+    expect(await sql(db => db.exec<{ n: number }>('SELECT count(*) AS n FROM fb_comments WHERE post_id = 1').one().n)).toBe(1)
+  })
+
   it('hands off when a support rule matches, with the rule on the conversation', async () => {
     const { cookie, product } = await setup()
     const rule = await (await call('/api/admin/feedback/rules', { method: 'POST', cookie, body: { productId: product.id, title: 'Refund', whenText: 'Pengguna minta refund', instruction: 'Teruskan ke tim.', enabled: true } })).json<Rule>()

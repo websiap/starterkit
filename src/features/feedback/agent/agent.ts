@@ -67,7 +67,7 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
     { role: 'system', content: systemPrompt(context) },
     ...context.history.map((message): ChatMessage => message.role === 'visitor' ? { role: 'user', content: message.body }
       : message.role === 'system' ? { role: 'user', content: `[system note: ${message.body}]` }
-        : { role: 'assistant', content: message.role === 'staff' ? `[team member] ${message.body}` : message.body }),
+        : { role: 'assistant', content: message.role === 'staff' ? `[team member] ${message.body}` : withPosts(message.body, message.posts) }),
   ]
   const usage = { input: 0, output: 0 }
   let text = ''
@@ -114,3 +114,8 @@ export async function runTurn(env: Cloudflare.Env, _conversationId: number, runI
   if (saved.saved && state.handoff) emit({ t: 'handoff' })
   emit({ t: 'done' })
 }
+
+/** An earlier AI reply as the model reads it again: with the feedback it recorded, so that is not recorded twice. */
+const withPosts = (body: string, posts: { post_id: number; title: string; action: string }[]) => posts.length
+  ? `${body}\n\n[Recorded in this reply: ${posts.map(post => `post ${post.post_id} "${post.title.replace(/"/g, '')}" (${post.action})`).join('; ')}]`
+  : body

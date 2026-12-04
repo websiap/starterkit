@@ -364,6 +364,9 @@ page title and URL for context).
 
 - **Citations** are kept only for articles that `read_article` returned in this turn and that are still published and
   AI-allowed, and for pages that `read_page` returned in this turn; others are dropped silently. Feedback cards come from tool results, not from the model's text.
+- One post card per post and turn (its first action). A vote the visitor already has (their own post included)
+  changes nothing and tells the model so, with no card. Earlier AI replies reach the model with the posts they
+  recorded (`[Recorded in this reply: ...]`), so a follow-up does not vote or repeat the post as a comment.
 - Every tool runs inside the conversation's product: ids from another product answer "not found" to the model.
 - Tool arguments are validated with the feature's `contract.ts` schemas; a bad call returns an error to the model, not to
   the visitor.
@@ -376,7 +379,7 @@ notice in the file): identity (the product's name and assistant name), stay in s
 invented menus or policies; a missing article is not proof), widget format (short, steps only when needed, Markdown),
 decision framework (answer, record feedback, hand off are separate actions; search before creating feedback; write
 feedback in the visitor's own words and remove private details), support rules with ids, privacy, language (reply in the
-visitor's language), and the product's extra instructions (at most 2 000 characters).
+visitor's language; in Indonesian, "kamu" as the widget does), and the product's extra instructions (at most 2 000 characters).
 
 ### Limits and cost
 
