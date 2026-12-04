@@ -231,13 +231,16 @@ describe('pageRoutes and navItems', () => {
     const nav = (entries: NavEntry[]) => ({ default: { nav: entries } })
     const navModules = {
       '/src/features/home/client.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
-      '/src/features/auth/client.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10 }]),
+      '/src/features/auth/client.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10, shortLabel: 'Akun' }]),
       '/src/features/notes/client.ts': nav([{ area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 20 }]),
       '/src/features/menu/client.ts': nav([{ area: 'admin', path: '/admin/menu', label: 'Menu', icon: Home, order: 5 }]),
     }
     expect(navItems('admin', navModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/menu', '/admin/users'])
     const items = navItems('admin', navModules, { disabled: ['home'], nav: { order: ['/admin/users'], rename: { '/admin/users': 'Staf' }, hide: [] } })
     expect(items.map(i => `${i.path} ${i.label}`)).toEqual(['/admin/users Staf', '/admin/menu Menu'])
+    // A short label for the phone's bar is kept, and dropped with a rename (it would name the old label).
+    expect(navItems('admin', navModules, {}).find(i => i.path === '/admin/users')?.shortLabel).toBe('Akun')
+    expect(items.find(i => i.path === '/admin/users')?.shortLabel).toBeUndefined()
     expect(navItems('admin', navModules, { nav: { hide: ['/admin/menu'] } }).map(i => i.path)).toEqual(['/admin', '/admin/users'])
     const regrouped = navGroups('admin', userAs('admin'), {
       ...navModules,
