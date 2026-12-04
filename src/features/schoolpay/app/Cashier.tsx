@@ -19,6 +19,7 @@ import { request } from '@/ui/shared'
 import { isStaff, METHOD_KIND_LABEL, rupiah, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
+import { MissingInvoices } from './MissingInvoices'
 import { useMe } from './me'
 import { SavingsPanel } from './Savings'
 
@@ -155,7 +156,10 @@ export default function Cashier() {
               <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
                 <section className="space-y-3">
                   <p className="text-sm text-muted-foreground">{student!.className ?? 'Tanpa kelas'} · Tabungan <Money value={savings} className="font-medium text-foreground" /></p>
-                  {lines.length === 0 ? <EmptyState title="Tidak ada tagihan terbuka" description="Semua tagihan siswa ini sudah lunas." />
+                  <MissingInvoices studentId={student!.id} studentName={student!.name} missing={data.data.missing} admin={admin} />
+                  {lines.length === 0 ? (data.data.missing.length > 0 ? null : student!.classId === null
+                    ? <EmptyState title="Belum bisa ditagih" description="Siswa ini belum punya kelas di tahun ajaran aktif. Atur kelasnya di halaman Siswa." />
+                    : <EmptyState title="Tidak ada tagihan terbuka" description="Semua tagihan siswa ini sudah lunas." />)
                     : [...groups.values()].map(group => (
                       <Card key={group[0]!.invoiceId}>
                         <CardHeader className="pb-0"><CardTitle className="text-base">{group[0]!.typeName} <span className="font-normal text-muted-foreground">{group[0]!.yearName}</span></CardTitle></CardHeader>

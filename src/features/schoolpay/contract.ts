@@ -217,7 +217,10 @@ export type Invoice = {
   id: number; typeId: number; typeName: string; kind: TypeKind; yearId: number; yearName: string; note: string
   cancelled: boolean; cancelReason: string | null; tariff: number; paid: number; remaining: number; lines: InvoiceLine[]
 }
-export type StudentInvoices = { student: Student; invoices: Invoice[] }
+/** An active type of the active year a student has no invoice for yet, with the tariff generation would give. */
+export type MissingType = { typeId: number; name: string; kind: TypeKind; amount: number }
+/** `missing`: the active year's types not invoiced yet ("belum ditagih"). */
+export type StudentInvoices = { student: Student; invoices: Invoice[]; missing: MissingType[] }
 
 /** Who gets an invoice: picked classes, grades or students of the type's year (none of them: every student of the year). */
 export type GenerateInput = { typeId: number; classIds: number[]; grades: number[]; studentIds: number[]; amount: number | null }
@@ -226,7 +229,8 @@ export type TariffChangeInput = { typeId: number; invoiceIds: number[] | null; m
 export type OverpaidLine = { invoiceId: number; studentName: string; label: string; tariff: number; paid: number; over: number }
 export type TariffChangePreview = { lines: number; invoices: number; overpaid: OverpaidLine[] }
 
-const idList = (value: unknown, max = 5000): number[] | null => {
+/** A list of ids, deduplicated; null when any is not an id. */
+export const idList = (value: unknown, max = 5000): number[] | null => {
   if (value === undefined || value === null) return []
   if (!Array.isArray(value) || value.length > max) return null
   const ids = value.map(parseId)
@@ -324,7 +328,7 @@ export type SavingsInput = { studentId: number; type: SavingsType; amount: numbe
 
 /** One open line for the cashier: what is left (positive) or overpaid (negative remaining). */
 export type OpenLine = InvoiceLine & { invoiceId: number; typeName: string; yearName: string }
-export type CashierStudent = { student: Student; lines: OpenLine[]; savings: number }
+export type CashierStudent = { student: Student; lines: OpenLine[]; savings: number; missing: MissingType[] }
 
 const MAX_TOTAL = 1e13
 
@@ -441,11 +445,11 @@ export type CashRow = { cashierId: number | null; cashier: string; method: strin
 export type DailyCash = { date: string; rows: CashRow[]; in: number; out: number }
 export type ArrearsStudent = { studentId: number; name: string; nis: string; className: string | null; classId: number | null; lines: number; amount: number; /** `SPP: Okt–Des; Uang Gedung`. */ detail: string }
 export type ArrearsClass = { classId: number | null; className: string; students: number; amount: number }
-export type Arrears = { yearId: number | null; yearName: string; month: number; monthLabel: string; classes: ArrearsClass[]; students: ArrearsStudent[]; amount: number }
+export type Arrears = { yearId: number | null; yearName: string; month: number; monthLabel: string; classes: ArrearsClass[]; students: ArrearsStudent[]; amount: number; uninvoiced: number }
 export type SavingsBalanceRow = { studentId: number; name: string; nis: string; className: string | null; balance: number }
 export type SavingsBalanceClass = { classId: number | null; className: string; students: number; balance: number }
 export type SavingsBalances = { classes: SavingsBalanceClass[]; students: SavingsBalanceRow[]; balance: number }
-export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number }
+export type Dashboard = { today: string; incomeToday: number; incomeMonth: number; transactionsToday: number; arrears: number; arrearsMonthLabel: string; savings: number; pendingRequests: number; uninvoiced: number }
 
 // ---------- Guardian portal (SPEC 9) ----------
 

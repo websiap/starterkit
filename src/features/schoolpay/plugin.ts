@@ -63,6 +63,7 @@ const plugin = definePlugin({
     schoolpayTariffApply: write(({ sql }: RpcContext, userId: number, input: unknown) => invoices.applyTariffChange(sql, userId, input)),
     schoolpayInvoiceLines: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.editInvoiceLines(sql, userId, id, input)),
     schoolpayInvoiceCancel: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.cancelInvoice(sql, userId, id, input)),
+    schoolpayStudentInvoiceMissing: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.invoiceStudent(sql, userId, id, input)),
     schoolpayStudentInvoices: read(({ sql }: RpcContext, userId: number, id: number) => invoices.studentInvoices(sql, userId, id)),
     schoolpayLinePayments: read(({ sql }: RpcContext, userId: number, lineId: number) => invoices.linePayments(sql, userId, lineId)),
 

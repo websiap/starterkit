@@ -7,6 +7,7 @@ import {
   type CashierStudent, type MethodKind, type OpenLine, type PayInput, type Receipt, type ReceiptSchool, type SchoolpayError, type Transaction, type TransactionLine, type TransactionRow,
 } from './contract'
 import { nextNumber, receiptToken } from './counter'
+import { missingTypes } from './invoices'
 import { balanceOf, dateFor, insertEntry, mayVoid } from './savings'
 import { studentById } from './students'
 
@@ -38,7 +39,7 @@ export function cashierStudent(sql: SqlStorage, userId: number, studentId: numbe
   if (isError(actor)) return actor
   const student = studentById(sql, studentId)
   if (!student) return notFound('Siswa')
-  return { student, lines: openLines(sql, studentId), savings: balanceOf(sql, studentId) }
+  return { student, lines: openLines(sql, studentId), savings: balanceOf(sql, studentId), missing: missingTypes(sql, studentId) }
 }
 
 type LineCheck = { id: number; tariff: number; paid: number; student_id: number; cancelled_at: string | null }

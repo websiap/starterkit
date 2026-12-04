@@ -101,6 +101,12 @@ function ArrearsTab() {
         <CopyTsv rows={tsv} />
         <Button variant="outline" size="sm" onClick={() => window.print()}><Printer />Cetak</Button>
       </div>
+      {data && data.uninvoiced > 0 && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 print:hidden dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <strong>{data.uninvoiced} siswa aktif belum ditagih</strong> di {data.yearName} untuk satu jenis pembayaran atau lebih, jadi tidak masuk hitungan tunggakan.{' '}
+          <Link className="font-medium underline underline-offset-4" to={`/app/siswa?tahun=${data.yearId}&tagihan=belum`}>Lihat siswanya</Link>
+        </p>
+      )}
       {query.isLoading || !data ? <Skeleton className="h-40 w-full" /> : data.students.length === 0 ? <EmptyState title="Tidak ada tunggakan" description={`Semua tagihan sampai ${data.monthLabel} sudah lunas.`} /> : (
         <Printable title={`Tunggakan ${data.yearName}`} subtitle={`Sampai ${data.monthLabel}, termasuk tagihan sekali bayar.`}>
           <p className="text-sm text-muted-foreground">Sampai {data.monthLabel}: <Money value={data.amount} className="text-base font-semibold text-foreground" /> dari {data.students.length} siswa. Tagihan sekali bayar selalu dihitung.</p>

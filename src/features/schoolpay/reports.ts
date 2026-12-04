@@ -3,6 +3,7 @@ import {
   isError, MONTH_NAMES, monthLabel, notFound, schoolOrder, SCHOOL_MONTHS,
   type Arrears, type ArrearsClass, type ArrearsStudent, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SchoolpayError,
 } from './contract'
+import { uninvoicedCount } from './invoices'
 import { activeYearId } from './masters'
 import { pendingCount } from './portal'
 import { schoolYearStart } from './time'
@@ -81,7 +82,7 @@ export function arrears(sql: SqlStorage, userId: number, yearId: number | null, 
   const actor = allow(sql, userId, 'bendahara', 'kasir')
   if (isError(actor)) return actor
   const year = yearOf(sql, yearId)
-  if (!year) return yearId === null ? { yearId: null, yearName: '', month: 6, monthLabel: '', classes: [], students: [], amount: 0 } : notFound('Tahun ajaran')
+  if (!year) return yearId === null ? { yearId: null, yearName: '', month: 6, monthLabel: '', classes: [], students: [], amount: 0, uninvoiced: 0 } : notFound('Tahun ajaran')
   const upTo = month !== null && SCHOOL_MONTHS.includes(month) ? month : defaultMonth(sql, year.start_year)
   const rows = arrearsOf(sql, year.id, upTo, classId)
   const students = new Map<number, ArrearsStudent & { parts: Map<string, number[] | null> }>()
@@ -102,7 +103,7 @@ export function arrears(sql: SqlStorage, userId: number, yearId: number | null, 
     entry.amount += student.amount
     classes.set(key, entry)
   }
-  return { yearId: year.id, yearName: year.name, month: upTo, monthLabel: monthLabel(upTo, year.start_year), classes: [...classes.values()], students: list, amount: list.reduce((sum, s) => sum + s.amount, 0) }
+  return { yearId: year.id, yearName: year.name, month: upTo, monthLabel: monthLabel(upTo, year.start_year), classes: [...classes.values()], students: list, amount: list.reduce((sum, s) => sum + s.amount, 0), uninvoiced: uninvoicedCount(sql, year.id) }
 }
 
 /** Savings balances of students not archived, grouped by their class in the active year; only balances above 0. */
@@ -143,6 +144,6 @@ export function dashboard(sql: SqlStorage, userId: number): Dashboard | Schoolpa
   const savings = sql.exec<{ b: number }>(`SELECT coalesce(sum(CASE type WHEN 'deposit' THEN amount ELSE -amount END), 0) AS b FROM schoolpay_savings WHERE voided_at IS NULL`).one().b
   return {
     today: day, incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
-    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql),
+    arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql), uninvoiced: year ? uninvoicedCount(sql, year.id) : 0,
   }
 }

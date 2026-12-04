@@ -172,3 +172,52 @@ Revised: savings are handled in Kasir, tab Tabungan (`?mode=tabungan&siswa=…`)
 | Pengelolaan items from admin area | `src/features/auth/client.ts`, `settings/client.ts`, `brand/client.ts`, `backup/client.ts` |
 | Overpaid rules and who may resolve | `docs/school-payment/SPEC.md` §6.4, §11 |
 | Roles | `docs/school-payment/SPEC.md` §2 |
+
+## 10. Browser review: yearly and daily flows (2026-12-04)
+
+The menu changes above did not end the complaints ("ribet", confused about the yearly and daily process). A second review in the browser (1280 and 390 px, bendahara and wali, local data) found that the cause is the order of work, which the app never shows, and a few wrong numbers and messages. Screens were opened, nothing was saved.
+
+### 10.1 Findings
+
+Critical (wrong numbers or messages). The local data has Ahmad, an active student of 7A with no invoice at all:
+
+1. Kasir shows "Tidak ada tagihan terbuka. Semua tagihan siswa ini sudah lunas." for Ahmad. A cashier would send the guardian home.
+2. Laporan Tunggakan and the Beranda card count only students with invoices ("Rp 11.700.000 dari 3 siswa" for a class of 4). Nothing says a student is missing.
+3. The only hint is the "Tagihan" count on Jenis pembayaran (3 for 4 students); the generate dialog knows ("1 tagihan akan dibuat, 3 dilewati") but nothing outside it says so.
+
+Yearly process (seven steps over five pages, order only in the builder's head):
+
+4. Data sekolah lists four years (two empty, created ahead); "Jadikan aktif" is one click with no confirmation, on every row. Nothing says which year is the next one or what it still needs.
+5. "Pindah tahun ajaran" sits on Siswa, works one class at a time, always targets the active year + 1 (not said), and starts with no student ticked although usually all move up.
+6. "Salin dari tahun lalu" copies into the selected year, which defaults to the active one; preparing next year needs changing the year first, otherwise "2025/2026 belum ada".
+7. "Buat tagihan" is repeated per type, with preview and confirm each time.
+
+Daily:
+
+8. Using an overpaid balance needs ticking the overpaid line in the Kasir list as if paying it (it enters as −Rp 150.000). Not discoverable. Proposal: a "Pakai lebih bayar Rp X" switch in the summary.
+9. Kasir lists July to June alike: no mark for what is due, no "tick what is due".
+10. On a phone the Kasir total and save button come after all lines. Proposal: a total bar stuck to the bottom once a line is ticked.
+11. Verifikasi transfer opens on every status, approved included; the Wali column shows only the phone number.
+12. The student list answers no daily question: no balance, overpaid or savings column, no "arrears" or "not invoiced" filter.
+13. Rekap kas harian uses technical words (Sumber, pemindahan lebih bayar). The cashier needs one sentence: the cash to hand over today.
+
+Guardian portal:
+
+14. The guardian sees "Lebih bayar Rp 150.000" on four months next to "Sisa tagihan Rp 4.600.000": it reads as money owed back, and the balance does not net it.
+15. Scholarship months show the reduced tariff with no label.
+
+Small: Kasir mode tabs sit under the student picker; date inputs follow the browser's locale and the range pickers on Transaksi have no labels; the admin sidebar has 7 groups for 14 items and needs scrolling at 900 px.
+
+### 10.2 Plan
+
+| # | Change | Findings | Status |
+|---|---|---|---|
+| 1 | "Belum ditagih" is a visible state: Kasir and the student page say so (bendahara can create the invoices there), Laporan Tunggakan and Beranda count the students, a filter on Siswa, a toast after adding a student | 1–3, 12 | Done |
+| 2 | Beranda as the bendahara's to-do list (not invoiced, transfers, overpaid, next year readiness) | 3, 4 | Open |
+| 3 | "Persiapan tahun ajaran": checklist for the next year (copy classes, promote in one table, copy types, invoice all types, copy scholarships, activate with a confirmation). Replaces the "Tagihan & tarif" group | 4–7 | Open: needs when the school prepares (before July?) and how class names carry over |
+| 4 | Overpaid as a switch in the Kasir summary | 8 | Open |
+| 5 | Kasir on a phone: sticky total, due marks, "tick what is due" | 9, 10 | Open |
+| 6 | Portal wording for overpaid and scholarship months | 14, 15 | Open |
+| 7 | Verifikasi opens on "Menunggu"; plainer daily cash recap | 11, 13 | Open |
+
+"Belum ditagih" means: an active, not archived student with a class in the active year who has no invoice (cancelled ones count as an invoice, as in generation) for an active payment type of that year. Cancelling an invoice is how a student is exempted.

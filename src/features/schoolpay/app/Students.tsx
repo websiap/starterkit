@@ -22,7 +22,7 @@ import { PromotionDialog } from './PromotionDialog'
 import { StudentForm } from './StudentForm'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: STUDENT_STATUSES.map(value => ({ value, label: STUDENT_STATUS_LABEL[value] })) }]
-const EXTRA = ['tahun', 'kelas', 'arsip'] as const
+const EXTRA = ['tahun', 'kelas', 'arsip', 'tagihan'] as const
 const ALL = '_all'
 const STATUS_VARIANT: Record<StudentStatus, 'default' | 'secondary' | 'outline'> = { aktif: 'default', lulus: 'secondary', keluar: 'outline' }
 
@@ -94,10 +94,19 @@ export default function Students() {
             <SelectItem value="none">Tanpa kelas</SelectItem>
           </SelectContent>
         </Select>
+        {!archived && (
+          <Select value={table.extra.tagihan || ALL} onValueChange={(value) => table.setExtra({ tagihan: value === ALL ? '' : value })}>
+            <SelectTrigger className="w-44" aria-label="Tagihan"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Semua tagihan</SelectItem>
+              <SelectItem value="belum">Belum ditagih</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       <DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama atau NIS…"
-        empty={archived ? 'Belum ada siswa yang diarsipkan.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}
+        empty={archived ? 'Belum ada siswa yang diarsipkan.' : table.extra.tagihan === 'belum' ? 'Semua siswa aktif yang punya kelas sudah ditagih untuk setiap jenis pembayaran aktif.' : admin ? 'Belum ada siswa. Tambahkan satu per satu atau impor dari spreadsheet.' : 'Belum ada siswa.'}
         actions={admin ? (s => <RowActions label={`Aksi untuk ${s.name}`}
           actions={[
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
@@ -124,7 +133,7 @@ export default function Students() {
       <PasteImport open={importing} onOpenChange={setImporting} title="Impor siswa" description="Salin sel dari Excel atau Google Sheets. Kelas dicocokkan dengan kelas di tahun ajaran aktif. Semua baris disimpan, atau tidak sama sekali."
         fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
         preview={async (records) => (await request<{ issues: ImportIssue[] }>('/api/schoolpay/students/import/preview', 'POST', { records })).issues}
-        commit={async (records) => `${(await request<{ created: number }>('/api/schoolpay/students/import', 'POST', { records })).created} siswa ditambahkan.`} />
+        commit={async (records) => `${(await request<{ created: number }>('/api/schoolpay/students/import', 'POST', { records })).created} siswa ditambahkan. Tagihannya belum dibuat: pilih filter "Belum ditagih", atau Buat tagihan di Jenis pembayaran.`} />
     </div>
   )
 }

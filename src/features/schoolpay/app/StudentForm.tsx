@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -14,6 +15,7 @@ const NONE = '_none'
 /** New student (no `student`) or edit. The class is the one of the active year. */
 export function StudentForm({ student, onClose }: { student?: Student; onClose: () => void }) {
   const classes = useQuery<{ yearId: number | null; items: SchoolClass[] }>({ queryKey: ['/api/schoolpay/classes'] })
+  const navigate = useNavigate()
   const initial = {
     nis: student?.nis ?? '', name: student?.name ?? '', gender: student?.gender || NONE, guardianName: student?.guardianName ?? '',
     guardianPhone: student?.guardianPhone ?? '', classId: student?.classId ? String(student.classId) : NONE,
@@ -31,7 +33,10 @@ export function StudentForm({ student, onClose }: { student?: Student; onClose: 
       const saved = student
         ? await request<Student>(`/api/schoolpay/students/${student.id}`, 'PUT', body)
         : await request<Student>('/api/schoolpay/students', 'POST', body)
-      toast.success(student ? 'Data siswa disimpan.' : `${saved.name} ditambahkan.`)
+      const message = student ? 'Data siswa disimpan.' : `${saved.name} ditambahkan.`
+      // A student who just got a class this year has no invoices yet: point to their page, where they can be created.
+      if (saved.classId !== null && !student?.classId) toast.success(message, { description: 'Tagihan tahun ini belum dibuat.', action: { label: 'Buat tagihan', onClick: () => navigate(`/app/siswa/${saved.id}`) } })
+      else toast.success(message)
       onClose()
     } catch (error) {
       if (error instanceof RequestError && error.status === 400) setErrors((error.data as { errors?: Record<string, string> }).errors ?? {})

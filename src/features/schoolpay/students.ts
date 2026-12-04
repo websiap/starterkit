@@ -6,6 +6,7 @@ import {
   asRecord, conflict, invalid, isError, notFound, parseId, parseStudent, STUDENT_STATUSES,
   type ImportIssue, type PromotionPreview, type PromotionResult, type SchoolpayError, type Student, type StudentInput, type StudentStatus,
 } from './contract'
+import { MISSING_INVOICE } from './invoices'
 import { activeYearId } from './masters'
 
 // Students and their classes per year (SPEC 4). Bendahara writes; a kasir reads the list. A student's class is an
@@ -47,7 +48,8 @@ const classOf = (sql: SqlStorage, id: number) => sql.exec<{ id: number; year_id:
 
 /**
  * `search` is the query string: q (name or NIS), sort, page, size, status, plus tahun (a year id; the active year when
- * absent), kelas (a class id, or `none` for no class that year) and arsip=1 for archived students.
+ * absent), kelas (a class id, or `none` for no class that year), arsip=1 for archived students, and tagihan=belum for
+ * active students of a class that year who miss an invoice of an active type of that year (`MISSING_INVOICE`).
  */
 export function listStudents(sql: SqlStorage, userId: number, search: string): (ListPage<Student> & { yearId: number | null }) | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara', 'kasir')
@@ -65,6 +67,7 @@ export function listStudents(sql: SqlStorage, userId: number, search: string): (
     if (classId === null) return invalid('Kelas tidak valid.')
     where.push('c.id = ?'); values.push(classId)
   }
+  if (params.get('tagihan') === 'belum') where.push(`s.status = 'aktif' AND c.id IS NOT NULL AND ${MISSING_INVOICE}`)
   const page = listPage<Row>(sql, from(yearId ?? 0), COLUMNS, STUDENT_LIST, parseListQuery(params, STUDENT_LIST), { where: where.join(' AND '), params: values })
   return { items: page.items.map(student), total: page.total, yearId }
 }

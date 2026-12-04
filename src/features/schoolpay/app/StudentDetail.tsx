@@ -19,6 +19,7 @@ import { request } from '@/ui/shared'
 import { isStaff, STUDENT_STATUS_LABEL, type Invoice, type InvoiceLine, type StudentInvoices, type StudentSavings } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
+import { MissingInvoices } from './MissingInvoices'
 import { useMe } from './me'
 import { longDate } from './ReceiptPage'
 import { SavingsPanel } from './Savings'
@@ -157,7 +158,7 @@ export default function StudentDetail() {
   const [dialog, setDialog] = useState<{ edit?: Invoice; cancel?: Invoice; history?: { line: InvoiceLine; typeName: string } } | null>(null)
   if (query.isLoading || !me) return <Skeleton className="h-60 w-full" />
   if (!query.data) return <EmptyState title="Siswa tidak ditemukan" description={query.error?.message} />
-  const { student, invoices } = query.data
+  const { student, invoices, missing } = query.data
   const admin = me.role === 'bendahara'
   const sections = SECTIONS.filter(name => name !== 'wali' || admin)
   if (!sections.includes(section as (typeof SECTIONS)[number])) return <Navigate replace to={`/app/siswa/${student.id}`} />
@@ -183,8 +184,12 @@ export default function StudentDetail() {
           {admin && <TabsTrigger value="wali">Wali</TabsTrigger>}
         </TabsList>
       </Tabs>
-      {section === 'tagihan' && (invoices.length === 0 ? <EmptyState icon={Receipt} title="Belum ada tagihan" description={admin ? 'Buat tagihan dari halaman Jenis pembayaran.' : 'Bendahara belum membuat tagihan untuk siswa ini.'} />
-        : <div className="space-y-4">{invoices.map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} admin={admin} onEdit={() => setDialog({ edit: invoice })} onCancel={() => setDialog({ cancel: invoice })} onHistory={(line) => setDialog({ history: { line, typeName: invoice.typeName } })} />)}</div>)}
+      {section === 'tagihan' && <div className="space-y-4">
+        <MissingInvoices studentId={student.id} studentName={student.name} missing={missing} admin={admin} />
+        {invoices.length === 0
+          ? missing.length === 0 && <EmptyState icon={Receipt} title="Belum ada tagihan" description={student.classId === null ? 'Siswa belum punya kelas di tahun ajaran aktif, jadi belum bisa ditagih.' : 'Tahun ajaran aktif belum punya jenis pembayaran yang aktif.'} />
+          : invoices.map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} admin={admin} onEdit={() => setDialog({ edit: invoice })} onCancel={() => setDialog({ cancel: invoice })} onHistory={(line) => setDialog({ history: { line, typeName: invoice.typeName } })} />)}
+      </div>}
       {section === 'pembayaran' && <PaymentHistory student={student} />}
       {section === 'tabungan' && <SavingsPanel key={student.id} studentId={student.id} />}
       {section === 'wali' && <Guardians student={student} />}

@@ -1,6 +1,6 @@
 # Handoff: school-payment
 
-## Where the work stands (2026-12-04)
+## Where the work stands (2026-12-04, later)
 
 - Branch `usecase/school-payment` in the worktree `../websiap-starterkit-school-payment`, made from `main` at `b3672026`; alias `SchoolPaymentDb`. Committed locally, **not pushed** (no upstream set; push needs the user's word). No release tag, no deploy.
 - **Every PLAN phase (0 to 8) is done**: masters and cashier accounts, students (paste import, year-end move), payment types and invoices (tariff changes with overpaid preview), cashier with the signed cart and receipts (A5, `/k/:token`, WhatsApp), savings, overpaid balances, scholarships, reports and dashboard, and the guardian portal (phone sign-in, transfer with proof, staff verification). `bun run check`, `bun run test` and `bun run init-project --check` green; each phase checked in the browser at 1280 and 360 px.
@@ -8,18 +8,20 @@
 
 ## Next
 
-Nothing left in PLAN. Waiting for the user: review in the browser (`bun run dev -- --port 5181 --strictPort`, or `bun run seed` against a fresh database), then push, and a release tag `school-payment/v0.1.0` only when asked. On the first deploy `bun run deploy` creates the R2 bucket `school-payment-private-files`. Ideas the SPEC left out, for the user to decide: reminders by WhatsApp for arrears, aging in the arrears report (ahwal-pb `tunggakanPure`), paying from savings in the portal (SPEC §11 says not in v1).
+UX work after a browser review: `docs/school-payment/UX-IA-REVIEW.md` §10 (findings and plan). Item 1 ("belum ditagih" visible) is done but **not committed** (the user has not asked for a commit yet). Next items in §10.2: 2 (Beranda as the bendahara's to-do list), 3 ("Persiapan tahun ajaran" checklist; needs the user's answers: does the school prepare the next year before July, and do class names carry over), then 4–7. After that, as before: push and a release tag `school-payment/v0.1.0` only when asked; on the first deploy `bun run deploy` creates the R2 bucket `school-payment-private-files`. Ideas the SPEC left out: WhatsApp reminders for arrears, aging in the arrears report (ahwal-pb `tunggakanPure`), paying from savings in the portal (SPEC §11: not in v1).
 
 ## What exists
 
 - `src/features/schoolpay/`: `plugin.ts`; `migrations.ts` (`0001_core`, `0002_printed`, `0003_portal`); `contract.ts` (types, parsers, `rupiah`, `isStaff`, `loginName`); `access.ts` (`actorOf` with roles bendahara/kasir/wali, `allow`, `meOf`, `today`, `schoolOf`); `http.ts`; `settings.ts`; `numbers.ts`; `time.ts`; `audit.ts`; `masters.ts`; `staff.ts`; `students.ts`; `types.ts`; `invoices.ts` (`reducedTariff`, `invoicesOf`); `cashier.ts` (`openLines`, `check`, `pay`, `record` (also used to approve a transfer), receipts, voids, transaction list); `counter.ts`; `savings.ts` (`ledger`, `balanceOf`, `insertEntry`, `dateFor`, `mayVoid`); `scholarships.ts`; `reports.ts`; `portal.ts` (guardian links, the guardian's view, transfer requests, `pendingCount`); `files.ts` (proof checks, from donations); `words.ts`; `wa.ts`; `seed.ts` (+ `scripts/seed.ts`); `test-support.ts`; tests per area.
 - `app/`: `Home` (staff dashboard; `PortalHome` for a guardian), `Cashier`, `ReceiptPage`, `Payments`, `Savings`, `Students`, `StudentDetail` + `StudentExtras` (payments, links, guardian accounts), `Types`, `Scholarships`, `Reports`, `Verification` (+ `RequestPage`), `Portal` (`PortalHome`, `PortalStudent`, `MyTransfers`, `RequestBadge`), `Masters`, `Audit`, helpers (`labels`, `fields`, `me.ts`).
+- "Belum ditagih" (UX §10, item 1): `invoices.ts` `MISSING_INVOICE` (SQL condition), `uninvoicedCount`, `missingTypes`, `invoiceStudent` (RPC `schoolpayStudentInvoiceMissing`, `POST /api/schoolpay/students/:id/invoices`); `missing` on the cashier and student-invoices responses, `uninvoiced` on the dashboard and arrears; Siswa filter `?tagihan=belum`; `app/MissingInvoices.tsx` (notice + dialog) on Kasir and the student page.
 - Routes: `api/schoolpay/{me,years,classes,methods,cashiers,students,types,invoices,cashier,payments,savings,scholarships,scholarship-categories,reports,dashboard,portal,requests,audit}`; SPA `/app/{kasir,verifikasi,transaksi,siswa,siswa/:id,tabungan,jenis-pembayaran,beasiswa,laporan,data-sekolah,audit,kuitansi/:id,anak/:id,transfer,transfer/:id}`; public `/k/:token`.
 - Project files: `src/project/config.ts` (`home`, `notes` off; `areas: 'combined'`; role labels; `username` normalize for phone sign-in), `src/project/env.d.ts` (`PRIVATE_FILES`), `wrangler.jsonc` (R2 bucket).
 - Domain source: `/home/fadlee/Projects/ahwal-pb` (the user's). Starter-side references: `origin/usecase/bimbel`, `origin/usecase/donations`.
 
 ## Good to know
 
+- Dev server for the user's review runs on port 5173. Browser review scripts (Playwright, read-only) were in the session scratchpad, not the repo.
 - Local data in this worktree has years 2026/2027 (active, class 7A, three students, SPP and Uang Gedung invoiced; for Budi: payments, savings, a scholarship (Yatim), a guardian account `6281299990001` with password `Wali-password-456!`, and one approved transfer) and 2027/2028 (class 8A, one student moved). Methods include Transfer BSI. `bun run seed` refuses it (a year exists); use a fresh `.wrangler/state` only if the user agrees.
 - Thin routes were generated by a scratch script (`path|METHOD|rpc|args|doc` lines), not in the repo; write new ones by hand.
 - R2 is not emptied between tests: `portal.test.ts` compares object counts. Changing `wrangler.jsonc` bindings needs a dev server restart.

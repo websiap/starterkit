@@ -3,9 +3,10 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { allow } from './access'
 import { writeAudit } from './audit'
 import {
-  amountValue, asRecord, conflict, invalid, isError, lineState, monthLabel, notFound, parseGenerate, parseId, parseTariffChange, SCHOOL_MONTHS, schoolOrder, text,
-  type GenerateInput, type GeneratePreview, type Invoice, type InvoiceLine, type OverpaidLine, type SchoolpayError, type StudentInvoices, type TariffChangeInput, type TariffChangePreview,
+  amountValue, asRecord, conflict, idList, invalid, isError, lineState, monthLabel, notFound, parseGenerate, parseId, parseTariffChange, SCHOOL_MONTHS, schoolOrder, text,
+  type GenerateInput, type GeneratePreview, type Invoice, type InvoiceLine, type MissingType, type OverpaidLine, type SchoolpayError, type StudentInvoices, type TariffChangeInput, type TariffChangePreview,
 } from './contract'
+import { activeYearId } from './masters'
 import { studentById } from './students'
 import { findType, gradesOf } from './types'
 
@@ -84,6 +85,11 @@ export function generateInvoices(sql: SqlStorage, userId: number, value: unknown
   if (isError(input)) return input
   const planned = plan(sql, input)
   if (isError(planned)) return planned
+  createPlanned(sql, planned)
+  return planned.preview
+}
+
+function createPlanned(sql: SqlStorage, planned: Plan) {
   const months = planned.type.kind === 'monthly' ? SCHOOL_MONTHS : [null]
   for (const { studentId, amount } of planned.create) {
     const invoiceId = sql.exec<{ id: number }>('INSERT INTO schoolpay_invoices (student_id, type_id) VALUES (?, ?) RETURNING id', studentId, planned.type.id).one().id
@@ -92,7 +98,52 @@ export function generateInvoices(sql: SqlStorage, userId: number, value: unknown
       sql.exec('INSERT INTO schoolpay_invoice_lines (invoice_id, month, base_tariff, tariff) VALUES (?, ?, ?, ?)', invoiceId, month, amount, tariff)
     }
   }
-  return planned.preview
+}
+
+// ---------- Not invoiced ("belum ditagih") ----------
+
+/**
+ * SQL condition, for a query with a student `s` and their enrollment `e` in a year: an active payment type of that year
+ * that the student has no invoice for. A cancelled invoice counts as one (as in generation): cancelling exempts a student.
+ */
+export const MISSING_INVOICE = `EXISTS (SELECT 1 FROM schoolpay_payment_types mt WHERE mt.year_id = e.year_id AND mt.active = 1
+  AND NOT EXISTS (SELECT 1 FROM schoolpay_invoices mi WHERE mi.student_id = s.id AND mi.type_id = mt.id))`
+
+/** Active, not archived students with a class in `yearId` who miss an invoice of an active type of that year. */
+export const uninvoicedCount = (sql: SqlStorage, yearId: number): number => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM schoolpay_students s
+  JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? AND e.class_id IS NOT NULL
+  WHERE s.status = 'aktif' AND s.archived_at IS NULL AND ${MISSING_INVOICE}`, yearId).one().n
+
+/** The active year's active types a student would get from generation now, with the tariff they would get. */
+export function missingTypes(sql: SqlStorage, studentId: number): MissingType[] {
+  const year = activeYearId(sql)
+  if (year === null) return []
+  return sql.exec<{ id: number; name: string; kind: MissingType['kind']; amount: number }>(`SELECT t.id, t.name, t.kind, coalesce(g.amount, t.amount) AS amount
+    FROM schoolpay_students s JOIN schoolpay_enrollments e ON e.student_id = s.id AND e.year_id = ? JOIN schoolpay_classes c ON c.id = e.class_id
+    JOIN schoolpay_payment_types t ON t.year_id = e.year_id AND t.active = 1
+    LEFT JOIN schoolpay_type_grade_tariffs g ON g.type_id = t.id AND g.grade = c.grade
+    WHERE s.id = ? AND s.status = 'aktif' AND s.archived_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM schoolpay_invoices i WHERE i.student_id = s.id AND i.type_id = t.id)
+    ORDER BY t.sort, t.name COLLATE NOCASE`, year, studentId).toArray().map(row => ({ typeId: row.id, name: row.name, kind: row.kind, amount: row.amount }))
+}
+
+/** `{ typeIds }`: invoices of those missing types for one student, as generation would make them. Bendahara only. */
+export function invoiceStudent(sql: SqlStorage, userId: number, studentId: number, value: unknown): { created: number } | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  if (!studentById(sql, studentId)) return notFound('Siswa')
+  const typeIds = idList(asRecord(value)?.typeIds, 100)
+  if (!typeIds || typeIds.length === 0) return invalid('Pilih jenis pembayaran.')
+  const missing = new Set(missingTypes(sql, studentId).map(type => type.typeId))
+  if (typeIds.some(id => !missing.has(id))) return conflict('Ada jenis yang sudah ditagihkan atau tidak berlaku untuk siswa ini. Muat ulang halaman.')
+  const plans: Plan[] = []
+  for (const typeId of typeIds) {
+    const planned = plan(sql, { typeId, classIds: [], grades: [], studentIds: [studentId], amount: null })
+    if (isError(planned)) return planned
+    plans.push(planned)
+  }
+  for (const planned of plans) createPlanned(sql, planned)
+  return { created: plans.length }
 }
 
 // ---------- Reading ----------
@@ -130,7 +181,7 @@ export function studentInvoices(sql: SqlStorage, userId: number, studentId: numb
   if (isError(actor)) return actor
   const student = studentById(sql, studentId)
   if (!student) return notFound('Siswa')
-  return { student, invoices: invoicesOf(sql, 'i.student_id = ?', studentId) }
+  return { student, invoices: invoicesOf(sql, 'i.student_id = ?', studentId), missing: missingTypes(sql, studentId) }
 }
 
 /** A payment that paid one invoice line: its signed amount on that line. A voided payment stays listed, marked. */

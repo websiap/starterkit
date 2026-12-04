@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CalendarDays, Inbox, PiggyBank, School, UserX, Wallet } from 'lucide-react'
+import { AlertCircle, CalendarDays, FilePlus2, Inbox, PiggyBank, School, UserX, Wallet } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -39,6 +39,9 @@ export default function Home() {
         <StatCard label="Tunggakan" icon={AlertCircle} loading={loading} value={rupiah(d?.arrears ?? 0)} hint={d?.arrearsMonthLabel ? <Link className="underline-offset-4 hover:underline" to="/app/laporan?tab=tunggakan">sampai {d.arrearsMonthLabel}</Link> : undefined} />
         <StatCard label="Saldo tabungan" icon={PiggyBank} loading={loading} value={rupiah(d?.savings ?? 0)} hint={<Link className="underline-offset-4 hover:underline" to="/app/laporan?tab=tabungan">per kelas</Link>} />
       </div>
+      {admin && (d?.uninvoiced ?? 0) > 0 && (
+        <Link to="/app/siswa?tagihan=belum" className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"><FilePlus2 className="size-5" /><span><strong>{d!.uninvoiced} siswa aktif belum ditagih</strong> tahun ini. Tunggakan di atas belum menghitung mereka.</span></Link>
+      )}
       {admin && (d?.pendingRequests ?? 0) > 0 && (
         <Link to="/app/verifikasi" className="flex items-center gap-3 rounded-lg border p-4 hover:bg-accent"><Inbox className="size-5" /><span><strong>{d!.pendingRequests}</strong> transfer dari wali menunggu verifikasi.</span></Link>
       )}

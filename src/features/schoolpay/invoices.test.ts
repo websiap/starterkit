@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
-import { lineState, monthLabel, type AuditRow, type GeneratePreview, type Invoice, type PaymentType, type StudentInvoices, type TariffChangePreview } from './contract'
+import { lineState, monthLabel, type Arrears, type AuditRow, type CashierStudent, type Dashboard, type GeneratePreview, type Invoice, type PaymentType, type StudentInvoices, type TariffChangePreview } from './contract'
 import { school, withSql } from './test-support'
 
 /** School with types SPP (monthly 300k, grade 8: 350k) and Uang Gedung (once 1.5M) in 2026/2027, and three students. */
@@ -162,5 +162,52 @@ describe('access to invoices', () => {
       ['GET', `/api/schoolpay/types/${b.gedung.id}/invoices`, undefined],
     ] as const) expect((await b.send(method, path, body, kasir)).status).toBe(403)
     expect((await b.send('GET', '/api/schoolpay/students/999/invoices')).status).toBe(404)
+  })
+})
+
+describe('students not invoiced ("belum ditagih")', () => {
+  it('lists the missing types per student, counts them in reports and the list, and creates them for one student', async () => {
+    const b = await billing()
+    const buku = await b.json<PaymentType>(b.send('POST', `/api/schoolpay/types?tahun=${b.year.id}`, { name: 'Buku', kind: 'once', amount: 100000, sort: 3, grades: [{ grade: 7, amount: 120000 }] }))
+    await b.send('POST', '/api/schoolpay/invoices/generate', { typeId: b.spp.id })
+    const missing = async (studentId: number) => (await b.json<StudentInvoices>(b.send('GET', `/api/schoolpay/students/${studentId}/invoices`))).missing
+    expect(await missing(b.rina.id)).toEqual([
+      { typeId: b.gedung.id, name: 'Uang Gedung', kind: 'once', amount: 1500000 },
+      { typeId: buku.id, name: 'Buku', kind: 'once', amount: 120000 },
+    ])
+    const counts = async () => ({
+      dashboard: (await b.json<Dashboard>(b.send('GET', '/api/schoolpay/dashboard'))).uninvoiced,
+      arrears: (await b.json<Arrears>(b.send('GET', '/api/schoolpay/reports/arrears'))).uninvoiced,
+      list: (await b.list('?tagihan=belum')).items.map(s => s.name),
+    })
+    expect(await counts()).toEqual({ dashboard: 3, arrears: 3, list: ['Budi', 'Cici', 'Rina'] })
+
+    const invoice = (studentId: number, typeIds: unknown) => b.send('POST', `/api/schoolpay/students/${studentId}/invoices`, { typeIds })
+    expect((await invoice(b.rina.id, [])).status).toBe(400)
+    expect((await invoice(b.rina.id, [b.spp.id])).status).toBe(409)
+    expect((await invoice(b.rina.id, [b.gedung.id, b.spp.id])).status).toBe(409)
+    expect((await invoice(999, [b.gedung.id])).status).toBe(404)
+    const kasir = (await b.member('kasir1', true)).cookie
+    expect((await b.send('POST', `/api/schoolpay/students/${b.rina.id}/invoices`, { typeIds: [b.gedung.id] }, kasir)).status).toBe(403)
+    expect((await b.json<CashierStudent>(b.send('GET', `/api/schoolpay/cashier/${b.rina.id}`, undefined, kasir))).missing.map(t => t.name)).toEqual(['Uang Gedung', 'Buku'])
+
+    expect(await b.json(invoice(b.rina.id, [b.gedung.id, buku.id]))).toEqual({ created: 2 })
+    expect(await missing(b.rina.id)).toEqual([])
+    const rinaBuku = (await b.invoices(b.rina.id)).find(i => i.typeName === 'Buku')!
+    expect(rinaBuku).toMatchObject({ tariff: 120000, lines: [{ month: null, tariff: 120000 }] })
+    expect((await invoice(b.rina.id, [b.gedung.id])).status).toBe(409)
+
+    // A cancelled invoice exempts; a student who left, or has no class this year, is not counted.
+    await invoice(b.budi.id, [b.gedung.id, buku.id])
+    const budiGedung = (await b.invoices(b.budi.id)).find(i => i.typeName === 'Uang Gedung')!
+    await b.send('POST', `/api/schoolpay/invoices/${budiGedung.id}/cancel`, { reason: 'Pindahan' })
+    await b.send('POST', `/api/schoolpay/students/${b.cici.id}/status`, { status: 'keluar' })
+    const dodi = await b.add('1004', 'Dodi', null)
+    expect(await missing(dodi.id)).toEqual([])
+    expect(await counts()).toEqual({ dashboard: 0, arrears: 0, list: [] })
+    // An inactive type is not asked for.
+    await b.send('PUT', `/api/schoolpay/types/${buku.id}`, { name: 'Buku', kind: 'once', amount: 100000, active: false })
+    await b.send('POST', `/api/schoolpay/students/${b.cici.id}/status`, { status: 'aktif' })
+    expect((await missing(b.cici.id)).map(t => t.name)).toEqual(['Uang Gedung'])
   })
 })
