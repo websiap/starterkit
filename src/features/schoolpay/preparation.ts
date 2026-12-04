@@ -10,8 +10,11 @@ import { copyableScholarships } from './scholarships'
 
 /** The year after the one starting `activeStart`. `late`: on `day` the active year has already ended. */
 export function nextYearStatus(sql: SqlStorage, activeStart: number, day: string): NextYearStatus {
-  const start = activeStart + 1
-  const late = day >= `${start}-07-01`
+  return yearStatus(sql, activeStart + 1, day >= `${activeStart + 1}-07-01`)
+}
+
+/** How far the year starting `start` is set up: classes, active types, students with a class, students still to invoice. */
+export function yearStatus(sql: SqlStorage, start: number, late: boolean): NextYearStatus {
   const name = `${start}/${start + 1}`
   const year = sql.exec<{ id: number }>('SELECT id FROM schoolpay_academic_years WHERE start_year = ?', start).toArray()[0]
   if (!year) return { id: null, name, classes: 0, types: 0, students: 0, uninvoiced: 0, late }

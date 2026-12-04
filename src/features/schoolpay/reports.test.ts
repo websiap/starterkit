@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Arrears, DailyCash, Dashboard, Me, PaymentMethod, PaymentType, Receipt, SavingsBalances, StudentInvoices } from './contract'
-import { school, withSql } from './test-support'
+import { school, withSql, world } from './test-support'
 
 /** SPP 300k (generated for Rina 7A, Budi 7A, Sari 7B) and Uang Gedung 1M, a kasir, method ids, and line lookup. */
 async function setup() {
@@ -105,5 +105,35 @@ describe('Beranda work list', () => {
     expect((await s.list('?tagihan=lebih')).items.map(student => student.name)).toEqual(['Rina'])
     const kasir = (await s.member('kasir1', true)).cookie
     expect(await s.json<Dashboard>(s.send('GET', '/api/schoolpay/dashboard', undefined, kasir))).toMatchObject({ overpaid: { students: 0, amount: 0 }, nextYear: null, uninvoiced: 0 })
+  })
+})
+
+describe('Beranda first-use steps', () => {
+  it('start with no academic year', async () => {
+    const empty = await world()
+    expect((await (await empty.send('GET', '/api/schoolpay/dashboard')).json<Dashboard>()).setup).toEqual({
+      year: { id: null, name: '', classes: 0, types: 0, students: 0, uninvoiced: 0, late: false }, transferMethods: 0, cashiers: 0, transactions: 0,
+    })
+  })
+
+  it('follow the active year until it is set up and a first payment is recorded, for the bendahara only', async () => {
+    const s = await school()
+    const board = async (cookie?: string) => (await s.json<Dashboard>(s.send('GET', '/api/schoolpay/dashboard', undefined, cookie))).setup
+    expect(await board()).toMatchObject({ year: { id: s.year.id, name: '2026/2027', classes: 2, types: 0, students: 0 }, transactions: 0 })
+    const spp = await s.json<PaymentType>(s.send('POST', `/api/schoolpay/types?tahun=${s.year.id}`, { name: 'SPP', kind: 'monthly', amount: 100000 }))
+    const rina = await s.add('1001', 'Rina')
+    expect((await board())?.year).toMatchObject({ types: 1, students: 1, uninvoiced: 1 })
+    await s.send('POST', '/api/schoolpay/invoices/generate', { typeId: spp.id })
+    await s.send('POST', '/api/schoolpay/methods', { name: 'Transfer BSI', kind: 'transfer' })
+    const kasir = (await s.member('kasir1', true)).cookie
+    expect(await board()).toMatchObject({ year: { uninvoiced: 0 }, transferMethods: 1, cashiers: 1, transactions: 0 })
+    expect(await board(kasir)).toBeNull()
+
+    const cash = (await s.json<{ items: PaymentMethod[] }>(s.send('GET', '/api/schoolpay/methods'))).items.find(m => m.kind === 'cash')!
+    const { invoices } = await s.json<StudentInvoices>(s.send('GET', `/api/schoolpay/students/${rina.id}/invoices`))
+    expect((await s.send('POST', '/api/schoolpay/payments', { studentId: rina.id, methodId: cash.id, lines: [{ lineId: invoices[0]!.lines[0]!.id, amount: 100000 }] })).status).toBe(201)
+    expect(await board()).toBeNull()
+    await s.add('1002', 'Budi')
+    expect(await board()).toBeNull()
   })
 })

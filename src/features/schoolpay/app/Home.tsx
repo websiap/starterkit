@@ -2,12 +2,12 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, School, UserX, Wallet, type LucideIcon } from 'lucide-react'
+import { AlertCircle, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, UserX, Wallet, type LucideIcon } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
-import { isStaff, rupiah, type AcademicYear, type Dashboard, type NextYearStatus } from '../contract'
+import { isStaff, rupiah, type Dashboard, type NextYearStatus, type SetupStatus } from '../contract'
 import { useMe } from './me'
 import { PortalHome } from './Portal'
 
@@ -63,6 +63,60 @@ function Tasks({ tasks }: { tasks: Task[] }) {
   )
 }
 
+type Step = { title: string; detail: string; to: string; done: boolean }
+
+/**
+ * "Mulai pakai aplikasi": the steps a new school takes once, in order, each opening the page where it is done. The
+ * dashboard stops sending them once the active year is set up and a first payment is recorded.
+ */
+function Setup({ setup }: { setup: SetupStatus }) {
+  const { year } = setup
+  const steps: Step[] = [
+    { title: 'Buat tahun ajaran', detail: 'Tahun ajaran berjalan Juli sampai Juni. Tahun pertama langsung aktif.', to: '/app/data-sekolah', done: year.id !== null },
+    { title: `Buat kelas${year.name ? ` ${year.name}` : ''}`, detail: 'Misalnya 7A, 7B, 8A, masing-masing dengan tingkatnya. Kelas dibuat per tahun ajaran.', to: year.id ? `/app/data-sekolah?tahun=${year.id}` : '/app/data-sekolah', done: year.classes > 0 },
+    { title: 'Buat jenis pembayaran dan tarifnya', detail: 'Misalnya SPP (bulanan) dan Uang Gedung (sekali bayar). Tarif bisa dibedakan per tingkat.', to: '/app/jenis-pembayaran', done: year.types > 0 },
+    { title: 'Masukkan data siswa', detail: 'Tambah satu per satu atau impor dari spreadsheet, lengkap dengan kelasnya.', to: '/app/siswa', done: year.students > 0 },
+    { title: 'Buat tagihan siswa', detail: year.students > 0 && year.uninvoiced > 0 ? `${year.uninvoiced} siswa belum ditagih. Tagihan dibuat dari jenis pembayaran, untuk semua siswa sekaligus.` : 'Tagihan dibuat dari jenis pembayaran, untuk semua siswa sekaligus.', to: '/app/jenis-pembayaran', done: year.students > 0 && year.uninvoiced === 0 },
+    { title: 'Catat pembayaran pertama', detail: 'Di Kasir: pilih siswa, centang tagihan yang dibayar, simpan, lalu cetak kuitansinya.', to: '/app/kasir', done: setup.transactions > 0 },
+  ]
+  const optional: Step[] = [
+    { title: 'Rekening transfer', detail: 'Tambahkan metode transfer (misalnya Transfer BSI) bila wali bisa membayar lewat bank.', to: '/app/data-sekolah?tab=metode', done: setup.transferMethods > 0 },
+    { title: 'Akun kasir', detail: 'Bila ada petugas lain yang ikut mencatat pembayaran.', to: '/app/data-sekolah?tab=kasir', done: setup.cashiers > 0 },
+  ]
+  const current = steps.findIndex(step => !step.done)
+  const done = steps.filter(step => step.done).length
+  return (
+    <section aria-labelledby="setup-title" className="space-y-3 rounded-lg border bg-card p-4 sm:p-6">
+      <div className="space-y-1">
+        <h2 id="setup-title" className="text-lg font-semibold">Mulai pakai aplikasi</h2>
+        <p className="text-sm text-muted-foreground">Ikuti langkah ini berurutan, sekali saja di awal. {done} dari {steps.length} selesai. Daftar ini hilang sendiri setelah semuanya selesai.</p>
+      </div>
+      <ol className="space-y-1">
+        {steps.map((step, index) => <StepRow key={step.title} step={step} number={index + 1} current={index === current} />)}
+      </ol>
+      <div className="space-y-1 border-t pt-3">
+        <p className="text-sm font-medium">Bila perlu</p>
+        <ul className="space-y-1">{optional.map(step => <StepRow key={step.title} step={step} />)}</ul>
+      </div>
+    </section>
+  )
+}
+
+function StepRow({ step, number, current = false }: { step: Step; number?: number; current?: boolean }) {
+  return (
+    <li className={current ? 'flex items-start gap-3 rounded-md bg-accent/60 p-3' : 'flex items-start gap-3 p-3'}>
+      {step.done
+        ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-label="Selesai" />
+        : <span className={current ? 'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground' : 'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-xs text-muted-foreground'}>{number ?? '·'}</span>}
+      <span className="min-w-0 flex-1">
+        <span className={step.done ? 'block text-muted-foreground line-through decoration-muted-foreground/40' : 'block font-medium'}>{step.title}</span>
+        {!step.done && <span className="block text-sm text-muted-foreground">{step.detail}</span>}
+      </span>
+      {!step.done && <Button asChild size="sm" variant={current ? 'default' : 'outline'} className="shrink-0"><Link to={step.to}>{current ? 'Mulai' : 'Buka'}<ChevronRight /></Link></Button>}
+    </li>
+  )
+}
+
 /** A Beranda figure that opens the page behind it; `more` says where, so the card reads as something to open. */
 function CardLink({ to, more, children }: { to: string; more: string; children: ReactNode }) {
   return (
@@ -77,19 +131,10 @@ function CardLink({ to, more, children }: { to: string; more: string; children: 
 export default function Home() {
   const { me } = useMe()
   const board = useQuery<Dashboard>({ queryKey: ['/api/schoolpay/dashboard'], enabled: isStaff(me?.role) })
-  const years = useQuery<{ items: AcademicYear[] }>({ queryKey: ['/api/schoolpay/years'], enabled: me?.role === 'bendahara' })
   if (!me) return <Skeleton className="h-40 w-full" />
   if (!me.role) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Akun Anda belum tertaut ke siswa atau terdaftar sebagai kasir. Hubungi bendahara sekolah." />
   if (me.role === 'wali') return <PortalHome />
   const admin = me.role === 'bendahara'
-  if (admin && years.data && years.data.items.length === 0) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Beranda" description="Ringkasan pembayaran dan tabungan sekolah." />
-        <EmptyState icon={School} title="Belum ada data" description="Mulai dengan membuat tahun ajaran dan kelas, lalu data siswa dan jenis pembayaran." action={<Button asChild><Link to="/app/data-sekolah">Buka Data sekolah</Link></Button>} />
-      </div>
-    )
-  }
   const d = board.data
   const today = me.today
   const loading = board.isLoading
@@ -97,7 +142,8 @@ export default function Home() {
     <div className="space-y-6">
       <PageHeader title="Beranda" description={admin ? 'Pekerjaan yang menunggu, lalu ringkasan pembayaran dan tabungan sekolah.' : 'Ringkasan transaksi yang Anda catat.'}
         actions={<Button asChild><Link to="/app/kasir"><Wallet />Kasir</Link></Button>} />
-      {admin && (d ? <Tasks tasks={tasksOf(d)} /> : <Skeleton className="h-24 w-full" />)}
+      {admin && d?.setup && <Setup setup={d.setup} />}
+      {admin && (!d ? <Skeleton className="h-24 w-full" /> : d.setup ? tasksOf(d).some(task => task.key !== 'uninvoiced') && <Tasks tasks={tasksOf(d).filter(task => task.key !== 'uninvoiced')} /> : <Tasks tasks={tasksOf(d)} />)}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <CardLink to={`/app/transaksi?from=${today}&to=${today}`} more="Lihat transaksi">
           <StatCard className="h-full" label={admin ? 'Pemasukan hari ini' : 'Pemasukan Anda hari ini'} icon={Wallet} loading={loading} value={rupiah(d?.incomeToday ?? 0)} hint={`${d?.transactionsToday ?? 0} transaksi tunai/transfer`} />

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarRange, CheckCircle2, ChevronRight, KeyRound, Pencil, Plus, School, Trash2, UserMinus, UserPlus, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -304,23 +304,28 @@ function CashiersTab() {
   )
 }
 
-/** Data sekolah: academic years and classes, payment methods, cashier accounts. Bendahara only. */
+const TABS = ['tahun', 'metode', 'kasir'] as const
+
+/** Data sekolah (`?tab=metode|kasir`): academic years and classes, payment methods, cashier accounts. Bendahara only. */
 export default function Masters() {
   const { me, loading } = useMe()
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find(name => name === params.get('tab')) ?? 'tahun'
+  const setTab = (next: string) => setParams(current => { const copy = new URLSearchParams(current); if (next === 'tahun') copy.delete('tab'); else copy.set('tab', next); copy.delete('tahun'); return copy }, { replace: true })
   if (loading) return <Skeleton className="h-40 w-full" />
   if (me?.role !== 'bendahara') return <EmptyState icon={KeyRound} title="Hanya untuk bendahara" description="Halaman ini mengatur tahun ajaran, kelas, metode pembayaran, dan akun kasir." />
   return (
     <div className="space-y-6">
       <PageHeader title="Data sekolah" description="Tahun ajaran, kelas, metode pembayaran, dan akun kasir." />
-      <Tabs defaultValue="years">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="years"><CalendarRange />Tahun & kelas</TabsTrigger>
-          <TabsTrigger value="methods"><Wallet />Metode</TabsTrigger>
-          <TabsTrigger value="cashiers"><UserPlus />Kasir</TabsTrigger>
+          <TabsTrigger value="tahun"><CalendarRange />Tahun & kelas</TabsTrigger>
+          <TabsTrigger value="metode"><Wallet />Metode</TabsTrigger>
+          <TabsTrigger value="kasir"><UserPlus />Kasir</TabsTrigger>
         </TabsList>
-        <TabsContent value="years" className="pt-2"><YearsTab /></TabsContent>
-        <TabsContent value="methods" className="pt-2"><MethodsTab /></TabsContent>
-        <TabsContent value="cashiers" className="pt-2"><CashiersTab /></TabsContent>
+        <TabsContent value="tahun" className="pt-2"><YearsTab /></TabsContent>
+        <TabsContent value="metode" className="pt-2"><MethodsTab /></TabsContent>
+        <TabsContent value="kasir" className="pt-2"><CashiersTab /></TabsContent>
       </Tabs>
     </div>
   )

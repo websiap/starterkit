@@ -468,7 +468,11 @@ export type Dashboard = { today: string; incomeToday: number; incomeMonth: numbe
   overpaid: { students: number; amount: number }
   /** Bendahara only, from January of the active year on (registration for the next year starts then); else null. */
   nextYear: NextYearStatus | null
+  /** Bendahara only, until the active year has classes, types and students and a first payment is recorded: the "Mulai pakai aplikasi" steps. Else null. */
+  setup: SetupStatus | null
 }
+/** Beranda's first-use steps: the active year (`id` null: no year yet), transfer methods, cashier accounts, payments recorded. */
+export type SetupStatus = { year: NextYearStatus; transferMethods: number; cashiers: number; transactions: number }
 /** "Persiapan tahun ajaran": the active year, how far the next one is, and what each step would do. */
 export type Preparation = {
   active: { id: number; name: string } | null
