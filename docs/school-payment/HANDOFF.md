@@ -1,14 +1,14 @@
 # Handoff: school-payment
 
-## Where the work stands (2026-12-04, end of day)
+## Where the work stands (2026-12-04, released)
 
-- Branch `usecase/school-payment` in the worktree `../websiap-starterkit-school-payment`, made from `main` at `b3672026`; alias `SchoolPaymentDb`. Committed locally, **not pushed** (no upstream set; push needs the user's word). No release tag, no deploy.
+- Branch `usecase/school-payment` in the worktree `../websiap-starterkit-school-payment`, made from `main` at `b3672026`; alias `SchoolPaymentDb`. Pushed to `origin/usecase/school-payment` (tracking set). Released as `school-payment/v0.1.0` (lightweight tag on `8f782f4e`); no GitHub Release, no deploy.
 - **Every PLAN phase (0 to 8) is done**: masters and cashier accounts, students (paste import, year-end move), payment types and invoices (tariff changes with overpaid preview), cashier with the signed cart and receipts (A5, `/k/:token`, WhatsApp), savings, overpaid balances, scholarships, reports and dashboard, and the guardian portal (phone sign-in, transfer with proof, staff verification). `bun run check`, `bun run test` and `bun run init-project --check` green; each phase checked in the browser at 1280 and 360 px.
 - SPEC approved (decisions in SPEC §11, no open questions). Visual reference: the private interactive prototype https://claude.ai/artifact/V5hyzGdmtD2pkMiYABLEQ3.
 
 ## Next
 
-UX work after a browser review: `docs/school-payment/UX-IA-REVIEW.md` §10 (findings, plan in §10.2, the user's decisions in §10.3). Items 1–3 are committed (`e80d187f`, `12af6069`, `61ecf5de`). Items 4–7 are committed (`b0a98650`), so the §10 plan is finished. Copying scholarships to the next year is committed (`439306f7`). Transaksi, Verifikasi transfer and Beasiswa now open a row in the starter's `DetailDrawer` (`?view=<id>`) instead of another page: done, tested, checked in the browser, **not committed** yet (ask the user). After that, as before: push and a release tag `school-payment/v0.1.0` only when asked; on the first deploy `bun run deploy` creates the R2 bucket `school-payment-private-files`. Ideas the SPEC left out: WhatsApp reminders for arrears, aging in the arrears report (ahwal-pb `tunggakanPure`), paying from savings in the portal (SPEC §11: not in v1).
+Nothing in progress. The UX work after the browser review is done and released: `docs/school-payment/UX-IA-REVIEW.md` §10 (plan in §10.2, all items done; decisions in §10.3), copying scholarships to the next year, and list rows opening in a drawer (Transaksi, Verifikasi transfer, Beasiswa). Next, only when asked: a GitHub Release or the first deploy (`bun run deploy` creates the R2 bucket `school-payment-private-files`); the next release tag is `school-payment/v0.1.1` or later. Ideas the SPEC left out: WhatsApp reminders for arrears, aging in the arrears report (ahwal-pb `tunggakanPure`), paying from savings in the portal (SPEC §11: not in v1).
 
 ## What exists
 
