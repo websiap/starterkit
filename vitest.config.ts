@@ -19,6 +19,8 @@ export default defineConfig({
     ssrPlugin(),
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
+      // Tests never reach Cloudflare (no login in CI); a test fakes a binding that only exists there (Workers AI).
+      remoteBindings: false,
       // Every secret in .dev.vars.example, the project's own included, with a fixed test value.
       miniflare: { bindings: testBindings(parseTemplate(readFileSync('./.dev.vars.example', 'utf8'))) },
     }),
