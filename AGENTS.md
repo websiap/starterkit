@@ -14,6 +14,12 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 
 UI text and API error messages are in Indonesian. Code, comments, commit messages, and docs are in English.
 
+## Reuse before building
+
+- Before you design, plan, or build a piece (a feature, a helper, a test, a step in a spec), look for it on `main` (`README.md`, `docs/plugins/SPEC.md`, `src/features/`) and in the other `usecase/*` branches (`git grep <pattern> origin/usecase/<name>`). Most pieces exist somewhere already: uploads, rate limits, slugs, Markdown, search, sockets, jobs.
+- Import what `main` has. Copy another branch's approach and its tests; never import across branches.
+- Do not plan a check or test that `main` or another branch already proves. Propose a change on `main` only after showing that neither has a way to do it.
+
 ## Layering
 
 - `src/features/<name>/routes/*`: thin. Read the request, validate with the feature's `contract.ts`, call `database(c.env).<method>()`, return JSON or a view. No SQL.
@@ -81,6 +87,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Merging the starter (project branches)
 
+- Work on a project branch in its own worktree next to the main checkout: `git worktree add ../websiap-starterkit-<project> usecase/<project>`. Not under `.claude/worktrees/` (the default of Claude Code's worktree tool). The main checkout stays on `main`.
 - After a push to `main`, GitHub Actions merges it into each project branch that merges cleanly and passes; pull the branch before working on it. For a branch it left alone (a conflict or a failure), run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, installs dependencies, checks names and core edits, typechecks, and runs the tests.
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-main --verify`.
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
