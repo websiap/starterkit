@@ -537,7 +537,7 @@ git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
 
 `.github/workflows/release.yml` checks that the tag is on `usecase/<usecase>`, runs `check` and `test`, then `scripts/release.ts`: a clean build stamped with the usecase, version and commit; a smoke test of `GET /api/version` on `vite preview`; a check that the compressed Worker fits the free plan (3 MB); and `release/<usecase>-<version>.zip` (`worker/`, `client/`, `.dev.vars.example`, `release.json`) with its `.sha256`. `.dev.vars` is never packaged. The files are kept as a workflow artifact, and uploaded to the R2 bucket named by the repository variable `INSTALLER_RELEASES_BUCKET` when it is set. Locally: `RELEASE_USECASE=resto RELEASE_VERSION=1.0.0 bun scripts/release.ts`.
 
-A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`.
+A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`. A project that binds a Vectorize index describes it there too, since `wrangler.jsonc` cannot: `"vectorize": [{ "binding": "VECTORS", "dimensions": 1024, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }]`. The release refuses a binding without exactly one description, and `release.json` carries them for the installer, which creates one index per installation.
 
 `GET /api/version` is public and uncached: `{ usecase, version, commit, migrations }`. A dev build reports `0.0.0-dev`. `migrations` are the build's migration names in order; an upgrade must ship every one of them.
 
