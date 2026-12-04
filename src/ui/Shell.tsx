@@ -29,7 +29,7 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -43,7 +43,7 @@ type Area = {
 
 const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
-/** The enabled clients' hooks (start, session, offlineUser, logout), in order. */
+/** The enabled clients' hooks (start, session, offlineUser, logout, roleLabel), in order. */
 const clients = clientHooks(clientModules, PROJECT)
 const accountItems = clients.flatMap(client => client.account ? [client.account] : [])
 /** The clients' `search` functions for the command palette. */
@@ -53,6 +53,8 @@ const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user,
 /** The "Bantuan" links (pages outside the SPA) the user sees in an area. */
 const linksOf = (area: Area, user: AuthUser) => navLinks(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
+/** The name of the user's role: a client's `roleLabel`, else ProjectConfig `roleLabels`. */
+const roleOf = (user: AuthUser) => accountRoleLabel(clients, user, roleLabel(user.role))
 const homeOf = (area: Area) => COMBINED_AREAS ? '/app' : area.base
 
 /** Notices a newer deploy. Off in development, where Vite reloads changed code itself, and when the commit is unknown. */
@@ -103,12 +105,12 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
           <Avatar className="size-8 rounded-lg">{user.avatar_url && <AvatarImage src={user.avatar_url} alt="" referrerPolicy="no-referrer" />}<AvatarFallback className="rounded-lg">{initials(name)}</AvatarFallback></Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">{roleOf(user)}</span></div>
           <ChevronsUpDown className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleOf(user)}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
         <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
@@ -166,7 +168,7 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
             <ul>{links.map((link) => <li key={link.href}><a className={row} href={link.href} target="_blank" rel="noreferrer"><link.icon className="size-5 shrink-0" /><span className="truncate">{link.label}</span><ExternalLink className="ml-auto size-3.5 opacity-60" aria-label="(tab baru)" /></a></li>)}</ul>
           </section>}
           <section className="border-t pt-3">
-            <p className="px-3 pb-2"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></p>
+            <p className="px-3 pb-2"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleOf(user)}</span></p>
             <ul>
               {cross && <li><a className={row} href={cross.href}><ArrowLeftRight className="size-5 shrink-0" />{cross.label}</a></li>}
               <li><Link className={row} to={profile}><UserRound className="size-5 shrink-0" />Profil saya</Link></li>
@@ -193,7 +195,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const title = useSiteTitle()
   const brand = brandOf(usePublicSettings())
   if (!data) return null
-  const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
+  const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate, roleLabel: roleOf(data.user) } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
   if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}{updateBanner}<Toaster /></>
