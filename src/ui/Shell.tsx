@@ -29,7 +29,7 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -141,15 +141,20 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
   useEffect(() => setOpen(false), [pathname])
   const tab = 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground'
   const row = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm hover:bg-accent'
-  const entry = (item: { path: string; label: string; icon: ComponentType<{ className?: string }> }, className: string, activeClass: string) =>
+  // A button of the bar shows the entry's short label, if it has one; the full label stays its accessible name.
+  const entry = (item: NavItem, className: string, activeClass: string, short = false) => {
+    const label = short ? item.shortLabel ?? item.label : item.label
+    const named = label === item.label ? {} : { 'aria-label': item.label }
+    const content = <><item.icon className="size-5 shrink-0" /><span className="max-w-full truncate">{label}</span></>
     // A page of the other area is in the other bundle: a full page load.
-    inArea(area, item.path)
-      ? <NavLink to={item.path} end={item.path === area.base} className={({ isActive }) => cn(className, isActive && activeClass)}><item.icon className="size-5 shrink-0" /><span className="truncate">{item.label}</span></NavLink>
-      : <a href={item.path} className={className}><item.icon className="size-5 shrink-0" /><span className="truncate">{item.label}</span></a>
+    return inArea(area, item.path)
+      ? <NavLink to={item.path} end={item.path === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
+      : <a href={item.path} className={className} {...named}>{content}</a>
+  }
   return <>
     <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
       <ul className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
-        {tabs.map((item) => <li key={item.path}>{entry(item, tab, 'text-primary')}</li>)}
+        {tabs.map((item) => <li key={item.path}>{entry(item, tab, 'text-primary', true)}</li>)}
         <li>
           <button type="button" aria-haspopup="dialog" aria-expanded={open} className={cn(tab, open && 'text-primary')} onClick={() => setOpen(true)}><Ellipsis className="size-5" />Lainnya</button>
         </li>
