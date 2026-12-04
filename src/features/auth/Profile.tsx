@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { roleLabel, USERNAME_LABEL } from '@/app.config'
+import { USERNAME_LABEL } from '@/app.config'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -14,7 +14,7 @@ import { PasswordForm } from '@/ui/Password'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/ui/components/dialog'
 
 export default function Profile() {
-  const { user, refresh } = useOutletContext<Workspace>()
+  const { user, refresh, roleLabel } = useOutletContext<Workspace>()
   const [name, setName] = useState(user.display_name || user.username)
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
@@ -79,7 +79,7 @@ export default function Profile() {
           </Avatar>
           <div className="min-w-0">
             <p className="break-words font-medium">{accountName}</p>
-            <p className="text-sm text-muted-foreground">{roleLabel(user.role)}</p>
+            <p className="text-sm text-muted-foreground">{roleLabel}</p>
           </div>
         </div>
         {success && <Alert role="status"><AlertDescription>Profil berhasil disimpan.</AlertDescription></Alert>}
@@ -118,7 +118,7 @@ export default function Profile() {
           </div>
           <div><dt className="text-muted-foreground">{USERNAME_LABEL}</dt><dd className="mt-1 break-words font-medium">{user.username}</dd></div>
           <div><dt className="text-muted-foreground">Email</dt><dd className="mt-1 break-words font-medium">{user.email || 'Belum tersedia'}</dd></div>
-          <div><dt className="text-muted-foreground">Peran</dt><dd className="mt-1 font-medium">{roleLabel(user.role)}</dd></div>
+          <div><dt className="text-muted-foreground">Peran</dt><dd className="mt-1 font-medium">{roleLabel}</dd></div>
           <div><dt className="text-muted-foreground">Bergabung</dt><dd className="mt-1 font-medium">{date.format(new Date(user.created_at))}</dd></div>
         </dl>
         {user.has_password && (user.role === 'admin' || getPublicSettings()['auth.loginMode'] !== 'google-only') && <Dialog open={passwordOpen} onOpenChange={changePasswordOpen}>
