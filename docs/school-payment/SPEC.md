@@ -174,7 +174,62 @@ Ported from ahwal-pb (`scholarships`, `scholarshipRulesPure`, `scholarshipsPure`
 - Transaction numbers are configurable (§6.6).
 - Receipts are A5.
 - Students come in by pasting from a spreadsheet; no other import.
+- Onboarding, sample data and reset (2026-12-05, after a three-round grilling): §13.
 
 ## 12. Open questions
 
 None.
+
+## 13. Onboarding, sample data, reset (2026-12-05)
+
+A new school must reach a working app without training, and must be able to try the app on fictional data first
+without fear. Decided with the user in three rounds (private artifact https://claude.ai/artifact/H1PVkf5houb2rqASbCT36y).
+
+### 13.1 Wizard
+
+- Shown to the bendahara, full screen (no sidebar), while onboarding is not done. A new database is not done; a database
+  that already had an academic year when this shipped is marked done by the migration. A kasir sees "Sekolah belum
+  disiapkan" while there is no academic year; a guardian keeps "Akun belum ditautkan".
+- First screen (only while there is no academic year): **Data asli** or **Data contoh** (§13.2).
+- Real path, saved per step through the existing API: school profile (name, address; settings) → academic year (first one
+  active) → classes → payment types and tariffs → students (paste import) → invoices. Profile and year are required; the
+  other steps can be skipped, and the wizard can be left ("Keluar dari wizard") once the year exists. Where the wizard
+  stands is read from the data, not stored.
+- Leaving or finishing marks onboarding done. Beranda then shows the remaining-steps card: skipped steps, the first
+  payment, a transfer method, a cashier account. It has "Lanjutkan wizard" (opens the wizard at the first open step) and
+  "Sembunyikan", and it goes away when every item is done or it is hidden. A database that had a transaction when this
+  shipped starts hidden.
+
+### 13.2 Sample data
+
+- Offered on the wizard's first screen, also in production. Two sizes: **kecil** (two years, grades 7 and 8, about 130
+  students, about a minute) and **besar** (the five-year seed of `bun run seed`, about 3.5 minutes). The bendahara
+  retypes their password; the demo cashier `kasir1` and the demo guardian `0812 0000 0001` get that password and must
+  change it at their first sign-in.
+- The seed runs in the bendahara's browser through the app's own API (the same `seedDemo` as `bun run seed`), with a
+  progress bar; the tab must stay open. It does not change the school profile.
+- While the data is sample data: a "Data contoh" badge in the top bar of every page, a banner on Beranda and the guardian
+  portal, and a CONTOH stamp on receipts (also `/k/:token`), savings slips and printed reports. Sample data never becomes
+  real data: the marks stay until a reset.
+- A seed that stopped (tab closed) leaves the state `running`: the banner reads "Data contoh belum lengkap" with Reset
+  and Ulangi (reset, then seed again).
+
+### 13.3 Reset
+
+- The one exception to "financial records are never edited or deleted". Bendahara only, and only while the data is sample
+  data or the school has no transaction yet: no cashier payment (voided ones count), no savings entry, no guardian
+  transfer request.
+- Guards: the bendahara retypes their password and types `RESET`.
+- Deletes, in one write: every academic year, class, student, payment type, invoice, transaction, savings entry,
+  scholarship and category, transfer request (and its proof file in R2, after the write), counter, payment method other
+  than the three built-in ones (re-created), the audit log, guardian accounts, and with sample data the cashier accounts
+  the seed made. Keeps the bendahara accounts, cashier accounts made before, the school profile and every setting.
+  Writes one audit entry `data.reset`. Onboarding starts again.
+- Offered in the sample-data banner and badge, and at the bottom of Data sekolah while it is allowed.
+
+### 13.4 State
+
+`schoolpay_state` (key, value): `onboarding` = `done`; `demo` = `running` | `ready` with `demo_started_at`;
+`setup_hidden` = `1`. `Me` carries `onboarding` (bendahara, not done), `demo` and `ready` (an academic year exists).
+API under `/api/schoolpay/onboarding`: `GET` (state, steps, `resettable`), `POST finish`, `POST hide`, `POST demo`
+(`{ password, size }`), `POST demo-done`, `POST reset` (`{ password, confirm }`).

@@ -25,5 +25,5 @@ Read in this order: [docs/school-payment/HANDOFF.md](docs/school-payment/HANDOFF
 - Money is an integer number of rupiah. No floats.
 - Access is resolved in the Durable Object from the user id on every call (`actorOf`).
 - A payment, its lines, the invoice lines' `paid`, and any linked savings entry are written in one `write(...)`.
-- Financial records are never edited or deleted: corrections are voids with a reason.
+- Financial records are never edited or deleted: corrections are voids with a reason. The one exception is the reset of SPEC §13.3 (sample data, or a school with no transaction yet).
 - Handoff: rewrite `docs/school-payment/HANDOFF.md` at the end of every session, in the same commit as the work.
