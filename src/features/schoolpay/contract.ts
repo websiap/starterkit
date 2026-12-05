@@ -16,7 +16,16 @@ export const loginName = (typed: string): string => (/^[+\d\s().-]+$/.test(typed
 export type Me = {
   role: Role | null; /** Today in the school's timezone. */ today: string
   /** For printed reports: who prints, and the school's letterhead. */ username: string; school: ReceiptSchool
+  /** Sample data (SPEC 13.2): `running` while the seed runs or after it stopped, `ready` when complete. */ demo: DemoState
+  /** Bendahara only: the onboarding wizard is still to be done (SPEC 13.1). */ onboarding: boolean
+  /** An academic year exists; until then a kasir sees "Sekolah belum disiapkan". */ ready: boolean
 }
+export type DemoState = 'running' | 'ready' | null
+/** The two sizes of sample data (SPEC 13.2). */
+export const DEMO_SIZES = ['kecil', 'besar'] as const
+export type DemoSize = (typeof DEMO_SIZES)[number]
+/** What a reset asks the bendahara to type (SPEC 13.3). */
+export const RESET_WORD = 'RESET'
 
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
 export type SchoolpayError = { error: string; status: 400 | 403 | 404 | 409; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
@@ -357,7 +366,8 @@ export type Transaction = {
 }
 /** One row of the transactions list. */
 export type TransactionRow = { id: number; number: string; date: string; studentId: number; studentName: string; nis: string; methodName: string; total: number; recordedBy: string | null; voided: boolean }
-export type ReceiptSchool = { schoolName: string; schoolAddress: string; footer: string }
+/** `demo`: sample data (SPEC 13.2), stamped CONTOH on paper. */
+export type ReceiptSchool = { schoolName: string; schoolAddress: string; footer: string; demo: boolean }
 export type Receipt = Transaction & ReceiptSchool & { guardianPhone: string; /** The cashier may void it now. */ voidable: boolean }
 
 export type SavingsType = 'deposit' | 'withdrawal'
@@ -551,8 +561,14 @@ export type Dashboard = { today: string; cashToday: number; incomeToday: number;
   /** Bendahara only, until the active year has classes, types and students and a first payment is recorded: the "Mulai pakai aplikasi" steps. Else null. */
   setup: SetupStatus | null
 }
-/** Beranda's first-use steps: the active year (`id` null: no year yet), transfer methods, cashier accounts, payments recorded. */
-export type SetupStatus = { year: NextYearStatus; transferMethods: number; cashiers: number; transactions: number }
+/**
+ * Onboarding (SPEC 13): the wizard's and the remaining-steps card's facts. `year` is the active year (`id` null: no year
+ * yet); `profile` is true once the school's name is not the default; `resettable` says whether a reset is allowed now.
+ */
+export type SetupStatus = {
+  done: boolean; demo: DemoState; hidden: boolean; resettable: boolean; profile: boolean
+  year: NextYearStatus; transferMethods: number; cashiers: number; transactions: number
+}
 /** "Persiapan tahun ajaran": the active year, how far the next one is, and what each step would do. */
 export type Preparation = {
   active: { id: number; name: string } | null

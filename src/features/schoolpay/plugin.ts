@@ -7,6 +7,7 @@ import * as cashier from './cashier'
 import * as invoices from './invoices'
 import * as masters from './masters'
 import { migrations } from './migrations'
+import * as onboarding from './onboarding'
 import * as portal from './portal'
 import * as preparation from './preparation'
 import * as reports from './reports'
@@ -22,6 +23,13 @@ const plugin = definePlugin({
   migrations,
   rpc: {
     schoolpayMe: read(({ sql }: RpcContext, userId: number) => meOf(sql, userId)),
+
+    schoolpayOnboarding: read(({ sql }: RpcContext, userId: number) => onboarding.onboardingOf(sql, userId)),
+    schoolpayOnboardingFinish: write(({ sql }: RpcContext, userId: number) => onboarding.finishOnboarding(sql, userId)),
+    schoolpayOnboardingHide: write(({ sql }: RpcContext, userId: number) => onboarding.hideSetup(sql, userId)),
+    schoolpayDemoStart: write(({ storage, env }: RpcContext, userId: number, input: unknown) => onboarding.startDemo(storage, env.AUTH_PEPPER, userId, input)),
+    schoolpayDemoFinish: write(({ sql }: RpcContext, userId: number) => onboarding.finishDemo(sql, userId)),
+    schoolpayReset: write(({ storage, env }: RpcContext, userId: number, input: unknown) => onboarding.resetSchool(storage, env.AUTH_PEPPER, userId, input)),
 
     schoolpayYearList: read(({ sql }: RpcContext, userId: number) => masters.listYears(sql, userId)),
     schoolpayYearCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => masters.createYear(sql, userId, input)),

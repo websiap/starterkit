@@ -197,13 +197,16 @@ without fear. Decided with the user in three rounds (private artifact https://cl
   stands is read from the data, not stored.
 - Leaving or finishing marks onboarding done. Beranda then shows the remaining-steps card: skipped steps, the first
   payment, a transfer method, a cashier account. It has "Lanjutkan wizard" (opens the wizard at the first open step) and
-  "Sembunyikan", and it goes away when every item is done or it is hidden. A database that had a transaction when this
+  "Sembunyikan". It goes away when it is hidden, or once a first payment, a transfer method and a cashier account
+  exist (the year's own steps come before a first payment; a student invoiced late after that is Beranda's ordinary
+  "belum ditagih" task). A database that had a transaction when this
   shipped starts hidden.
 
 ### 13.2 Sample data
 
-- Offered on the wizard's first screen, also in production. Two sizes: **kecil** (two years, grades 7 and 8, about 130
-  students, about a minute) and **besar** (the five-year seed of `bun run seed`, about 3.5 minutes). The bendahara
+- Offered on the wizard's first screen, also in production. Two sizes: **kecil** (two years, grades 7 and 8, about 110
+  students, about a minute) and **besar** (the five-year seed of `bun run seed`, three to five minutes). Both are slower
+  on a cold or busy server. The bendahara
   retypes their password; the demo cashier `kasir1` and the demo guardian `0812 0000 0001` get that password and must
   change it at their first sign-in.
 - The seed runs in the bendahara's browser through the app's own API (the same `seedDemo` as `bun run seed`), with a

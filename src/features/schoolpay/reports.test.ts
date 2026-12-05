@@ -146,18 +146,18 @@ describe('Beranda work list', () => {
   })
 })
 
-describe('Beranda first-use steps', () => {
-  it('start with no academic year', async () => {
+describe('Beranda remaining-steps card', () => {
+  it('waits for the onboarding wizard', async () => {
     const empty = await world()
-    expect((await (await empty.send('GET', '/api/schoolpay/dashboard')).json<Dashboard>()).setup).toEqual({
-      year: { id: null, name: '', classes: 0, types: 0, students: 0, uninvoiced: 0, late: false }, transferMethods: 0, cashiers: 0, transactions: 0,
-    })
+    expect((await (await empty.send('GET', '/api/schoolpay/dashboard')).json<Dashboard>()).setup).toBeNull()
   })
 
-  it('follow the active year until it is set up and a first payment is recorded, for the bendahara only', async () => {
+  it('follows the active year after the wizard until a first payment, a transfer method and a cashier exist, for the bendahara only', async () => {
     const s = await school()
     const board = async (cookie?: string) => (await s.json<Dashboard>(s.send('GET', '/api/schoolpay/dashboard', undefined, cookie))).setup
-    expect(await board()).toMatchObject({ year: { id: s.year.id, name: '2026/2027', classes: 2, types: 0, students: 0 }, transactions: 0 })
+    expect(await board()).toBeNull()
+    await s.send('POST', '/api/schoolpay/onboarding/finish')
+    expect(await board()).toMatchObject({ done: true, year: { id: s.year.id, name: '2026/2027', classes: 2, types: 0, students: 0 }, transactions: 0 })
     const spp = await s.json<PaymentType>(s.send('POST', `/api/schoolpay/types?tahun=${s.year.id}`, { name: 'SPP', kind: 'monthly', amount: 100000 }))
     const rina = await s.add('1001', 'Rina')
     expect((await board())?.year).toMatchObject({ types: 1, students: 1, uninvoiced: 1 })

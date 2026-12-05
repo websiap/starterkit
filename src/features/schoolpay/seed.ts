@@ -1,11 +1,12 @@
-// The demo data of `bun run seed` (scripts/seed.ts), written against a `send` function so the same code runs over HTTP
-// against a Worker and, in the plugin's tests, through the Worker's own `fetch`. Fictional data only.
+// The demo data of `bun run seed` (scripts/seed.ts) and of the wizard's "Data contoh" (SPEC 13.2, size `kecil` or
+// `besar`), written against a `send` function so the same code runs over HTTP against a Worker, in the bendahara's
+// browser, and in the plugin's tests through the Worker's own `fetch`. Fictional data only.
 //
 // A junior high school (SMP) that opened four years before the current school year: five academic years, the first with
 // grade 7 only, the first graduation at the end of the third. Every record goes through the same API the app uses, as
 // the bendahara, dated in the past where it happened in the past; so receipts, savings, arrears, reports and the audit
 // log read as they would after five years of use.
-import type { CashierStudent, Me, OpenLine, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
+import type { CashierStudent, DemoSize, Me, OpenLine, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
 import { SCHOOL_MONTHS } from './contract'
 import { schoolYearStart } from './time'
 
@@ -19,9 +20,21 @@ export const DEMO_GUARDIAN = '0812 0000 0001'
 
 /** A fictional school, for letterheads on receipts and reports. */
 const SCHOOL = { name: 'SMP Cendekia Mandiri', address: 'Jl. Flamboyan No. 8, Sukamaju, Bandung' }
-const YEARS = 5
-/** Grade 7 classes opened each year, oldest first: the school grows. */
-const INTAKE_CLASSES = [2, 3, 3, 3, 4]
+/**
+ * The sizes of sample data (SPEC 13.2): how many academic years, and the grade 7 classes opened each year, oldest first
+ * (the school grows). `besar` is `bun run seed`; `kecil` is a school in its second year (grades 7 and 8).
+ */
+const SIZES: Record<DemoSize, { years: number; intake: number[] }> = {
+  besar: { years: 5, intake: [2, 3, 3, 3, 4] },
+  kecil: { years: 2, intake: [2, 2] },
+}
+export type SeedOptions = {
+  size?: DemoSize
+  /** Set the fictional school's name and address (`bun run seed`); the in-app sample data leaves the profile alone. */
+  profile?: boolean
+  /** Called with 0…1 as the years are written. */
+  progress?: (fraction: number) => void
+}
 const LETTERS = 'ABCDEF'
 
 const BOYS = ['Ahmad', 'Muhammad', 'Rizky', 'Fajar', 'Dimas', 'Bagas', 'Arya', 'Raka', 'Farhan', 'Ilham', 'Naufal', 'Hafiz', 'Daffa', 'Rafi', 'Alif', 'Yusuf', 'Zaki', 'Fikri', 'Aditya', 'Bima', 'Galih', 'Rendi', 'Satria', 'Haikal', 'Irfan', 'Kevin', 'Gilang', 'Reza', 'Azka', 'Fathan']
@@ -52,7 +65,9 @@ const roundTo = (value: number, step: number) => Math.round(value / step) * step
  * late, per semester, in arrears), a few voided; savings with deposits, a study-tour withdrawal and payouts at
  * graduation. Also a cashier account and a guardian account with two children.
  */
-export async function seedDemo(api: Send, password: string, log: (line: string) => void = () => {}) {
+export async function seedDemo(api: Send, password: string, log: (line: string) => void = () => {}, options: SeedOptions = {}) {
+  const { years: YEARS, intake: INTAKE_CLASSES } = SIZES[options.size ?? 'besar']
+  const progress = options.progress ?? (() => {})
   let state = 20261205
   const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 2 ** 32 }
   const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)]!
@@ -66,7 +81,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
   const first = current - (YEARS - 1)
 
   log('Identitas sekolah, metode pembayaran, kasir, dan kategori beasiswa…')
-  await api('PUT', '/api/admin/settings/schoolpay', { changes: { 'schoolpay.schoolName': SCHOOL.name, 'schoolpay.schoolAddress': SCHOOL.address } })
+  if (options.profile ?? true) await api('PUT', '/api/admin/settings/schoolpay', { changes: { 'schoolpay.schoolName': SCHOOL.name, 'schoolpay.schoolAddress': SCHOOL.address } })
   await api('POST', '/api/schoolpay/methods', { name: 'Transfer BSI', kind: 'transfer', sort: 10 })
   await api('POST', '/api/schoolpay/methods', { name: 'Transfer Mandiri', kind: 'transfer', sort: 11 })
   await api('POST', '/api/schoolpay/cashiers', { username: 'kasir1', password })
@@ -117,6 +132,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     const yearName = `${start}/${start + 1}`
     const end = `${start + 1}-06-30` < today ? `${start + 1}-06-30` : today
     const complete = `${start + 1}-06-30` < today
+    progress(y / YEARS)
     log(`Tahun ajaran ${yearName}…`)
     const year = await api<{ id: number }>('POST', '/api/schoolpay/years', { startYear: start })
     yearIds.push(year.id)
@@ -140,7 +156,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
         const size = between(y === 0 ? 22 : 25, y === 0 ? 28 : 31)
         for (let i = 0; i < size; i++) {
           let pupil: Pupil
-          if (y === 2 && records.length === 0) {
+          if (y === Math.max(0, YEARS - 3) && records.length === 0) {
             pupil = { ...newPupil(start, 7), guardianPhone: DEMO_GUARDIAN.replace(/\s/g, ''), demo: true, profile: 'telat', saver: true, aid: null }
             demoOlder = pupil
           } else if (y === YEARS - 1 && records.length === 0 && demoOlder) {
@@ -377,6 +393,8 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
       const batch = ops.slice(i, j)
       for (let k = 0; k < batch.length; k += 8) await Promise.all(batch.slice(k, k + 8).map(op => op.run()))
       i = j
+      // Payments take most of a year's time: the first fifth is its classes, students and invoices.
+      progress((y + 0.2 + 0.8 * (i / ops.length)) / YEARS)
     }
     log(`  ${enrolled.length} siswa, ${ops.length} transaksi dan setoran.`)
 
@@ -406,6 +424,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     }
   }
 
+  progress(1)
   log('Akun wali…')
   if (demoOlder) await api('POST', `/api/schoolpay/students/${demoOlder.id}/guardians`, { phone: DEMO_GUARDIAN, password })
   if (demoYounger) await api('POST', `/api/schoolpay/students/${demoYounger.id}/guardians`, { phone: DEMO_GUARDIAN, password })

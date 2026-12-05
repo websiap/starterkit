@@ -21,6 +21,7 @@ import { Field } from './fields'
 import { LineBadge, Money } from './labels'
 import { useMe } from './me'
 import { ABOVE_ROW, ROW_LINK } from './rows'
+import { DemoBanner } from './DemoMark'
 
 const STATUS_CLASS: Record<RequestStatus, string> = {
   menunggu: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
@@ -42,6 +43,7 @@ export function PortalHome() {
   return (
     <div className="space-y-6">
       <PageHeader title="Beranda" description="Tagihan, kuitansi, dan tabungan anak Anda. Bayar lewat transfer lalu unggah buktinya; petugas sekolah akan memverifikasi." />
+      <DemoBanner />
       {items.length === 0 ? <EmptyState title="Belum ada siswa tertaut" description="Hubungi bendahara sekolah." /> : (
         <div className="grid gap-3 sm:grid-cols-2">
           {items.map(({ student, due, remaining, savings, pending }) => (

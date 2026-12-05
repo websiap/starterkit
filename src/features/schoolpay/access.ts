@@ -1,5 +1,6 @@
 import { getSetting } from '@/features/settings/read'
 import { forbidden, type Me, type ReceiptSchool, type Role, type SchoolpayError } from './contract'
+import { demoState, hasYear, onboardingDone } from './onboarding'
 import { localDate } from './time'
 
 // Runs inside the Durable Object. The browser's session hint only hides menu entries: every RPC method resolves the
@@ -28,7 +29,12 @@ export function allow(sql: SqlStorage, userId: number, ...roles: Role[]): Actor 
 /** What `GET /api/schoolpay/me` returns. */
 export function meOf(sql: SqlStorage, userId: number): Me {
   const username = sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', userId).toArray()[0]?.username ?? ''
-  return { role: actorOf(sql, userId).role, today: today(sql), username, school: schoolOf(sql) }
+  const role = actorOf(sql, userId).role
+  const ready = hasYear(sql)
+  return {
+    role, today: today(sql), username, school: schoolOf(sql), ready,
+    demo: role ? demoState(sql) : null, onboarding: role === 'bendahara' && !onboardingDone(sql),
+  }
 }
 
 /** Today in the school's timezone. */
@@ -37,4 +43,5 @@ export const today = (sql: SqlStorage) => localDate(getSetting(sql, 'schoolpay.t
 /** The school's name, address and receipt footer, for receipts and savings slips. */
 export const schoolOf = (sql: SqlStorage): ReceiptSchool => ({
   schoolName: getSetting(sql, 'schoolpay.schoolName'), schoolAddress: getSetting(sql, 'schoolpay.schoolAddress'), footer: getSetting(sql, 'schoolpay.receiptFooter'),
+  demo: demoState(sql) !== null,
 })

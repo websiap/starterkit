@@ -1,12 +1,13 @@
 import { allow, today } from './access'
 import {
   isError, MONTH_NAMES, monthLabel, notFound, schoolOrder, SCHOOL_MONTHS,
-  type Arrears, type ArrearsClass, type ArrearsItem, type ArrearsStudent, type CashItem, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SavingsGroup, type StudentStatus, type SchoolpayError, type SetupStatus,
+  type Arrears, type ArrearsClass, type ArrearsItem, type ArrearsStudent, type CashItem, type CashRow, type DailyCash, type Dashboard, type SavingsBalanceClass, type SavingsBalanceRow, type SavingsBalances, type SavingsGroup, type StudentStatus, type SchoolpayError,
 } from './contract'
 import { uninvoicedCount } from './invoices'
 import { activeYearId } from './masters'
+import { remainingSteps } from './onboarding'
 import { pendingCount } from './portal'
-import { nextYearStatus, yearStatus } from './preparation'
+import { nextYearStatus } from './preparation'
 import { schoolYearStart } from './time'
 
 // Reports (SPEC 10): daily cash per cashier and method, arrears per class and student up to a month, savings
@@ -192,25 +193,9 @@ export function dashboard(sql: SqlStorage, userId: number): Dashboard | Schoolpa
   return {
     overpaid: admin ? overpaidTotal(sql) : { students: 0, amount: 0 },
     nextYear: admin && year && day >= `${year.start_year + 1}-01-01` ? nextYearStatus(sql, year.start_year, day) : null,
-    setup: admin ? setupStatus(sql, year?.start_year ?? null) : null,
+    setup: admin ? remainingSteps(sql) : null,
     today: day, cashToday: cashOf(dailyCash(sql, userId, day)), incomeToday: todays.total, transactionsToday: todays.count, incomeMonth: income(`${day.slice(0, 7)}-01`).total,
     arrears: owed && !isError(owed) ? owed.amount : 0, arrearsMonthLabel: owed && !isError(owed) ? owed.monthLabel : '', savings, pendingRequests: pendingCount(sql), uninvoiced: admin && year ? uninvoicedCount(sql, year.id) : 0,
-  }
-}
-
-/**
- * The first-use steps, until the active year has classes, types and students and a first payment is recorded; null after
- * that for good (a student invoiced late is Beranda's ordinary "belum ditagih" task).
- */
-function setupStatus(sql: SqlStorage, activeStart: number | null): SetupStatus | null {
-  const count = (query: string) => sql.exec<{ n: number }>(query).one().n
-  const transactions = count('SELECT count(*) AS n FROM schoolpay_transactions')
-  const year = activeStart === null ? { id: null, name: '', classes: 0, types: 0, students: 0, uninvoiced: 0, late: false } : yearStatus(sql, activeStart, false)
-  if (year.classes > 0 && year.types > 0 && year.students > 0 && transactions > 0) return null
-  return {
-    year, transactions,
-    transferMethods: count("SELECT count(*) AS n FROM schoolpay_methods WHERE kind = 'transfer' AND active = 1"),
-    cashiers: count('SELECT count(*) AS n FROM schoolpay_staff'),
   }
 }
 

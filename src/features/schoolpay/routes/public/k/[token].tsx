@@ -26,6 +26,7 @@ export const GET: Handler<Env> = async (c) => {
       <hr />
       <p class="muted">Kuitansi {r.number}</p>
       {r.voided && <div class="void">Kuitansi ini telah dibatalkan.</div>}
+      {r.demo && <div class="void">CONTOH: data fiktif dari uji coba aplikasi, bukan kuitansi yang sah.</div>}
       <dl>
         <dt>Siswa</dt><dd>{r.studentName} ({r.nis}){r.className ? ` · ${r.className}` : ''}</dd>
         <dt>Tanggal</dt><dd>{day(r.date)}</dd>

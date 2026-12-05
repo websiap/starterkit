@@ -218,4 +218,15 @@ export const migrations: Migration[] = [
   ALTER TABLE schoolpay_transactions ADD COLUMN request_id INTEGER REFERENCES schoolpay_payment_requests(id);
   CREATE UNIQUE INDEX schoolpay_transactions_request ON schoolpay_transactions(request_id) WHERE request_id IS NOT NULL;`,
   },
+  {
+    // Onboarding, sample data and reset (SPEC 13.4). A school that already has a year has finished onboarding; one that
+    // already has a payment does not get the remaining-steps card back.
+    name: 'schoolpay_0004_onboarding',
+    sql: `CREATE TABLE schoolpay_state (
+    key TEXT PRIMARY KEY CHECK(key IN ('onboarding', 'demo', 'demo_started_at', 'setup_hidden')),
+    value TEXT NOT NULL CHECK(length(value) <= 40)
+  );
+  INSERT INTO schoolpay_state (key, value) SELECT 'onboarding', 'done' WHERE EXISTS (SELECT 1 FROM schoolpay_academic_years);
+  INSERT INTO schoolpay_state (key, value) SELECT 'setup_hidden', '1' WHERE EXISTS (SELECT 1 FROM schoolpay_transactions);`,
+  },
 ]

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ReceiptSchool } from '../contract'
+import { useMe } from './me'
 
 // Printing (receipts, savings slips and statements, reports). A paper is its own document, mounted at the end of
 // <body> only while printing: the app is not shown on paper at all (display: none, not just hidden), so nothing of
@@ -30,6 +31,7 @@ const STYLE = (size: 'A4' | 'A5', footer: string | null) => `
   .print-doc section { break-inside: auto }
   .print-doc h2, .print-doc h3 { break-after: avoid }
   .print-doc .page-break { break-before: page }
+  .print-doc .demo-stamp { position: fixed; top: 42%; left: 0; right: 0; text-align: center; font-size: 64pt; font-weight: 700; letter-spacing: 8pt; color: rgba(200, 0, 0, 0.16); transform: rotate(-28deg); pointer-events: none }
 }`
 
 /**
@@ -37,7 +39,9 @@ const STYLE = (size: 'A4' | 'A5', footer: string | null) => `
  * the page margin. Mount it only while printing (`usePrint`).
  */
 export function PrintDocument({ size, footer = null, children }: { size: 'A4' | 'A5'; footer?: string | null; children: ReactNode }) {
-  return createPortal(<div className="print-doc"><style>{STYLE(size, footer)}</style>{children}</div>, document.body)
+  // Sample data (SPEC 13.2) is stamped CONTOH on every page.
+  const demo = !!useMe().me?.demo
+  return createPortal(<div className="print-doc"><style>{STYLE(size, footer)}</style>{demo && <div className="demo-stamp" aria-hidden>CONTOH</div>}{children}</div>, document.body)
 }
 
 /**

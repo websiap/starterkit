@@ -1,6 +1,7 @@
 import { BarChart3, BadgeCheck, CalendarRange, Database, FileText, GraduationCap, History, Home, PiggyBank, Receipt, ScrollText, Users, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { isStaff, type Role } from './contract'
+import { DemoBadge } from './app/DemoMark'
 import { loadMe, roleNow } from './app/me'
 
 const bendahara = () => roleNow() === 'bendahara'
@@ -24,6 +25,8 @@ export default defineClient({
     { area: 'app', path: '/app/data-sekolah', label: 'Data sekolah', icon: Database, order: 60, group: 'Pengelolaan', visible: bendahara },
     { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: bendahara },
   ],
+  // Sample data (SPEC 13.2): a badge in the top bar of every page.
+  header: { app: DemoBadge },
   session: (user) => loadMe(user !== null),
   // Sidebar, header and profile name the school role rather than the account's admin/member.
   roleLabel: () => { const role = roleNow(); return role ? ROLE_LABELS[role] : null },

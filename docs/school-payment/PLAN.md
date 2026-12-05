@@ -60,10 +60,10 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - [x] Manual transfer request with proof upload; staff queue, approve (re-check, one write), reject, cancel.
 
 ### 9. Onboarding, sample data, reset (SPEC §13)
-- [ ] State migration, `onboarding.ts` (state, finish, hide, demo start/finish, reset), routes, `Me` fields, seed sizes.
-- [ ] Wizard (`app/Onboarding.tsx`), remaining-steps card, kasir notice.
-- [ ] Sample-data marks (badge, banners, CONTOH stamp), reset dialog, Data sekolah section.
-- [ ] Tests (`onboarding.test.ts`), browser check at 1280 and 360 px.
+- [x] State migration, `onboarding.ts` (state, finish, hide, demo start/finish, reset), routes, `Me` fields, seed sizes.
+- [x] Wizard (`app/Onboarding.tsx`), remaining-steps card, kasir notice.
+- [x] Sample-data marks (badge, banners, CONTOH stamp), reset dialog, Data sekolah section.
+- [x] Tests (`onboarding.test.ts`), browser check at 1280 and 360 px.
 
 ## Log
 
@@ -78,3 +78,4 @@ Exit: admin sees an empty dashboard; an unlinked member sees "belum ditautkan"; 
 - 2026-12-04: phase 7 done: `reports.ts` (daily cash per cashier and method, payments and counter savings, without voids and money-less methods; arrears per class and student up to a month with one-time lines, as month runs `SPP: Okt–Des`; savings balances per class; dashboard), page Laporan (`/app/laporan`, tabs Setoran kasir, Tunggakan, Tabungan, each with copy to spreadsheet and A4 print) and Beranda cards; `reports.test.ts`. ahwal-pb's `tunggakanPure` (aging, due days, letters) was not ported: SPEC asks for arrears up to a month only. Check and test green; browser check at 1280 and 360 px.
 - 2026-12-04: phase 8 done, PLAN complete: migration `schoolpay_0003_portal` (guardians, payment requests and their lines, `request_id` on transactions), role `wali`, sign-in by phone number (`username.normalize` = `loginName` in `contract.ts`), setting `schoolpay.bankAccounts`, R2 bucket `PRIVATE_FILES` for proofs (`files.ts` from usecase/donations); `portal.ts` (links, the guardian's view, requests: create with proof, approve through `cashier.record` in one write, reject, cancel; proof route), pages Beranda (portal), `/app/anak/:id`, `/app/transfer`, `/app/transfer/:id`, `/app/verifikasi`, and the guardian accounts on the student page; the seed links a guardian; `portal.test.ts`. Check and test green; browser check of the whole flow (link, phone sign-in with the forced password change, transfer with a proof, approve) at 1280 and 360 px.
 - 2026-12-05: phase 9 specified (SPEC §13) after a three-round grilling on onboarding.
+- 2026-12-05: phase 9 done: migration `schoolpay_0004_onboarding` (`schoolpay_state`, backfill for live schools), `onboarding.ts` (facts, finish, hide, demo start/finish, reset in one transaction with password and RESET), routes under `/api/schoolpay/onboarding`, `Me.demo/onboarding/ready`, `ReceiptSchool.demo`; seed sizes `kecil`/`besar` with `profile: false` and progress; `app/Onboarding.tsx` (full-screen wizard), `app/DemoMark.tsx` (header badge, banners), `app/ResetDialog.tsx`, remaining-steps card on Beranda, Data sekolah "Mulai ulang", CONTOH stamp on paper and `/k/:token`; `onboarding.test.ts`; check and test green; browser check at 1280 and 360 px on a separate local state.

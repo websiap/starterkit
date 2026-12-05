@@ -12,7 +12,7 @@ describe('migration and plugin', () => {
     expect(tables).toEqual([
       'schoolpay_academic_years', 'schoolpay_audit', 'schoolpay_classes', 'schoolpay_counters', 'schoolpay_enrollments', 'schoolpay_guardians', 'schoolpay_invoice_lines',
       'schoolpay_invoices', 'schoolpay_methods', 'schoolpay_payment_request_lines', 'schoolpay_payment_requests', 'schoolpay_payment_types', 'schoolpay_savings', 'schoolpay_scholarship_categories', 'schoolpay_scholarships',
-      'schoolpay_staff', 'schoolpay_students', 'schoolpay_transaction_lines', 'schoolpay_transactions', 'schoolpay_type_grade_tariffs',
+      'schoolpay_staff', 'schoolpay_state', 'schoolpay_students', 'schoolpay_transaction_lines', 'schoolpay_transactions', 'schoolpay_type_grade_tariffs',
     ])
     const methods = await withSql(sql => sql.exec<{ kind: string }>('SELECT kind FROM schoolpay_methods ORDER BY sort').toArray().map(row => row.kind))
     expect(methods).toEqual(['cash', 'savings', 'offset'])

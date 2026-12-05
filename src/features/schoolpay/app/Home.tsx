@@ -1,14 +1,17 @@
 /** @jsxImportSource react */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertCircle, Banknote, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, UserX, Wallet, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Banknote, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, FilePlus2, Inbox, PiggyBank, Scale, School, UserX, Wallet, type LucideIcon } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { isStaff, rupiah, type Dashboard, type NextYearStatus, type SetupStatus } from '../contract'
+import { request } from '@/ui/shared'
+import { DemoBanner } from './DemoMark'
 import { useMe } from './me'
+import { Onboarding } from './Onboarding'
 import { PortalHome } from './Portal'
 
 const PREPARE = '/app/persiapan'
@@ -74,38 +77,40 @@ function Tasks({ tasks }: { tasks: Task[] }) {
 type Step = { title: string; detail: string; to: string; done: boolean }
 
 /**
- * "Mulai pakai aplikasi": the steps a new school takes once, in order, each opening the page where it is done. The
- * dashboard stops sending them once the active year is set up and a first payment is recorded.
+ * After the onboarding wizard (SPEC 13.1): what is still open, each opening the page where it is done, with "Lanjutkan
+ * panduan" for the wizard's own steps and "Sembunyikan". The dashboard stops sending it once every item is done or it is hidden.
  */
-function Setup({ setup }: { setup: SetupStatus }) {
+function Setup({ setup, onResume }: { setup: SetupStatus; onResume: () => void }) {
   const { year } = setup
+  const yearLink = year.id ? `/app/data-sekolah?tahun=${year.id}` : '/app/data-sekolah'
   const steps: Step[] = [
-    { title: 'Buat tahun ajaran', detail: 'Tahun ajaran berjalan Juli sampai Juni. Tahun pertama langsung aktif.', to: '/app/data-sekolah', done: year.id !== null },
-    { title: `Buat kelas${year.name ? ` ${year.name}` : ''}`, detail: 'Misalnya 7A, 7B, 8A, masing-masing dengan tingkatnya. Kelas dibuat per tahun ajaran.', to: year.id ? `/app/data-sekolah?tahun=${year.id}` : '/app/data-sekolah', done: year.classes > 0 },
+    { title: `Buat kelas${year.name ? ` ${year.name}` : ''}`, detail: 'Misalnya 7A, 7B, 8A, masing-masing dengan tingkatnya.', to: yearLink, done: year.classes > 0 },
     { title: 'Buat jenis pembayaran dan tarifnya', detail: 'Misalnya SPP (bulanan) dan Uang Gedung (sekali bayar). Tarif bisa dibedakan per tingkat.', to: '/app/jenis-pembayaran', done: year.types > 0 },
-    { title: 'Masukkan data siswa', detail: 'Tambah satu per satu atau impor dari spreadsheet, lengkap dengan kelasnya.', to: '/app/siswa', done: year.students > 0 },
-    { title: 'Buat tagihan siswa', detail: year.students > 0 && year.uninvoiced > 0 ? `${year.uninvoiced} siswa belum ditagih. Tagihan dibuat dari jenis pembayaran, untuk semua siswa sekaligus.` : 'Tagihan dibuat dari jenis pembayaran, untuk semua siswa sekaligus.', to: '/app/jenis-pembayaran', done: year.students > 0 && year.uninvoiced === 0 },
+    { title: 'Masukkan data siswa', detail: 'Tambah satu per satu atau tempel dari spreadsheet, lengkap dengan kelasnya.', to: '/app/siswa', done: year.students > 0 },
+    { title: 'Buat tagihan siswa', detail: year.students > 0 && year.uninvoiced > 0 ? `${year.uninvoiced} siswa belum ditagih.` : 'Dibuat dari jenis pembayaran, untuk semua siswa sekaligus.', to: '/app/jenis-pembayaran', done: year.students > 0 && year.uninvoiced === 0 },
     { title: 'Catat pembayaran pertama', detail: 'Di Kasir: pilih siswa, centang tagihan yang dibayar, simpan, lalu cetak kuitansinya.', to: '/app/kasir', done: setup.transactions > 0 },
-  ]
-  const optional: Step[] = [
     { title: 'Rekening transfer', detail: 'Tambahkan metode transfer (misalnya Transfer BSI) bila wali bisa membayar lewat bank.', to: '/app/data-sekolah?tab=metode', done: setup.transferMethods > 0 },
     { title: 'Akun kasir', detail: 'Bila ada petugas lain yang ikut mencatat pembayaran.', to: '/app/data-sekolah?tab=kasir', done: setup.cashiers > 0 },
   ]
+  const wizardOpen = steps.slice(0, 4).some(step => !step.done)
   const current = steps.findIndex(step => !step.done)
   const done = steps.filter(step => step.done).length
+  const [hiding, setHiding] = useState(false)
   return (
     <section aria-labelledby="setup-title" className="space-y-3 rounded-lg border bg-card p-4 sm:p-6">
-      <div className="space-y-1">
-        <h2 id="setup-title" className="text-lg font-semibold">Mulai pakai aplikasi</h2>
-        <p className="text-sm text-muted-foreground">Ikuti langkah ini berurutan, sekali saja di awal. {done} dari {steps.length} selesai. Daftar ini hilang sendiri setelah semuanya selesai.</p>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 id="setup-title" className="text-lg font-semibold">Lanjutkan persiapan</h2>
+          <p className="text-sm text-muted-foreground">{done} dari {steps.length} selesai. Kartu ini hilang sendiri setelah semuanya selesai.</p>
+        </div>
+        <div className="flex gap-2">
+          {wizardOpen && <Button size="sm" onClick={onResume}>Lanjutkan panduan</Button>}
+          <Button size="sm" variant="ghost" disabled={hiding} onClick={() => { setHiding(true); void request('/api/schoolpay/onboarding/hide', 'POST').finally(() => setHiding(false)) }}>Sembunyikan</Button>
+        </div>
       </div>
       <ol className="space-y-1">
         {steps.map((step, index) => <StepRow key={step.title} step={step} number={index + 1} current={index === current} />)}
       </ol>
-      <div className="space-y-1 border-t pt-3">
-        <p className="text-sm font-medium">Bila perlu</p>
-        <ul className="space-y-1">{optional.map(step => <StepRow key={step.title} step={step} />)}</ul>
-      </div>
     </section>
   )
 }
@@ -138,8 +143,11 @@ function CardLink({ to, more, children }: { to: string; more: string; children: 
 /** Beranda: the bendahara's work to do, then today's and this month's income, arrears up to this month, savings; a kasir sees their own income. */
 export default function Home() {
   const { me } = useMe()
-  const board = useQuery<Dashboard>({ queryKey: ['/api/schoolpay/dashboard'], enabled: isStaff(me?.role) })
+  const [wizard, setWizard] = useState(false)
+  const board = useQuery<Dashboard>({ queryKey: ['/api/schoolpay/dashboard'], enabled: isStaff(me?.role) && !me?.onboarding })
   if (!me) return <Skeleton className="h-40 w-full" />
+  if (me.role === 'bendahara' && (me.onboarding || wizard)) return <Onboarding onClose={me.onboarding ? undefined : () => setWizard(false)} />
+  if (me.role === 'kasir' && !me.ready) return <EmptyState icon={School} title="Sekolah belum disiapkan" description="Bendahara sedang menyiapkan data sekolah: tahun ajaran, kelas, tarif, dan siswa. Kasir bisa dipakai setelah itu." />
   if (!me.role) return <EmptyState icon={UserX} title="Akun belum ditautkan" description="Akun Anda belum tertaut ke siswa atau terdaftar sebagai kasir. Hubungi bendahara sekolah." />
   if (me.role === 'wali') return <PortalHome />
   const admin = me.role === 'bendahara'
@@ -150,7 +158,8 @@ export default function Home() {
     <div className="space-y-6">
       <PageHeader title="Beranda" description={admin ? 'Pekerjaan yang menunggu, lalu ringkasan pembayaran dan tabungan sekolah.' : 'Ringkasan transaksi yang Anda catat.'}
         actions={<Button asChild><Link to="/app/kasir"><Wallet />Kasir</Link></Button>} />
-      {admin && d?.setup && <Setup setup={d.setup} />}
+      <DemoBanner />
+      {admin && d?.setup && <Setup setup={d.setup} onResume={() => setWizard(true)} />}
       {!admin && (d ? <Tasks tasks={cashierTasks(d)} /> : <Skeleton className="h-24 w-full" />)}
       {admin && (!d ? <Skeleton className="h-24 w-full" /> : d.setup ? tasksOf(d).some(task => task.key !== 'uninvoiced') && <Tasks tasks={tasksOf(d).filter(task => task.key !== 'uninvoiced')} /> : <Tasks tasks={tasksOf(d)} />)}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

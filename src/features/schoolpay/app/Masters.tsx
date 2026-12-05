@@ -18,10 +18,11 @@ import { useViewParam } from '@/ui/DetailDrawer'
 import { NewPasswordField } from '@/ui/NewPasswordField'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { date, request } from '@/ui/shared'
-import { gradeFromName, METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMethod, type SchoolClass } from '../contract'
+import { gradeFromName, METHOD_KIND_LABEL, type AcademicYear, type CashierList, type PaymentMethod, type SchoolClass, type SetupStatus } from '../contract'
 import { Field } from './fields'
 import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
+import { ResetDialog } from './ResetDialog'
 import { ClickableRows, ROW_LINK } from './rows'
 
 const YEARS = '/api/schoolpay/years'
@@ -415,6 +416,27 @@ export default function Masters() {
         <TabsContent value="metode" className="pt-2"><MethodsTab /></TabsContent>
         <TabsContent value="kasir" className="pt-2"><CashiersTab /></TabsContent>
       </Tabs>
+      <StartOver />
     </div>
+  )
+}
+
+/** "Mulai ulang dari awal" (SPEC 13.3), last on the page, only while a reset is allowed. */
+function StartOver() {
+  const facts = useQuery<SetupStatus>({ queryKey: ['/api/schoolpay/onboarding'] })
+  const [open, setOpen] = useState(false)
+  if (!facts.data?.resettable) return null
+  const demo = facts.data.demo !== null
+  return (
+    <section aria-labelledby="start-over" className="flex flex-col gap-3 rounded-lg border border-destructive/40 p-4 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1 space-y-1">
+        <h2 id="start-over" className="font-semibold">{demo ? 'Hapus data contoh' : 'Mulai ulang dari awal'}</h2>
+        <p className="text-sm text-muted-foreground">{demo
+          ? 'Hapus semua data contoh, lalu isi data asli sekolah lewat panduan awal.'
+          : 'Belum ada transaksi, jadi data yang sudah diisi masih bisa dihapus semuanya untuk mengulang panduan awal. Setelah ada pembayaran atau tabungan, pilihan ini hilang.'}</p>
+      </div>
+      <Button variant="outline" className="shrink-0 border-destructive/50 text-destructive hover:bg-destructive/10" onClick={() => setOpen(true)}>{demo ? 'Hapus data contoh' : 'Mulai ulang'}</Button>
+      {open && <ResetDialog demo={demo} onClose={() => setOpen(false)} />}
+    </section>
   )
 }
