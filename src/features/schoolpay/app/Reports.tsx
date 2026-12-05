@@ -168,48 +168,89 @@ function ArrearsTab({ me }: { me: Me }) {
   )
 }
 
+/**
+ * Balances narrowed to a group (a class, graduates or leavers who have not taken theirs, ...) and a name or NIS; the
+ * groups' counts and totals are of what is left, so the screen, the copy and the print agree.
+ */
+const filterSavings = (data: SavingsBalances, groupKey: string, text: string): SavingsBalances => {
+  const words = text.trim().toLowerCase()
+  const students = data.students.filter(s => (!groupKey || s.groupKey === groupKey) && (!words || s.name.toLowerCase().includes(words) || s.nis.toLowerCase().includes(words)))
+  const classes = data.classes.flatMap(k => {
+    const own = students.filter(s => s.groupKey === k.key)
+    return own.length ? [{ ...k, students: own.length, balance: own.reduce((sum, s) => sum + s.balance, 0) }] : []
+  })
+  return { classes, students, balance: students.reduce((sum, s) => sum + s.balance, 0) }
+}
+
 function SavingsTab({ me }: { me: Me }) {
   const today = me.today
   const { printing, print } = usePrint<true>()
+  const [params, setParams] = useSearchParams()
   const view = useViewParam()
+  const set = (key: string, value: string) => setParams(current => { const next = new URLSearchParams(current); if (value) next.set(key, value); else next.delete(key); return next }, { replace: true })
   const query = useQuery<SavingsBalances>({ queryKey: ['/api/schoolpay/reports/savings'] })
-  const data = query.data
-  const tsv = () => [['NIS', 'Nama', 'Kelas', 'Saldo'], ...(data?.students ?? []).map(s => [s.nis, s.name, placeOf(s), s.balance])]
-  if (query.isLoading || !data) return <Skeleton className="h-40 w-full" />
-  const waiting = data.classes.filter(k => k.group === 'lulus' || k.group === 'keluar')
+  const all = query.data
+  const groupKey = params.get('kelompok') ?? ''
+  const text = params.get('cari') ?? ''
+  if (query.isLoading || !all) return <Skeleton className="h-40 w-full" />
+  const group = all.classes.find(k => k.key === groupKey)
+  const data = filterSavings(all, group ? groupKey : '', text)
+  const filtered = Boolean(group || text.trim())
+  const label = [group && (group.group === 'kelas' ? `Kelas ${group.className}` : group.className), text.trim() && `pencarian "${text.trim()}"`].filter(Boolean).join(' · ')
+  const tsv = () => [['NIS', 'Nama', 'Kelas', 'Saldo'], ...data.students.map(s => [s.nis, s.name, placeOf(s), s.balance])]
+  const waiting = all.classes.filter(k => k.group === 'lulus' || k.group === 'keluar')
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-sm text-muted-foreground">Saldo semua tabungan: <Money value={data.balance} className="text-base font-semibold text-foreground" /></p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Select value={group ? groupKey : ANY} onValueChange={(value) => set('kelompok', value === ANY ? '' : value)}>
+          <SelectTrigger className="w-56" aria-label="Kelompok"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value={ANY}>Semua kelompok</SelectItem>{all.classes.map(k => <SelectItem key={k.key} value={k.key}>{k.group === 'kelas' ? `Kelas ${k.className}` : k.className}</SelectItem>)}</SelectContent>
+        </Select>
+        <Input className="h-9 w-52" type="search" placeholder="Cari nama atau NIS…" aria-label="Cari siswa" value={text} onChange={e => set('cari', e.target.value)} />
         <CopyTsv rows={tsv} />
-        <Button variant="outline" size="sm" disabled={!data} onClick={() => print(true)}><Printer />Cetak</Button>
+        <Button variant="outline" size="sm" disabled={data.students.length === 0} onClick={() => print(true)}><Printer />Cetak</Button>
       </div>
-      {data.students.length === 0 ? <EmptyState title="Belum ada saldo tabungan" /> : (
+      <p className="text-sm text-muted-foreground">
+        {filtered
+          ? <>{label}: <Money value={data.balance} className="text-base font-semibold text-foreground" /> dari {data.students.length} siswa · saldo semua tabungan <Money value={all.balance} /> · <button type="button" className="underline underline-offset-4" onClick={() => setParams({ tab: 'tabungan' }, { replace: true })}>Hapus filter</button></>
+          : <>Saldo semua tabungan: <Money value={all.balance} className="text-base font-semibold text-foreground" /> dari {all.students.length} siswa</>}
+      </p>
+      {all.students.length === 0 ? <EmptyState title="Belum ada saldo tabungan" /> : (
         <div className="space-y-4">
-          {waiting.length > 0 && <p className="text-sm text-muted-foreground print:hidden">
-            {waiting.map(k => `${k.students} siswa ${k.group === 'lulus' ? 'lulus' : 'keluar'}`).join(' dan ')} belum mengambil saldo <Money value={waiting.reduce((sum, k) => sum + k.balance, 0)} className="font-medium text-foreground" />. Buka siswanya untuk mencatat penarikan.
+          {waiting.length > 0 && !filtered && <p className="text-sm text-muted-foreground">
+            {waiting.map(k => `${k.students} siswa ${k.group === 'lulus' ? 'lulus' : 'keluar'}`).join(' dan ')} belum mengambil saldo <Money value={waiting.reduce((sum, k) => sum + k.balance, 0)} className="font-medium text-foreground" />. Pilih kelompoknya di atas, lalu buka siswanya untuk mencatat penarikan.
           </p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {data.classes.map(k => <div key={k.key} className={`rounded-md border p-3${k.group === 'lulus' || k.group === 'keluar' ? ' border-amber-300 dark:border-amber-800' : ''}`}><p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.balance} /></p></div>)}
+            {all.classes.map(k => {
+              const chosen = k.key === groupKey
+              return (
+                <button key={k.key} type="button" aria-pressed={chosen} onClick={() => set('kelompok', chosen ? '' : k.key)}
+                  className={`rounded-md border p-3 text-left transition-colors hover:bg-muted/50${k.group === 'lulus' || k.group === 'keluar' ? ' border-amber-300 dark:border-amber-800' : ''}${chosen ? ' ring-2 ring-primary' : ''}`}>
+                  <p className="text-sm text-muted-foreground">{k.className} · {k.students} siswa</p><p className="font-semibold"><Money value={k.balance} /></p>
+                </button>
+              )
+            })}
           </div>
-          <ClickableRows><Card className="overflow-x-auto">
-            <Table>
-              <TableHeader><TableRow><TableHead className="pl-4">Siswa</TableHead><TableHead className="hidden sm:table-cell">Kelas</TableHead><TableHead className="pr-4 text-right">Saldo</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {data.students.map(s => (
-                  <TableRow key={s.studentId}>
-                    <TableCell className="pl-4"><button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.studentId)}>{s.name}</button><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {placeOf(s)}</span></div></TableCell>
-                    <TableCell className="hidden whitespace-normal sm:table-cell">{placeOf(s)}</TableCell>
-                    <Num className="pr-4"><Money value={s.balance} /></Num>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card></ClickableRows>
+          {data.students.length === 0 ? <EmptyState title="Tidak ada siswa yang cocok" description="Ubah kelompok atau kata pencarian." /> : (
+            <ClickableRows><Card className="overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead className="pl-4">Siswa</TableHead><TableHead className="hidden sm:table-cell">Kelas</TableHead><TableHead className="pr-4 text-right">Saldo</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {data.students.map(s => (
+                    <TableRow key={s.studentId}>
+                      <TableCell className="pl-4"><button type="button" data-row-link className={`${ROW_LINK} text-left`} onClick={() => view.open(s.studentId)}>{s.name}</button><div className="text-xs text-muted-foreground">{s.nis}<span className="sm:hidden"> · {placeOf(s)}</span></div></TableCell>
+                      <TableCell className="hidden whitespace-normal sm:table-cell">{placeOf(s)}</TableCell>
+                      <Num className="pr-4"><Money value={s.balance} /></Num>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card></ClickableRows>
+          )}
         </div>
       )}
       <StudentDrawer view={view} rows={data.students.map(s => ({ id: s.studentId }))} today={today} ledger />
-      {printing && <SavingsPaper data={data} me={me} />}
+      {printing && <SavingsPaper data={data} me={me} filter={filtered ? label : undefined} />}
     </div>
   )
 }

@@ -108,17 +108,17 @@ export const placeOf = (s: SavingsBalanceRow) => s.group === 'kelas' ? s.classNa
   : s.group === 'tanpa' ? 'Tanpa kelas'
   : [s.group === 'arsip' ? `Diarsipkan (${STUDENT_STATUS_LABEL[s.status].toLowerCase()})` : STUDENT_STATUS_LABEL[s.status], s.lastClass].filter(Boolean).join(' · ')
 
-/** Every balance on the day, per class with subtotals, then what graduates, leavers and archived students have not taken. */
-export function SavingsPaper({ data, me }: { data: SavingsBalances; me: Me }) {
+/** Every balance on the day (or those of `filter`), per class with subtotals, then what graduates, leavers and archived students have not taken. */
+export function SavingsPaper({ data, me, filter }: { data: SavingsBalances; me: Me; filter?: string }) {
   const groups = data.classes.map(k => ({ k, students: data.students.filter(s => s.groupKey === k.key) }))
   return (
     <PrintDocument size="A4" footer={printedBy(me.username)}>
-      <Letterhead school={me.school} title="Saldo tabungan siswa" subtitle={`Per ${longDate(me.today)}`} />
-      <table className="mb-4">
+      <Letterhead school={me.school} title="Saldo tabungan siswa" subtitle={`Per ${longDate(me.today)}${filter ? ` · ${filter}` : ''}`} />
+      {data.classes.length > 1 && <table className="mb-4">
         <thead><tr><th>Kelompok</th><th className="num">Siswa</th><th className="num">Saldo</th></tr></thead>
         <tbody>{data.classes.map(k => <tr key={k.key}><td>{k.group === 'kelas' ? `Kelas ${k.className}` : k.className}</td><td className="num">{k.students}</td><td className="num">{rupiah(k.balance)}</td></tr>)}</tbody>
         <tfoot><tr><td>Total</td><td className="num">{data.students.length}</td><td className="num">{rupiah(data.balance)}</td></tr></tfoot>
-      </table>
+      </table>}
       {groups.map(({ k, students }) => (
         <section key={k.key} className="mb-4">
           <h2 className="mb-1 font-semibold">{k.group === 'kelas' ? `Kelas ${k.className}` : k.className}</h2>

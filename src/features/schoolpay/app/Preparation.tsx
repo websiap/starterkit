@@ -5,8 +5,11 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, ClipboardPaste, Copy, FilePlus2, KeyRound, Pencil, Plus, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
+import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Button } from '@/ui/components/button'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Card, CardContent } from '@/ui/components/card'
+import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -46,6 +49,48 @@ function Step({ n, title, done, optional, status, children }: { n: number; title
 
 /** A list of what a confirmation will do, one line each. */
 const Plan = ({ items }: { items: ReactNode[] }) => <ul className="max-h-56 space-y-1 overflow-auto rounded-md border p-3 text-sm">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+
+/**
+ * Step 2: the active year's classes not yet in the next year, all ticked; untick those the school will not open again
+ * (a grade-7 class fewer, say). A grade is ticked when all its classes are; ticking it ticks them all.
+ */
+function ClassCopyDialog({ yearId, yearName, classes, onClose }: { yearId: number; yearName: string; classes: Preparation['classes']; onClose: () => void }) {
+  const [picked, setPicked] = useState(() => new Set(classes.map(row => row.id)))
+  const toggle = (ids: number[], on: boolean) => setPicked(current => { const next = new Set(current); for (const id of ids) { if (on) next.add(id); else next.delete(id) } return next })
+  const grades = [...Map.groupBy(classes, row => row.grade)]
+  return (
+    <FormDialog title={`Salin kelas ke ${yearName}`} description={`Kelas yang dicentang dibuat di ${yearName} dengan nama dan tingkat yang sama. Siswa belum ikut pindah; itu langkah 4.`}
+      submit={`Salin ${picked.size} kelas`} busyLabel="Menyalin…" canSubmit={picked.size > 0} onClose={onClose}
+      onSubmit={async () => {
+        const r = await request<{ copied: number }>(`/api/schoolpay/classes/copy?tahun=${yearId}`, 'POST', { classIds: [...picked] })
+        toast.success(`${r.copied} kelas disalin ke ${yearName}.`)
+        onClose()
+      }}>
+      <ul className="max-h-72 divide-y overflow-auto rounded-md border">
+        {grades.map(([grade, rows]) => {
+          const ids = rows.map(row => row.id)
+          const count = ids.filter(id => picked.has(id)).length
+          return (
+            <li key={grade} className="space-y-2 p-3">
+              <div className="flex items-center gap-2">
+                <Checkbox id={`copy-grade-${grade}`} checked={count === ids.length} onCheckedChange={(on) => toggle(ids, on === true)} />
+                <Label htmlFor={`copy-grade-${grade}`} className="cursor-pointer">Tingkat {grade} <span className="font-normal text-muted-foreground">· {count} dari {ids.length}</span></Label>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-2 pl-6">
+                {rows.map(row => (
+                  <div key={row.id} className="flex items-center gap-2">
+                    <Checkbox id={`copy-class-${row.id}`} checked={picked.has(row.id)} onCheckedChange={(on) => toggle([row.id], on === true)} />
+                    <Label htmlFor={`copy-class-${row.id}`} className="cursor-pointer font-normal">{row.name}</Label>
+                  </div>
+                ))}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </FormDialog>
+  )
+}
 
 /** Step 4: every waiting student of a class moves up to the class picked for it (suggested: 7A → 8A). */
 function Promotion({ prep }: { prep: Preparation }) {
@@ -202,11 +247,7 @@ export default function PreparationPage() {
       <ConfirmDialog open={dialog === 'year'} onOpenChange={close} confirmLabel={`Buat ${next.name}`} title={`Buat tahun ajaran ${next.name}?`}
         description={`Tahun ajaran ${next.name} (Juli ${next.name.slice(0, 4)} – Juni ${next.name.slice(5)}) dibuat tanpa kelas, jenis, atau siswa. ${active.name} tetap aktif sampai Anda mengaktifkan yang baru di langkah 7.`}
         onConfirm={async () => { await request('/api/schoolpay/years', 'POST', { startYear: Number(next.name.slice(0, 4)) }); toast.success(`Tahun ajaran ${next.name} dibuat.`) }} />
-      <ConfirmDialog open={dialog === 'classes'} onOpenChange={close} confirmLabel={`Salin ${classesToCopy.length} kelas`} title={`Salin ${classesToCopy.length} kelas ke ${next.name}?`}
-        description={`Kelas dibuat di ${next.name} dengan nama dan tingkat yang sama. Kelas yang namanya sudah ada dilewati. Siswa belum ikut pindah; itu langkah 4.`}
-        onConfirm={async () => { const r = await request<{ copied: number }>(`/api/schoolpay/classes/copy?tahun=${id}`, 'POST'); toast.success(`${r.copied} kelas disalin ke ${next.name}.`) }}>
-        <Plan items={classesToCopy.map(row => <><span className="font-medium">{row.name}</span> <span className="text-muted-foreground">tingkat {row.grade}</span></>)} />
-      </ConfirmDialog>
+      {dialog === 'classes' && id !== null && <ClassCopyDialog yearId={id} yearName={next.name} classes={classesToCopy} onClose={() => setDialog(null)} />}
       {generation && <ConfirmDialog open={dialog === 'invoices'} onOpenChange={close} confirmLabel={`Buat ${invoicesLeft} tagihan`} title={`Buat ${invoicesLeft} tagihan ${next.name}?`}
         description={`Setiap siswa ${next.name} yang belum ditagih mendapat tagihan untuk tiap jenis aktif. Tarif mengikuti jenis dan tingkat kelasnya; bulan beasiswa memakai tarif beasiswa. Tagihan yang sudah ada tidak berubah. Setelah dibuat, tagihan bisa dibayar di Kasir dan terlihat oleh wali di portal.`}
         onConfirm={async () => { const r = await request<YearGeneration>(`/api/schoolpay/invoices/generate/year?tahun=${id}`, 'POST'); toast.success(`${r.create} tagihan ${next.name} dibuat.`) }}>

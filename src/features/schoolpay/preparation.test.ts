@@ -28,7 +28,14 @@ describe('preparing the next year', () => {
 
     // Classes: the previous year's names and grades, once. 8A exists already.
     await s.send('POST', `/api/schoolpay/classes?tahun=${s.year.id}`, { name: '8A', grade: 8 })
-    expect(await s.json(s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`))).toEqual({ copied: 2, skipped: 1 })
+    // Only the ticked classes, and only classes of the year before.
+    expect((await s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`, { classIds: [] })).status).toBe(400)
+    expect((await s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`, { classIds: ['x'] })).status).toBe(400)
+    const own = await s.json<{ id: number }>(s.send('POST', `/api/schoolpay/classes?tahun=${s.next.id}`, { name: '9Z', grade: 9 }))
+    expect((await s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`, { classIds: [own.id] })).status).toBe(400)
+    await s.send('DELETE', `/api/schoolpay/classes/${own.id}`)
+    expect(await s.json(s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`, { classIds: [s.c7b.id] }))).toEqual({ copied: 1, skipped: 0 })
+    expect(await s.json(s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`))).toEqual({ copied: 1, skipped: 2 })
     expect(await s.json(s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.next.id}`))).toEqual({ copied: 0, skipped: 3 })
     expect((await s.send('POST', `/api/schoolpay/classes/copy?tahun=${s.year.id}`)).status).toBe(409)
     let state = await prep()

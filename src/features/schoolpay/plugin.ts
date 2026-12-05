@@ -32,7 +32,7 @@ const plugin = definePlugin({
     schoolpayClassCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => masters.createClass(sql, userId, yearId, input)),
     schoolpayClassCreateMany: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => masters.createClasses(sql, userId, yearId, input)),
     schoolpayClassUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => masters.updateClass(sql, userId, id, input)),
-    schoolpayClassCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null) => masters.copyClasses(sql, userId, yearId)),
+    schoolpayClassCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null, classIds: number[] | null) => masters.copyClasses(sql, userId, yearId, classIds)),
     schoolpayClassDelete: write(({ sql }: RpcContext, userId: number, id: number) => masters.deleteClass(sql, userId, id)),
 
     schoolpayMethodList: read(({ sql }: RpcContext, userId: number) => masters.listMethods(sql, userId)),
