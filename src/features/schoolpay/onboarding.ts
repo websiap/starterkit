@@ -2,7 +2,7 @@ import { activeAccount, verifyPassword } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
 import { allow } from './access'
 import { writeAudit } from './audit'
-import { asRecord, conflict, DEMO_SIZES, invalid, isError, RESET_WORD, type DemoSize, type DemoState, type SchoolpayError, type SetupStatus } from './contract'
+import { asRecord, conflict, invalid, isError, RESET_WORD, type DemoState, type SchoolpayError, type SetupStatus } from './contract'
 import { yearStatus } from './preparation'
 import declaration from './settings'
 
@@ -90,14 +90,13 @@ async function passwordProblem(sql: SqlStorage, pepper: string, userId: number, 
 }
 
 /**
- * Starts sample data (`{ password, size }`): the bendahara's password, retyped, is checked here and then used by the
- * browser's seed for the demo accounts. Only on an empty school.
+ * Starts sample data (`{ password }`): the bendahara's password, retyped, is checked here and then used by the browser's
+ * seed for the demo accounts. Only on an empty school. Always the small seed: the five-year one writes more rows than
+ * Cloudflare's free daily quota (SPEC 13.2).
  */
-export async function startDemo(storage: Storage, pepper: string, userId: number, value: unknown): Promise<{ size: DemoSize } | SchoolpayError> {
+export async function startDemo(storage: Storage, pepper: string, userId: number, value: unknown): Promise<{ ok: true } | SchoolpayError> {
   const sql = storage.sql
   const input = asRecord(value)
-  const size = DEMO_SIZES.find(item => item === input?.size)
-  if (!size) return invalid('Pilih ukuran data contoh.', { size: 'Pilih kecil atau besar.' })
   const problem = await passwordProblem(sql, pepper, userId, input?.password)
   return storage.transactionSync(() => {
     const actor = allow(sql, userId, 'bendahara')
@@ -106,8 +105,8 @@ export async function startDemo(storage: Storage, pepper: string, userId: number
     if (hasYear(sql) || hasTransactions(sql)) return conflict('Data contoh hanya bisa dibuat pada sekolah yang masih kosong. Reset dulu bila perlu.')
     sql.exec(`INSERT INTO schoolpay_state (key, value) VALUES ('demo', 'running'), ('demo_started_at', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
-    writeAudit(sql, actor, { action: 'data.demo', detail: { size } })
-    return { size }
+    writeAudit(sql, actor, { action: 'data.demo' })
+    return { ok: true as const }
   })
 }
 

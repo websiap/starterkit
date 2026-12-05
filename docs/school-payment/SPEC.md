@@ -175,6 +175,7 @@ Ported from ahwal-pb (`scholarships`, `scholarshipRulesPure`, `scholarshipsPure`
 - Receipts are A5.
 - Students come in by pasting from a spreadsheet; no other import.
 - Onboarding, sample data and reset (2026-12-05, after a three-round grilling): §13.
+- Sample data has one size, the small one (2026-12-06): the five-year seed exceeds the free daily write quota. §13.2.
 
 ## 12. Open questions
 
@@ -204,9 +205,11 @@ without fear. Decided with the user in three rounds (private artifact https://cl
 
 ### 13.2 Sample data
 
-- Offered on the wizard's first screen, also in production. Two sizes: **kecil** (two years, grades 7 and 8, about 110
-  students, about a minute) and **besar** (the five-year seed of `bun run seed`, three to five minutes). Both are slower
-  on a cold or busy server. The bendahara
+- Offered on the wizard's first screen, also in production. One size: two years, grades 7 and 8, about 110 students,
+  about a minute (slower on a cold or busy server). It writes about 25,000 rows and a reset about as many again, so the
+  screen notes that making and resetting sample data uses about half of Cloudflare's free daily write quota (100,000
+  rows). The five-year seed of `bun run seed` writes about 170,000 rows, more than the free quota in one go, so it stays
+  a local tool (decided 2026-12-06, after a test deploy ran out of quota). The bendahara
   retypes their password; the demo cashier `kasir1` and the demo guardian `0812 0000 0001` get that password and must
   change it at their first sign-in.
 - The seed runs in the bendahara's browser through the app's own API (the same `seedDemo` as `bun run seed`), with a
@@ -235,4 +238,4 @@ without fear. Decided with the user in three rounds (private artifact https://cl
 `schoolpay_state` (key, value): `onboarding` = `done`; `demo` = `running` | `ready` with `demo_started_at`;
 `setup_hidden` = `1`. `Me` carries `onboarding` (bendahara, not done), `demo` and `ready` (an academic year exists).
 API under `/api/schoolpay/onboarding`: `GET` (state, steps, `resettable`), `POST finish`, `POST hide`, `POST demo`
-(`{ password, size }`), `POST demo-done`, `POST reset` (`{ password, confirm }`).
+(`{ password }`), `POST demo-done`, `POST reset` (`{ password, confirm }`).

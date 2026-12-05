@@ -11,7 +11,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { RequestError, request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { RESET_WORD, type DemoSize, type SetupStatus } from '../contract'
+import { RESET_WORD, type SetupStatus } from '../contract'
 import { SeedError, seedDemo, type Send } from '../seed'
 import { schoolYearStart } from '../time'
 import { Field } from './fields'
@@ -172,7 +172,7 @@ function Start({ onReal, onDemo }: { onReal: () => void; onDemo: () => void }) {
           <FlaskConical className="size-6 text-amber-600" aria-hidden />
           <span className="text-lg font-semibold">Coba dulu dengan data contoh</span>
           <span className="text-sm text-muted-foreground">Sekolah fiktif lengkap dengan siswa, tagihan, pembayaran, dan tabungan, untuk mencoba semua fitur tanpa takut salah. Setelah puas, hapus dengan Reset dan mulai dengan data asli.</span>
-          <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary">Pilih ukuran<ChevronRight className="size-4" /></span>
+          <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary">Lanjut<ChevronRight className="size-4" /></span>
         </button>
       </div>
     </section>
@@ -188,18 +188,12 @@ const browserSend: Send = async (method, path, body, allow = []) => {
   return { ...data, __status: response.status }
 }
 
-const SIZES: { key: DemoSize; title: string; detail: string }[] = [
-  { key: 'kecil', title: 'Kecil · sekitar 1 menit', detail: 'Dua tahun ajaran (kelas 7 dan 8), sekitar 110 siswa. Cukup untuk mencoba kasir, tunggakan, kenaikan kelas, dan laporan.' },
-  { key: 'besar', title: 'Besar · 3–5 menit', detail: 'Lima tahun ajaran, sekitar 430 siswa dengan lulusan, beasiswa, dan tabungan bertahun-tahun.' },
-]
-
 /**
- * Sample data: size, the bendahara's password (the demo cashier and guardian get it, and must change it), then the seed
+ * Sample data (always the small seed, SPEC 13.2): the bendahara's password (the demo cashier and guardian get it, and must change it), then the seed
  * in this tab with a progress bar. `retry`: a seed that stopped earlier; its data is reset first.
  */
 function DemoStart({ retry, onStart, onBack, onRestart }: { retry: boolean; onStart: () => void; onBack?: () => void; onRestart: () => void }) {
   const navigate = useNavigate()
-  const [size, setSize] = useState<DemoSize>('kecil')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [run, setRun] = useState<{ fraction: number; line: string } | null>(null)
@@ -211,9 +205,9 @@ function DemoStart({ retry, onStart, onBack, onRestart }: { retry: boolean; onSt
     try {
       onStart()
       if (started) await browserSend('POST', RESET_URL, { password, confirm: RESET_WORD })
-      await browserSend('POST', `${ONBOARDING_URL}/demo`, { password, size })
+      await browserSend('POST', `${ONBOARDING_URL}/demo`, { password })
       setStarted(true)
-      await seedDemo(browserSend, password, line => setRun(old => ({ fraction: old?.fraction ?? 0, line })), { size, profile: false, progress: fraction => setRun(old => ({ line: old?.line ?? '', fraction })) })
+      await seedDemo(browserSend, password, line => setRun(old => ({ fraction: old?.fraction ?? 0, line })), { size: 'kecil', profile: false, progress: fraction => setRun(old => ({ line: old?.line ?? '', fraction })) })
       await browserSend('POST', `${ONBOARDING_URL}/demo-done`)
       await refreshAll()
       toast.success('Data contoh siap. Selamat mencoba!')
@@ -244,16 +238,11 @@ function DemoStart({ retry, onStart, onBack, onRestart }: { retry: boolean; onSt
           ? 'Pembuatan data contoh sebelumnya terhenti. Hapus lalu buat lagi, atau hapus dan mulai dengan data asli.'
           : 'Semua nama dan angka fiktif. Kuitansi dan laporan tercetak dengan cap CONTOH. Saat sudah siap memakai data asli, tekan Reset: semua data contoh terhapus dan panduan ini mulai lagi.'}</p>
       </div>
-      <fieldset className="grid gap-3 sm:grid-cols-2">
-        <legend className="sr-only">Ukuran data contoh</legend>
-        {SIZES.map(item => (
-          <label key={item.key} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-4 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring', size === item.key && 'border-primary bg-accent/50')}>
-            <input type="radio" name="demo-size" className="sr-only" checked={size === item.key} onChange={() => setSize(item.key)} />
-            <span className="flex items-center gap-2 font-medium">{size === item.key && <Check className="size-4 text-primary" aria-hidden />}{item.title}</span>
-            <span className="text-sm text-muted-foreground">{item.detail}</span>
-          </label>
-        ))}
-      </fieldset>
+      <div className="space-y-2 rounded-lg border p-4 text-sm">
+        <p className="font-medium">Dua tahun ajaran, sekitar 110 siswa · sekitar 1 menit</p>
+        <p className="text-muted-foreground">Kelas 7 dan 8 dengan tagihan, pembayaran, tunggakan, beasiswa, dan tabungan. Cukup untuk mencoba kasir, kenaikan kelas, portal wali, dan laporan.</p>
+        <p className="text-muted-foreground">Catatan kuota: membuat data contoh lalu menghapusnya memakai sekitar setengah kuota tulis harian paket gratis Cloudflare (100.000 baris per hari). Sebaiknya lakukan sekali saja dalam sehari.</p>
+      </div>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void start() }}>
         <Field label="Kata sandi Anda" htmlFor="demo-password" hint="Untuk memastikan ini Anda. Akun contoh kasir1 dan wali 0812 0000 0001 memakai kata sandi yang sama dan wajib menggantinya saat pertama masuk.">
           <Input id="demo-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />

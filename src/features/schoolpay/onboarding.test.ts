@@ -25,7 +25,7 @@ async function setup() {
   const reset = (body: unknown = { password: PASSWORD, confirm: 'RESET' }) => w.send('POST', '/api/schoolpay/onboarding/reset', body)
   /** A small sample school made the way the wizard makes it. */
   const demo = async () => {
-    expect((await w.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD, size: 'kecil' })).status).toBe(200)
+    expect((await w.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD })).status).toBe(200)
     await seedDemo(sender(w.admin), PASSWORD, () => {}, { size: 'kecil', profile: false })
     expect((await w.send('POST', '/api/schoolpay/onboarding/demo-done')).status).toBe(200)
   }
@@ -74,10 +74,9 @@ describe('onboarding', () => {
 describe('sample data', () => {
   it('needs the password and an empty school, marks everything, and leaves the profile alone', async () => {
     const s = await setup()
-    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: 'salah-sekali-12345', size: 'kecil' })).status).toBe(400)
-    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD, size: 'sedang' })).status).toBe(400)
+    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: 'salah-sekali-12345' })).status).toBe(400)
     const kasir = await s.member('kasirlama', true)
-    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD, size: 'kecil' }, kasir.cookie)).status).toBe(403)
+    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD }, kasir.cookie)).status).toBe(403)
     await s.demo()
 
     expect(await count('SELECT count(*) AS n FROM schoolpay_academic_years')).toBe(2)
@@ -89,8 +88,8 @@ describe('sample data', () => {
     const receiptId = await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM schoolpay_transactions LIMIT 1').one().id)
     expect(await s.json<Receipt>(s.get(`/api/schoolpay/payments/${receiptId}`))).toMatchObject({ demo: true })
     // Once there is sample data, it cannot be made again on top.
-    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD, size: 'kecil' })).status).toBe(409)
-  })
+    expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD })).status).toBe(409)
+  }, 120_000)
 })
 
 describe('reset', () => {
@@ -142,5 +141,5 @@ describe('reset', () => {
     expect(await s.me()).toMatchObject({ onboarding: true, demo: null, ready: false, school: { schoolName: 'SMP Harapan', demo: false } })
     // The audit log is append-only again.
     await expect(withSql(sql => sql.exec('DELETE FROM schoolpay_audit'))).rejects.toThrow(/append-only/)
-  })
+  }, 120_000)
 })

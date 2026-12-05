@@ -1,12 +1,12 @@
-// The demo data of `bun run seed` (scripts/seed.ts) and of the wizard's "Data contoh" (SPEC 13.2, size `kecil` or
-// `besar`), written against a `send` function so the same code runs over HTTP against a Worker, in the bendahara's
+// The demo data of `bun run seed` (scripts/seed.ts, size `besar`) and of the wizard's "Data contoh" (SPEC 13.2, size
+// `kecil`), written against a `send` function so the same code runs over HTTP against a Worker, in the bendahara's
 // browser, and in the plugin's tests through the Worker's own `fetch`. Fictional data only.
 //
 // A junior high school (SMP) that opened four years before the current school year: five academic years, the first with
 // grade 7 only, the first graduation at the end of the third. Every record goes through the same API the app uses, as
 // the bendahara, dated in the past where it happened in the past; so receipts, savings, arrears, reports and the audit
 // log read as they would after five years of use.
-import type { CashierStudent, DemoSize, Me, OpenLine, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
+import type { CashierStudent, Me, OpenLine, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
 import { SCHOOL_MONTHS } from './contract'
 import { schoolYearStart } from './time'
 
@@ -22,14 +22,16 @@ export const DEMO_GUARDIAN = '0812 0000 0001'
 const SCHOOL = { name: 'SMP Cendekia Mandiri', address: 'Jl. Flamboyan No. 8, Sukamaju, Bandung' }
 /**
  * The sizes of sample data (SPEC 13.2): how many academic years, and the grade 7 classes opened each year, oldest first
- * (the school grows). `besar` is `bun run seed`; `kecil` is a school in its second year (grades 7 and 8).
+ * (the school grows). `besar` is `bun run seed` (about 170,000 rows written, more than Cloudflare's free daily quota of
+ * 100,000, so local only); `kecil` is the wizard's, a school in its second year (grades 7 and 8; about 25,000).
  */
-const SIZES: Record<DemoSize, { years: number; intake: number[] }> = {
+export type SeedSize = 'kecil' | 'besar'
+const SIZES: Record<SeedSize, { years: number; intake: number[] }> = {
   besar: { years: 5, intake: [2, 3, 3, 3, 4] },
   kecil: { years: 2, intake: [2, 2] },
 }
 export type SeedOptions = {
-  size?: DemoSize
+  size?: SeedSize
   /** Set the fictional school's name and address (`bun run seed`); the in-app sample data leaves the profile alone. */
   profile?: boolean
   /** Called with 0…1 as the years are written. */

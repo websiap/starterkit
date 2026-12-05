@@ -21,9 +21,6 @@ export type Me = {
   /** An academic year exists; until then a kasir sees "Sekolah belum disiapkan". */ ready: boolean
 }
 export type DemoState = 'running' | 'ready' | null
-/** The two sizes of sample data (SPEC 13.2). */
-export const DEMO_SIZES = ['kecil', 'besar'] as const
-export type DemoSize = (typeof DEMO_SIZES)[number]
 /** What a reset asks the bendahara to type (SPEC 13.3). */
 export const RESET_WORD = 'RESET'
 
