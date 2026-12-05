@@ -452,6 +452,10 @@ export type Scholarship = {
   typeId: number; typeName: string; yearId: number; yearName: string; categoryId: number; categoryName: string
   startMonth: number; endMonth: number; /** `Juli 2026 – Desember 2026`. */ period: string; reducedTariff: number; basis: string; note: string
 }
+/** A scholarship of the year before that can be copied into a year: `sourceId` is its id; `tariff` the student's tariff without it there. */
+export type ScholarshipCopyItem = { sourceId: number; studentName: string; nis: string; className: string; typeName: string; categoryName: string; startMonth: number; endMonth: number; reducedTariff: number; tariff: number }
+/** `total`: every scholarship of the year before; `items`: those that can be copied. */
+export type ScholarshipCopyPreview = { total: number; items: ScholarshipCopyItem[] }
 export type ScholarshipInput = { studentId: number; typeId: number; categoryId: number; startMonth: number; endMonth: number; reducedTariff: number; basis: string; note: string }
 /** A line whose tariff a scholarship change sets, before and after; `overpaid` is what was paid above the new tariff. */
 export type RetariffLine = { label: string; from: number; to: number; paid: number; overpaid: number }

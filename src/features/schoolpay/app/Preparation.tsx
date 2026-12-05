@@ -11,6 +11,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Card, CardContent } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { NumberInput } from '@/ui/NumberInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -18,7 +19,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DetailDrawer } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { rupiah, type AcademicYear, type PaymentType, type Preparation, type PromotionPreview, type PromotionResult, type YearGeneration } from '../contract'
+import { MONTH_NAMES, rupiah, type AcademicYear, type PaymentType, type Preparation, type PromotionPreview, type PromotionResult, type ScholarshipCopyPreview, type YearGeneration } from '../contract'
 import { YearClasses } from './Masters'
 import { useMe } from './me'
 import { StudentForm } from './StudentForm'
@@ -96,6 +97,84 @@ function ClassCopyDialog({ yearId, yearName, classes, onClose }: { yearId: numbe
 }
 
 /** A student left out of their class's move; `target` is where they go on their own (a class id, GRADUATE), or LATER. */
+const months = (start: number, end: number) => start === end ? MONTH_NAMES[start]!.slice(0, 3) : `${MONTH_NAMES[start]!.slice(0, 3)}–${MONTH_NAMES[end]!.slice(0, 3)}`
+
+/**
+ * Step 6: last year's scholarships that still apply, per category (collapsed), all ticked. Untick those that end;
+ * "Ubah tarif" sets a new reduced tariff for one (below the student's tariff next year).
+ */
+function ScholarshipCopyDialog({ yearId, yearName, onClose }: { yearId: number; yearName: string; onClose: () => void }) {
+  const query = useQuery<ScholarshipCopyPreview>({ queryKey: [`/api/schoolpay/scholarships/copy?tahun=${yearId}`], gcTime: 0, staleTime: 0 })
+  const items = query.data?.items ?? []
+  const [unpicked, setUnpicked] = useState<Set<number>>(new Set())
+  const [tariffs, setTariffs] = useState<Record<number, number | null>>({})
+  const picked = items.filter(item => !unpicked.has(item.sourceId))
+  const toggle = (ids: number[], on: boolean) => setUnpicked(current => { const next = new Set(current); for (const id of ids) { if (on) next.delete(id); else next.add(id) } return next })
+  const wrong = picked.filter(item => item.sourceId in tariffs && (tariffs[item.sourceId] === null || tariffs[item.sourceId]! >= item.tariff))
+  return (
+    <FormDialog title={`Salin beasiswa ke ${yearName}`}
+      description={`Beasiswa yang dicentang disalin ke jenis bulanan ${yearName} yang namanya sama, dengan kategori dan bulan yang sama. Tarif beasiswa ikut tahun lalu kecuali diubah. Tagihan ${yearName} yang sudah dibuat di bulan itu ikut memakai tarif beasiswa.`}
+      submit={`Salin ${picked.length} beasiswa`} busyLabel="Menyalin…" canSubmit={picked.length > 0 && wrong.length === 0} onClose={onClose}
+      onSubmit={async () => {
+        const r = await request<{ copied: number }>(`/api/schoolpay/scholarships/copy?tahun=${yearId}`, 'POST', {
+          items: picked.map(item => ({ sourceId: item.sourceId, ...(item.sourceId in tariffs ? { reducedTariff: tariffs[item.sourceId] } : {}) })),
+        })
+        toast.success(`${r.copied} beasiswa disalin ke ${yearName}.`)
+        onClose()
+      }}>
+      {query.isLoading ? <Skeleton className="h-40 w-full" /> : items.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada beasiswa yang bisa disalin.</p> : (
+        <>
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">{picked.length} dari {items.length} dipilih</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => toggle(items.map(item => item.sourceId), picked.length < items.length)}>{picked.length < items.length ? 'Pilih semua' : 'Hapus semua pilihan'}</Button>
+          </div>
+          <div className="max-h-96 divide-y overflow-auto rounded-md border">
+            {[...Map.groupBy(items, item => item.categoryName)].map(([category, rows]) => {
+              const ids = rows.map(item => item.sourceId)
+              const count = ids.filter(id => !unpicked.has(id)).length
+              return (
+                <details key={category}>
+                  <summary className="flex cursor-pointer items-center gap-2 bg-muted/40 px-3 py-2 text-sm">
+                    <Checkbox checked={count === ids.length} aria-label={`Pilih semua ${category}`} onClick={(event) => event.stopPropagation()} onCheckedChange={(on) => toggle(ids, on === true)} />
+                    <span className="font-medium">{category}</span><span className="text-muted-foreground">· {count} dari {ids.length} dipilih</span>
+                  </summary>
+                  <ul className="divide-y">
+                    {rows.map(item => {
+                      const on = !unpicked.has(item.sourceId)
+                      const editing = item.sourceId in tariffs
+                      const value = tariffs[item.sourceId] ?? null
+                      const id = `copy-scholarship-${item.sourceId}`
+                      return (
+                        <li key={item.sourceId} className="space-y-2 py-2 pr-3 pl-8">
+                          <div className="flex items-start gap-3">
+                            <Checkbox id={id} className="mt-0.5" checked={on} onCheckedChange={(checked) => toggle([item.sourceId], checked === true)} />
+                            <Label htmlFor={id} className="grid flex-1 cursor-pointer gap-0.5 font-normal">
+                              <span className="text-sm"><span className="font-medium">{item.studentName}</span> <span className="text-muted-foreground">{item.nis} · {item.className}</span></span>
+                              <span className="text-xs text-muted-foreground">{item.typeName} {months(item.startMonth, item.endMonth)}: {rupiah(item.reducedTariff)} per bulan (tarif biasa {rupiah(item.tariff)})</span>
+                            </Label>
+                            {on && <Button type="button" variant="ghost" size="sm" onClick={() => setTariffs(current => { const next = { ...current }; if (editing) delete next[item.sourceId]; else next[item.sourceId] = item.reducedTariff; return next })}>{editing ? 'Pakai tarif lama' : <><Pencil />Ubah tarif</>}</Button>}
+                          </div>
+                          {on && editing && (
+                            <div className="flex items-center gap-2 pl-7">
+                              <span className="w-28 text-sm">Tarif beasiswa</span>
+                              <NumberInput className="flex-1" prefix="Rp" min={0} value={value} aria-label={`Tarif beasiswa baru ${item.studentName}`} onChange={next => setTariffs(current => ({ ...current, [item.sourceId]: next }))} />
+                            </div>
+                          )}
+                          {on && editing && value !== null && value >= item.tariff && <p className="pl-7 text-xs text-destructive">Harus di bawah {rupiah(item.tariff)}.</p>}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </details>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </FormDialog>
+  )
+}
+
 type Excepted = { id: number; name: string; nis: string; target: string }
 
 /** `Ani, Bayu dan 3 lainnya`. */
@@ -372,9 +451,7 @@ export default function PreparationPage() {
           return <><span className="font-medium">{type.name}</span>: {type.create} siswa{known ? <span className="text-muted-foreground"> · {known.kind === 'monthly' ? `${rupiah(known.amount)} per bulan, 12 bulan` : `${rupiah(known.amount)} sekali bayar`}{known.grades.length > 0 ? ', ada tarif per tingkat' : ''}</span> : null}</>
         })} />
       </ConfirmDialog>}
-      <ConfirmDialog open={dialog === 'scholarships'} onOpenChange={close} confirmLabel={`Salin ${prep.scholarshipsToCopy.copyable} beasiswa`} title={`Salin ${prep.scholarshipsToCopy.copyable} beasiswa ke ${next.name}?`}
-        description={`Beasiswa ${active.name} disalin ke jenis bulanan ${next.name} dengan nama yang sama, dengan kategori, bulan, dan tarif beasiswa yang sama. Tagihan ${next.name} yang sudah dibuat di bulan itu ikut memakai tarif beasiswa. Periksa lagi di Beasiswa setelahnya, terutama bila tarif ${next.name} naik.`}
-        onConfirm={async () => { const r = await request<{ copied: number }>(`/api/schoolpay/scholarships/copy?tahun=${id}`, 'POST'); toast.success(`${r.copied} beasiswa disalin ke ${next.name}.`) }} />
+      {dialog === 'scholarships' && id !== null && <ScholarshipCopyDialog yearId={id} yearName={next.name} onClose={() => setDialog(null)} />}
 
       {id !== null && <DetailDrawer open={sheet !== null} onOpenChange={(open) => { if (!open) setSheet(null) }} wide
         title={sheet === 'classes' ? `Kelas ${next.name}` : `Jenis pembayaran ${next.name}`}

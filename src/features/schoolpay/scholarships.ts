@@ -3,8 +3,8 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { allow, type Actor } from './access'
 import { writeAudit } from './audit'
 import {
-  asRecord, conflict, invalid, isError, monthLabel, MONTH_NAMES, notFound, parseCategory, parseId, parseScholarship, schoolOrder,
-  type ImportIssue, type RetariffLine, type Scholarship, type ScholarshipCategory, type ScholarshipInput, type ScholarshipPreview, type ScholarshipRecapRow, type SchoolpayError,
+  amountValue, asRecord, conflict, invalid, isError, monthLabel, MONTH_NAMES, notFound, parseCategory, parseId, parseScholarship, rupiah, schoolOrder,
+  type ImportIssue, type RetariffLine, type Scholarship, type ScholarshipCategory, type ScholarshipCopyItem, type ScholarshipCopyPreview, type ScholarshipInput, type ScholarshipPreview, type ScholarshipRecapRow, type SchoolpayError,
 } from './contract'
 import { activeYearId } from './masters'
 
@@ -334,13 +334,15 @@ export function importScholarships(sql: SqlStorage, userId: number, records: unk
  * monthly type of the same name. Only for students still active with a class in `yearId`, an active category, a reduced
  * tariff below the student's tariff there, and months no scholarship of theirs on that type covers yet.
  */
-export function copyableScholarships(sql: SqlStorage, yearId: number): { total: number; rows: ScholarshipInput[] } {
+export function copyableScholarships(sql: SqlStorage, yearId: number): { total: number; rows: (ScholarshipCopyItem & { input: ScholarshipInput })[] } {
   const year = sql.exec<{ start_year: number }>('SELECT start_year FROM schoolpay_academic_years WHERE id = ?', yearId).toArray()[0]
   const previous = year && sql.exec<{ id: number }>('SELECT id FROM schoolpay_academic_years WHERE start_year = ?', year.start_year - 1).toArray()[0]
   if (!previous) return { total: 0, rows: [] }
   const total = sql.exec<{ n: number }>('SELECT count(*) AS n FROM schoolpay_scholarships x JOIN schoolpay_payment_types t ON t.id = x.type_id WHERE t.year_id = ?', previous.id).one().n
-  const found = sql.exec<{ student_id: number; type_id: number; category_id: number; start_month: number; end_month: number; reduced_tariff: number; basis: string; note: string }>(`
-    SELECT x.student_id, nt.id AS type_id, x.category_id, x.start_month, x.end_month, x.reduced_tariff, x.basis, x.note
+  const found = sql.exec<{ id: number; student_id: number; type_id: number; category_id: number; start_month: number; end_month: number; reduced_tariff: number; basis: string; note: string
+    student_name: string; nis: string; class_name: string; type_name: string; category_name: string; tariff: number }>(`
+    SELECT x.id, x.student_id, nt.id AS type_id, x.category_id, x.start_month, x.end_month, x.reduced_tariff, x.basis, x.note,
+      s.name AS student_name, s.nis, c.name AS class_name, nt.name AS type_name, k.name AS category_name, coalesce(g.amount, nt.amount) AS tariff
     FROM schoolpay_scholarships x
     JOIN schoolpay_payment_types pt ON pt.id = x.type_id AND pt.year_id = ?1
     JOIN schoolpay_payment_types nt ON nt.year_id = ?2 AND nt.kind = 'monthly' AND nt.name = pt.name COLLATE NOCASE
@@ -350,24 +352,58 @@ export function copyableScholarships(sql: SqlStorage, yearId: number): { total: 
     JOIN schoolpay_scholarship_categories k ON k.id = x.category_id AND k.active = 1
     LEFT JOIN schoolpay_type_grade_tariffs g ON g.type_id = nt.id AND g.grade = c.grade
     WHERE x.reduced_tariff < coalesce(g.amount, nt.amount)
-    ORDER BY s.name COLLATE NOCASE, x.id`, previous.id, yearId).toArray()
+    ORDER BY k.name COLLATE NOCASE, s.name COLLATE NOCASE, x.id`, previous.id, yearId).toArray()
   const rows = found
     .filter(row => !othersOf(sql, row.student_id, row.type_id, 0).some(other => overlaps(other, row)))
-    .map(row => ({ studentId: row.student_id, typeId: row.type_id, categoryId: row.category_id, startMonth: row.start_month, endMonth: row.end_month, reducedTariff: row.reduced_tariff, basis: row.basis, note: row.note }))
+    .map(row => ({
+      sourceId: row.id, studentName: row.student_name, nis: row.nis, className: row.class_name, typeName: row.type_name, categoryName: row.category_name,
+      startMonth: row.start_month, endMonth: row.end_month, reducedTariff: row.reduced_tariff, tariff: row.tariff,
+      input: { studentId: row.student_id, typeId: row.type_id, categoryId: row.category_id, startMonth: row.start_month, endMonth: row.end_month, reducedTariff: row.reduced_tariff, basis: row.basis, note: row.note },
+    }))
   return { total, rows }
 }
 
-/** Copies `copyableScholarships` into `yearId`; each retariffs the invoices already made, as a single save would. */
-export function copyScholarships(sql: SqlStorage, userId: number, yearId: number | null): { copied: number; skipped: number } | SchoolpayError {
+/** What "Salin beasiswa" would copy into `yearId`, for the bendahara to pick from. */
+export function scholarshipCopyPreview(sql: SqlStorage, userId: number, yearId: number | null): ScholarshipCopyPreview | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  if (yearId === null) return invalid('Pilih tahun ajaran.')
+  if (!sql.exec('SELECT 1 FROM schoolpay_academic_years WHERE id = ?', yearId).toArray().length) return notFound('Tahun ajaran')
+  const { total, rows } = copyableScholarships(sql, yearId)
+  return { total, items: rows.map(({ input: _, ...item }) => item) }
+}
+
+/**
+ * Copies `copyableScholarships` into `yearId`; each retariffs the invoices already made, as a single save would.
+ * `items` (optional, `[{ sourceId, reducedTariff? }]`) copies only those, with a new reduced tariff where given (below
+ * the student's tariff in `yearId`); without it, all are copied unchanged. Everything is checked before anything is written.
+ */
+export function copyScholarships(sql: SqlStorage, userId: number, yearId: number | null, items: unknown = undefined): { copied: number; skipped: number } | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
   if (yearId === null) return invalid('Pilih tahun ajaran.')
   if (!sql.exec('SELECT 1 FROM schoolpay_academic_years WHERE id = ?', yearId).toArray().length) return notFound('Tahun ajaran')
   const { total, rows } = copyableScholarships(sql, yearId)
   if (rows.length === 0) return conflict('Tidak ada beasiswa tahun lalu yang bisa disalin.')
-  for (const input of rows) {
+  let inputs = rows.map(row => row.input)
+  if (items !== undefined) {
+    if (!Array.isArray(items) || items.length === 0 || items.length > 5000) return invalid('Pilih minimal satu beasiswa.')
+    inputs = []
+    const seen = new Set<number>()
+    for (const entry of items) {
+      const item = asRecord(entry)
+      const sourceId = parseId(item?.sourceId)
+      const row = rows.find(candidate => candidate.sourceId === sourceId)
+      if (sourceId === null || seen.has(sourceId) || !row) return invalid('Ada beasiswa yang tidak bisa disalin; muat ulang halaman.')
+      seen.add(sourceId)
+      const reduced = item!.reducedTariff === undefined ? row.reducedTariff : amountValue(item!.reducedTariff)
+      if (reduced === null || reduced >= row.tariff) return invalid(`Tarif beasiswa ${row.studentName} harus di bawah tarif ${row.typeName} (${rupiah(row.tariff)}).`)
+      inputs.push({ ...row.input, reducedTariff: reduced })
+    }
+  }
+  for (const input of inputs) {
     const saved = save(sql, actor, input, null)
     if (isError(saved)) return saved
   }
-  return { copied: rows.length, skipped: total - rows.length }
+  return { copied: inputs.length, skipped: total - inputs.length }
 }

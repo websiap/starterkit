@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PaymentType, Preparation, PromotionResult, Scholarship, ScholarshipCategory, StudentInvoices, YearGeneration } from './contract'
+import type { PaymentType, Preparation, PromotionResult, Scholarship, ScholarshipCategory, ScholarshipCopyPreview, StudentInvoices, YearGeneration } from './contract'
 import { nextYearStatus } from './preparation'
 import { school, withSql } from './test-support'
 
@@ -140,11 +140,20 @@ describe('preparing the next year', () => {
     expect((await prep()).scholarshipsToCopy).toEqual({ total: 4, copyable: 2 })
 
     expect((await s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`, {}, (await s.member('kasir1', true)).cookie)).status).toBe(403)
-    expect(await s.json(s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`))).toEqual({ copied: 2, skipped: 2 })
+    // The list to pick from; only the picked are copied, with a new reduced tariff where given (below the tariff there).
+    const preview = await s.json<ScholarshipCopyPreview>(s.send('GET', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`))
+    expect(preview.items.map(item => [item.studentName, item.className, item.startMonth, item.endMonth, item.reducedTariff, item.tariff])).toEqual([['Rina', '8A', 7, 12, 100000, 350000], ['Rina', '8A', 1, 6, 150000, 350000]])
+    const [firstHalf, secondHalf] = preview.items.map(item => item.sourceId)
+    const pick = (items: unknown) => s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`, { items })
+    expect((await pick([])).status).toBe(400)
+    expect((await pick([{ sourceId: 999999 }])).status).toBe(400)
+    expect((await pick([{ sourceId: secondHalf, reducedTariff: 350000 }])).status).toBe(400)
+    expect(await s.json(pick([{ sourceId: secondHalf, reducedTariff: 175000 }]))).toEqual({ copied: 1, skipped: 3 })
+    expect(await s.json(pick([{ sourceId: firstHalf }]))).toEqual({ copied: 1, skipped: 3 })
     expect((await s.send('POST', `/api/schoolpay/scholarships/copy?tahun=${s.next.id}`)).status).toBe(409)
     const state = await prep()
     expect([state.scholarships, state.scholarshipsToCopy]).toEqual([3, { total: 4, copyable: 0 }])
     const lines = (await s.json<StudentInvoices>(s.send('GET', `/api/schoolpay/students/${rina.id}/invoices`))).invoices.find(i => i.yearName === '2027/2028')!.lines
-    expect([...new Set(lines.map(line => `${line.month}:${line.tariff}:${line.baseTariff}`))].slice(0, 7)).toEqual(['7:100000:350000', '8:100000:350000', '9:100000:350000', '10:100000:350000', '11:100000:350000', '12:100000:350000', '1:150000:350000'])
+    expect([...new Set(lines.map(line => `${line.month}:${line.tariff}:${line.baseTariff}`))].slice(0, 7)).toEqual(['7:100000:350000', '8:100000:350000', '9:100000:350000', '10:100000:350000', '11:100000:350000', '12:100000:350000', '1:175000:350000'])
   })
 })

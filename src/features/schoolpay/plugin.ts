@@ -85,7 +85,8 @@ const plugin = definePlugin({
     schoolpaySavingsVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => savings.voidSavings(sql, userId, id, input)),
     schoolpaySavingsPrinted: write(({ sql }: RpcContext, userId: number, id: number) => savings.savingsPrinted(sql, userId, id)),
 
-    schoolpayScholarshipCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null) => scholarships.copyScholarships(sql, userId, yearId)),
+    schoolpayScholarshipCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null, items: unknown) => scholarships.copyScholarships(sql, userId, yearId, items)),
+    schoolpayScholarshipCopyPreview: read(({ sql }: RpcContext, userId: number, yearId: number | null) => scholarships.scholarshipCopyPreview(sql, userId, yearId)),
     schoolpayScholarshipCategoryList: read(({ sql }: RpcContext, userId: number) => scholarships.listCategories(sql, userId)),
     schoolpayScholarshipCategoryCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => scholarships.createCategory(sql, userId, input)),
     schoolpayScholarshipCategoryUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => scholarships.updateCategory(sql, userId, id, input)),
