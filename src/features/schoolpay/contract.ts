@@ -271,19 +271,44 @@ export function parseType(value: unknown): TypeInput | SchoolpayError {
   if (typeof sort !== 'number' || !Number.isInteger(sort) || sort < 0 || sort > 999) errors.sort = 'Urutan 0–999.'
   const active = input.active === undefined ? true : input.active
   if (typeof active !== 'boolean') errors.active = 'Status aktif tidak valid.'
-  const grades: GradeTariff[] = []
-  if (input.grades !== undefined) {
-    if (!Array.isArray(input.grades) || input.grades.length > 12) errors.grades = 'Tarif per tingkat tidak valid.'
-    else for (const entry of input.grades) {
-      const row = asRecord(entry)
-      const grade = gradeValue(row?.grade)
-      const gradeAmount = amountValue(row?.amount)
-      if (grade === null || gradeAmount === null || grades.some(g => g.grade === grade)) { errors.grades = 'Tarif per tingkat tidak valid.'; break }
-      grades.push({ grade, amount: gradeAmount })
-    }
-  }
+  const grades = gradeTariffs(input.grades)
+  if (!grades) errors.grades = 'Tarif per tingkat tidak valid.'
   if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
-  return { name: name!, kind: kind!, amount: amount!, sort: sort as number, active: active as boolean, grades: grades.sort((a, b) => a.grade - b.grade) }
+  return { name: name!, kind: kind!, amount: amount!, sort: sort as number, active: active as boolean, grades: grades! }
+}
+
+/** Tariffs per grade, `[{ grade, amount }]` (absent: none), sorted by grade; null when malformed or a grade repeats. */
+function gradeTariffs(value: unknown): GradeTariff[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 12) return null
+  const grades: GradeTariff[] = []
+  for (const entry of value) {
+    const row = asRecord(entry)
+    const grade = gradeValue(row?.grade)
+    const amount = amountValue(row?.amount)
+    if (grade === null || amount === null || grades.some(g => g.grade === grade)) return null
+    grades.push({ grade, amount })
+  }
+  return grades.sort((a, b) => a.grade - b.grade)
+}
+
+/**
+ * Copying types to the next year, `tariffs` (optional): new tariffs for some of them, `[{ typeId, amount, grades }]`;
+ * a type left out keeps its tariffs. Null when malformed.
+ */
+export function parseCopyTariffs(value: unknown): Map<number, { amount: number; grades: GradeTariff[] }> | null {
+  const tariffs = new Map<number, { amount: number; grades: GradeTariff[] }>()
+  if (value === undefined || value === null) return tariffs
+  if (!Array.isArray(value) || value.length > 100) return null
+  for (const entry of value) {
+    const row = asRecord(entry)
+    const typeId = parseId(row?.typeId)
+    const amount = amountValue(row?.amount)
+    const grades = gradeTariffs(row?.grades)
+    if (typeId === null || amount === null || !grades || tariffs.has(typeId)) return null
+    tariffs.set(typeId, { amount, grades })
+  }
+  return tariffs
 }
 
 export function parseGenerate(value: unknown): GenerateInput | SchoolpayError {

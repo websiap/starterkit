@@ -1,6 +1,6 @@
 import { allow } from './access'
 import { writeAudit } from './audit'
-import { conflict, invalid, isError, notFound, parseType, type GradeTariff, type PaymentType, type SchoolpayError, type TypeInput } from './contract'
+import { conflict, invalid, isError, notFound, parseCopyTariffs, parseType, type GradeTariff, type PaymentType, type SchoolpayError, type TypeInput } from './contract'
 import { activeYearId } from './masters'
 
 // Payment types per academic year with optional per-grade tariffs (SPEC 5.1). Changing a type never changes invoices
@@ -91,7 +91,7 @@ export function deleteType(sql: SqlStorage, userId: number, id: number): { ok: t
  * "Salin dari tahun lalu": copies the chosen types of the previous year (tariffs included) into `yearId`. `typeIds` are
  * ids of that previous year's types; a chosen name the year already has is skipped and counted.
  */
-export function copyTypes(sql: SqlStorage, userId: number, requested: number | null, typeIds: unknown): { copied: number; skipped: number } | SchoolpayError {
+export function copyTypes(sql: SqlStorage, userId: number, requested: number | null, typeIds: unknown, tariffInput: unknown = undefined): { copied: number; skipped: number } | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
   const yearId = requested ?? activeYearId(sql)
@@ -106,10 +106,14 @@ export function copyTypes(sql: SqlStorage, userId: number, requested: number | n
   const chosen = new Set(typeIds as number[])
   const picked = rows.filter(row => chosen.has(row.id))
   if (picked.length !== chosen.size) return invalid(`Ada jenis yang bukan milik ${previous.name}.`)
+  const tariffs = parseCopyTariffs(tariffInput)
+  if (!tariffs) return invalid('Tarif baru tidak valid.')
+  if ([...tariffs.keys()].some(id => !chosen.has(id))) return invalid('Tarif baru hanya untuk jenis yang disalin.')
   let copied = 0
   for (const row of picked) {
     if (nameTaken(sql, yearId, row.name)) continue
-    insert(sql, yearId, { name: row.name, kind: row.kind, amount: row.amount, sort: row.sort, active: row.active === 1, grades: gradesOf(sql, row.id) }, row.id)
+    const tariff = tariffs.get(row.id) ?? { amount: row.amount, grades: gradesOf(sql, row.id) }
+    insert(sql, yearId, { name: row.name, kind: row.kind, amount: tariff.amount, sort: row.sort, active: row.active === 1, grades: tariff.grades }, row.id)
     copied++
   }
   if (copied > 0) writeAudit(sql, actor, { action: 'Jenis pembayaran disalin', detail: { dari: previous.name, ke: year.name, jumlah: copied } })

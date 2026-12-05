@@ -51,6 +51,17 @@ describe('payment types', () => {
     expect((await b.send('POST', `/api/schoolpay/types/copy?tahun=${b.year.id}`, { typeIds: [b.spp.id] })).status).toBe(409)
   })
 
+  it('copies types with new tariffs when given, others unchanged', async () => {
+    const b = await billing()
+    const copy = (body: unknown) => b.send('POST', `/api/schoolpay/types/copy?tahun=${b.next.id}`, body)
+    expect((await copy({ typeIds: [b.spp.id], tariffs: [{ typeId: b.spp.id, amount: -1 }] })).status).toBe(400)
+    expect((await copy({ typeIds: [b.spp.id], tariffs: [{ typeId: b.gedung.id, amount: 1 }] })).status).toBe(400)
+    expect((await copy({ typeIds: [b.spp.id], tariffs: [{ typeId: b.spp.id, amount: 1, grades: [{ grade: 8, amount: 1 }, { grade: 8, amount: 2 }] }] })).status).toBe(400)
+    expect(await b.json(copy({ typeIds: [b.spp.id, b.gedung.id], tariffs: [{ typeId: b.spp.id, amount: 325000, grades: [{ grade: 8, amount: 375000 }] }] }))).toEqual({ copied: 2, skipped: 0 })
+    const copied = await b.json<{ items: PaymentType[] }>(b.send('GET', `/api/schoolpay/types?tahun=${b.next.id}`))
+    expect(copied.items.map(t => [t.name, t.amount, t.grades])).toEqual([['SPP', 325000, [{ grade: 8, amount: 375000 }]], ['Uang Gedung', 1500000, []]])
+  })
+
   it('lists the payments that paid an invoice line, voided ones marked', async () => {
     const b = await billing()
     await b.send('POST', '/api/schoolpay/invoices/generate', { typeId: b.spp.id })

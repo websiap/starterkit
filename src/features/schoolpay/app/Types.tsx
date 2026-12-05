@@ -220,6 +220,8 @@ function TariffDialog({ type, onClose }: { type: PaymentType; onClose: () => voi
  * "Salin dari tahun lalu": the previous year's types, each one chosen or not (all but those the year already has, by name,
  * are chosen to start with). The server checks the names again.
  */
+type Draft = { amount: number | null; grades: { grade: number; amount: number | null }[] }
+
 export function CopyDialog({ year, previous, current, onClose }: { year: AcademicYear; previous?: AcademicYear; current: PaymentType[]; onClose: () => void }) {
   const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`${TYPES}?tahun=${previous?.id}`], enabled: !!previous })
   const rows = types.data?.items ?? []
@@ -228,6 +230,17 @@ export function CopyDialog({ year, previous, current, onClose }: { year: Academi
   const chosen = picked ?? new Set(rows.filter(type => !names.has(type.name)).map(type => type.id))
   const allowed = rows.filter(type => !names.has(type.name)).map(type => type.id)
   const everyChosen = allowed.length > 0 && allowed.every(id => chosen.has(id))
+  // New tariffs for the types whose "Ubah tarif" is open; the others keep last year's.
+  const [tariffs, setTariffs] = useState<Record<number, Draft>>({})
+  const edited = Object.entries(tariffs).map(([id, draft]) => ({ typeId: Number(id), ...draft })).filter(t => chosen.has(t.typeId))
+  const complete = edited.every(t => t.amount !== null && t.grades.every(g => g.amount !== null))
+  const edit = (type: PaymentType, on: boolean) => setTariffs(current => {
+    const next = { ...current }
+    if (on) next[type.id] = { amount: type.amount, grades: type.grades.map(g => ({ ...g })) }
+    else delete next[type.id]
+    return next
+  })
+  const change = (id: number, update: (draft: Draft) => Draft) => setTariffs(current => ({ ...current, [id]: update(current[id]!) }))
 
   function toggle(id: number, on: boolean) {
     const next = new Set(chosen)
@@ -238,10 +251,10 @@ export function CopyDialog({ year, previous, current, onClose }: { year: Academi
 
   return (
     <FormDialog title={`Salin jenis ke ${year.name}`}
-      description={previous ? `Jenis dari ${previous.name} yang dipilih disalin beserta tarifnya. Jenis yang namanya sudah ada di ${year.name} dilewati.` : `Tahun ajaran ${year.startYear - 1}/${year.startYear} belum ada, jadi tidak ada yang bisa disalin.`}
-      submit={`Salin ${chosen.size} jenis`} busyLabel="Menyalin…" canSubmit={!!previous && chosen.size > 0} onClose={onClose}
+      description={previous ? `Jenis dari ${previous.name} yang dipilih disalin beserta tarifnya; tekan Ubah tarif bila tarif ${year.name} berbeda. Jenis yang namanya sudah ada di ${year.name} dilewati.` : `Tahun ajaran ${year.startYear - 1}/${year.startYear} belum ada, jadi tidak ada yang bisa disalin.`}
+      submit={`Salin ${chosen.size} jenis`} busyLabel="Menyalin…" canSubmit={!!previous && chosen.size > 0 && complete} onClose={onClose}
       onSubmit={async () => {
-        const result = await request<{ copied: number; skipped: number }>(`${TYPES}/copy?tahun=${year.id}`, 'POST', { typeIds: [...chosen] })
+        const result = await request<{ copied: number; skipped: number }>(`${TYPES}/copy?tahun=${year.id}`, 'POST', { typeIds: [...chosen], tariffs: edited })
         toast.success(`${result.copied} jenis disalin${result.skipped ? `, ${result.skipped} sudah ada` : ''}.`)
         onClose()
       }}>
@@ -256,17 +269,36 @@ export function CopyDialog({ year, previous, current, onClose }: { year: Academi
                 {rows.map(type => {
                   const taken = names.has(type.name)
                   const id = `copy-type-${type.id}`
+                  const draft = tariffs[type.id]
+                  const on = !taken && chosen.has(type.id)
                   return (
-                    <li key={type.id} className="flex items-start gap-3 p-3">
-                      <Checkbox id={id} className="mt-1" checked={!taken && chosen.has(type.id)} disabled={taken} onCheckedChange={(on) => toggle(type.id, on === true)} />
-                      <Label htmlFor={id} className="grid flex-1 cursor-pointer gap-0.5 font-normal">
-                        <span className="text-sm font-medium">{type.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {type.kind === 'monthly' ? `${rupiah(type.amount)} per bulan` : `${rupiah(type.amount)} sekali bayar`}
-                          {type.grades.length > 0 ? ` · ${type.grades.length} tarif kelas` : ''}
-                          {taken ? ` · sudah ada di ${year.name}` : ''}
-                        </span>
-                      </Label>
+                    <li key={type.id} className="space-y-3 p-3">
+                      <div className="flex items-start gap-3">
+                        <Checkbox id={id} className="mt-1" checked={on} disabled={taken} onCheckedChange={(value) => toggle(type.id, value === true)} />
+                        <Label htmlFor={id} className="grid flex-1 cursor-pointer gap-0.5 font-normal">
+                          <span className="text-sm font-medium">{type.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {type.kind === 'monthly' ? `${rupiah(type.amount)} per bulan` : `${rupiah(type.amount)} sekali bayar`}
+                            {type.grades.length > 0 ? ` · ${type.grades.map(g => `tingkat ${g.grade} ${rupiah(g.amount)}`).join(', ')}` : ''}
+                            {taken ? ` · sudah ada di ${year.name}` : ''}
+                          </span>
+                        </Label>
+                        {on && <Button type="button" variant="ghost" size="sm" aria-expanded={!!draft} onClick={() => edit(type, !draft)}>{draft ? 'Pakai tarif lama' : <><Pencil />Ubah tarif</>}</Button>}
+                      </div>
+                      {on && draft && (
+                        <div className="space-y-2 pl-7">
+                          <div className="flex items-center gap-2">
+                            <span className="w-24 text-sm">{type.kind === 'monthly' ? 'Per bulan' : 'Tarif'}</span>
+                            <NumberInput className="flex-1" prefix="Rp" min={0} value={draft.amount} aria-label={`Tarif baru ${type.name}`} onChange={value => change(type.id, d => ({ ...d, amount: value }))} />
+                          </div>
+                          {draft.grades.map((g, index) => (
+                            <div key={g.grade} className="flex items-center gap-2">
+                              <span className="w-24 text-sm">Tingkat {g.grade}</span>
+                              <NumberInput className="flex-1" prefix="Rp" min={0} value={g.amount} aria-label={`Tarif baru ${type.name} tingkat ${g.grade}`} onChange={value => change(type.id, d => ({ ...d, grades: d.grades.map((x, i) => i === index ? { ...x, amount: value } : x) }))} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </li>
                   )
                 })}

@@ -58,7 +58,7 @@ const plugin = definePlugin({
     schoolpayTypeCreate: write(({ sql }: RpcContext, userId: number, yearId: number | null, input: unknown) => types.createType(sql, userId, yearId, input)),
     schoolpayTypeUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => types.updateType(sql, userId, id, input)),
     schoolpayTypeDelete: write(({ sql }: RpcContext, userId: number, id: number) => types.deleteType(sql, userId, id)),
-    schoolpayTypeCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null, typeIds: unknown) => types.copyTypes(sql, userId, yearId, typeIds)),
+    schoolpayTypeCopy: write(({ sql }: RpcContext, userId: number, yearId: number | null, typeIds: unknown, tariffs: unknown) => types.copyTypes(sql, userId, yearId, typeIds, tariffs)),
     schoolpayTypeInvoices: read(({ sql }: RpcContext, userId: number, id: number, search: string) => invoices.typeInvoices(sql, userId, id, search)),
 
     schoolpayInvoicePreview: read(({ sql }: RpcContext, userId: number, input: unknown) => invoices.previewGenerate(sql, userId, input)),
