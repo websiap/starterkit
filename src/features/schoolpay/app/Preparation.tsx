@@ -2,13 +2,14 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, ClipboardPaste, Copy, FilePlus2, KeyRound, Pencil, Plus, UserPlus } from 'lucide-react'
+import { CheckCircle2, ClipboardPaste, Copy, FilePlus2, KeyRound, Pencil, Plus, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Card, CardContent } from '@/ui/components/card'
+import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -17,7 +18,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DetailDrawer } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { rupiah, type AcademicYear, type PaymentType, type Preparation, type PromotionResult, type YearGeneration } from '../contract'
+import { rupiah, type AcademicYear, type PaymentType, type Preparation, type PromotionPreview, type PromotionResult, type YearGeneration } from '../contract'
 import { YearClasses } from './Masters'
 import { useMe } from './me'
 import { StudentForm } from './StudentForm'
@@ -26,6 +27,8 @@ import { CopyDialog, YearTypes } from './Types'
 
 const PREPARATION = '/api/schoolpay/preparation'
 const SKIP = 'skip'
+const GRADUATE = 'lulus'
+const LATER = 'nanti'
 
 /** One numbered step: done or not, what it is, its state now, and its actions (only once the steps before it allow). */
 function Step({ n, title, done, optional, status, children }: { n: number; title: string; done: boolean; optional?: boolean; status: ReactNode; children?: ReactNode }) {
@@ -92,58 +95,171 @@ function ClassCopyDialog({ yearId, yearName, classes, onClose }: { yearId: numbe
   )
 }
 
-/** Step 4: every waiting student of a class moves up to the class picked for it (suggested: 7A → 8A). */
+/** A student left out of their class's move; `target` is where they go on their own (a class id, GRADUATE), or LATER. */
+type Excepted = { id: number; name: string; nis: string; target: string }
+
+/** `Ani, Bayu dan 3 lainnya`. */
+const namesOf = (list: Excepted[]) => list.length <= 3 ? list.map(student => student.name).join(', ') : `${list.slice(0, 2).map(student => student.name).join(', ')} dan ${list.length - 2} lainnya`
+
+/**
+ * Step 4: every waiting student of a class moves up to the class picked for it (suggested: 7A → 8A), or graduates
+ * (the last grade). Students excepted in a class are listed below the table (collapsible), each with a destination of
+ * their own (held back, another class, graduate) or "Atur nanti"; all of it is one request.
+ */
 function Promotion({ prep }: { prep: Preparation }) {
   const [picks, setPicks] = useState<Record<number, string>>({})
+  const [except, setExcept] = useState<Record<number, Excepted[]>>({})
+  const [excepting, setExcepting] = useState<Preparation['classes'][number] | null>(null)
+  const [showExcepted, setShowExcepted] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const waiting = prep.classes.filter(row => row.waiting > 0)
   const pickOf = (id: number, suggested: number | null) => picks[id] ?? (suggested === null ? SKIP : String(suggested))
-  const moves = waiting.map(row => ({ row, to: pickOf(row.id, row.suggestedToId) })).filter(move => move.to !== SKIP)
-  const count = moves.reduce((sum, move) => sum + move.row.waiting, 0)
+  const moves = waiting.map(row => ({ row, to: pickOf(row.id, row.suggestedToId), except: except[row.id] ?? [] }))
+    .filter(move => move.to !== SKIP).map(move => ({ ...move, count: move.row.waiting - move.except.length })).filter(move => move.count > 0)
+  const excepted = prep.classes.flatMap(row => (except[row.id] ?? []).map(student => ({ ...student, row })))
+  const singles = excepted.filter(student => student.target !== LATER)
+  const graduates = moves.filter(move => move.to === GRADUATE).reduce((sum, move) => sum + move.count, 0) + singles.filter(student => student.target === GRADUATE).length
+  const moved = moves.filter(move => move.to !== GRADUATE).reduce((sum, move) => sum + move.count, 0) + singles.filter(student => student.target !== GRADUATE).length
+  const targetName = (to: string) => to === GRADUATE ? 'Lulus' : prep.targets.find(target => String(target.id) === to)?.name
+  const setStudent = (classId: number, id: number, target: string | null) => setExcept(current => ({
+    ...current, [classId]: target === null ? current[classId]!.filter(student => student.id !== id) : current[classId]!.map(student => student.id === id ? { ...student, target } : student),
+  }))
+  const ready = moves.length + singles.length > 0
+  const action = [moved > 0 && `pindahkan ${moved}`, graduates > 0 && `luluskan ${graduates}`].filter(Boolean).join(', ')
+  const label = `${action.charAt(0).toUpperCase()}${action.slice(1)} siswa`
   if (prep.classes.length === 0) return <p className="text-sm">Kelas {prep.active?.name} belum ada.</p>
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border">
         <Table>
-          <TableHeader><TableRow><TableHead>Kelas<span className="hidden sm:inline"> {prep.active?.name}</span></TableHead><TableHead className="text-right">Belum<span className="hidden sm:inline"> dipindah</span></TableHead><TableHead>Naik ke<span className="hidden sm:inline"> kelas {prep.next?.name}</span></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Kelas<span className="hidden sm:inline"> {prep.active?.name}</span></TableHead><TableHead className="text-right">Belum<span className="hidden sm:inline"> dipindah</span></TableHead><TableHead>Naik ke<span className="hidden sm:inline"> kelas {prep.next?.name}</span></TableHead><TableHead>Pengecualian</TableHead></TableRow></TableHeader>
           <TableBody>
-            {prep.classes.map(row => (
-              <TableRow key={row.id}>
-                <TableCell className="font-medium">{row.name}</TableCell>
-                <TableCell className="text-right">{row.waiting} <span className="text-muted-foreground">/ {row.students}</span></TableCell>
-                <TableCell>
-                  {row.waiting === 0 ? <span className="text-sm text-muted-foreground">{row.students === 0 ? 'Tidak ada siswa' : 'Sudah semua'}</span> : (
-                    <Select value={pickOf(row.id, row.suggestedToId)} onValueChange={(value) => setPicks(current => ({ ...current, [row.id]: value }))}>
-                      <SelectTrigger className="w-32 sm:w-56" aria-label={`Tujuan kelas ${row.name}`}><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {prep.targets.map(target => <SelectItem key={target.id} value={String(target.id)}>{target.name}</SelectItem>)}
-                        <SelectItem value={SKIP}>Jangan pindahkan</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
+            {prep.classes.map(row => {
+              const to = pickOf(row.id, row.suggestedToId)
+              const own = except[row.id] ?? []
+              return (
+                <TableRow key={row.id}>
+                  <TableCell className="font-medium">{row.name}</TableCell>
+                  <TableCell className="text-right">{row.waiting} <span className="text-muted-foreground">/ {row.students}</span></TableCell>
+                  <TableCell>
+                    {row.waiting === 0 ? <span className="text-sm text-muted-foreground">{row.students === 0 ? 'Tidak ada siswa' : 'Sudah semua'}</span> : (
+                      <Select value={to} onValueChange={(value) => setPicks(current => ({ ...current, [row.id]: value }))}>
+                        <SelectTrigger className="w-32 sm:w-56" aria-label={`Tujuan kelas ${row.name}`}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {prep.targets.map(target => <SelectItem key={target.id} value={String(target.id)}>{target.name}</SelectItem>)}
+                          <SelectItem value={GRADUATE}>Luluskan</SelectItem>
+                          <SelectItem value={SKIP}>Jangan pindahkan</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    {row.waiting > 0 && to !== SKIP && (
+                      <Button type="button" variant="link" size="sm" className="h-auto p-0 text-left" onClick={() => setExcepting(row)}>
+                        {own.length === 0 ? 'Kecualikan siswa…' : `Kecuali ${namesOf(own)}`}
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       </div>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-        <li>Kelas tingkat akhir: pilih "Jangan pindahkan", lalu tandai lulus di halaman Siswa setelah tahun ajaran berakhir.</li>
-        <li>Siswa yang tinggal kelas atau pindah ke kelas lain: atur satu per satu dengan "Naik / pindah kelas" di halaman Siswa sebelum langkah ini.</li>
+        <li>Kelas tingkat akhir: pilih "Luluskan". Status siswanya langsung menjadi Lulus, jadi biasanya dilakukan setelah kelulusan diumumkan.</li>
+        <li>Siswa yang tinggal kelas, pindah ke kelas lain, atau belum pasti: kecualikan dulu, lalu pilih tujuannya di daftar di bawah, atau biarkan "Atur nanti".</li>
       </ul>
-      <Button disabled={count === 0} onClick={() => setConfirming(true)}>Pindahkan {count} siswa…</Button>
-      <ConfirmDialog open={confirming} onOpenChange={setConfirming} confirmLabel={`Pindahkan ${count} siswa`}
-        title={`Pindahkan ${count} siswa ke ${prep.next?.name}?`}
-        description={`Setiap siswa aktif di kelas asal mendapat kelas di ${prep.next?.name}. Kelas dan tagihan mereka di ${prep.active?.name} tetap tercatat. Tagihan ${prep.next?.name} belum dibuat; itu langkah 5.`}
+      {excepted.length > 0 && (
+        <details className="rounded-lg border" open={showExcepted} onToggle={(event) => setShowExcepted(event.currentTarget.open)}>
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+            Siswa yang dikecualikan ({excepted.length})
+            <span className="font-normal text-muted-foreground"> · {singles.length > 0 ? `${singles.length} sudah diberi tujuan, ` : ''}{excepted.length - singles.length} diatur nanti</span>
+          </summary>
+          <div className="max-h-[32rem] divide-y overflow-auto border-t">
+            {[...Map.groupBy(excepted, student => student.row.id)].map(([classId, students]) => {
+              const given = students.filter(student => student.target !== LATER).length
+              return (
+                <details key={classId}>
+                  <summary className="cursor-pointer bg-muted/40 px-3 py-1.5 text-sm">
+                    <span className="font-medium">Kelas {students[0]!.row.name}</span> <span className="text-muted-foreground">· {students.length} siswa{given > 0 ? `, ${given} sudah diberi tujuan` : ''}</span>
+                  </summary>
+                  <ul className="divide-y">
+                    {students.map(student => (
+                      <li key={student.id} className="flex flex-wrap items-center gap-2 py-2 pr-3 pl-7">
+                        <div className="min-w-40 flex-1 text-sm"><span className="font-medium">{student.name}</span> <span className="text-muted-foreground">{student.nis}</span></div>
+                        <Select value={student.target} onValueChange={(value) => setStudent(student.row.id, student.id, value)}>
+                          <SelectTrigger className="h-8 w-44" aria-label={`Tujuan ${student.name}`}><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={LATER}>Atur nanti</SelectItem>
+                            {prep.targets.map(target => <SelectItem key={target.id} value={String(target.id)}>Ke {target.name}</SelectItem>)}
+                            <SelectItem value={GRADUATE}>Luluskan</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Batalkan pengecualian ${student.name}`} title="Ikut kelasnya lagi" onClick={() => setStudent(student.row.id, student.id, null)}><X /></Button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )
+            })}
+          </div>
+        </details>
+      )}
+      <Button disabled={!ready} onClick={() => setConfirming(true)}>{ready ? `${label}…` : 'Pindahkan siswa…'}</Button>
+      {excepting && <ExceptDialog row={excepting} initial={except[excepting.id] ?? []} onClose={() => setExcepting(null)} onSave={(list) => setExcept(current => ({ ...current, [excepting.id]: list }))} />}
+      <ConfirmDialog open={confirming} onOpenChange={setConfirming} confirmLabel={label}
+        title={`${label}?`}
+        description={<>
+          {moved > 0 && `Siswa yang dipindah mendapat kelas di ${prep.next?.name}; kelas dan tagihan mereka di ${prep.active?.name} tetap tercatat, dan tagihan ${prep.next?.name} dibuat di langkah 5. `}
+          {graduates > 0 && 'Siswa yang diluluskan berstatus Lulus mulai sekarang; tagihan dan tabungannya tetap tercatat dan masih bisa dibayar atau ditarik. '}
+          {excepted.length > singles.length && 'Siswa yang diatur nanti tidak diubah.'}
+        </>}
         onConfirm={async () => {
-          const result = await request<PromotionResult>('/api/schoolpay/students/promote-classes', 'POST', { moves: moves.map(move => ({ fromClassId: move.row.id, toClassId: Number(move.to) })) })
+          const result = await request<PromotionResult>('/api/schoolpay/students/promote-classes', 'POST', {
+            moves: moves.map(move => ({ fromClassId: move.row.id, exceptStudentIds: move.except.map(student => student.id), ...(move.to === GRADUATE ? { graduate: true } : { toClassId: Number(move.to) }) })),
+            students: singles.map(student => ({ studentId: student.id, fromClassId: student.row.id, ...(student.target === GRADUATE ? { graduate: true } : { toClassId: Number(student.target) }) })),
+          })
           setPicks({})
-          toast.success(`${result.moved} siswa dipindah ke tahun ajaran ${prep.next?.name}.`)
+          setExcept({})
+          toast.success([result.moved > 0 && `${result.moved} siswa dipindah ke ${prep.next?.name}`, result.graduated > 0 && `${result.graduated} siswa lulus`].filter(Boolean).join(', ') + '.')
           for (const skipped of result.skipped) toast.error(`${skipped.name}: ${skipped.message}`)
         }}>
-        <Plan items={moves.map(move => <><span className="font-medium">{move.row.name}</span> → {prep.targets.find(target => String(target.id) === move.to)?.name}: {move.row.waiting} siswa</>)} />
+        <Plan items={[
+          ...moves.map(move => <><span className="font-medium">{move.row.name}</span> → {targetName(move.to)}: {move.count} siswa{move.except.length > 0 && <span className="text-muted-foreground"> (kecuali {namesOf(move.except)})</span>}</>),
+          ...singles.map(student => <><span className="font-medium">{student.name}</span> <span className="text-muted-foreground">({student.row.name})</span> → {targetName(student.target)}</>),
+        ]} />
       </ConfirmDialog>
     </div>
+  )
+}
+
+/** The waiting students of a class; the ticked ones are left out of the class's move. */
+function ExceptDialog({ row, initial, onClose, onSave }: { row: Preparation['classes'][number]; initial: Excepted[]; onClose: () => void; onSave: (list: Excepted[]) => void }) {
+  const query = useQuery<PromotionPreview>({ queryKey: [`/api/schoolpay/students/promotion?kelas=${row.id}`], gcTime: 0, staleTime: 0 })
+  const [picked, setPicked] = useState(() => new Set(initial.map(student => student.id)))
+  const [search, setSearch] = useState('')
+  const students = (query.data?.students ?? []).filter(student => student.movedTo === null)
+  const words = search.trim().toLowerCase()
+  const shown = students.filter(student => !words || `${student.name} ${student.nis}`.toLowerCase().includes(words))
+  const toggle = (id: number, on: boolean) => setPicked(current => { const next = new Set(current); if (on) next.add(id); else next.delete(id); return next })
+  return (
+    <FormDialog title={`Pengecualian kelas ${row.name}`} description="Siswa yang dicentang tidak ikut dipindahkan atau diluluskan bersama kelasnya. Tujuan mereka dipilih satu per satu di daftar di bawah tabel."
+      submit={picked.size === 0 ? 'Tanpa pengecualian' : `Kecualikan ${picked.size} siswa`} busyLabel="Menyimpan…" canSubmit={query.isSuccess} onClose={onClose}
+      onSubmit={async () => { onSave(students.filter(student => picked.has(student.id)).map(student => ({ id: student.id, name: student.name, nis: student.nis, target: initial.find(own => own.id === student.id)?.target ?? LATER }))); onClose() }}>
+      <Input type="search" placeholder="Cari nama atau NIS…" aria-label="Cari siswa" value={search} onChange={e => setSearch(e.target.value)} />
+      {query.isLoading ? <Skeleton className="h-40 w-full" /> : (
+        <ul className="max-h-72 divide-y overflow-auto rounded-md border">
+          {shown.map(student => (
+            <li key={student.id} className="flex items-center gap-3 px-3 py-2">
+              <Checkbox id={`except-${student.id}`} checked={picked.has(student.id)} onCheckedChange={(on) => toggle(student.id, on === true)} />
+              <Label htmlFor={`except-${student.id}`} className="flex-1 cursor-pointer font-normal">{student.name} <span className="text-muted-foreground">{student.nis}</span></Label>
+            </li>
+          ))}
+          {shown.length === 0 && <li className="p-3 text-sm text-muted-foreground">Tidak ada siswa yang cocok.</li>}
+        </ul>
+      )}
+    </FormDialog>
   )
 }
 

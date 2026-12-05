@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { body, reply, userId } from '@/features/schoolpay/http'
 
-/** `{ moves: [{ fromClassId, toClassId }] }`: moves every waiting student of each class to its target next year. */
+/** `{ moves, students }`: whole classes (less the excepted) and single students move to a class next year or graduate; see `promoteClasses`. */
 export const POST: Handler<Env> = async (c) => {
   const input = await body(c)
   if (input instanceof Response) return input

@@ -18,6 +18,40 @@ describe('next year status', () => {
 })
 
 describe('preparing the next year', () => {
+  it('graduates whole classes and leaves excepted students where they are', async () => {
+    const s = await school()
+    const c9a = await s.json<{ id: number }>(s.send('POST', `/api/schoolpay/classes?tahun=${s.year.id}`, { name: '9A', grade: 9 }))
+    const [ani, bayu, citra] = [await s.add('4001', 'Ani', c9a.id), await s.add('4002', 'Bayu', c9a.id), await s.add('4003', 'Citra', c9a.id)]
+    const dodi = await s.add('4004', 'Dodi')
+    await s.add('4005', 'Eka')
+    const target = (await s.json<Preparation>(s.send('GET', '/api/schoolpay/preparation'))).targets[0]!
+    const promote = (moves: unknown) => s.send('POST', '/api/schoolpay/students/promote-classes', { moves })
+    expect((await promote([{ fromClassId: c9a.id, graduate: true, exceptStudentIds: ['x'] }])).status).toBe(400)
+    expect(await s.json<PromotionResult>(promote([
+      { fromClassId: c9a.id, graduate: true, exceptStudentIds: [citra.id] },
+      { fromClassId: s.c7a.id, toClassId: target.id, exceptStudentIds: [dodi.id] },
+    ]))).toEqual({ moved: 1, graduated: 2, skipped: [] })
+    const status = async (id: number) => (await s.json<{ student: { status: string } }>(s.send('GET', `/api/schoolpay/students/${id}/invoices`))).student.status
+    expect([await status(ani.id), await status(bayu.id), await status(citra.id), await status(dodi.id)]).toEqual(['lulus', 'lulus', 'aktif', 'aktif'])
+    const classes = (await s.json<Preparation>(s.send('GET', '/api/schoolpay/preparation'))).classes
+    expect(classes.map(c => [c.name, c.waiting])).toEqual([['7A', 1], ['7B', 0], ['9A', 1]])
+
+    // The excepted, one by one: Dodi to a class, Citra graduates; a student named twice is refused.
+    const single = (students: unknown) => s.send('POST', '/api/schoolpay/students/promote-classes', { students })
+    expect((await single([{ studentId: dodi.id, fromClassId: s.c7a.id, toClassId: target.id }, { studentId: dodi.id, fromClassId: s.c7a.id, graduate: true }])).status).toBe(400)
+    expect((await single([{ studentId: dodi.id, fromClassId: s.c7a.id, toClassId: s.c7b.id }])).status).toBe(400)
+    expect(await s.json<PromotionResult>(single([{ studentId: dodi.id, fromClassId: s.c7a.id, toClassId: target.id }, { studentId: citra.id, fromClassId: c9a.id, graduate: true }]))).toEqual({ moved: 1, graduated: 1, skipped: [] })
+    expect(await status(citra.id)).toBe('lulus')
+    // A class move leaves out a student who has an entry of their own.
+    const fajar = await s.add('4006', 'Fajar', s.c7b.id)
+    const gita = await s.add('4007', 'Gita', s.c7b.id)
+    expect(await s.json<PromotionResult>(s.send('POST', '/api/schoolpay/students/promote-classes', {
+      moves: [{ fromClassId: s.c7b.id, toClassId: target.id }], students: [{ studentId: gita.id, fromClassId: s.c7b.id, graduate: true }],
+    }))).toEqual({ moved: 1, graduated: 1, skipped: [] })
+    expect([await status(fajar.id), await status(gita.id)]).toEqual(['aktif', 'lulus'])
+  })
+
+
   it('copies classes, moves whole classes up, registers new students there, and invoices every type at once', async () => {
     const s = await school()
     const prep = () => s.json<Preparation>(s.send('GET', '/api/schoolpay/preparation'))

@@ -5,6 +5,7 @@ import { writeAudit } from './audit'
 import {
   asRecord, conflict, invalid, isError, notFound, parseId, parseStudent, STUDENT_STATUSES,
   type ImportIssue, type PromotionPreview, type PromotionResult, type SchoolpayError, type Student, type StudentInput, type StudentStatus,
+  idList,
 } from './contract'
 import { MISSING_INVOICE, OVERPAID_LINE } from './invoices'
 import { activeYearId } from './masters'
@@ -320,33 +321,74 @@ export function promote(sql: SqlStorage, userId: number, value: unknown): Promot
   return result
 }
 
+type Destination = { toClassId: number } | { graduate: true }
+type Move = { fromClassId: number; studentIds: number[] } & Destination
+
+/** Where students of `from` go: `{ graduate: true }`, or `toClassId`, a class of the year after the class's year. */
+function destination(sql: SqlStorage, from: Source, input: Record<string, unknown> | null): Destination | SchoolpayError {
+  if (input?.graduate === true) return { graduate: true }
+  const to = nextYear(sql, from)
+  const toId = parseId(input?.toClassId)
+  const target = toId === null ? undefined : classOf(sql, toId)
+  if (!target || !to || target.year_id !== to.id) return invalid(`Kelas tujuan ${from.name} harus kelas tahun ajaran ${to?.name ?? 'berikutnya'}.`)
+  return { toClassId: target.id }
+}
+
 /**
- * `{ moves: [{ fromClassId, toClassId }] }`: every active student of each class who has no class next year yet moves
- * to the target, a class of the year after the class's year. All moves are checked before any is written.
+ * `{ moves: [{ fromClassId, toClassId | graduate: true, exceptStudentIds? }], students: [{ studentId, fromClassId, toClassId | graduate: true }] }`:
+ * every active student of each class in `moves` who has no class next year yet moves to the target (a class of the
+ * year after the class's year) or graduates, except those in `exceptStudentIds` and those in `students`, who go where
+ * their own entry says. All moves are checked before any is written.
  */
 export function promoteClasses(sql: SqlStorage, userId: number, value: unknown): PromotionResult | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
-  const raw = asRecord(value)?.moves
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) return invalid('Pilih minimal satu kelas untuk dipindahkan.')
-  const moves: { fromClassId: number; toClassId: number; studentIds: number[] }[] = []
-  for (const item of raw) {
-    const fromId = parseId(asRecord(item)?.fromClassId)
-    const toId = parseId(asRecord(item)?.toClassId)
+  const body = asRecord(value)
+  const rawMoves = body?.moves ?? []
+  const rawStudents = body?.students ?? []
+  if (!Array.isArray(rawMoves) || !Array.isArray(rawStudents) || rawMoves.length > 200 || rawStudents.length > 1000 || rawMoves.length + rawStudents.length === 0) {
+    return invalid('Pilih minimal satu kelas atau siswa untuk dipindahkan.')
+  }
+  // One by one: grouped per class and destination, so each group is one move (and one audit entry).
+  const single = new Map<string, Move>()
+  const singleIds = new Set<number>()
+  for (const item of rawStudents) {
+    const input = asRecord(item)
+    const studentId = parseId(input?.studentId)
+    const fromId = parseId(input?.fromClassId)
+    const from = fromId === null ? undefined : source(sql, fromId)
+    if (studentId === null || !from) return invalid('Siswa atau kelas asal tidak ditemukan.')
+    if (singleIds.has(studentId)) return invalid('Ada siswa yang dipilih dua kali.')
+    const where = destination(sql, from, input)
+    if (isError(where)) return where
+    singleIds.add(studentId)
+    const key = `${from.id}:${'graduate' in where ? 'lulus' : where.toClassId}`
+    const group = single.get(key)
+    if (group) group.studentIds.push(studentId)
+    else single.set(key, { fromClassId: from.id, studentIds: [studentId], ...where })
+  }
+  const moves: Move[] = []
+  for (const item of rawMoves) {
+    const input = asRecord(item)
+    const fromId = parseId(input?.fromClassId)
     const from = fromId === null ? undefined : source(sql, fromId)
     if (!from) return invalid('Kelas asal tidak ditemukan.')
-    const to = nextYear(sql, from)
-    const target = toId === null ? undefined : classOf(sql, toId)
-    if (!target || !to || target.year_id !== to.id) return invalid(`Kelas tujuan ${from.name} harus kelas tahun ajaran ${to?.name ?? 'berikutnya'}.`)
     if (moves.some(move => move.fromClassId === from.id)) return invalid(`Kelas ${from.name} dipilih dua kali.`)
-    moves.push({ fromClassId: from.id, toClassId: target.id, studentIds: movable(sql, from, to.id).filter(row => row.moved_to === null).map(row => row.id) })
+    const except = idList(input?.exceptStudentIds, 1000)
+    if (!except) return invalid(`Pengecualian kelas ${from.name} tidak valid.`)
+    const where = destination(sql, from, input)
+    if (isError(where)) return where
+    const studentIds = movable(sql, from, nextYear(sql, from)?.id ?? null)
+      .filter(row => row.moved_to === null && !except.includes(row.id) && !singleIds.has(row.id)).map(row => row.id)
+    moves.push({ fromClassId: from.id, studentIds, ...where })
   }
   const total: PromotionResult = { moved: 0, graduated: 0, skipped: [] }
-  for (const move of moves) {
+  for (const move of [...moves, ...single.values()]) {
     if (move.studentIds.length === 0) continue
     const result = promote(sql, userId, move)
     if (isError(result)) return result
     total.moved += result.moved
+    total.graduated += result.graduated
     total.skipped.push(...result.skipped)
   }
   return total
