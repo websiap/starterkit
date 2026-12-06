@@ -52,7 +52,7 @@ dev server writes, previews, and publishes a post.
   `templates/routes.ts`). Tests for BLOG-08.
 - [x] **3.2 Search.** Migration `blog_0004_search`: FTS5 over every post, kept in step by the write methods; `/cari`
   filters by visibility at query time. Tests for BLOG-09 and the search part of BLOG-03.
-- [ ] **3.3 Feed, sitemap, robots, page head.** `/feed.xml` (new; full body with absolute URLs), `/sitemap.xml` and
+- [x] **3.3 Feed, sitemap, robots, page head.** `/feed.xml` (new; full body with absolute URLs), `/sitemap.xml` and
   `/robots.txt` (copy `usecase/donations`), meta and Open Graph tags, `BlogPosting` JSON-LD, feed link in the head.
   Tests for BLOG-06 and the rest of BLOG-03.
 
@@ -113,3 +113,6 @@ dev server writes, previews, and publishes a post.
   each write method, so every write path updates it in the same transaction; the backup dumps triggers after the rows,
   so a restore does not index twice. Words are quoted prefixes (`ftsQuery` from ruangtim), accents are folded, and
   ranking is bm25 with the title above the excerpt above the body. `/cari` is `noindex`.
+- 2026-12-06: 3.3 built. The feed puts the cover first in `content:encoded`, then the body rendered with absolute URLs;
+  `robots.txt` also keeps `/pratinjau/` and `/cari` out. Phase 3 exit: BLOG-03 (feed, sitemap, search, media), BLOG-06,
+  BLOG-08, and BLOG-09 tests pass.

@@ -1,6 +1,6 @@
 import type { FallbackRoute } from '@/server/types'
 import { database } from '@/server/db'
-import { SLUG } from '@/features/blog/contract'
+import { SLUG, summaryOf } from '@/features/blog/contract'
 import { publicCache } from '@/features/blog/public/http'
 import { StaticPage } from '@/features/blog/public/views'
 import { absoluteUrl, setPageHead } from '@/project/page-head'
@@ -11,7 +11,7 @@ export const GET: FallbackRoute['GET'] = async (c) => {
   if (!SLUG.test(slug)) return null
   const page = await database(c.env).blogPublicPage(slug)
   if (!page) return null
-  setPageHead(c, { title: page.title, canonical: absoluteUrl(c, `/${page.slug}`) })
+  setPageHead(c, { title: page.title, description: summaryOf('', page.body), canonical: absoluteUrl(c, `/${page.slug}`) })
   publicCache(c)
   return c.render(<StaticPage page={page} />)
 }

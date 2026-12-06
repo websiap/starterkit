@@ -329,3 +329,16 @@ export function previewPost(sql: SqlStorage, id: number): PublicPost | null {
 export function publicArchive(sql: SqlStorage): Pick<PublicPostSummary, 'title' | 'slug' | 'published_at'>[] {
   return sql.exec<Pick<PublicPostSummary, 'title' | 'slug' | 'published_at'>>(`SELECT p.title, p.slug, p.published_at FROM blog_posts p WHERE ${visibleSql('p')} ORDER BY p.published_at DESC, p.id DESC`).toArray()
 }
+
+export type FeedPost = PublicPostSummary & { body: string; updated_at: string }
+
+/** The feed (SPEC §2): the 20 newest visible posts with their bodies. */
+export function feedPosts(sql: SqlStorage): FeedPost[] {
+  return sql.exec<FeedPost>(`SELECT ${SUMMARY_COLUMNS}, p.body, p.updated_at FROM ${SUMMARY_FROM} WHERE ${visibleSql('p')}
+    ORDER BY p.published_at DESC, p.id DESC LIMIT 20`).toArray()
+}
+
+/** Every visible post's address and last change, for the sitemap. */
+export function sitemapPosts(sql: SqlStorage): { slug: string; updated_at: string }[] {
+  return sql.exec<{ slug: string; updated_at: string }>(`SELECT p.slug, p.updated_at FROM blog_posts p WHERE ${visibleSql('p')} ORDER BY p.published_at DESC, p.id DESC`).toArray()
+}
