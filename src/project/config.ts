@@ -7,4 +7,10 @@ export default {
   // the disabled `home` plugin; `notes` is the starter's sample feature.
   areas: 'combined',
   disabled: ['notes', 'home'],
+  // The sidebar: the blog's pages under "Konten" (their own `group`), the starter's site and account pages under
+  // "Situs", settings first.
+  nav: {
+    group: { '/app/mcp': 'Situs', '/admin/settings': 'Situs', '/admin/brand': 'Situs', '/admin/users': 'Situs', '/admin/backup': 'Situs' },
+    order: ['/admin/settings', '/admin/brand', '/admin/users', '/admin/backup'],
+  },
 } satisfies ProjectConfig
