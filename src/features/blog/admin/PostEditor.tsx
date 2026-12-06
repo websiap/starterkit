@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { lazy, Suspense, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, Eye, ImagePlus, X } from 'lucide-react'
@@ -9,16 +9,14 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
-import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
 import { FormPage, type FormAction } from '@/ui/FormPage'
 import Missing from '@/ui/Missing'
 import { request, RequestError } from '@/ui/shared'
 import type { MediaItem } from '@/features/blog/media/contract'
+import { BodyField } from './BodyField'
 import { MediaPicker } from './MediaLibrary'
 import { Field, fieldsOf, SELECT, StateBadge, useTimeZone } from './shared'
-
-const MarkdownPreview = lazy(() => import('./MarkdownPreview'))
 
 /** The form: a post's input, with tags as one comma-separated line and `published_at` as a local time. */
 type Form = Omit<PostInput, 'tags'> & { tags: string; when: string }
@@ -54,9 +52,7 @@ function PostEditor({ post: initial }: { post?: Post }) {
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState<Post | null>(null)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
-  const [picking, setPicking] = useState<'cover' | 'body' | null>(null)
-  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const [picking, setPicking] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }))
@@ -119,21 +115,8 @@ function PostEditor({ post: initial }: { post?: Post }) {
     }
   }
 
-  /** Inserts `![alt](/media/<id>)` at the cursor of the body, on its own line. */
-  function insertImage(item: MediaItem) {
-    const area = bodyRef.current
-    const at = area ? area.selectionStart : form.body.length
-    const before = form.body.slice(0, at)
-    const after = form.body.slice(at)
-    const snippet = `${before && !before.endsWith('\n') ? '\n\n' : ''}![${item.alt.replace(/[[\]]/g, '')}](${item.url})\n`
-    set('body', before + snippet + after)
-    setTab('write')
-    requestAnimationFrame(() => { area?.focus(); area?.setSelectionRange(at + snippet.length, at + snippet.length) })
-  }
-
   function pick(item: MediaItem) {
-    if (picking === 'cover') setForm((current) => ({ ...current, cover_id: item.id, cover_alt: current.cover_alt || item.alt }))
-    else insertImage(item)
+    setForm((current) => ({ ...current, cover_id: item.id, cover_alt: current.cover_alt || item.alt }))
   }
 
   const state = post?.state
@@ -156,24 +139,7 @@ function PostEditor({ post: initial }: { post?: Post }) {
           <Input id="title" autoFocus={!post} className="h-12 text-lg" maxLength={LIMITS.title} value={form.title} disabled={busy}
             onChange={(event) => set('title', event.target.value)} />
         </Field>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="body" className="text-sm font-medium">Isi (Markdown)</label>
-            <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPicking('body')}><ImagePlus />Gambar</Button>
-            <Tabs value={tab} onValueChange={(value) => setTab(value as 'write' | 'preview')}>
-              <TabsList><TabsTrigger value="write">Tulis</TabsTrigger><TabsTrigger value="preview">Pratinjau</TabsTrigger></TabsList>
-            </Tabs>
-            </div>
-          </div>
-          {tab === 'write'
-            ? <Textarea ref={bodyRef} id="body" className="min-h-[480px] resize-y font-mono text-sm leading-relaxed" maxLength={LIMITS.body} value={form.body} disabled={busy}
-                placeholder={'Tulis dengan Markdown: ## Subjudul, **tebal**, [tautan](https://…), ![gambar](/media/1)'}
-                onChange={(event) => set('body', event.target.value)} aria-invalid={!!fields.body} />
-            : <div className="min-h-[480px] rounded-md border p-4"><Suspense fallback={<p className="text-sm text-muted-foreground">Memuat pratinjau…</p>}><MarkdownPreview source={form.body} /></Suspense></div>}
-          {fields.body ? <p className="text-xs text-destructive" role="alert">{fields.body}</p>
-            : <p className="text-xs text-muted-foreground">{form.body.length.toLocaleString('id-ID')} / {LIMITS.body.toLocaleString('id-ID')} karakter. HTML tidak dirender.</p>}
-        </div>
+        <BodyField value={form.body} onChange={(body) => set('body', body)} error={fields.body} busy={busy} />
         <Field id="excerpt" label="Ringkasan" error={fields.excerpt} hint="Opsional. Kosongkan untuk memakai paragraf pertama.">
           <Textarea id="excerpt" maxLength={LIMITS.excerpt} rows={3} value={form.excerpt} disabled={busy} onChange={(event) => set('excerpt', event.target.value)} />
         </Field>
@@ -209,13 +175,12 @@ function PostEditor({ post: initial }: { post?: Post }) {
             <Field id="tags" label="Tag" error={fields.tags} hint={`Pisahkan dengan koma. Paling banyak ${LIMITS.tags}; tag baru dibuat otomatis.`}>
               <Input id="tags" value={form.tags} disabled={busy} placeholder="kopi, perjalanan" onChange={(event) => set('tags', event.target.value)} />
             </Field>
-            <Cover form={form} set={set} fields={fields} busy={busy} onPick={() => setPicking('cover')} />
+            <Cover form={form} set={set} fields={fields} busy={busy} onPick={() => setPicking(true)} />
           </CardContent>
         </Card>
       </aside>
     </div>
-    <MediaPicker open={picking !== null} onOpenChange={(open) => { if (!open) setPicking(null) }} onPick={pick}
-      selected={picking === 'cover' ? form.cover_id : null} title={picking === 'cover' ? 'Pilih gambar sampul' : 'Sisipkan gambar'} />
+    <MediaPicker open={picking} onOpenChange={setPicking} onPick={pick} selected={form.cover_id} title="Pilih gambar sampul" />
   </FormPage>
 }
 

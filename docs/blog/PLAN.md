@@ -47,7 +47,7 @@ dev server writes, previews, and publishes a post.
 
 ## Phase 3: Pages, search, feed, and SEO
 
-- [ ] **3.1 Pages.** Migration `blog_0003_pages`, admin list and editor, menu order, the public fallback
+- [x] **3.1 Pages.** Migration `blog_0003_pages`, admin list and editor, menu order, the public fallback
   `routes/public/[...path].tsx`, preview, and reserved segments computed from the file routes (copy `usecase/cms`
   `templates/routes.ts`). Tests for BLOG-08.
 - [ ] **3.2 Search.** Migration `blog_0004_search`: FTS5 over every post, kept in step by the write methods; `/cari`
@@ -104,3 +104,8 @@ dev server writes, previews, and publishes a post.
   it (`/pratinjau/:id`: admin 200 `private, no-store`, anonymous 404), published it, and opened `/p/:slug`. A new
   post's slug stays empty until the author types one, so the server picks a free slug from the title.
 - 2026-12-06: Phase 2 exit: BLOG-07 tests pass; the build's `dist/blog/wrangler.json` lists `MEDIA` (`blog-media`). Browser check: a 2,400 px PNG uploaded as a 13 KB WebP, picked as cover and inserted in the body, served publicly after publish with `immutable` caching.
+- 2026-12-06: 3.1 built. Reserved segments: the first segments of enabled plugins' public file routes plus the starter's
+  own paths (`admin`, `api`, `app`, `login`, `mcp`, `oauth`, …), computed in the Worker and passed to the save method.
+  A title-made slug skips them (`Arsip` becomes `arsip-2`); a typed one is refused. Page preview is
+  `/pratinjau/halaman/:id`. Pages publish now or go back to draft (no scheduling in the editor). The post and page
+  editors share the Markdown body field.

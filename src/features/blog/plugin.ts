@@ -4,6 +4,8 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import type { CategoryInput, PostInput } from './contract'
 import * as blog from './server'
 import * as media from './media/server'
+import * as pages from './pages/server'
+import type { PageInput } from './pages/contract'
 import type { MediaObject } from './media/server'
 
 const plugin = definePlugin({
@@ -74,6 +76,22 @@ const plugin = definePlugin({
   ) WITHOUT ROWID;
   CREATE INDEX blog_media_uses_owner ON blog_media_uses(owner, owner_id);`,
     },
+    {
+      name: 'blog_0003_pages',
+      sql: `CREATE TABLE blog_pages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    slug TEXT NOT NULL UNIQUE CHECK(length(slug) BETWEEN 1 AND 160),
+    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 100000),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published')),
+    menu_order INTEGER CHECK(menu_order IS NULL OR menu_order BETWEEN 0 AND 999),
+    published_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CHECK(status = 'draft' OR published_at IS NOT NULL)
+  );
+  CREATE INDEX blog_pages_menu ON blog_pages(menu_order) WHERE menu_order IS NOT NULL;`,
+    },
   ],
   rpc: {
     // Admin: posts
@@ -100,6 +118,16 @@ const plugin = definePlugin({
     blogAdminMediaObject: read(({ sql }: RpcContext, id: number) => media.adminMediaObject(sql, id)),
     blogPublicMediaObject: read(({ sql }: RpcContext, id: number) => media.publicMediaObject(sql, id)),
     blogMediaKeys: read(({ sql }: RpcContext) => media.mediaKeys(sql)),
+    // Pages
+    blogListPages: read(({ sql }: RpcContext) => pages.listPages(sql)),
+    blogGetPage: read(({ sql }: RpcContext, id: number) => pages.getPage(sql, id)),
+    blogSavePage: write(({ storage }: RpcContext, input: PageInput, id: number | null, expected: string | null, reserved: string[]) => pages.savePage(storage, input, id, expected, reserved)),
+    blogSetPageStatus: write(({ storage }: RpcContext, id: number, expected: string, status: 'draft' | 'published') => pages.setPageStatus(storage, id, expected, status)),
+    blogDeletePage: write(({ storage }: RpcContext, id: number) => pages.deletePage(storage, id)),
+    blogPublicPage: read(({ sql }: RpcContext, slug: string) => pages.publicPage(sql, slug)),
+    blogPreviewPage: read(({ sql }: RpcContext, id: number) => pages.previewPage(sql, id)),
+    blogMenuPages: read(({ sql }: RpcContext) => pages.menuPages(sql)),
+    blogVisiblePages: read(({ sql }: RpcContext) => pages.visiblePages(sql)),
     // Public: visible content only
     blogPublicPosts: read(({ sql }: RpcContext, page: number) => blog.publicPosts(sql, page)),
     blogPublicPost: read(({ sql }: RpcContext, slug: string) => blog.publicPost(sql, slug)),

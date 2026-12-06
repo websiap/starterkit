@@ -46,8 +46,9 @@ export function listMedia(sql: SqlStorage, search: string): ListPage<MediaItem> 
 }
 
 export function mediaUses(sql: SqlStorage, id: number): MediaUse[] {
-  return sql.exec<MediaUse>(`SELECT DISTINCT u.owner, u.owner_id AS id, coalesce(p.title, '') AS title FROM blog_media_uses u
+  return sql.exec<MediaUse>(`SELECT DISTINCT u.owner, u.owner_id AS id, coalesce(p.title, g.title, '') AS title FROM blog_media_uses u
     LEFT JOIN blog_posts p ON u.owner = 'post' AND p.id = u.owner_id
+    LEFT JOIN blog_pages g ON u.owner = 'page' AND g.id = u.owner_id
     WHERE u.media_id = ? ORDER BY u.owner, u.owner_id`, id).toArray()
 }
 
@@ -88,7 +89,8 @@ export function publicMediaObject(sql: SqlStorage, id: number): MediaObject | nu
   const row = sql.exec<MediaRow>(`SELECT m.* FROM blog_media m WHERE m.id = ? AND EXISTS (
       SELECT 1 FROM blog_media_uses u
       LEFT JOIN blog_posts p ON u.owner = 'post' AND p.id = u.owner_id
-      WHERE u.media_id = m.id AND p.id IS NOT NULL AND ${visibleSql('p')})`, id).toArray()[0]
+      LEFT JOIN blog_pages g ON u.owner = 'page' AND g.id = u.owner_id
+      WHERE u.media_id = m.id AND ((p.id IS NOT NULL AND ${visibleSql('p')}) OR (g.id IS NOT NULL AND ${visibleSql('g')})))`, id).toArray()[0]
   return row ? toObject(row) : null
 }
 

@@ -7,6 +7,7 @@ import { PublicLayout } from '@/public/layout'
 import { DEFAULT_TIME_ZONE, formatDate, MONTHS, monthOf } from '@/features/blog/contract'
 import { renderMarkdown } from '@/features/blog/markdown'
 import type { PublicList, PublicPost, PublicPostSummary, Topic } from '@/features/blog/server'
+import type { PublicPage } from '@/features/blog/pages/server'
 
 export const timeZoneOf = (settings: PublicSettings | undefined) => settings?.['blog.timeZone'] ?? DEFAULT_TIME_ZONE
 
@@ -88,6 +89,19 @@ export function PostPage({ post, settings, preview, banner }: { post: PublicPost
 }
 
 /** `/arsip`: every visible post, grouped by year and month in the blog's time zone. */
+/** `/<slug>` and `/pratinjau/halaman/:id`: a static page, without dates or author. */
+export function StaticPage({ page, banner }: { page: PublicPage; banner?: Child }) {
+  return <PublicLayout>
+    <main class="blog-main" id="isi">
+      {banner}
+      <article class="post static-page">
+        <header class="post-header"><h1>{page.title}</h1></header>
+        <div class="prose">{raw(renderMarkdown(page.body))}</div>
+      </article>
+    </main>
+  </PublicLayout>
+}
+
 export function ArchivePage({ posts, settings }: { posts: Pick<PublicPostSummary, 'title' | 'slug' | 'published_at'>[]; settings: PublicSettings | undefined }) {
   const timeZone = timeZoneOf(settings)
   const groups: { key: string; label: string; posts: typeof posts }[] = []
