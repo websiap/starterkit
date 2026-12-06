@@ -1,0 +1,98 @@
+# Blog implementation plan
+
+Behavior contract: [SPEC.md](SPEC.md). Domain model: [DOMAIN.md](DOMAIN.md). Resume work from [HANDOFF.md](HANDOFF.md).
+Each phase ends with a working feature. Before each step, look for the piece on `main` and in the branches listed in
+SPEC §7, and copy their tests.
+
+## Phase 0: Set up the project branch
+
+- [ ] **0.1 Initialize the project.** Run `bun run init-project blog`. Add `src/project/config.ts` (app name "Blog",
+  `areas: 'combined'`, `disabled: ['notes', 'home']`) and `src/project/settings.overrides.ts`
+  (`'auth.publicSignup': { hidden: true }`). Add the R2 binding `MEDIA` to `wrangler.jsonc` and its type to
+  `src/project/env.d.ts`. Add `src/project/installer.json` (Indonesian title "Blog" and description).
+  `bun run init-project --check`, `bun run check`, and `bun run test` pass.
+
+## Phase 1: Write and publish posts
+
+- [ ] **1.1 Posts, categories, and tags in the database.** Plugin `src/features/blog/` with migrations
+  `blog_0001_posts` (posts, categories, tags, post_tags, indexes for the public queries), the contract (field rules,
+  slugify, the visibility rule), `server.ts` (create, save with `updated_at` check, publish with an optional
+  `published_at`, unpublish, delete; tags created on save; one transaction per write), and `plugin.ts`
+  (`write`/`read` per method). Settings `blog.timeZone` and `blog.postsPerPage` in `settings.ts` (the rest in 4.1).
+  Tests: field errors, slug conflict, stale write, draft visibility, future `published_at`, category and tag deletion.
+- [ ] **1.2 Markdown renderer.** `src/features/blog/markdown.ts` copied from `usecase/lms` with the SPEC §2 rules (no
+  raw HTML, safe links, images only from `/media/<id>`, heading ids, an option for absolute URLs used by the feed).
+  Tests for BLOG-05.
+- [ ] **1.3 Admin for posts, categories, and tags.** API under `routes/api/admin/` and pages under
+  `src/features/blog/admin/` (Tailwind scans only `features/*/admin/**`). Post list with status (draft, scheduled,
+  published) and filters, editor with preview (loaded on demand, as in `usecase/feedback`), `published_at` in
+  `blog.timeZone`, unsaved-changes and slug-change warnings, categories and tags pages, and the dashboard.
+- [ ] **1.4 Public posts and preview.** `/`, `/p/:slug`, `/kategori/:slug`, `/tag/:slug` (404 without a visible post),
+  `/arsip` (grouped in `blog.timeZone`), pagination, previous/next, reading time, the 404 for anything not visible, and
+  `/pratinjau/:id` for admins (`private, no-store`, `noindex`). Bounded queries: one query per list page.
+
+**Exit:** BLOG-01, BLOG-02, BLOG-03 (pages part), BLOG-05, BLOG-10, BLOG-11, and BLOG-12 pass. A browser check on the
+dev server writes, previews, and publishes a post.
+
+## Phase 2: Media
+
+- [ ] **2.1 Media library.** Migration `blog_0002_media` (media, content–media uses), upload (`upload = { maxSize }`),
+  sniffing, alt text, list, usage, delete blocked when used; `/media/<id>` served only for visible use or an admin.
+  Uses rewritten on every post save. Copied from `usecase/cms` `media/` with its tests and upload helpers.
+- [ ] **2.2 Media in the editor.** Browser downsizing before upload (longest side 1,600 px, WebP; GIF and AVIF as they
+  are), cover picker, and the image button that inserts `![alt](/media/<id>)`.
+- [ ] **2.3 Recovery.** `docs/blog/RECOVERY.md` and the media check route, copied from `usecase/cms`.
+
+**Exit:** BLOG-07 passes. The generated `wrangler.json` of a build lists the `MEDIA` bucket.
+
+## Phase 3: Pages, search, feed, and SEO
+
+- [ ] **3.1 Pages.** Migration `blog_0003_pages`, admin list and editor, menu order, the public fallback
+  `routes/public/[...path].tsx`, preview, and reserved segments computed from the file routes (copy `usecase/cms`
+  `templates/routes.ts`). Tests for BLOG-08.
+- [ ] **3.2 Search.** Migration `blog_0004_search`: FTS5 over every post, kept in step by the write methods; `/cari`
+  filters by visibility at query time. Tests for BLOG-09 and the search part of BLOG-03.
+- [ ] **3.3 Feed, sitemap, robots, page head.** `/feed.xml` (new; full body with absolute URLs), `/sitemap.xml` and
+  `/robots.txt` (copy `usecase/donations`), meta and Open Graph tags, `BlogPosting` JSON-LD, feed link in the head.
+  Tests for BLOG-06 and the rest of BLOG-03.
+
+**Exit:** BLOG-03, BLOG-06, BLOG-08, and BLOG-09 pass.
+
+## Phase 4: Appearance presets
+
+- [ ] **4.1 Settings.** The remaining SPEC §4 keys in `src/features/blog/settings.ts`.
+- [ ] **4.2 Public layout and presets.** `src/project/public.tsx` (`Layout`, `NotFound`): header with logo, tagline, and
+  page menu; footer with social and feed links; the author box. Preset styles in `src/project/` linked from
+  `src/project/head.tsx`: three layouts, six accents, three fonts, three color schemes. Pick the accent values and
+  font stacks; check WCAG AA contrast for each accent in both schemes.
+- [ ] **4.3 Exercise the presets.** Browser check of every layout in light and dark, on a phone width and a desktop
+  width, with long titles, no cover, and no author. Tests for BLOG-04.
+
+**Exit:** BLOG-04 passes.
+
+## Phase 5: AI agents (MCP)
+
+- [ ] **5.1 Content tools.** `src/features/blog/tools.ts` (pattern of `usecase/cms` `tools.ts`): the read tools and the
+  post, page, and category write tools of SPEC §5, all `access: 'admin'`, with the consent text. Tests for BLOG-13
+  through the starter's MCP test helpers (`src/features/mcp/testing.ts`).
+- [ ] **5.2 Agent images.** `blog.mediaUploadTicket` with tickets in the Durable Object's memory (pattern of
+  `src/features/backup/tickets.ts`), the upload route under the plugin's `serverApi` prefix (raw body, Bearer ticket,
+  5 MB refused early), and `blog.mediaImport` (https only, 3 redirects, 10 s, 5 MB). Tests for BLOG-14 and BLOG-15.
+- [ ] **5.3 Appearance tool.** `blog.appearanceSet` through a blog write method that checks an active admin, validates
+  with `validateSetting`, and stores with `putSetting`. Tests for BLOG-16. A manual check with the MCP Inspector
+  (README) writes, publishes, and uploads an image.
+
+**Exit:** every acceptance item in SPEC §8 passes; `bun run check` and `bun run test` pass.
+
+## Phase 6: First release
+
+- [ ] **6.1 Release checks.** The local release build (`RELEASE_USECASE=blog RELEASE_VERSION=0.1.0 bun scripts/release.ts`),
+  then tag `blog/v0.1.0` only when asked.
+
+## Log
+
+- 2026-12-06: SPEC, PLAN, and HANDOFF written; branch `usecase/blog` created from `origin/main` at `80f0d703`.
+- 2026-12-06: Design review with the user (three rounds). Decided: names (`blog`), `/p/:slug`, slug change with a
+  warning, `/pratinjau/:id`, browser downsizing, `blog.timeZone`, full-body feed, hidden empty categories and tags,
+  and MCP for agents (write, publish, schedule, no delete; ticket upload and URL import; presets only for settings).
+  Added DOMAIN.md and Phase 5.
