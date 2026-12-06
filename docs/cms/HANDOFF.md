@@ -7,7 +7,7 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Every step of the plan (Phases 1 to 5) is done and pushed, including the Step 4.3 MCP Inspector run (results in PLAN.md). Release `cms/v0.2.0` is tagged on `a6daf45` (2026-12-06); its local build check (`scripts/release.ts`) passed with a 351 KiB compressed Worker. Nothing is deployed. The earlier `cms/v0.1.0` (`fa01209f`, 2026-11-17) predates the CMS plan and had no users, so dropping the legacy tables in `cms_0009_drop_legacy` lost no data.
+Every step of the plan (Phases 1 to 5) is done and pushed, including the Step 4.3 MCP Inspector run (results in PLAN.md). The latest release is `cms/v0.2.1` on `03574aa6` (2026-12-06): `cms/v0.2.0` (`a6daf45`) plus the new installer description. Both release builds passed in GitHub Actions; the local build check gave a 351 KiB compressed Worker. Nothing is deployed. The earlier `cms/v0.1.0` (`fa01209f`, 2026-11-17) predates the CMS plan and had no users, so dropping the legacy tables in `cms_0009_drop_legacy` lost no data.
 
 - `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation of compatible changes. The dry run calls `entryConflicts` (entries) and `templateConflicts` (templates). These are circular imports between `server.ts` files, which is safe because they export only functions.
 - `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules, `boundSegments` for root slugs of `/*path` types, `referenceErrors`, `insertRevision`), and `http.ts`.
@@ -24,10 +24,9 @@ Every step of the plan (Phases 1 to 5) is done and pushed, including the Step 4.
 
 ## Resume here
 
-The plan is complete and `cms/v0.2.0` is tagged. Next candidates, none started:
+The plan is complete and `cms/v0.2.1` is tagged. Next candidates, none started:
 
-1. Check that the GitHub Actions release build for `cms/v0.2.0` passed (`gh run list --workflow release.yml`).
-2. The installer description in `src/project/installer.json` now names content types, templates, media, and MCP drafts; it ships with the next tag.
+1. Deploy or install the release only when asked.
 
 ## Useful context
 
