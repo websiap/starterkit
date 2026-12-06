@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ExternalLink, Eye } from 'lucide-react'
+import { ExternalLink, Eye, ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { fromLocalInput, LIMITS, slugify, toLocalInput, type Category, type FieldErrors, type Post, type PostInput } from '@/features/blog/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -14,6 +14,8 @@ import { Textarea } from '@/ui/components/textarea'
 import { FormPage, type FormAction } from '@/ui/FormPage'
 import Missing from '@/ui/Missing'
 import { request, RequestError } from '@/ui/shared'
+import type { MediaItem } from '@/features/blog/media/contract'
+import { MediaPicker } from './MediaLibrary'
 import { Field, fieldsOf, SELECT, StateBadge, useTimeZone } from './shared'
 
 const MarkdownPreview = lazy(() => import('./MarkdownPreview'))
@@ -53,6 +55,8 @@ function PostEditor({ post: initial }: { post?: Post }) {
   const [conflict, setConflict] = useState<Post | null>(null)
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'write' | 'preview'>('write')
+  const [picking, setPicking] = useState<'cover' | 'body' | null>(null)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }))
@@ -115,6 +119,23 @@ function PostEditor({ post: initial }: { post?: Post }) {
     }
   }
 
+  /** Inserts `![alt](/media/<id>)` at the cursor of the body, on its own line. */
+  function insertImage(item: MediaItem) {
+    const area = bodyRef.current
+    const at = area ? area.selectionStart : form.body.length
+    const before = form.body.slice(0, at)
+    const after = form.body.slice(at)
+    const snippet = `${before && !before.endsWith('\n') ? '\n\n' : ''}![${item.alt.replace(/[[\]]/g, '')}](${item.url})\n`
+    set('body', before + snippet + after)
+    setTab('write')
+    requestAnimationFrame(() => { area?.focus(); area?.setSelectionRange(at + snippet.length, at + snippet.length) })
+  }
+
+  function pick(item: MediaItem) {
+    if (picking === 'cover') setForm((current) => ({ ...current, cover_id: item.id, cover_alt: current.cover_alt || item.alt }))
+    else insertImage(item)
+  }
+
   const state = post?.state
   const scheduleLater = !!form.when && (fromLocalInput(form.when, timeZone) ?? '') > new Date().toISOString()
   const actions: FormAction[] = !post || post.status === 'draft'
@@ -138,12 +159,15 @@ function PostEditor({ post: initial }: { post?: Post }) {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="body" className="text-sm font-medium">Isi (Markdown)</label>
+            <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPicking('body')}><ImagePlus />Gambar</Button>
             <Tabs value={tab} onValueChange={(value) => setTab(value as 'write' | 'preview')}>
               <TabsList><TabsTrigger value="write">Tulis</TabsTrigger><TabsTrigger value="preview">Pratinjau</TabsTrigger></TabsList>
             </Tabs>
+            </div>
           </div>
           {tab === 'write'
-            ? <Textarea id="body" className="min-h-[480px] resize-y font-mono text-sm leading-relaxed" maxLength={LIMITS.body} value={form.body} disabled={busy}
+            ? <Textarea ref={bodyRef} id="body" className="min-h-[480px] resize-y font-mono text-sm leading-relaxed" maxLength={LIMITS.body} value={form.body} disabled={busy}
                 placeholder={'Tulis dengan Markdown: ## Subjudul, **tebal**, [tautan](https://…), ![gambar](/media/1)'}
                 onChange={(event) => set('body', event.target.value)} aria-invalid={!!fields.body} />
             : <div className="min-h-[480px] rounded-md border p-4"><Suspense fallback={<p className="text-sm text-muted-foreground">Memuat pratinjau…</p>}><MarkdownPreview source={form.body} /></Suspense></div>}
@@ -185,22 +209,33 @@ function PostEditor({ post: initial }: { post?: Post }) {
             <Field id="tags" label="Tag" error={fields.tags} hint={`Pisahkan dengan koma. Paling banyak ${LIMITS.tags}; tag baru dibuat otomatis.`}>
               <Input id="tags" value={form.tags} disabled={busy} placeholder="kopi, perjalanan" onChange={(event) => set('tags', event.target.value)} />
             </Field>
-            <CoverSlot form={form} set={set} fields={fields} busy={busy} />
+            <Cover form={form} set={set} fields={fields} busy={busy} onPick={() => setPicking('cover')} />
           </CardContent>
         </Card>
       </aside>
     </div>
+    <MediaPicker open={picking !== null} onOpenChange={(open) => { if (!open) setPicking(null) }} onPick={pick}
+      selected={picking === 'cover' ? form.cover_id : null} title={picking === 'cover' ? 'Pilih gambar sampul' : 'Sisipkan gambar'} />
   </FormPage>
 }
 
-/** The cover of a post: a media id and its alt text (the picker comes with the media library). */
-function CoverSlot({ form, set, fields, busy }: { form: Form; set: <K extends keyof Form>(key: K, value: Form[K]) => void; fields: FieldErrors; busy: boolean }): ReactNode {
-  return <>
-    <Field id="cover" label="ID gambar sampul" error={fields.cover_id} hint="Opsional.">
-      <Input id="cover" inputMode="numeric" value={form.cover_id ?? ''} disabled={busy} onChange={(event) => set('cover_id', /^\d+$/.test(event.target.value) ? Number(event.target.value) : null)} />
-    </Field>
-    {form.cover_id !== null && <Field id="cover-alt" label="Teks alternatif sampul" error={fields.cover_alt}>
-      <Input id="cover-alt" maxLength={LIMITS.alt} value={form.cover_alt} disabled={busy} onChange={(event) => set('cover_alt', event.target.value)} />
-    </Field>}
-  </>
+/** The cover: a picked image, its alt text, and a button to remove it. */
+function Cover({ form, set, fields, busy, onPick }: { form: Form; set: <K extends keyof Form>(key: K, value: Form[K]) => void; fields: FieldErrors; busy: boolean; onPick: () => void }) {
+  return <div className="space-y-2">
+    <span className="text-sm font-medium">Sampul</span>
+    {form.cover_id === null
+      ? <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={onPick}><ImagePlus />Pilih gambar sampul</Button>
+      : <>
+        <div className="relative">
+          <button type="button" className="block w-full overflow-hidden rounded-md border bg-muted" onClick={onPick} disabled={busy} aria-label="Ganti gambar sampul">
+            <img src={`/media/${form.cover_id}`} alt="" className="aspect-[16/9] w-full object-cover" />
+          </button>
+          <Button type="button" variant="secondary" size="icon" className="absolute top-2 right-2 size-7" disabled={busy} aria-label="Lepas sampul" onClick={() => { set('cover_id', null); set('cover_alt', '') }}><X /></Button>
+        </div>
+        <Field id="cover-alt" label="Teks alternatif sampul" error={fields.cover_alt}>
+          <Input id="cover-alt" maxLength={LIMITS.alt} value={form.cover_alt} disabled={busy} onChange={(event) => set('cover_alt', event.target.value)} />
+        </Field>
+      </>}
+    {fields.cover_id && <p className="text-xs text-destructive" role="alert">{fields.cover_id}</p>}
+  </div>
 }

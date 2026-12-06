@@ -39,7 +39,7 @@ dev server writes, previews, and publishes a post.
 - [x] **2.1 Media library.** Migration `blog_0002_media` (media, content–media uses), upload (`upload = { maxSize }`),
   sniffing, alt text, list, usage, delete blocked when used; `/media/<id>` served only for visible use or an admin.
   Uses rewritten on every post save. Copied from `usecase/cms` `media/` with its tests and upload helpers.
-- [ ] **2.2 Media in the editor.** Browser downsizing before upload (longest side 1,600 px, WebP; GIF and AVIF as they
+- [x] **2.2 Media in the editor.** Browser downsizing before upload (longest side 1,600 px, WebP; GIF and AVIF as they
   are), cover picker, and the image button that inserts `![alt](/media/<id>)`.
 - [ ] **2.3 Recovery.** `docs/blog/RECOVERY.md` and the media check route, copied from `usecase/cms`.
 
