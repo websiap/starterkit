@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, ExternalLink, FilePen, FileText, PenLine } from 'lucide-react'
+import { CalendarClock, FilePen, FileText, PenLine } from 'lucide-react'
 import type { PostStats } from '@/features/blog/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -10,10 +10,10 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { date, type Workspace } from '@/ui/shared'
 
-/** `/admin`: counts of posts by state, the latest drafts, and the first actions. */
+/** `/admin` (admins only): counts of posts by state, the latest drafts, and the first action. The public site is a
+ * link in the top bar (app/ViewSite.tsx). */
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()
-  if (user.role !== 'admin') return <Alert><AlertDescription>Blog ini dikelola oleh admin. Akun Anda tidak punya akses ke dashboard.</AlertDescription></Alert>
   return <AdminDashboard name={user.display_name || user.username} />
 }
 
@@ -21,10 +21,7 @@ function AdminDashboard({ name }: { name: string }) {
   const { data: stats, error } = useQuery<PostStats>({ queryKey: ['/api/admin/blog/stats'] })
   return <div className="space-y-6">
     <PageHeader title="Dashboard" description={`Halo, ${name}. Tulis, jadwalkan, dan terbitkan artikel dari sini.`}
-      actions={<>
-        <Button variant="outline" asChild><a href="/" target="_blank" rel="noreferrer"><ExternalLink />Lihat situs</a></Button>
-        <Button asChild><Link to="/admin/posts/new"><PenLine />Tulis artikel</Link></Button>
-      </>} />
+      actions={<Button asChild><Link to="/admin/posts/new"><PenLine />Tulis artikel</Link></Button>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     <div className="grid gap-4 sm:grid-cols-3">
       <StatCard label="Terbit" value={stats?.published} icon={FileText} loading={!stats && !error} />
