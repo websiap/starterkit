@@ -146,6 +146,7 @@ const plugin = definePlugin({
     blogPublicTopics: read(({ sql }: RpcContext) => blog.publicTopics(sql)),
     blogPublicArchive: read(({ sql }: RpcContext) => blog.publicArchive(sql)),
     blogPublicSearch: read(({ sql }: RpcContext, query: string, page: number) => blog.publicSearch(sql, query, page)),
+    blogPublicLayout: read(({ sql }: RpcContext, withTopics: boolean) => ({ menu: pages.menuPages(sql), topics: withTopics ? blog.publicTopics(sql) : null })),
     blogFeedPosts: read(({ sql }: RpcContext) => blog.feedPosts(sql)),
     blogSitemap: read(({ sql }: RpcContext) => ({ posts: blog.sitemapPosts(sql), pages: pages.visiblePages(sql), topics: blog.publicTopics(sql) })),
     blogPreviewPost: read(({ sql }: RpcContext, id: number) => blog.previewPost(sql, id)),

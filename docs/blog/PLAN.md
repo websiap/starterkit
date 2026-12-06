@@ -60,12 +60,12 @@ dev server writes, previews, and publishes a post.
 
 ## Phase 4: Appearance presets
 
-- [ ] **4.1 Settings.** The remaining SPEC §4 keys in `src/features/blog/settings.ts`.
-- [ ] **4.2 Public layout and presets.** `src/project/public.tsx` (`Layout`, `NotFound`): header with logo, tagline, and
+- [x] **4.1 Settings.** The remaining SPEC §4 keys in `src/features/blog/settings.ts`.
+- [x] **4.2 Public layout and presets.** `src/project/public.tsx` (`Layout`, `NotFound`): header with logo, tagline, and
   page menu; footer with social and feed links; the author box. Preset styles in `src/project/` linked from
   `src/project/head.tsx`: three layouts, six accents, three fonts, three color schemes. Pick the accent values and
   font stacks; check WCAG AA contrast for each accent in both schemes.
-- [ ] **4.3 Exercise the presets.** Browser check of every layout in light and dark, on a phone width and a desktop
+- [x] **4.3 Exercise the presets.** Browser check of every layout in light and dark, on a phone width and a desktop
   width, with long titles, no cover, and no author. Tests for BLOG-04.
 
 **Exit:** BLOG-04 passes.
@@ -116,3 +116,13 @@ dev server writes, previews, and publishes a post.
 - 2026-12-06: 3.3 built. The feed puts the cover first in `content:encoded`, then the body rendered with absolute URLs;
   `robots.txt` also keeps `/pratinjau/` and `/cari` out. Phase 3 exit: BLOG-03 (feed, sitemap, search, media), BLOG-06,
   BLOG-08, and BLOG-09 tests pass.
+- 2026-12-06: Phase 4 built. Accent values (light / dark): biru `#1d4ed8` / `#7cb2fb`, hijau `#15703a` / `#4ade80`, ungu
+  `#6d28d9` / `#b4a0fb`, merah `#b91c1c` / `#f88a8a`, oranye `#b23c0a` / `#fb9a52`, abu `#4b5563` / `#a8b0bb`, on
+  backgrounds `#ffffff` / `#121417` and surfaces `#f6f7f9` / `#1b1e23`. Each is at least 5.5:1 on the background and the
+  surface and as a button fill (white text in light, `#121417` in dark); body and muted text at least 5.9:1. Fonts are
+  system stacks (sans, Charter/Georgia serif, ui-monospace). The `minimal` layout hides covers in lists; the sidebar
+  holds search, the author, categories, and tags. The header adds Arsip and Cari after the menu pages; the starter's
+  "Masuk" link is dropped from the public site. A logo with a dark variant switches with the scheme class.
+- 2026-12-06: Phase 4 exit: BLOG-04 tests pass. Browser check (Playwright, 1280 and 390 px) of every layout in light
+  and dark on the home page, a long-titled post without cover or author box, a page, and the 404 page: no horizontal
+  overflow, no page errors; long code blocks scroll inside the post.

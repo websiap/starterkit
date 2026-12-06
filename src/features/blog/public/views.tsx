@@ -58,10 +58,10 @@ export function ListPage({ heading, intro, kicker, list, path, settings, before,
 }
 
 /** The search form, at `/cari` and in the sidebar layout. */
-export function SearchForm({ query = '' }: { query?: string }) {
+export function SearchForm({ query = '', id = 'cari-q' }: { query?: string; id?: string }) {
   return <form class="search-form" role="search" action="/cari" method="get">
-    <label for="cari-q" class="visually-hidden">Cari artikel</label>
-    <input id="cari-q" type="search" name="q" value={query} placeholder="Cari artikel…" maxlength={100} />
+    <label for={id} class="visually-hidden">Cari artikel</label>
+    <input id={id} type="search" name="q" value={query} placeholder="Cari artikel…" maxlength={100} />
     <button type="submit">Cari</button>
   </form>
 }
@@ -99,7 +99,6 @@ export function PostPage({ post, settings, preview, banner }: { post: PublicPost
   </PublicLayout>
 }
 
-/** `/arsip`: every visible post, grouped by year and month in the blog's time zone. */
 /** `/<slug>` and `/pratinjau/halaman/:id`: a static page, without dates or author. */
 export function StaticPage({ page, banner }: { page: PublicPage; banner?: Child }) {
   return <PublicLayout>
@@ -113,6 +112,7 @@ export function StaticPage({ page, banner }: { page: PublicPage; banner?: Child 
   </PublicLayout>
 }
 
+/** `/arsip`: every visible post, grouped by year and month in the blog's time zone. */
 export function ArchivePage({ posts, settings }: { posts: Pick<PublicPostSummary, 'title' | 'slug' | 'published_at'>[]; settings: PublicSettings | undefined }) {
   const timeZone = timeZoneOf(settings)
   const groups: { key: string; label: string; posts: typeof posts }[] = []
