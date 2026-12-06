@@ -6,7 +6,7 @@ SPEC §7, and copy their tests.
 
 ## Phase 0: Set up the project branch
 
-- [ ] **0.1 Initialize the project.** Run `bun run init-project blog`. Add `src/project/config.ts` (app name "Blog",
+- [x] **0.1 Initialize the project.** Run `bun run init-project blog`. Add `src/project/config.ts` (app name "Blog",
   `areas: 'combined'`, `disabled: ['notes', 'home']`) and `src/project/settings.overrides.ts`
   (`'auth.publicSignup': { hidden: true }`). Add the R2 binding `MEDIA` to `wrangler.jsonc` and its type to
   `src/project/env.d.ts`. Add `src/project/installer.json` (Indonesian title "Blog" and description).

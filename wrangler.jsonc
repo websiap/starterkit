@@ -1,11 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "starter",
+  "name": "blog",
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  // Image bytes of the blog (src/features/blog/media). `bun run deploy` creates the bucket when it is missing.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "blog-media" }],
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+    "bindings": [{ "name": "DB", "class_name": "BlogDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BlogDb"] }]
 }
