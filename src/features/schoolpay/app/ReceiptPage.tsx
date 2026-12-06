@@ -5,15 +5,18 @@ import { Link, useParams } from 'react-router-dom'
 import { Plus, Printer, Send, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
+import type { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { rupiah, type Receipt } from '../contract'
 import { receiptMessage, waLink } from '../wa'
 import { rupiahInWords } from '../words'
 import { Field } from './fields'
+import { ListDrawer } from './ListDrawer'
 import { PrintDocument, usePrint } from './print'
 
 export const longDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -94,6 +97,17 @@ function ReceiptPaper({ r, reprint }: { r: Receipt; reprint: boolean }) {
 }
 
 export const printedLabel = (r: Receipt) => r.printed > 0 ? `Sudah dicetak ${r.printed} kali.` : 'Belum dicetak.'
+
+/** A receipt in a list's drawer (`?view=<transaction id>`), on Transaksi and a student's Pembayaran tab: the list stays where it was. */
+export function ReceiptDrawer({ view, rows }: { view: ReturnType<typeof useViewParam>; rows: { id: number }[] }) {
+  const { query, receipt: r, actions, body } = useReceiptView(view.id)
+  return (
+    <ListDrawer view={view} rows={rows} loading={query.isLoading} error={query.error?.message}
+      title={r && `Kuitansi ${r.number}`} status={r?.voided && <Badge variant="secondary">Batal</Badge>}
+      subtitle={r && <>{r.studentName} · {printedLabel(r)} <Link className="underline underline-offset-4" to={`/app/kuitansi/${r.id}`}>Buka halaman</Link></>}
+      actions={actions}>{body}</ListDrawer>
+  )
+}
 
 export default function ReceiptPage() {
   const { id } = useParams()

@@ -15,9 +15,8 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { isStaff, type CashierList, type PaymentMethod, type TransactionRow } from '../contract'
 import { Field } from './fields'
 import { Money } from './labels'
-import { ListDrawer } from './ListDrawer'
 import { useMe } from './me'
-import { printedLabel, useReceiptView } from './ReceiptPage'
+import { ReceiptDrawer } from './ReceiptPage'
 import { ABOVE_ROW, ClickableRows, ROW_LINK } from './rows'
 
 const EXTRA = ['from', 'to', 'metode', 'kasir'] as const
@@ -40,7 +39,6 @@ export default function Payments() {
   const methods = useQuery<{ items: PaymentMethod[] }>({ queryKey: ['/api/schoolpay/methods'], enabled: isStaff(me?.role) })
   const cashiers = useQuery<CashierList>({ queryKey: ['/api/schoolpay/cashiers'], enabled: me?.role === 'bendahara' })
   const view = useViewParam()
-  const receipt = useReceiptView(view.id)
   const columns = useMemo(() => columnsFor(view.open), [view.open])
   if (loading) return <Skeleton className="h-40 w-full" />
   if (!isStaff(me?.role)) return <EmptyState title="Hanya untuk petugas" />
@@ -67,10 +65,7 @@ export default function Payments() {
         {sum !== undefined && <p className="ml-auto text-sm text-muted-foreground">Jumlah (tanpa yang batal): <Money value={sum} className="text-base font-semibold text-foreground" /></p>}
       </div>
       <ClickableRows><DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari nomor, nama, atau NIS…" empty="Belum ada transaksi." /></ClickableRows>
-      <ListDrawer view={view} rows={table.data?.items ?? []} loading={receipt.query.isLoading} error={receipt.query.error?.message}
-        title={receipt.receipt && `Kuitansi ${receipt.receipt.number}`} status={receipt.receipt?.voided && <Badge variant="secondary">Batal</Badge>}
-        subtitle={receipt.receipt && <>{receipt.receipt.studentName} · {printedLabel(receipt.receipt)} <Link className="underline underline-offset-4" to={`/app/kuitansi/${receipt.receipt.id}`}>Buka halaman</Link></>}
-        actions={receipt.actions}>{receipt.body}</ListDrawer>
+      <ReceiptDrawer view={view} rows={table.data?.items ?? []} />
     </div>
   )
 }
