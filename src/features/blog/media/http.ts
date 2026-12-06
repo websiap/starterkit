@@ -39,3 +39,24 @@ export async function mediaResponse(c: Context<Env>, object: MediaObject, cacheC
     },
   })
 }
+
+/**
+ * Reads a body up to `limit` bytes. Null when it is longer: reading stops there, so a large body is never held in full.
+ */
+export async function readCapped(body: ReadableStream<Uint8Array> | null, limit = MEDIA_MAX_BYTES): Promise<Uint8Array | null> {
+  if (!body) return new Uint8Array()
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) { await reader.cancel(); return null }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength }
+  return bytes
+}

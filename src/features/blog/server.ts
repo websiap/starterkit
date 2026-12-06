@@ -55,10 +55,13 @@ function postListSpec(sql: SqlStorage): ListSpec {
   }
 }
 
-/** `search` is the raw query string of the request (q, sort, page, size, state, category). */
+/** `search` is the raw query string of the request (q, sort, page, size, state, category, and tag by slug). */
 export function listPosts(sql: SqlStorage, search: string): ListPage<PostSummary> {
   const spec = postListSpec(sql)
-  return listPage<PostSummary>(sql, 'blog_posts', `id, title, slug, status, ${STATE_SQL} AS state, category_id, published_at, updated_at`, spec, parseListQuery(new URLSearchParams(search), spec))
+  const params = new URLSearchParams(search)
+  const tag = params.get('tag')
+  const base = tag ? { where: 'id IN (SELECT pt.post_id FROM blog_post_tags pt JOIN blog_tags t ON t.id = pt.tag_id WHERE t.slug = ?)', params: [tag] } : undefined
+  return listPage<PostSummary>(sql, 'blog_posts', `id, title, slug, status, ${STATE_SQL} AS state, category_id, published_at, updated_at`, spec, parseListQuery(params, spec), base)
 }
 
 export function postStats(sql: SqlStorage): PostStats {

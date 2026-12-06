@@ -72,13 +72,13 @@ dev server writes, previews, and publishes a post.
 
 ## Phase 5: AI agents (MCP)
 
-- [ ] **5.1 Content tools.** `src/features/blog/tools.ts` (pattern of `usecase/cms` `tools.ts`): the read tools and the
+- [x] **5.1 Content tools.** `src/features/blog/tools.ts` (pattern of `usecase/cms` `tools.ts`): the read tools and the
   post, page, and category write tools of SPEC §5, all `access: 'admin'`, with the consent text. Tests for BLOG-13
   through the starter's MCP test helpers (`src/features/mcp/testing.ts`).
-- [ ] **5.2 Agent images.** `blog.mediaUploadTicket` with tickets in the Durable Object's memory (pattern of
+- [x] **5.2 Agent images.** `blog.mediaUploadTicket` with tickets in the Durable Object's memory (pattern of
   `src/features/backup/tickets.ts`), the upload route under the plugin's `serverApi` prefix (raw body, Bearer ticket,
   5 MB refused early), and `blog.mediaImport` (https only, 3 redirects, 10 s, 5 MB). Tests for BLOG-14 and BLOG-15.
-- [ ] **5.3 Appearance tool.** `blog.appearanceSet` through a blog write method that checks an active admin, validates
+- [x] **5.3 Appearance tool.** `blog.appearanceSet` through a blog write method that checks an active admin, validates
   with `validateSetting`, and stores with `putSetting`. Tests for BLOG-16. A manual check with the MCP Inspector
   (README) writes, publishes, and uploads an image.
 
@@ -126,3 +126,14 @@ dev server writes, previews, and publishes a post.
 - 2026-12-06: Phase 4 exit: BLOG-04 tests pass. Browser check (Playwright, 1280 and 390 px) of every layout in light
   and dark on the home page, a long-titled post without cover or author box, a page, and the 404 page: no horizontal
   overflow, no page errors; long code blocks scroll inside the post.
+- 2026-12-06: Phase 5 built (one commit: the three steps share `agent.ts`). Tools wrap records (`{ post }`, `{ page }`,
+  `{ items, total }`) so the output schemas stay exact. `blog.postSave` and `blog.pageSave` with an `id` merge the sent
+  fields into the current record, so an agent cannot wipe a cover, category, or menu order by leaving it out;
+  `blog.postsList` filters by tag slug (new `tag` parameter of `blogListPosts`). Upload tickets live in a per-object
+  `WeakMap` in `agent.ts` and carry the alt text and file name; the upload route is `POST /api/blog-upload` (the
+  plugin's `serverApi` prefix) and answers 401 for any bad ticket. The upload URL and `blog.settingsGet`'s origin come
+  from `mcp.baseUrl`. `blog.mediaImport` reads the R2 binding through `env` from `cloudflare:workers` (tools get no
+  env); its fetcher is injectable for tests. The manual MCP Inspector check was not run: the OAuth sign-in needs a
+  person at the browser; the tools are covered through the starter's registry (`callTool`) instead.
+- 2026-12-06: Phase 5 exit: every SPEC §8 item has a passing test (BLOG-04 also a browser check); `bun run check`,
+  `bun run test` (577 passed), and `bun run init-project --check` pass.

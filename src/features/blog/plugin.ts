@@ -5,12 +5,15 @@ import type { CategoryInput, PostInput } from './contract'
 import * as blog from './server'
 import * as media from './media/server'
 import * as pages from './pages/server'
+import * as agent from './agent'
 import type { PageInput } from './pages/contract'
 import type { MediaObject } from './media/server'
 
 const plugin = definePlugin({
   name: 'blog',
   after: ['auth', 'settings'],
+  // The agent upload (SPEC §5): a raw image body with a Bearer upload ticket, no browser session.
+  serverApi: { prefix: '/api/blog-upload' },
   migrations: [
     {
       name: 'blog_0001_posts',
@@ -138,6 +141,11 @@ const plugin = definePlugin({
     blogPreviewPage: read(({ sql }: RpcContext, id: number) => pages.previewPage(sql, id)),
     blogMenuPages: read(({ sql }: RpcContext) => pages.menuPages(sql)),
     blogVisiblePages: read(({ sql }: RpcContext) => pages.visiblePages(sql)),
+    // AI agents (MCP): upload tickets in memory, appearance presets, the public origin
+    blogMediaUploadTicket: write(({ sql, state }: RpcContext, userId: number, alt: string, fileName: string) => agent.issueUploadTicket(sql, state, userId, alt, fileName)),
+    blogRedeemUploadTicket: write(({ sql, state }: RpcContext, ticket: unknown) => agent.redeemUploadTicket(sql, state, ticket)),
+    blogSetAppearance: write(({ storage }: RpcContext, userId: number, changes: Partial<Record<agent.AppearanceKey, unknown>>) => agent.setAppearance(storage, userId, changes)),
+    blogAgentSettings: read(({ sql }: RpcContext) => agent.agentSettings(sql)),
     // Public: visible content only
     blogPublicPosts: read(({ sql }: RpcContext, page: number) => blog.publicPosts(sql, page)),
     blogPublicPost: read(({ sql }: RpcContext, slug: string) => blog.publicPost(sql, slug)),
