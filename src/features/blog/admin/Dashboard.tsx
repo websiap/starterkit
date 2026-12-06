@@ -10,7 +10,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { date, type Workspace } from '@/ui/shared'
 
-/** `/admin` and `/app`: counts of posts by state, the latest drafts, and the first actions. */
+/** `/admin`: counts of posts by state, the latest drafts, and the first actions. */
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()
   if (user.role !== 'admin') return <Alert><AlertDescription>Blog ini dikelola oleh admin. Akun Anda tidak punya akses ke dashboard.</AlertDescription></Alert>
