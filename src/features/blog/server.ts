@@ -3,6 +3,8 @@
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { mediaIdsOf } from './markdown'
+import { dropUses, mediaExists, syncUses } from './media/server'
 import {
   LIMITS, NOW_SQL, readingMinutes, slugify, summaryOf, visibleSql,
   type Category, type CategoryInput, type FieldErrors, type Post, type PostInput, type PostStats, type PostSummary, type Tag,
@@ -79,21 +81,24 @@ function tagIds(sql: SqlStorage, names: string[]): number[] {
   })
 }
 
-/** Hooks other parts of the plugin run inside a post's write transaction (media uses, search). */
-export type PostWriteHooks = { check?: (input: PostInput) => FieldErrors; after?: (post: Post) => void }
+/** What else a post's write keeps in step, in the same transaction: its media uses (and its search entry). */
+function afterPostWrite(sql: SqlStorage, post: Post) {
+  syncUses(sql, 'post', post.id, [post.cover_id, ...mediaIdsOf(post.body)])
+}
 
 /**
  * Creates a post (`id` null) or updates one. An update sends the `updated_at` it read: a different one answers with
  * the current post. A new post is a draft.
  */
-export function savePost(storage: DurableObjectStorage, input: PostInput, id: number | null, expected: string | null, hooks: PostWriteHooks = {}): WriteResult {
+export function savePost(storage: DurableObjectStorage, input: PostInput, id: number | null, expected: string | null): WriteResult {
   const { sql } = storage
   return storage.transactionSync((): WriteResult => {
     const current = id === null ? null : getPost(sql, id)
     if (id !== null && !current) return null
     if (current && current.updated_at !== expected) return { conflict: current }
 
-    const errors: FieldErrors = { ...hooks.check?.(input) }
+    const errors: FieldErrors = {}
+    if (input.cover_id !== null && !mediaExists(sql, input.cover_id)) errors.cover_id = 'Gambar sampul tidak ditemukan.'
     let slug = input.slug
     if (!slug) slug = freeSlug(sql, 'blog_posts', slugify(input.title) || 'artikel', id)
     else if (slugTaken(sql, 'blog_posts', slug, id)) errors.slug = 'Slug sudah dipakai artikel lain.'
@@ -110,7 +115,7 @@ export function savePost(storage: DurableObjectStorage, input: PostInput, id: nu
     sql.exec('DELETE FROM blog_post_tags WHERE post_id = ?', postId)
     tagIds(sql, input.tags).forEach((tagId, position) => sql.exec('INSERT INTO blog_post_tags (post_id, tag_id, position) VALUES (?, ?, ?)', postId, tagId, position))
     const post = getPost(sql, postId)!
-    hooks.after?.(post)
+    afterPostWrite(sql, post)
     return { post }
   })
 }
@@ -119,16 +124,16 @@ export function savePost(storage: DurableObjectStorage, input: PostInput, id: nu
  * Publishes a post. `publishedAt` schedules (future) or back-dates (past) it; without one the post keeps the time of
  * its first publish, or gets now.
  */
-export function publishPost(storage: DurableObjectStorage, id: number, expected: string, publishedAt: string | null, after?: (post: Post) => void): WriteResult {
-  return setStatus(storage, id, expected, 'published', publishedAt, after)
+export function publishPost(storage: DurableObjectStorage, id: number, expected: string, publishedAt: string | null): WriteResult {
+  return setStatus(storage, id, expected, 'published', publishedAt)
 }
 
 /** Returns a post to draft. It keeps `published_at`. */
-export function unpublishPost(storage: DurableObjectStorage, id: number, expected: string, after?: (post: Post) => void): WriteResult {
-  return setStatus(storage, id, expected, 'draft', null, after)
+export function unpublishPost(storage: DurableObjectStorage, id: number, expected: string): WriteResult {
+  return setStatus(storage, id, expected, 'draft', null)
 }
 
-function setStatus(storage: DurableObjectStorage, id: number, expected: string, status: 'draft' | 'published', publishedAt: string | null, after?: (post: Post) => void): WriteResult {
+function setStatus(storage: DurableObjectStorage, id: number, expected: string, status: 'draft' | 'published', publishedAt: string | null): WriteResult {
   const { sql } = storage
   return storage.transactionSync((): WriteResult => {
     const current = getPost(sql, id)
@@ -137,16 +142,14 @@ function setStatus(storage: DurableObjectStorage, id: number, expected: string, 
     const stamp = nextStamp(current.updated_at)
     const when = status === 'published' ? publishedAt ?? current.published_at ?? new Date(Date.now()).toISOString() : current.published_at
     sql.exec('UPDATE blog_posts SET status = ?, published_at = ?, updated_at = ? WHERE id = ?', status, when, stamp, id)
-    const post = getPost(sql, id)!
-    after?.(post)
-    return { post }
+    return { post: getPost(sql, id)! }
   })
 }
 
-export function deletePost(storage: DurableObjectStorage, id: number, after?: (id: number) => void): boolean {
+export function deletePost(storage: DurableObjectStorage, id: number): boolean {
   return storage.transactionSync(() => {
     const deleted = storage.sql.exec('DELETE FROM blog_posts WHERE id = ? RETURNING id', id).toArray().length !== 0
-    if (deleted) after?.(id)
+    if (deleted) dropUses(storage.sql, 'post', id)
     return deleted
   })
 }

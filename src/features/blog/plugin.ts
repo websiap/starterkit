@@ -3,6 +3,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { CategoryInput, PostInput } from './contract'
 import * as blog from './server'
+import * as media from './media/server'
+import type { MediaObject } from './media/server'
 
 const plugin = definePlugin({
   name: 'blog',
@@ -51,6 +53,27 @@ const plugin = definePlugin({
   ) WITHOUT ROWID;
   CREATE INDEX blog_post_tags_tag ON blog_post_tags(tag_id, post_id);`,
     },
+    {
+      name: 'blog_0002_media',
+      sql: `CREATE TABLE blog_media (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    object_key TEXT NOT NULL UNIQUE,
+    file_name TEXT NOT NULL CHECK(length(file_name) BETWEEN 1 AND 200),
+    content_type TEXT NOT NULL CHECK(content_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif')),
+    size INTEGER NOT NULL CHECK(size BETWEEN 1 AND 5242880),
+    alt TEXT NOT NULL DEFAULT '' CHECK(length(alt) <= 200),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX blog_media_created ON blog_media(created_at DESC);
+  CREATE TABLE blog_media_uses (
+    media_id INTEGER NOT NULL REFERENCES blog_media(id),
+    owner TEXT NOT NULL CHECK(owner IN ('post', 'page')),
+    owner_id INTEGER NOT NULL,
+    PRIMARY KEY (media_id, owner, owner_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX blog_media_uses_owner ON blog_media_uses(owner, owner_id);`,
+    },
   ],
   rpc: {
     // Admin: posts
@@ -68,6 +91,15 @@ const plugin = definePlugin({
     blogListTags: read(({ sql }: RpcContext) => blog.listTags(sql)),
     blogSaveTag: write(({ sql }: RpcContext, input: { name: string; slug: string }, id: number | null) => blog.saveTag(sql, input, id)),
     blogDeleteTag: write(({ sql }: RpcContext, id: number) => blog.deleteTag(sql, id)),
+    // Media: metadata and uses (bytes in R2, written by the Worker around these calls)
+    blogListMedia: read(({ sql }: RpcContext, search: string) => media.listMedia(sql, search)),
+    blogGetMedia: read(({ sql }: RpcContext, id: number) => media.getMedia(sql, id)),
+    blogCreateMedia: write(({ sql }: RpcContext, object: MediaObject, alt: string, userId: number | null) => media.createMedia(sql, object, alt, userId)),
+    blogSetMediaAlt: write(({ sql }: RpcContext, id: number, alt: string) => media.setMediaAlt(sql, id, alt)),
+    blogDeleteMedia: write(({ sql }: RpcContext, id: number) => media.deleteMedia(sql, id)),
+    blogAdminMediaObject: read(({ sql }: RpcContext, id: number) => media.adminMediaObject(sql, id)),
+    blogPublicMediaObject: read(({ sql }: RpcContext, id: number) => media.publicMediaObject(sql, id)),
+    blogMediaKeys: read(({ sql }: RpcContext) => media.mediaKeys(sql)),
     // Public: visible content only
     blogPublicPosts: read(({ sql }: RpcContext, page: number) => blog.publicPosts(sql, page)),
     blogPublicPost: read(({ sql }: RpcContext, slug: string) => blog.publicPost(sql, slug)),

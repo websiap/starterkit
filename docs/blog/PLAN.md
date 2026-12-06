@@ -36,7 +36,7 @@ dev server writes, previews, and publishes a post.
 
 ## Phase 2: Media
 
-- [ ] **2.1 Media library.** Migration `blog_0002_media` (media, content–media uses), upload (`upload = { maxSize }`),
+- [x] **2.1 Media library.** Migration `blog_0002_media` (media, content–media uses), upload (`upload = { maxSize }`),
   sniffing, alt text, list, usage, delete blocked when used; `/media/<id>` served only for visible use or an admin.
   Uses rewritten on every post save. Copied from `usecase/cms` `media/` with its tests and upload helpers.
 - [ ] **2.2 Media in the editor.** Browser downsizing before upload (longest side 1,600 px, WebP; GIF and AVIF as they
