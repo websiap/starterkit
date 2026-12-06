@@ -28,6 +28,7 @@ const plugin = definePlugin({
     schoolpayOnboardingFinish: write(({ sql }: RpcContext, userId: number) => onboarding.finishOnboarding(sql, userId)),
     schoolpayOnboardingHide: write(({ sql }: RpcContext, userId: number) => onboarding.hideSetup(sql, userId)),
     schoolpayDemoStart: write(({ storage, env }: RpcContext, userId: number, input: unknown) => onboarding.startDemo(storage, env.AUTH_PEPPER, userId, input)),
+    schoolpayDemoBatch: write(({ sql }: RpcContext, userId: number, input: unknown) => onboarding.demoBatch(sql, userId, input)),
     schoolpayDemoFinish: write(({ sql }: RpcContext, userId: number) => onboarding.finishDemo(sql, userId)),
     schoolpayReset: write(({ storage, env }: RpcContext, userId: number, input: unknown) => onboarding.resetSchool(storage, env.AUTH_PEPPER, userId, input)),
 

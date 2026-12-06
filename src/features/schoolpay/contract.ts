@@ -24,6 +24,14 @@ export type DemoState = 'running' | 'ready' | null
 /** What a reset asks the bendahara to type (SPEC 13.3). */
 export const RESET_WORD = 'RESET'
 
+/**
+ * One write of the sample-data seed, sent in batches to `POST /api/schoolpay/onboarding/demo-batch` (SPEC 13.2): a
+ * payment (with `voidReason`: recorded, voided and recorded again) or a savings entry, each with the body of its own route.
+ */
+export type DemoBatchOp = { pay: Record<string, unknown>; voidReason?: string } | { savings: Record<string, unknown> }
+/** The most writes one batch takes. */
+export const DEMO_BATCH_MAX = 250
+
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
 export type SchoolpayError = { error: string; status: 400 | 403 | 404 | 409; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
 

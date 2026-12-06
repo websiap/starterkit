@@ -6,8 +6,8 @@
 // grade 7 only, the first graduation at the end of the third. Every record goes through the same API the app uses, as
 // the bendahara, dated in the past where it happened in the past; so receipts, savings, arrears, reports and the audit
 // log read as they would after five years of use.
-import type { CashierStudent, Me, OpenLine, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
-import { SCHOOL_MONTHS } from './contract'
+import type { CashierStudent, DemoBatchOp, Me, OpenLine, PaymentMethod, PaymentType, SchoolClass, Student } from './contract'
+import { DEMO_BATCH_MAX, SCHOOL_MONTHS } from './contract'
 import { schoolYearStart } from './time'
 
 export type Send = <T = unknown>(method: string, path: string, body?: unknown, allow?: number[]) => Promise<T & { __status: number }>
@@ -225,8 +225,10 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
 
     // Who leaves during the year (moving away): no tariff for the months after they go.
     const lines = new Map<number, Line[]>()
-    for (const pupil of enrolled) {
-      const open = (await api<CashierStudent>('GET', `/api/schoolpay/cashier/${pupil.id}`)).lines
+    const opened: CashierStudent['lines'][] = []
+    for (let i = 0; i < enrolled.length; i += 8) opened.push(...await Promise.all(enrolled.slice(i, i + 8).map(async pupil => (await api<CashierStudent>('GET', `/api/schoolpay/cashier/${pupil.id}`)).lines)))
+    for (const [index, pupil] of enrolled.entries()) {
+      const open = opened[index]!
       lines.set(pupil.id, open.map(line => ({
         ...line, left: line.remaining,
         due: line.yearName !== yearName ? '0000-00-00' : line.month === null ? `${start}-07-01` : `${calendarYear(start, line.month)}-${pad(line.month)}-01`,
@@ -246,7 +248,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     }
 
     // What each family pays and saves this year, by habit; run in date order afterwards.
-    type Op = { date: string; order: number; run: () => Promise<void> }
+    type Op = { date: string; order: number; op: DemoBatchOp }
     const ops: Op[] = []
     const claims: Pupil[] = []
     const reasons = ['Salah pilih bulan', 'Nominal salah ketik', 'Salah pilih metode pembayaran', 'Salah pilih siswa']
@@ -326,16 +328,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
       for (const [date, cart] of carts) {
         const body = { studentId: pupil.id, methodId: methodFor(pupil), date, note: pupil.profile === 'semester' && cart.size >= 6 ? 'Bayar satu semester' : '', lines: [...cart].map(([lineId, amount]) => ({ lineId, amount })) }
         const reason = chance(0.004) ? pick(reasons) : null
-        ops.push({ date, order: 1, run: async () => {
-          const receipt = await api<{ id: number }>('POST', '/api/schoolpay/payments', body)
-          totals.payments++
-          if (reason) {
-            await api('POST', `/api/schoolpay/payments/${receipt.id}/void`, { reason })
-            await api('POST', '/api/schoolpay/payments', body)
-            totals.voids++
-            totals.payments++
-          }
-        } })
+        ops.push({ date, order: 1, op: reason ? { pay: body, voidReason: reason } : { pay: body } })
       }
 
       // Savings: deposits most months, a study-tour withdrawal in grade 8, paying what is left and the payout at the end.
@@ -343,10 +336,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
       const entry = (date: string, order: number, type: 'deposit' | 'withdrawal', amount: number, note: string) => {
         if (amount <= 0) return
         pupil.balance += type === 'deposit' ? amount : -amount
-        ops.push({ date, order, run: async () => {
-          await api('POST', '/api/schoolpay/savings', { studentId: pupil.id, type, amount, methodId: methodId.cash, date, note })
-          totals[type === 'deposit' ? 'deposits' : 'withdrawals']++
-        } })
+        ops.push({ date, order, op: { savings: { studentId: pupil.id, type, amount, methodId: methodId.cash, date, note } } })
       }
       for (const month of SCHOOL_MONTHS) {
         if (chance(0.6)) { const date = day(month, 1, 20); if (date) entry(date, 0, 'deposit', pick([10000, 20000, 25000, 50000, 50000, 100000, 150000, 200000]), 'Setoran') }
@@ -365,10 +355,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
         }
         if (cart.length) {
           pupil.balance = budget
-          ops.push({ date, order: 2, run: async () => {
-            await api('POST', '/api/schoolpay/payments', { studentId: pupil.id, methodId: methodId.savings, date, note: 'Dibayar dari tabungan', lines: cart })
-            totals.payments++
-          } })
+          ops.push({ date, order: 2, op: { pay: { studentId: pupil.id, methodId: methodId.savings, date, note: 'Dibayar dari tabungan', lines: cart } } })
         }
         // About one in six leave their balance: half of them come for it in the next school year, the rest never do.
         if (chance(5 / 6)) entry(`${start + 1}-06-25`, 3, 'withdrawal', pupil.balance, 'Penarikan saldo, lulus')
@@ -382,21 +369,19 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
       if (date > end) continue
       const amount = pupil.balance
       pupil.balance = 0
-      ops.push({ date, order: 3, run: async () => {
-        await api('POST', '/api/schoolpay/savings', { studentId: pupil.id, type: 'withdrawal', amount, methodId: methodId.cash, date, note: 'Penarikan saldo, sudah lulus' })
-        totals.withdrawals++
-      } })
+      ops.push({ date, order: 3, op: { savings: { studentId: pupil.id, type: 'withdrawal', amount, methodId: methodId.cash, date, note: 'Penarikan saldo, sudah lulus' } } })
     }
     lateClaims = claims
     ops.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
-    for (let i = 0; i < ops.length;) {
-      let j = i
-      while (j < ops.length && ops[j]!.date === ops[i]!.date && ops[j]!.order === ops[i]!.order) j++
-      const batch = ops.slice(i, j)
-      for (let k = 0; k < batch.length; k += 8) await Promise.all(batch.slice(k, k + 8).map(op => op.run()))
-      i = j
+    // In date order, many per request: one request each made the seed slow on a real network (SPEC 13.2).
+    for (let i = 0; i < ops.length; i += DEMO_BATCH_MAX) {
+      await api('POST', '/api/schoolpay/onboarding/demo-batch', { ops: ops.slice(i, i + DEMO_BATCH_MAX).map(({ op }) => op) })
       // Payments take most of a year's time: the first fifth is its classes, students and invoices.
-      progress((y + 0.2 + 0.8 * (i / ops.length)) / YEARS)
+      progress((y + 0.2 + 0.8 * (Math.min(i + DEMO_BATCH_MAX, ops.length) / ops.length)) / YEARS)
+    }
+    for (const { op } of ops) {
+      if ('pay' in op) { totals.payments += op.voidReason ? 2 : 1; totals.voids += op.voidReason ? 1 : 0 }
+      else totals[op.savings.type === 'deposit' ? 'deposits' : 'withdrawals']++
     }
     log(`  ${enrolled.length} siswa, ${ops.length} transaksi dan setoran.`)
 

@@ -2,8 +2,10 @@ import { activeAccount, verifyPassword } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
 import { allow } from './access'
 import { writeAudit } from './audit'
-import { asRecord, conflict, invalid, isError, RESET_WORD, type DemoState, type SchoolpayError, type SetupStatus } from './contract'
+import { pay, voidTransaction } from './cashier'
+import { asRecord, conflict, DEMO_BATCH_MAX, invalid, isError, RESET_WORD, type DemoState, type SchoolpayError, type SetupStatus } from './contract'
 import { yearStatus } from './preparation'
+import { recordSavings } from './savings'
 import declaration from './settings'
 
 // Onboarding, sample data and reset (SPEC 13). State lives in `schoolpay_state`; where the wizard stands is read from
@@ -108,6 +110,33 @@ export async function startDemo(storage: Storage, pepper: string, userId: number
     writeAudit(sql, actor, { action: 'data.demo' })
     return { ok: true as const }
   })
+}
+
+/**
+ * A batch of the seed's payments and savings entries (`{ ops: DemoBatchOp[] }`, in date order), in one write instead of
+ * one request each: the seed's time is round trips, not work. Each runs through the same function as its own route, as
+ * the bendahara; the first that fails stops the batch (the ones before it stay, as they would one request each).
+ */
+export function demoBatch(sql: SqlStorage, userId: number, value: unknown): { done: number } | SchoolpayError {
+  const actor = allow(sql, userId, 'bendahara')
+  if (isError(actor)) return actor
+  const ops = asRecord(value)?.ops
+  if (!Array.isArray(ops) || ops.length > DEMO_BATCH_MAX) return invalid(`Kirim paling banyak ${DEMO_BATCH_MAX} langkah.`)
+  for (const [index, op] of ops.entries()) {
+    const item = asRecord(op)
+    const result = item?.pay !== undefined ? payOnce(sql, userId, item.pay, item.voidReason)
+      : item?.savings !== undefined ? recordSavings(sql, userId, item.savings) : invalid('Langkah tidak dikenal.')
+    if (isError(result)) return { ...result, error: `Langkah ${index + 1}: ${result.error}` }
+  }
+  return { done: ops.length }
+}
+
+/** A payment; with a void reason, recorded, voided and recorded again (a cashier's corrected mistake). */
+function payOnce(sql: SqlStorage, userId: number, body: unknown, voidReason: unknown) {
+  const receipt = pay(sql, userId, body)
+  if (isError(receipt) || voidReason === undefined) return receipt
+  const voided = voidTransaction(sql, userId, receipt.id, { reason: voidReason })
+  return isError(voided) ? voided : pay(sql, userId, body)
 }
 
 /** The browser's seed finished: the sample data is complete and onboarding is done. */

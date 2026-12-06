@@ -90,6 +90,26 @@ describe('sample data', () => {
     // Once there is sample data, it cannot be made again on top.
     expect((await s.send('POST', '/api/schoolpay/onboarding/demo', { password: PASSWORD })).status).toBe(409)
   }, 120_000)
+
+  it('writes the seed in batches through the usual rules, for the bendahara only', async () => {
+    const s = await setup()
+    const kasir = await s.member('kasir1', true)
+    const year = await s.json<{ id: number }>(s.send('POST', '/api/schoolpay/years', { startYear: 2026 }))
+    const klass = await s.json<{ id: number }>(s.send('POST', `/api/schoolpay/classes?tahun=${year.id}`, { name: '7A', grade: 7 }))
+    const student = await s.json<{ id: number }>(s.send('POST', '/api/schoolpay/students', { nis: '1', name: 'Rina', classId: klass.id, guardianPhone: '0812 3456 7890' }))
+    const cash = (await s.json<{ items: PaymentMethod[] }>(s.get('/api/schoolpay/methods'))).items.find(m => m.kind === 'cash')!
+    const deposit = { savings: { studentId: student.id, type: 'deposit', amount: 10000, methodId: cash.id } }
+    const batch = (ops: unknown[], cookie?: string) => s.send('POST', '/api/schoolpay/onboarding/demo-batch', { ops }, cookie)
+
+    expect((await batch([deposit], kasir.cookie)).status).toBe(403)
+    expect((await batch(Array(251).fill(deposit))).status).toBe(400)
+    expect(await (await batch([deposit, deposit])).json()).toEqual({ done: 2 })
+    // A withdrawal beyond the balance stops the batch at its step, after the ones before it.
+    const failed = await batch([deposit, { savings: { ...deposit.savings, type: 'withdrawal', amount: 99999 } }, deposit])
+    expect(failed.status).toBe(409)
+    expect((await failed.json<{ error: string }>()).error).toMatch(/^Langkah 2: /)
+    expect(await count('SELECT count(*) AS n FROM schoolpay_savings')).toBe(3)
+  })
 })
 
 describe('reset', () => {

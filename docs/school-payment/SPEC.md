@@ -213,7 +213,9 @@ without fear. Decided with the user in three rounds (private artifact https://cl
   retypes their password; the demo cashier `kasir1` and the demo guardian `0812 0000 0001` get that password and must
   change it at their first sign-in.
 - The seed runs in the bendahara's browser through the app's own API (the same `seedDemo` as `bun run seed`), with a
-  progress bar; the tab must stay open. It does not change the school profile.
+  progress bar; the tab must stay open. It does not change the school profile. Its payments and savings entries go in
+  batches of up to 250 (`POST /api/schoolpay/onboarding/demo-batch`, bendahara only, each through the same rules as its
+  own route) rather than one request each: the time was network round trips, not work (2026-12-07).
 - While the data is sample data: a "Data contoh" badge in the top bar of every page, a banner on Beranda and the guardian
   portal, and a CONTOH stamp on receipts (also `/k/:token`), savings slips and printed reports. Sample data never becomes
   real data: the marks stay until a reset.
