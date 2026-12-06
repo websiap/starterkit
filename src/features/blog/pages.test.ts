@@ -16,7 +16,7 @@ async function publishPage(cookie: string, page: Page): Promise<Page> {
 
 describe('static pages (BLOG-08)', () => {
   it('reserves the first segments of file routes, computed from the routes', () => {
-    for (const segment of ['p', 'pratinjau', 'kategori', 'tag', 'arsip', 'media', 'admin', 'app', 'api', 'mcp', 'oauth', 'login', 'setup']) {
+    for (const segment of ['p', 'pratinjau', 'cari', 'kategori', 'tag', 'arsip', 'media', 'admin', 'app', 'api', 'mcp', 'oauth', 'login', 'setup']) {
       expect(RESERVED_SEGMENTS).toContain(segment)
     }
   })

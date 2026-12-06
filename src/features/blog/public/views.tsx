@@ -32,7 +32,8 @@ function Card({ post, settings }: { post: PublicPostSummary; settings: PublicSet
 
 function Pager({ list, path }: { list: PublicList; path: string }) {
   if (list.pages <= 1) return null
-  const href = (page: number) => (page === 1 ? path : `${path}?halaman=${page}`)
+  const join = path.includes('?') ? '&' : '?'
+  const href = (page: number) => (page === 1 ? path : `${path}${join}halaman=${page}`)
   return <nav class="pager" aria-label="Halaman">
     {list.page > 1 ? <a rel="prev" href={href(list.page - 1)}>← Lebih baru</a> : <span />}
     <span class="pager-status">Halaman {list.page} dari {list.pages}</span>
@@ -41,18 +42,28 @@ function Pager({ list, path }: { list: PublicList; path: string }) {
 }
 
 /** `/`, `/kategori/:slug`, `/tag/:slug`: a heading and a page of posts. */
-export function ListPage({ heading, intro, kicker, list, path, settings }: {
-  heading?: string; intro?: string; kicker?: string; list: PublicList; path: string; settings: PublicSettings | undefined
+export function ListPage({ heading, intro, kicker, list, path, settings, before, empty = 'Belum ada artikel.' }: {
+  heading?: string; intro?: string; kicker?: string; list: PublicList; path: string; settings: PublicSettings | undefined; before?: Child; empty?: string
 }) {
   return <PublicLayout>
     <main class="blog-main" id="isi">
       {heading && <header class="list-header">{kicker && <p class="kicker">{kicker}</p>}<h1>{heading}</h1>{intro && <p>{intro}</p>}</header>}
+      {before}
       {list.items.length
         ? <div class="post-list">{list.items.map((post) => <Card post={post} settings={settings} />)}</div>
-        : <p class="empty">Belum ada artikel.</p>}
+        : <p class="empty">{empty}</p>}
       <Pager list={list} path={path} />
     </main>
   </PublicLayout>
+}
+
+/** The search form, at `/cari` and in the sidebar layout. */
+export function SearchForm({ query = '' }: { query?: string }) {
+  return <form class="search-form" role="search" action="/cari" method="get">
+    <label for="cari-q" class="visually-hidden">Cari artikel</label>
+    <input id="cari-q" type="search" name="q" value={query} placeholder="Cari artikel…" maxlength={100} />
+    <button type="submit">Cari</button>
+  </form>
 }
 
 /** The author box (SPEC §4): hidden while `blog.authorName` is empty. */

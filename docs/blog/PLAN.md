@@ -50,7 +50,7 @@ dev server writes, previews, and publishes a post.
 - [x] **3.1 Pages.** Migration `blog_0003_pages`, admin list and editor, menu order, the public fallback
   `routes/public/[...path].tsx`, preview, and reserved segments computed from the file routes (copy `usecase/cms`
   `templates/routes.ts`). Tests for BLOG-08.
-- [ ] **3.2 Search.** Migration `blog_0004_search`: FTS5 over every post, kept in step by the write methods; `/cari`
+- [x] **3.2 Search.** Migration `blog_0004_search`: FTS5 over every post, kept in step by the write methods; `/cari`
   filters by visibility at query time. Tests for BLOG-09 and the search part of BLOG-03.
 - [ ] **3.3 Feed, sitemap, robots, page head.** `/feed.xml` (new; full body with absolute URLs), `/sitemap.xml` and
   `/robots.txt` (copy `usecase/donations`), meta and Open Graph tags, `BlogPosting` JSON-LD, feed link in the head.
@@ -109,3 +109,7 @@ dev server writes, previews, and publishes a post.
   A title-made slug skips them (`Arsip` becomes `arsip-2`); a typed one is refused. Page preview is
   `/pratinjau/halaman/:id`. Pages publish now or go back to draft (no scheduling in the editor). The post and page
   editors share the Markdown body field.
+- 2026-12-06: 3.2 built. The index is kept by SQL triggers on `blog_posts` (as usecase/ruangtim does) rather than by
+  each write method, so every write path updates it in the same transaction; the backup dumps triggers after the rows,
+  so a restore does not index twice. Words are quoted prefixes (`ftsQuery` from ruangtim), accents are folded, and
+  ranking is bm25 with the title above the excerpt above the body. `/cari` is `noindex`.

@@ -235,18 +235,41 @@ export type Topic = { name: string; slug: string; description: string; count: nu
 const SUMMARY_COLUMNS = `p.id, p.title, p.slug, p.summary, p.published_at, p.reading_minutes, p.cover_id, p.cover_alt, c.name AS category_name, c.slug AS category_slug`
 const SUMMARY_FROM = 'blog_posts p LEFT JOIN blog_categories c ON c.id = p.category_id'
 
-/** One page of visible posts, newest first: all of them, or those of a category or a tag (by id). */
-function visiblePage(sql: SqlStorage, page: number, filter: { category?: number; tag?: number } = {}): PublicList {
+/**
+ * One page of visible posts: all of them, those of a category or a tag (by id), newest first, or those matching an
+ * FTS5 query (`ftsQuery`), best first. Visibility is checked here, at query time, so a scheduled post shows up when
+ * its time comes without a write.
+ */
+function visiblePage(sql: SqlStorage, page: number, filter: { category?: number; tag?: number; match?: string } = {}): PublicList {
   const size = getSetting(sql, 'blog.postsPerPage')
   const where = [visibleSql('p')]
   const params: SqlStorageValue[] = []
   if (filter.category !== undefined) { where.push('p.category_id = ?'); params.push(filter.category) }
   if (filter.tag !== undefined) { where.push('p.id IN (SELECT post_id FROM blog_post_tags WHERE tag_id = ?)'); params.push(filter.tag) }
+  const from = filter.match === undefined ? SUMMARY_FROM : 'blog_search JOIN blog_posts p ON p.id = blog_search.rowid LEFT JOIN blog_categories c ON c.id = p.category_id'
+  if (filter.match !== undefined) { where.unshift('blog_search MATCH ?'); params.unshift(filter.match) }
+  const order = filter.match === undefined ? 'p.published_at DESC, p.id DESC' : 'bm25(blog_search, 5.0, 2.0, 1.0), p.published_at DESC'
   const condition = where.join(' AND ')
-  const total = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM blog_posts p WHERE ${condition}`, ...params).one().n
-  const items = sql.exec<PublicPostSummary>(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM} WHERE ${condition} ORDER BY p.published_at DESC, p.id DESC LIMIT ? OFFSET ?`,
+  const total = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${from} WHERE ${condition}`, ...params).one().n
+  const items = sql.exec<PublicPostSummary>(`SELECT ${SUMMARY_COLUMNS} FROM ${from} WHERE ${condition} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ...params, size, (page - 1) * size).toArray()
   return { items, total, page, pages: Math.max(1, Math.ceil(total / size)), size }
+}
+
+/**
+ * The FTS5 query for what a reader typed (copied from usecase/ruangtim `search.ts`): each word as a quoted prefix, all
+ * required, so FTS5 operators typed by readers mean nothing. Null when nothing is searchable.
+ */
+export function ftsQuery(input: string): string | null {
+  const words = (input.normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8)
+  return words.length ? words.map((word) => `"${word}"*`).join(' ') : null
+}
+
+/** `/cari?q=`: visible posts matching the words of `query` in their title, excerpt, or body. */
+export function publicSearch(sql: SqlStorage, query: string, page: number): PublicList {
+  const match = ftsQuery(query)
+  if (!match) return { items: [], total: 0, page: 1, pages: 1, size: getSetting(sql, 'blog.postsPerPage') }
+  return visiblePage(sql, page, { match })
 }
 
 export function publicPosts(sql: SqlStorage, page: number): PublicList {

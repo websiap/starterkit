@@ -92,6 +92,16 @@ const plugin = definePlugin({
   );
   CREATE INDEX blog_pages_menu ON blog_pages(menu_order) WHERE menu_order IS NOT NULL;`,
     },
+    {
+      // Every post is indexed (rowid = post id); search filters by visibility when it queries. Triggers keep the
+      // index in step with every write to blog_posts, in the same transaction.
+      name: 'blog_0004_search',
+      sql: `CREATE VIRTUAL TABLE blog_search USING fts5(title, excerpt, body, tokenize = 'unicode61 remove_diacritics 2');
+  INSERT INTO blog_search (rowid, title, excerpt, body) SELECT id, title, excerpt, body FROM blog_posts;
+  CREATE TRIGGER blog_search_ai AFTER INSERT ON blog_posts BEGIN INSERT INTO blog_search (rowid, title, excerpt, body) VALUES (NEW.id, NEW.title, NEW.excerpt, NEW.body); END;
+  CREATE TRIGGER blog_search_au AFTER UPDATE OF title, excerpt, body ON blog_posts BEGIN DELETE FROM blog_search WHERE rowid = OLD.id; INSERT INTO blog_search (rowid, title, excerpt, body) VALUES (NEW.id, NEW.title, NEW.excerpt, NEW.body); END;
+  CREATE TRIGGER blog_search_ad AFTER DELETE ON blog_posts BEGIN DELETE FROM blog_search WHERE rowid = OLD.id; END;`,
+    },
   ],
   rpc: {
     // Admin: posts
@@ -135,6 +145,7 @@ const plugin = definePlugin({
     blogPublicTag: read(({ sql }: RpcContext, slug: string, page: number) => blog.publicTag(sql, slug, page)),
     blogPublicTopics: read(({ sql }: RpcContext) => blog.publicTopics(sql)),
     blogPublicArchive: read(({ sql }: RpcContext) => blog.publicArchive(sql)),
+    blogPublicSearch: read(({ sql }: RpcContext, query: string, page: number) => blog.publicSearch(sql, query, page)),
     blogPreviewPost: read(({ sql }: RpcContext, id: number) => blog.previewPost(sql, id)),
   },
 })
