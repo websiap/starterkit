@@ -27,7 +27,7 @@ Every step of the plan (Phases 1 to 5) is done and pushed, including the Step 4.
 The plan is complete and `cms/v0.2.0` is tagged. Next candidates, none started:
 
 1. Check that the GitHub Actions release build for `cms/v0.2.0` passed (`gh run list --workflow release.yml`).
-2. The installer description in `src/project/installer.json` mentions only articles, categories, and pages; it could name content types, templates, and MCP before the next release.
+2. The installer description in `src/project/installer.json` now names content types, templates, media, and MCP drafts; it ships with the next tag.
 
 ## Useful context
 

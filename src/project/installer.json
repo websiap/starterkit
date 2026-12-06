@@ -1,4 +1,4 @@
 {
   "title": "Ruang",
-  "description": "CMS sederhana: tulis artikel, kategori, dan halaman bertingkat, lalu terbitkan sebagai situs publik."
+  "description": "CMS untuk situs publik: susun tipe konten dan template sendiri tanpa deploy, kelola artikel, halaman bertingkat, dan media, serta tulis draf lewat asisten AI (MCP)."
 }
