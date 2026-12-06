@@ -23,11 +23,11 @@ SPEC §7, and copy their tests.
 - [x] **1.2 Markdown renderer.** `src/features/blog/markdown.ts` copied from `usecase/lms` with the SPEC §2 rules (no
   raw HTML, safe links, images only from `/media/<id>`, heading ids, an option for absolute URLs used by the feed).
   Tests for BLOG-05.
-- [ ] **1.3 Admin for posts, categories, and tags.** API under `routes/api/admin/` and pages under
+- [x] **1.3 Admin for posts, categories, and tags.** API under `routes/api/admin/` and pages under
   `src/features/blog/admin/` (Tailwind scans only `features/*/admin/**`). Post list with status (draft, scheduled,
   published) and filters, editor with preview (loaded on demand, as in `usecase/feedback`), `published_at` in
   `blog.timeZone`, unsaved-changes and slug-change warnings, categories and tags pages, and the dashboard.
-- [ ] **1.4 Public posts and preview.** `/`, `/p/:slug`, `/kategori/:slug`, `/tag/:slug` (404 without a visible post),
+- [x] **1.4 Public posts and preview.** `/`, `/p/:slug`, `/kategori/:slug`, `/tag/:slug` (404 without a visible post),
   `/arsip` (grouped in `blog.timeZone`), pagination, previous/next, reading time, the 404 for anything not visible, and
   `/pratinjau/:id` for admins (`private, no-store`, `noindex`). Bounded queries: one query per list page.
 
