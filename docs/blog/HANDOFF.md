@@ -1,12 +1,17 @@
 # Blog handoff
 
-Updated: 2026-12-06
+Updated: 2026-12-07
 Branch: `usecase/blog` (worktree `../websiap-starterkit-blog`)
 
 ## Current state
 
 - Every PLAN step (Phases 0–6) is built and ticked; see [PLAN.md](PLAN.md) and its Log for what each step decided.
-- All work is committed locally, one commit per step or phase. **Nothing is pushed, and no tag exists.**
+- `usecase/blog` is pushed, and the first release is tagged `blog/v0.1.0` (the Release workflow builds its zip). No
+  GitHub Release was published and no Worker deployed.
+- After the PLAN: the admin sidebar is grouped ("Konten": dashboard and the blog's pages; "Situs": the starter's pages,
+  regrouped in `src/project/config.ts`); the dashboard is `/admin` (admins land there through `src/project/filters.ts`,
+  and an admin opening `/app` is sent on by the plugin's `session` hook; `/app` is a no-access note for other
+  accounts); a "Lihat situs" link sits in the top bar of every admin page (`app/ViewSite.tsx`).
 - `bun run check`, `bun run test` (577 passed, 26 skipped), and `bun run init-project --check` pass. The local release
   build passes (`release/blog-0.1.0.zip`, git-ignored).
 
@@ -14,9 +19,8 @@ Branch: `usecase/blog` (worktree `../websiap-starterkit-blog`)
 
 Nothing is left in the PLAN. What waits on the user:
 
-1. Push `usecase/blog` (`git push -u origin usecase/blog`).
-2. Release: tag `blog/v0.1.0` on the pushed commit, only when asked (AGENTS.md, "Releasing a project branch").
-3. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write,
+1. Next release: a new tag `blog/v<version>` only when asked (AGENTS.md, "Releasing a project branch").
+2. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write,
    publish, and upload an image with a ticket. Not run: the OAuth sign-in needs a person at the browser. The tools are
    tested through the starter's registry.
 
