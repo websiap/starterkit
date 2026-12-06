@@ -5,29 +5,37 @@ Branch: `usecase/blog` (worktree `../websiap-starterkit-blog`)
 
 ## Current state
 
-- The branch was created from `origin/main` at `80f0d703`. Only documents exist: [SPEC.md](SPEC.md) (reviewed with
-  the user), [DOMAIN.md](DOMAIN.md), [PLAN.md](PLAN.md), this file, and `AGENTS.project.md`. No code, and
-  `init-project` has not run.
-- Committed locally, not pushed.
-- The design review is done; its decisions are in the SPEC's Decisions table and the PLAN log.
+- Every PLAN step (Phases 0–6) is built and ticked; see [PLAN.md](PLAN.md) and its Log for what each step decided.
+- All work is committed locally, one commit per step or phase. **Nothing is pushed, and no tag exists.**
+- `bun run check`, `bun run test` (577 passed, 26 skipped), and `bun run init-project --check` pass. The local release
+  build passes (`release/blog-0.1.0.zip`, git-ignored).
 
 ## Resume here
 
-PLAN Phase 0, Step 0.1: `bun run init-project blog`.
+Nothing is left in the PLAN. What waits on the user:
+
+1. Push `usecase/blog` (`git push -u origin usecase/blog`).
+2. Release: tag `blog/v0.1.0` on the pushed commit, only when asked (AGENTS.md, "Releasing a project branch").
+3. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write,
+   publish, and upload an image with a ticket. Not run: the OAuth sign-in needs a person at the browser. The tools are
+   tested through the starter's registry.
 
 ## Open questions
 
-- Accent color values and font stacks: the SPEC lists names only; pick the values in Phase 4.
+None.
 
 ## Useful context
 
-- Reuse map: SPEC §7. Ruang CMS (`usecase/cms`, worktree `../websiap-starterkit-cms`) has the media, slug, route
-  conflict, Markdown, recovery, and MCP tools code to copy.
-- `cms/v0.1.0` (`fa01209f`) is the closest earlier version of this blog: posts, categories, and pages without Markdown.
-- Settings have no color type: accents are a `select` of named presets.
-- The starter's `saveSettings` needs a browser session; the agent's appearance tool uses `validateSetting`
-  (`src/features/settings/contract.ts`) and `putSetting` (`src/features/settings/server.ts`) instead. No change on
-  `main` is needed.
-- MCP tools take `access: 'admin'` (`src/server/tool.ts`). The ticket upload route goes under the plugin's `serverApi`
-  prefix, because the starter refuses a write without a same-Origin header elsewhere in `/api`.
-- Local dev account: `admin` / `Password123!@#`, created on `/setup` when local data is new.
+- Layout of the code: `src/features/blog/` (posts, categories, tags in `server.ts`; `media/`; `pages/`; `agent.ts`
+  for MCP tickets and appearance; `tools.ts`; `public/` views; `admin/` SPA pages), `src/project/public.tsx` (public
+  header, sidebar, footer, 404) and `src/project/blog.css` (presets; accent values and contrast in the PLAN Log).
+- Reserved page slugs come from the file routes (`src/features/blog/pages/routes.ts`): a new public route file
+  reserves its first segment automatically.
+- Search is kept by SQL triggers on `blog_posts` (`blog_0004_search`), not by write methods.
+- Agent uploads: `POST /api/blog-upload` with a Bearer ticket (the plugin's `serverApi` prefix). Upload URLs and the
+  origin in `blog.settingsGet` come from `mcp.baseUrl`.
+- Local dev: `bun run dev` at http://localhost:5173, account `admin` / `Password123!@#`. Local data holds test posts,
+  a page "Tentang", one image, and appearance settings changed by the browser check (sidebar, gelap, ungu, mono); reset
+  them on `/admin/settings` if wanted.
+- Browser checks used Playwright (`playwright-core`) with the Chromium in `~/.cache/ms-playwright/`; scripts were in
+  the session scratchpad, not in the repository.

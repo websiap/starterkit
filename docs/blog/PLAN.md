@@ -86,7 +86,7 @@ dev server writes, previews, and publishes a post.
 
 ## Phase 6: First release
 
-- [ ] **6.1 Release checks.** The local release build (`RELEASE_USECASE=blog RELEASE_VERSION=0.1.0 bun scripts/release.ts`),
+- [x] **6.1 Release checks.** The local release build (`RELEASE_USECASE=blog RELEASE_VERSION=0.1.0 bun scripts/release.ts`),
   then tag `blog/v0.1.0` only when asked.
 
 ## Log
@@ -137,3 +137,5 @@ dev server writes, previews, and publishes a post.
   person at the browser; the tools are covered through the starter's registry (`callTool`) instead.
 - 2026-12-06: Phase 5 exit: every SPEC §8 item has a passing test (BLOG-04 also a browser check); `bun run check`,
   `bun run test` (577 passed), and `bun run init-project --check` pass.
+- 2026-12-06: 6.1 local release build passes: `release/blog-0.1.0.zip` (Worker 344 KiB compressed; `wrangler.json`
+  lists `MEDIA`; no `.dev.vars`). Not tagged: the tag `blog/v0.1.0` waits for the user's request.
