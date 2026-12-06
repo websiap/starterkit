@@ -1,4 +1,6 @@
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { database } from '@/server/db'
 import type { MediaItem } from './media/contract'
 import type { Post } from './contract'
 import { admin, createPost, html, PNG, publish, uploadFile, uploadImage } from './testing'
@@ -73,5 +75,26 @@ describe('media library (BLOG-07)', () => {
     const check = await (await call('/api/admin/media/check', { cookie })).json<{ records: number; missing: unknown[] }>()
     expect(check.records).toBe(1)
     expect(check.missing).toEqual([])
+  })
+})
+
+describe('recovery', () => {
+  it('reports records without bytes and objects without records', async () => {
+    const cookie = await admin()
+    const kept = await uploadImage(cookie)
+    const lost = await uploadImage(cookie)
+    const record = await (await call('/api/admin/media/check', { cookie })).json<{ missing: { id: number; key: string }[] }>()
+    expect(record.missing).toEqual([])
+    // Lose one object, and leave an orphan behind.
+    const lostKey = (await database(env).blogMediaKeys()).find((row) => row.id === lost.id)!.key
+    await env.MEDIA.delete(lostKey)
+    await env.MEDIA.put('media/orphan', PNG)
+    const check = await (await call('/api/admin/media/check', { cookie })).json<{ records: number; objects: number; missing: { id: number }[]; orphans: string[] }>()
+    // The bucket is shared by the tests of this file (each test gets an empty database, not an empty bucket).
+    expect(check.records).toBe(2)
+    expect(check.orphans).toContain('media/orphan')
+    expect(check.missing.map((row) => row.id)).toEqual([lost.id])
+    expect((await html(`/media/${lost.id}`, cookie)).status).toBe(404)
+    expect((await html(`/media/${kept.id}`, cookie)).status).toBe(200)
   })
 })
