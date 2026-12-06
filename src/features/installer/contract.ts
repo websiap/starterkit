@@ -197,3 +197,32 @@ export function parseVaultInput(value: unknown): Vault | null {
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return null
   return { salt, iterations, data, version }
 }
+
+/**
+ * One Cloudflare account's resource usage (usage.ts), from the GraphQL Analytics API with the member's token. Daily
+ * numbers cover today in UTC (when Cloudflare's free allowances reset), monthly ones the month so far, stored sizes the
+ * last day's largest. `gaps` names what Cloudflare did not answer (a product the account has never used, say).
+ */
+export type UsageReport = {
+  day: string
+  monthStart: string
+  daily: { workerRequests: number; workerErrors: number; workerCpuP99Ms: number | null; doRequests: number; doGbSeconds: number; doRowsRead: number; doRowsWritten: number; aiNeurons: number }
+  monthly: { r2ClassA: number; r2ClassB: number; vectorizeQueried: number }
+  stored: { doBytes: number; r2Bytes: number; vectorizeDimensions: number }
+  workers: { name: string; requests: number; errors: number; cpuP99Ms: number | null; doRequests: number; doBytes: number }[]
+  buckets: { name: string; bytes: number; classA: number; classB: number }[]
+  indexes: { name: string; dimensions: number; queried: number }[]
+  gaps: string[]
+}
+export type UsageKey = keyof UsageReport['daily'] | keyof UsageReport['monthly'] | 'doBytes' | 'r2Bytes' | 'vectorizeDimensions'
+
+/**
+ * The Workers Free allowances, as Cloudflare's pricing pages gave them on 2026-12-06 (Workers, Durable Objects, R2,
+ * Workers AI, Vectorize). Shown as a reference only: a Paid account has other included amounts, and usage is not a bill.
+ * Sizes in bytes, counting a GB as 10^9.
+ */
+export const FREE_ALLOWANCE: Partial<Record<UsageKey, number>> = {
+  workerRequests: 100_000, workerCpuP99Ms: 10, doRequests: 100_000, doGbSeconds: 13_000, doRowsRead: 5_000_000, doRowsWritten: 100_000,
+  aiNeurons: 10_000, r2ClassA: 1_000_000, r2ClassB: 10_000_000, vectorizeQueried: 30_000_000,
+  doBytes: 5e9, r2Bytes: 10e9, vectorizeDimensions: 5_000_000,
+}

@@ -15,6 +15,7 @@ import { compareVersions, type Installation, type MyInstallations, type Offer, t
 import { activeToken, type Account } from '../deploy/connections'
 import { syncCustomDomain } from '../deploy/domain'
 import { AccountBar, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
+import { WorkerUsage } from './Usage'
 import { AppIcon } from './AppIcon'
 import { useConnections } from './Connect'
 import { AdminTab, BackupTab, DomainTab, KitTab } from './Tabs'
@@ -24,7 +25,7 @@ import { UpgradeTab } from './Upgrade'
 // `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
 // (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` (the old token sheet) goes to /app/akun.
 
-const TABS = ['ringkasan', 'perbarui', 'domain', 'backup', 'kit', 'admin'] as const
+const TABS = ['ringkasan', 'perbarui', 'pemakaian', 'domain', 'backup', 'kit', 'admin'] as const
 
 const probeKey = (installation: Installation) => [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`]
 export const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
@@ -128,6 +129,7 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
       <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="ringkasan" className="flex-none">Ringkasan</TabsTrigger>
         {showUpgrade && <TabsTrigger value="perbarui" className="flex-none">Perbarui{upgrade && <span className="ml-1 size-1.5 rounded-full bg-primary" />}</TabsTrigger>}
+        <TabsTrigger value="pemakaian" className="flex-none">Pemakaian</TabsTrigger>
         <TabsTrigger value="domain" className="flex-none">Domain</TabsTrigger>
         <TabsTrigger value="backup" className="flex-none">Backup</TabsTrigger>
         <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
@@ -135,6 +137,7 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
       </TabsList>
       <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} onBusy={setBusy} onUninstalled={result => onUninstalled(installation, result)} /></TabsContent>
       {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} probe={probe.data} onBusy={setBusy} /></TabsContent>}
+      <TabsContent value="pemakaian"><WorkerUsage accountId={installation.account_id} workerName={installation.worker_name} returnTo={`/app?view=${installation.id}&tab=pemakaian`} /></TabsContent>
       <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
       <TabsContent value="backup"><BackupTab installation={installation} probe={probe.data} /></TabsContent>
       <TabsContent value="kit"><KitTab installation={installation} /></TabsContent>

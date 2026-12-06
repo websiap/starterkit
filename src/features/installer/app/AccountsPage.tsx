@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, CircleAlert, KeyRound, Loader2, LockKeyhole, Trash2 } from 'lucide-react'
+import { Archive, ArrowLeft, BarChart3, CircleAlert, KeyRound, Loader2, LockKeyhole, Trash2 } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -14,9 +14,10 @@ import { MIN_PASSPHRASE } from '../deploy/vault'
 import { ConnectNew, Permissions, TokenBadge, accountStatus, until } from './Accounts'
 import { useConnections, useVault } from './Connect'
 import { addressOf } from './Home'
+import { AccountUsage } from './Usage'
 
 // /app/akun: the member's Cloudflare accounts (the ones their apps run in, and any other a token here reaches), the
-// token of each, and the token vault that carries API tokens to their other devices.
+// token of each, and the token vault that carries API tokens to their other devices. `?id=<account>`: its usage.
 
 const message = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : fallback
 
@@ -111,6 +112,7 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
     <Permissions can={status.can} />
     {apps.length > 0 && <p className="text-sm text-muted-foreground">Aplikasi: {apps.map((app, index) => <span key={app.id}>{index > 0 && ', '}<Link className="underline-offset-4 hover:underline" to={`/app?view=${app.id}`}>{addressOf(app)}</Link></span>)}</p>}
     <div className="flex flex-wrap gap-2">
+      {status.active && <Button size="sm" asChild><Link to={`/app/akun?id=${account.id}`}><BarChart3 />Lihat pemakaian</Link></Button>}
       {!connecting && <Button size="sm" variant={status.active ? 'outline' : 'default'} onClick={() => setConnecting(true)}><KeyRound />{connection ? 'Ganti token' : 'Hubungkan'}</Button>}
       {connection?.via === 'token' && vault.state === 'open' && <Button size="sm" variant="outline" onClick={() => rememberAccount(account.id, !connection.remember)}>
         <Archive />{connection.remember ? 'Keluarkan dari brankas' : 'Simpan di brankas'}</Button>}
@@ -129,6 +131,20 @@ export default function AccountsPage() {
   const accounts = [...apps.map(app => ({ id: app.account_id, name: app.account_name })), ...list.flatMap(entry => entry.accounts)]
     .filter((account, index, all) => all.findIndex(other => other.id === account.id) === index)
   const remembered = list.filter(entry => entry.remember).length
+  const [params] = useSearchParams()
+  const viewed = params.get('id')
+  if (viewed) {
+    const account = accounts.find(entry => entry.id === viewed)
+    return <div className="max-w-4xl space-y-6">
+      <Button variant="link" size="sm" className="h-auto p-0" asChild><Link to="/app/akun"><ArrowLeft />Semua akun</Link></Button>
+      <header className="space-y-1">
+        <h1 className="text-3xl font-semibold tracking-tight">{account?.name ?? 'Akun Cloudflare'}</h1>
+        <p className="text-muted-foreground">Pemakaian sumber daya akun ini.</p>
+      </header>
+      {installations.isPending ? <Loader2 className="animate-spin" /> : account ? <AccountUsage accountId={account.id} />
+        : <Alert><CircleAlert /><AlertDescription>Akun ini tidak ada di daftar Anda. <Link className="underline" to="/app/akun">Kembali ke daftar akun</Link>.</AlertDescription></Alert>}
+    </div>
+  }
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-1">
       <h1 className="text-3xl font-semibold tracking-tight">Akun Cloudflare</h1>

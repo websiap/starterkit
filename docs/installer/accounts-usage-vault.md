@@ -1,6 +1,6 @@
 # Accounts page, resource usage, and the token vault
 
-Plan, agreed in chat on 2026-12-06. Three pieces; each phase ships on its own. Status: phase 0 partly done, phases 1 and 3 built (not yet tried in a browser), phase 2 next.
+Plan, agreed in chat on 2026-12-06. Three pieces; each phase ships on its own. Status: phases 0 to 3 built; `bun run check` and `bun run test` pass. Not yet tried in a browser or against a real account.
 
 ## Why
 
@@ -19,7 +19,13 @@ Found (2026-12-06):
 - From the docs: Durable Objects `durableObjectsInvocationsAdaptiveGroups` (`sum { requests }`), `durableObjectsPeriodicGroups` (`sum { cpuTime }`, more by introspection), `durableObjectsStorageGroups` (`max { storedBytes }`), filtered by `date_gt` and the like. R2 `r2OperationsAdaptiveGroups` (`sum { requests }`, dimensions `actionType`, `bucketName`; filters `datetime_geq`, `datetime_leq`, `bucketName`) and `r2StorageAdaptiveGroups` (`max { objectCount uploadCount payloadSize metadataSize }`, dimension `bucketName`); at most 31 days per query. Worker metrics go back three months, a week per query.
 - Free allowances (pricing pages, 2026-12-06): Workers 100,000 requests a day, 10 ms CPU per invocation; Durable Objects 100,000 requests a day, 13,000 GB-s a day, 5 million rows read and 100,000 written a day, 5 GB stored; R2 10 GB-month, 1 million Class A and 10 million Class B operations a month (Standard storage); Workers AI 10,000 neurons a day; Vectorize 30 million queried and 5 million stored vector dimensions a month.
 
-Still open: the Workers, Workers AI, and Vectorize dataset and field names (not on the docs pages), and the GraphQL answer with an OAuth token. Introspection needs a token: run a schema-only introspection of the `account` type with a token that has Account Analytics read (no account data is read), and write the result here.
+Introspection of the `account` type (2026-12-06, a Wrangler OAuth token with `account:read`) confirmed every name `usage.ts` uses:
+
+- `workersInvocationsAdaptive`: `sum { requests errors cpuTimeUs ... }`, `quantiles { cpuTimeP99 ... }`, dimension `scriptName`, filter `datetime_geq`.
+- `durableObjectsInvocationsAdaptiveGroups`: `sum { requests errors wallTime ... }`, dimension `scriptName`. `durableObjectsPeriodicGroups`: `sum { activeTime cpuTime duration rowsRead rowsWritten ... }`, no Worker dimension (only `namespaceId`). `durableObjectsSqlStorageGroups`: `max { storedBytes }` by `namespaceId` (SQLite storage, which the starter uses; `durableObjectsStorageGroups` is the key-value one). Namespaces are mapped to Workers with `GET /accounts/:id/workers/durable_objects/namespaces`.
+- `aiInferenceAdaptiveGroups`: `sum { totalNeurons ... }`.
+- `vectorizeV2QueriesAdaptiveGroups`: `sum { queriedVectorDimensions }` by `indexName`; `vectorizeV2StorageAdaptiveGroups`: `max { storedVectorDimensions vectorCount }` by `indexName`.
+- Not confirmed: the units of `activeTime` (taken as microseconds, like `cpuTimeUs`) and of `duration`. GB-seconds are estimated as active time × 128 MB and labelled as an estimate; compare with the dashboard on a real account.
 
 ## Phase 1: the accounts page
 
@@ -30,12 +36,12 @@ Still open: the Workers, Workers AI, and Vectorize dataset and field names (not 
 
 ## Phase 2: usage
 
-- Permission: `analytics` in `Can`, probed in `inspectToken` (a minimal GraphQL query for the account), added to `apiTokenLink()` and `SCOPES` (phase 0 names). Without it the usage section shows the connect panel, like Vectorize.
-- `POST /api/accounts/usage` `{ accountId, range }`, with the member's token as a bearer (pattern of `uninstall.ts`), rate-limited: the server builds a fixed query (no query text from the page), so the relay keeps its method-and-path rules and gets **no** GraphQL rule. `accountId` must be 32 hex; Worker names for the per-app breakdown come from the member's installation records. The answer is parsed field by field (GraphQL answers 200 with `errors`).
-- Ranges: today, 7 days, this month (R2 and Workers AI quotas are monthly, Workers requests daily), within what phase 0 found.
-- Shown against the Workers Free allowance as a reference (a constant with its source link and the date checked), labelled as such: the API gives usage, not billing, and a Paid account has other included amounts.
-- Account page: totals per product, then per Worker. App sheet: a **Pemakaian** tab with that Worker's own numbers (Workers, Durable Objects, its R2 buckets and Vectorize indexes) and a link to the account. Account-wide numbers (Workers AI) are only on the account page.
-- Tests: query builder, input checks, a member asking about an account none of their apps use (allowed: the token decides), parsing a fake answer with and without `errors`.
+- Built. Permission: the API token link asks for `account_analytics` read and OAuth for `account-analytics.read` (allow it on the OAuth client before deploying, DEPLOY.md). It is not probed when a token is added (that would need a GraphQL rule in the relay): the usage route answers `ANALYTICS_PERMISSION` (403) and the page shows the connect panel with the new link.
+- `POST /api/installer/usage` `{ accountId }`, with the member's token as a bearer, rate-limited (`usage.ts`): the server sends one fixed GraphQL query (`USAGE_QUERY`) plus the namespace list, so the relay has **no** GraphQL rule. Any account the token reaches (the token decides). The answer is parsed field by field; a node Cloudflare refuses is left out and named in `gaps`.
+- Periods match the free allowances: daily figures since 00:00 UTC today (Workers and Durable Objects requests, Durable Objects duration and rows, Workers AI neurons), monthly since the 1st (R2 Class A and B, Vectorize queried dimensions), stored sizes as the last day's largest. R2 classes per the R2 pricing page (`r2Class`: deletes free, Head/Get/UsageSummary Class B, the rest Class A).
+- Shown against `FREE_ALLOWANCE` (contract.ts, dated), labelled as a reference and not a bill.
+- Accounts page: "Lihat pemakaian" opens `/app/akun?id=<account>` (per product, then per Worker, bucket, index). App sheet: a **Pemakaian** tab with that Worker's own numbers and a link to the account.
+- Tests: `usage.test.ts` (variables, R2 classes, input checks, a full answer summed, partial answers and bad values, missing permission).
 
 ## Phase 3: the token vault
 
@@ -51,4 +57,4 @@ Still open: the Workers, Workers AI, and Vectorize dataset and field names (not 
 
 ## Log
 
-- 2026-12-06: plan written. Phase 0 partly done (see above). Phases 1 and 3 built; `bun run check` and `bun run test` pass. Not yet tried in a browser.
+- 2026-12-06: plan written. Phases 1 and 3 built. Phase 0 finished by introspection; phase 2 built. `bun run check` and `bun run test` pass. Not yet tried in a browser or against a real account.

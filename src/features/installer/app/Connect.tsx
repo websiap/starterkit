@@ -120,12 +120,12 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
   return <div className="space-y-4">
     {oauth && <div className="space-y-2">
       <Button disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Hubungkan Cloudflare</Button>
-      <p className="text-sm text-muted-foreground">Cloudflare akan meminta izin <strong>Workers Admin</strong>, <strong>R2</strong>, dan <strong>KV</strong>. Akses berlaku satu jam, hanya di tab ini, dan tidak disimpan installer. Untuk domain sendiri, pakai API token. Cabut kapan saja di dasbor Cloudflare, menu <em>My Profile → Access Management → Connected Applications</em>.</p>
+      <p className="text-sm text-muted-foreground">Cloudflare akan meminta izin <strong>Workers Admin</strong>, <strong>R2</strong>, <strong>KV</strong>, <strong>Vectorize</strong>, dan membaca statistik akun. Akses berlaku satu jam, hanya di tab ini, dan tidak disimpan installer. Untuk domain sendiri, pakai API token. Cabut kapan saja di dasbor Cloudflare, menu <em>My Profile → Access Management → Connected Applications</em>.</p>
     </div>}
     {oauth && !manual && <button type="button" className="text-sm underline" onClick={() => setManual(true)}>Pakai API token sendiri</button>}
     {manual && <form className="space-y-3" onSubmit={submit}>
       <Label htmlFor="api-token">API token Cloudflare</Label>
-      <p className="text-sm text-muted-foreground"><a className="underline" href={apiTokenLink()} target="_blank" rel="noreferrer">Buat token</a> dengan izin yang sudah diisi (Workers Scripts, R2, Vectorize, dan KV edit, Account Settings read, Zone read, DNS edit, Workers Routes edit), sebaiknya dengan tanggal kedaluwarsa. Satu token bisa dipakai untuk semua aksi di akun itu.</p>
+      <p className="text-sm text-muted-foreground"><a className="underline" href={apiTokenLink()} target="_blank" rel="noreferrer">Buat token</a> dengan izin yang sudah diisi (Workers Scripts, R2, Vectorize, dan KV edit, Account Settings dan Account Analytics read, Zone read, DNS edit, Workers Routes edit), sebaiknya dengan tanggal kedaluwarsa. Satu token bisa dipakai untuk semua aksi di akun itu.</p>
       <div className="flex gap-2">
         <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
         <Button type="submit" variant="outline" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai token</Button>
