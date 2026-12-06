@@ -20,7 +20,7 @@ SPEC §7, and copy their tests.
   `published_at`, unpublish, delete; tags created on save; one transaction per write), and `plugin.ts`
   (`write`/`read` per method). Settings `blog.timeZone` and `blog.postsPerPage` in `settings.ts` (the rest in 4.1).
   Tests: field errors, slug conflict, stale write, draft visibility, future `published_at`, category and tag deletion.
-- [ ] **1.2 Markdown renderer.** `src/features/blog/markdown.ts` copied from `usecase/lms` with the SPEC §2 rules (no
+- [x] **1.2 Markdown renderer.** `src/features/blog/markdown.ts` copied from `usecase/lms` with the SPEC §2 rules (no
   raw HTML, safe links, images only from `/media/<id>`, heading ids, an option for absolute URLs used by the feed).
   Tests for BLOG-05.
 - [ ] **1.3 Admin for posts, categories, and tags.** API under `routes/api/admin/` and pages under
