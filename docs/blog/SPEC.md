@@ -159,7 +159,7 @@ the logo stay with the starter (`site.title`, the brand plugin).
 | `blog.showReadingTime` | boolean | true |
 | `blog.authorName` | text, up to 80 | empty: the author box is hidden |
 | `blog.authorBio` | textarea, up to 300 | empty |
-| `blog.social.*` | text (URL) | empty: `email`, `instagram`, `x`, `facebook`, `youtube`, `github`, `linkedin` |
+| `blog.social<Name>` | text (URL) | empty: `socialEmail`, `socialInstagram`, `socialX`, `socialFacebook`, `socialYoutube`, `socialGithub`, `socialLinkedin` (setting keys are `<feature>.<camelCase>`) |
 
 - Presets are CSS: the public layout sets classes and CSS variables from the settings; the styles live in
   `src/project/` and are linked from `src/project/head.tsx`. Each preset and each accent meets WCAG AA contrast in both

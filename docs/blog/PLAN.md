@@ -14,7 +14,7 @@ SPEC §7, and copy their tests.
 
 ## Phase 1: Write and publish posts
 
-- [ ] **1.1 Posts, categories, and tags in the database.** Plugin `src/features/blog/` with migrations
+- [x] **1.1 Posts, categories, and tags in the database.** Plugin `src/features/blog/` with migrations
   `blog_0001_posts` (posts, categories, tags, post_tags, indexes for the public queries), the contract (field rules,
   slugify, the visibility rule), `server.ts` (create, save with `updated_at` check, publish with an optional
   `published_at`, unpublish, delete; tags created on save; one transaction per write), and `plugin.ts`
@@ -96,3 +96,7 @@ dev server writes, previews, and publishes a post.
   warning, `/pratinjau/:id`, browser downsizing, `blog.timeZone`, full-body feed, hidden empty categories and tags,
   and MCP for agents (write, publish, schedule, no delete; ticket upload and URL import; presets only for settings).
   Added DOMAIN.md and Phase 5.
+- 2026-12-06: 1.1 built. All SPEC §4 settings declared at once (4.1 only checks them). Social keys are
+  `blog.socialEmail` … (the registry requires `<feature>.<camelCase>`). `updated_at` always moves forward by at least
+  1 ms per write, so the stale check never misses two writes in the same millisecond. A post's summary and reading time
+  are stored at save.
