@@ -14,7 +14,7 @@ Read in this order: [docs/school-payment/HANDOFF.md](docs/school-payment/HANDOFF
 | transaction | Transaksi / kuitansi | One cashier payment over many lines; number `TRX/...`. |
 | overpaid | Lebih bayar | `paid > tariff` on a line, mostly after a tariff change or a scholarship. |
 | savings | Tabungan | Per-student ledger of deposits and withdrawals; number `TAB/...`. |
-| scholarship | Beasiswa | Reduced tariff for a month range of one monthly type. |
+| scholarship | Beasiswa | Reduced tariff for one type: a month range of a monthly type, or the single line of a one-time type (no months). |
 | cashier | Kasir | Core `member` with a `schoolpay_staff` row. |
 | treasurer | Bendahara | Core `admin`. |
 | guardian | Wali | Core `member` linked to students (portal phase). |

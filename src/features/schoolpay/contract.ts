@@ -465,17 +465,28 @@ export type ScholarshipCategory = { id: number; name: string; active: boolean; s
 export type Scholarship = {
   id: number; studentId: number; studentName: string; nis: string; className: string | null
   typeId: number; typeName: string; yearId: number; yearName: string; categoryId: number; categoryName: string
-  startMonth: number; endMonth: number; /** `Juli 2026 – Desember 2026`. */ period: string; reducedTariff: number; basis: string; note: string
+  /** Null on a one-time type: the scholarship covers its single line. */
+  startMonth: number | null; endMonth: number | null; /** `Juli 2026 – Desember 2026`, or `Sekali bayar`. */ period: string; reducedTariff: number; basis: string; note: string
 }
 /** A scholarship of the year before that can be copied into a year: `sourceId` is its id; `tariff` the student's tariff without it there. */
-export type ScholarshipCopyItem = { sourceId: number; studentName: string; nis: string; className: string; typeName: string; categoryName: string; startMonth: number; endMonth: number; reducedTariff: number; tariff: number }
+export type ScholarshipCopyItem = { sourceId: number; studentName: string; nis: string; className: string; typeName: string; categoryName: string; startMonth: number | null; endMonth: number | null; reducedTariff: number; tariff: number }
 /** `total`: every scholarship of the year before; `items`: those that can be copied. */
 export type ScholarshipCopyPreview = { total: number; items: ScholarshipCopyItem[] }
-export type ScholarshipInput = { studentId: number; typeId: number; categoryId: number; startMonth: number; endMonth: number; reducedTariff: number; basis: string; note: string }
+/** `startMonth`/`endMonth` both null for a one-time type (both set for a monthly one; the server checks against the type). */
+export type ScholarshipInput = { studentId: number; typeId: number; categoryId: number; startMonth: number | null; endMonth: number | null; reducedTariff: number; basis: string; note: string }
 /** A line whose tariff a scholarship change sets, before and after; `overpaid` is what was paid above the new tariff. */
 export type RetariffLine = { label: string; from: number; to: number; paid: number; overpaid: number }
 export type ScholarshipPreview = { lines: RetariffLine[]; overpaid: number }
 export type ScholarshipRecapRow = { categoryId: number; categoryName: string; scholarships: number; students: number; reduction: number }
+
+/**
+ * Whether a scholarship's months cover an invoice line's month (null = the line of a one-time type). A scholarship
+ * without months (one-time type) covers that line; one with months covers the months in range, in school order.
+ */
+export function scholarshipCovers(range: { startMonth: number | null; endMonth: number | null }, month: number | null): boolean {
+  if (range.startMonth === null || range.endMonth === null) return month === null
+  return month !== null && schoolOrder(range.startMonth) <= schoolOrder(month) && schoolOrder(month) <= schoolOrder(range.endMonth)
+}
 
 /** A month from 1–12 or an Indonesian month name (`Juli`, `jul`), or null. */
 export function monthValue(value: unknown): number | null {
@@ -507,13 +518,16 @@ export function parseScholarship(value: unknown): ScholarshipInput | SchoolpayEr
   const studentId = parseId(input.studentId)
   if (studentId === null) errors.studentId = 'Pilih siswa.'
   const typeId = parseId(input.typeId)
-  if (typeId === null) errors.typeId = 'Pilih jenis pembayaran bulanan.'
+  if (typeId === null) errors.typeId = 'Pilih jenis pembayaran.'
   const categoryId = parseId(input.categoryId)
   if (categoryId === null) errors.categoryId = 'Pilih kategori.'
-  const startMonth = monthValue(input.startMonth)
-  const endMonth = monthValue(input.endMonth)
-  if (startMonth === null) errors.startMonth = 'Bulan mulai tidak valid.'
-  if (endMonth === null) errors.endMonth = 'Bulan akhir tidak valid.'
+  // No months at all is a one-time type's scholarship; whether that fits the type is checked against it on the server.
+  const blank = (month: unknown) => month === undefined || month === null || (typeof month === 'string' && month.trim() === '')
+  const noMonths = blank(input.startMonth) && blank(input.endMonth)
+  const startMonth = noMonths ? null : monthValue(input.startMonth)
+  const endMonth = noMonths ? null : monthValue(input.endMonth)
+  if (!noMonths && startMonth === null) errors.startMonth = 'Bulan mulai tidak valid.'
+  if (!noMonths && endMonth === null) errors.endMonth = 'Bulan akhir tidak valid.'
   if (startMonth !== null && endMonth !== null && schoolOrder(startMonth) > schoolOrder(endMonth)) errors.endMonth = 'Bulan akhir sebelum bulan mulai (tahun ajaran Juli–Juni).'
   const reducedTariff = amountValue(input.reducedTariff)
   if (reducedTariff === null) errors.reducedTariff = 'Tarif setelah beasiswa tidak valid.'
@@ -522,7 +536,7 @@ export function parseScholarship(value: unknown): ScholarshipInput | SchoolpayEr
   const note = text(input.note ?? '', 300, true)
   if (note === null) errors.note = 'Catatan paling banyak 300 karakter.'
   if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
-  return { studentId: studentId!, typeId: typeId!, categoryId: categoryId!, startMonth: startMonth!, endMonth: endMonth!, reducedTariff: reducedTariff!, basis: basis!, note: note! }
+  return { studentId: studentId!, typeId: typeId!, categoryId: categoryId!, startMonth, endMonth, reducedTariff: reducedTariff!, basis: basis!, note: note! }
 }
 
 // ---------- Reports and dashboard (SPEC 10) ----------

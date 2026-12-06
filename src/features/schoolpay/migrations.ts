@@ -229,4 +229,27 @@ export const migrations: Migration[] = [
   INSERT INTO schoolpay_state (key, value) SELECT 'onboarding', 'done' WHERE EXISTS (SELECT 1 FROM schoolpay_academic_years);
   INSERT INTO schoolpay_state (key, value) SELECT 'setup_hidden', '1' WHERE EXISTS (SELECT 1 FROM schoolpay_transactions);`,
   },
+  {
+    // Scholarships on one-time types (SPEC 7): no months, so `start_month` and `end_month` become nullable (both or
+    // neither). SQLite cannot drop NOT NULL, so the table is rebuilt; nothing references it.
+    name: 'schoolpay_0005_scholarship_once',
+    sql: `CREATE TABLE schoolpay_scholarships_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES schoolpay_students(id),
+    type_id INTEGER NOT NULL REFERENCES schoolpay_payment_types(id),
+    category_id INTEGER NOT NULL REFERENCES schoolpay_scholarship_categories(id),
+    start_month INTEGER CHECK(start_month BETWEEN 1 AND 12),
+    end_month INTEGER CHECK(end_month BETWEEN 1 AND 12),
+    reduced_tariff INTEGER NOT NULL CHECK(reduced_tariff >= 0),
+    basis TEXT NOT NULL DEFAULT '' CHECK(length(basis) <= 200),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 300),
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    CHECK((start_month IS NULL) = (end_month IS NULL))
+  );
+  INSERT INTO schoolpay_scholarships_new (id, student_id, type_id, category_id, start_month, end_month, reduced_tariff, basis, note, created_at)
+    SELECT id, student_id, type_id, category_id, start_month, end_month, reduced_tariff, basis, note, created_at FROM schoolpay_scholarships;
+  DROP TABLE schoolpay_scholarships;
+  ALTER TABLE schoolpay_scholarships_new RENAME TO schoolpay_scholarships;
+  CREATE INDEX schoolpay_scholarships_student ON schoolpay_scholarships(student_id, type_id);`,
+  },
 ]

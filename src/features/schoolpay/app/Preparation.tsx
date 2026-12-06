@@ -97,7 +97,9 @@ function ClassCopyDialog({ yearId, yearName, classes, onClose }: { yearId: numbe
 }
 
 /** A student left out of their class's move; `target` is where they go on their own (a class id, GRADUATE), or LATER. */
-const months = (start: number, end: number) => start === end ? MONTH_NAMES[start]!.slice(0, 3) : `${MONTH_NAMES[start]!.slice(0, 3)}–${MONTH_NAMES[end]!.slice(0, 3)}`
+/** `Jul–Des`, or `sekali bayar` for a one-time type's scholarship. */
+const months = (start: number | null, end: number | null) => start === null || end === null ? 'sekali bayar'
+  : start === end ? MONTH_NAMES[start]!.slice(0, 3) : `${MONTH_NAMES[start]!.slice(0, 3)}–${MONTH_NAMES[end]!.slice(0, 3)}`
 
 /**
  * Step 6: last year's scholarships that still apply, per category (collapsed), all ticked. Untick those that end;
@@ -113,7 +115,7 @@ function ScholarshipCopyDialog({ yearId, yearName, onClose }: { yearId: number; 
   const wrong = picked.filter(item => item.sourceId in tariffs && (tariffs[item.sourceId] === null || tariffs[item.sourceId]! >= item.tariff))
   return (
     <FormDialog title={`Salin beasiswa ke ${yearName}`}
-      description={`Beasiswa yang dicentang disalin ke jenis bulanan ${yearName} yang namanya sama, dengan kategori dan bulan yang sama. Tarif beasiswa ikut tahun lalu kecuali diubah. Tagihan ${yearName} yang sudah dibuat di bulan itu ikut memakai tarif beasiswa.`}
+      description={`Beasiswa yang dicentang disalin ke jenis ${yearName} yang nama dan macamnya (bulanan atau sekali bayar) sama, dengan kategori dan bulan yang sama. Tarif beasiswa ikut tahun lalu kecuali diubah. Tagihan ${yearName} yang sudah dibuat ikut memakai tarif beasiswa.`}
       submit={`Salin ${picked.length} beasiswa`} busyLabel="Menyalin…" canSubmit={picked.length > 0 && wrong.length === 0} onClose={onClose}
       onSubmit={async () => {
         const r = await request<{ copied: number }>(`/api/schoolpay/scholarships/copy?tahun=${yearId}`, 'POST', {
@@ -150,7 +152,7 @@ function ScholarshipCopyDialog({ yearId, yearName, onClose }: { yearId: number; 
                             <Checkbox id={id} className="mt-0.5" checked={on} onCheckedChange={(checked) => toggle([item.sourceId], checked === true)} />
                             <Label htmlFor={id} className="grid flex-1 cursor-pointer gap-0.5 font-normal">
                               <span className="text-sm"><span className="font-medium">{item.studentName}</span> <span className="text-muted-foreground">{item.nis} · {item.className}</span></span>
-                              <span className="text-xs text-muted-foreground">{item.typeName} {months(item.startMonth, item.endMonth)}: {rupiah(item.reducedTariff)} per bulan (tarif biasa {rupiah(item.tariff)})</span>
+                              <span className="text-xs text-muted-foreground">{item.typeName} {months(item.startMonth, item.endMonth)}: {rupiah(item.reducedTariff)}{item.startMonth === null ? '' : ' per bulan'} (tarif biasa {rupiah(item.tariff)})</span>
                             </Label>
                             {on && <Button type="button" variant="ghost" size="sm" onClick={() => setTariffs(current => { const next = { ...current }; if (editing) delete next[item.sourceId]; else next[item.sourceId] = item.reducedTariff; return next })}>{editing ? 'Pakai tarif lama' : <><Pencil />Ubah tarif</>}</Button>}
                           </div>
@@ -352,7 +354,7 @@ function scholarshipStatus(prep: Preparation, activeName: string, nextName: stri
   const have = `${prep.scholarships} beasiswa di ${nextName}.`
   if (total === 0) return `${have} Beasiswa berlaku per tahun; ${activeName} tidak punya beasiswa untuk disalin.`
   const rest = total - copyable
-  const why = rest > 0 ? ` ${rest} lainnya tidak: siswanya lulus atau keluar, belum punya kelas di ${nextName}, jenis bulanannya tidak ada, sudah punya beasiswa di bulan itu, atau tarif beasiswanya tidak lebih rendah dari tarif baru.` : ''
+  const why = rest > 0 ? ` ${rest} lainnya tidak: siswanya lulus atau keluar, belum punya kelas di ${nextName}, jenisnya tidak ada di tahun itu, sudah punya beasiswa di bulan atau jenis itu, atau tarif beasiswanya tidak lebih rendah dari tarif baru.` : ''
   if (copyable === 0) return `${have}${why}`
   return `${have} ${copyable} dari ${total} beasiswa ${activeName} bisa disalin dengan bulan, kategori, dan tarif beasiswa yang sama; periksa lagi di Beasiswa setelahnya.${why}`
 }

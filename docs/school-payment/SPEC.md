@@ -136,7 +136,7 @@ Two settings hold the formats, one for payments and one for savings. Defaults `T
 Ported from ahwal-pb (`scholarships`, `scholarshipRulesPure`, `scholarshipsPure`).
 
 - `scholarship_categories`: name, active, sort.
-- `scholarships`: `student_id`, `type_id` (a monthly type), `category_id`, `start_month`, `end_month` (school order), `reduced_tariff`, `basis`, `note`. No two scholarships of one student and type overlap in months.
+- `scholarships`: `student_id`, `type_id` (monthly or one-time), `category_id`, `start_month`, `end_month` (school order; both NULL on a one-time type, where the scholarship covers the single line, as for uang gedung or daftar ulang), `reduced_tariff`, `basis`, `note`. No two scholarships of one student and type overlap in months; a one-time type takes one per student. A type's kind cannot change once a scholarship uses it.
 - Creating, changing or removing one sets `tariff` of the lines in range to `reduced_tariff` (or back to `base_tariff`) in the same write. Months already paid above the new tariff become overpaid and follow §6.4. The preview says so before saving.
 - Recap per year and category (count, total reduction); paste import of a list.
 

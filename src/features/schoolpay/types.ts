@@ -59,7 +59,7 @@ function insert(sql: SqlStorage, yearId: number, input: TypeInput, copiedFrom: n
   return id
 }
 
-/** The kind is fixed once the type has invoices. Tariffs here apply to invoices made from now on. */
+/** The kind is fixed once the type has invoices or scholarships (whose months follow it). Tariffs here apply to invoices made from now on. */
 export function updateType(sql: SqlStorage, userId: number, id: number, value: unknown): PaymentType | SchoolpayError {
   const actor = allow(sql, userId, 'bendahara')
   if (isError(actor)) return actor
@@ -69,6 +69,7 @@ export function updateType(sql: SqlStorage, userId: number, id: number, value: u
   if (isError(input)) return input
   if (nameTaken(sql, row.year_id, input.name, id)) return invalid(`Jenis ${input.name} sudah ada di tahun ajaran ini.`, { name: 'Nama sudah dipakai.' })
   if (row.invoices > 0 && input.kind !== row.kind) return conflict('Jenis ini sudah punya tagihan, jadi bulanan atau sekali bayar tidak bisa diubah.')
+  if (input.kind !== row.kind && sql.exec('SELECT 1 FROM schoolpay_scholarships WHERE type_id = ? LIMIT 1', id).toArray().length) return conflict('Jenis ini sudah dipakai beasiswa, jadi bulanan atau sekali bayar tidak bisa diubah.')
   sql.exec('UPDATE schoolpay_payment_types SET name = ?, kind = ?, amount = ?, sort = ?, active = ? WHERE id = ?', input.name, input.kind, input.amount, input.sort, input.active ? 1 : 0, id)
   saveGrades(sql, id, input.grades)
   return paymentType(sql, findType(sql, id)!)

@@ -24,7 +24,7 @@ import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import {
   MONTH_NAMES, rupiah, SCHOOL_MONTHS, type AcademicYear, type ImportIssue, type PaymentType, type Scholarship, type ScholarshipCategory,
-  type ScholarshipPreview, type ScholarshipRecapRow, type StudentInvoices, schoolOrder,
+  type ScholarshipPreview, type ScholarshipRecapRow, type StudentInvoices, scholarshipCovers,
 } from '../contract'
 import { searchStudents } from './Cashier'
 import { Field } from './fields'
@@ -38,15 +38,15 @@ const ANY = 'any'
 
 const IMPORT_FIELDS: ImportField[] = [
   { id: 'nis', label: 'NIS', required: true, aliases: ['nomor induk'] },
-  { id: 'typeName', label: 'Jenis', required: true, aliases: ['jenis pembayaran'], hint: 'Jenis bulanan di tahun ajaran aktif, misalnya SPP' },
+  { id: 'typeName', label: 'Jenis', required: true, aliases: ['jenis pembayaran'], hint: 'Jenis di tahun ajaran aktif, misalnya SPP atau Uang Gedung' },
   { id: 'categoryName', label: 'Kategori', required: true },
-  { id: 'startMonth', label: 'Bulan mulai', required: true, aliases: ['mulai', 'dari'], hint: 'Nama bulan atau 1–12' },
-  { id: 'endMonth', label: 'Bulan akhir', required: true, aliases: ['akhir', 'sampai'] },
+  { id: 'startMonth', label: 'Bulan mulai', aliases: ['mulai', 'dari'], hint: 'Nama bulan atau 1–12; kosongkan untuk jenis sekali bayar' },
+  { id: 'endMonth', label: 'Bulan akhir', aliases: ['akhir', 'sampai'] },
   { id: 'reducedTariff', label: 'Tarif', required: true, aliases: ['tarif beasiswa', 'tarif setelah beasiswa'] },
   { id: 'basis', label: 'Dasar', aliases: ['sk', 'dasar pemberian'] },
   { id: 'note', label: 'Catatan' },
 ]
-const IMPORT_EXAMPLE = [['NIS', 'Jenis', 'Kategori', 'Bulan mulai', 'Bulan akhir', 'Tarif', 'Dasar'], ['2026001', 'SPP', 'Yatim', 'Juli', 'Juni', '0', 'SK 12/2026']]
+const IMPORT_EXAMPLE = [['NIS', 'Jenis', 'Kategori', 'Bulan mulai', 'Bulan akhir', 'Tarif', 'Dasar'], ['2026001', 'SPP', 'Yatim', 'Juli', 'Juni', '0', 'SK 12/2026'], ['2026001', 'Uang Gedung', 'Yatim', '', '', '500000', 'SK 12/2026']]
 
 /** Lines a save would retariff, with what becomes overpaid. */
 function PreviewTable({ preview, remove = false }: { preview: ScholarshipPreview | null; remove?: boolean }) {
@@ -57,7 +57,7 @@ function PreviewTable({ preview, remove = false }: { preview: ScholarshipPreview
       {preview.overpaid > 0 && <p className="flex items-start gap-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><AlertTriangle className="mt-0.5 size-4 shrink-0" />Bulan yang sudah dibayar menjadi lebih bayar {rupiah(preview.overpaid)}. Bendahara bisa memindahkannya di kasir.</p>}
       <div className="max-h-48 overflow-auto rounded-md border text-sm">
         <table className="w-full">
-          <thead className="sticky top-0 bg-muted"><tr className="text-left"><th className="px-2 py-1 font-medium">Bulan</th><th className="px-2 py-1 text-right font-medium">Tarif</th><th className="px-2 py-1 text-right font-medium">Lebih bayar</th></tr></thead>
+          <thead className="sticky top-0 bg-muted"><tr className="text-left"><th className="px-2 py-1 font-medium">Tagihan</th><th className="px-2 py-1 text-right font-medium">Tarif</th><th className="px-2 py-1 text-right font-medium">Lebih bayar</th></tr></thead>
           <tbody>
             {preview.lines.map(line => (
               <tr key={line.label} className="border-t">
@@ -76,7 +76,7 @@ function PreviewTable({ preview, remove = false }: { preview: ScholarshipPreview
 function ScholarshipDialog({ yearId, current, onClose }: { yearId: string; current: Scholarship | null; onClose: () => void }) {
   const types = useQuery<{ items: PaymentType[] }>({ queryKey: [`/api/schoolpay/types?tahun=${current?.yearId ?? yearId}`] })
   const categories = useQuery<{ items: ScholarshipCategory[] }>({ queryKey: ['/api/schoolpay/scholarship-categories'] })
-  const monthly = (types.data?.items ?? []).filter(type => type.kind === 'monthly')
+  const choices = types.data?.items ?? []
   const [student, setStudent] = useState<ComboboxOption | null>(current ? { value: String(current.studentId), label: current.studentName, hint: current.nis } : null)
   const [typeId, setTypeId] = useState(current ? String(current.typeId) : '')
   const [categoryId, setCategoryId] = useState(current ? String(current.categoryId) : '')
@@ -85,9 +85,11 @@ function ScholarshipDialog({ yearId, current, onClose }: { yearId: string; curre
   const [reducedTariff, setReduced] = useState<number | null>(current?.reducedTariff ?? null)
   const [preview, setPreview] = useState<ScholarshipPreview | null>(null)
   const [previewError, setPreviewError] = useState('')
-  const type = typeId || (monthly.length === 1 ? String(monthly[0]!.id) : '')
+  const type = typeId || (choices.length === 1 ? String(choices[0]!.id) : '')
+  // A one-time type has no months: the scholarship sets the tariff of its single line.
+  const once = choices.find(choice => String(choice.id) === type)?.kind === 'once'
   const input = student && type && categoryId && reducedTariff !== null
-    ? { id: current?.id, studentId: Number(student.value), typeId: Number(type), categoryId: Number(categoryId), startMonth: Number(startMonth), endMonth: Number(endMonth), reducedTariff }
+    ? { id: current?.id, studentId: Number(student.value), typeId: Number(type), categoryId: Number(categoryId), startMonth: once ? null : Number(startMonth), endMonth: once ? null : Number(endMonth), reducedTariff }
     : null
   const key = JSON.stringify(input)
 
@@ -102,20 +104,20 @@ function ScholarshipDialog({ yearId, current, onClose }: { yearId: string; curre
 
   const usable = (categories.data?.items ?? []).filter(category => category.active || String(category.id) === categoryId)
   return (
-    <FormDialog title={current ? 'Ubah beasiswa' : 'Tambah beasiswa'} description="Tarif bulan dalam rentang diganti saat disimpan. Bulan yang sudah dibayar di atas tarif baru menjadi lebih bayar."
+    <FormDialog title={current ? 'Ubah beasiswa' : 'Tambah beasiswa'} description="Tarif tagihan yang tercakup diganti saat disimpan: bulan dalam rentang untuk jenis bulanan, seluruh tagihan untuk jenis sekali bayar. Yang sudah dibayar di atas tarif baru menjadi lebih bayar."
       submit="Simpan" busyLabel="Menyimpan…" canSubmit={!!input && !previewError} onClose={onClose}
       onSubmit={async (data) => {
         const body = { ...input, basis: data.get('basis') ?? '', note: data.get('note') ?? '' }
         await request(current ? `/api/schoolpay/scholarships/${current.id}` : '/api/schoolpay/scholarships', current ? 'PUT' : 'POST', body)
-        toast.success(preview?.lines.length ? `Beasiswa disimpan; ${preview.lines.length} bulan diubah.` : 'Beasiswa disimpan.')
+        toast.success(!preview?.lines.length ? 'Beasiswa disimpan.' : once ? 'Beasiswa disimpan; tarif tagihannya diubah.' : `Beasiswa disimpan; ${preview.lines.length} bulan diubah.`)
         onClose()
       }}>
       <Field label="Siswa" htmlFor="sch-student"><Combobox id="sch-student" value={student} onChange={setStudent} search={searchStudents} placeholder="Cari nama atau NIS…" /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Jenis pembayaran" htmlFor="sch-type">
           <Select value={type} onValueChange={setTypeId}>
-            <SelectTrigger id="sch-type" className="w-full"><SelectValue placeholder="Pilih jenis bulanan" /></SelectTrigger>
-            <SelectContent>{monthly.map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
+            <SelectTrigger id="sch-type" className="w-full"><SelectValue placeholder="Pilih jenis" /></SelectTrigger>
+            <SelectContent>{choices.map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}{t.kind === 'once' ? ' (sekali bayar)' : ''}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
         <Field label="Kategori" htmlFor="sch-category">
@@ -124,6 +126,7 @@ function ScholarshipDialog({ yearId, current, onClose }: { yearId: string; curre
             <SelectContent>{usable.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
+        {!once && <>
         <Field label="Bulan mulai" htmlFor="sch-start">
           <Select value={startMonth} onValueChange={setStart}><SelectTrigger id="sch-start" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>{SCHOOL_MONTHS.map(m => <SelectItem key={m} value={String(m)}>{MONTH_NAMES[m]}</SelectItem>)}</SelectContent></Select>
@@ -132,8 +135,9 @@ function ScholarshipDialog({ yearId, current, onClose }: { yearId: string; curre
           <Select value={endMonth} onValueChange={setEnd}><SelectTrigger id="sch-end" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>{SCHOOL_MONTHS.map(m => <SelectItem key={m} value={String(m)}>{MONTH_NAMES[m]}</SelectItem>)}</SelectContent></Select>
         </Field>
+        </>}
       </div>
-      <Field label="Tarif setelah beasiswa (per bulan)" htmlFor="sch-tariff" hint="Rp 0 untuk bebas biaya."><NumberInput id="sch-tariff" prefix="Rp" value={reducedTariff} onChange={setReduced} min={0} /></Field>
+      <Field label={once ? 'Tarif setelah beasiswa' : 'Tarif setelah beasiswa (per bulan)'} htmlFor="sch-tariff" hint="Rp 0 untuk bebas biaya."><NumberInput id="sch-tariff" prefix="Rp" value={reducedTariff} onChange={setReduced} min={0} /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Dasar" htmlFor="sch-basis"><Input id="sch-basis" name="basis" maxLength={200} defaultValue={current?.basis} placeholder="SK, surat keterangan…" autoComplete="off" /></Field>
         <Field label="Catatan" htmlFor="sch-note"><Input id="sch-note" name="note" maxLength={300} defaultValue={current?.note} autoComplete="off" /></Field>
@@ -171,23 +175,22 @@ function DeleteScholarship({ item, onClose, onDeleted }: { item: Scholarship; on
   const preview = useQuery<ScholarshipPreview>({ queryKey: ['scholarship-remove', item.id], queryFn: () => request('/api/schoolpay/scholarships/preview', 'POST', { id: item.id, remove: true }) })
   return (
     <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} title={`Hapus beasiswa ${item.studentName}?`} destructive confirmLabel="Hapus"
-      description={`${item.typeName} ${item.period}: tarif bulan-bulan ini kembali ke tarif dasar.`}
+      description={item.startMonth === null ? `${item.typeName}: tarif tagihannya kembali ke tarif dasar.` : `${item.typeName} ${item.period}: tarif bulan-bulan ini kembali ke tarif dasar.`}
       onConfirm={async () => { await request(`/api/schoolpay/scholarships/${item.id}`, 'DELETE'); toast.success('Beasiswa dihapus.'); onClose(); onDeleted?.() }}>
       <PreviewTable preview={preview.data ?? null} remove />
     </ConfirmDialog>
   )
 }
 
-/** Scholarships of a year (SPEC 7): list, recap per category, add or change with a preview, paste import. Bendahara only. */
 /**
  * What a scholarship does, for the drawer on Beasiswa: who and what it covers, then each month of the student's invoice
  * in range with its normal and reduced tariff, what was paid and its state, and the total reduction.
  */
 function ScholarshipDetail({ item }: { item: Scholarship }) {
   const invoices = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${item.studentId}/invoices`] })
-  const inRange = (month: number) => schoolOrder(item.startMonth) <= schoolOrder(month) && schoolOrder(month) <= schoolOrder(item.endMonth)
+  const once = item.startMonth === null
   const invoice = invoices.data?.invoices.find(i => i.typeId === item.typeId && !i.cancelled)
-  const lines = invoice?.lines.filter(line => line.month !== null && inRange(line.month)) ?? []
+  const lines = invoice?.lines.filter(line => scholarshipCovers(item, line.month)) ?? []
   const reduction = lines.reduce((sum, line) => sum + line.baseTariff - line.tariff, 0)
   return (
     <div className="space-y-6">
@@ -195,13 +198,13 @@ function ScholarshipDetail({ item }: { item: Scholarship }) {
         <DetailItem label="Siswa"><Link className="underline-offset-4 hover:underline" to={`/app/siswa/${item.studentId}`}>{item.studentName}</Link> ({item.nis}){item.className ? ` · ${item.className}` : ''}</DetailItem>
         <DetailItem label="Jenis pembayaran">{item.typeName} {item.yearName}</DetailItem>
         <DetailItem label="Periode">{item.period}</DetailItem>
-        <DetailItem label="Tarif beasiswa"><Money value={item.reducedTariff} /> per bulan</DetailItem>
+        <DetailItem label="Tarif beasiswa"><Money value={item.reducedTariff} />{once ? '' : ' per bulan'}</DetailItem>
         <DetailItem label="Dasar">{item.basis || '–'}</DetailItem>
         <DetailItem label="Catatan">{item.note || '–'}</DetailItem>
       </DetailList>
       <section className="space-y-2">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="font-semibold">Bulan yang mendapat keringanan</h3>
+          <h3 className="font-semibold">{once ? 'Tagihan yang mendapat keringanan' : 'Bulan yang mendapat keringanan'}</h3>
           {lines.length > 0 && <span className="text-sm text-muted-foreground">Total <Money value={reduction} className="font-medium text-foreground" /></span>}
         </div>
         {invoices.isLoading ? <Skeleton className="h-32 w-full" /> : !invoice ? (
@@ -223,6 +226,7 @@ function ScholarshipDetail({ item }: { item: Scholarship }) {
   )
 }
 
+/** Scholarships of a year (SPEC 7): list, recap per category, add or change with a preview, paste import. Bendahara only. */
 export default function Scholarships() {
   const { me, loading } = useMe()
   const table = useDataTable<Scholarship>({ endpoint: '/api/schoolpay/scholarships', defaultSort: 'student', extra: EXTRA })
@@ -251,7 +255,7 @@ export default function Scholarships() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Beasiswa" description="Keringanan tarif bulanan per siswa. Tarif tagihan dalam rentang bulan diganti saat beasiswa disimpan."
+      <PageHeader title="Beasiswa" description="Keringanan tarif per siswa: rentang bulan untuk jenis bulanan (SPP), atau seluruh tagihan untuk jenis sekali bayar (uang gedung, daftar ulang). Tarif tagihannya diganti saat beasiswa disimpan."
         actions={<>
           <Button variant="outline" onClick={() => setDialog({ categories: true })}><Tags />Kategori</Button>
           <Button variant="outline" onClick={() => setImporting(true)} disabled={!activeYear}><Upload />Impor</Button>
@@ -290,7 +294,7 @@ export default function Scholarships() {
           <Button variant="outline" onClick={() => setDialog({ remove: viewed.data })}><Trash2 />Hapus</Button>
         </>}>{viewed.data && <ScholarshipDetail item={viewed.data} />}</ListDrawer>
       {dialog?.categories && <CategoriesDialog onClose={() => setDialog(null)} />}
-      <PasteImport open={importing} onOpenChange={setImporting} title="Impor beasiswa" description={`Salin sel dari Excel atau Google Sheets. Jenis dicocokkan dengan jenis bulanan tahun ajaran aktif (${activeYear?.name ?? '–'}). Semua baris disimpan, atau tidak sama sekali.`}
+      <PasteImport open={importing} onOpenChange={setImporting} title="Impor beasiswa" description={`Salin sel dari Excel atau Google Sheets. Jenis dicocokkan dengan jenis tahun ajaran aktif (${activeYear?.name ?? '–'}); kosongkan bulan untuk jenis sekali bayar. Semua baris disimpan, atau tidak sama sekali.`}
         fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
         preview={async (records) => (await request<{ issues: ImportIssue[] }>('/api/schoolpay/scholarships/import/preview', 'POST', { records })).issues}
         commit={async (records) => `${(await request<{ created: number }>('/api/schoolpay/scholarships/import', 'POST', { records })).created} beasiswa ditambahkan.`} />

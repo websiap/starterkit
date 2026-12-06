@@ -3,7 +3,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { allow } from './access'
 import { writeAudit } from './audit'
 import {
-  amountValue, asRecord, conflict, idList, invalid, isError, lineState, monthLabel, notFound, parseGenerate, parseId, parseTariffChange, SCHOOL_MONTHS, schoolOrder, text,
+  amountValue, asRecord, conflict, idList, invalid, isError, lineState, monthLabel, notFound, parseGenerate, parseId, parseTariffChange, SCHOOL_MONTHS, scholarshipCovers, schoolOrder, text,
   type GenerateInput, type GeneratePreview, type Invoice, type InvoiceLine, type MissingType, type OverpaidLine, type YearGeneration, type SchoolpayError, type StudentInvoices, type TariffChangeInput, type TariffChangePreview,
 } from './contract'
 import { activeYearId } from './masters'
@@ -16,13 +16,11 @@ import { findType, gradesOf } from './types'
 
 // ---------- Scholarships on lines (SPEC 7) ----------
 
-/** The reduced tariff a scholarship gives this student, type and month, or null. Months compare in school order. */
+/** The reduced tariff a scholarship gives this student, type and month (null: a one-time type's line), or null. */
 export function reducedTariff(sql: SqlStorage, studentId: number, typeId: number, month: number | null): number | null {
-  if (month === null) return null
-  const order = schoolOrder(month)
-  const rows = sql.exec<{ start_month: number; end_month: number; reduced_tariff: number }>(
+  const rows = sql.exec<{ start_month: number | null; end_month: number | null; reduced_tariff: number }>(
     'SELECT start_month, end_month, reduced_tariff FROM schoolpay_scholarships WHERE student_id = ? AND type_id = ?', studentId, typeId).toArray()
-  const hit = rows.find(row => schoolOrder(row.start_month) <= order && order <= schoolOrder(row.end_month))
+  const hit = rows.find(row => scholarshipCovers({ startMonth: row.start_month, endMonth: row.end_month }, month))
   return hit ? hit.reduced_tariff : null
 }
 
