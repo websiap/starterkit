@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ListChecks, Loader2, PiggyBank, ShoppingCart, Wallet } from 'lucide-react'
+import { ChevronDown, ListChecks, Loader2, PiggyBank, Receipt, ShoppingCart, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ListPage } from '@/features/list/contract'
 import { Badge } from '@/ui/components/badge'
@@ -19,9 +19,10 @@ import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { isStaff, lineIsDue, METHOD_KIND_LABEL, rupiah, STUDENT_STATUS_LABEL, type CashierStudent, type OpenLine, type PaymentMethod, type Receipt, type Student } from '../contract'
+import { isStaff, lineIsDue, METHOD_KIND_LABEL, rupiah, STUDENT_STATUS_LABEL, type CashierStudent, type InvoiceLine, type OpenLine, type PaymentMethod, type Receipt as ReceiptData, type Student, type StudentInvoices } from '../contract'
 import { Field } from './fields'
 import { LineBadge, Money } from './labels'
+import { LinePayments } from './LinePayments'
 import { MissingInvoices } from './MissingInvoices'
 import { useMe } from './me'
 import { SavingsPanel } from './Savings'
@@ -62,6 +63,50 @@ function LineRow({ line, due, amount, onToggle, onAmount }: { line: OpenLine; du
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * The settled lines (paid in full or overpaid) of the student's invoices, folded away under the open ones. Loaded only
+ * when opened; each line opens the payments that paid it, to find or reprint a receipt.
+ */
+function SettledLines({ studentId }: { studentId: number }) {
+  const [open, setOpen] = useState(false)
+  const [history, setHistory] = useState<{ line: InvoiceLine; typeName: string } | null>(null)
+  const query = useQuery<StudentInvoices>({ queryKey: [`/api/schoolpay/students/${studentId}/invoices`], enabled: open })
+  const invoices = (query.data?.invoices ?? []).filter(invoice => !invoice.cancelled)
+    .map(invoice => ({ invoice, lines: invoice.lines.filter(line => line.remaining <= 0) }))
+    .filter(group => group.lines.length > 0)
+  return (
+    <section className="space-y-3">
+      <Button variant="ghost" size="sm" className="-ml-2" aria-expanded={open} aria-controls="cashier-settled" onClick={() => setOpen(current => !current)}>
+        <ChevronDown className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />{open ? 'Sembunyikan yang sudah lunas' : 'Tampilkan yang sudah lunas'}
+      </Button>
+      {open && (
+        <div id="cashier-settled" className="space-y-3">
+          {query.isLoading ? <Skeleton className="h-24 w-full" />
+            : query.error ? <EmptyState title="Tagihan lunas tidak bisa dibuka" description={query.error.message} />
+              : invoices.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada tagihan yang lunas.</p>
+                : invoices.map(({ invoice, lines }) => (
+                  <Card key={invoice.id}>
+                    <CardHeader className="pb-0"><CardTitle className="text-base">{invoice.typeName} <span className="font-normal text-muted-foreground">{invoice.yearName}</span></CardTitle></CardHeader>
+                    <CardContent className="divide-y">
+                      {lines.map(line => (
+                        <div key={line.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium">{line.label}</div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">dibayar <Money value={line.paid} /><LineBadge state={line.state} remaining={line.remaining} /></div>
+                          </div>
+                          {line.paid !== 0 && <Button variant="ghost" size="sm" className="h-7 px-2" aria-label={`Lihat pembayaran ${invoice.typeName} ${line.label}`} onClick={() => setHistory({ line, typeName: invoice.typeName })}><Receipt />Pembayaran</Button>}
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+                ))}
+        </div>
+      )}
+      {history && <LinePayments line={history.line} typeName={history.typeName} onClose={() => setHistory(null)} />}
+    </section>
   )
 }
 
@@ -144,7 +189,7 @@ export default function Cashier() {
     if (!data.data || !method || !valid) return
     setBusy(true)
     try {
-      const receipt = await request<Receipt>('/api/schoolpay/payments', 'POST', { studentId: data.data.student.id, methodId: method.id, date: admin && date && date !== me?.today ? date : null, note, lines: items })
+      const receipt = await request<ReceiptData>('/api/schoolpay/payments', 'POST', { studentId: data.data.student.id, methodId: method.id, date: admin && date && date !== me?.today ? date : null, note, lines: items })
       toast.success(`Tersimpan: ${receipt.number}`)
       navigate(`/app/kuitansi/${receipt.id}`)
     } catch (error) {
@@ -207,6 +252,7 @@ export default function Cashier() {
                         </Card>
                       ))}
                     </>}
+                  <SettledLines key={student!.id} studentId={student!.id} />
                 </section>
                 <Card ref={summary} className="h-fit scroll-mt-4 lg:sticky lg:top-4">
                   <CardHeader><CardTitle className="text-base">Pembayaran</CardTitle></CardHeader>

@@ -90,6 +90,8 @@ Port `invoicePaymentSummary` and `invoiceStatePresentation` from ahwal-pb.
 
 The cashier picks a student (search by name or NIS) and sees the open lines of the active year, plus older years with something left. They add lines to a cart (a monthly line per month), the amount defaults to the remaining and may be lowered (≥ 1), choose a method and date (today by default; admin may backdate), and save.
 
+Below the open lines, a folded section shows the settled lines (paid in full or overpaid) of the student's invoices that are not cancelled; each opens the payments that paid it, to find or reprint a receipt.
+
 Rules, checked on the server inside one `write(...)` against the current rows:
 
 - every line belongs to the student and its invoice is not cancelled;
