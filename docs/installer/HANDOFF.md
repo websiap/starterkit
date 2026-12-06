@@ -2,11 +2,11 @@
 
 ## Where the work stands
 
-- Latest work (pushed on `usecase/installer`, not released or deployed): the installer installs releases that use **Workers AI** (the `ai` binding) and **Vectorize** (`vectorize` bindings). The first user is `usecase/feedback` (help center search: `AI` with `@cf/google/embeddinggemma-2`, one 256-dimension cosine index with a number metadata index on `product_id`). Nothing of it has run against a real Cloudflare account yet; see "Not yet checked" below.
-- Before it: the merge of `origin/usecase/installer` (CI's merge of `main`) with the local docs commit about app deletion. Also not pushed.
-- Next: push, allow `vectorize.write` on the OAuth client **before** deploying the installer (see below), deploy, then install the feedback app once it is released with `vectorize` in its release.json.
+- In progress: [accounts page, resource usage, and the token vault](accounts-usage-vault.md). Phases 1 (`/app/akun`) and 3 (token vault, replacing "remember in localStorage") are built and committed locally, not pushed; `bun run check` and `bun run test` pass, but neither has been tried in a browser yet. Phase 0 is partly done (OAuth scope and token key found); the Workers, Workers AI, and Vectorize GraphQL field names still need an introspection with a real token.
+- Next: try `/app/akun` in the browser (make, open on a second profile, change passphrase, delete; a token remembered in localStorage before the vault moving in), then finish phase 0 and build phase 2 (usage).
+- Before it, still not deployed: Workers AI and Vectorize support (below). Allow `vectorize.write` on the OAuth client **before** deploying the installer, and later `account-analytics.read` for phase 2.
 
-## Workers AI and Vectorize (this change)
+## Workers AI and Vectorize (pushed, not deployed)
 
 - Contract: `release.json` has an optional `vectorize: { binding, dimensions, metric, metadataIndexes: { propertyName, indexType }[] }[]` (type `VectorizeIndex` in `contract.ts`; written by `scripts/release.ts` on `main` from `src/project/installer.json`). Workers AI needs nothing there: the installer reads `wrangler.ai.binding`. A `vectorize` binding with no shape in release.json is refused with an Indonesian message (`vectorizeIndexes` in `deploy/script.ts`) when the release is loaded, and again at upload.
 - Index name per installation (`vectorizeIndexName`): `<worker>-<binding>`, the binding lowercased with runs of other characters turned into `-`; `v-` in front when the Worker name starts with a digit (an index name must start with a letter: OpenAPI pattern `^([a-z]+[a-z0-9_-]*[a-z0-9]+)$`; at most 64 bytes per the Vectorize limits page); past 64 characters, the first 55 plus `-` and an 8-hex FNV-1a hash of the full name. Never the name in wrangler.json. Deterministic, so an upgrade finds the same index.

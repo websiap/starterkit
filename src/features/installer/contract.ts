@@ -176,3 +176,24 @@ export function compareVersions(a: string, b: string) {
   for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return x![i]! - y![i]!
   return 0
 }
+
+/**
+ * A member's token vault (docs/installer/accounts-usage-vault.md): their remembered API tokens, encrypted in the
+ * browser with a key derived from a passphrase the server never sees. The server stores and returns it as is.
+ * `version` counts writes: a write names the version it replaces, so two devices never overwrite each other.
+ */
+export type Vault = { salt: string; iterations: number; data: string; version: number }
+export const VAULT_LIMITS = { minIterations: 100_000, maxIterations: 5_000_000, maxData: 65_536 } as const
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+export const VAULT_DATA = /^v1:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}$/
+
+/** A vault write `{ salt, iterations, data, version }`, `version` being the one it replaces (0: none yet), or null. Pure. */
+export function parseVaultInput(value: unknown): Vault | null {
+  if (!value || typeof value !== 'object') return null
+  const { salt, iterations, data, version } = value as Record<string, unknown>
+  if (typeof salt !== 'string' || salt.length !== 24 || !BASE64.test(salt)) return null
+  if (typeof iterations !== 'number' || !Number.isSafeInteger(iterations) || iterations < VAULT_LIMITS.minIterations || iterations > VAULT_LIMITS.maxIterations) return null
+  if (typeof data !== 'string' || data.length > VAULT_LIMITS.maxData || !VAULT_DATA.test(data)) return null
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return null
+  return { salt, iterations, data, version }
+}

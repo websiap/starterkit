@@ -6,7 +6,8 @@ import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
 import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
 import { inspectInstalled, install, VECTORIZE_PERMISSION, type InstallHooks, type StepId } from './deploy/install'
 import { migrationsAfter, scriptMetadata, unsupportedBindings, VECTORIZE_INDEX, vectorizeIndexes, vectorizeIndexName } from './deploy/script'
-import { inspectToken, isActive, lostPermissions, parseConnections, withConnection, type Connection } from './deploy/connections'
+import { inspectToken, isActive, lostPermissions, merged, parseConnections, withConnection, type Connection } from './deploy/connections'
+import { deriveVaultKey, newSalt, openVault, sealVault, WrongPassphrase } from './deploy/vault'
 import { kitData, makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
 import { readKit, saveKit, setupLink } from './deploy/kit'
 
@@ -680,5 +681,30 @@ describe('the member\'s Cloudflare connections', () => {
     expect(await inspectToken(cf)).toEqual({ accounts: [{ id: ACCOUNT, name: 'Toko' }], can: { [ACCOUNT]: { r2: true, kv: true, zone: false, vectorize: false } } })
     expect(paths).toEqual(['/accounts?per_page=50', `/accounts/${ACCOUNT}/r2/buckets?per_page=1`, `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=1`, `/zones?account.id=${ACCOUNT}&per_page=1`, `/accounts/${ACCOUNT}/vectorize/v2/indexes`])
     await expect(inspectToken(async () => ({ status: 200, success: true, result: [], errors: [] }))).rejects.toThrow(/tidak punya akses/)
+  })
+})
+
+describe('token vault', () => {
+  const connection = (token: string, accountId: string, addedAt: number): Connection =>
+    ({ token, expiresAt: addedAt + 86400_000, via: 'token', remember: true, accounts: [{ id: accountId, name: 'Toko' }], can: {}, addedAt })
+
+  it('opens with the passphrase and member it was sealed for, and with nothing else', async () => {
+    const salt = newSalt()
+    const key = await deriveVaultKey('sandi brankas panjang', salt, 1000)
+    const plain = JSON.stringify([connection('a'.repeat(40), ACCOUNT, 1)])
+    const data = await sealVault(key, '7', plain)
+    expect(data).toMatch(/^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/)
+    expect(data).not.toContain('aaaa')
+    expect(await openVault(await deriveVaultKey('sandi brankas panjang', salt, 1000), '7', { data })).toBe(plain)
+    await expect(openVault(await deriveVaultKey('sandi lain sekali', salt, 1000), '7', { data })).rejects.toBeInstanceOf(WrongPassphrase)
+    await expect(openVault(key, '8', { data })).rejects.toBeInstanceOf(WrongPassphrase)
+  })
+
+  it('merges two lists so the newest token wins each account', () => {
+    const other = 'fedcba9876543210fedcba9876543210'
+    const older = connection('o'.repeat(40), ACCOUNT, 1)
+    const newer = connection('n'.repeat(40), ACCOUNT, 2)
+    const elsewhere = connection('e'.repeat(40), other, 3)
+    expect(merged([newer, elsewhere, older]).map(entry => entry.token)).toEqual([newer.token, elsewhere.token])
   })
 })

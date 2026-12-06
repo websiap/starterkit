@@ -109,7 +109,7 @@ const FAQ: [string, string][] = [
   ['Perlu kartu kredit?', 'Tidak untuk akun Cloudflare gratis. Aplikasi yang menyimpan berkas, seperti foto atau lampiran, memakai penyimpanan R2. R2 punya kuota gratis, tetapi Cloudflare meminta metode pembayaran sebelum mengaktifkannya. Kartu aplikasi di atas menyebutkan bila aplikasinya memakai R2.'],
   ['Saya belum punya akun Cloudflare.', 'Buat gratis di cloudflare.com dengan email. Tidak perlu punya domain: aplikasi mendapat alamat seperti keluarga.nama-akun.workers.dev, dan Anda bisa memasang domain sendiri nanti.'],
   ['Bagaimana memperbarui aplikasi?', 'Saat versi baru tersedia, halaman Aplikasi saya menampilkan tombol Perbarui beserta catatan perubahannya. Akun, data, dan pengaturan tetap. Bila versi baru mengubah struktur database, Anda diminta membuat backup dulu.'],
-  ['Siapa yang bisa melihat data aplikasi saya?', 'Anda, dan orang yang Anda beri akses ke aplikasi atau ke akun Cloudflare Anda. Kami tidak bisa: kami tidak menyimpan token akun Cloudflare Anda, dan aplikasinya tidak pernah mengirim data ke kami.'],
+  ['Siapa yang bisa melihat data aplikasi saya?', 'Anda, dan orang yang Anda beri akses ke aplikasi atau ke akun Cloudflare Anda. Kami tidak bisa: kami tidak bisa membaca token akun Cloudflare Anda (bila Anda menyimpannya di brankas, token dienkripsi di browser Anda dengan sandi yang hanya Anda tahu), dan aplikasinya tidak pernah mengirim data ke kami.'],
   ['Bagaimana kalau situs ini berhenti beroperasi?', 'Aplikasi Anda tetap berjalan, karena ia ada di akun Anda. Kit pemulihan, yang tersimpan di akun Cloudflare Anda atau yang Anda unduh, berisi semua yang dibutuhkan untuk memasangnya ulang dengan wrangler.'],
 ]
 
@@ -226,7 +226,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
               <h3><Glyph name="house" size={22} />{`Aplikasi dari ${title}`}</h3>
               <ul>
                 <li>Data Anda tersimpan di akun Cloudflare Anda sendiri.</li>
-                <li>Kami tidak bisa membukanya: kami tidak menyimpan kunci akun Anda.</li>
+                <li>Kami tidak bisa membukanya: kami tidak bisa membaca kunci akun Anda.</li>
                 <li>Kalau situs ini berhenti, aplikasi Anda tetap berjalan.</li>
               </ul>
             </div>

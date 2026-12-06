@@ -1,8 +1,12 @@
-// The member's Cloudflare connections, in the browser only: one token per Cloudflare account. A token reaches the
-// accounts `GET /accounts` lists for it, and a newer token takes an account over from an older one. Kept for this tab
-// in sessionStorage; an API token the member asks to remember is kept in localStorage under their user id instead, and
-// both are cleared at logout (client.ts). The installer's server never sees a token except to relay one call.
+// The member's Cloudflare connections, in the browser: one token per Cloudflare account. A token reaches the accounts
+// `GET /accounts` lists for it, and a newer token takes an account over from an older one. Kept for this tab in
+// sessionStorage; an API token the member puts in their vault (vault.ts) is kept on the server, encrypted with a key
+// only their browser has, and opens on every device once they type the vault's passphrase. Both, and the vault's key on
+// this device, are cleared at logout (client.ts). The server never reads a token except to relay one call.
+// Before the vault, a remembered token lived in localStorage: one found there stays until a vault opens, then moves in.
+import type { Vault } from '../contract'
 import { ok, relayClient, type Cf } from './cloudflare'
+import { deriveVaultKey, dropVaultKey, loadVaultKey, newSalt, openVault, saveVaultKey, sealVault, VAULT_ITERATIONS, WrongPassphrase } from './vault'
 
 export type Account = { id: string; name: string }
 /**
@@ -15,7 +19,7 @@ export type Connection = {
   token: string
   expiresAt: number
   via: 'oauth' | 'token'
-  /** Kept in localStorage (API tokens only). */
+  /** Kept in the member's vault (API tokens only). */
   remember: boolean
   accounts: Account[]
   can: Record<string, Can>
@@ -80,38 +84,151 @@ export async function inspectToken(cf: Cf): Promise<{ accounts: Account[]; can: 
   return { accounts, can }
 }
 
+/** Replays `list` oldest first, so the newest token wins each account. Pure. */
+export const merged = (list: Connection[]) => [...list].sort((a, b) => a.addedAt - b.addedAt).reduce(withConnection, [] as Connection[])
+
+/**
+ * The vault on this page: `none` (the member has not made one), `locked` (it exists; this device has no key for it
+ * yet), `open`, or `error` (the server could not be reached: tokens kept for the tab still work).
+ */
+export type VaultStatus = { state: 'loading' | 'none' | 'locked' | 'open' | 'error'; error: string }
+
 // The store: one list per signed-in member, shared by every component of the page.
 let userId = ''
 let cache: Connection[] = []
+let status: VaultStatus = { state: 'loading', error: '' }
+let stored: Vault | null = null
+let key: CryptoKey | null = null
+let sealedPlain = ''
+let saving: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
+const notify = () => listeners.forEach(listener => listener())
+const setStatus = (state: VaultStatus['state'], error = '') => { status = { state, error }; notify() }
+
+const remembered = (list: Connection[]) => list.filter(entry => entry.remember && entry.via === 'token')
+const plainOf = (list: Connection[]) => JSON.stringify(remembered(list).map(entry => ({ ...entry, remember: true })))
 
 function read(): Connection[] {
   if (!userId) return []
   const session = parseConnections(sessionStorage.getItem(SESSION))
-  const local = parseConnections(localStorage.getItem(LOCAL + userId))
-  // One token per account: replay them oldest first so the newest wins each account.
-  return [...session, ...local].sort((a, b) => a.addedAt - b.addedAt).reduce(withConnection, [] as Connection[])
+  const legacy = parseConnections(localStorage.getItem(LOCAL + userId))
+  return merged([...session, ...legacy])
 }
 
 function write(list: Connection[]) {
   cache = list
   sessionStorage.setItem(SESSION, JSON.stringify(list.filter(entry => !entry.remember)))
-  const remembered = list.filter(entry => entry.remember)
-  if (remembered.length) localStorage.setItem(LOCAL + userId, JSON.stringify(remembered))
-  else localStorage.removeItem(LOCAL + userId)
-  listeners.forEach(listener => listener())
+  if (status.state === 'open') {
+    localStorage.removeItem(LOCAL + userId)
+    void persist()
+  } else {
+    // No open vault: a token remembered before the vault existed stays where it was until one opens.
+    const kept = remembered(list)
+    if (kept.length) localStorage.setItem(LOCAL + userId, JSON.stringify(kept))
+    else localStorage.removeItem(LOCAL + userId)
+  }
+  notify()
+}
+
+async function vaultRequest(method: 'GET' | 'PUT' | 'DELETE', body?: Vault): Promise<{ status: number; vault: Vault | null }> {
+  const response = await fetch('/api/installer/vault', { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null })
+  if (response.status === 204) return { status: 204, vault: null }
+  const answer = await response.json().catch(() => ({})) as { vault?: Vault | null; error?: string }
+  if (!response.ok && response.status !== 409) throw new Error(answer.error ?? 'Brankas tidak bisa dihubungi. Coba lagi.')
+  return { status: response.status, vault: answer.vault ?? null }
+}
+
+/** Adds what `vault` holds to the page's list (the newest token winning each account), with the key that opened it. */
+async function take(vault: Vault, vaultKey: CryptoKey) {
+  const inside = parseConnections(await openVault(vaultKey, userId, vault)).filter(entry => entry.via === 'token').map(entry => ({ ...entry, remember: true }))
+  stored = vault
+  key = vaultKey
+  sealedPlain = plainOf(inside)
+  status = { state: 'open', error: '' }
+  write(merged([...cache, ...inside]))
+}
+
+/**
+ * Writes the remembered tokens to the vault when they changed; one write at a time, merging when another device wrote.
+ * With `next` (a new vault or passphrase) it writes even when nothing changed, and rejects for the caller to show;
+ * otherwise a failure shows in the vault's status.
+ */
+function persist(next: { salt: string; iterations: number; key: CryptoKey } | null = null): Promise<void> {
+  const run = saving.then(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const target = next ?? (stored && key ? { salt: stored.salt, iterations: stored.iterations, key } : null)
+      if (!target) return
+      const plain = plainOf(cache)
+      if (!next && plain === sealedPlain) return
+      const data = await sealVault(target.key, userId, plain)
+      const answer = await vaultRequest('PUT', { salt: target.salt, iterations: target.iterations, data, version: stored?.version ?? 0 })
+      if (answer.status !== 409) {
+        stored = answer.vault
+        key = target.key
+        sealedPlain = plain
+        if (next) await saveVaultKey(userId, target.key)
+        return
+      }
+      // Another device wrote first: take its tokens in (when this key still opens it), then write again.
+      if (!answer.vault) {
+        // Deleted from another device: what this tab remembered stays for the tab only.
+        stored = null
+        key = null
+        sealedPlain = ''
+        await dropVaultKey(userId)
+        status = { state: 'none', error: 'Brankas dihapus dari perangkat lain.' }
+        write(cache.map(entry => ({ ...entry, remember: false })))
+        return
+      }
+      try {
+        await take(answer.vault, key ?? target.key)
+      } catch (reason) {
+        if (!(reason instanceof WrongPassphrase)) throw reason
+        stored = answer.vault
+        key = null
+        await dropVaultKey(userId)
+        setStatus('locked', 'Brankas diubah dari perangkat lain dengan sandi lain. Buka dengan sandi brankas Anda.')
+        return
+      }
+    }
+    throw new Error('Brankas terus berubah dari perangkat lain. Coba lagi.')
+  })
+  saving = run.catch(() => undefined)
+  if (next) return run
+  return run.catch(reason => { if (status.state === 'open') setStatus('open', reason instanceof Error ? reason.message : 'Brankas gagal disimpan.') })
+}
+
+async function loadVault(id: string) {
+  try {
+    const { vault } = await vaultRequest('GET')
+    if (id !== userId) return
+    stored = vault
+    if (!vault) return setStatus('none')
+    const saved = await loadVaultKey(id)
+    if (saved) {
+      try { return await take(vault, saved) } catch (reason) { if (!(reason instanceof WrongPassphrase)) throw reason; await dropVaultKey(id) }
+    }
+    setStatus('locked')
+  } catch (reason) {
+    if (id === userId) setStatus('error', reason instanceof Error ? reason.message : 'Brankas tidak bisa dihubungi.')
+  }
 }
 
 /** Opens the store for `id` (the signed-in member); a different member never sees another's tokens. */
 export function openMember(id: string) {
   if (id === userId) return
   userId = id
+  stored = null
+  key = null
+  sealedPlain = ''
+  status = { state: 'loading', error: '' }
   cache = read()
+  void loadVault(id)
 }
 
 export const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 export const connections = () => cache
-
+export const vaultStatus = () => status
 /** The connection for `accountId` (expired ones too; check `isActive`). */
 export const connectionFor = (accountId: string) => cache.find(entry => entry.accounts.some(account => account.id === accountId)) ?? null
 
@@ -141,9 +258,58 @@ export function forgetAccount(accountId: string) {
   if (found) write(cache.filter(entry => entry !== found))
 }
 
-/** At logout: every token this browser kept for `id`, and this tab's. */
+/** Puts the token of `accountId` in the vault, or takes it out (it stays for this tab). API tokens only. */
+export function rememberAccount(accountId: string, remember: boolean) {
+  const found = connectionFor(accountId)
+  if (!found || found.via !== 'token' || status.state !== 'open') return
+  write(cache.map(entry => entry === found ? { ...entry, remember } : entry))
+}
+
+/** Makes the member's vault with `passphrase` and moves in the tokens remembered on this device before it existed. */
+export async function createVault(passphrase: string) {
+  const salt = newSalt()
+  const vaultKey = await deriveVaultKey(passphrase, salt, VAULT_ITERATIONS)
+  status = { state: 'open', error: '' }
+  try {
+    await persist({ salt, iterations: VAULT_ITERATIONS, key: vaultKey })
+  } catch (reason) {
+    setStatus('none')
+    throw reason
+  }
+  // Open: the tokens remembered on this device before the vault leave localStorage.
+  if (status.state === 'open') write(cache)
+}
+
+/** Opens the vault on this device; throws WrongPassphrase. */
+export async function unlockVault(passphrase: string) {
+  if (!stored) throw new Error('Belum ada brankas.')
+  const vaultKey = await deriveVaultKey(passphrase, stored.salt, stored.iterations)
+  await take(stored, vaultKey)
+  await saveVaultKey(userId, vaultKey)
+}
+
+/** Seals the vault again under a new passphrase (other devices then ask for it). */
+export async function changeVaultPassphrase(passphrase: string) {
+  if (status.state !== 'open') return
+  const salt = newSalt()
+  await persist({ salt, iterations: VAULT_ITERATIONS, key: await deriveVaultKey(passphrase, salt, VAULT_ITERATIONS) })
+}
+
+/** Removes the vault (a forgotten passphrase): its tokens open on no device any more; this tab keeps the ones it has. */
+export async function resetVault() {
+  await vaultRequest('DELETE')
+  await dropVaultKey(userId)
+  stored = null
+  key = null
+  sealedPlain = ''
+  status = { state: 'none', error: '' }
+  write(cache.map(entry => ({ ...entry, remember: false })))
+}
+
+/** At logout: this tab's tokens, the ones remembered on this device before the vault, and the vault's key here. */
 export function forgetMember(id: string) {
   sessionStorage.removeItem(SESSION)
   localStorage.removeItem(LOCAL + id)
-  if (id === userId) { cache = []; listeners.forEach(listener => listener()) }
+  void dropVaultKey(id)
+  if (id === userId) { userId = ''; cache = []; stored = null; key = null; sealedPlain = ''; status = { state: 'loading', error: '' }; notify() }
 }

@@ -1,4 +1,4 @@
-import type { AdminInstallation, AppInput, AppSettings, Installation, InstallationRecord, InstallationsSummary } from './contract'
+import type { AdminInstallation, AppInput, AppSettings, Installation, InstallationRecord, InstallationsSummary, Vault } from './contract'
 
 // Runs inside the Db Durable Object. A member's installations are filtered by owner, so one that belongs to someone
 // else behaves exactly like a missing one.
@@ -98,4 +98,28 @@ export function allInstallations(sql: SqlStorage, limit: number): { installation
   const summary = sql.exec<InstallationsSummary[number]>(`SELECT usecase, version, COUNT(*) AS count FROM installer_installations
     GROUP BY usecase, version ORDER BY usecase, version`).toArray()
   return { installations, summary }
+}
+
+/** The member's token vault, or null. */
+export function getVault(sql: SqlStorage, userId: number): Vault | null {
+  return sql.exec<Vault>('SELECT salt, iterations, data, version FROM installer_vaults WHERE user_id = ?', userId).toArray()[0] ?? null
+}
+
+/**
+ * Replaces the member's vault when `input.version` is the one stored (0 when there is none); otherwise returns
+ * `conflict` with what is stored, for the page to merge and write again.
+ */
+export function putVault(sql: SqlStorage, userId: number, input: Vault): { vault: Vault } | { conflict: Vault | null } {
+  const current = getVault(sql, userId)
+  if ((current?.version ?? 0) !== input.version) return { conflict: current }
+  const vault = { salt: input.salt, iterations: input.iterations, data: input.data, version: input.version + 1 }
+  sql.exec(`INSERT INTO installer_vaults (user_id, salt, iterations, data, version) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (user_id) DO UPDATE SET salt = excluded.salt, iterations = excluded.iterations, data = excluded.data,
+      version = excluded.version, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`, userId, vault.salt, vault.iterations, vault.data, vault.version)
+  return { vault }
+}
+
+/** Removes the member's vault (a forgotten passphrase). */
+export function deleteVault(sql: SqlStorage, userId: number): boolean {
+  return sql.exec('DELETE FROM installer_vaults WHERE user_id = ? RETURNING user_id', userId).toArray().length !== 0
 }

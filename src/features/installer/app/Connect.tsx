@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { KeyRound, Loader2 } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
@@ -9,7 +9,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import type { Workspace } from '@/ui/shared'
 import type { InstallerConfig } from '../contract'
-import { CAN_LABELS, connections, openMember, prepareConnection, saveConnection, subscribe, type Connection, type NewToken } from '../deploy/connections'
+import { CAN_LABELS, connections, openMember, prepareConnection, saveConnection, subscribe, vaultStatus, type Connection, type NewToken, type VaultStatus } from '../deploy/connections'
 import { apiTokenLink, startOAuth } from '../deploy/oauth'
 
 // Connecting Cloudflare, shared by every page of /app: the form, and adding the token it gives to the member's store.
@@ -44,6 +44,12 @@ export function useConnections(): Connection[] {
   const { user } = useOutletContext<Workspace>()
   openMember(String(user.id))
   return useSyncExternalStore(subscribe, connections)
+}
+
+/** The member's vault on this page (deploy/connections.ts). */
+export function useVault(): VaultStatus {
+  useConnections()
+  return useSyncExternalStore(subscribe, vaultStatus)
 }
 
 type Loss = Awaited<ReturnType<typeof prepareConnection>>['losses']
@@ -104,11 +110,12 @@ export function useAddToken() {
 export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = false }: { config: InstallerConfig; onConnected: (token: NewToken) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted; apiOnly?: boolean }) {
   const [token, setToken] = useState('')
   const [remember, setRemember] = useState(false)
+  const vault = useVault()
   const oauth = !!config.oauthClientId && !apiOnly
   const [manual, setManual] = useState(!oauth)
   function submit(event: FormEvent) {
     event.preventDefault()
-    onConnected({ token: token.trim(), expiresAt: Date.now() + 365 * 86400_000, via: 'token', remember })
+    onConnected({ token: token.trim(), expiresAt: Date.now() + 365 * 86400_000, via: 'token', remember: remember && vault.state === 'open' })
   }
   return <div className="space-y-4">
     {oauth && <div className="space-y-2">
@@ -123,13 +130,14 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
         <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
         <Button type="submit" variant="outline" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai token</Button>
       </div>
-      <div className="flex items-start gap-2">
+      {vault.state === 'open' ? <div className="flex items-start gap-2">
         <Checkbox id="remember-token" checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
         <div className="space-y-1">
-          <Label htmlFor="remember-token" className="font-normal">Ingat di perangkat ini</Label>
-          <p className="text-xs text-muted-foreground">Disimpan di browser ini untuk akun Anda dan dihapus saat keluar. Tanpa centang, token hilang saat tab ditutup. Installer tidak pernah menyimpannya.</p>
+          <Label htmlFor="remember-token" className="font-normal">Simpan di brankas</Label>
+          <p className="text-xs text-muted-foreground">Terenkripsi dengan sandi brankas Anda, jadi bisa dipakai di perangkat lain tanpa memasukkan token lagi. Installer tidak bisa membukanya. Tanpa centang, token hilang saat tab ditutup.</p>
         </div>
       </div>
+        : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Agar tidak perlu memasukkan token lagi, {vault.state === 'locked' ? 'buka' : 'buat'} brankas token di halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
     </form>}
   </div>
 }

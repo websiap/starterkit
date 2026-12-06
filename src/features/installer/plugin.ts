@@ -1,10 +1,10 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AppInput, InstallationRecord } from './contract'
+import type { AppInput, InstallationRecord, Vault } from './contract'
 import * as installer from './server'
 
 // The web installer (docs/decisions/0002-web-installer.md): the landing page at `/`, the installer at /app/pasang,
 // the Cloudflare API relay, the release catalog, the probe of an installed app, and each member's installations
-// (metadata only: never a token or a secret).
+// (metadata only: never a token or a secret the server can read; the token vault is encrypted in the browser).
 const plugin = definePlugin({
   name: 'installer',
   after: ['auth'],
@@ -61,6 +61,18 @@ const plugin = definePlugin({
       name: 'installer_0005_follow_latest',
       sql: `ALTER TABLE installer_apps ADD COLUMN follow_latest INTEGER NOT NULL DEFAULT 0 CHECK(follow_latest IN (0, 1));`,
     },
+    {
+      // Each member's remembered Cloudflare tokens, encrypted in their browser (contract.ts, Vault): never readable here.
+      name: 'installer_0006_vaults',
+      sql: `CREATE TABLE installer_vaults (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    salt TEXT NOT NULL CHECK(length(salt) = 24),
+    iterations INTEGER NOT NULL CHECK(iterations > 0),
+    data TEXT NOT NULL CHECK(length(data) <= 65536),
+    version INTEGER NOT NULL CHECK(version > 0),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),
@@ -73,6 +85,9 @@ const plugin = definePlugin({
     installerSaveApp: write(({ sql }: RpcContext, usecase: string, input: AppInput) => installer.saveApp(sql, usecase, input)),
     installerSetScreenshot: write(({ sql }: RpcContext, usecase: string, key: string | null) => installer.setScreenshot(sql, usecase, key)),
     installerAllNotes: read(({ sql }: RpcContext) => installer.allNotes(sql)),
+    installerGetVault: read(({ sql }: RpcContext, userId: number) => installer.getVault(sql, userId)),
+    installerPutVault: write(({ sql }: RpcContext, userId: number, input: Vault) => installer.putVault(sql, userId, input)),
+    installerDeleteVault: write(({ sql }: RpcContext, userId: number) => installer.deleteVault(sql, userId)),
     installerSaveNotes: write(({ sql }: RpcContext, usecase: string, version: string, notes: string) => installer.saveNotes(sql, usecase, version, notes)),
   },
 })

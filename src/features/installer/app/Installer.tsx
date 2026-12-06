@@ -229,7 +229,7 @@ export default function Installer() {
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-2">
       <h1 className="text-3xl font-semibold tracking-tight">Pasang aplikasi ke akun Cloudflare Anda</h1>
-      <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Installer tidak menyimpan token maupun rahasia aplikasi.</p>
+      <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Installer tidak menyimpan rahasia aplikasi, dan tidak bisa membaca token Anda.</p>
     </header>
 
     {(error || adding.error) && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{error || adding.error}</AlertDescription></Alert>}

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowUpCircle, CircleAlert, ExternalLink, Info, Loader2, PackagePlus, Plus } from 'lucide-react'
@@ -14,7 +14,7 @@ import { date, request, type Workspace } from '@/ui/shared'
 import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe, type UninstallResult } from '../contract'
 import { activeToken, type Account } from '../deploy/connections'
 import { syncCustomDomain } from '../deploy/domain'
-import { AccountBar, AccountsSheet, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
+import { AccountBar, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
 import { AppIcon } from './AppIcon'
 import { useConnections } from './Connect'
 import { AdminTab, BackupTab, DomainTab, KitTab } from './Tabs'
@@ -22,12 +22,12 @@ import { UninstallSection, uninstallSummary } from './Uninstall'
 import { UpgradeTab } from './Upgrade'
 
 // `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
-// (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` opens the token sheet.
+// (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` (the old token sheet) goes to /app/akun.
 
 const TABS = ['ringkasan', 'perbarui', 'domain', 'backup', 'kit', 'admin'] as const
 
 const probeKey = (installation: Installation) => [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`]
-const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
+export const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
 /** Only a newer version is an upgrade: an admin offering an older one never downgrades an app. */
 const upgradeOf = (installation: Installation, offer?: Offer) => offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
 const upgradePath = (installation: Installation) => `/app?view=${installation.id}&tab=perbarui`
@@ -158,8 +158,6 @@ export default function Home() {
   const connectionList = useConnections()
   // Group by Cloudflare account only once the apps run in more than one.
   const groups = accounts.length > 1 ? accounts.map(account => ({ account, apps: list!.filter(entry => entry.account_id === account.id) })) : [{ account: null, apps: list ?? [] }]
-  const accountsOpen = params.get('akun') === '1'
-  const setAccountsOpen = (open: boolean) => setParams(current => { const copy = new URLSearchParams(current); if (open) copy.set('akun', '1'); else copy.delete('akun'); return copy })
 
   const closeSheet = () => setParams(current => { const copy = new URLSearchParams(current); copy.delete('view'); copy.delete('tab'); return copy })
 
@@ -171,6 +169,7 @@ export default function Home() {
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus dari daftar.') }
   }
 
+  if (params.get('akun') === '1') return <Navigate replace to="/app/akun" />
   return <div className="max-w-5xl space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
@@ -183,13 +182,13 @@ export default function Home() {
     {installations.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>
       : !list ? <Loader2 className="animate-spin" />
       : <>
-        <AccountsStrip accounts={accounts} onManage={() => setAccountsOpen(true)} />
+        <AccountsStrip accounts={accounts} />
         {!list.length && <p className="text-sm text-muted-foreground">Belum ada aplikasi. Aplikasi yang Anda pasang atau perbarui lewat installer akan muncul di sini.</p>}
         {groups.map(({ account, apps }) => <section key={account?.id ?? 'all'} className="space-y-3">
           {account && <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-medium">{account.name}</h2>
             <TokenBadge status={accountStatus(connectionList, account.id)} />
-            {!accountStatus(connectionList, account.id).active && <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setAccountsOpen(true)}>Hubungkan</Button>}
+            {!accountStatus(connectionList, account.id).active && <Button asChild variant="link" size="sm" className="h-auto p-0"><Link to="/app/akun">Hubungkan</Link></Button>}
           </div>}
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
             {apps.map(installation => <Tile key={installation.id} installation={installation} offer={offers[installation.usecase]} onDetails={() => view.open(installation.id)} />)}
@@ -203,7 +202,6 @@ export default function Home() {
         closeSheet()
         toast.success(`${addressOf(installation)} sudah dihapus.`, { description: uninstallSummary(installation, result) || undefined, duration: 20000, closeButton: true })
       }} />
-    <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} accounts={accounts} />
 
     <AlertDialog open={forgetting !== null} onOpenChange={open => { if (!open) setForgetting(null) }}>
       <AlertDialogContent>
