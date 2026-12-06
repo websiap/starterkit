@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, Eye } from 'lucide-react'
@@ -53,7 +53,6 @@ function PostEditor({ post: initial }: { post?: Post }) {
   const [conflict, setConflict] = useState<Post | null>(null)
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'write' | 'preview'>('write')
-  const slugTouched = useRef(!!initial)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }))
@@ -134,10 +133,7 @@ function PostEditor({ post: initial }: { post?: Post }) {
       <Card className="min-w-0"><CardContent className="space-y-6">
         <Field id="title" label="Judul" error={fields.title}>
           <Input id="title" autoFocus={!post} className="h-12 text-lg" maxLength={LIMITS.title} value={form.title} disabled={busy}
-            onChange={(event) => {
-              const title = event.target.value
-              setForm((current) => ({ ...current, title, slug: slugTouched.current ? current.slug : slugify(title) }))
-            }} />
+            onChange={(event) => set('title', event.target.value)} />
         </Field>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
@@ -176,9 +172,9 @@ function PostEditor({ post: initial }: { post?: Post }) {
         <Card>
           <CardHeader><CardTitle>Pengaturan</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <Field id="slug" label="Alamat" error={fields.slug} hint={<>/p/{form.slug || '…'}{post?.status === 'published' && form.slug !== post.slug && <span className="block text-amber-700 dark:text-amber-400">Alamat lama akan menampilkan 404.</span>}</>}>
-              <Input id="slug" maxLength={LIMITS.slug} value={form.slug} disabled={busy} placeholder="dari judul"
-                onChange={(event) => { slugTouched.current = true; set('slug', event.target.value) }} />
+            <Field id="slug" label="Alamat" error={fields.slug} hint={<>/p/{form.slug || slugify(form.title) || '…'}{!form.slug && ' (dari judul; dibuat unik saat disimpan)'}{post?.status === 'published' && form.slug !== post.slug && <span className="block text-amber-700 dark:text-amber-400">Alamat lama akan menampilkan 404.</span>}</>}>
+              <Input id="slug" maxLength={LIMITS.slug} value={form.slug} disabled={busy} placeholder={slugify(form.title) || 'dari judul'}
+                onChange={(event) => set('slug', event.target.value)} />
             </Field>
             <Field id="category" label="Kategori" error={fields.category_id}>
               <select id="category" className={SELECT} value={form.category_id ?? ''} disabled={busy} onChange={(event) => set('category_id', event.target.value ? Number(event.target.value) : null)}>

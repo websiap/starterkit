@@ -100,3 +100,6 @@ dev server writes, previews, and publishes a post.
   `blog.socialEmail` … (the registry requires `<feature>.<camelCase>`). `updated_at` always moves forward by at least
   1 ms per write, so the stale check never misses two writes in the same millisecond. A post's summary and reading time
   are stored at save.
+- 2026-12-06: Phase 1 exit: browser check on the dev server (Playwright, headless Chromium) wrote a draft, previewed
+  it (`/pratinjau/:id`: admin 200 `private, no-store`, anonymous 404), published it, and opened `/p/:slug`. A new
+  post's slug stays empty until the author types one, so the server picks a free slug from the title.
