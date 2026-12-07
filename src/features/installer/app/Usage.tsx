@@ -85,18 +85,43 @@ function UsageState({ returnTo, usage, children }: { returnTo: string; usage: Re
   return <>{children(usage.data)}</>
 }
 
-function Footer({ report, usage }: { report: UsageReport; usage: ReturnType<typeof useUsage> }) {
+/** Reload, above the figures. */
+function Reload({ usage }: { usage: ReturnType<typeof useUsage> }) {
+  return <div className="flex justify-end">
+    <Button size="sm" variant="outline" disabled={usage.isFetching} onClick={() => void usage.refetch()}>{usage.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}Muat ulang</Button>
+  </div>
+}
+
+function Footer({ report }: { report: UsageReport }) {
   return <div className="space-y-2 text-xs text-muted-foreground">
     {report.gaps.length > 0 && <p>Tidak tersedia dari Cloudflare: {report.gaps.join(', ')}.</p>}
     <p>Angka harian dihitung sejak 00.00 UTC ({report.day}), bulanan sejak {report.monthStart}; data Cloudflare tertunda beberapa menit. Batas yang ditampilkan adalah kuota paket Workers Free sebagai acuan, bukan tagihan; akun berbayar punya kuota lain. Durasi Durable Objects adalah perkiraan dari waktu aktif.</p>
-    <Button size="sm" variant="ghost" className="h-auto px-0" disabled={usage.isFetching} onClick={() => void usage.refetch()}>{usage.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}Muat ulang</Button>
   </div>
+}
+
+const th = 'py-1 pr-3 text-right font-normal last:pr-0'
+const td = 'py-1.5 pr-3 text-right last:pr-0'
+
+/** A per-item table: the name column, then numbers. */
+function Table({ title, head, rows }: { title: string; head: string[]; rows: { key: string; name: string; cells: string[] }[] }) {
+  if (!rows.length) return null
+  return <section className="space-y-2">
+    <h3 className="text-sm font-medium">{title}</h3>
+    <div className="overflow-x-auto"><table className="w-full text-sm">
+      <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1 pr-3 font-normal">{head[0]}</th>{head.slice(1).map(label => <th key={label} className={th}>{label}</th>)}</tr></thead>
+      <tbody className="tabular-nums">{rows.map(row => <tr key={row.key} className="border-t">
+        <td className="py-1.5 pr-3 font-mono text-xs">{row.name || '–'}</td>
+        {row.cells.map((cell, index) => <td key={index} className={td}>{cell}</td>)}
+      </tr>)}</tbody>
+    </table></div>
+  </section>
 }
 
 /** The whole account: per product, then per Worker, bucket, and index. */
 export function AccountUsage({ accountId }: { accountId: string }) {
   const usage = useUsage(accountId)
   return <UsageState returnTo={`/app/akun?id=${accountId}`} usage={usage}>{report => <div className="space-y-6">
+    <Reload usage={usage} />
     <div className="grid gap-6 md:grid-cols-2">
       <Group title="Workers (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={report.daily.workerRequests} note={report.daily.workerErrors ? `${integer.format(report.daily.workerErrors)} error` : undefined} />
@@ -120,27 +145,17 @@ export function AccountUsage({ accountId }: { accountId: string }) {
         <Meter label="Vectorize, dimensi tersimpan" usageKey="vectorizeDimensions" value={report.stored.vectorizeDimensions} />
       </Group>
     </div>
-    {report.workers.length > 0 && <section className="space-y-2">
-      <h3 className="text-sm font-medium">Per Worker (hari ini)</h3>
-      <div className="overflow-x-auto"><table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1 pr-3 font-normal">Worker</th><th className="py-1 pr-3 text-right font-normal">Request</th><th className="py-1 pr-3 text-right font-normal">Error</th><th className="py-1 pr-3 text-right font-normal">CPU P99</th><th className="py-1 text-right font-normal">Data DO</th></tr></thead>
-        <tbody className="tabular-nums">{report.workers.map(worker => <tr key={worker.name} className="border-t">
-          <td className="py-1.5 pr-3 font-mono text-xs">{worker.name || '–'}</td>
-          <td className="py-1.5 pr-3 text-right">{integer.format(worker.requests)}</td>
-          <td className="py-1.5 pr-3 text-right">{integer.format(worker.errors)}</td>
-          <td className="py-1.5 pr-3 text-right">{worker.cpuP99Ms === null ? '–' : `${decimal.format(worker.cpuP99Ms)} ms`}</td>
-          <td className="py-1.5 text-right">{worker.doBytes ? bytes(worker.doBytes) : '–'}</td>
-        </tr>)}</tbody>
-      </table></div>
-    </section>}
-    {(report.buckets.length > 0 || report.indexes.length > 0) && <section className="space-y-2 text-sm">
-      <h3 className="font-medium">Bucket R2 dan indeks Vectorize</h3>
-      <ul className="space-y-1">
-        {report.buckets.map(bucket => <li key={`b:${bucket.name}`} className="flex flex-wrap justify-between gap-x-3"><span className="font-mono text-xs">{bucket.name}</span><span className="tabular-nums text-muted-foreground">{bytes(bucket.bytes)} · A {integer.format(bucket.classA)} · B {integer.format(bucket.classB)}</span></li>)}
-        {report.indexes.map(index => <li key={`v:${index.name}`} className="flex flex-wrap justify-between gap-x-3"><span className="font-mono text-xs">{index.name}</span><span className="tabular-nums text-muted-foreground">{integer.format(index.dimensions)} dimensi · {integer.format(index.queried)} dikueri</span></li>)}
-      </ul>
-    </section>}
-    <Footer report={report} usage={usage} />
+    <Table title="Per Worker (hari ini)" head={['Worker', 'Request', 'Error', 'CPU P99', 'Data DO']} rows={report.workers.map(worker => ({
+      key: worker.name, name: worker.name,
+      cells: [integer.format(worker.requests), integer.format(worker.errors), worker.cpuP99Ms === null ? '–' : `${decimal.format(worker.cpuP99Ms)} ms`, worker.doBytes ? bytes(worker.doBytes) : '–'],
+    }))} />
+    <Table title="Bucket R2" head={['Bucket', 'Data', 'Kelas A (bulan ini)', 'Kelas B (bulan ini)']} rows={report.buckets.map(bucket => ({
+      key: bucket.name, name: bucket.name, cells: [bytes(bucket.bytes), integer.format(bucket.classA), integer.format(bucket.classB)],
+    }))} />
+    <Table title="Indeks Vectorize" head={['Indeks', 'Dimensi tersimpan', 'Dikueri (bulan ini)']} rows={report.indexes.map(index => ({
+      key: index.name, name: index.name, cells: [integer.format(index.dimensions), integer.format(index.queried)],
+    }))} />
+    <Footer report={report} />
   </div>}</UsageState>
 }
 
@@ -150,6 +165,7 @@ export function WorkerUsage({ accountId, workerName, returnTo }: { accountId: st
   return <UsageState returnTo={returnTo} usage={usage}>{report => {
     const worker = report.workers.find(entry => entry.name === workerName) ?? { requests: 0, errors: 0, cpuP99Ms: null, doRequests: 0, doBytes: 0 }
     return <div className="space-y-6">
+      <Reload usage={usage} />
       <Group title="Worker ini (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={worker.requests} note={worker.errors ? `${integer.format(worker.errors)} error` : undefined} />
         <Meter label="CPU per request (P99)" usageKey="workerCpuP99Ms" value={worker.cpuP99Ms} />
@@ -157,7 +173,7 @@ export function WorkerUsage({ accountId, workerName, returnTo }: { accountId: st
         <Meter label="Data Durable Objects" usageKey="doBytes" value={worker.doBytes} />
       </Group>
       <p className="text-sm text-muted-foreground">Kuota gratis berlaku untuk seluruh akun, dibagi dengan Worker lain di akun yang sama. Lihat pemakaian seluruh akun, termasuk R2 dan AI, di <Link className="underline" to={`/app/akun?id=${accountId}`}>Akun Cloudflare</Link>.</p>
-      <Footer report={report} usage={usage} />
+      <Footer report={report} />
     </div>
   }}</UsageState>
 }
