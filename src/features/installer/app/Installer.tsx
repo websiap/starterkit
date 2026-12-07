@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, CircleAlert, Download, ExternalLink, Globe, Loader2 } from 'lucide-react'
+import { CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, Globe, Loader2, Plus } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -9,7 +9,8 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Link, useNavigate } from 'react-router-dom'
-import { kitNamespaceTitle, type Catalog, type InstallerConfig, type Offer } from '../contract'
+import { useQuery } from '@tanstack/react-query'
+import { kitNamespaceTitle, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
 import { AppIcon } from './AppIcon'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient, type Cf } from '../deploy/cloudflare'
@@ -17,7 +18,8 @@ import { accountSubdomain, inspectInstalled, install, VECTORIZE_PERMISSION, WORK
 import { vectorizeIndexes } from '../deploy/script'
 import { activeToken, connectionFor, isActive } from '../deploy/connections'
 import { finishOAuth } from '../deploy/oauth'
-import { Connect, download, getJson, isWanted, useAddToken, useConnections, type Wanted } from './Connect'
+import { Connect, download, getJson, isWanted, useAddToken, useConnections, useVault, type Wanted } from './Connect'
+import { until } from './Accounts'
 import { canVectorize, loadRelease, probeHost, recordInstallation, resourcesNote, StepList, waitingSteps } from './Upgrade'
 import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
 import { saveKit } from '../deploy/kit'
@@ -40,11 +42,36 @@ function Section({ number, title, description, children, active }: { number: num
   </Card>
 }
 
+/** The accounts this browser has an active token for, one card each: a click picks it. */
+function AccountPicker({ accounts, onPick }: { accounts: { id: string; name: string }[]; onPick: (id: string) => void }) {
+  const installations = useQuery<MyInstallations>({ queryKey: ['/api/installations'] })
+  const vault = useVault()
+  return <div className="space-y-2">
+    <p className="text-sm font-medium">Pilih akun</p>
+    <ul className="divide-y overflow-hidden rounded-lg border">{accounts.map(item => {
+      const connection = connectionFor(item.id)
+      const apps = installations.data?.installations.filter(app => app.account_id === item.id).length
+      return <li key={item.id}><button type="button" onClick={() => onPick(item.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-muted">
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block truncate font-medium">{item.name}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            <span className="size-2 rounded-full bg-emerald-500" />Terhubung
+            {connection && <><span>·</span>{until(connection, vault.state === 'open')}</>}
+            {apps !== undefined && <><span>·</span>{apps} aplikasi</>}
+          </span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </button></li>
+    })}</ul>
+  </div>
+}
+
 export default function Installer() {
   const [config, setConfig] = useState<InstallerConfig | null>(null)
   // The member's connected accounts (deploy/connections.ts): one is picked, or a new token is added.
   const list = useConnections()
   const accounts = list.filter(entry => isActive(entry)).flatMap(entry => entry.accounts)
+  const [connectingOther, setConnectingOther] = useState(false)
   const [accountId, setAccountId] = useState(() => {
     const asked = wantedFromUrl().account
     return asked && activeToken(asked) ? asked : accounts.length === 1 ? accounts[0]!.id : ''
@@ -221,6 +248,8 @@ export default function Installer() {
   }
 
   const account = accounts.find(item => item.id === accountId)
+  const connect = config && <Connect config={config} busy={busy || adding.busy} setBusy={setBusy} resume={wanted}
+    onConnected={next => void adding.add(next).then(saved => { if (saved) pickFrom(saved.accounts, wanted.account) })} />
   const kept = installed?.secretNames ?? []
   const typedList = bundle ? typedSecrets(bundle.release).filter(secret => !kept.includes(secret.name)) : []
   const generated = bundle ? [...bundle.release.secrets.filter(secret => secret.generate && !kept.includes(secret.name)).map(secret => secret.name), ...(installed ? [] : [SETUP_CODE])] : []
@@ -239,13 +268,13 @@ export default function Installer() {
       description={cf && connection && account ? `Terhubung ke akun ${account.name}${connection.via === 'oauth' ? ' (berlaku sampai ' + new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}.` : undefined}>
       {!config ? <CardContent><Loader2 className="animate-spin" /></CardContent>
         : !cf ? <CardContent className="space-y-5">
-          {accounts.length > 0 && <div className="space-y-2">
-            <p className="text-sm">Pilih akun yang sudah terhubung:</p>
-            <div className="flex flex-wrap gap-2">{accounts.map(item => <Button key={item.id} variant="outline" onClick={() => setAccountId(item.id)}>{item.name}</Button>)}</div>
-            <p className="pt-2 text-sm text-muted-foreground">Atau hubungkan akun lain:</p>
-          </div>}
-          <Connect config={config} busy={busy || adding.busy} setBusy={setBusy} resume={wanted}
-            onConnected={next => void adding.add(next).then(saved => { if (saved) pickFrom(saved.accounts, wanted.account) })} />
+          {accounts.length > 0 ? <>
+            <AccountPicker accounts={accounts} onPick={setAccountId} />
+            {connectingOther ? <div className="space-y-3">
+              <p className="text-sm font-medium">Hubungkan akun lain</p>
+              {connect}
+            </div> : <Button variant="ghost" size="sm" onClick={() => setConnectingOther(true)}><Plus />Hubungkan akun lain</Button>}
+          </> : connect}
         </CardContent> : null}
       {cf && !busy && stage !== 'install' && <CardFooter><button type="button" className="text-sm underline" onClick={() => setAccountId('')}>Ganti akun atau token</button></CardFooter>}
     </Section>

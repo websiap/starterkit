@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { KeyRound, Loader2 } from 'lucide-react'
+import { ChevronRight, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -103,41 +103,69 @@ export function useAddToken() {
   return { add, busy, error, dialog }
 }
 
+/** What each way of connecting asks Cloudflare for, behind a disclosure. */
+function Permissions({ oauth }: { oauth: boolean }) {
+  return <details className="group text-sm text-muted-foreground">
+    <summary className="flex cursor-pointer list-none items-center gap-1 select-none hover:text-foreground"><ChevronRight className="size-4 transition group-open:rotate-90" />Izin yang diminta</summary>
+    <ul className="mt-2 list-disc space-y-1 pl-9">
+      {oauth && <li><strong>Login Cloudflare</strong>: Workers Admin, R2, KV, Vectorize, dan membaca statistik akun. Cabut kapan saja di dasbor Cloudflare, <em>My Profile → Access Management → Connected Applications</em>.</li>}
+      <li><strong>API token</strong>: Workers Scripts, R2, Vectorize, dan KV edit; Account Settings dan Account Analytics read; Zone read, DNS edit, dan Workers Routes edit untuk domain sendiri. Link di atas sudah mengisinya; sebaiknya beri tanggal kedaluwarsa.</li>
+      <li>Token dipakai dari browser ini. Installer tidak bisa membacanya.</li>
+    </ul>
+  </details>
+}
+
 /**
- * "Hubungkan Cloudflare": OAuth (an hour, never remembered) or an API token made with the prefilled link (it may be
- * remembered on this device). `apiOnly` when the action needs the token's zone permissions, which OAuth does not ask for.
+ * "Hubungkan Cloudflare": OAuth (an hour, never remembered) and an API token made with the prefilled link (it may go
+ * into the vault), side by side. `apiOnly` when the action needs the token's zone permissions, which OAuth does not ask for.
  */
 export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = false }: { config: InstallerConfig; onConnected: (token: NewToken) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted; apiOnly?: boolean }) {
   const [token, setToken] = useState('')
   const [remember, setRemember] = useState(false)
   const vault = useVault()
   const oauth = !!config.oauthClientId && !apiOnly
-  const [manual, setManual] = useState(!oauth)
   function submit(event: FormEvent) {
     event.preventDefault()
     onConnected({ token: token.trim(), expiresAt: Date.now() + 365 * 86400_000, via: 'token', remember: remember && vault.state === 'open' })
   }
-  return <div className="space-y-4">
-    {oauth && <div className="space-y-2">
-      <Button disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Hubungkan Cloudflare</Button>
-      <p className="text-sm text-muted-foreground">Cloudflare akan meminta izin <strong>Workers Admin</strong>, <strong>R2</strong>, <strong>KV</strong>, <strong>Vectorize</strong>, dan membaca statistik akun. Akses berlaku satu jam, hanya di tab ini, dan tidak disimpan installer. Untuk domain sendiri, pakai API token. Cabut kapan saja di dasbor Cloudflare, menu <em>My Profile → Access Management → Connected Applications</em>.</p>
-    </div>}
-    {oauth && !manual && <button type="button" className="text-sm underline" onClick={() => setManual(true)}>Pakai API token sendiri</button>}
-    {manual && <form className="space-y-3" onSubmit={submit}>
-      <Label htmlFor="api-token">API token Cloudflare</Label>
-      <p className="text-sm text-muted-foreground"><a className="underline" href={apiTokenLink()} target="_blank" rel="noreferrer">Buat token</a> dengan izin yang sudah diisi (Workers Scripts, R2, Vectorize, dan KV edit, Account Settings dan Account Analytics read, Zone read, DNS edit, Workers Routes edit), sebaiknya dengan tanggal kedaluwarsa. Satu token bisa dipakai untuk semua aksi di akun itu.</p>
-      <div className="flex gap-2">
-        <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
-        <Button type="submit" variant="outline" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai token</Button>
-      </div>
-      {vault.state === 'open' ? <div className="flex items-start gap-2">
-        <Checkbox id="remember-token" checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
+  const card = 'flex flex-col gap-3 rounded-lg border p-4'
+  return <div className="space-y-3">
+    <div className={oauth ? 'grid gap-3 md:grid-cols-2' : ''}>
+      {oauth && <div className={card}>
         <div className="space-y-1">
-          <Label htmlFor="remember-token" className="font-normal">Simpan di brankas</Label>
-          <p className="text-xs text-muted-foreground">Terenkripsi dengan sandi brankas Anda, jadi bisa dipakai di perangkat lain tanpa memasukkan token lagi. Installer tidak bisa membukanya. Tanpa centang, token hilang saat tab ditutup.</p>
+          <h3 className="flex items-center gap-2 font-medium"><LogIn className="size-4" />Login Cloudflare</h3>
+          <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
+            <li>Paling cepat, cukup izinkan di Cloudflare</li>
+            <li>Berlaku satu jam, hanya di tab ini</li>
+            <li>Alamat di subdomain workers.dev</li>
+          </ul>
         </div>
-      </div>
-        : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Agar tidak perlu memasukkan token lagi, {vault.state === 'locked' ? 'buka' : 'buat'} brankas token di halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
-    </form>}
+        <Button className="mt-auto self-start" disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Hubungkan</Button>
+      </div>}
+      <form className={card} onSubmit={submit}>
+        <div className="space-y-1">
+          <h3 className="flex items-center gap-2 font-medium"><KeyRound className="size-4" />API token</h3>
+          <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
+            <li>Bisa memakai domain sendiri</li>
+            <li>Kedaluwarsa sesuai pilihan Anda</li>
+            <li>Bisa disimpan di brankas untuk perangkat lain</li>
+          </ul>
+        </div>
+        <Button size="sm" variant="outline" className="self-start" asChild><a href={apiTokenLink()} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
+        <div className="space-y-1.5">
+          <Label htmlFor="api-token">Tempel token</Label>
+          <div className="flex gap-2">
+            <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
+            <Button type="submit" variant={oauth ? 'outline' : 'default'} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai</Button>
+          </div>
+        </div>
+        {vault.state === 'open' ? <div className="flex items-center gap-2">
+          <Checkbox id="remember-token" checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
+          <Label htmlFor="remember-token" className="font-normal">Simpan di brankas</Label>
+        </div>
+          : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Untuk memakainya di perangkat lain, simpan di brankas dari halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
+      </form>
+    </div>
+    <Permissions oauth={oauth} />
   </div>
 }
