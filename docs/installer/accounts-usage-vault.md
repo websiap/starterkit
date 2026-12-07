@@ -29,7 +29,7 @@ Introspection of the `account` type (2026-12-06, a Wrangler OAuth token with `ac
 
 ## Phase 1: the accounts page
 
-- Built: `/app/akun` (`app/AccountsPage.tsx`, nav entry "Akun Cloudflare"): the vault panel, then every account the member has, from installation records (server) joined with the tokens in this browser. Per account: token badge, how it was added, permissions, the apps on it, replace, forget, and put in or take out of the vault.
+- Built: `/app/akun` (`app/AccountsPage.tsx`, nav entry "Akun Cloudflare"): every account the member has, from installation records (server) joined with the tokens in this browser. Per account: token badge, how it was added, permissions, the apps on it, replace, forget, and put in or take out of the vault. The vault panel shows only once the member has a vault (locked: above the accounts; open: below them); before that, an API token's "Simpan di brankas" opens the form that makes the vault and puts that token in. Tokens stay in the tab by default.
 - Phase 2 adds a short usage line per account and `/app/akun?id=<accountId>` for one account's usage.
 - `AccountsSheet` is gone; `AccountsStrip` is a link. `/app?akun=1` redirects (old links and the OAuth return keep working).
 - Stays: `AccountBar` and `NeedsToken` in the app sheet.

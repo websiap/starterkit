@@ -49,7 +49,25 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit }: { label: string
   </form>
 }
 
-function VaultPanel({ remembered }: { remembered: number }) {
+const VAULT_ABOUT = 'API token di brankas dienkripsi di browser ini dengan sandi brankas, lalu disimpan di installer. Installer tidak bisa membukanya. Di perangkat lain, cukup masukkan sandi brankas sekali setelah masuk. Token OAuth (satu jam) tidak disimpan.'
+
+/** Making the vault, from an account's "Simpan di brankas": that account's token goes in first. */
+function CreateVault({ accountId, onDone }: { accountId: string; onDone: () => void }) {
+  return <div className="space-y-3 rounded-md border bg-muted/40 p-3">
+    <p className="text-sm text-muted-foreground">{VAULT_ABOUT}</p>
+    <p className="text-sm">Buat sandi brankas, minimal {MIN_PASSPHRASE} karakter. <strong>Sandi ini tidak bisa dipulihkan</strong>: bila lupa, brankas dihapus dan token dihubungkan lagi.</p>
+    <PassphraseForm label="Buat brankas dan simpan token" busyLabel="Membuat brankas…" confirm onSubmit={async passphrase => {
+      await createVault(passphrase)
+      rememberAccount(accountId, true)
+      onDone()
+    }} />
+    <Button size="sm" variant="ghost" onClick={onDone}>Batal</Button>
+  </div>
+}
+
+/** The vault once the member has one: unlock it on this device, or change its passphrase or delete it. Not shown
+ *  before they make one: tokens stay in this tab by default. */
+function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
   const vault = useVault()
   const [changing, setChanging] = useState(false)
   const [resetting, setResetting] = useState(false)
@@ -57,30 +75,25 @@ function VaultPanel({ remembered }: { remembered: number }) {
     try { await resetVault() } catch (reason) { setResetting(false); throw reason }
     setResetting(false)
   }
+  // Locked (a new device) above the accounts, where the member looks first; open, below them.
+  if (vault.state === 'loading' || vault.state === 'none' || (vault.state === 'open') === top) return null
   return <section className="space-y-4 rounded-lg border p-4">
     <div className="space-y-1">
       <h2 className="flex items-center gap-2 font-medium"><Archive className="size-4" />Brankas token</h2>
-      <p className="text-sm text-muted-foreground">API token yang Anda simpan di brankas dienkripsi di browser ini dengan sandi brankas, lalu disimpan di installer. Installer tidak bisa membukanya. Di perangkat lain, cukup masukkan sandi brankas sekali setelah masuk. Token OAuth (satu jam) tidak disimpan.</p>
+      {vault.state === 'open' && <p className="text-sm text-muted-foreground">Terbuka di perangkat ini sampai Anda keluar. Berisi {remembered} token.</p>}
     </div>
     {vault.error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{vault.error}</AlertDescription></Alert>}
-    {vault.state === 'loading' ? <Loader2 aria-label="Memuat brankas" className="animate-spin" />
-      : vault.state === 'none' ? <>
-        <p className="text-sm">Buat sandi brankas, minimal {MIN_PASSPHRASE} karakter. <strong>Sandi ini tidak bisa dipulihkan</strong>: bila lupa, brankas dihapus dan token dihubungkan lagi.{remembered > 0 ? ` ${remembered} token yang diingat di perangkat ini akan dipindahkan ke brankas.` : ''}</p>
-        <PassphraseForm label="Buat brankas" busyLabel="Membuat brankas…" confirm onSubmit={createVault} />
-      </>
-      : vault.state === 'locked' ? <>
+    {vault.state === 'locked' ? <>
         <p className="text-sm">Brankas Anda terkunci di perangkat ini. Masukkan sandi brankas untuk memakai token di dalamnya.</p>
         <PassphraseForm label="Buka brankas" busyLabel="Membuka…" confirm={false} onSubmit={unlockVault} />
         <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => setResetting(true)}>Lupa sandi brankas?</Button>
       </>
-      : vault.state === 'open' ? <>
-        <p className="text-sm">Brankas terbuka di perangkat ini sampai Anda keluar. Berisi {remembered} token.</p>
-        {changing ? <PassphraseForm label="Simpan sandi baru" busyLabel="Menyimpan…" confirm onSubmit={async passphrase => { await changeVaultPassphrase(passphrase); setChanging(false) }} />
-          : <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => setChanging(true)}><KeyRound />Ganti sandi brankas</Button>
-            <Button size="sm" variant="ghost" onClick={() => setResetting(true)}><Trash2 />Hapus brankas</Button>
-          </div>}
-      </>
+      : vault.state === 'open' ? changing
+        ? <PassphraseForm label="Simpan sandi baru" busyLabel="Menyimpan…" confirm onSubmit={async passphrase => { await changeVaultPassphrase(passphrase); setChanging(false) }} />
+        : <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setChanging(true)}><KeyRound />Ganti sandi brankas</Button>
+          <Button size="sm" variant="ghost" onClick={() => setResetting(true)}><Trash2 />Hapus brankas</Button>
+        </div>
       : <p className="text-sm text-muted-foreground">Token di tab ini tetap bisa dipakai. Muat ulang halaman untuk mencoba lagi.</p>}
 
     <AlertDialog open={resetting} onOpenChange={setResetting}>
@@ -102,13 +115,14 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
   const status = accountStatus(useConnections(), account.id)
   const vault = useVault()
   const [connecting, setConnecting] = useState(false)
+  const [creating, setCreating] = useState(false)
   const connection = status.connection
   return <li className="space-y-3 rounded-lg border p-4">
     <div className="flex flex-wrap items-center gap-2">
       <span className="flex-1 font-medium">{account.name}</span>
       <TokenBadge status={status} />
     </div>
-    {connection && <p className="text-xs text-muted-foreground">{until(connection)}{connection.accounts.length > 1 ? ` · token yang sama untuk ${connection.accounts.length} akun` : ''}</p>}
+    {connection && <p className="text-xs text-muted-foreground">{until(connection, vault.state === 'open')}{connection.accounts.length > 1 ? ` · token yang sama untuk ${connection.accounts.length} akun` : ''}</p>}
     <Permissions can={status.can} />
     {apps.length > 0 && <p className="text-sm text-muted-foreground">Aplikasi: {apps.map((app, index) => <span key={app.id}>{index > 0 && ', '}<Link className="underline-offset-4 hover:underline" to={`/app?view=${app.id}`}>{addressOf(app)}</Link></span>)}</p>}
     <div className="flex flex-wrap gap-2">
@@ -116,8 +130,10 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
       {!connecting && <Button size="sm" variant={status.active ? 'outline' : 'default'} onClick={() => setConnecting(true)}><KeyRound />{connection ? 'Ganti token' : 'Hubungkan'}</Button>}
       {connection?.via === 'token' && vault.state === 'open' && <Button size="sm" variant="outline" onClick={() => rememberAccount(account.id, !connection.remember)}>
         <Archive />{connection.remember ? 'Keluarkan dari brankas' : 'Simpan di brankas'}</Button>}
+      {connection?.via === 'token' && vault.state === 'none' && !creating && <Button size="sm" variant="outline" onClick={() => setCreating(true)}><Archive />Simpan di brankas</Button>}
       {connection && <Button size="sm" variant="ghost" onClick={() => forgetAccount(account.id)}><Trash2 />Lupakan token</Button>}
     </div>
+    {creating && vault.state === 'none' && <CreateVault accountId={account.id} onDone={() => setCreating(false)} />}
     {connecting && <ConnectNew onDone={() => setConnecting(false)} />}
   </li>
 }
@@ -150,12 +166,13 @@ export default function AccountsPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Akun Cloudflare</h1>
       <p className="text-muted-foreground">Satu token per akun. Token dipakai dari browser Anda untuk memasang dan mengelola aplikasi.</p>
     </header>
-    <VaultPanel remembered={remembered} />
+    <VaultPanel remembered={remembered} top />
     {installations.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>}
     {installations.isPending ? <Loader2 className="animate-spin" /> : <ul className="space-y-3">
       {accounts.map(account => <AccountRow key={account.id} account={account} apps={apps.filter(app => app.account_id === account.id)} />)}
     </ul>}
     {adding ? <div className="rounded-lg border p-4"><ConnectNew onDone={() => setAdding(false)} /></div>
       : <Button variant="outline" onClick={() => setAdding(true)}><KeyRound />{accounts.length ? 'Hubungkan akun lain' : 'Hubungkan akun Cloudflare'}</Button>}
+    <VaultPanel remembered={remembered} top={false} />
   </div>
 }
