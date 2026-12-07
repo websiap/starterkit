@@ -186,7 +186,7 @@ export default function Home() {
       : !list ? <Loader2 className="animate-spin" />
       : <>
         <AccountsStrip accounts={accounts} />
-        {!list.length && <p className="text-sm text-muted-foreground">Belum ada aplikasi. Aplikasi yang Anda pasang atau perbarui lewat installer akan muncul di sini.</p>}
+        {!list.length && <p className="text-sm text-muted-foreground">Belum ada aplikasi. Aplikasi yang Anda pasang atau perbarui lewat Websiap akan muncul di sini.</p>}
         {groups.map(({ account, apps }) => <section key={account?.id ?? 'all'} className="space-y-3">
           {account && <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-medium">{account.name}</h2>
@@ -210,7 +210,7 @@ export default function Home() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Hapus {forgetting && addressOf(forgetting)} dari daftar?</AlertDialogTitle>
-          <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, pakai Hapus aplikasi. Memperbarui aplikasi lewat installer akan mencatatnya lagi.</AlertDialogDescription>
+          <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, pakai Hapus aplikasi. Memperbarui aplikasi lewat Websiap akan mencatatnya lagi.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>

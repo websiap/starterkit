@@ -29,7 +29,7 @@ Introspection of the `account` type (2026-12-06, a Wrangler OAuth token with `ac
 
 ## Phase 1: the accounts page
 
-- Built: `/app/akun` (`app/AccountsPage.tsx`, nav entry "Akun Cloudflare"): every account the member has, from installation records (server) joined with the tokens in this browser. Per account: token badge, how it was added, permissions, the apps on it, replace, forget, and put in or take out of the vault. The vault panel shows only once the member has a vault (locked: above the accounts; open: below them); before that, an API token's "Simpan di brankas" opens the form that makes the vault and puts that token in. Tokens stay in the tab by default.
+- Built: `/app/akun` (`app/AccountsPage.tsx`, nav entry "Akun Cloudflare"): every account the member has, from installation records (server) joined with the tokens in this browser. Per account: token badge, how it was added, permissions, the apps on it, replace, forget, and put in or take out of the vault. The vault panel shows only once the member has a vault (locked: above the accounts; open: below them); before that, an API token's "Pakai juga di perangkat lain" opens the form that makes the vault and puts that token in. Tokens stay in the tab by default.
 - Phase 2 adds a short usage line per account and `/app/akun?id=<accountId>` for one account's usage.
 - `AccountsSheet` is gone; `AccountsStrip` is a link. `/app?akun=1` redirects (old links and the OAuth return keep working).
 - Stays: `AccountBar` and `NeedsToken` in the app sheet.
@@ -48,12 +48,16 @@ Introspection of the `account` type (2026-12-06, a Wrangler OAuth token with `ac
 - Table `installer_vaults` (migration `installer_00xx_vaults`): `user_id` primary key (`ON DELETE CASCADE` to `users`), `salt`, `iterations`, `data` (`v1:<iv>:<ciphertext>`, size-capped), `version`, `updated_at`. One encrypted blob per member: the list of remembered API-token connections. OAuth tokens are never put in it.
 - Browser (`deploy/vault.ts`, tested in `deploy.test.ts`): PBKDF2-SHA-256 from the passphrase and salt, AES-256-GCM with the member id as additional data. The server stores and returns the blob only; it cannot open it.
 - `GET/PUT/DELETE /api/vault`: own row only; `PUT` takes the `version` it read and answers 409 when another device wrote since (the page reloads, merges by account, and writes again). RPC methods `installerGetVault` (read), `installerPutVault`, `installerDeleteVault` (write).
-- Flow: the accounts page makes the vault with a passphrase (at least 10 characters, with the warning that it cannot be recovered) and moves the tokens remembered in localStorage before the vault into it. The connect form's checkbox is "Simpan di brankas", shown only while the vault is open. On another device: sign in, type the passphrase once, every account is connected. Forgotten passphrase: delete the vault, connect tokens again. Changing the passphrase seals it again under a new salt; other devices then ask for the new one.
+- Flow: the accounts page makes the vault with a passphrase (at least 10 characters, with the warning that it cannot be recovered) and moves the tokens remembered in localStorage before the vault into it. The connect form's checkbox is "Pakai juga di perangkat lain", shown only while the vault is open. On another device: sign in, type the passphrase once, every account is connected. Forgotten passphrase: delete the vault, connect tokens again. Changing the passphrase seals it again under a new salt; other devices then ask for the new one.
 - The derived key is kept as a non-extractable `CryptoKey` in IndexedDB until logout (decided: cleared at logout, so a shared computer keeps nothing; a member types the passphrase once per sign-in on each device).
 - Decided: the vault replaces "remember in localStorage". A token found there from before stays until a vault opens on that device, then moves in.
 - Merging: when another device wrote first (409), the page opens what is stored, replays both lists oldest first (the newest token wins each account), and writes again. A token forgotten on one device can come back from a device that still had it; forget it again there. A vault deleted elsewhere turns this tab's tokens into tab-only ones.
 - Docs and copy updated: `AGENTS.project.md`, the landing page, the install page, and the admin dashboard no longer say tokens are never stored, but that the installer cannot read them. Backups hold the ciphertext only.
 - Tests: `vault.test.ts` (session needed, version check and 409, one member's vault only, refused input), `deploy.test.ts` (sealing and opening, wrong passphrase, another member, merging).
+
+## Wording
+
+- Members see the vault as **token sync** ("Sinkronisasi token", "Pakai juga di perangkat lain", "sandi sinkronisasi"): what they get, not how it is stored. Code and these docs keep "vault". Member pages name the product "Websiap" (the `appName`), never "installer"; admin pages may say installer.
 
 ## Log
 

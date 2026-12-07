@@ -147,7 +147,7 @@ function useKit(installation: Installation) {
 
 export function KitTab({ installation }: { installation: Installation }) {
   return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Kit berisi rahasia aplikasi: dibutuhkan bila aplikasi dipindah ke akun Cloudflare lain atau dipasang ulang dengan <code>wrangler</code>. Kit disimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(installation.worker_name)}</code>), bukan di installer.</p>
+    <p className="text-sm text-muted-foreground">Kit berisi rahasia aplikasi: dibutuhkan bila aplikasi dipindah ke akun Cloudflare lain atau dipasang ulang dengan <code>wrangler</code>. Kit disimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(installation.worker_name)}</code>), bukan di Websiap.</p>
     <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="kv" returnTo={sheetPath(installation, 'kit')}>
       <KitDownload installation={installation} />
     </NeedsToken>
@@ -235,13 +235,13 @@ function RecoveryLink({ installation }: { installation: Installation }) {
 export function BackupTab({ installation, probe }: { installation: Installation; probe: Probe | undefined }) {
   const address = installation.custom_domain ?? installation.host
   return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Unduh seluruh data aplikasi sebagai satu berkas <code>.sql</code>, tanpa masuk ke aplikasinya. Berkas diunduh langsung dari aplikasi Anda ke perangkat ini; installer tidak menyimpannya. Berkas berisi semua data, termasuk hash kata sandi: simpan di tempat aman.</p>
+    <p className="text-sm text-muted-foreground">Unduh seluruh data aplikasi sebagai satu berkas <code>.sql</code>, tanpa masuk ke aplikasinya. Berkas diunduh langsung dari aplikasi Anda ke perangkat ini; Websiap tidak menyimpannya. Berkas berisi semua data, termasuk hash kata sandi: simpan di tempat aman.</p>
     {!probe ? <Loader2 aria-label="Memeriksa aplikasi" className="animate-spin" />
       : canExportBackup(probe, installation.usecase) ? <NeedsToken accountId={installation.account_id} accountName={installation.account_name} returnTo={sheetPath(installation, 'backup')}>
         <BackupButton installation={installation} />
       </NeedsToken>
       : <div className="space-y-2 rounded-lg border p-4 text-sm">
-        <p>{probe.version ? 'Versi aplikasi ini belum mendukung backup dari installer. Perbarui aplikasinya, atau buat backup di dalam aplikasi.' : 'Aplikasi tidak bisa dihubungi, jadi backup dari installer belum bisa dipakai.'}</p>
+        <p>{probe.version ? 'Versi aplikasi ini belum mendukung backup dari Websiap. Perbarui aplikasinya, atau buat backup di dalam aplikasi.' : 'Aplikasi tidak bisa dihubungi, jadi backup dari Websiap belum bisa dipakai.'}</p>
         <Button asChild size="sm" variant="outline"><a href={`https://${address}/admin/backup`} target="_blank" rel="noreferrer"><ExternalLink />Buka Admin › Backup</a></Button>
       </div>}
   </div>

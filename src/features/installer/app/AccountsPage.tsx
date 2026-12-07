@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, ArrowLeft, BarChart3, CircleAlert, KeyRound, Loader2, LockKeyhole, Trash2 } from 'lucide-react'
+import { ArrowLeft, BarChart3, CircleAlert, KeyRound, Loader2, LockKeyhole, RefreshCw, Trash2 } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -37,7 +37,7 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit }: { label: string
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
-        <Label htmlFor="vault-passphrase">Sandi brankas</Label>
+        <Label htmlFor="vault-passphrase">Sandi sinkronisasi</Label>
         <Input id="vault-passphrase" type="password" autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required value={passphrase} onChange={event => setPassphrase(event.target.value)} />
       </div>
       {confirm && <div className="space-y-1.5">
@@ -49,14 +49,14 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit }: { label: string
   </form>
 }
 
-const VAULT_ABOUT = 'API token di brankas dienkripsi di browser ini dengan sandi brankas, lalu disimpan di installer. Installer tidak bisa membukanya. Di perangkat lain, cukup masukkan sandi brankas sekali setelah masuk. Token OAuth (satu jam) tidak disimpan.'
+const VAULT_ABOUT = 'Token dienkripsi di browser ini dengan sandi sinkronisasi sebelum dikirim, jadi Websiap pun tidak bisa membacanya. Di perangkat lain, cukup masukkan sandi itu sekali setelah masuk. Login Cloudflare (satu jam) tidak ikut disinkronkan.'
 
-/** Making the vault, from an account's "Simpan di brankas": that account's token goes in first. */
+/** Making the vault, from an account's "Pakai juga di perangkat lain": that account's token goes in first. */
 function CreateVault({ accountId, onDone }: { accountId: string; onDone: () => void }) {
   return <div className="space-y-3 rounded-md border bg-muted/40 p-3">
     <p className="text-sm text-muted-foreground">{VAULT_ABOUT}</p>
-    <p className="text-sm">Buat sandi brankas, minimal {MIN_PASSPHRASE} karakter. <strong>Sandi ini tidak bisa dipulihkan</strong>: bila lupa, brankas dihapus dan token dihubungkan lagi.</p>
-    <PassphraseForm label="Buat brankas dan simpan token" busyLabel="Membuat brankas…" confirm onSubmit={async passphrase => {
+    <p className="text-sm">Buat sandi sinkronisasi, minimal {MIN_PASSPHRASE} karakter. <strong>Sandi ini tidak bisa dipulihkan</strong>: bila lupa, sinkronisasi dimatikan dan token dihubungkan lagi.</p>
+    <PassphraseForm label="Aktifkan sinkronisasi" busyLabel="Mengaktifkan…" confirm onSubmit={async passphrase => {
       await createVault(passphrase)
       rememberAccount(accountId, true)
       onDone()
@@ -79,32 +79,32 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
   if (vault.state === 'loading' || vault.state === 'none' || (vault.state === 'open') === top) return null
   return <section className="space-y-4 rounded-lg border p-4">
     <div className="space-y-1">
-      <h2 className="flex items-center gap-2 font-medium"><Archive className="size-4" />Brankas token</h2>
-      {vault.state === 'open' && <p className="text-sm text-muted-foreground">Terbuka di perangkat ini sampai Anda keluar. Berisi {remembered} token.</p>}
+      <h2 className="flex items-center gap-2 font-medium"><RefreshCw className="size-4" />Sinkronisasi token</h2>
+      {vault.state === 'open' && <p className="text-sm text-muted-foreground">Aktif di perangkat ini sampai Anda keluar. {remembered} token disinkronkan.</p>}
     </div>
     {vault.error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{vault.error}</AlertDescription></Alert>}
     {vault.state === 'locked' ? <>
-        <p className="text-sm">Brankas Anda terkunci di perangkat ini. Masukkan sandi brankas untuk memakai token di dalamnya.</p>
-        <PassphraseForm label="Buka brankas" busyLabel="Membuka…" confirm={false} onSubmit={unlockVault} />
-        <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => setResetting(true)}>Lupa sandi brankas?</Button>
+        <p className="text-sm">Masukkan sandi sinkronisasi untuk memakai token dari perangkat Anda yang lain di perangkat ini.</p>
+        <PassphraseForm label="Buka" busyLabel="Membuka…" confirm={false} onSubmit={unlockVault} />
+        <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => setResetting(true)}>Lupa sandi sinkronisasi?</Button>
       </>
       : vault.state === 'open' ? changing
         ? <PassphraseForm label="Simpan sandi baru" busyLabel="Menyimpan…" confirm onSubmit={async passphrase => { await changeVaultPassphrase(passphrase); setChanging(false) }} />
         : <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setChanging(true)}><KeyRound />Ganti sandi brankas</Button>
-          <Button size="sm" variant="ghost" onClick={() => setResetting(true)}><Trash2 />Hapus brankas</Button>
+          <Button size="sm" variant="outline" onClick={() => setChanging(true)}><KeyRound />Ganti sandi sinkronisasi</Button>
+          <Button size="sm" variant="ghost" onClick={() => setResetting(true)}><Trash2 />Matikan sinkronisasi</Button>
         </div>
       : <p className="text-sm text-muted-foreground">Token di tab ini tetap bisa dipakai. Muat ulang halaman untuk mencoba lagi.</p>}
 
     <AlertDialog open={resetting} onOpenChange={setResetting}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Hapus brankas token?</AlertDialogTitle>
-          <AlertDialogDescription>Semua token di brankas dihapus dari installer dan tidak bisa dibuka lagi di perangkat mana pun. Token di tab ini tetap bisa dipakai sampai tab ditutup. Aplikasi Anda di Cloudflare tidak terpengaruh.</AlertDialogDescription>
+          <AlertDialogTitle>Matikan sinkronisasi token?</AlertDialogTitle>
+          <AlertDialogDescription>Token yang disinkronkan dihapus dari Websiap dan tidak muncul lagi di perangkat lain. Token di tab ini tetap bisa dipakai sampai tab ditutup. Aplikasi Anda di Cloudflare tidak terpengaruh.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction onClick={event => { event.preventDefault(); void reset() }}>Hapus brankas</AlertDialogAction>
+          <AlertDialogAction onClick={event => { event.preventDefault(); void reset() }}>Matikan sinkronisasi</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -129,8 +129,8 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
       {status.active && <Button size="sm" asChild><Link to={`/app/akun?id=${account.id}`}><BarChart3 />Lihat pemakaian</Link></Button>}
       {!connecting && <Button size="sm" variant={status.active ? 'outline' : 'default'} onClick={() => setConnecting(true)}><KeyRound />{connection ? 'Ganti token' : 'Hubungkan'}</Button>}
       {connection?.via === 'token' && vault.state === 'open' && <Button size="sm" variant="outline" onClick={() => rememberAccount(account.id, !connection.remember)}>
-        <Archive />{connection.remember ? 'Keluarkan dari brankas' : 'Simpan di brankas'}</Button>}
-      {connection?.via === 'token' && vault.state === 'none' && !creating && <Button size="sm" variant="outline" onClick={() => setCreating(true)}><Archive />Simpan di brankas</Button>}
+        <RefreshCw />{connection.remember ? 'Hanya di perangkat ini' : 'Pakai juga di perangkat lain'}</Button>}
+      {connection?.via === 'token' && vault.state === 'none' && !creating && <Button size="sm" variant="outline" onClick={() => setCreating(true)}><RefreshCw />Pakai juga di perangkat lain</Button>}
       {connection && <Button size="sm" variant="ghost" onClick={() => forgetAccount(account.id)}><Trash2 />Lupakan token</Button>}
     </div>
     {creating && vault.state === 'none' && <CreateVault accountId={account.id} onDone={() => setCreating(false)} />}

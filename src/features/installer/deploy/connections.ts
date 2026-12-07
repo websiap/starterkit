@@ -134,7 +134,7 @@ async function vaultRequest(method: 'GET' | 'PUT' | 'DELETE', body?: Vault): Pro
   const response = await fetch('/api/installer/vault', { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null })
   if (response.status === 204) return { status: 204, vault: null }
   const answer = await response.json().catch(() => ({})) as { vault?: Vault | null; error?: string }
-  if (!response.ok && response.status !== 409) throw new Error(answer.error ?? 'Brankas tidak bisa dihubungi. Coba lagi.')
+  if (!response.ok && response.status !== 409) throw new Error(answer.error ?? 'Sinkronisasi token tidak bisa dihubungi. Coba lagi.')
   return { status: response.status, vault: answer.vault ?? null }
 }
 
@@ -176,7 +176,7 @@ function persist(next: { salt: string; iterations: number; key: CryptoKey } | nu
         key = null
         sealedPlain = ''
         await dropVaultKey(userId)
-        status = { state: 'none', error: 'Brankas dihapus dari perangkat lain.' }
+        status = { state: 'none', error: 'Sinkronisasi dimatikan dari perangkat lain.' }
         write(cache.map(entry => ({ ...entry, remember: false })))
         return
       }
@@ -187,15 +187,15 @@ function persist(next: { salt: string; iterations: number; key: CryptoKey } | nu
         stored = answer.vault
         key = null
         await dropVaultKey(userId)
-        setStatus('locked', 'Brankas diubah dari perangkat lain dengan sandi lain. Buka dengan sandi brankas Anda.')
+        setStatus('locked', 'Sandi sinkronisasi diganti dari perangkat lain. Masukkan sandi yang baru.')
         return
       }
     }
-    throw new Error('Brankas terus berubah dari perangkat lain. Coba lagi.')
+    throw new Error('Token terus berubah dari perangkat lain. Coba lagi.')
   })
   saving = run.catch(() => undefined)
   if (next) return run
-  return run.catch(reason => { if (status.state === 'open') setStatus('open', reason instanceof Error ? reason.message : 'Brankas gagal disimpan.') })
+  return run.catch(reason => { if (status.state === 'open') setStatus('open', reason instanceof Error ? reason.message : 'Token gagal disinkronkan.') })
 }
 
 async function loadVault(id: string) {
@@ -210,7 +210,7 @@ async function loadVault(id: string) {
     }
     setStatus('locked')
   } catch (reason) {
-    if (id === userId) setStatus('error', reason instanceof Error ? reason.message : 'Brankas tidak bisa dihubungi.')
+    if (id === userId) setStatus('error', reason instanceof Error ? reason.message : 'Sinkronisasi token tidak bisa dihubungi.')
   }
 }
 
@@ -282,7 +282,7 @@ export async function createVault(passphrase: string) {
 
 /** Opens the vault on this device; throws WrongPassphrase. */
 export async function unlockVault(passphrase: string) {
-  if (!stored) throw new Error('Belum ada brankas.')
+  if (!stored) throw new Error('Sinkronisasi belum aktif.')
   const vaultKey = await deriveVaultKey(passphrase, stored.salt, stored.iterations)
   await take(stored, vaultKey)
   await saveVaultKey(userId, vaultKey)

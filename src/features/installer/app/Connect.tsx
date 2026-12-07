@@ -110,7 +110,7 @@ function Permissions({ oauth }: { oauth: boolean }) {
     <ul className="mt-2 list-disc space-y-1 pl-9">
       {oauth && <li><strong>Login Cloudflare</strong>: Workers Admin, R2, KV, Vectorize, dan membaca statistik akun. Cabut kapan saja di dasbor Cloudflare, <em>My Profile → Access Management → Connected Applications</em>.</li>}
       <li><strong>API token</strong>: Workers Scripts, R2, Vectorize, dan KV edit; Account Settings dan Account Analytics read; Zone read, DNS edit, dan Workers Routes edit untuk domain sendiri. Link di atas sudah mengisinya; sebaiknya beri tanggal kedaluwarsa.</li>
-      <li>Token dipakai dari browser ini. Installer tidak bisa membacanya.</li>
+      <li>Token dipakai langsung dari browser Anda. Websiap tidak bisa membacanya.</li>
     </ul>
   </details>
 }
@@ -148,7 +148,7 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
             <li>Bisa memakai domain sendiri</li>
             <li>Kedaluwarsa sesuai pilihan Anda</li>
-            <li>Bisa disimpan di brankas untuk perangkat lain</li>
+            <li>Bisa dipakai juga di perangkat lain</li>
           </ul>
         </div>
         <Button size="sm" variant="outline" className="self-start" asChild><a href={apiTokenLink()} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
@@ -161,9 +161,9 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
         </div>
         {vault.state === 'open' ? <div className="flex items-center gap-2">
           <Checkbox id="remember-token" checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
-          <Label htmlFor="remember-token" className="font-normal">Simpan di brankas</Label>
+          <Label htmlFor="remember-token" className="font-normal">Pakai juga di perangkat lain</Label>
         </div>
-          : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Untuk memakainya di perangkat lain, simpan di brankas dari halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
+          : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Untuk memakainya juga di perangkat lain, aktifkan sinkronisasi di halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
       </form>
     </div>
     <Permissions oauth={oauth} />

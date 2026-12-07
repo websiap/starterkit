@@ -258,7 +258,7 @@ export default function Installer() {
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-2">
       <h1 className="text-3xl font-semibold tracking-tight">Pasang aplikasi ke akun Cloudflare Anda</h1>
-      <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Installer tidak menyimpan rahasia aplikasi, dan tidak bisa membaca token Anda.</p>
+      <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Websiap tidak menyimpan rahasia aplikasi, dan tidak bisa membaca token Anda.</p>
     </header>
 
     {(error || adding.error) && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{error || adding.error}</AlertDescription></Alert>}
@@ -340,11 +340,11 @@ export default function Installer() {
             </div>
           </div>}
           {kitNeeded && kitStored && <div className="space-y-2">
-            <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /><span>Kit pemulihan{upgrading ? ', ditambah rahasia baru versi ini,' : ''} tersimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(workerName)}</code>). Installer tidak menyimpan salinannya. Anda bisa mengunduhnya kapan saja dari Aplikasi saya.</span></p>
+            <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /><span>Kit pemulihan{upgrading ? ', ditambah rahasia baru versi ini,' : ''} tersimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(workerName)}</code>). Websiap tidak menyimpan salinannya. Anda bisa mengunduhnya kapan saja dari Aplikasi saya.</span></p>
             <Button variant="outline" size="sm" onClick={downloadKit}><Download />Unduh salinan</Button>
           </div>}
           {kitNeeded && !kitStored && <>
-            <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} Installer tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
+            <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} Websiap tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
             <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
             <div className="flex items-center gap-2">
               <Checkbox id="kit-saved" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />

@@ -58,7 +58,7 @@ export async function recordInstallation(token: string, input: InstallationInput
   }).catch(() => null)
   if (response?.ok) return ''
   const body = await response?.json<{ error?: string }>().catch(() => null)
-  return body?.error ?? 'Gagal menghubungi installer.'
+  return body?.error ?? 'Gagal menghubungi Websiap.'
 }
 
 export const probeHost = (host: string) => getJson<Probe>(`/api/probe?host=${encodeURIComponent(host)}`)

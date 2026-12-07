@@ -18,9 +18,9 @@ export const GET: Handler<Env> = async c => {
 export const PUT: Handler<Env> = async c => {
   c.header('Cache-Control', 'no-store')
   const input = parseVaultInput(await jsonInput(c))
-  if (!input) return c.json({ error: 'Data brankas tidak valid.' }, 400)
+  if (!input) return c.json({ error: 'Data sinkronisasi tidak valid.' }, 400)
   const result = await database(c.env).installerPutVault(c.get('user').id, input)
-  if ('conflict' in result) return c.json({ error: 'Brankas baru saja diubah dari perangkat lain.', vault: result.conflict }, 409)
+  if ('conflict' in result) return c.json({ error: 'Token baru saja diubah dari perangkat lain.', vault: result.conflict }, 409)
   return c.json(result)
 }
 

@@ -26,7 +26,7 @@ export const useInstallerConfig = () => useQuery<InstallerConfig>({ queryKey: ['
 /** `vaultOpen`: a remembered token is in the vault; otherwise in this device's older store (before the vault). */
 export const until = (connection: Connection, vaultOpen: boolean) => connection.via === 'oauth'
   ? `OAuth, sampai ${new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
-  : !connection.remember ? 'API token, tab ini' : vaultOpen ? 'API token, di brankas' : 'API token, perangkat ini'
+  : !connection.remember ? 'API token, tab ini' : vaultOpen ? 'API token, semua perangkat' : 'API token, perangkat ini'
 
 /** A short badge for one account's token. */
 export function TokenBadge({ status }: { status: AccountStatus }) {

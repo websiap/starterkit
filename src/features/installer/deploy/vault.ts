@@ -43,7 +43,7 @@ export async function openVault(key: CryptoKey, userId: string, vault: Pick<Vaul
 }
 
 export class WrongPassphrase extends Error {
-  constructor() { super('Sandi brankas salah.') }
+  constructor() { super('Sandi sinkronisasi salah.') }
 }
 
 // The derived key per member, in IndexedDB (a CryptoKey cannot go into localStorage). Removed at logout.
