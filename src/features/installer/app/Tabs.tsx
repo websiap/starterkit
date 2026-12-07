@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, CircleAlert, DatabaseBackup, Download, ExternalLink, Globe, KeyRound, Loader2, UserRoundPlus } from 'lucide-react'
+import { CircleAlert, DatabaseBackup, Download, ExternalLink, Globe, KeyRound, Loader2, UserRoundPlus } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -28,7 +29,7 @@ function useToken(installation: Installation) {
 
 export function DomainTab({ installation }: { installation: Installation }) {
   return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Pasang domain Anda sendiri untuk aplikasi ini. Domainnya harus sudah ada di akun Cloudflare yang sama (nameserver sudah diarahkan ke Cloudflare). Cloudflare membuat catatan DNS dan sertifikat HTTPS-nya. Alamat workers.dev tetap aktif; menghapus domain dilakukan di dasbor Cloudflare.</p>
+    <p className="text-sm text-muted-foreground">Pasang domain dari akun Cloudflare yang sama (nameserver-nya sudah diarahkan ke Cloudflare). Alamat workers.dev tetap aktif; menghapus domain dilakukan di dasbor Cloudflare.</p>
     <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="zone" returnTo={sheetPath(installation, 'domain')}>
       <DomainForm installation={installation} />
     </NeedsToken>
@@ -48,7 +49,11 @@ function DomainForm({ installation }: { installation: Installation }) {
   const [added, setAdded] = useState('')
   const [busy, setBusy] = useState(false)
   const zone = zones?.find(entry => entry.id === zoneId)
-  const preview = useMemo(() => { try { return zone ? hostnameIn(zone, prefix) : '' } catch { return '' } }, [zone, prefix])
+  const [preview, invalid] = useMemo(() => {
+    if (!zone) return ['', '']
+    try { return [hostnameIn(zone, prefix), ''] } catch (reason) { return ['', reason instanceof Error ? reason.message : ''] }
+  }, [zone, prefix])
+  const shown = added && !domains.some(entry => entry.hostname === added) ? [...domains, { id: added, hostname: added, zoneName: zone?.name ?? '' }] : domains
 
   async function syncDomain() {
     const saved = await syncCustomDomain(token, accountId, workerName).catch(() => null)
@@ -87,28 +92,39 @@ function DomainForm({ installation }: { installation: Installation }) {
 
   return <div className="space-y-4">
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Gagal</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
-    {added && <Alert role="status"><CheckCircle2 /><AlertTitle>Domain terpasang</AlertTitle><AlertDescription><a className="underline" href={`https://${added}`} target="_blank" rel="noreferrer">{added}</a>. Sertifikat HTTPS bisa butuh beberapa menit sebelum alamat ini terbuka.</AlertDescription></Alert>}
-    {domains.length > 0 && <div className="space-y-1">
-      <p className="text-sm font-medium">Domain terpasang</p>
-      <ul className="space-y-1 text-sm">{domains.map(entry => <li key={entry.id} className="flex items-center gap-2"><Globe className="size-4" />
-        <a className="underline" href={`https://${entry.hostname}`} target="_blank" rel="noreferrer">{entry.hostname}</a><ExternalLink className="size-3" /></li>)}</ul>
-    </div>}
+    {shown.length > 0 && <section className="rounded-lg border bg-card">
+      <h3 className="border-b px-4 py-3 text-sm font-medium">Domain terpasang</h3>
+      <ul className="divide-y text-sm">{shown.map(entry => <li key={entry.id} className="flex items-start gap-2 px-4 py-2.5">
+        <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <a className="inline-flex items-center gap-1 break-all underline" href={`https://${entry.hostname}`} target="_blank" rel="noreferrer">{entry.hostname}<ExternalLink className="size-3 shrink-0" /></a>
+            {entry.hostname === added && <Badge variant="success">Baru</Badge>}
+          </div>
+          {entry.hostname === added && <p role="status" className="mt-1 text-xs text-muted-foreground">Sertifikat HTTPS bisa butuh beberapa menit sebelum alamat ini terbuka.</p>}
+        </div>
+      </li>)}</ul>
+    </section>}
     {!zones ? busy && <Loader2 className="animate-spin" />
       : !zones.length ? <p className="text-sm text-muted-foreground">Akun ini belum punya domain aktif di Cloudflare. Tambahkan domainnya di dasbor Cloudflare dulu.</p>
-      : <form className="space-y-4" onSubmit={submit}>
+      : <form className="space-y-3" onSubmit={submit}>
+        <h3 className="text-sm font-medium">Tambah domain</h3>
         <div className="space-y-2">
-          <Label htmlFor="zone">Domain utama</Label>
-          <Select value={zoneId} onValueChange={setZoneId}>
-            <SelectTrigger id="zone"><SelectValue /></SelectTrigger>
-            <SelectContent>{zones.map(entry => <SelectItem key={entry.id} value={entry.id}>{entry.name}</SelectItem>)}</SelectContent>
-          </Select>
+          <Label htmlFor="prefix">Alamat domain</Label>
+          <div className="flex h-9 overflow-hidden rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+            <Input id="prefix" className="h-full min-w-0 flex-1 rounded-none border-0 text-right shadow-none focus-visible:ring-0 dark:bg-transparent" value={prefix} onChange={event => setPrefix(event.target.value)} placeholder="toko" autoComplete="off" spellCheck={false} aria-invalid={invalid ? true : undefined} aria-describedby="prefix-help" />
+            {zones.length === 1
+              ? <span className="flex items-center border-l bg-muted px-3 text-sm text-muted-foreground">.{zones[0].name}</span>
+              : <Select value={zoneId} onValueChange={setZoneId}>
+                <SelectTrigger aria-label="Domain utama" className="h-full rounded-none border-0 border-l bg-muted shadow-none focus-visible:ring-0"><SelectValue /></SelectTrigger>
+                <SelectContent>{zones.map(entry => <SelectItem key={entry.id} value={entry.id}>.{entry.name}</SelectItem>)}</SelectContent>
+              </Select>}
+          </div>
+          <p id="prefix-help" className={invalid ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{invalid
+            || (prefix.trim() ? <>Aplikasi akan terbuka di <code>https://{preview}</code>.</> : <>Kosongkan bagian kiri untuk memakai <code>{zone?.name}</code> langsung.</>)}
+            {!invalid && ' Bila alamat itu sudah punya catatan DNS lain, Cloudflare menolaknya; hapus catatan itu dulu di dasbor.'}</p>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="prefix">Subdomain (opsional)</Label>
-          <Input id="prefix" value={prefix} onChange={event => setPrefix(event.target.value)} placeholder="toko" autoComplete="off" aria-describedby="prefix-help" />
-          <p id="prefix-help" className="text-xs text-muted-foreground">{preview ? <>Aplikasi akan terbuka di <code>https://{preview}</code>.</> : 'Kosongkan untuk memakai domain utama.'} Bila alamat itu sudah punya catatan DNS lain, Cloudflare menolaknya; hapus catatan itu dulu di dasbor.</p>
-        </div>
-        <Button type="submit" disabled={busy || !zone}>{busy ? <Loader2 className="animate-spin" /> : <Globe />}Pasang domain</Button>
+        <Button type="submit" disabled={busy || !zone || !!invalid}>{busy ? <Loader2 className="animate-spin" /> : <Globe />}Pasang domain</Button>
       </form>}
   </div>
 }
