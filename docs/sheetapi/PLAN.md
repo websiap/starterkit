@@ -7,9 +7,9 @@ Source of truth for design: [SPEC.md](SPEC.md).
 - [x] Create worktree `../websiap-starterkit-sheetapi` on branch `usecase/sheetapi` from `main`.
 - [x] Run `bun run init-project sheetapi --app-name SheetAPI`.
 - [x] Write `docs/sheetapi/SPEC.md`, `docs/sheetapi/PLAN.md`, `docs/sheetapi/HANDOFF.md`, and `AGENTS.project.md`.
-- [ ] On `main`: add opt-in `cors?: boolean` to `Plugin.serverApi` (`src/server/plugin.ts`), mount Hono `cors()` + `OPTIONS` handling for `cors: true` `serverApi` prefixes in `src/index.tsx` (CORS headers on error responses too), and add tests (test plugin fixture or pure helper, see SPEC §2.1) proving default (`cors` unset) is unchanged and `cors: true` answers preflight + CORS headers. Document `cors` in `docs/plugins/SPEC.md`.
-- [ ] Sync `main` into `usecase/sheetapi` (`bun run sync-main`).
-- [ ] Configure `src/project/config.ts` (`areas: 'combined'`, `disabled: ['notes', 'home', 'mcp']`) and `src/project/settings.overrides.ts` (`site.title`, hide `auth.publicSignup`). Disabling `home` leaves `/`, `/app`, `/admin` unserved until the `sheetapi` plugin adds them (Phase 4), so add minimal placeholder pages with the plugin in Phase 1.
+- [x] Add opt-in `serverApi.cors` on `main`, including tests for preflight, error responses, default-off behavior, and overlapping prefixes. Document the contract in `docs/plugins/SPEC.md`. [Starter PR #7](https://github.com/websiap/starterkit/pull/7).
+- [x] Sync `main` into `usecase/sheetapi` (`bun run sync-main`).
+- [x] Set `areas: 'combined'`, disable `notes`, `home`, and `mcp`, set the site title to `SheetAPI`, and hide public signup. The SheetAPI plugin owns `/`, `/app`, and `/admin` before the starter's `home` is disabled.
 
 ## Phase 1: Core Data Layer — Multi Service Accounts & Multi API Tokens
 
@@ -18,7 +18,7 @@ Source of truth for design: [SPEC.md](SPEC.md).
 - [ ] Create `src/features/sheetapi/server.ts` with SQLite operations:
   - Service Accounts: list, get, create (encrypt `private_key` via `encryptSecret` + `SETTINGS_KEY`, AAD `sheetapi.account.<key_id>`, encrypt before the transaction), update (name/credentials with new `key_id`/default), delete (reject if referenced by tokens; pass default to the oldest remaining account).
   - API Tokens: list, create (generate `shapi_*`, store SHA-256 hash + prefix, return plaintext once), update (name/account/active), delete, resolve token (`read`, returns `lastUsedAt`), touch `last_used_at` (`write`).
-- [ ] Create `src/features/sheetapi/plugin.ts` (`definePlugin`, migration `sheetapi_0001_init`, `read`/`write` RPC wrappers, `serverApi: { prefix: '/api/v1', cors: true, error }`, `declare module '@/server/db'`).
+- [ ] Extend `src/features/sheetapi/plugin.ts` with migration `sheetapi_0001_init`, `read`/`write` RPC wrappers, `serverApi: { prefix: '/api/v1', cors: true, error }`, and `declare module '@/server/db'`.
 - [ ] Write unit & storage tests (`src/features/sheetapi/storage.test.ts`): encryption/decryption, private key never returned, token hashing, active/inactive toggle, account delete guard, default account selection and handover on delete.
 
 ## Phase 2: Google Client & Sheet Helpers (Legacy Parity)
