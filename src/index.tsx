@@ -10,6 +10,7 @@ import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { emailHandlerOf, plugins } from '@/server/plugins'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
 import { PROJECT } from '@/app.config'
@@ -23,7 +24,7 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 // Paths other servers call (a plugin's `serverApi`): they sign their requests, so the browser and session checks
 // below skip them and each route checks its own credentials.
 const serverApis = plugins.active.flatMap(plugin => plugin.serverApi ? [plugin.serverApi] : [])
-const serverApiOf = (path: string) => serverApis.find(api => under(path, api.prefix))
+const serverApiOf = serverApiMatcher(serverApis)
 
 // Each enabled plugin's routes/api and routes/public files (src/server/routes.ts), registered below; 404s at the end.
 const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
@@ -33,6 +34,8 @@ const isPublic = publicRoute(routes)
 const routeOf = routeAt(routes)
 // A route file that exports `upload` takes multipart/form-data writes up to its maxSize; every other write is JSON.
 const uploadOf = (c: Context<Env>) => c.req.method === 'GET' ? null : routeOf(c.req.method, c.req.path)?.upload ?? null
+
+app.use('/api/*', serverApiCors(serverApiOf))
 
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')

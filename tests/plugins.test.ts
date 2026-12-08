@@ -6,7 +6,10 @@ import { emailHandlerOf, plugins, resolvePlugins } from '@/server/plugins'
 import worker from '@/index'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
+import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { serverApiCors, serverApiMatcher } from '@/server/cors'
+import type { Env } from '@/server/types'
 import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
@@ -464,5 +467,77 @@ describe('Worker email handler', () => {
     if (hook) expect((worker as ExportedHandler<Cloudflare.Env>).email).toBe(hook)
     else expect('email' in worker).toBe(false)
     expect(typeof worker.fetch).toBe('function')
+  })
+})
+
+describe('serverApiCors', () => {
+  const buildApp = (apis: NonNullable<Plugin['serverApi']>[]) => {
+    const app = new Hono<Env>()
+    app.use('/api/*', serverApiCors(serverApiMatcher(apis)))
+    app.get('/api/v1/ok', c => c.json({ ok: true }))
+    app.get('/api/v1/internal/ok', c => c.json({ ok: true }))
+    app.get('/api/v1/denied', c => c.json({ error: 'Unauthorized' }, 401))
+    app.get('/api/v1/boom', () => { throw new Error('boom') })
+    app.get('/api/plain/ok', c => c.json({ ok: true }))
+    app.notFound(c => c.json({ error: 'Not found' }, 404))
+    app.onError((_, c) => c.json({ error: 'Internal server error' }, 500))
+    return app
+  }
+
+  it('keeps existing behaviour when cors is unset (no CORS headers, OPTIONS → 404)', async () => {
+    const app = buildApp([{ prefix: '/api/plain' }])
+    const preflight = await app.request('/api/plain/ok', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://client.example', 'Access-Control-Request-Method': 'POST' },
+    })
+    expect(preflight.status).toBe(404)
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBeNull()
+
+    const ok = await app.request('/api/plain/ok', { headers: { Origin: 'https://client.example' } })
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('answers OPTIONS preflight and attaches CORS headers to normal and error responses when cors is true', async () => {
+    const app = buildApp([{ prefix: '/api/v1', cors: true }, { prefix: '/api/plain' }])
+    const preflight = await app.request('/api/v1/ok', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://client.example',
+        'Access-Control-Request-Method': 'PATCH',
+        'Access-Control-Request-Headers': 'X-Private-Api-Key, Content-Type',
+      },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain('PATCH')
+    expect(preflight.headers.get('Access-Control-Allow-Headers')).toContain('X-Private-Api-Key')
+
+    for (const [path, status] of [['/api/v1/ok', 200], ['/api/v1/denied', 401], ['/api/v1/missing', 404], ['/api/v1/boom', 500]] as const) {
+      const res = await app.request(path, { headers: { Origin: 'https://client.example' } })
+      expect(res.status, path).toBe(status)
+      expect(res.headers.get('Access-Control-Allow-Origin'), path).toBe('*')
+    }
+
+    // Sibling serverApi without cors: true stays untouched.
+    const plain = await app.request('/api/plain/ok', { headers: { Origin: 'https://client.example' } })
+    expect(plain.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it.each([false, undefined])('does not inherit CORS from a later parent prefix when the selected prefix has cors: %s', async (cors) => {
+    const app = buildApp([{ prefix: '/api/v1/internal', cors }, { prefix: '/api/v1', cors: true }])
+    const origin = { Origin: 'https://client.example' }
+    const preflight = { method: 'OPTIONS', headers: { ...origin, 'Access-Control-Request-Method': 'PATCH' } }
+
+    const internal = await app.request('/api/v1/internal/ok', preflight)
+    expect(internal.status).toBe(404)
+    expect(internal.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    const actual = await app.request('/api/v1/internal/ok', { headers: origin })
+    expect(actual.status).toBe(200)
+    expect(actual.headers.get('Access-Control-Allow-Origin')).toBeNull()
+
+    const parent = await app.request('/api/v1/ok', preflight)
+    expect(parent.status).toBe(204)
+    expect(parent.headers.get('Access-Control-Allow-Origin')).toBe('*')
   })
 })
