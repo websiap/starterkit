@@ -1,13 +1,13 @@
 import type { GoogleClient } from './google-auth'
 import { sheetRange } from './sheets'
 
-export async function spreadsheetDocs(google: GoogleClient, id: string, origin: string, tzOffset: number) {
+export async function spreadsheetDocs(google: GoogleClient, id: string, endpointId: string, origin: string, tzOffset: number) {
   const spreadsheet = await google.getSpreadsheet(id)
   const names = spreadsheet.sheets.map(({ properties }) => properties.title)
   const values = names.length ? (await google.batchGetValues(id, names.map(name => sheetRange(name, 'A1:ZZ1')))).valueRanges : []
   const sheets = names.map((name, i) => ({ name, headers: values[i]?.values?.[0]?.map(value => String(value ?? '')) ?? [] }))
   const title = spreadsheet.properties.title
-  const url = `${origin}/api/v1/${encodeURIComponent(id)}`
+  const url = `${origin}/api/v1/${encodeURIComponent(endpointId)}`
   const firstColumn = sheets[0]?.headers[0] || 'id'
   const columnPath = `${url}/${encodeURIComponent(firstColumn)}/someValue`
   const rows = sheets.map(({ name, headers }) => `| ${tableCell(name)} | ${headers.length ? headers.map(tableCell).join(', ') : '*No headers found*'} |`).join('\n')
@@ -94,12 +94,13 @@ Set \`tz_offset\` for \`DATETIME\` values (default: \`${tzOffset}\`).
 - \`GET ${url}/sheets\`: List sheets
 - \`GET ${url}/cells/A1,B2\`: Get specific cells
 
-## Authentication
+## Authentication and permissions
 
-- Header: \`X-Private-Api-Key: YOUR_KEY\`
-- Header: \`Authorization: Bearer YOUR_KEY\`
-- Query: \`?key=YOUR_KEY\`
+Use the registered API key in the \`X-Private-Api-Key\` header or \`Authorization: Bearer YOUR_KEY\`. Headers are recommended because URLs may be logged.
+
+The API owner controls read, search, create, update, and delete permissions. Public read is available only when enabled by the API owner; mutations always require a key.
 `
+
   return { title, sheets, markdown }
 }
 

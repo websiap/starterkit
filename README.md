@@ -1,20 +1,20 @@
 # SheetAPI
 
-SheetAPI is a self-hosted, SheetDB-compatible REST API for Google Sheets. It runs on Cloudflare Workers and uses a Durable Object for account and token storage. The dashboard supports multiple Google Service Accounts and lets the owner issue, disable, and revoke API tokens independently.
+SheetAPI is a self-hosted, SheetDB-compatible REST API for Google Sheets. Each instance uses one Google Service Account. Register a spreadsheet to give it a stable endpoint, its own permissions, and one rotatable key.
 
 1. Start the app with `bun install` and `bun run dev`, then create your local owner account at `/setup`.
-2. In **Akun Google**, add a Google Service Account using its JSON key (paste JSON/base64 or upload the `.json` file). Enable the Drive and Sheets APIs for its Google Cloud project, then share the spreadsheet with the account's email as **Editor** if you need writes.
-3. In **Token API**, create a token tied to that account. Save the plaintext token when it is shown; it cannot be retrieved later.
-4. In **Spreadsheet**, select the account to browse shared files, inspect columns, and copy the Markdown API reference.
+2. Complete **Hubungkan Google** with the Service Account JSON key. Enable the Google Sheets API in its Google Cloud project; enable the Drive API too if you intend to write.
+3. In **API**, choose **Buat API** and paste the Google Sheets URL. If prompted, share the spreadsheet with the displayed email as **Viewer**, then retry. Share as **Editor** before enabling write operations.
+4. Save the API key when shown. It cannot be retrieved later; rotate it in the API's **Pengaturan** tab to replace it.
 
 ```sh
-curl 'https://YOUR_WORKER/api/v1/SPREADSHEET_ID' \
-  -H "X-Private-Api-Key: $SHEETAPI_TOKEN"
+curl 'https://YOUR_WORKER/api/v1/API_ID' \
+  -H "X-Private-Api-Key: $SHEETAPI_KEY"
 ```
 
-`/api/v1` also accepts `Authorization: Bearer …` and the legacy `?key=` parameter. Prefer a header so the token stays out of URLs. CORS permits cross-origin requests but does not make it safe to ship a broad-access token in a public frontend. Public Markdown docs are off by default. Back up `SETTINGS_KEY` separately; restored Service Account credentials cannot be decrypted without it.
+APIs start private and read-only. Public read exposes allowed data and schema across all spreadsheet tabs; mutations always require the key and the matching operation permission. A public browser app cannot keep a key secret. A header (`X-Private-Api-Key` or `Authorization: Bearer …`) is safer than the legacy `?key=` URL parameter. Back up `SETTINGS_KEY` separately from the database, and re-share affected spreadsheets if you replace the Service Account with a different email.
 
-See the [endpoint reference and compatibility notes](docs/sheetapi/SPEC.md#5-apiv1-endpoints-legacy-parity). The starterkit reference below covers development, deployment, settings, and backups.
+See the [v1 contract](docs/sheetapi/SPEC.md#v1-endpoints) for operations and compatibility. The starterkit reference below covers development, deployment, settings, and backups.
 
 ## Starterkit reference
 

@@ -5,8 +5,7 @@ import { getAllData, pageRows, resolveSheetName } from '@/features/sheetapi/shee
 const reserved = ['sheet', 'casesensitive', 'limit', 'offset', 'cast_numbers', 'sort_by', 'sort_order', 'single_object', 'key']
 
 export function search(or: boolean) {
-  return v1(async (c, google, query) => {
-    const id = c.req.param('id')!
+  return v1('search', async (c, google, query, id) => {
     const sheet = await resolveSheetName(google, id, query.get('sheet'))
     const { headerRow, rows } = await getAllData(google, id, sheet)
     const sensitive = query.get('casesensitive') === 'true'

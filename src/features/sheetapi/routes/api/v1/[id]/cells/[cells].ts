@@ -1,8 +1,7 @@
 import { v1 } from '@/features/sheetapi/auth'
 import { resolveSheetName, sheetRange } from '@/features/sheetapi/sheets'
 
-export const GET = v1(async (c, google, query) => {
-  const id = c.req.param('id')!
+export const GET = v1('read', async (c, google, query, id) => {
   const cells = c.req.param('cells')!.split(',')
   if (!cells.every(cell => /^\$?[A-Z]+\$?[1-9]\d*$/i.test(cell))) return c.json({ error: 'Invalid cell reference' }, 400)
   const sheet = await resolveSheetName(google, id, query.get('sheet'))

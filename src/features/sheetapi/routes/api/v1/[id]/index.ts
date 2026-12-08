@@ -3,8 +3,7 @@ import { v1 } from '@/features/sheetapi/auth'
 import { rowsToObjects, shuffleArray } from '@/features/sheetapi/helpers'
 import { appendRows, getAllData, pageRows, payloadRows, resolveSheetName } from '@/features/sheetapi/sheets'
 
-export const GET = v1(async (c, google, query) => {
-  const id = c.req.param('id')!
+export const GET = v1('read', async (c, google, query, id) => {
   const sheet = await resolveSheetName(google, id, query.get('sheet'))
   const { headerRow, rows } = await getAllData(google, id, sheet)
   const data = rowsToObjects(headerRow, rows, query.get('cast_numbers')?.split(','))
@@ -21,10 +20,9 @@ export const GET = v1(async (c, google, query) => {
   return c.json(query.get('single_object') === 'true' && result.length ? result[0] : result)
 })
 
-export const POST = v1(async (c, google, query) => {
+export const POST = v1('create', async (c, google, query, id) => {
   const rows = payloadRows(await c.req.json().catch(() => null))
   if (!rows || !rows.some(row => Object.keys(row).length)) return c.json({ error: 'Invalid rows' }, 400)
-  const id = c.req.param('id')!
   const sheet = await resolveSheetName(google, id, query.get('sheet'))
   const offset = parseFloat(query.get('tz_offset') ?? '')
   const tz = Number.isFinite(offset) && Math.abs(offset) <= 24 ? offset : await database(c.env).sheetapiTzOffset()
