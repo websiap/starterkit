@@ -6,6 +6,7 @@ Rewrite this file at the end of every session.
 
 - All v1 phases are complete on `usecase/sheetapi` ([PLAN.md](PLAN.md)). Phase 0 is in `7c04946a48`; the v1 implementation commit includes Phases 1–5.
 - Starter [PR #7](https://github.com/websiap/starterkit/pull/7) added opt-in CORS and was synced from `main` at `7ab8756c`.
+- The account form includes a Google Cloud setup guide, and the accounts page explains how to share spreadsheets. No API or storage change.
 
 ## Next
 
