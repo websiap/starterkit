@@ -1,4 +1,22 @@
-# Starter
+# SheetAPI
+
+SheetAPI is a self-hosted, SheetDB-compatible REST API for Google Sheets. It runs on Cloudflare Workers and uses a Durable Object for account and token storage. The dashboard supports multiple Google Service Accounts and lets the owner issue, disable, and revoke API tokens independently.
+
+1. Start the app with `bun install` and `bun run dev`, then create your local owner account at `/setup`.
+2. In **Akun Google**, add a Google Service Account using its JSON key (paste JSON/base64 or upload the `.json` file). Enable the Drive and Sheets APIs for its Google Cloud project, then share the spreadsheet with the account's email as **Editor** if you need writes.
+3. In **Token API**, create a token tied to that account. Save the plaintext token when it is shown; it cannot be retrieved later.
+4. In **Spreadsheet**, select the account to browse shared files, inspect columns, and copy the Markdown API reference.
+
+```sh
+curl 'https://YOUR_WORKER/api/v1/SPREADSHEET_ID' \
+  -H "X-Private-Api-Key: $SHEETAPI_TOKEN"
+```
+
+`/api/v1` also accepts `Authorization: Bearer …` and the legacy `?key=` parameter. Prefer a header so the token stays out of URLs. CORS permits cross-origin requests but does not make it safe to ship a broad-access token in a public frontend. Public Markdown docs are off by default. Back up `SETTINGS_KEY` separately; restored Service Account credentials cannot be decrypted without it.
+
+See the [endpoint reference and compatibility notes](docs/sheetapi/SPEC.md#5-apiv1-endpoints-legacy-parity). The starterkit reference below covers development, deployment, settings, and backups.
+
+## Starterkit reference
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
 

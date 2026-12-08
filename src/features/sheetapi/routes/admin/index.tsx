@@ -1,1 +1,1 @@
-export { default } from '../app/index'
+export { default } from '@/features/sheetapi/app/OverviewPage'

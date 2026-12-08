@@ -4,19 +4,19 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/sheetapi`; the bootstrap, starter sync, and Phase 0 project changes are committed locally. The branch has not been pushed.
-- Phase 0 is complete ([PLAN.md](PLAN.md)). [Starter PR #7](https://github.com/websiap/starterkit/pull/7) added opt-in `serverApi.cors` and was synced from `main` at `7ab8756c`.
+- All v1 phases are complete on `usecase/sheetapi` ([PLAN.md](PLAN.md)). Phase 0 is in `7c04946a48`; the v1 implementation commit includes Phases 1–5.
+- Starter [PR #7](https://github.com/websiap/starterkit/pull/7) added opt-in CORS and was synced from `main` at `7ab8756c`.
 
 ## Next
 
-Execute Phase 1 (Service Accounts and API Tokens storage, encryption, plugin RPCs, and tests) in [PLAN.md](PLAN.md).
+Before deploying, smoke-test with a real Service Account and a shared test spreadsheet. Local checks and Worker integration tests use synthetic credentials and Google responses.
 
 ## What exists
 
 - Reference legacy codebase: `/home/fadlee/Projects/sheetapi` (read-only reference for 1:1 `/api/v1/*` parity).
 - Project identity initialized: Worker `sheetapi`, Durable Object class `SheetapiDb`.
-- Combined app/admin navigation, public signup hidden and off, and the SheetAPI entry routes (`/`, `/app`, `/admin`).
-- Docs: `AGENTS.project.md`, `docs/sheetapi/SPEC.md`, `docs/sheetapi/PLAN.md`, `docs/sheetapi/HANDOFF.md`.
+- Encrypted Service Accounts, hashed API tokens, the legacy-compatible `/api/v1` API, and an admin dashboard for accounts, tokens, and spreadsheet documentation.
+- Verification: project identity, typecheck, full workerd suite (431 passed, 17 skipped), production build, and desktop/mobile browser checks. After the last fixes, all 16 SheetAPI tests, typecheck, and build passed.
 
 ## Good to know
 

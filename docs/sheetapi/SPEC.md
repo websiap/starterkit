@@ -53,7 +53,7 @@ Before building the `/api/v1/*` routes on this branch, add opt-in CORS support t
 ### 2.3 Single Plugin (`src/features/sheetapi/`)
 
 All domain code lives in one plugin:
-- `plugin.ts`: `name: 'sheetapi'`, `after: ['auth']`, `migrations: ['sheetapi_0001_init']`, RPC methods prefixed `sheetapi*`, `serverApi: { prefix: '/api/v1', cors: true, error }`.
+- `plugin.ts`: `name: 'sheetapi'`, after `auth` and `settings`, migration `sheetapi_0001_init`, RPC methods prefixed `sheetapi*`, `serverApi: { prefix: '/api/v1', cors: true, error }`.
 - `settings.ts`:
   - `sheetapi.tzOffset` (`number`, default `7`, min `-12`, max `14`, step `0.5`): default timezone offset (hours) for `DATETIME` special values.
   - `sheetapi.publicDocs` (`boolean`, default `false`): allow unauthenticated `GET /api/v1/:id/docs` using the default Service Account.
@@ -133,7 +133,7 @@ Rules:
 ### 4.2 Google OAuth2 Access Token Caching
 
 - Legacy `sheetapi` instantiated `GoogleClient` per request, discarding the cached OAuth token on every call.
-- In this version, cache the minted Google OAuth2 access token in a module-level `Map<string, { token: string; expiresAt: number }>` keyed by `${accountId}:${clientEmail}` (TTL ~55 minutes, 5-minute buffer before the 3600s Google expiry).
+- The isolate caches OAuth2 access tokens by the stored credential revision (`key_id`). Replacing credentials cannot reuse the previous access token. The cache lifetime is capped at 55 minutes, with a 5-minute buffer against the reported expiry.
 - `firstSheetName` is cached per request only (as legacy did). An isolate-level cache cannot be cleared in other isolates when a sheet is deleted or renamed, so they would keep using a stale name.
 
 ### 4.3 Dashboard Access
@@ -175,10 +175,12 @@ All routes live under `src/features/sheetapi/routes/api/v1/` and match `sheetapi
 
 ### Small Correctness Fixes Included in v1
 
-While keeping 100% API compatibility with legacy `sheetapi`:
+The following fixes keep the documented request and response shapes:
 1. **Batch `INCREMENT`**: when `POST /api/v1/:id` inserts multiple rows with `"id": "INCREMENT"`, increment sequentially (`max + 1`, `max + 2`, ...) instead of giving every row the same number.
 2. **Wildcard regex escaping**: escape regex metacharacters (`.`, `+`, `?`, `(`, `)`, `[`, `]`, etc.) before converting `*` to `.*` in `matchCondition`.
 3. **OAuth2 access token caching**: cache per Service Account across requests in the isolate.
+4. **Clear all rows including headers**: Google requires at least one grid row. `DELETE /all` with `with_first_row: true` removes the original rows and leaves one blank row.
+5. **A1 ranges**: quote sheet titles so names containing spaces or apostrophes work correctly.
 
 ## 6. Dashboard Management APIs (`/api/admin/sheetapi/*`)
 

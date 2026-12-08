@@ -1,0 +1,108 @@
+import type { GoogleClient } from './google-auth'
+import { sheetRange } from './sheets'
+
+export async function spreadsheetDocs(google: GoogleClient, id: string, origin: string, tzOffset: number) {
+  const spreadsheet = await google.getSpreadsheet(id)
+  const names = spreadsheet.sheets.map(({ properties }) => properties.title)
+  const values = names.length ? (await google.batchGetValues(id, names.map(name => sheetRange(name, 'A1:ZZ1')))).valueRanges : []
+  const sheets = names.map((name, i) => ({ name, headers: values[i]?.values?.[0]?.map(value => String(value ?? '')) ?? [] }))
+  const title = spreadsheet.properties.title
+  const url = `${origin}/api/v1/${encodeURIComponent(id)}`
+  const firstColumn = sheets[0]?.headers[0] || 'id'
+  const columnPath = `${url}/${encodeURIComponent(firstColumn)}/someValue`
+  const rows = sheets.map(({ name, headers }) => `| ${tableCell(name)} | ${headers.length ? headers.map(tableCell).join(', ') : '*No headers found*'} |`).join('\n')
+  const markdown = `# API Documentation for Spreadsheet: ${title.replace(/\r?\n/g, ' ')}
+
+Base URL: \`${url}\`
+
+## Available Sheets
+
+| Sheet Name | Columns |
+|------------|---------|
+${rows}
+
+## Endpoints
+
+### Read Data
+\`GET ${url}\`
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| \`sheet\` | Sheet name | First available sheet |
+| \`limit\` | Max rows to return | \`null\` |
+| \`offset\` | Skip N rows | \`0\` |
+| \`sort_by\` | Column to sort by | \`null\` |
+| \`sort_order\` | \`asc\`, \`desc\`, or \`random\` | \`asc\` |
+| \`cast_numbers\` | Comma-separated columns to cast to numbers | \`[]\` |
+| \`single_object\` | Return first row as object instead of array | \`false\` |
+
+### Search (AND logic)
+\`GET ${url}/search?column1=value1&column2=value2\`
+
+- Wildcard: \`name=Jo*\`
+- Negation: \`name=!Tom\`
+- Comparison: \`age=>18\`, \`age=<30\`, \`age=>=18\`, \`age=<=30\`
+- Multiple conditions: \`id[]=>1&id[]=<10\`
+
+### Search (OR logic)
+\`GET ${url}/search_or?column1=value1&column1=value2\`
+
+### Get Row by Column Value
+\`GET ${columnPath}\`
+
+### Create Rows
+\`POST ${url}\`
+
+\`\`\`json
+${JSON.stringify({ data: [{ [firstColumn]: 'value1', other_column: 'value2' }] }, null, 2)}
+\`\`\`
+
+### Update Rows
+\`PATCH ${columnPath}\`
+
+\`\`\`json
+{
+  "data": { "some_column": "new_value" }
+}
+\`\`\`
+
+### Delete Rows
+\`DELETE ${columnPath}\`
+\`DELETE ${url}/all\`
+
+## Special Values
+
+| Value | Description | Example Output |
+|-------|-------------|----------------|
+| \`INCREMENT\` | Auto-increment based on max value in column | \`42\` |
+| \`TIMESTAMP\` | Unix timestamp (seconds) | \`1703683200\` |
+| \`DATETIME\` | Formatted datetime | \`2024-12-27 15:30:00\` |
+
+## Auto Column Creation
+
+New fields in a create or update request are added to the header row automatically.
+
+### Timezone Management
+
+Set \`tz_offset\` for \`DATETIME\` values (default: \`${tzOffset}\`).
+
+\`POST ${url}?tz_offset=7\`
+
+## Metadata Endpoints
+
+- \`GET ${url}/count\`: Count rows
+- \`GET ${url}/sheets\`: List sheets
+- \`GET ${url}/cells/A1,B2\`: Get specific cells
+
+## Authentication
+
+- Header: \`X-Private-Api-Key: YOUR_KEY\`
+- Header: \`Authorization: Bearer YOUR_KEY\`
+- Query: \`?key=YOUR_KEY\`
+`
+  return { title, sheets, markdown }
+}
+
+function tableCell(value: string): string {
+  return value.replace(/\r?\n/g, ' ').replaceAll('|', '\\|')
+}

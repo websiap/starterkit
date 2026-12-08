@@ -13,30 +13,30 @@ Source of truth for design: [SPEC.md](SPEC.md).
 
 ## Phase 1: Core Data Layer — Multi Service Accounts & Multi API Tokens
 
-- [ ] Create `src/features/sheetapi/contract.ts` (types and validators for Service Accounts, Tokens, credentials JSON/base64 parsing).
-- [ ] Create `src/features/sheetapi/settings.ts` (`sheetapi.tzOffset`, `sheetapi.publicDocs`).
-- [ ] Create `src/features/sheetapi/server.ts` with SQLite operations:
+- [x] Create `src/features/sheetapi/contract.ts` (types and validators for Service Accounts, Tokens, credentials JSON/base64 parsing).
+- [x] Create `src/features/sheetapi/settings.ts` (`sheetapi.tzOffset`, `sheetapi.publicDocs`).
+- [x] Create `src/features/sheetapi/server.ts` with SQLite operations:
   - Service Accounts: list, get, create (encrypt `private_key` via `encryptSecret` + `SETTINGS_KEY`, AAD `sheetapi.account.<key_id>`, encrypt before the transaction), update (name/credentials with new `key_id`/default), delete (reject if referenced by tokens; pass default to the oldest remaining account).
   - API Tokens: list, create (generate `shapi_*`, store SHA-256 hash + prefix, return plaintext once), update (name/account/active), delete, resolve token (`read`, returns `lastUsedAt`), touch `last_used_at` (`write`).
-- [ ] Extend `src/features/sheetapi/plugin.ts` with migration `sheetapi_0001_init`, `read`/`write` RPC wrappers, `serverApi: { prefix: '/api/v1', cors: true, error }`, and `declare module '@/server/db'`.
-- [ ] Write unit & storage tests (`src/features/sheetapi/storage.test.ts`): encryption/decryption, private key never returned, token hashing, active/inactive toggle, account delete guard, default account selection and handover on delete.
+- [x] Extend `src/features/sheetapi/plugin.ts` with migration `sheetapi_0001_init`, `read`/`write` RPC wrappers, `serverApi: { prefix: '/api/v1', cors: true, error }`, and `declare module '@/server/db'`.
+- [x] Test `src/features/sheetapi/storage.test.ts`: validators, encryption and credential replacement, metadata redaction, token hashing and lifecycle, account delete guard, default handover, and usage throttling.
 
 ## Phase 2: Google Client & Sheet Helpers (Legacy Parity)
 
-- [ ] Port and clean up `src/features/sheetapi/google-auth.ts`:
+- [x] Port and clean up `src/features/sheetapi/google-auth.ts`:
   - RS256 JWT signing via Web Crypto (`crypto.subtle`).
   - Isolate-level in-memory OAuth2 access token cache keyed by account (`firstSheetName` per request only).
   - `GoogleApiError` (status + message) and the shared handler wrapper that answers it as legacy did (SPEC §5 "Errors").
   - Drive API (`listSpreadsheets`) and Sheets API (`getSpreadsheet`, `batchGetValues`, `batchUpdateValues`, `appendValues`, `batchUpdate`, `getFirstSheetName`).
-- [ ] Port `src/features/sheetapi/helpers.ts` and `src/features/sheetapi/sheets.ts`:
+- [x] Port `src/features/sheetapi/helpers.ts` and `src/features/sheetapi/sheets.ts`:
   - `numberToLetter`, `detectValues`, `castNumber`, `parseSearchValue`, `matchCondition` (with regex escaping fix), `shuffleArray`, `rowsToObjects`, `getCurrentDateTime`, `processSpecialValues` (with batch `INCREMENT` fix).
-- [ ] Port `src/features/sheetapi/docs-markdown.ts` (Markdown docs generator shared by `/api/v1/:id/docs` and dashboard).
-- [ ] Write pure unit tests (`src/features/sheetapi/helpers.test.ts`).
+- [x] Port `src/features/sheetapi/docs-markdown.ts` (Markdown docs generator shared by `/api/v1/:id/docs` and dashboard).
+- [x] Write pure unit tests (`src/features/sheetapi/helpers.test.ts`).
 
 ## Phase 3: `/api/v1/*` Endpoints (`serverApi`)
 
-- [ ] Create `src/features/sheetapi/auth.ts` (extract token from `X-Private-Api-Key`, `Authorization: Bearer`, or `?key=`; resolve via RPC; throttled `sheetapiTouchToken` in `waitUntil`, errors swallowed; handle `publicDocs` fallback for `/docs`; build `GoogleClient`).
-- [ ] Implement all `/api/v1/*` routes under `src/features/sheetapi/routes/api/v1/`:
+- [x] Implement `src/features/sheetapi/auth.ts` (extract token from `X-Private-Api-Key`, `Authorization: Bearer`, or `?key=`; resolve via RPC; throttled `sheetapiTouchToken` in `waitUntil`, errors swallowed; handle `publicDocs` fallback for `/docs`; build `GoogleClient`).
+- [x] Implement all `/api/v1/*` routes under `src/features/sheetapi/routes/api/v1/`:
   - `spreadsheets.ts` (`GET /api/v1/spreadsheets`)
   - `[id]/index.ts` (`GET`, `POST`)
   - `[id]/search.ts` (`GET`)
@@ -48,7 +48,7 @@ Source of truth for design: [SPEC.md](SPEC.md).
   - `[id]/docs.ts` (`GET`)
   - `[id]/cells/[cells].ts` (`GET`)
   - `[id]/[column]/[value].ts` (`GET`, `PATCH`, `DELETE`)
-- [ ] Write integration tests (`src/features/sheetapi/api-v1.test.ts`) with mocked Google `fetch`:
+- [x] Write integration tests (`src/features/sheetapi/api-v1.test.ts`) with mocked Google `fetch`:
   - Auth via all 3 token mechanisms, inactive/invalid token → 401, multi-account routing per token, `last_used_at` throttling.
   - CORS `OPTIONS` preflight and `Access-Control-Allow-Origin` header on responses, error responses included.
   - Google error status/message passthrough (English messages, as legacy).
@@ -60,24 +60,24 @@ Source of truth for design: [SPEC.md](SPEC.md).
 
 ## Phase 4: Management API & Dashboard UI (`/app`)
 
-- [ ] Implement admin management routes under `src/features/sheetapi/routes/api/admin/sheetapi/` (served at `/api/admin/sheetapi/*`; the starter enforces role `admin`):
+- [x] Implement admin management routes under `src/features/sheetapi/routes/api/admin/sheetapi/` (served at `/api/admin/sheetapi/*`; the starter enforces role `admin`):
   - `overview.ts`
   - `accounts/index.ts`, `accounts/[id].ts`, `accounts/[id]/spreadsheets/index.ts`, `accounts/[id]/spreadsheets/[spreadsheetId]/docs.ts`
   - `tokens/index.ts`, `tokens/[id].ts`
-- [ ] Create `src/features/sheetapi/client.ts` (sidebar nav: Beranda, Akun Google, Token API, Spreadsheet; command palette entries).
-- [ ] Build React SPA pages (Indonesian UI text) under `src/features/sheetapi/app/` and route wrappers under `routes/app/`:
+- [x] Complete `src/features/sheetapi/client.ts` (sidebar nav: Beranda, Akun Google, Token API, Spreadsheet; command palette entries).
+- [x] Build React SPA pages (Indonesian UI text) under `src/features/sheetapi/app/` and route wrappers under `routes/app/`:
   - `OverviewPage.tsx` (`/app`)
   - `AccountsPage.tsx` (`/app/accounts`) — paste JSON/base64 or upload `.json` file, copy `client_email`, set default, delete.
   - `TokensPage.tsx` (`/app/tokens`) — create token (one-time plaintext modal + copy `curl`/`fetch`), toggle active, edit/reassign, delete.
   - `SpreadsheetsPage.tsx` (`/app/spreadsheets`) — pick Service Account, list shared spreadsheets, inspect sheets/columns & copy Markdown docs.
-- [ ] Finish `routes/public/index.tsx` (minimal landing / redirect to `/app`) and `routes/admin/index.tsx` (redirect to `/app`).
-- [ ] Write management API tests (`src/features/sheetapi/management.test.ts`).
+- [x] Complete the public landing page and serve the SheetAPI overview at both `/app` and `/admin`.
+- [x] Write management API tests (`src/features/sheetapi/management.test.ts`).
 
 ## Phase 5: Final Verification & Polish
 
-- [ ] Run `bun run init-project --check`, `bun run check`, `bun run test`, and `bun run build`.
-- [ ] Verify end-to-end in browser (`bun run dev` with `admin` / `Password123!@#`) across desktop & mobile viewports.
-- [ ] Update `README.md` (project overview) and `docs/sheetapi/HANDOFF.md`.
+- [x] Run `bun run init-project --check`, `bun run check`, `bun run test`, and `bun run build`.
+- [x] Verify in a local browser at desktop and mobile sizes: onboarding, JSON paste and upload, one-time token display, toggling and revocation, and spreadsheet columns and Markdown copy (fixture data for the Google-backed UI).
+- [x] Update `README.md` (project overview) and `docs/sheetapi/HANDOFF.md`.
 
 ---
 
