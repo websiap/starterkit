@@ -95,11 +95,12 @@ export type Plugin = {
    */
   email?: (message: ForwardableEmailMessage, env: Cloudflare.Env, ctx: ExecutionContext) => Promise<void>
   /**
-   * API paths that other servers call, not browsers (signed requests from a merchant's server, say). Under `prefix`
+   * API paths that external clients call (signed requests from a server, or token-protected APIs). Under `prefix`
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
-   * check are skipped: the plugin's routes check their own credentials. `error` answers an uncaught error there.
+   * check are skipped: the plugin's routes check their own credentials. Set `cors: true` to answer `OPTIONS` preflight
+   * and attach CORS headers (including on error responses) for browser clients. `error` answers an uncaught error there.
    */
-  serverApi?: { prefix: string; error?: (c: Context<Env>) => Response }
+  serverApi?: { prefix: string; cors?: boolean; error?: (c: Context<Env>) => Response }
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 
