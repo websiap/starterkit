@@ -1,0 +1,4 @@
+{
+  "title": "SheetAPI",
+  "description": "Ubah Google Sheets menjadi REST API. Tempel URL spreadsheet, atur izin baca dan tulis, kelola kunci tiap API, dan pantau penggunaan 30 hari terakhir."
+}
