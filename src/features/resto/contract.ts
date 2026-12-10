@@ -13,7 +13,7 @@ export type RestoError = { error: string; status: number; current?: unknown }
 /** The outlet and role the current user acts as. `outletId` is absent for company-level scope. */
 export type Access = { companyId: number; outletId?: number; role: RestoRole }
 
-export type MeOutlet = { id: number; code: string; name: string; active: boolean; role: RestoRole }
+export type MeOutlet = { id: number; code: string; name: string; active: boolean; role: RestoRole; flow: OutletFlow }
 export type MeCompany = { id: number; name: string; admin: boolean; outlets: MeOutlet[] }
 export type Me = { companies: MeCompany[] }
 
@@ -59,8 +59,26 @@ function text(value: unknown, min: number, max: number): string | null {
 
 export type Company = { id: number; name: string }
 export type Outlet = { id: number; code: string; name: string; address: string; timezone: string; active: boolean }
-/** An outlet with its receipt identity, shown to every role of the outlet. */
-export type OutletDetail = Outlet & { receiptHeader: string; receiptFooter: string }
+/** An outlet with its receipt identity and flow options, shown to every role of the outlet. */
+export type OutletDetail = Outlet & { receiptHeader: string; receiptFooter: string; flow: OutletFlow }
+
+/**
+ * Which steps people perform at an outlet (SPEC "Outlet flow options"). Off means the shortened step: one kitchen
+ * button instead of two, no waiter screen (ready lines are delivered at once), bills close by hand instead of automatically.
+ */
+export type OutletFlow = { twoStepKitchen: boolean; waiterScreen: boolean; autoClose: boolean }
+/** New outlets start with the short flow. Outlets from before the options keep the full one (migration resto_0008). */
+export const DEFAULT_FLOW: OutletFlow = { twoStepKitchen: false, waiterScreen: false, autoClose: true }
+export const FULL_FLOW: OutletFlow = { twoStepKitchen: true, waiterScreen: true, autoClose: false }
+
+/** Any subset of the three options, each a boolean; at least one. */
+export function parseFlowEdit(value: unknown): Partial<OutletFlow> | null {
+  const keys = ['twoStepKitchen', 'waiterScreen', 'autoClose'] as const
+  if (!isRecord(value) || !onlyKeys(value, [...keys]) || !Object.keys(value).length) return null
+  const result: Partial<OutletFlow> = {}
+  for (const key of keys) if (key in value) { if (typeof value[key] !== 'boolean') return null; result[key] = value[key] }
+  return result
+}
 export type Station = { id: number; name: string; active: boolean }
 export type Table = { id: number; label: string; area: string; capacity: number | null; active: boolean }
 /** An outlet's role assignment; `stationIds` is only ever non-empty for kitchen staff. */
@@ -393,7 +411,22 @@ export type QueueItem = {
   name: string; qty: number; note: string; modifiers: string[]; stationId: number | null; stationName: string | null
   status: ItemStatus; sentAt: string | null; statusChangedAt: string | null
 }
-export type KitchenQueue = { stations: { id: number; name: string }[]; items: QueueItem[] }
+export type KitchenQueue = { stations: { id: number; name: string }[]; items: QueueItem[]; twoStepKitchen: boolean }
+
+export type ItemsAdvance = { to: ItemStatus; items: { id: number; from: ItemStatus }[] }
+/** Several lines moved to one state together (a kitchen card): 1 to 100 distinct lines, each with the state the screen showed. */
+export function parseAdvance(value: unknown): ItemsAdvance | null {
+  if (!isRecord(value) || !onlyKeys(value, ['to', 'items']) || !(ITEM_STATUSES as readonly unknown[]).includes(value.to) || !Array.isArray(value.items)) return null
+  if (!value.items.length || value.items.length > 100) return null
+  const items: ItemsAdvance['items'] = []
+  for (const item of value.items) {
+    if (!isRecord(item) || !onlyKeys(item, ['id', 'from']) || !(ITEM_STATUSES as readonly unknown[]).includes(item.from)) return null
+    const id = parseIdNumber(item.id)
+    if (id === null || items.some(i => i.id === id)) return null
+    items.push({ id, from: item.from as ItemStatus })
+  }
+  return { to: value.to as ItemStatus, items }
+}
 /** Ready lines of one table (several bills may share it), or of one bill for takeaway and dine-in without a table. */
 export type ReadyGroup = { key: string; kind: 'TABLE' | 'BILL'; tableLabel: string | null; billNumber: string | null; items: QueueItem[] }
 export type ReadyList = { groups: ReadyGroup[] }

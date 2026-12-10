@@ -15,5 +15,15 @@ export async function changeItemStatus(outletId: number, item: { id: number; sta
   }
 }
 
+/** Moves several lines (a kitchen card) to `to` together, all or nothing; a 409 refetches every query, as above. */
+export async function advanceItems(outletId: number, items: { id: number; status: ItemStatus }[], to: ItemStatus) {
+  try {
+    await request(`/api/resto/outlets/${outletId}/items/advance`, 'POST', { to, items: items.map((i) => ({ id: i.id, from: i.status })) })
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 409) void queryClient.invalidateQueries()
+    throw error
+  }
+}
+
 export const clock = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' })
 export const timeOf = (iso: string | null) => iso ? clock.format(new Date(iso)) : '—'

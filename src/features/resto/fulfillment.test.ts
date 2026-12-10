@@ -416,7 +416,7 @@ describe('the kitchen queue', () => {
     expect((await queue(w, w.boss.cookie, `?stationId=${otherStation.id}`)).status).toBe(404) // a station of outlet B
     expect((await queue(w, w.boss.cookie, '?stationId=abc')).status).toBe(400)
     await api(`${base(w.a)}/staff/${w.staff.kitchen.id}/stations`, w.boss.cookie, 'PUT', { stationIds: [] })
-    expect((await queue(w, w.staff.kitchen.cookie)).body).toEqual({ stations: [], items: [] })
+    expect((await queue(w, w.staff.kitchen.cookie)).body).toEqual({ stations: [], items: [], twoStepKitchen: true })
   })
 
   it('is closed to cashiers and waiters, and to other outlets and companies', async () => {

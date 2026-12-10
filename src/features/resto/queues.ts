@@ -1,4 +1,5 @@
 import type { ItemStatus, KitchenQueue, QueueItem, ReadyGroup, ReadyList, RestoError, ServiceType } from './contract'
+import { outletFlow } from './outlet'
 import { authorize, forbidden, notFound } from './scope'
 
 // What the kitchen and the waiters see. Both read live from the lines themselves (there is no separate ticket
@@ -46,18 +47,21 @@ export function kitchenQueue(sql: SqlStorage, userId: number, outletId: number, 
     if (own && !own.has(stationId)) return forbidden
   }
   const ids = stationId !== null ? [stationId] : own ? stations.map(s => s.id) : null
-  if (ids && !ids.length) return { stations, items: [] }
+  const { twoStepKitchen } = outletFlow(sql, outletId)
+  if (ids && !ids.length) return { stations, items: [], twoStepKitchen }
   const where = `i.outlet_id = ? AND i.status IN ('SENT', 'IN_PREP')${ids ? ` AND i.station_id IN (${ids.map(() => '?').join(', ')})` : ''}`
-  return { stations, items: lines(sql, where, [outletId, ...(ids ?? [])], 'COALESCE(i.sent_at, i.created_at), i.id').map(publicItem) }
+  return { stations, items: lines(sql, where, [outletId, ...(ids ?? [])], 'COALESCE(i.sent_at, i.created_at), i.id').map(publicItem), twoStepKitchen }
 }
 
 /**
  * Lines that are ready to carry, oldest first, grouped by table (several bills may share one) or, for takeaway and
  * dine-in without a table, by bill. Groups are ordered by their oldest ready line. For waiters and cashier-level roles.
+ * An outlet without the waiter screen has no such list (404): its ready lines are delivered at once.
  */
 export function readyList(sql: SqlStorage, userId: number, outletId: number): ReadyList | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'waiter', 'cashier')
   if ('error' in scope) return scope
+  if (!outletFlow(sql, outletId).waiterScreen) return notFound
   const groups = new Map<string, ReadyGroup>()
   for (const line of lines(sql, "i.outlet_id = ? AND i.status = 'READY'", [outletId], 'COALESCE(i.status_changed_at, i.created_at), i.id')) {
     const onTable = line.serviceType === 'DINE_IN' && line.tableId !== null

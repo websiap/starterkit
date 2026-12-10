@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { FULL_FLOW } from './contract'
 
 export const MEMBER_PASSWORD = 'Permanent-member-123!'
 
@@ -49,6 +50,9 @@ export async function api<T = any>(path: string, cookie: string, method = 'GET',
 export const createCompany = (admin: string, name: string, adminUsername: string) =>
   api<{ company: { id: number; name: string } }>('/api/admin/resto/companies', admin, 'POST', { name, adminUsername })
 
+/** Sets an outlet's flow options (any subset) as `cookie`. */
+export const flow = (cookie: string, outletId: number, options: Record<string, boolean>) => api<{ outlet: { flow: Record<string, boolean> } }>(`/api/resto/outlets/${outletId}/flow`, cookie, 'PUT', options)
+
 export async function createOutlet(cookie: string, companyId: number, code: string, name = code) {
   const result = await api<{ outlet: { id: number } }>(`/api/resto/companies/${companyId}/outlets`, cookie, 'POST', { code, name })
   if (result.status !== 201) throw new Error(`create outlet ${code} failed: ${result.status} ${JSON.stringify(result.body)}`)
@@ -58,6 +62,8 @@ export async function createOutlet(cookie: string, companyId: number, code: stri
 /**
  * Company "Ahwal" with outlets A and B, run through the real APIs: `boss` is its company admin, and one account
  * per outlet role works at outlet A. `admin` is the starter admin, who has no restaurant access by itself.
+ * Both outlets use the full flow (two kitchen steps, waiter screen, closing by hand), as every outlet did before
+ * the flow options; tests of the short flow switch it themselves (`flow`).
  */
 export async function setupCompany() {
   const { cookie: admin, user: owner } = await bootstrapAdmin()
@@ -67,6 +73,7 @@ export async function setupCompany() {
   const companyId = created.body.company.id
   const a = await createOutlet(boss.cookie, companyId, 'AAA', 'Outlet A')
   const b = await createOutlet(boss.cookie, companyId, 'BBB', 'Outlet B')
+  for (const id of [a, b]) expectOk((await flow(boss.cookie, id, FULL_FLOW)).status, 200)
   const staff = {} as Staff
   for (const role of ['supervisor', 'cashier', 'waiter', 'kitchen'] as const) {
     const account = await member(admin, role)

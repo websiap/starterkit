@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { queryClient, request } from '@/ui/shared'
@@ -31,10 +32,10 @@ function Group({ group, busy, deliver }: { group: ReadyGroup; busy: Set<number>;
   </li>
 }
 
-function Board({ outletId }: { outletId: number }) {
+function Board({ outletId, waiterScreen }: { outletId: number; waiterScreen: boolean }) {
   const poll = useFallbackInterval()
   const [busy, setBusy] = useState<Set<number>>(new Set())
-  const ready = useQuery<ReadyList>({ queryKey: [`/api/resto/outlets/${outletId}/ready`], refetchInterval: poll })
+  const ready = useQuery<ReadyList>({ queryKey: [`/api/resto/outlets/${outletId}/ready`], refetchInterval: poll, enabled: waiterScreen })
   const deliver = async (item: QueueItem) => {
     setBusy((b) => new Set(b).add(item.id))
     try { await changeItemStatus(outletId, item, 'DELIVERED'); toast.success(`${item.name} diantar.`) }
@@ -50,8 +51,9 @@ function Board({ outletId }: { outletId: number }) {
   }
   return <div className="space-y-4">
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Siap diantar</h1><p className="text-sm text-muted-foreground">Dikelompokkan per meja, atau per bill untuk bawa pulang. Yang paling lama siap ada di atas.</p></div>
-    <Freshness query={ready} />
-    {ready.isPending && <Skeleton className="h-40 w-full" />}
+    {!waiterScreen && <Alert role="status"><AlertDescription>Outlet ini tidak memakai layar pelayan: pesanan yang selesai dari dapur langsung dianggap diantar. Supervisor dapat mengubahnya di Pengaturan outlet → Alur pesanan.</AlertDescription></Alert>}
+    {waiterScreen && <Freshness query={ready} />}
+    {waiterScreen && ready.isPending && <Skeleton className="h-40 w-full" />}
     {ready.data && !ready.data.groups.length && <p className="text-sm text-muted-foreground">Belum ada pesanan yang siap diantar.</p>}
     {ready.data && <ul className="grid gap-3 lg:grid-cols-2">{ready.data.groups.map((g) => <Group key={g.key} group={g} busy={busy} deliver={deliver} />)}</ul>}
     <section className="space-y-3" aria-labelledby="occupied"><h2 id="occupied" className="text-lg font-semibold">Meja terisi</h2>
@@ -68,6 +70,6 @@ function Board({ outletId }: { outletId: number }) {
 /** Ready lines for waiters (and cashier-level roles), delivered one by one. */
 export default function WaiterScreen() {
   return <OutletGate roles={['waiter', 'cashier']} denied="Hanya pelayan, kasir, supervisor, dan admin perusahaan yang dapat membuka layar antar.">
-    {({ outletId }) => <Board outletId={outletId} />}
+    {({ outletId, outlet }) => <Board outletId={outletId} waiterScreen={outlet.flow.waiterScreen} />}
   </OutletGate>
 }

@@ -33,6 +33,19 @@ export function closeBill(storage: Storage, userId: number, outletId: number, bi
   })
 }
 
+/**
+ * Automatic closure (outlet option "Tutup otomatis"): called inside the transaction of a settlement, delivery, or void,
+ * it closes the bill when that write made it eligible, with that write's actor and time. Does nothing otherwise.
+ */
+export function closeIfDone(sql: SqlStorage, companyId: number, outletId: number, userId: number, billId: number, now: Date): boolean {
+  const bill = sql.exec<{ number: string; n: number }>(`SELECT b.number, (${UNDELIVERED}) AS n FROM resto_bills b
+    WHERE b.id = ? AND b.outlet_id = ? AND b.status = 'PAID' AND b.closed_at IS NULL`, billId, outletId).toArray()[0]
+  if (!bill || bill.n) return false
+  sql.exec('UPDATE resto_bills SET closed_by = ?, closed_at = ? WHERE id = ?', userId, now.toISOString(), billId)
+  writeAudit(sql, { companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.close', detail: `${bill.number} (otomatis)` })
+  return true
+}
+
 type Row = { id: number; number: string; status: BillStatus; service_type: ServiceType; customer_name: string; table_id: number; label: string; area: string; undelivered: number }
 const tableBills = (sql: SqlStorage, outletId: number, tableId?: number) => sql.exec<Row>(
   `SELECT b.id, b.number, b.status, b.service_type, b.customer_name, b.table_id, t.label, t.area, (${UNDELIVERED}) AS undelivered

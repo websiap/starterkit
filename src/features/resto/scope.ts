@@ -47,8 +47,8 @@ export function authorize(sql: SqlStorage, userId: number, target: Target, ...ne
 
 /** Companies and outlets the user may act in, for the outlet selector. */
 export function me(sql: SqlStorage, userId: number): Me {
-  const rows = sql.exec<{ company_id: number; company_name: string; is_admin: number; outlet_id: number | null; code: string | null; name: string | null; active: number | null; role: RestoRole | null }>(
-    `SELECT c.id AS company_id, c.name AS company_name, m.is_admin, o.id AS outlet_id, o.code, o.name, o.active,
+  const rows = sql.exec<{ company_id: number; company_name: string; is_admin: number; outlet_id: number | null; code: string | null; name: string | null; active: number | null; role: RestoRole | null; t: number | null; w: number | null; a: number | null }>(
+    `SELECT c.id AS company_id, c.name AS company_name, m.is_admin, o.id AS outlet_id, o.code, o.name, o.active, o.two_step_kitchen AS t, o.waiter_screen AS w, o.auto_close AS a,
         CASE WHEN m.is_admin = 1 THEN 'company_admin' ELSE s.role END AS role
       FROM resto_members m
       JOIN users u ON u.id = m.user_id AND u.active = 1
@@ -61,7 +61,8 @@ export function me(sql: SqlStorage, userId: number): Me {
   for (const row of rows) {
     let company = companies.at(-1)
     if (company?.id !== row.company_id) companies.push(company = { id: row.company_id, name: row.company_name, admin: row.is_admin === 1, outlets: [] })
-    if (row.outlet_id !== null && row.role) company.outlets.push({ id: row.outlet_id, code: row.code!, name: row.name!, active: row.active === 1, role: row.role })
+    if (row.outlet_id !== null && row.role) company.outlets.push({ id: row.outlet_id, code: row.code!, name: row.name!, active: row.active === 1, role: row.role,
+      flow: { twoStepKitchen: row.t === 1, waiterScreen: row.w === 1, autoClose: row.a === 1 } })
   }
   return { companies }
 }

@@ -1,6 +1,8 @@
 import { parseSettle, type Bill, type Receipt, type RestoError } from './contract'
 import { writeAudit } from './audit'
 import { billRow, billTotal, conflict, loadBill } from './bills'
+import { closeIfDone } from './closure'
+import { outletFlow } from './outlet'
 import { authorize, notFound } from './scope'
 import { localDate } from './time'
 
@@ -61,6 +63,7 @@ export function settleBill(storage: Storage, userId: number, outletId: number, b
     sql.exec('INSERT INTO resto_receipts (bill_id, settlement_id, outlet_id, snapshot, created_at) VALUES (?, ?, ?, ?, ?)', billId, settlementId, outletId, JSON.stringify(receipt), at)
     sql.exec("INSERT INTO resto_operations (outlet_id, key, kind, payload, result) VALUES (?, ?, 'bill.settle', ?, ?)", outletId, input.key, payload, JSON.stringify({ billId }))
     writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.settle', detail: `${bill.number}: ${total}` })
+    if (outletFlow(sql, outletId).autoClose) closeIfDone(sql, scope.companyId, outletId, userId, billId, now)
     return { bill: loadBill(sql, outletId, billId)! }
   })
 }

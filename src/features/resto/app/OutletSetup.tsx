@@ -5,12 +5,13 @@ import { Button } from '@/ui/components/button'
 import { Separator } from '@/ui/components/separator'
 import { Skeleton } from '@/ui/components/skeleton'
 import { useMe, useOutletId } from './ActiveOutlet'
+import FlowPanel from './setup/FlowPanel'
 import KitchenStaffPanel from './setup/KitchenStaffPanel'
 import ReceiptPanel from './setup/ReceiptPanel'
 import StationsPanel from './setup/StationsPanel'
 import TablesPanel from './setup/TablesPanel'
 
-/** Outlet setup for supervisors and company admins: stations, tables, kitchen assignments, receipt identity. */
+/** Outlet setup for supervisors and company admins: order flow, stations, tables, kitchen assignments, receipt identity. */
 export default function OutletSetup() {
   const outletId = useOutletId()
   const me = useMe()
@@ -25,8 +26,9 @@ export default function OutletSetup() {
   return <div className="space-y-8">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Pengaturan {outlet.name}</h1>
-      <p className="text-sm text-muted-foreground">Stasiun dapur, meja, penugasan staf dapur, dan teks struk untuk outlet {outlet.code}.</p>
+      <p className="text-sm text-muted-foreground">Alur pesanan, stasiun dapur, meja, penugasan staf dapur, dan teks struk untuk outlet {outlet.code}.</p>
     </div>
+    <FlowPanel outletId={outletId} /><Separator />
     <StationsPanel outletId={outletId} /><Separator />
     <TablesPanel outletId={outletId} /><Separator />
     <KitchenStaffPanel outletId={outletId} /><Separator />

@@ -1,13 +1,20 @@
-import { parseNewOutlet, parseOutletEdit, parseReceiptEdit, type OutletDetail, type RestoError } from './contract'
+import { DEFAULT_FLOW, parseFlowEdit, parseNewOutlet, parseOutletEdit, parseReceiptEdit, type OutletDetail, type OutletFlow, type RestoError } from './contract'
 import { writeAudit } from './audit'
 import { outletHasBills, outletHasUnfinishedWork } from './blockers'
 import { authorize, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-type OutletRow = Omit<OutletDetail, 'active'> & { active: number }
+type OutletRow = Omit<OutletDetail, 'active' | 'flow'> & { active: number; two_step_kitchen: number; waiter_screen: number; auto_close: number }
 
-const COLUMNS = 'id, code, name, address, timezone, active, receipt_header AS receiptHeader, receipt_footer AS receiptFooter'
-const outlet = (row: OutletRow): OutletDetail => ({ ...row, active: row.active === 1 })
+const COLUMNS = 'id, code, name, address, timezone, active, receipt_header AS receiptHeader, receipt_footer AS receiptFooter, two_step_kitchen, waiter_screen, auto_close'
+const outlet = ({ two_step_kitchen, waiter_screen, auto_close, ...row }: OutletRow): OutletDetail =>
+  ({ ...row, active: row.active === 1, flow: { twoStepKitchen: two_step_kitchen === 1, waiterScreen: waiter_screen === 1, autoClose: auto_close === 1 } })
+
+/** The flow options of an outlet (SPEC "Outlet flow options"). The outlet must exist. */
+export function outletFlow(sql: SqlStorage, outletId: number): OutletFlow {
+  const row = sql.exec<{ t: number; w: number; a: number }>('SELECT two_step_kitchen AS t, waiter_screen AS w, auto_close AS a FROM resto_outlets WHERE id = ?', outletId).one()
+  return { twoStepKitchen: row.t === 1, waiterScreen: row.w === 1, autoClose: row.a === 1 }
+}
 
 export function listOutlets(sql: SqlStorage, userId: number, companyId: number): { outlets: OutletDetail[] } | RestoError {
   const scope = authorize(sql, userId, { companyId }, 'company_admin')
@@ -22,7 +29,8 @@ export function createOutlet(storage: Storage, userId: number, companyId: number
     const scope = authorize(storage.sql, userId, { companyId }, 'company_admin')
     if ('error' in scope) return scope
     if (storage.sql.exec('SELECT 1 FROM resto_outlets WHERE company_id = ? AND code = ?', companyId, input.code).toArray().length) return { error: 'Kode outlet sudah dipakai.', status: 409 }
-    const created = storage.sql.exec<OutletRow>(`INSERT INTO resto_outlets (company_id, code, name, address) VALUES (?, ?, ?, ?) RETURNING ${COLUMNS}`, companyId, input.code, input.name, input.address).one()
+    const created = storage.sql.exec<OutletRow>(`INSERT INTO resto_outlets (company_id, code, name, address, two_step_kitchen, waiter_screen, auto_close) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
+      companyId, input.code, input.name, input.address, Number(DEFAULT_FLOW.twoStepKitchen), Number(DEFAULT_FLOW.waiterScreen), Number(DEFAULT_FLOW.autoClose)).one()
     writeAudit(storage.sql, { companyId, outletId: created.id, actorUserId: userId, entity: 'outlet', entityId: String(created.id), action: 'outlet.create' })
     return { outlet: outlet(created) }
   })
@@ -73,6 +81,34 @@ export function updateReceipt(storage: Storage, userId: number, outletId: number
     const updated = storage.sql.exec<OutletRow>(`UPDATE resto_outlets SET receipt_header = coalesce(?, receipt_header), receipt_footer = coalesce(?, receipt_footer) WHERE id = ? RETURNING ${COLUMNS}`,
       input.header ?? null, input.footer ?? null, outletId).one()
     writeAudit(storage.sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'outlet', entityId: String(outletId), action: 'outlet.receipt' })
+    return { outlet: outlet(updated) }
+  })
+}
+
+const FLOW_WORDS: Record<keyof OutletFlow, string> = { twoStepKitchen: 'dapur dua langkah', waiterScreen: 'layar pelayan', autoClose: 'tutup otomatis' }
+
+/**
+ * Flow options, set by a supervisor of the outlet or a company admin; each change is audited. The waiter screen cannot
+ * be turned off while lines wait on it (READY): nobody would see them.
+ */
+export function updateFlow(storage: Storage, userId: number, outletId: number, value: unknown): { outlet: OutletDetail } | RestoError {
+  const input = parseFlowEdit(value)
+  if (!input) return { error: 'Pengaturan alur tidak valid.', status: 400 }
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const scope = authorize(sql, userId, { outletId }, 'supervisor')
+    if ('error' in scope) return scope
+    const current = outletFlow(sql, outletId)
+    const next = { ...current, ...input }
+    if (current.waiterScreen && !next.waiterScreen) {
+      const waiting = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM resto_bill_items WHERE outlet_id = ? AND status = 'READY'", outletId).one().n
+      if (waiting) return { error: `Layar pelayan belum bisa dimatikan: ${waiting} item siap masih menunggu diantar.`, status: 409, current: { waiting } }
+    }
+    const changes = (Object.keys(FLOW_WORDS) as (keyof OutletFlow)[]).filter(key => next[key] !== current[key])
+    const updated = sql.exec<OutletRow>(`UPDATE resto_outlets SET two_step_kitchen = ?, waiter_screen = ?, auto_close = ? WHERE id = ? RETURNING ${COLUMNS}`,
+      Number(next.twoStepKitchen), Number(next.waiterScreen), Number(next.autoClose), outletId).one()
+    if (changes.length) writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'outlet', entityId: String(outletId), action: 'outlet.flow',
+      detail: changes.map(key => `${FLOW_WORDS[key]}: ${next[key] ? 'aktif' : 'nonaktif'}`).join(', ') })
     return { outlet: outlet(updated) }
   })
 }

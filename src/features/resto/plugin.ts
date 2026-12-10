@@ -362,6 +362,13 @@ const plugin = definePlugin({
     INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
   END;`,
     },
+    {
+      // Outlets that exist keep the full flow they had (1, 1, 0); createOutlet writes the short flow for new ones.
+      name: 'resto_0008_flow_options',
+      sql: `ALTER TABLE resto_outlets ADD COLUMN two_step_kitchen INTEGER NOT NULL DEFAULT 1 CHECK(two_step_kitchen IN (0, 1));
+  ALTER TABLE resto_outlets ADD COLUMN waiter_screen INTEGER NOT NULL DEFAULT 1 CHECK(waiter_screen IN (0, 1));
+  ALTER TABLE resto_outlets ADD COLUMN auto_close INTEGER NOT NULL DEFAULT 0 CHECK(auto_close IN (0, 1));`,
+    },
   ],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */
   init: ({ state }) => restoLive.enableAutoPong(state),
@@ -380,6 +387,7 @@ const plugin = definePlugin({
     restoUpdateMember: write(({ storage, state }, userId: number, companyId: number, memberId: number, input: unknown) => revoked(state, restoMembers.updateMember(storage, userId, companyId, memberId, input), memberId)),
     restoSetStaffRole: write(({ storage, state }, userId: number, companyId: number, memberId: number, outletId: number, input: unknown) => revoked(state, restoMembers.setStaffRole(storage, userId, companyId, memberId, outletId, input), memberId)),
     restoOutlet: read(({ sql }, userId: number, outletId: number) => restoOutlet.getOutlet(sql, userId, outletId)),
+    restoUpdateFlow: write(({ storage }, userId: number, outletId: number, input: unknown) => restoOutlet.updateFlow(storage, userId, outletId, input)),
     restoUpdateReceipt: write(({ storage }, userId: number, outletId: number, input: unknown) => restoOutlet.updateReceipt(storage, userId, outletId, input)),
     restoStations: read(({ sql }, userId: number, outletId: number) => restoSetup.listStations(sql, userId, outletId)),
     restoCreateStation: write(({ storage }, userId: number, outletId: number, input: unknown) => restoSetup.createStation(storage, userId, outletId, input)),
@@ -413,6 +421,7 @@ const plugin = definePlugin({
     restoCancelItem: write(({ storage, state }, userId: number, outletId: number, billId: number, itemId: number, input: unknown) => done(state, restoItems.cancelItem(storage, userId, outletId, billId, itemId, input))),
     restoSubmitBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoFulfillment.submitBill(storage, userId, outletId, billId, input))),
     restoSplitBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoSplit.splitBill(storage, userId, outletId, billId, input))),
+    restoAdvanceItems: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, restoFulfillment.advanceItems(storage, userId, outletId, input))),
     restoItemStatus: write(({ storage, state }, userId: number, outletId: number, itemId: number, input: unknown) => done(state, restoFulfillment.changeStatus(storage, userId, outletId, itemId, input))),
     restoKitchenQueue: read(({ sql }, userId: number, outletId: number, stationId: number | null) => restoQueues.kitchenQueue(sql, userId, outletId, stationId)),
     restoCompanyReport: read(({ sql }, userId: number, companyId: number, query: restoReports.ReportQuery) => restoReports.companyReport(sql, userId, companyId, query)),

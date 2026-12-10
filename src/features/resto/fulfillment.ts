@@ -1,6 +1,8 @@
-import { parseEmpty, parseTransition, type Access, type Bill, type ItemStatus, type ItemTransition, type RestoError, type RestoRole } from './contract'
+import { parseAdvance, parseEmpty, parseTransition, type Access, type Bill, type ItemStatus, type ItemTransition, type OutletFlow, type RestoError, type RestoRole } from './contract'
 import { writeAudit } from './audit'
 import { billRow, conflict, loadBill } from './bills'
+import { closeIfDone } from './closure'
+import { outletFlow } from './outlet'
 import { authorize, forbidden, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -95,6 +97,35 @@ function apply(sql: SqlStorage, access: Access, userId: number, line: Line, rule
   return true
 }
 
+type Step = { line: Line; rule: Rule; reason: string | null }
+
+/**
+ * Every change one request makes to a line under the outlet's flow options, decided on copies so that nothing is
+ * written unless all are allowed. With the two-step kitchen off, SENT → READY is SENT → IN_PREP → IN_PREP → READY, each
+ * checked as if asked for. With the waiter screen off, a line reaching READY is also delivered by the same actor: that
+ * step is implied by the outlet's choice, so the actor's role is not checked for it.
+ */
+function plan(sql: SqlStorage, userId: number, access: Access, flow: OutletFlow, line: Line, from: ItemStatus, to: ItemStatus, reason: string | null): Step[] | RestoError {
+  const asked: [ItemStatus, ItemStatus][] = from === 'SENT' && to === 'READY' && !flow.twoStepKitchen ? [['SENT', 'IN_PREP'], ['IN_PREP', 'READY']] : [[from, to]]
+  const steps: Step[] = []
+  let current = line
+  for (const [a, b] of asked) {
+    const rule = decide(sql, userId, access, current, a, b, reason)
+    if ('error' in rule) return rule
+    steps.push({ line: current, rule, reason })
+    current = { ...current, status: b }
+  }
+  if (to === 'READY' && !flow.waiterScreen) steps.push({ line: current, rule: RULES.find(r => r.from === 'READY' && r.to === 'DELIVERED')!, reason: null })
+  return steps
+}
+
+/** Writes planned steps in order, then closes the bills they made eligible when the outlet closes automatically. False when a line changed meanwhile. */
+function carryOut(sql: SqlStorage, access: Access & { outletId: number }, userId: number, flow: OutletFlow, steps: Step[], now: Date): boolean {
+  for (const step of steps) if (!apply(sql, access, userId, step.line, step.rule, step.reason, now)) return false
+  if (flow.autoClose) for (const billId of new Set(steps.map(s => s.line.bill_id))) closeIfDone(sql, access.companyId, access.outletId, userId, billId, now)
+  return true
+}
+
 export type ItemResult = { item: { id: number; billId: number; status: ItemStatus; statusReason: string | null } }
 
 /**
@@ -108,10 +139,11 @@ export function transition(storage: Storage, userId: number, outletId: number, i
     if ('error' in scope) return scope
     const line = loadLine(sql, outletId, itemId, billId)
     if (!line) return notFound
-    const rule = decide(sql, userId, scope, line, input.from ?? line.status, input.to, input.reason)
-    if ('error' in rule) return rule
-    if (!apply(sql, scope, userId, line, rule, input.reason, now)) return stale(line, 'Item ini sudah berubah status. Muat ulang untuk melihat keadaan terbaru.')
-    return { item: { id: line.id, billId: line.bill_id, status: rule.to, statusReason: input.reason } }
+    const flow = outletFlow(sql, outletId)
+    const steps = plan(sql, userId, scope, flow, line, input.from ?? line.status, input.to, input.reason)
+    if ('error' in steps) return steps
+    if (!carryOut(sql, { ...scope, outletId }, userId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
+    return { item: { id: line.id, billId: line.bill_id, status: steps.at(-1)!.rule.to, statusReason: input.reason } }
   })
 }
 
@@ -137,14 +169,42 @@ export function submitBill(storage: Storage, userId: number, outletId: number, b
     const lines = sql.exec<{ id: number }>("SELECT id FROM resto_bill_items WHERE bill_id = ? AND status = 'ADDED' ORDER BY id", billId).toArray()
       .map(row => loadLine(sql, outletId, row.id)!)
     if (!lines.length) return conflict('Tidak ada item baru untuk dikirim.', { billStatus: bill.status })
-    const plan: { line: Line; rule: Rule }[] = []
+    const flow = outletFlow(sql, outletId)
+    const steps: Step[] = []
     for (const line of lines) {
-      const rule = decide(sql, userId, scope, line, 'ADDED', line.skip_kitchen ? 'READY' : 'SENT', null)
-      if ('error' in rule) return rule
-      plan.push({ line, rule })
+      const planned = plan(sql, userId, scope, flow, line, 'ADDED', line.skip_kitchen ? 'READY' : 'SENT', null)
+      if ('error' in planned) return planned
+      steps.push(...planned)
     }
-    for (const { line, rule } of plan) if (!apply(sql, scope, userId, line, rule, null, now)) return conflict('Item berubah saat dikirim. Muat ulang bill ini.')
-    writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.submit', detail: `${bill.number}: ${plan.length} item` })
+    writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.submit', detail: `${bill.number}: ${lines.length} item` })
+    if (!carryOut(sql, { ...scope, outletId }, userId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
     return { bill: loadBill(sql, outletId, billId)! }
+  })
+}
+
+/**
+ * Moves several lines to one state together, all or nothing: a kitchen card (one bill at one station) started or
+ * finished with one tap. Each line names the state the screen showed and passes the same rules and flow as one change.
+ */
+export function advanceItems(storage: Storage, userId: number, outletId: number, value: unknown, now = new Date()): { items: { id: number; billId: number; status: ItemStatus }[] } | RestoError {
+  const input = parseAdvance(value)
+  if (!input) return { error: 'Perubahan status tidak valid: isi status tujuan dan 1–100 item dengan status asalnya.', status: 400 }
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const scope = authorize(sql, userId, { outletId })
+    if ('error' in scope) return scope
+    const flow = outletFlow(sql, outletId)
+    const steps: Step[] = []
+    const items: { id: number; billId: number; status: ItemStatus }[] = []
+    for (const item of input.items) {
+      const line = loadLine(sql, outletId, item.id)
+      if (!line) return notFound
+      const planned = plan(sql, userId, scope, flow, line, item.from, input.to, null)
+      if ('error' in planned) return planned
+      steps.push(...planned)
+      items.push({ id: line.id, billId: line.bill_id, status: planned.at(-1)!.rule.to })
+    }
+    if (!carryOut(sql, { ...scope, outletId }, userId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
+    return { items }
   })
 }

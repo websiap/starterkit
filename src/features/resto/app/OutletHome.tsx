@@ -28,7 +28,7 @@ export default function OutletHome() {
     <div className="flex flex-wrap gap-2">
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor' || outlet.role === 'cashier') && <Button asChild><Link to={`/app/resto/o/${outlet.id}/cashier`}><Receipt />Kasir</Link></Button>}
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor' || outlet.role === 'kitchen') && <Button asChild variant={outlet.role === 'kitchen' ? 'default' : 'outline'}><Link to={`/app/resto/o/${outlet.id}/kitchen`}><ChefHat />Dapur</Link></Button>}
-      {outlet.role !== 'kitchen' && <Button asChild variant={outlet.role === 'waiter' ? 'default' : 'outline'}><Link to={`/app/resto/o/${outlet.id}/waiter`}><HandPlatter />Siap diantar</Link></Button>}
+      {outlet.role !== 'kitchen' && outlet.flow.waiterScreen && <Button asChild variant={outlet.role === 'waiter' ? 'default' : 'outline'}><Link to={`/app/resto/o/${outlet.id}/waiter`}><HandPlatter />Siap diantar</Link></Button>}
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/config`}><Settings2 />Pengaturan outlet</Link></Button>}
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/menu`}><UtensilsCrossed />Menu outlet</Link></Button>}
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/report`}><BarChart3 />Laporan</Link></Button>}
