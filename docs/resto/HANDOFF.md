@@ -2,18 +2,17 @@
 
 ## Status
 
-Local `usecase/resto` worktree: `/Users/fadlee/Projects/fullstack-hono-react-cf-resto`. Merged main through `a76932c166` without conflicts. The subsequent repair commit contains `package.json`, README and this handoff. User requested committing and pushing all repairs; no deployment requested. Feature progress remains in [PLAN.md](PLAN.md).
+Worktree: `/Users/fadlee/Projects/websiap-starterkit-resto` on `usecase/resto` (in sync with `origin/usecase/resto` at `9aa206bb` before this change). An older worktree at `/Users/fadlee/Projects/fullstack-hono-react-cf-resto` is behind; do not work there.
 
-## Repair
-
-`bun run test` now runs `vitest run --maxWorkers=2` rather than using the host-dependent default (seven workers here). Account-heavy fixtures still use real APIs, real 100,000-iteration password hashing and per-file isolated workerd runtimes. No retries, skipped tests, longer timeouts or application changes were added. Temporary diagnostic instrumentation in `test-helpers.ts` was removed.
-
-## Evidence
-
-The recorded cross-branch run had nine five-second timeouts across seven restaurant test files. Those seven files passed all 158 tests when run together; a later full diagnostic suite at default concurrency moved the timeout to `scope.test.ts` (5064ms), with 564/565 tests passing. Another suite ran concurrently during part of that diagnostic run, so external host load also matters. This supports resource contention rather than a fixed failure in the original nine operations; per-helper console timings were unavailable.
-
-With the two-worker script, identity/core-edit checks and `bun run check` passed; the complete Worker suite passed all 565 tests. The slowest test still took 4925ms against the unchanged 5000ms limit: this successful run is not proof against heavier host contention. Existing native-config, secret-discovery, event-handler and intentional backup-stream warnings remain.
+Steps 0 to 10 of [PLAN.md](PLAN.md) are done. [SPEC.md](SPEC.md) revision 2 (onboarding and navigation, one-screen cashier, outlet flow options, cashier shifts, AC-17 to AC-26) and PLAN.md steps 11 to 15 were agreed on 2026-12-11 and committed (docs only, not pushed). No code changed for revision 2 yet.
 
 ## Next
 
-Do not weaken production auth or inflate timeouts to hide slow fixture setup. If timeouts recur, profile the account setup cost under the actual host load before changing fixtures or scheduling again.
+1. Implement from step 11 (flow options), then 12 (shifts), 13 (cashier screen), 14 (product form), 15 (onboarding and navigation), test-first.
+
+## Good to know
+
+- Interactive mockup of the target screens: claude.ai artifact "Resto, revisi 2: mockup UI", https://claude.ai/artifact/UZkXx28RafHP8f6hgWH5cG (private to the user; SPEC.md wins when they differ).
+- Comparison app: notapintar.com (demo account in the user's browser). Its flow is summarized in the PLAN.md Log entry of 2026-12-10.
+- Local dev data was reset on 2026-12-10 at the user's request. It now holds `admin` / `Password123!@#`, company "Warung Websiap", outlet PST "Pusat" with station "Dapur", table 3, product Ayam Goreng (Rp18.000), and bill PST-20261210-0001 paid but not closed (item sent, not delivered).
+- `bun run test` runs with `--maxWorkers=2`; account-heavy fixtures are slow (see the 2026-11 Log). Do not inflate timeouts to hide it.

@@ -146,6 +146,47 @@ All files are in `tests/`. "Sweep" means `resto-acceptance.test.ts`.
 | AC-15 | `migrations.test.ts`, `authz.test.ts`, and the other starter tests stay green; `resto-acceptance` 401 sweep of every restaurant route and the starter-admin and rival-admin sweep |
 | AC-16 | `resto-settlement` "paid voids keep the sale (AC-16)" (real settlement); `resto-fulfillment` "voids a SENT prepaid line after settlement (AC-16)" |
 
+## Revision 2: simpler flows and cashier shifts
+
+Proposed 2026-12-10 and agreed 2026-12-11 in SPEC.md (sections marked **(rev 2)**, AC-17 to AC-26). Not started. The interactive mockup (claude.ai artifact "Resto, revisi 2: mockup UI", link in HANDOFF.md) shows the target screens; SPEC.md wins over it.
+
+Decisions agreed 2026-12-11:
+- Settlement always requires the actor's open shift; an outlet cannot turn this off.
+- Blind close: the difference is shown only after the count is entered.
+- Kitchen age cues at 10 and 20 minutes.
+- Flow option defaults for new outlets: two-step kitchen off, waiter screen off, auto-close on. Existing outlets keep today's behaviour (all slow variants) unless changed.
+
+Before planning a step, look for the piece on `main` and other branches first (AGENTS.md "Reuse before building"); nothing for cash shifts was found on 2026-12-10.
+
+### 11. Outlet flow options (AC-21)
+- [ ] Migration `resto_0008_flow_options`: outlet columns `two_step_kitchen`, `waiter_screen`, `auto_close` (existing outlets: 1, 1, 0; new outlets: 0, 0, 1).
+- [ ] `fulfillment.ts`: shortened steps apply every intermediate transition in one transaction and record each; auto-close in the transaction that makes a bill eligible. Waiter API answers 404 when the screen is off.
+- [ ] UI: "Alur pesanan" panel in outlet settings; kitchen card per bill and station with one Selesai button, age cue, sound toggle.
+- [ ] Tests: AC-21, and AC-05/AC-06 still green with slow variants.
+
+### 12. Cashier shifts (AC-22 to AC-26)
+- [ ] Migration `resto_0009_shifts`: shifts (outlet, owner, number, float, opened/closed, counted, expected, difference, note, closer), cash movements (append-only), `shift_id` on settlements.
+- [ ] `shifts.ts`: open (operation key), cash in/out, expected cash, close, force-close; settlement requires and records the actor's open shift (same transaction). Every write method in `write(...)`.
+- [ ] Reports: shift and cashier filters; shift recap.
+- [ ] UI: open-shift prompt from Bayar and from the Shift page, cash in/out dialog, close with counted cash and difference, shift list and recap print.
+- [ ] Tests: AC-22 to AC-26; existing settlement tests open a shift in their helpers.
+
+### 13. Cashier screen (AC-19, AC-20)
+- [ ] Server: create bill on first item; Simpan (submit + postpaid) and Bayar (prepaid settle + submit in one transaction); mode fixed after first submission or settlement.
+- [ ] UI: one-screen cashier (menu grid, order panel, phone bottom sheet), Pesanan terbuka button and page, payment dialog with quick cash and large change, success screen, keyboard shortcuts. Split, move, cancel, void under "Lainnya".
+- [ ] Tests: AC-19, AC-20; browser walkthrough.
+
+### 14. Product form (AC-18)
+- [ ] One server method writing product and menu entries atomically; default "Dapur" station created with every new outlet (and once for existing outlets without a station).
+- [ ] UI: product form with price, kitchen, choices, outlets and "harga khusus".
+- [ ] Tests: AC-18, AC-01 unchanged.
+
+### 15. Onboarding and navigation (AC-17)
+- [ ] Setup wizard in the restaurant area for a starter administrator without a company; resumable; setup checklist on the outlet home; empty states with actions.
+- [ ] Sidebar entries per role for the active outlet (`client.ts` `nav`), remove hub-only pages; disable `notes` and `mcp` in `src/project/config.ts` (check the plugin names first).
+- [ ] Interface wording per SPEC "Words".
+- [ ] Tests: AC-17; browser walkthrough from an empty database, step count recorded here against the baseline.
+
 ## Log
 - 2026-11-12 (step 0): Baseline green on `usecase/resto` (18 test files, 169 tests; `check` and `build` clean). Branch pushed to `origin`.
 - 2026-11-12 (step 0): `tests/resto-helpers.ts` has only `member()` (global account via the starter admin API, forced password change done). `setupCompany()` needs the company and membership APIs, so it lands in step 2 with the first test that uses it.
@@ -220,3 +261,4 @@ All files are in `tests/`. "Sweep" means `resto-acceptance.test.ts`.
 - 2026-11-13 (merge of `main`, backup lock): `main` requires every `Db` method that writes to run inside `this.#lock.write(...)` and be listed in `METHOD_KINDS` (`tests/backup-lock.test.ts` fails otherwise). Done here: the 34 `resto*` methods that take `this.ctx.storage` are wrapped in the lock (`#lock.write(() => this.#done(...))`, `#revoked` for the two membership methods) and listed under `write`; the 24 `resto*` methods that take `this.sql` are listed under `read`; `fetch` (WebSocket upgrade, writes nothing) is listed under `read`. `done` and `revoked` became `#private` so they are not RPC methods. A new resto write method must be wrapped and listed the same way. A backup holds writes for a moment, so a resto write during a backup waits (at most 10 s, then 503), and `#done()` runs inside the lock callback, so the live notices are flushed right after the write, before the lock is released.
 - 2026-11-13 (merge of `main`, verified): `tsc --noEmit`, `bun run build`, and `bun run test` (34 files, 422 tests) pass. Vitest reports one unhandled rejection ("ReadableStream received over RPC disconnected prematurely") from `tests/backup-server.test.ts`; it also happens on `main` with no resto code, so it is not caused by this branch. 
 - 2026-11-13 (merge of `main`, backup against a running outlet): ran `vite dev` from a scratch worktree (fresh state, removed afterwards; the real `.wrangler/state` was not touched), seeded a company, outlet, Bar station, two products, kitchen and cashier accounts, and 153 bills through the API, and kept the kitchen screen open in a browser as the kitchen account. Four parallel cashier workers created, filled, and submitted bills while the starter admin took 10 full backups back to back (ticket, then download, read slowly). Result: 144 writes, 103 of them overlapping a backup, all answered 200 or 201 (no 503); the slowest write took 106 ms; each backup took 53 to 117 ms (the database was about 0.4 MB, so this does not show the 10 s wait limit). The open kitchen screen filled up to 94 queued lines and its "Diperbarui" time moved on with no page reload, so live notices kept flowing while backups ran. The last dump loaded into `sqlite3` with `integrity_check` ok, no `foreign_key_check` rows, no items without a bill, no half-submitted bill, all 15 `resto*` triggers and the 11 migration rows present, and an empty `resto_live_events`. Not covered: a database large enough to hold the lock for seconds, and a backup taken from the admin page in the browser (same two routes as the script).
+- 2026-12-10 (revision 2 proposed): walked the app from an empty local database (`.wrangler/state` reset at the user's request) to the first paid bill: about 25 steps across 8 pages (admin area for the company, outlets, catalog without prices, outlet settings for a station and a table, outlet menu for price, station, and publishing, cashier board, new-bill dialog, quantity dialog, separate "Kirim ke dapur", payment). The bill could not close until the kitchen tapped two steps and a waiter delivered. Compared with notapintar.com (demo account): one-screen cashier, about 5 taps to a paid order with automatic kitchen ticket, "Tunda" for open orders, one-tap kitchen cards, cashier shifts with float and drawer difference. SPEC.md revision 2 and steps 11 to 15 written; no code changed.
