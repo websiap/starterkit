@@ -27,7 +27,7 @@ export type PaletteCommand = {
 export function commandList(area: AreaName, user: AuthUser, modules: ClientModules, project: ProjectConfig): PaletteCommand[] {
   const { role } = user
   const pages: PaletteCommand[] = navGroups(area, user, modules, project).flatMap((group) => group.items)
-    .map((item) => ({ id: `page:${item.path}`, label: item.label, group: 'Halaman', icon: item.icon, href: item.path }))
+    .map((item) => ({ id: `page:${item.path}`, label: item.label, group: 'Halaman', icon: item.icon, href: item.href }))
   const areas: AreaName[] = project.areas === 'combined' ? (role === 'admin' ? ['app', 'admin'] : ['app']) : [area]
   const commands = clientHooks(modules, project).flatMap((client) => client.commands ?? [])
     .filter((command: Command) => areas.includes(command.area) && (!command.role || command.role === role))
