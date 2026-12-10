@@ -29,7 +29,7 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -193,7 +193,7 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
   </>
 }
 
-function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutProps> | null }) {
+function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType<AreaLayoutProps> | null; head: ComponentType<SidebarHeaderProps> | null }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
   const current = useCurrentItem(area, data?.user)
@@ -208,19 +208,21 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const links = linksOf(area, data.user)
   const groups = groupsOf(area, data.user)
   const mobileNav = Boolean(PROJECT.mobileNav)
+  const brandLink = <SidebarMenu><SidebarMenuItem>
+    <SidebarMenuButton size="lg" asChild>
+      <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
+        {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
+        <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
+        {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
+        {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
+      </Link>
+    </SidebarMenuButton>
+  </SidebarMenuItem></SidebarMenu>
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton size="lg" asChild>
-            <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
-              {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
-              <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
-              {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
-              {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem></SidebarMenu>
+        {/* A client's `sidebarHeader` (a workspace switcher) replaces the brand link and may keep it. */}
+        {Head ? <Head user={data.user} brand={brandLink} /> : brandLink}
       </SidebarHeader>
       <SidebarContent>
         {groups.map((group) => <SidebarGroup key={group.label}>
@@ -312,9 +314,10 @@ async function session(area: Area): Promise<{ setup: boolean; user: AuthUser | n
 export function mountArea(area: Area) {
   for (const client of clients) client.start?.(areaName(area))
   const own = areaLayout(areaName(area), clientModules, PROJECT)
+  const head = sidebarHeader(areaName(area), clientModules, PROJECT)
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
-    path: '/', element: <Layout area={area} own={own} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
+    path: '/', element: <Layout area={area} own={own} head={head} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
       const me = await session(area)
       const redirect = me.setup ? '/setup'
