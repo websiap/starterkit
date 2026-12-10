@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect } from 'react'
 import { Check, ChevronsUpDown, Plus, Store } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/ui/components/sidebar'
+import type { SidebarHeaderProps } from '@/ui/pages'
 import { ROLE_LABELS } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
 import { activeOutlet, rememberOutlet, setMe } from './navState'
@@ -12,8 +13,7 @@ import { activeOutlet, rememberOutlet, setMe } from './navState'
  * The top of the sidebar as a workspace switcher (SPEC "Onboarding and navigation"): the outlet being worked in, and a
  * menu of every outlet of the account, grouped by company. Without any outlet it keeps the app's brand link.
  */
-// Matches `SidebarHeaderProps` of the `sidebarHeader` slot (websiap/starterkit#9); switch to that type after sync-main.
-export default function OutletSwitcher({ brand }: { brand: ReactNode }) {
+export default function OutletSwitcher({ brand }: SidebarHeaderProps) {
   const me = useMe()
   const inUrl = useOutletId()
   const navigate = useNavigate()
