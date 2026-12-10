@@ -2,20 +2,22 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Circle } from 'lucide-react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import type { Checklist, MeCompany, MeOutlet } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
-import { homeScreen, screenAllowed, screenPath } from './navState'
+import { screenPath } from './navState'
+import { OutletDay } from './Dashboard'
 
 const dismissKey = (outletId: number) => `resto.checklist.dismissed.${outletId}`
 
 /**
- * Opening an outlet: the setup checklist while the outlet is new (a supervisor or company admin, until it sells and
- * has its first settled bill, or the checklist is dismissed), otherwise straight to the role's main screen.
+ * An outlet's Beranda (`/app/resto/o/:id`, where Beranda in the sidebar and `/app` lead): the setup checklist while the
+ * outlet is new (for a supervisor or company admin, until it sells and has its first settled bill, or it is hidden),
+ * otherwise the day at the outlet.
  */
 export default function OutletHome() {
   const outletId = useOutletId()
@@ -28,21 +30,21 @@ export default function OutletHome() {
     <Alert variant="destructive" role="alert"><AlertDescription>Outlet ini tidak tersedia untuk akun Anda. Pilih outlet lain.</AlertDescription></Alert>
     <Button asChild variant="outline"><Link to="/app/resto">Pilih outlet</Link></Button>
   </div>
-  const start = homeScreen(outlet)
-  const main = screenAllowed(start, outlet) ? screenPath(start, company, outlet) : null
-  if (outlet.role !== 'company_admin' && outlet.role !== 'supervisor') {
-    return main ? <Navigate to={main} replace /> : <Alert role="status"><AlertDescription>Layar pelayan tidak dipakai di outlet ini: pesanan langsung dianggap sudah diantar. Tanyakan ke supervisor bila ada tugas lain untuk Anda.</AlertDescription></Alert>
-  }
-  return <SetupChecklist company={company} outlet={outlet} main={main!} />
+  return <Home company={company} outlet={outlet} />
 }
 
-function SetupChecklist({ company, outlet, main }: { company: MeCompany; outlet: MeOutlet; main: string }) {
-  const data = useQuery<{ checklist: Checklist }>({ queryKey: [`/api/resto/outlets/${outlet.id}/checklist`], staleTime: 0 })
+function Home({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
+  const managing = outlet.role === 'company_admin' || outlet.role === 'supervisor'
+  const data = useQuery<{ checklist: Checklist }>({ queryKey: [`/api/resto/outlets/${outlet.id}/checklist`], staleTime: 0, enabled: managing })
   const [dismissed, setDismissed] = useState(() => { try { return localStorage.getItem(dismissKey(outlet.id)) === '1' } catch { return false } })
-  if (data.isPending) return <Skeleton className="h-48 w-full" />
-  if (data.isError) return <Alert variant="destructive" role="alert"><AlertDescription>{data.error.message}</AlertDescription></Alert>
-  const c = data.data.checklist
-  if (dismissed || (c.menu && c.firstSale)) return <Navigate to={main} replace />
+  const remember = (value: boolean) => { try { if (value) localStorage.setItem(dismissKey(outlet.id), '1'); else localStorage.removeItem(dismissKey(outlet.id)) } catch { /* private mode */ } setDismissed(value) }
+  const c = data.data?.checklist
+  if (managing && data.isPending) return <Skeleton className="h-48 w-full" />
+  if (c && !dismissed && !(c.menu && c.firstSale)) return <SetupChecklist company={company} outlet={outlet} checklist={c} onDismiss={() => remember(true)} />
+  return <OutletDay company={company} outlet={outlet} onSetup={() => remember(false)} />
+}
+
+function SetupChecklist({ company, outlet, checklist: c, onDismiss }: { company: MeCompany; outlet: MeOutlet; checklist: Checklist; onDismiss: () => void }) {
   const o = `/app/resto/o/${outlet.id}`
   const items: { done: boolean; label: string; hint: string; action: string; to: string }[] = [
     { done: c.menu, label: 'Menu', hint: 'Produk dengan harga yang dijual di outlet ini.', action: 'Tambah menu', to: screenPath('menu', company, outlet) },
@@ -74,8 +76,7 @@ function SetupChecklist({ company, outlet, main }: { company: MeCompany; outlet:
       </CardContent>
     </Card>
     <div className="flex flex-wrap gap-2">
-      <Button asChild variant="outline"><Link to={main}>Langsung ke kasir</Link></Button>
-      <Button variant="ghost" onClick={() => { try { localStorage.setItem(dismissKey(outlet.id), '1') } catch { /* private mode */ } setDismissed(true) }}>Sembunyikan daftar ini</Button>
+      <Button variant="ghost" onClick={onDismiss}>Sembunyikan daftar ini</Button>
     </div>
   </div>
 }

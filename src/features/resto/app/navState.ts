@@ -58,10 +58,6 @@ export function screenPath(screen: Screen, company: MeCompany, outlet: MeOutlet)
   }
 }
 
-/** The screen a role starts on when opening an outlet. */
-export const homeScreen = (outlet: MeOutlet): Screen =>
-  outlet.role === 'kitchen' ? 'kitchen' : outlet.role === 'waiter' ? 'waiter' : 'cashier'
-
 export const visibleFor = (screen: Screen) => () => {
   const active = activeOutlet()
   return !!active && screenAllowed(screen, active.outlet)

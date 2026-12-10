@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, ChefHat, ClipboardList, HandPlatter, Receipt, Settings2, UtensilsCrossed, Wallet, type LucideIcon } from 'lucide-react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, Navigate, useOutletContext } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -23,25 +23,35 @@ const ACTIONS: [Screen, string, LucideIcon][] = [
   ['shift', 'Shift', Wallet], ['menu', 'Menu', UtensilsCrossed], ['report', 'Laporan', BarChart3], ['settings', 'Pengaturan', Settings2],
 ]
 
-/** Beranda: the day at the outlet last opened (work by role, open orders, shift, today's sales), or the picker and setup. */
+/** `/app`: the Beranda of the outlet last opened, or the outlet picker and setup when there is none. */
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()
   const me = useMe()
   useEffect(() => { if (me.data) setMe(me.data) }, [me.data])
   const active = me.data ? activeOutlet(me.data) : null
+  if (active) return <Navigate to={`/app/resto/o/${active.outlet.id}`} replace />
   return <div className="space-y-6">
-    <div className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Halo, {user.display_name || user.username}.</h1>
-      {active && <p className="text-sm text-muted-foreground">{active.company.name} · {active.outlet.code} · {active.outlet.name} · {ROLE_LABELS[active.outlet.role]} · <Link to="/app/resto" className="underline-offset-4 hover:text-foreground hover:underline">Ganti outlet</Link></p>}
-    </div>
+    <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Halo, {user.display_name || user.username}.</h1>
     {me.isPending && <Skeleton className="h-40 w-full" />}
     {me.isError && <Alert variant="destructive" role="alert"><AlertDescription>{me.error.message}</AlertDescription></Alert>}
-    {me.data && !active && <RestoHome />}
-    {active && <Today company={active.company} outlet={active.outlet} />}
+    {me.data && <RestoHome />}
   </div>
 }
 
-function Today({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
+/** An outlet's Beranda: a greeting with the outlet and role, then the day there. `onSetup` reopens the setup checklist. */
+export function OutletDay({ company, outlet, onSetup }: { company: MeCompany; outlet: MeOutlet; onSetup: () => void }) {
+  const { user } = useOutletContext<Workspace>()
+  return <div className="space-y-6">
+    <div className="space-y-1">
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Halo, {user.display_name || user.username}.</h1>
+      <p className="text-sm text-muted-foreground">{company.name} · {outlet.code} · {outlet.name} · {ROLE_LABELS[outlet.role]}</p>
+    </div>
+    {!outlet.active && <Alert role="status"><AlertDescription>Outlet ini nonaktif.</AlertDescription></Alert>}
+    <Today company={company} outlet={outlet} onSetup={onSetup} />
+  </div>
+}
+
+function Today({ company, outlet, onSetup }: { company: MeCompany; outlet: MeOutlet; onSetup: () => void }) {
   const managing = outlet.role === 'company_admin' || outlet.role === 'supervisor'
   const selling = managing || outlet.role === 'cashier'
   const base = `/api/resto/outlets/${outlet.id}`
@@ -57,7 +67,7 @@ function Today({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
   return <div className="space-y-4">
     {c && !(c.menu && c.firstSale) && <Alert role="status"><AlertDescription className="flex flex-wrap items-center gap-3">
       Outlet ini belum selesai disiapkan{c.menu ? '' : ': belum ada menu yang dijual'}.
-      <Button asChild size="sm"><Link to={`/app/resto/o/${outlet.id}`}>Lanjutkan penyiapan</Link></Button>
+      <Button size="sm" onClick={onSetup}>Lanjutkan penyiapan</Button>
     </AlertDescription></Alert>}
 
     <div className="flex flex-wrap gap-2">
