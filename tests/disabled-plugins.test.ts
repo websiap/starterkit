@@ -8,7 +8,7 @@ const KNOWN: Record<string, string> = {
   'src/index.tsx': 'tests/plugins.test.ts (serverRoutes)',
   'src/app.tsx': 'tests/plugins.test.ts (pageRoutes)',
   'src/admin.tsx': 'tests/plugins.test.ts (pageRoutes)',
-  'src/ui/Shell.tsx': 'tests/plugins.test.ts (navItems, areaLayout)',
+  'src/ui/Shell.tsx': 'tests/plugins.test.ts (navItems, areaLayout, sidebarHeader)',
   'src/server/tools.ts': 'tests/tools.test.ts (resolveTools)',
   'src/features/settings/registry.ts': 'src/features/settings/settings-registry.test.ts (disabled plugins)',
 }
