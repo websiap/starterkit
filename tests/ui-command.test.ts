@@ -26,6 +26,11 @@ describe('commandList', () => {
     },
   })
 
+  it('opens a sidebar page at its href(user), named by its path', () => {
+    const live = clients({ shop: { nav: [{ area: 'app', path: '/app/shop/go/orders', href: (user: AuthUser) => `/app/shop/${user.id}/orders`, label: 'Pesanan', icon: FileText, order: 1 }] } })
+    expect(commandList('app', userAs('member'), live, {}).find((c) => c.id === 'page:/app/shop/go/orders')?.href).toBe('/app/shop/1/orders')
+  })
+
   it('lists the sidebar pages of the area, then the plugins\' commands', () => {
     const list = commandList('app', userAs('member'), modules, {})
     expect(list.map((command) => command.id)).toEqual(['page:/app/notes', 'notes.new'])
