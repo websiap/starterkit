@@ -46,17 +46,23 @@ export function OpenShiftDialog({ outletId, reason, onDone, onClose }: { outletI
 }
 
 /** Cash put into (`IN`) or taken out of (`OUT`) the drawer, with a reason. */
-export function CashDialog({ outletId, shiftId, kind, onClose }: { outletId: number; shiftId: number; kind: CashKind; onClose: () => void }) {
+/** Cash in or out of the drawer; tabs switch between the two, starting at `kind`. */
+export function CashDialog({ outletId, shiftId, kind: initial, onClose }: { outletId: number; shiftId: number; kind: CashKind; onClose: () => void }) {
+  const [kind, setKind] = useState<CashKind>(initial)
   const [amount, setAmount] = useState('')
-  const [reason, setReason] = useState(CASH_REASONS[kind][0])
+  const [reason, setReason] = useState(CASH_REASONS[initial][0])
   const value = whole(amount)
-  return <FormDialog title={kind === 'IN' ? 'Kas masuk' : 'Kas keluar'} description={kind === 'IN' ? 'Uang yang ditambahkan ke laci, misalnya tambahan modal.' : 'Uang yang diambil dari laci, misalnya untuk belanja atau disetor ke pemilik.'}
+  return <FormDialog title="Kas" description={kind === 'IN' ? 'Uang yang ditambahkan ke laci, misalnya tambahan modal.' : 'Uang yang diambil dari laci, misalnya untuk belanja atau disetor ke pemilik.'}
     submit="Catat" busyLabel="Mencatat…" canSubmit={value !== null && value > 0 && reason.trim().length > 0} onClose={onClose}
     onSubmit={async () => {
       await request(`${shiftsUrl(outletId)}/${shiftId}/cash`, 'POST', { kind, amount: value, reason: reason.trim() })
       toast.success(kind === 'IN' ? 'Kas masuk dicatat.' : 'Kas keluar dicatat.')
       onClose()
     }}>
+    <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1" role="tablist" aria-label="Jenis kas">
+      {(['IN', 'OUT'] as const).map((k) => <Button key={k} type="button" size="sm" role="tab" aria-selected={kind === k} variant={kind === k ? 'default' : 'ghost'}
+        onClick={() => { setKind(k); setReason(CASH_REASONS[k][0]) }}>{k === 'IN' ? 'Kas masuk' : 'Kas keluar'}</Button>)}
+    </div>
     <MoneyField id="cash-amount" label="Jumlah" value={amount} onChange={setAmount} />
     <div className="space-y-2">
       <Label htmlFor="cash-reason">Alasan</Label>

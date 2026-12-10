@@ -1,15 +1,14 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, BarChart3, ClipboardList, Clock, Wallet } from 'lucide-react'
-import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, ClipboardList, Clock, Plus, Wallet } from 'lucide-react'
+import { Link, matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Skeleton } from '@/ui/components/skeleton'
 import { useSidebar } from '@/ui/components/sidebar'
-import type { BillSummary, CashKind, MeOutlet, OutletReport } from '../../contract'
+import type { BillSummary, MeOutlet, OutletReport } from '../../contract'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
 import { CashDialog, OpenShiftDialog, useCurrentShift } from '../shift/ShiftDialogs'
@@ -42,50 +41,45 @@ export function useCashierFocus() {
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
-/** The cashier's quick actions in the top bar. Each opens a dialog over the cashier screen; the full page is one button away. */
+/**
+ * The cashier's top bar: a new order, the shift (with today's sales for supervisors and company admins), open orders,
+ * and cash in or out. Each opens a dialog over the cashier; the full page is one button away.
+ */
 export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }) {
   const o = `/app/resto/o/${outlet.id}`
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
   const shift = useCurrentShift(outlet.id)
   const poll = useFallbackInterval()
   const open = useQuery<{ bills: BillSummary[] }>({ queryKey: [`/api/resto/outlets/${outlet.id}/bills`], refetchInterval: poll })
-  const [cash, setCash] = useState<CashKind | null>(null)
-  const [shown, setShown] = useState<'shift' | 'orders' | 'report' | 'open-shift' | null>(null)
+  const [cash, setCash] = useState(false)
+  const [shown, setShown] = useState<'shift' | 'orders' | 'open-shift' | null>(null)
   const current = shift.data?.recap?.shift ?? null
   const unpaid = open.data?.bills.filter((b) => b.status === 'OPEN').length ?? 0
   const managing = outlet.role === 'company_admin' || outlet.role === 'supervisor'
   return <div className="flex min-w-0 items-center gap-1 text-sm" aria-label="Aksi cepat kasir">
+    {/* Always there; off while the cashier is already on a new order. */}
+    <Button size="sm" className="mr-1" disabled={!params.get('bill')} onClick={() => navigate(`${o}/cashier`, { replace: true })}><Plus />Pesanan baru</Button>
     <Button variant="ghost" size="sm" className="min-w-0" onClick={() => setShown(current ? 'shift' : 'open-shift')}>
       <Clock />{current ? <span className="truncate"><span className="hidden lg:inline">Shift {current.number.slice(-2)} · </span>sejak {time(current.openedAt)}</span> : <span className="text-destructive">Shift belum dibuka</span>}
     </Button>
     <Button variant="ghost" size="sm" onClick={() => setShown('orders')}>
       <ClipboardList /><span className="hidden md:inline">Pesanan terbuka</span>{unpaid ? <Badge className="ml-0.5 px-1.5">{unpaid}</Badge> : null}
     </Button>
-    {current && <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm"><Wallet /><span className="hidden md:inline">Kas</span></Button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => setCash('IN')}>Kas masuk</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setCash('OUT')}>Kas keluar</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setShown('shift')}>Ringkasan shift</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>}
-    {managing && <Button variant="ghost" size="sm" onClick={() => setShown('report')}><BarChart3 /><span className="hidden md:inline">Laporan</span></Button>}
+    {current && <Button variant="ghost" size="sm" onClick={() => setCash(true)}><Wallet /><span className="hidden md:inline">Kas</span></Button>}
     <Badge variant={live ? 'outline' : 'destructive'} className="ml-1" title={live ? 'Perubahan tampil otomatis.' : 'Koneksi langsung terputus. Data diperbarui tiap 30 detik.'}>{live ? 'Live' : 'Terputus'}</Badge>
-    {cash && current && <CashDialog outletId={outlet.id} shiftId={current.id} kind={cash} onClose={() => setCash(null)} />}
+    {cash && current && <CashDialog outletId={outlet.id} shiftId={current.id} kind="IN" onClose={() => setCash(false)} />}
     {shown === 'open-shift' && <OpenShiftDialog outletId={outlet.id} onDone={() => setShown(null)} onClose={() => setShown(null)} />}
-    {shown === 'shift' && current && <QuickDialog title={`Shift ${current.number}`} description={`Dibuka ${time(current.openedAt)} dengan modal ${rupiah(current.openingFloat)}. Total penjualan terlihat saat menutup shift.`}
+    {shown === 'shift' && current && <QuickDialog title={`Shift ${current.number}`} description={`Dibuka ${time(current.openedAt)} dengan modal ${rupiah(current.openingFloat)}.`}
       page={`${o}/shift`} pageLabel="Rekap dan tutup shift" onClose={() => setShown(null)}>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => { setShown(null); setCash('IN') }}><Wallet />Kas masuk</Button>
-        <Button variant="outline" onClick={() => { setShown(null); setCash('OUT') }}><Wallet />Kas keluar</Button>
-      </div>
-      {!!shift.data?.recap?.movements.length && <ul className="divide-y text-sm">{shift.data.recap.movements.slice(-5).map((m) => <li key={m.id} className="flex justify-between gap-2 py-1.5">
-        <span>{m.kind === 'IN' ? 'Masuk' : 'Keluar'} · {m.reason}</span><span className="tabular-nums">{rupiah(m.amount)}</span></li>)}</ul>}
+      {managing && <TodaySales outletId={outlet.id} />}
+      {!!shift.data?.recap?.movements.length && <div className="space-y-1"><div className="text-xs font-medium text-muted-foreground">Kas terakhir</div>
+        <ul className="divide-y text-sm">{shift.data.recap.movements.slice(-5).map((m) => <li key={m.id} className="flex justify-between gap-2 py-1.5">
+          <span>{m.kind === 'IN' ? 'Masuk' : 'Keluar'} · {m.reason}</span><span className="tabular-nums">{rupiah(m.amount)}</span></li>)}</ul></div>}
+      <Button variant="outline" className="justify-self-start" onClick={() => { setShown(null); setCash(true) }}><Wallet />Catat kas</Button>
     </QuickDialog>}
     {shown === 'orders' && <QuickDialog title="Pesanan terbuka" description="Ketuk pesanan untuk membukanya di kasir." page={`${o}/orders`} pageLabel="Lihat per meja" onClose={() => setShown(null)}>
       <OpenOrders outletId={outlet.id} bills={open.data?.bills ?? null} onPick={() => setShown(null)} />
-    </QuickDialog>}
-    {shown === 'report' && <QuickDialog title="Penjualan hari ini" description="Pesanan yang sudah lunas hari ini di outlet ini." page={`${o}/report`} pageLabel="Buka laporan" onClose={() => setShown(null)}>
-      <TodaySales outletId={outlet.id} />
     </QuickDialog>}
   </div>
 }
@@ -125,7 +119,7 @@ function TodaySales({ outletId }: { outletId: number }) {
   const t = report.data.totals
   return <div className="grid gap-2">
     <div className="grid grid-cols-2 gap-2">
-      <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">Penjualan</div><div className="text-xl font-semibold tabular-nums">{rupiah(t.sales)}</div></div>
+      <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">Penjualan hari ini</div><div className="text-xl font-semibold tabular-nums">{rupiah(t.sales)}</div></div>
       <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">Pesanan lunas</div><div className="text-xl font-semibold tabular-nums">{t.billCount}</div></div>
     </div>
     {t.payments.length > 0 && <ul className="divide-y text-sm">{t.payments.map((p) => <li key={p.method} className="flex justify-between py-1.5"><span>{METHOD_LABELS[p.method]}</span><span className="tabular-nums">{rupiah(p.amount)}</span></li>)}</ul>}
