@@ -172,21 +172,21 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
           {(['DINE_IN', 'TAKEAWAY'] as const).map((t) => <Button key={t} type="button" size="sm" role="radio" aria-checked={order.serviceType === t} variant={order.serviceType === t ? 'default' : 'ghost'}
             disabled={busy || !editable || sentAny} onClick={() => edit({ serviceType: t })}>{t === 'DINE_IN' ? 'Makan di sini' : 'Bawa pulang'}</Button>)}
         </div>
-        {/* Table and customer name are often not needed: small links until the cashier wants them; a field stays open while it has a value. */}
-        {tableOpen && <div className="space-y-1"><Label htmlFor="order-table">Meja</Label>
-          <Select value={order.tableId === null ? NONE : String(order.tableId)} disabled={busy || !editable} defaultOpen={tabling && order.tableId === null}
-            onOpenChange={(open) => { if (!open && order.tableId === null) setTabling(false) }}
-            onValueChange={(v) => { if (v === NONE) setTabling(false); edit({ tableId: v === NONE ? null : Number(v) }) }}>
-            <SelectTrigger id="order-table" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value={NONE}>Tanpa meja</SelectItem>{activeTables.map((t) => <SelectItem key={t.id} value={String(t.id)}>Meja {t.label}</SelectItem>)}</SelectContent>
-          </Select></div>}
-        {nameOpen && <div className="space-y-1"><Label htmlFor="order-name">Nama pelanggan</Label>
-          <Input key={current?.id ?? 'draft'} id="order-name" maxLength={100} autoComplete="off" defaultValue={order.customerName} disabled={!editable} autoFocus={naming && !order.customerName}
-            onChange={(e) => { if (!current) setDraft((d) => ({ ...d, customerName: e.target.value })) }}
-            onBlur={(e) => { const name = e.target.value.trim(); if (current && name !== current.customerName) edit({ customerName: name }); if (!name) setNaming(false) }} /></div>}
-        {editable && ((tableable && !tableOpen) || !nameOpen) && <div className="flex flex-wrap gap-x-4">
-          {tableable && !tableOpen && <Button type="button" variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setTabling(true)}><Plus />Meja</Button>}
-          {!nameOpen && <Button type="button" variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setNaming(true)}><Plus />Nama pelanggan</Button>}
+        {/* Table and customer name share one row and are often not needed: small links until the cashier wants them; a field stays open while it has a value. */}
+        {(tableable || nameOpen || editable) && <div className="grid grid-cols-2 items-center gap-2">
+          {tableable && (tableOpen ? <div><Label htmlFor="order-table" className="sr-only">Meja</Label>
+            <Select value={order.tableId === null ? NONE : String(order.tableId)} disabled={busy || !editable} defaultOpen={tabling && order.tableId === null}
+              onOpenChange={(open) => { if (!open && order.tableId === null) setTabling(false) }}
+              onValueChange={(v) => { if (v === NONE) setTabling(false); edit({ tableId: v === NONE ? null : Number(v) }) }}>
+              <SelectTrigger id="order-table" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value={NONE}>Tanpa meja</SelectItem>{activeTables.map((t) => <SelectItem key={t.id} value={String(t.id)}>Meja {t.label}</SelectItem>)}</SelectContent>
+            </Select></div>
+            : editable && <Button type="button" variant="link" size="sm" className="h-9 justify-start px-0 text-muted-foreground" onClick={() => setTabling(true)}><Plus />Meja</Button>)}
+          {nameOpen ? <div className={tableable ? '' : 'col-span-2'}><Label htmlFor="order-name" className="sr-only">Nama pelanggan</Label>
+            <Input key={current?.id ?? 'draft'} id="order-name" maxLength={100} autoComplete="off" placeholder="Nama pelanggan" defaultValue={order.customerName} disabled={!editable} autoFocus={naming && !order.customerName}
+              onChange={(e) => { if (!current) setDraft((d) => ({ ...d, customerName: e.target.value })) }}
+              onBlur={(e) => { const name = e.target.value.trim(); if (current && name !== current.customerName) edit({ customerName: name }); if (!name) setNaming(false) }} /></div>
+            : editable && <Button type="button" variant="link" size="sm" className="h-9 justify-start px-0 text-muted-foreground" onClick={() => setNaming(true)}><Plus />Nama pelanggan</Button>}
         </div>}
         {billId !== null && bill.isPending && <Skeleton className="h-20 w-full" />}
         {!current && billId === null && <p className="py-6 text-center text-sm text-muted-foreground">Ketuk menu di kiri untuk mulai.</p>}
