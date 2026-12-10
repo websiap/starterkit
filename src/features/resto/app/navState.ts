@@ -68,8 +68,8 @@ export const visibleFor = (screen: Screen) => () => {
 }
 
 /**
- * A sidebar entry's link: the screen at the outlet last opened, so the starter highlights it on that page (it matches
- * by path prefix), or `/app/resto/go/<screen>` (the outlet picker) when there is none. Read on every sidebar render.
+ * A sidebar entry's `href`: the screen at the outlet last opened, so the starter highlights it on that page, or
+ * `/app/resto/go/<screen>` (the outlet picker) when there is none.
  */
 export function livePath(screen: Screen) {
   const active = activeOutlet()

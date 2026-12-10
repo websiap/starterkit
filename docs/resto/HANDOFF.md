@@ -17,7 +17,7 @@ All planned steps (0 to 15) and the review fixes are done, including the outlet 
 - Test fixtures: `setupCompany` switches outlets A and B to the full flow (`FULL_FLOW`) and opens zero-float shifts for boss (A, B), cashier and supervisor (A). A test of the short flow sets it with `flow()` from `test-helpers.ts`.
 - `notes` and `mcp` are disabled in `src/project/config.ts`, so their tests are skipped (the suite has about 680 tests instead of about 810).
 - The order detail is a sheet on the cashier (`app/cashier/BillSheet.tsx`); there is no `cashier/:billId` page any more.
-- Sidebar entries' `path` is a getter (`livePath` in `app/navState.ts`) giving the screen of the outlet last visited (localStorage `resto.outlet`), or `/app/resto/go/<screen>` without one. The outlet switcher is the `sidebarHeader` slot (`app/OutletSwitcher.tsx`).
+- Sidebar entries link through the starter's `href(user)` (`livePath` in `app/navState.ts`), giving the screen of the outlet last visited (localStorage `resto.outlet`), or `/app/resto/go/<screen>` without one. The outlet switcher is the `sidebarHeader` slot (`app/OutletSwitcher.tsx`).
 - Local dev data (not reset): `admin` / `Password123!@#` with company "Warung Websiap" (outlets PST and CBG, products incl. Kopi Susu); `owner2` / `Password123!@#` (a second starter admin made for the wizard walkthrough) with "Warung Bu Sri", outlet WBS, one paid order and an open shift.
 - Editing a page during a browser check triggers HMR, which empties forms already filled; refill after an edit.
 - `bun run test` runs with `--maxWorkers=2`; account-heavy fixtures are slow. Do not inflate timeouts to hide it.

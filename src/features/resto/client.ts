@@ -22,8 +22,8 @@ const screens: [Screen, string, NavEntry['icon'], string?][] = [ // first five: 
 export default defineClient({
   nav: [
     ...screens.map(([screen, label, icon, shortLabel], i): NavEntry => ({
-      // A getter: the starter reads it on every render, so the link follows the outlet being worked in.
-      area: 'app', get path() { return livePath(screen) }, label, icon, order: 31 + i, group: i < 5 ? 'Operasional' : 'Pengelolaan', visible: visibleFor(screen), ...(shortLabel ? { shortLabel } : {}),
+      // `path` names the entry; `href` (worked out by the starter on every render) follows the outlet being worked in.
+      area: 'app', path: `/app/resto/go/${screen}`, href: () => livePath(screen), label, icon, order: 31 + i, group: i < 5 ? 'Operasional' : 'Pengelolaan', visible: visibleFor(screen), ...(shortLabel ? { shortLabel } : {}),
     })),
     { area: 'admin', path: '/admin/resto', label: 'Perusahaan restoran', icon: Store, order: 20 },
   ],
