@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import type { Env } from '@/server/types'
-import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -273,6 +273,19 @@ describe('pageRoutes and navItems', () => {
     expect(areaLayout('admin', layouts, { disabled: ['off'] })).toBeNull()
     expect(areaLayout('admin', layouts, {})).toBe(B)
     expect(() => areaLayout('app', layouts, {})).toThrow(/Two clients replace the layout of \/app/)
+  })
+
+  it('takes the sidebar header from one enabled client, the app one in combined areas, and refuses two', () => {
+    const [A, B] = [() => null, () => null]
+    const heads = {
+      '/src/features/a/client.tsx': { default: { sidebarHeader: { app: A } } },
+      '/src/features/off/client.tsx': { default: { sidebarHeader: { app: B, admin: B } } },
+    }
+    expect(sidebarHeader('app', heads, { disabled: ['off'] })).toBe(A)
+    expect(sidebarHeader('admin', heads, { disabled: ['off'] })).toBeNull()
+    expect(sidebarHeader('admin', heads, { disabled: ['off'], areas: 'combined' })).toBe(A)
+    expect(sidebarHeader('admin', heads, {})).toBe(B)
+    expect(() => sidebarHeader('app', heads, {})).toThrow(/Two clients replace the sidebar header of \/app/)
   })
 
   it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only; entries under their group', () => {
