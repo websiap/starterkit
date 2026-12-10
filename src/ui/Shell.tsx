@@ -69,8 +69,8 @@ const initials = (username: string) => username.slice(0, 2).toUpperCase()
 function useCurrentItem(area: Area, user: AuthUser | undefined) {
   const { pathname } = useLocation()
   return (user ? groupsOf(area, user) : []).flatMap(group => group.items)
-    .filter((item) => pathname === item.path || pathname.startsWith(item.path + '/'))
-    .sort((a, b) => b.path.length - a.path.length)[0]
+    .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+    .sort((a, b) => b.href.length - a.href.length)[0]
 }
 
 /** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in. */
@@ -147,9 +147,9 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
     const named = label === item.label ? {} : { 'aria-label': item.label }
     const content = <><item.icon className="size-5 shrink-0" /><span className="max-w-full truncate">{label}</span></>
     // A page of the other area is in the other bundle: a full page load.
-    return inArea(area, item.path)
-      ? <NavLink to={item.path} end={item.path === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
-      : <a href={item.path} className={className} {...named}>{content}</a>
+    return inArea(area, item.href)
+      ? <NavLink to={item.href} end={item.href === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
+      : <a href={item.href} className={className} {...named}>{content}</a>
   }
   return <>
     <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -231,9 +231,9 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
             {group.items.map((item) => <SidebarMenuItem key={item.path}>
               <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
                 {/* A page of the other area is in the other bundle: a full page load. */}
-                {inArea(area, item.path)
-                  ? <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
-                  : <a href={item.path}><item.icon />{item.label}</a>}
+                {inArea(area, item.href)
+                  ? <NavLink to={item.href} end={item.href === area.base}><item.icon />{item.label}</NavLink>
+                  : <a href={item.href}><item.icon />{item.label}</a>}
               </SidebarMenuButton>
             </SidebarMenuItem>)}
           </SidebarMenu>
