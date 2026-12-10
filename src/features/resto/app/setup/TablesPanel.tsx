@@ -37,7 +37,7 @@ export default function TablesPanel({ outletId }: { outletId: number }) {
   }
   return <section className="space-y-3" aria-labelledby="tables-title">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-1"><h2 id="tables-title" className="text-lg font-semibold">Meja</h2><p className="text-sm text-muted-foreground">Label meja unik di outlet ini. Meja yang diarsipkan tidak bisa dipakai bill baru.</p></div>
+      <div className="space-y-1"><h2 id="tables-title" className="text-lg font-semibold">Meja</h2><p className="text-sm text-muted-foreground">Label meja unik di outlet ini. Meja yang diarsipkan tidak bisa dipakai pesanan baru.</p></div>
       <Button onClick={() => setDialog({ kind: 'create' })} disabled={!tables.data}><Plus />Tambah meja</Button>
     </div>
     {tables.isPending && <Skeleton className="h-24 w-full" />}
@@ -62,7 +62,7 @@ export default function TablesPanel({ outletId }: { outletId: number }) {
       onSubmit={async (data) => { await request(base, 'POST', fields(data)); toast.success(`Meja ${data.get('label')} ditambahkan.`); setDialog(null) }}>
       <TableFields />
     </FormDialog>}
-    {dialog?.kind === 'edit' && <FormDialog title={`Ubah meja ${dialog.table.label}`} description="Bill yang sudah dibuat tetap menunjuk meja ini." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
+    {dialog?.kind === 'edit' && <FormDialog title={`Ubah meja ${dialog.table.label}`} description="Pesanan yang sudah dibuat tetap menunjuk meja ini." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
       onSubmit={async (data) => { await request(`${base}/${dialog.table.id}`, 'PUT', fields(data)); toast.success('Meja disimpan.'); setDialog(null) }}>
       <TableFields table={dialog.table} />
     </FormDialog>}

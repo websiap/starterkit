@@ -51,7 +51,7 @@ describe('stations', () => {
     expect(renamed.body.station.name).toBe('Bakar')
     expect((await api(`${base(w.a)}/stations/${grill.id}`, w.boss.cookie, 'PUT', { name: 'Bar' })).status).toBe(409)
     const list = await api<{ stations: Station[] }>(`${base(w.a)}/stations`, w.staff.supervisor.cookie)
-    expect(list.body.stations.map(s => s.name)).toEqual(['Bakar', 'Bar'])
+    expect(list.body.stations.map(s => s.name)).toEqual(['Bakar', 'Bar', 'Dapur']) // Dapur: every outlet starts with it
     expect(await actions()).toEqual(expect.arrayContaining(['station.create', 'station.update']))
   })
 
@@ -76,7 +76,7 @@ describe('stations', () => {
       expect((await api(`${base(w.a)}/stations/${grill.id}`, w.boss.cookie, 'PUT', bad)).status).toBe(400)
     }
     expect((await api(`${base(w.a)}/stations/999`, w.boss.cookie, 'PUT', { name: 'X' })).status).toBe(404)
-    expect((await api<{ stations: Station[] }>(`${base(w.a)}/stations`, w.boss.cookie)).body.stations).toEqual([grill])
+    expect((await api<{ stations: Station[] }>(`${base(w.a)}/stations`, w.boss.cookie)).body.stations).toEqual([expect.objectContaining({ name: 'Dapur' }), grill])
   })
 
   it('are archived and restored instead of deleted, and keep their staff assignments', async () => {

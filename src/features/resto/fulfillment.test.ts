@@ -407,7 +407,7 @@ describe('the kitchen queue', () => {
     for (const who of [w.staff.supervisor, w.boss]) {
       const all = await queue(w, who.cookie)
       expect(all.body.items.map(i => i.id)).toEqual([bar, grill])
-      expect(all.body.stations.map(s => s.name)).toEqual(['Bar', 'Grill'])
+      expect(all.body.stations.map(s => s.name)).toEqual(['Bar', 'Dapur', 'Grill']) // Dapur: every outlet starts with it
       expect((await queue(w, who.cookie, `?stationId=${w.grill}`)).body.items.map(i => i.id)).toEqual([grill])
     }
     expect((await queue(w, w.staff.kitchen.cookie, `?stationId=${w.bar}`)).body.items.map(i => i.id)).toEqual([bar])

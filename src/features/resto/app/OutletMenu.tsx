@@ -43,10 +43,10 @@ export default function OutletMenu() {
   const error = menu.error ?? stations.error ?? modifiers.error
   const ready = menu.data && stations.data && modifiers.data
   const stationName = (id: number | null) => stations.data?.stations.find((s) => s.id === id)?.name
-  const routeOf = (e: MenuProduct['entry']) => !e ? '—' : e.skipKitchen ? 'Lewati dapur' : stationName(e.stationId) ?? '—'
+  const routeOf = (e: MenuProduct['entry']) => !e ? '—' : e.skipKitchen ? 'Langsung siap' : stationName(e.stationId) ?? '—'
 
   return <div className="space-y-8">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Menu outlet</h1><p className="text-sm text-muted-foreground">Produk berasal dari katalog perusahaan. Harga, stok, dan stasiun dapur di sini hanya berlaku untuk outlet ini.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Menu outlet</h1><p className="text-sm text-muted-foreground">Produk berasal dari katalog perusahaan. Harga, ketersediaan, dan dapur di sini hanya berlaku untuk outlet ini.</p></div>
     {!ready && !error && <Skeleton className="h-40 w-full" />}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {ready && <>
@@ -61,7 +61,7 @@ export default function OutletMenu() {
               <TableCell>{p.entry ? rupiah(p.entry.price) : '—'}</TableCell>
               <TableCell>{routeOf(p.entry)}</TableCell>
               <TableCell><span className="flex flex-wrap gap-1.5">
-                <Badge variant={p.entry?.published ? 'default' : 'secondary'}>{p.entry?.published ? 'Terbit' : 'Belum terbit'}</Badge>
+                <Badge variant={p.entry?.published ? 'default' : 'secondary'}>{p.entry?.published ? 'Dijual' : 'Tidak dijual'}</Badge>
                 {p.entry?.published && !p.entry.available && <Badge variant="destructive">Habis</Badge>}
                 {!p.productActive && <Badge variant="outline">Produk diarsipkan</Badge>}
               </span></TableCell>
@@ -72,11 +72,11 @@ export default function OutletMenu() {
       </section>
       <Separator />
       <section className="space-y-3" aria-labelledby="mods-title">
-        <h2 id="mods-title" className="text-lg font-semibold">Modifier</h2>
+        <h2 id="mods-title" className="text-lg font-semibold">Pilihan tambahan</h2>
         <Table>
-          <TableHeader><TableRow><TableHead>Modifier</TableHead><TableHead>Harga tambahan</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Pilihan tambahan</TableHead><TableHead>Harga tambahan</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
           <TableBody>
-            {!modifiers.data.modifiers.length && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">Belum ada modifier di katalog perusahaan.</TableCell></TableRow>}
+            {!modifiers.data.modifiers.length && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">Belum ada pilihan tambahan di katalog perusahaan.</TableCell></TableRow>}
             {modifiers.data.modifiers.map((m) => <TableRow key={m.modifierId}>
               <TableCell className="font-medium">{m.name}</TableCell>
               <TableCell>{m.price === null ? '—' : rupiah(m.price)}</TableCell>
@@ -84,14 +84,14 @@ export default function OutletMenu() {
                 <Badge variant={m.price !== null && m.available ? 'default' : 'secondary'}>{m.price === null ? 'Belum ditawarkan' : m.available ? 'Tersedia' : 'Habis'}</Badge>
                 {!m.active && <Badge variant="outline">Diarsipkan</Badge>}
               </span></TableCell>
-              <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-10" aria-label={`Atur modifier ${m.name}`} onClick={() => setDialog({ kind: 'modifier', modifier: m })}><Pencil /></Button></TableCell>
+              <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-10" aria-label={`Atur pilihan tambahan ${m.name}`} onClick={() => setDialog({ kind: 'modifier', modifier: m })}><Pencil /></Button></TableCell>
             </TableRow>)}
           </TableBody>
         </Table>
       </section>
     </>}
 
-    {ready && dialog?.kind === 'product' && (() => { const p = dialog.product; return <FormDialog title={`Menu ${p.name}`} description="Terbit berarti produk bisa dipesan di outlet ini. Menerbitkan butuh stasiun dapur aktif atau pilihan lewati dapur." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
+    {ready && dialog?.kind === 'product' && (() => { const p = dialog.product; return <FormDialog title={`Menu ${p.name}`} description="Produk yang dijual bisa dipesan di outlet ini. Pilih dapur yang aktif, atau Langsung siap untuk yang tidak perlu dimasak." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
       onSubmit={async (data) => {
         const route = String(data.get('route'))
         await request(`${base}/menu/${p.productId}`, 'PUT', {
@@ -106,16 +106,16 @@ export default function OutletMenu() {
           <SelectTrigger id="menu-route" className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value={NONE}>Belum dipilih</SelectItem>
-            <SelectItem value={SKIP}>Lewati dapur (langsung siap)</SelectItem>
+            <SelectItem value={SKIP}>Langsung siap (tanpa dapur)</SelectItem>
             {stations.data.stations.filter((s) => s.active || s.id === p.entry?.stationId).map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}{s.active ? '' : ' (diarsipkan)'}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
-      <div className="flex items-center gap-2"><Checkbox id="menu-published" name="published" defaultChecked={p.entry?.published} /><Label htmlFor="menu-published">Terbit di outlet ini</Label></div>
+      <div className="flex items-center gap-2"><Checkbox id="menu-published" name="published" defaultChecked={p.entry?.published} /><Label htmlFor="menu-published">Dijual di outlet ini</Label></div>
       <div className="flex items-center gap-2"><Checkbox id="menu-available" name="available" defaultChecked={p.entry?.available ?? true} /><Label htmlFor="menu-available">Tersedia (belum habis)</Label></div>
     </FormDialog> })()}
 
-    {ready && dialog?.kind === 'modifier' && (() => { const m = dialog.modifier; return <FormDialog title={`Modifier ${m.name}`} description="Harga tambahan per pesanan, hanya untuk outlet ini." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
+    {ready && dialog?.kind === 'modifier' && (() => { const m = dialog.modifier; return <FormDialog title={`Pilihan tambahan ${m.name}`} description="Harga tambahan per pesanan, hanya untuk outlet ini." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
       onSubmit={async (data) => {
         await request(`${base}/modifiers/${m.modifierId}`, 'PUT', { price: Number(data.get('price')), available: data.has('available') })
         toast.success(`Modifier ${m.name} disimpan.`); setDialog(null)

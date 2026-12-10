@@ -32,6 +32,9 @@ export function createOutlet(storage: Storage, userId: number, companyId: number
     const created = storage.sql.exec<OutletRow>(`INSERT INTO resto_outlets (company_id, code, name, address, two_step_kitchen, waiter_screen, auto_close) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
       companyId, input.code, input.name, input.address, Number(DEFAULT_FLOW.twoStepKitchen), Number(DEFAULT_FLOW.waiterScreen), Number(DEFAULT_FLOW.autoClose)).one()
     writeAudit(storage.sql, { companyId, outletId: created.id, actorUserId: userId, entity: 'outlet', entityId: String(created.id), action: 'outlet.create' })
+    // Every outlet starts with one kitchen station, so menu items can be sold at once (SPEC "Onboarding and navigation").
+    const station = storage.sql.exec<{ id: number }>("INSERT INTO resto_stations (outlet_id, name) VALUES (?, 'Dapur') RETURNING id", created.id).one().id
+    writeAudit(storage.sql, { companyId, outletId: created.id, actorUserId: userId, entity: 'station', entityId: String(station), action: 'station.create', detail: 'Dapur' })
     return { outlet: outlet(created) }
   })
 }
@@ -59,7 +62,7 @@ export function updateOutlet(storage: Storage, userId: number, companyId: number
     const zoneChanged = input.timezone !== undefined && input.timezone !== current.timezone
     if (zoneChanged && outletHasBills(sql, outletId)) return { error: 'Zona waktu tidak dapat diubah karena outlet sudah punya bill.', status: 409 }
     const archiving = input.active === false && current.active === 1
-    if (archiving && outletHasUnfinishedWork(sql, outletId)) return { error: 'Outlet masih punya bill atau pesanan yang belum selesai.', status: 409 }
+    if (archiving && outletHasUnfinishedWork(sql, outletId)) return { error: 'Outlet masih punya pesanan atau pesanan yang belum selesai.', status: 409 }
     const detailsChanged = (input.name !== undefined && input.name !== current.name) || (input.address !== undefined && input.address !== current.address)
     const updated = sql.exec<OutletRow>(`UPDATE resto_outlets SET name = ?, address = ?, timezone = ?, active = ? WHERE id = ? RETURNING ${COLUMNS}`,
       input.name ?? current.name, input.address ?? current.address, input.timezone ?? current.timezone, input.active === undefined ? current.active : input.active ? 1 : 0, outletId).one()

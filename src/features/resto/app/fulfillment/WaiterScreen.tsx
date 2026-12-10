@@ -50,7 +50,7 @@ function Board({ outletId, waiterScreen }: { outletId: number; waiterScreen: boo
     finally { setBusy((b) => { const n = new Set(b); n.delete(-t.id); return n }) }
   }
   return <div className="space-y-4">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Siap diantar</h1><p className="text-sm text-muted-foreground">Dikelompokkan per meja, atau per bill untuk bawa pulang. Yang paling lama siap ada di atas.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Siap diantar</h1><p className="text-sm text-muted-foreground">Dikelompokkan per meja, atau per pesanan untuk bawa pulang. Yang paling lama siap ada di atas.</p></div>
     {!waiterScreen && <Alert role="status"><AlertDescription>Outlet ini tidak memakai layar pelayan: pesanan yang selesai dari dapur langsung dianggap diantar. Supervisor dapat mengubahnya di Pengaturan outlet → Alur pesanan.</AlertDescription></Alert>}
     {waiterScreen && <Freshness query={ready} />}
     {waiterScreen && ready.isPending && <Skeleton className="h-40 w-full" />}
@@ -59,8 +59,8 @@ function Board({ outletId, waiterScreen }: { outletId: number; waiterScreen: boo
     <section className="space-y-3" aria-labelledby="occupied"><h2 id="occupied" className="text-lg font-semibold">Meja terisi</h2>
       {tables.data && !tables.data.tables.length && <p className="text-sm text-muted-foreground">Tidak ada meja terisi.</p>}
       <ul className="grid gap-3 lg:grid-cols-2">{tables.data?.tables.map((t) => <li key={t.id} className="space-y-2 rounded-lg border p-3">
-        <div className="font-semibold">Meja {t.label}{t.area ? ` · ${t.area}` : ''} <span className="font-normal text-muted-foreground">({t.bills.length} bill)</span></div>
-        {t.canRelease ? <p className="text-sm">Semua bill lunas dan semua item sudah diantar.</p> : <ul className="text-sm text-muted-foreground">{t.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+        <div className="font-semibold">Meja {t.label}{t.area ? ` · ${t.area}` : ''} <span className="font-normal text-muted-foreground">({t.bills.length} pesanan)</span></div>
+        {t.canRelease ? <p className="text-sm">Semua pesanan lunas dan semua item sudah diantar.</p> : <ul className="text-sm text-muted-foreground">{t.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
         <Button className="h-12" disabled={!t.canRelease || busy.has(-t.id)} onClick={() => void release(t)}>{busy.has(-t.id) ? 'Memproses…' : `Lepas meja ${t.label}`}</Button>
       </li>)}</ul>
     </section>

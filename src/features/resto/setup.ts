@@ -98,7 +98,7 @@ export function updateTable(storage: Storage, userId: number, outletId: number, 
     const label = input.label ?? current.label
     if (label.toLowerCase() !== current.label.toLowerCase() && sql.exec('SELECT 1 FROM resto_tables WHERE outlet_id = ? AND label = ? AND id <> ?', outletId, label, tableId).toArray().length) return conflict('Label meja sudah dipakai di outlet ini.')
     const active = input.active === undefined ? current.active : input.active ? 1 : 0
-    if (active === 0 && current.active === 1 && tableHasUnfinishedWork(sql, tableId)) return conflict('Meja masih dipakai bill yang belum selesai.')
+    if (active === 0 && current.active === 1 && tableHasUnfinishedWork(sql, tableId)) return conflict('Meja masih dipakai pesanan yang belum selesai.')
     const updated = sql.exec<TableRow>(`UPDATE resto_tables SET label = ?, area = ?, capacity = ?, active = ? WHERE id = ? RETURNING ${TABLE_COLUMNS}`,
       label, input.area ?? current.area, input.capacity === undefined ? current.capacity : input.capacity, active, tableId).one()
     const audit = (action: string, detail?: string) => writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'table', entityId: String(tableId), action, detail })

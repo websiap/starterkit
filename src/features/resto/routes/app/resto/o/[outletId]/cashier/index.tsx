@@ -1,1 +1,1 @@
-export { default } from '@/features/resto/app/cashier/CashierBoard'
+export { default } from '@/features/resto/app/cashier/CashierScreen'

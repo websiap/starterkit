@@ -1,10 +1,12 @@
 /** @jsxImportSource react */
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Store } from 'lucide-react'
-import { matchPath, useLocation } from 'react-router-dom'
+import { Link, matchPath, useLocation, useRevalidator } from 'react-router-dom'
 import { Badge } from '@/ui/components/badge'
 import { ROLE_LABELS, type Me } from '../contract'
 import { useLiveConnected, useOutletLive } from './live'
+import { rememberOutlet, setMe } from './navState'
 
 /** The outlet in the URL (`/app/resto/o/:outletId`), shown in the top bar. Never falls back to another outlet. */
 export function useOutletId(): number | null {
@@ -20,6 +22,13 @@ export default function ActiveOutlet() {
   const me = useMe()
   const live = useLiveConnected()
   useOutletLive(outletId)
+  const known = !!me.data?.companies.some((c) => c.outlets.some((o) => o.id === outletId))
+  const revalidator = useRevalidator()
+  // The sidebar shows this outlet's work; it is drawn by the area layout, which redraws on a revalidation.
+  useEffect(() => {
+    if (me.data) setMe(me.data)
+    if (outletId !== null && known && rememberOutlet(outletId)) void revalidator.revalidate()
+  }, [me.data, outletId, known])
   if (outletId === null) return null
   if (me.isPending) return <span className="text-sm text-muted-foreground" role="status">Memuat outlet…</span>
   if (me.isError) return <Badge variant="destructive" role="status">Outlet tidak dapat dimuat</Badge>
@@ -32,6 +41,7 @@ export default function ActiveOutlet() {
     <span className="truncate font-medium">{outlet.code} · {outlet.name}</span>
     <span className="hidden truncate text-muted-foreground md:inline">{company.name}</span>
     <Badge variant="secondary">{ROLE_LABELS[outlet.role]}</Badge>
+    <Link to="/app/resto" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Ganti</Link>
     <Badge variant={live ? 'outline' : 'destructive'} title={live ? 'Perubahan tampil otomatis.' : 'Koneksi langsung terputus. Data diperbarui tiap 30 detik.'}>{live ? 'Live' : 'Terputus'}</Badge>
   </div>
 }

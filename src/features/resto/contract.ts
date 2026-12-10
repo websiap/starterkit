@@ -328,10 +328,11 @@ export function parseNewBill(value: unknown): NewBill | null {
   return { key, serviceType: serviceType as ServiceType, serviceMode: serviceMode as ServiceMode, tableId, customerName, notes }
 }
 
-export type BillEdit = { customerName?: string; notes?: string; tableId?: number | null }
+export type BillEdit = { customerName?: string; notes?: string; tableId?: number | null; serviceType?: ServiceType }
 export function parseBillEdit(value: unknown): BillEdit | null {
-  if (!isRecord(value) || !onlyKeys(value, ['customerName', 'notes', 'tableId']) || !Object.keys(value).length) return null
+  if (!isRecord(value) || !onlyKeys(value, ['customerName', 'notes', 'tableId', 'serviceType']) || !Object.keys(value).length) return null
   const result: BillEdit = {}
+  if ('serviceType' in value) { if (!(SERVICE_TYPES as readonly unknown[]).includes(value.serviceType)) return null; result.serviceType = value.serviceType as ServiceType }
   if ('customerName' in value) { const v = text(value.customerName, 0, 100); if (v === null) return null; result.customerName = v }
   if ('notes' in value) { const v = text(value.notes, 0, 300); if (v === null) return null; result.notes = v }
   if ('tableId' in value) { const v = value.tableId === null ? null : parseIdNumber(value.tableId); if (value.tableId !== null && v === null) return null; result.tableId = v }
@@ -521,4 +522,138 @@ export function parseAuditQuery(limit: unknown, before: unknown): { limit: numbe
   const size = limit === undefined ? 50 : typeof limit === 'string' && /^\d{1,3}$/.test(limit) ? Number(limit) : 0
   const cursor = before === undefined ? null : parseId(before)
   return size >= 1 && size <= 200 && (before === undefined || cursor !== null) ? { limit: size, before: cursor } : null
+}
+
+// ---- Cashier shifts (SPEC "Cashier shifts") ----
+
+export type CashKind = 'IN' | 'OUT'
+export type CashMovement = { id: number; kind: CashKind; amount: number; reason: string; at: string; actorName: string }
+/** Reasons offered as buttons; any other text up to 100 characters is allowed. */
+export const CASH_REASONS: Record<CashKind, string[]> = { IN: ['Tambah modal'], OUT: ['Belanja', 'Setor ke pemilik'] }
+
+/** One cashier's drawer at one outlet. While it is open its owner sees no expected cash (blind close). */
+export type Shift = {
+  id: number; number: string; businessDate: string; outletId: number; userId: number; userName: string
+  openingFloat: number; openedAt: string; closedAt: string | null; closedByName: string | null; forced: boolean
+  counted: number | null; expected: number | null; difference: number | null; note: string
+}
+/** The shift with what happened in it. `totals` is null for the owner while the shift is open. */
+export type ShiftRecap = {
+  shift: Shift
+  movements: CashMovement[]
+  /** Bills of the outlet not closed yet: a warning on the close screen, never a blocker. */
+  openBills: number
+  totals: {
+    billCount: number; sales: number; payments: { method: PaymentMethod; amount: number }[]; cashSales: number; cashIn: number; cashOut: number
+    paidVoids: { count: number; amount: number }
+  } | null
+}
+export type ShiftFilter = { status?: 'open' | 'closed'; difference?: boolean; userId?: number; from?: string; to?: string }
+
+export type OpenShiftInput = { key: string; openingFloat: number }
+export function parseOpenShift(value: unknown): OpenShiftInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'openingFloat'])) return null
+  if (typeof value.key !== 'string' || !OPERATION_KEY.test(value.key)) return null
+  const openingFloat = parseMoney(value.openingFloat)
+  return openingFloat === null ? null : { key: value.key, openingFloat }
+}
+
+export type CashInput = { kind: CashKind; amount: number; reason: string }
+export function parseCash(value: unknown): CashInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['kind', 'amount', 'reason'])) return null
+  const amount = parseMoney(value.amount)
+  const reason = text(value.reason, 1, 100)
+  if ((value.kind !== 'IN' && value.kind !== 'OUT') || amount === null || amount < 1 || reason === null) return null
+  return { kind: value.kind, amount, reason }
+}
+
+/** Counted cash at close, and the note a difference needs. A forced close also needs it as the reason. */
+export type CloseShiftInput = { counted: number; note: string }
+export function parseCloseShift(value: unknown): CloseShiftInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['counted', 'note'])) return null
+  const counted = parseMoney(value.counted)
+  const note = value.note === undefined ? '' : text(value.note, 0, 300)
+  return counted === null || note === null ? null : { counted, note }
+}
+
+/** Query string of the shift list: `status`, `difference=1`, `userId`, `from`/`to` (opening dates). */
+export function parseShiftFilter(query: Record<string, string | undefined>): ShiftFilter | null {
+  const filter: ShiftFilter = {}
+  if (query.status !== undefined) { if (query.status !== 'open' && query.status !== 'closed') return null; filter.status = query.status }
+  if (query.difference !== undefined) { if (query.difference !== '1') return null; filter.difference = true }
+  if (query.userId !== undefined) { const id = parseId(query.userId); if (id === null) return null; filter.userId = id }
+  if (query.from !== undefined || query.to !== undefined) { const range = parseDateRange(query.from, query.to); if (!range) return null; Object.assign(filter, range) }
+  return filter
+}
+
+// ---- One-screen cashier (SPEC "Cashier screen (rev 2)") ----
+
+export type StartOrder = { bill: NewBill; item: NewItem }
+/** The first tap of a new order: the bill's fields (no mode: the action decides it later) and its first line. */
+export function parseStartOrder(value: unknown): StartOrder | null {
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'serviceType', 'tableId', 'customerName', 'item'])) return null
+  const { item, ...rest } = value
+  const bill = parseNewBill({ ...rest, serviceMode: 'POSTPAID' })
+  const line = parseNewItem(item)
+  return bill && line ? { bill, item: line } : null
+}
+
+// ---- Product form (SPEC "Administration and menu", rev 2) ----
+
+/** Where and how a product sells at one outlet. Unchecked (`sell: false`) withdraws it there; price is the outlet's own ("harga khusus" when it differs). */
+export type ProductFormOutlet = { outletId: number; sell: boolean; price: number | null; stationId: number | null; skipKitchen: boolean; available: boolean }
+export type ProductForm = { productId: number | null; product: ProductInput; modifiers: ProductModifier[]; outlets: ProductFormOutlet[] }
+/** What the form shows: the product (null for a new one) and every outlet of the company with its stations and current entry. */
+export type ProductFormData = {
+  product: Product | null
+  outlets: { id: number; code: string; name: string; active: boolean; stations: { id: number; name: string; active: boolean }[]; entry: MenuEntry | null }[]
+}
+
+export function parseProductForm(value: unknown): ProductForm | null {
+  if (!isRecord(value) || !onlyKeys(value, ['productId', 'name', 'description', 'categoryId', 'modifiers', 'outlets'])) return null
+  const productId = value.productId === undefined || value.productId === null ? null : parseIdNumber(value.productId)
+  if (value.productId != null && productId === null) return null
+  const product = parseNewProduct({ name: value.name, ...(value.description === undefined ? {} : { description: value.description }), ...(value.categoryId === undefined ? {} : { categoryId: value.categoryId }) })
+  const modifiers = parseProductModifiers({ modifiers: value.modifiers ?? [] })
+  if (!product || !modifiers || !Array.isArray(value.outlets) || value.outlets.length > 100) return null
+  const outlets: ProductFormOutlet[] = []
+  for (const raw of value.outlets) {
+    if (!isRecord(raw) || !onlyKeys(raw, ['outletId', 'sell', 'price', 'stationId', 'skipKitchen', 'available'])) return null
+    const outletId = parseIdNumber(raw.outletId)
+    const price = raw.price === undefined || raw.price === null ? null : parseMoney(raw.price)
+    const stationId = raw.stationId === undefined || raw.stationId === null ? null : parseIdNumber(raw.stationId)
+    const skipKitchen = raw.skipKitchen ?? false, available = raw.available ?? true
+    if (outletId === null || outlets.some(o => o.outletId === outletId) || typeof raw.sell !== 'boolean' || typeof skipKitchen !== 'boolean' || typeof available !== 'boolean') return null
+    if ((raw.price != null && price === null) || (raw.stationId != null && stationId === null) || (raw.sell && price === null)) return null
+    outlets.push({ outletId, sell: raw.sell, price, stationId, skipKitchen, available })
+  }
+  return { productId, product, modifiers, outlets }
+}
+
+// ---- Setup wizard and checklist (SPEC "Onboarding and navigation", rev 2) ----
+
+/** One row of the wizard's menu step: a product sold at the outlet at `price`, in the "Dapur" kitchen unless `skipKitchen`. */
+export type QuickItem = { name: string; category: string | null; price: number; skipKitchen: boolean }
+export type Checklist = { menu: boolean; tables: boolean; staff: boolean; receipt: boolean; firstSale: boolean }
+
+export function parseQuickMenu(value: unknown): QuickItem[] | null {
+  if (!isRecord(value) || !onlyKeys(value, ['items']) || !Array.isArray(value.items) || !value.items.length || value.items.length > 50) return null
+  const items: QuickItem[] = []
+  for (const raw of value.items) {
+    if (!isRecord(raw) || !onlyKeys(raw, ['name', 'category', 'price', 'skipKitchen'])) return null
+    const name = text(raw.name, 1, 100)
+    const category = raw.category === undefined || raw.category === null || raw.category === '' ? null : text(raw.category, 1, 50)
+    const price = parseMoney(raw.price)
+    const skipKitchen = raw.skipKitchen ?? false
+    if (!name || price === null || typeof skipKitchen !== 'boolean' || (raw.category && !category)) return null
+    if (items.some(i => i.name.toLowerCase() === name.toLowerCase())) return null
+    items.push({ name, category, price, skipKitchen })
+  }
+  return items
+}
+
+/** `{ count }`: tables labelled 1..count, 1 to 100. */
+export function parseTableCount(value: unknown): number | null {
+  if (!isRecord(value) || !onlyKeys(value, ['count'])) return null
+  return typeof value.count === 'number' && Number.isInteger(value.count) && value.count >= 1 && value.count <= 100 ? value.count : null
 }

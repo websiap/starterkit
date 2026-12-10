@@ -42,7 +42,7 @@ export default function CompanyReport() {
       <TotalsView totals={report.data.totals} />
       <section className="space-y-2" aria-labelledby="rp-outlets"><h2 id="rp-outlets" className="text-lg font-semibold">Per outlet</h2>
         <Table>
-          <TableHeader><TableRow><TableHead>Outlet</TableHead><TableHead className="text-right">Bill</TableHead><TableHead className="text-right">Penjualan</TableHead><TableHead className="text-right">Void setelah bayar</TableHead><TableHead><span className="sr-only">Rincian</span></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Outlet</TableHead><TableHead className="text-right">Pesanan</TableHead><TableHead className="text-right">Penjualan</TableHead><TableHead className="text-right">Void setelah bayar</TableHead><TableHead><span className="sr-only">Rincian</span></TableHead></TableRow></TableHeader>
           <TableBody>{report.data.outlets.map((o) => <TableRow key={o.id}>
             <TableCell>{o.code} · {o.name}</TableCell><TableCell className="text-right">{o.totals.billCount}</TableCell><TableCell className="text-right">{rupiah(o.totals.sales)}</TableCell>
             <TableCell className="text-right">{o.totals.paidVoids.count} ({rupiah(o.totals.paidVoids.amount)})</TableCell>

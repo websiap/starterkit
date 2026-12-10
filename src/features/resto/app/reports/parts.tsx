@@ -10,9 +10,9 @@ import { METHOD_LABELS } from '../cashier/PaymentDialog'
 const today = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in the device's local time zone
 
 /** The date range of a report, defaulting to today. Dates are the outlet-local business dates the server stores. */
-export function useRange() {
-  const [from, setFrom] = useState(today())
-  const [to, setTo] = useState(today())
+export function useRange(initial?: { from: string | null; to: string | null }) {
+  const [from, setFrom] = useState(initial?.from ?? today())
+  const [to, setTo] = useState(initial?.to ?? today())
   return { from, to, setFrom, setTo, valid: /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to }
 }
 
@@ -29,7 +29,7 @@ export function TotalsView({ totals }: { totals: Totals }) {
   return <div className="space-y-4">
     <dl className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Total penjualan</dt><dd className="text-2xl font-semibold">{rupiah(totals.sales)}</dd></div>
-      <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Bill lunas</dt><dd className="text-2xl font-semibold">{totals.billCount}</dd></div>
+      <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Pesanan lunas</dt><dd className="text-2xl font-semibold">{totals.billCount}</dd></div>
       <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Void setelah bayar</dt><dd className="text-2xl font-semibold">{totals.paidVoids.count}</dd><dd className="text-sm text-muted-foreground">{rupiah(totals.paidVoids.amount)} · tidak mengurangi penjualan</dd></div>
     </dl>
     <Table aria-label="Penjualan per metode pembayaran">

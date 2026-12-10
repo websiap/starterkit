@@ -112,7 +112,7 @@ export function insertBill(sql: SqlStorage, bill: NewBillRow): { id: number; num
  */
 export function createBill(storage: Storage, userId: number, outletId: number, value: unknown, now = new Date()): { bill: Bill; replayed?: true } | RestoError {
   const input = parseNewBill(value)
-  if (!input) return { error: 'Data bill tidak valid: isi kunci operasi, jenis dan mode layanan, dan meja hanya untuk makan di tempat.', status: 400 }
+  if (!input) return { error: 'Data pesanan tidak valid: isi kunci operasi, jenis dan mode layanan, dan meja hanya untuk makan di tempat.', status: 400 }
   return storage.transactionSync(() => {
     const sql = storage.sql
     const scope = authorize(sql, userId, { outletId }, 'cashier')
@@ -124,7 +124,7 @@ export function createBill(storage: Storage, userId: number, outletId: number, v
       return { bill: loadBill(sql, outletId, (JSON.parse(earlier.result) as { billId: number }).billId)!, replayed: true }
     }
     if (sql.exec('SELECT 1 FROM resto_operations WHERE outlet_id = ? AND key = ?', outletId, input.key).toArray().length) return conflict('Kunci operasi ini sudah dipakai untuk permintaan yang berbeda.')
-    if (!outletIsActive(sql, outletId)) return conflict('Outlet nonaktif tidak dapat membuat bill baru.')
+    if (!outletIsActive(sql, outletId)) return conflict('Outlet nonaktif tidak dapat membuat pesanan baru.')
     const table = tableCheck(sql, outletId, input.tableId)
     if (table && 'error' in table) return table
     const { id, number } = insertBill(sql, { outletId, companyId: scope.companyId, userId, ...input, now })
@@ -145,24 +145,31 @@ function tableCheck(sql: SqlStorage, outletId: number, tableId: number | null): 
 /** Customer name, notes, and the table of an OPEN bill. Assigning or moving a table changes only the reference. */
 export function updateBill(storage: Storage, userId: number, outletId: number, billId: number, value: unknown): { bill: Bill } | RestoError {
   const input = parseBillEdit(value)
-  if (!input) return { error: 'Perubahan bill tidak valid.', status: 400 }
+  if (!input) return { error: 'Perubahan pesanan tidak valid.', status: 400 }
   return storage.transactionSync(() => {
     const sql = storage.sql
     const scope = authorize(sql, userId, { outletId }, 'cashier')
     if ('error' in scope) return scope
     const bill = billRow(sql, outletId, billId)
     if (!bill) return notFound
-    if (bill.status !== 'OPEN') return conflict('Bill ini sudah tidak terbuka sehingga tidak bisa diubah.', { status: bill.status })
+    if (bill.status !== 'OPEN') return conflict('Pesanan ini sudah tidak terbuka sehingga tidak bisa diubah.', { status: bill.status })
     let tableId = bill.table_id, newLabel: string | null | undefined
+    const serviceType = input.serviceType ?? bill.service_type
+    if (serviceType !== bill.service_type) {
+      // The kitchen reads the service type from the lines it already has: it is fixed once a line is submitted.
+      if (sql.exec("SELECT 1 FROM resto_bill_items WHERE bill_id = ? AND status NOT IN ('ADDED', 'CANCELED') LIMIT 1", billId).toArray().length) return conflict('Jenis layanan tidak bisa diubah setelah pesanan dikirim.', { status: bill.status })
+      if (serviceType === 'TAKEAWAY' && input.tableId === undefined) { tableId = null; newLabel = null }
+    }
     if (input.tableId !== undefined) {
-      if (input.tableId !== null && bill.service_type !== 'DINE_IN') return conflict('Bill bawa pulang tidak memakai meja.')
+      if (input.tableId !== null && serviceType !== 'DINE_IN') return conflict('Pesanan bawa pulang tidak memakai meja.')
       const table = tableCheck(sql, outletId, input.tableId)
       if (table && 'error' in table) return table
       tableId = input.tableId
       newLabel = table?.label ?? null
     }
     const oldLabel = bill.table_id === null ? null : sql.exec<{ label: string }>('SELECT label FROM resto_tables WHERE id = ?', bill.table_id).one().label
-    sql.exec('UPDATE resto_bills SET table_id = ?, customer_name = coalesce(?, customer_name), notes = coalesce(?, notes) WHERE id = ?', tableId, input.customerName ?? null, input.notes ?? null, billId)
+    sql.exec('UPDATE resto_bills SET table_id = ?, service_type = ?, customer_name = coalesce(?, customer_name), notes = coalesce(?, notes) WHERE id = ?', tableId, serviceType, input.customerName ?? null, input.notes ?? null, billId)
+    if (serviceType !== bill.service_type) writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.service_type', detail: `${bill.number}: ${serviceType}` })
     if (tableId !== bill.table_id) writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.table', detail: `${bill.number}: ${oldLabel ?? '—'} → ${newLabel ?? '—'}` })
     return { bill: loadBill(sql, outletId, billId)! }
   })
@@ -181,10 +188,10 @@ export function cancelBill(storage: Storage, userId: number, outletId: number, b
     if ('error' in scope) return scope
     const bill = billRow(sql, outletId, billId)
     if (!bill) return notFound
-    if (bill.status !== 'OPEN') return conflict('Bill ini sudah tidak terbuka sehingga tidak bisa dibatalkan.', { status: bill.status })
+    if (bill.status !== 'OPEN') return conflict('Pesanan ini sudah tidak terbuka sehingga tidak bisa dibatalkan.', { status: bill.status })
     const statuses = sql.exec<{ status: ItemStatus }>('SELECT status FROM resto_bill_items WHERE bill_id = ?', billId).toArray().map(r => r.status)
     if (statuses.some(s => s !== 'ADDED' && s !== 'CANCELED' && s !== 'VOID')) return conflict('Masih ada item yang diproses atau sudah diantar. Selesaikan atau batalkan item itu dulu.')
-    if (statuses.includes('ADDED') && !input.reason) return { error: 'Alasan pembatalan wajib diisi karena bill sudah punya item.', status: 400 }
+    if (statuses.includes('ADDED') && !input.reason) return { error: 'Alasan pembatalan wajib diisi karena pesanan sudah punya item.', status: 400 }
     const at = now.toISOString()
     sql.exec("UPDATE resto_bill_items SET status = 'CANCELED', status_reason = 'Bill dibatalkan', status_changed_by = ?, status_changed_at = ? WHERE bill_id = ? AND status = 'ADDED'", userId, at, billId)
     sql.exec("UPDATE resto_bills SET status = 'CANCELED', canceled_by = ?, canceled_at = ?, cancel_reason = ? WHERE id = ?", userId, at, input.reason, billId)

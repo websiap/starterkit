@@ -53,7 +53,7 @@ export default function CompanyOutlets() {
       </TableBody>
     </Table>}
 
-    {dialog?.kind === 'create' && <FormDialog title="Tambah outlet" description="Kode dipakai pada nomor bill dan tidak bisa diubah nanti." submit="Tambah outlet" busyLabel="Menambah…" onClose={() => setDialog(null)}
+    {dialog?.kind === 'create' && <FormDialog title="Tambah outlet" description="Kode dipakai pada nomor nota dan tidak bisa diubah nanti." submit="Tambah outlet" busyLabel="Menambah…" onClose={() => setDialog(null)}
       onSubmit={async (data) => {
         await request(`${base}/outlets`, 'POST', { code: data.get('code'), name: data.get('name'), address: data.get('address') })
         done(`${data.get('name')} ditambahkan.`)
@@ -77,7 +77,7 @@ export default function CompanyOutlets() {
         <Label htmlFor="edit-timezone">Zona waktu</Label>
         <Input id="edit-timezone" name="timezone" required maxLength={64} list="zones" defaultValue={dialog.outlet.timezone} autoComplete="off" aria-describedby="edit-timezone-help" />
         <datalist id="zones"><option value="Asia/Jakarta" /><option value="Asia/Makassar" /><option value="Asia/Jayapura" /></datalist>
-        <p id="edit-timezone-help" className="text-xs text-muted-foreground">Dipakai untuk nomor bill harian dan laporan. Terkunci setelah outlet punya bill pertama.</p>
+        <p id="edit-timezone-help" className="text-xs text-muted-foreground">Dipakai untuk nomor nota harian dan laporan. Terkunci setelah outlet punya pesanan pertama.</p>
       </div>
       <div className="flex items-center gap-2">
         <Checkbox id="edit-active" name="active" defaultChecked={dialog.outlet.active} />

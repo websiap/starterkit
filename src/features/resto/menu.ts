@@ -1,4 +1,4 @@
-import { parseId, parseMenuEdit, parseOutletModifierEdit, type MenuEntry, type MenuProduct, type OutletModifier, type RestoError } from './contract'
+import { parseId, parseMenuEdit, parseOutletModifierEdit, type Access, type MenuEdit, type MenuEntry, type MenuProduct, type OutletModifier, type RestoError } from './contract'
 import { writeAudit } from './audit'
 import { productModifiers } from './catalog'
 import { authorize, notFound } from './scope'
@@ -46,32 +46,37 @@ export function updateMenuEntry(storage: Storage, userId: number, outletId: numb
     const sql = storage.sql
     const scope = authorize(sql, userId, { outletId }, 'supervisor')
     if ('error' in scope) return scope
-    const product = sql.exec<{ name: string; active: number }>('SELECT name, active FROM resto_products WHERE id = ? AND company_id = ?', productId, scope.companyId).toArray()[0]
-    if (!product) return notFound
-    const station = (id: number) => sql.exec<{ name: string; active: number }>('SELECT name, active FROM resto_stations WHERE id = ? AND outlet_id = ?', id, outletId).toArray()[0]
-    if (input.stationId != null && !station(input.stationId)) return notFound
-    const old = sql.exec<EntryRow>('SELECT price, published, available, station_id, skip_kitchen FROM resto_menu_items WHERE outlet_id = ? AND product_id = ?', outletId, productId).toArray()[0]
-    const price = input.price ?? old?.price
-    if (price === undefined) return { error: 'Harga wajib diisi saat pertama kali menu disimpan.', status: 400 }
-    const skipKitchen = input.skipKitchen ?? (input.stationId != null ? false : old?.skip_kitchen === 1)
-    const stationId = skipKitchen ? null : input.stationId !== undefined ? input.stationId : old?.station_id ?? null
-    const published = input.published ?? old?.published === 1
-    const available = input.available ?? (old ? old.available === 1 : true)
-    const newlyPublished = published && old?.published !== 1
-    if (newlyPublished && !product.active) return conflict('Produk ini diarsipkan dan tidak bisa diterbitkan.')
-    if (published && (newlyPublished || input.stationId !== undefined || input.skipKitchen !== undefined)) {
-      if (!skipKitchen && !(stationId !== null && station(stationId)?.active === 1)) return conflict('Pilih stasiun dapur yang aktif, atau centang lewati dapur, sebelum menerbitkan.')
-    }
-    sql.exec(`INSERT INTO resto_menu_items (outlet_id, product_id, company_id, price, published, available, station_id, skip_kitchen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(outlet_id, product_id) DO UPDATE SET price = excluded.price, published = excluded.published, available = excluded.available, station_id = excluded.station_id, skip_kitchen = excluded.skip_kitchen`,
-      outletId, productId, scope.companyId, price, published ? 1 : 0, available ? 1 : 0, stationId, skipKitchen ? 1 : 0)
-    const audit = (action: string, detail: string) => writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'menu_item', entityId: String(productId), action, detail })
-    if (price !== old?.price) audit('menu.price', `${product.name}: ${old ? `${old.price} → ${price}` : price}`)
-    if (stationId !== (old?.station_id ?? null) || skipKitchen !== (old?.skip_kitchen === 1)) audit('menu.route', `${product.name}: ${skipKitchen ? 'lewati dapur' : stationId !== null ? station(stationId)!.name : 'belum ada stasiun'}`)
-    if (published !== (old?.published === 1)) audit(published ? 'menu.publish' : 'menu.unpublish', product.name)
-    if (available !== (old ? old.available === 1 : true)) audit(available ? 'menu.available' : 'menu.unavailable', product.name)
-    return { entry: { price, published, available, stationId, skipKitchen } }
+    return menuEntryInside(sql, scope, userId, outletId, productId, input)
   })
+}
+
+/** The entry change itself, inside a caller's transaction with `scope` authorized for the outlet (supervisor or company admin). */
+export function menuEntryInside(sql: SqlStorage, scope: Access, userId: number, outletId: number, productId: number, input: MenuEdit): { entry: MenuEntry } | RestoError {
+  const product = sql.exec<{ name: string; active: number }>('SELECT name, active FROM resto_products WHERE id = ? AND company_id = ?', productId, scope.companyId).toArray()[0]
+  if (!product) return notFound
+  const station = (id: number) => sql.exec<{ name: string; active: number }>('SELECT name, active FROM resto_stations WHERE id = ? AND outlet_id = ?', id, outletId).toArray()[0]
+  if (input.stationId != null && !station(input.stationId)) return notFound
+  const old = sql.exec<EntryRow>('SELECT price, published, available, station_id, skip_kitchen FROM resto_menu_items WHERE outlet_id = ? AND product_id = ?', outletId, productId).toArray()[0]
+  const price = input.price ?? old?.price
+  if (price === undefined) return { error: 'Harga wajib diisi saat pertama kali menu disimpan.', status: 400 }
+  const skipKitchen = input.skipKitchen ?? (input.stationId != null ? false : old?.skip_kitchen === 1)
+  const stationId = skipKitchen ? null : input.stationId !== undefined ? input.stationId : old?.station_id ?? null
+  const published = input.published ?? old?.published === 1
+  const available = input.available ?? (old ? old.available === 1 : true)
+  const newlyPublished = published && old?.published !== 1
+  if (newlyPublished && !product.active) return conflict('Produk ini diarsipkan dan tidak bisa diterbitkan.')
+  if (published && (newlyPublished || input.stationId !== undefined || input.skipKitchen !== undefined)) {
+    if (!skipKitchen && !(stationId !== null && station(stationId)?.active === 1)) return conflict('Pilih stasiun dapur yang aktif, atau centang lewati dapur, sebelum menerbitkan.')
+  }
+  sql.exec(`INSERT INTO resto_menu_items (outlet_id, product_id, company_id, price, published, available, station_id, skip_kitchen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(outlet_id, product_id) DO UPDATE SET price = excluded.price, published = excluded.published, available = excluded.available, station_id = excluded.station_id, skip_kitchen = excluded.skip_kitchen`,
+    outletId, productId, scope.companyId, price, published ? 1 : 0, available ? 1 : 0, stationId, skipKitchen ? 1 : 0)
+  const audit = (action: string, detail: string) => writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'menu_item', entityId: String(productId), action, detail })
+  if (price !== old?.price) audit('menu.price', `${product.name}: ${old ? `${old.price} → ${price}` : price}`)
+  if (stationId !== (old?.station_id ?? null) || skipKitchen !== (old?.skip_kitchen === 1)) audit('menu.route', `${product.name}: ${skipKitchen ? 'lewati dapur' : stationId !== null ? station(stationId)!.name : 'belum ada stasiun'}`)
+  if (published !== (old?.published === 1)) audit(published ? 'menu.publish' : 'menu.unpublish', product.name)
+  if (available !== (old ? old.available === 1 : true)) audit(available ? 'menu.available' : 'menu.unavailable', product.name)
+  return { entry: { price, published, available, stationId, skipKitchen } }
 }
 
 // ---- Modifiers offered by this outlet ----

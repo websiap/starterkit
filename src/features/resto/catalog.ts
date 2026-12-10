@@ -1,6 +1,6 @@
 import {
   parseNamed, parseNamedEdit, parseNewProduct, parseProductEdit, parseProductModifiers,
-  type Category, type Modifier, type Product, type ProductModifier, type RestoError,
+  type Category, type Modifier, type Product, type ProductInput, type ProductModifier, type RestoError,
 } from './contract'
 import { writeAudit } from './audit'
 import { authorize, notFound } from './scope'
@@ -71,7 +71,7 @@ export const listModifiers = modifiers.list, createModifier = modifiers.create, 
 
 type ProductRow = { id: number; name: string; description: string; category_id: number | null; active: number }
 
-function productsOf(sql: SqlStorage, companyId: number, productId?: number): Product[] {
+export function productsOf(sql: SqlStorage, companyId: number, productId?: number): Product[] {
   const rows = sql.exec<ProductRow>(`SELECT id, name, description, category_id, active FROM resto_products WHERE company_id = ?1 AND (?2 IS NULL OR id = ?2) ORDER BY name`, companyId, productId ?? null).toArray()
   const links = sql.exec<{ product_id: number; modifier_id: number; required: number; is_default: number }>(
     'SELECT product_id, modifier_id, required, is_default FROM resto_product_modifiers WHERE company_id = ? ORDER BY modifier_id', companyId).toArray()
@@ -102,12 +102,17 @@ export function createProduct(storage: Storage, userId: number, companyId: numbe
     const sql = storage.sql
     const scope = authorize(sql, userId, { companyId }, 'company_admin')
     if ('error' in scope) return scope
-    if (input.categoryId !== null && !categoryExists(sql, companyId, input.categoryId)) return notFound
-    if (productNameTaken(sql, companyId, input.name)) return conflict('Nama produk sudah dipakai di perusahaan ini.')
-    const id = sql.exec<{ id: number }>('INSERT INTO resto_products (company_id, category_id, name, description) VALUES (?, ?, ?, ?) RETURNING id', companyId, input.categoryId, input.name, input.description).one().id
-    writeAudit(sql, { companyId, actorUserId: userId, entity: 'product', entityId: String(id), action: 'product.create', detail: input.name })
-    return { product: productsOf(sql, companyId, id)[0] }
+    return createProductInside(sql, companyId, userId, input)
   })
+}
+
+/** The creation itself, inside a caller's transaction after a company admin check. */
+export function createProductInside(sql: SqlStorage, companyId: number, userId: number, input: ProductInput): { product: Product } | RestoError {
+  if (input.categoryId !== null && !categoryExists(sql, companyId, input.categoryId)) return notFound
+  if (productNameTaken(sql, companyId, input.name)) return conflict('Nama produk sudah dipakai di perusahaan ini.')
+  const id = sql.exec<{ id: number }>('INSERT INTO resto_products (company_id, category_id, name, description) VALUES (?, ?, ?, ?) RETURNING id', companyId, input.categoryId, input.name, input.description).one().id
+  writeAudit(sql, { companyId, actorUserId: userId, entity: 'product', entityId: String(id), action: 'product.create', detail: input.name })
+  return { product: productsOf(sql, companyId, id)[0] }
 }
 
 export function updateProduct(storage: Storage, userId: number, companyId: number, productId: number, value: unknown): { product: Product } | RestoError {
@@ -117,23 +122,28 @@ export function updateProduct(storage: Storage, userId: number, companyId: numbe
     const sql = storage.sql
     const scope = authorize(sql, userId, { companyId }, 'company_admin')
     if ('error' in scope) return scope
-    const current = productsOf(sql, companyId, productId)[0]
-    if (!current) return notFound
-    if (input.categoryId != null && !categoryExists(sql, companyId, input.categoryId)) return notFound
-    const name = input.name ?? current.name
-    if (name.toLowerCase() !== current.name.toLowerCase() && productNameTaken(sql, companyId, name, productId)) return conflict('Nama produk sudah dipakai di perusahaan ini.')
-    const next = {
-      description: input.description ?? current.description,
-      categoryId: input.categoryId === undefined ? current.categoryId : input.categoryId,
-      active: input.active ?? current.active,
-    }
-    sql.exec('UPDATE resto_products SET name = ?, description = ?, category_id = ?, active = ? WHERE id = ?', name, next.description, next.categoryId, next.active ? 1 : 0, productId)
-    const audit = (action: string, detail?: string) => writeAudit(sql, { companyId, actorUserId: userId, entity: 'product', entityId: String(productId), action, detail })
-    if (name !== current.name) audit('product.update', `${current.name} → ${name}`)
-    else if (next.description !== current.description || next.categoryId !== current.categoryId) audit('product.update', name)
-    if (next.active !== current.active) audit(next.active ? 'product.restore' : 'product.archive', name)
-    return { product: productsOf(sql, companyId, productId)[0] }
+    return updateProductInside(sql, companyId, userId, productId, input)
   })
+}
+
+/** The edit itself, inside a caller's transaction after a company admin check. */
+export function updateProductInside(sql: SqlStorage, companyId: number, userId: number, productId: number, input: Partial<ProductInput> & { active?: boolean }): { product: Product } | RestoError {
+  const current = productsOf(sql, companyId, productId)[0]
+  if (!current) return notFound
+  if (input.categoryId != null && !categoryExists(sql, companyId, input.categoryId)) return notFound
+  const name = input.name ?? current.name
+  if (name.toLowerCase() !== current.name.toLowerCase() && productNameTaken(sql, companyId, name, productId)) return conflict('Nama produk sudah dipakai di perusahaan ini.')
+  const next = {
+    description: input.description ?? current.description,
+    categoryId: input.categoryId === undefined ? current.categoryId : input.categoryId,
+    active: input.active ?? current.active,
+  }
+  sql.exec('UPDATE resto_products SET name = ?, description = ?, category_id = ?, active = ? WHERE id = ?', name, next.description, next.categoryId, next.active ? 1 : 0, productId)
+  const audit = (action: string, detail?: string) => writeAudit(sql, { companyId, actorUserId: userId, entity: 'product', entityId: String(productId), action, detail })
+  if (name !== current.name) audit('product.update', `${current.name} → ${name}`)
+  else if (next.description !== current.description || next.categoryId !== current.categoryId) audit('product.update', name)
+  if (next.active !== current.active) audit(next.active ? 'product.restore' : 'product.archive', name)
+  return { product: productsOf(sql, companyId, productId)[0] }
 }
 
 /** Replaces the modifiers a product offers with exactly the given set (each with its required and default flags). */
@@ -144,13 +154,18 @@ export function setProductModifiers(storage: Storage, userId: number, companyId:
     const sql = storage.sql
     const scope = authorize(sql, userId, { companyId }, 'company_admin')
     if ('error' in scope) return scope
-    const current = productsOf(sql, companyId, productId)[0]
-    if (!current) return notFound
-    for (const { modifierId } of wanted) if (!sql.exec('SELECT 1 FROM resto_modifiers WHERE id = ? AND company_id = ?', modifierId, companyId).toArray().length) return notFound
-    sql.exec('DELETE FROM resto_product_modifiers WHERE product_id = ?', productId)
-    for (const m of wanted) sql.exec('INSERT INTO resto_product_modifiers (product_id, modifier_id, company_id, required, is_default) VALUES (?, ?, ?, ?, ?)', productId, m.modifierId, companyId, m.required ? 1 : 0, m.isDefault ? 1 : 0)
-    const changed = JSON.stringify([...wanted].sort((a, b) => a.modifierId - b.modifierId)) !== JSON.stringify(current.modifiers)
-    if (changed) writeAudit(sql, { companyId, actorUserId: userId, entity: 'product', entityId: String(productId), action: 'product.modifiers', detail: `${current.name}: ${wanted.length} modifier` })
-    return { product: productsOf(sql, companyId, productId)[0] }
+    return setModifiersInside(sql, companyId, userId, productId, wanted)
   })
+}
+
+/** Replaces the product's modifiers, inside a caller's transaction after a company admin check. */
+export function setModifiersInside(sql: SqlStorage, companyId: number, userId: number, productId: number, wanted: ProductModifier[]): { product: Product } | RestoError {
+  const current = productsOf(sql, companyId, productId)[0]
+  if (!current) return notFound
+  for (const { modifierId } of wanted) if (!sql.exec('SELECT 1 FROM resto_modifiers WHERE id = ? AND company_id = ?', modifierId, companyId).toArray().length) return notFound
+  sql.exec('DELETE FROM resto_product_modifiers WHERE product_id = ?', productId)
+  for (const m of wanted) sql.exec('INSERT INTO resto_product_modifiers (product_id, modifier_id, company_id, required, is_default) VALUES (?, ?, ?, ?, ?)', productId, m.modifierId, companyId, m.required ? 1 : 0, m.isDefault ? 1 : 0)
+  const changed = JSON.stringify([...wanted].sort((a, b) => a.modifierId - b.modifierId)) !== JSON.stringify(current.modifiers)
+  if (changed) writeAudit(sql, { companyId, actorUserId: userId, entity: 'product', entityId: String(productId), action: 'product.modifiers', detail: `${current.name}: ${wanted.length} modifier` })
+  return { product: productsOf(sql, companyId, productId)[0] }
 }

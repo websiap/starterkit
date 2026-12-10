@@ -53,6 +53,11 @@ export const createCompany = (admin: string, name: string, adminUsername: string
 /** Sets an outlet's flow options (any subset) as `cookie`. */
 export const flow = (cookie: string, outletId: number, options: Record<string, boolean>) => api<{ outlet: { flow: Record<string, boolean> } }>(`/api/resto/outlets/${outletId}/flow`, cookie, 'PUT', options)
 
+let shiftKeys = 0
+/** Opens the caller's shift at the outlet with `openingFloat` (default 0). */
+export const openShift = (cookie: string, outletId: number, openingFloat = 0, key = `shift-key-${String(++shiftKeys).padStart(6, '0')}`) =>
+  api<{ recap: { shift: { id: number; number: string } } }>(`/api/resto/outlets/${outletId}/shifts`, cookie, 'POST', { key, openingFloat })
+
 export async function createOutlet(cookie: string, companyId: number, code: string, name = code) {
   const result = await api<{ outlet: { id: number } }>(`/api/resto/companies/${companyId}/outlets`, cookie, 'POST', { code, name })
   if (result.status !== 201) throw new Error(`create outlet ${code} failed: ${result.status} ${JSON.stringify(result.body)}`)
@@ -63,7 +68,9 @@ export async function createOutlet(cookie: string, companyId: number, code: stri
  * Company "Ahwal" with outlets A and B, run through the real APIs: `boss` is its company admin, and one account
  * per outlet role works at outlet A. `admin` is the starter admin, who has no restaurant access by itself.
  * Both outlets use the full flow (two kitchen steps, waiter screen, closing by hand), as every outlet did before
- * the flow options; tests of the short flow switch it themselves (`flow`).
+ * the flow options; tests of the short flow switch it themselves (`flow`). Every account that settles bills in the
+ * tests has an open shift with no float (boss at A and B, cashier and supervisor at A), as settlement requires;
+ * shift tests close or avoid them where they need an account without one.
  */
 export async function setupCompany() {
   const { cookie: admin, user: owner } = await bootstrapAdmin()
@@ -80,6 +87,9 @@ export async function setupCompany() {
     expectOk((await api(`/api/resto/companies/${companyId}/members`, boss.cookie, 'POST', { username: role })).status, 201)
     expectOk((await api(`/api/resto/companies/${companyId}/members/${account.id}/outlets/${a}`, boss.cookie, 'PUT', { role })).status, 200)
     staff[role] = account
+  }
+  for (const [cookie, outletId] of [[boss.cookie, a], [boss.cookie, b], [staff.cashier.cookie, a], [staff.supervisor.cookie, a]] as const) {
+    expectOk((await openShift(cookie, outletId)).status, 201)
   }
   return { admin, owner, boss, companyId, a, b, staff }
 }

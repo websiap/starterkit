@@ -17,6 +17,10 @@ import * as restoSettlement from './settlement'
 import * as restoClosure from './closure'
 import * as restoLive from './live'
 import * as restoReports from './reports'
+import * as restoOrders from './orders'
+import * as restoProducts from './products'
+import * as restoWizard from './wizard'
+import * as restoShifts from './shifts'
 
 /** After a write: push the recorded restaurant changes to open WebSockets. */
 function done<T>(state: DurableObjectState, result: T): T { restoLive.flush(state); return result }
@@ -369,6 +373,69 @@ const plugin = definePlugin({
   ALTER TABLE resto_outlets ADD COLUMN waiter_screen INTEGER NOT NULL DEFAULT 1 CHECK(waiter_screen IN (0, 1));
   ALTER TABLE resto_outlets ADD COLUMN auto_close INTEGER NOT NULL DEFAULT 0 CHECK(auto_close IN (0, 1));`,
     },
+    {
+      // Settlements from before shifts keep shift_id NULL; every new one records the settling account's open shift.
+      name: 'resto_0009_shifts',
+      sql: `CREATE TABLE resto_shift_counters (
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    business_date TEXT NOT NULL,
+    last_seq INTEGER NOT NULL,
+    PRIMARY KEY (outlet_id, business_date)
+  );
+  CREATE TABLE resto_shifts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    number TEXT NOT NULL,
+    business_date TEXT NOT NULL CHECK(business_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    opening_float INTEGER NOT NULL CHECK(typeof(opening_float) = 'integer' AND opening_float BETWEEN 0 AND 10000000000),
+    opened_at TEXT NOT NULL,
+    closed_at TEXT,
+    closed_by INTEGER REFERENCES users(id),
+    counted INTEGER CHECK(counted IS NULL OR (typeof(counted) = 'integer' AND counted BETWEEN 0 AND 10000000000)),
+    expected INTEGER CHECK(expected IS NULL OR typeof(expected) = 'integer'),
+    difference INTEGER CHECK(difference IS NULL OR typeof(difference) = 'integer'),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 300),
+    forced INTEGER NOT NULL DEFAULT 0 CHECK(forced IN (0, 1)),
+    UNIQUE (outlet_id, number),
+    UNIQUE (id, outlet_id),
+    CHECK ((closed_at IS NULL) = (closed_by IS NULL) AND (closed_at IS NULL) = (counted IS NULL) AND (closed_at IS NULL) = (expected IS NULL) AND (closed_at IS NULL) = (difference IS NULL)),
+    CHECK (difference IS NULL OR difference = counted - expected),
+    CHECK (difference IS NULL OR difference = 0 OR length(note) > 0),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id)
+  );
+  CREATE UNIQUE INDEX resto_shifts_one_open ON resto_shifts(outlet_id, user_id) WHERE closed_at IS NULL;
+  CREATE INDEX resto_shifts_outlet ON resto_shifts(outlet_id, id);
+  CREATE TRIGGER resto_shifts_closed BEFORE UPDATE ON resto_shifts WHEN OLD.closed_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'a closed shift is immutable'); END;
+  CREATE TRIGGER resto_shifts_no_delete BEFORE DELETE ON resto_shifts BEGIN SELECT RAISE(ABORT, 'shifts are never deleted'); END;
+  CREATE TABLE resto_cash_movements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_id INTEGER NOT NULL,
+    outlet_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('IN', 'OUT')),
+    amount INTEGER NOT NULL CHECK(typeof(amount) = 'integer' AND amount BETWEEN 1 AND 10000000000),
+    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 100),
+    actor_user_id INTEGER NOT NULL REFERENCES users(id),
+    at TEXT NOT NULL,
+    FOREIGN KEY (shift_id, outlet_id) REFERENCES resto_shifts(id, outlet_id)
+  );
+  CREATE INDEX resto_cash_movements_shift ON resto_cash_movements(shift_id);
+  CREATE TRIGGER resto_cash_movements_open BEFORE INSERT ON resto_cash_movements
+    WHEN (SELECT closed_at FROM resto_shifts WHERE id = NEW.shift_id) IS NOT NULL BEGIN SELECT RAISE(ABORT, 'the shift is closed'); END;
+  CREATE TRIGGER resto_cash_movements_no_update BEFORE UPDATE ON resto_cash_movements BEGIN SELECT RAISE(ABORT, 'cash movements are append-only'); END;
+  CREATE TRIGGER resto_cash_movements_no_delete BEFORE DELETE ON resto_cash_movements BEGIN SELECT RAISE(ABORT, 'cash movements are append-only'); END;
+  ALTER TABLE resto_settlements ADD COLUMN shift_id INTEGER REFERENCES resto_shifts(id);
+  CREATE INDEX resto_settlements_shift ON resto_settlements(shift_id);
+  CREATE TRIGGER resto_settlements_open_shift BEFORE INSERT ON resto_settlements
+    WHEN NEW.shift_id IS NOT NULL AND (SELECT closed_at FROM resto_shifts WHERE id = NEW.shift_id AND outlet_id = NEW.outlet_id) IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'the shift is closed'); END;`,
+    },
+    {
+      // Outlets made before every new outlet got a "Dapur" station get one now, once, if they have no station at all.
+      name: 'resto_0010_default_station',
+      sql: `INSERT INTO resto_stations (outlet_id, name) SELECT o.id, 'Dapur' FROM resto_outlets o WHERE NOT EXISTS (SELECT 1 FROM resto_stations s WHERE s.outlet_id = o.id);`,
+    },
   ],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */
   init: ({ state }) => restoLive.enableAutoPong(state),
@@ -407,6 +474,12 @@ const plugin = definePlugin({
     restoCreateProduct: write(({ storage }, userId: number, companyId: number, input: unknown) => restoCatalog.createProduct(storage, userId, companyId, input)),
     restoUpdateProduct: write(({ storage }, userId: number, companyId: number, productId: number, input: unknown) => restoCatalog.updateProduct(storage, userId, companyId, productId, input)),
     restoSetProductModifiers: write(({ storage }, userId: number, companyId: number, productId: number, input: unknown) => restoCatalog.setProductModifiers(storage, userId, companyId, productId, input)),
+    restoStartCompany: write(({ storage }, token: string | null, input: unknown) => restoWizard.startCompany(storage, token, input)),
+    restoQuickMenu: write(({ storage }, userId: number, outletId: number, input: unknown) => restoWizard.quickMenu(storage, userId, outletId, input)),
+    restoBulkTables: write(({ storage }, userId: number, outletId: number, input: unknown) => restoWizard.bulkTables(storage, userId, outletId, input)),
+    restoChecklist: read(({ sql }, userId: number, outletId: number) => restoWizard.checklist(sql, userId, outletId)),
+    restoProductForm: read(({ sql }, userId: number, companyId: number, productId: number | null) => restoProducts.productForm(sql, userId, companyId, productId)),
+    restoSaveProduct: write(({ storage }, userId: number, companyId: number, input: unknown) => restoProducts.saveProduct(storage, userId, companyId, input)),
     restoMenu: read(({ sql }, userId: number, outletId: number) => restoMenu.listMenu(sql, userId, outletId)),
     restoUpdateMenuEntry: write(({ storage }, userId: number, outletId: number, productId: number, input: unknown) => restoMenu.updateMenuEntry(storage, userId, outletId, productId, input)),
     restoOutletModifiers: read(({ sql }, userId: number, outletId: number) => restoMenu.listOutletModifiers(sql, userId, outletId)),
@@ -432,6 +505,15 @@ const plugin = definePlugin({
     restoReadyList: read(({ sql }, userId: number, outletId: number) => restoQueues.readyList(sql, userId, outletId)),
     restoSettleBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoSettlement.settleBill(storage, userId, outletId, billId, input))),
     restoReceipt: read(({ sql }, userId: number, outletId: number, billId: number) => restoSettlement.getReceipt(sql, userId, outletId, billId)),
+    restoOpenShift: write(({ storage }, userId: number, outletId: number, input: unknown) => restoShifts.openShift(storage, userId, outletId, input)),
+    restoCurrentShift: read(({ sql }, userId: number, outletId: number) => restoShifts.currentShift(sql, userId, outletId)),
+    restoShift: read(({ sql }, userId: number, outletId: number, shiftId: number) => restoShifts.getShift(sql, userId, outletId, shiftId)),
+    restoShifts: read(({ sql }, userId: number, outletId: number, query: Record<string, string | undefined>) => restoShifts.listShifts(sql, userId, outletId, query)),
+    restoShiftCash: write(({ storage }, userId: number, outletId: number, shiftId: number, input: unknown) => restoShifts.addCash(storage, userId, outletId, shiftId, input)),
+    restoCloseShift: write(({ storage }, userId: number, outletId: number, shiftId: number, input: unknown, force: boolean) => restoShifts.closeShift(storage, userId, outletId, shiftId, input, force)),
+    restoStartOrder: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, restoOrders.startOrder(storage, userId, outletId, input))),
+    restoSaveOrder: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoOrders.saveOrder(storage, userId, outletId, billId, input))),
+    restoPayOrder: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoOrders.payOrder(storage, userId, outletId, billId, input))),
     restoCloseBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoClosure.closeBill(storage, userId, outletId, billId, input))),
     restoReleaseTable: write(({ storage, state }, userId: number, outletId: number, tableId: number, input: unknown) => done(state, restoClosure.releaseTable(storage, userId, outletId, tableId, input))),
     restoOccupiedTables: read(({ sql }, userId: number, outletId: number) => restoClosure.occupiedTables(sql, userId, outletId)),

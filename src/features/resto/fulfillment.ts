@@ -73,11 +73,11 @@ function decide(sql: SqlStorage, userId: number, access: Access, line: Line, fro
     !sql.exec('SELECT 1 FROM resto_station_staff WHERE station_id = ? AND user_id = ?', line.station_id, userId).toArray().length)) return forbidden
   if (line.status !== from) return stale(line, 'Item ini sudah berubah status. Muat ulang untuk melihat keadaan terbaru.')
   const settled = line.bill_status === 'PAID'
-  if (line.bill_status === 'CANCELED') return stale(line, 'Bill ini sudah dibatalkan.')
-  if (rule.when === 'unsettled' && settled) return stale(line, 'Bill sudah lunas. Gunakan void oleh supervisor untuk membatalkan item ini.')
-  if (rule.when === 'settled' && !settled) return stale(line, 'Void setelah pembayaran hanya untuk bill yang sudah lunas. Batalkan item ini sebelum bill dibayar.')
+  if (line.bill_status === 'CANCELED') return stale(line, 'Pesanan ini sudah dibatalkan.')
+  if (rule.when === 'unsettled' && settled) return stale(line, 'Pesanan sudah lunas. Gunakan void oleh supervisor untuk membatalkan item ini.')
+  if (rule.when === 'settled' && !settled) return stale(line, 'Void setelah pembayaran hanya untuk pesanan yang sudah lunas. Batalkan item ini sebelum pesanan dibayar.')
   if (rule.skip !== undefined && (line.skip_kitchen === 1) !== rule.skip) return stale(line, line.skip_kitchen ? 'Item ini tidak melalui dapur dan langsung siap.' : 'Item ini harus dikirim ke dapur lebih dulu.')
-  if (rule.submit && line.service_mode === 'PREPAID' && !settled) return stale(line, 'Bill bayar di muka harus lunas sebelum pesanan dikirim.')
+  if (rule.submit && line.service_mode === 'PREPAID' && !settled) return stale(line, 'Pesanan bayar di depan harus lunas sebelum dikirim ke dapur.')
   if (rule.reason && !reason) return { error: 'Alasan wajib diisi.', status: 400 }
   return rule
 }
@@ -164,22 +164,34 @@ export function submitBill(storage: Storage, userId: number, outletId: number, b
     const sql = storage.sql
     const scope = authorize(sql, userId, { outletId }, 'cashier')
     if ('error' in scope) return scope
-    const bill = billRow(sql, outletId, billId)
-    if (!bill) return notFound
-    const lines = sql.exec<{ id: number }>("SELECT id FROM resto_bill_items WHERE bill_id = ? AND status = 'ADDED' ORDER BY id", billId).toArray()
-      .map(row => loadLine(sql, outletId, row.id)!)
-    if (!lines.length) return conflict('Tidak ada item baru untuk dikirim.', { billStatus: bill.status })
-    const flow = outletFlow(sql, outletId)
-    const steps: Step[] = []
-    for (const line of lines) {
-      const planned = plan(sql, userId, scope, flow, line, 'ADDED', line.skip_kitchen ? 'READY' : 'SENT', null)
-      if ('error' in planned) return planned
-      steps.push(...planned)
-    }
-    writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.submit', detail: `${bill.number}: ${lines.length} item` })
-    if (!carryOut(sql, { ...scope, outletId }, userId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
-    return { bill: loadBill(sql, outletId, billId)! }
+    const sent = submitLines(sql, { ...scope, outletId }, userId, billId, now)
+    return 'error' in sent ? sent : { bill: loadBill(sql, outletId, billId)! }
   })
+}
+
+/**
+ * The submission itself, for callers already inside a transaction with an authorized `scope`. Every line is checked
+ * before anything is written, so an error leaves nothing behind. Returns how many lines were submitted.
+ */
+export function submitLines(sql: SqlStorage, scope: Access & { outletId: number }, userId: number, billId: number, now: Date): { count: number } | RestoError {
+  const outletId = scope.outletId
+  const bill = billRow(sql, outletId, billId)
+  if (!bill) return notFound
+  const lines = sql.exec<{ id: number }>("SELECT id FROM resto_bill_items WHERE bill_id = ? AND status = 'ADDED' ORDER BY id", billId).toArray()
+    .map(row => loadLine(sql, outletId, row.id)!)
+  if (!lines.length) return conflict('Tidak ada item baru untuk dikirim.', { billStatus: bill.status })
+  const archived = lines.find(l => !l.skip_kitchen && !sql.exec('SELECT 1 FROM resto_stations WHERE id = ? AND active = 1', l.station_id).toArray().length)
+  if (archived) return conflict(`${archived.product_name}: stasiun dapurnya sudah diarsipkan. Batalkan item ini atau aktifkan lagi stasiunnya.`, { billStatus: bill.status })
+  const flow = outletFlow(sql, outletId)
+  const steps: Step[] = []
+  for (const line of lines) {
+    const planned = plan(sql, userId, scope, flow, line, 'ADDED', line.skip_kitchen ? 'READY' : 'SENT', null)
+    if ('error' in planned) return planned
+    steps.push(...planned)
+  }
+  writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.submit', detail: `${bill.number}: ${lines.length} item` })
+  if (!carryOut(sql, scope, userId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
+  return { count: lines.length }
 }
 
 /**

@@ -6,14 +6,27 @@ import { localDate } from './time'
 // the method totals are allocations, so cash change never counts and open or canceled bills never appear. Days are the
 // outlet-local business dates stored at settlement. Paid voids are reported apart and never reduce sales.
 
-export type ReportQuery = { from?: string; to?: string; outletId?: string }
+export type ReportQuery = { from?: string; to?: string; outletId?: string; shiftId?: string; cashierId?: string }
+
+/** Narrowing of an outlet report to one shift and/or one settling account, as SQL over settlements `s`. */
+type Narrow = { sql: string; params: number[] }
+const ALL: Narrow = { sql: '', params: [] }
+function narrow(query: ReportQuery): Narrow | null {
+  const shift = query.shiftId === undefined ? undefined : parseId(query.shiftId)
+  const cashier = query.cashierId === undefined ? undefined : parseId(query.cashierId)
+  if (shift === null || cashier === null) return null
+  const parts: string[] = [], params: number[] = []
+  if (shift !== undefined) { parts.push(' AND s.shift_id = ?'); params.push(shift) }
+  if (cashier !== undefined) { parts.push(' AND s.settled_by = ?'); params.push(cashier) }
+  return { sql: parts.join(''), params }
+}
 const BAD_RANGE = { error: 'Isi rentang tanggal dengan format YYYY-MM-DD (dari tidak melebihi sampai, maksimal 366 hari).', status: 400 } as const
 
 type Outlet = { id: number; code: string; name: string; timezone: string }
 type Void = { itemId: number; billId: number; billNumber: string; name: string; qty: number; amount: number; reason: string; at: string; actorName: string }
 
 /** Paid voids whose local date (in the outlet's timezone) falls in the range, newest first. */
-function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string): Void[] {
+function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string, only: Narrow = ALL): Void[] {
   const day = 86_400_000
   const lo = new Date(Date.parse(`${from}T00:00:00Z`) - day).toISOString() // padded: the local date depends on the timezone
   const hi = new Date(Date.parse(`${to}T00:00:00Z`) + 2 * day).toISOString()
@@ -21,16 +34,17 @@ function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string): V
     `SELECT e.item_id, i.bill_id, b.number, i.product_name AS name, i.qty, e.reason, e.at, u.username,
         i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0) AS unit
       FROM resto_item_events e JOIN resto_bill_items i ON i.id = e.item_id JOIN resto_bills b ON b.id = i.bill_id JOIN users u ON u.id = e.actor_user_id
-      WHERE i.outlet_id = ? AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ? ORDER BY e.id DESC`, outlet.id, lo, hi).toArray()
+      WHERE i.outlet_id = ? AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ?${only.sql ? ` AND EXISTS (SELECT 1 FROM resto_settlements s WHERE s.bill_id = i.bill_id${only.sql})` : ''}
+      ORDER BY e.id DESC`, outlet.id, lo, hi, ...only.params).toArray()
     .filter(row => { const date = localDate(new Date(row.at), outlet.timezone); return date >= from && date <= to })
     .map(row => ({ itemId: row.item_id, billId: row.bill_id, billNumber: row.number, name: row.name, qty: row.qty, amount: row.unit * row.qty, reason: row.reason ?? '', at: row.at, actorName: row.username }))
 }
 
-function totals(sql: SqlStorage, outlet: Outlet, from: string, to: string, voids: Void[]): Totals {
-  const sums = sql.exec<{ n: number; sales: number }>('SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS sales FROM resto_settlements WHERE outlet_id = ? AND business_date BETWEEN ? AND ?', outlet.id, from, to).one()
+function totals(sql: SqlStorage, outlet: Outlet, from: string, to: string, voids: Void[], only: Narrow = ALL): Totals {
+  const sums = sql.exec<{ n: number; sales: number }>(`SELECT COUNT(*) AS n, COALESCE(SUM(s.total), 0) AS sales FROM resto_settlements s WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql}`, outlet.id, from, to, ...only.params).one()
   const payments = sql.exec<{ method: PaymentMethod; amount: number }>(
     `SELECT p.method, SUM(p.amount) AS amount FROM resto_payments p JOIN resto_settlements s ON s.id = p.settlement_id
-      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ? GROUP BY p.method ORDER BY p.method`, outlet.id, from, to).toArray()
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql} GROUP BY p.method ORDER BY p.method`, outlet.id, from, to, ...only.params).toArray()
   return { billCount: sums.n, sales: sums.sales, payments, paidVoids: { count: voids.length, amount: voids.reduce((sum, v) => sum + v.amount, 0) } }
 }
 
@@ -58,23 +72,25 @@ export function companyReport(sql: SqlStorage, userId: number, companyId: number
   return { ...range, totals: merge(rows.map(r => r.totals)), outlets: rows }
 }
 
-/** Sales of one outlet with the settled bills and paid voids behind them. Supervisors of the outlet and company admins. */
+/** Sales of one outlet with the settled bills and paid voids behind them, optionally of one shift or cashier. Supervisors of the outlet and company admins. */
 export function outletReport(sql: SqlStorage, userId: number, outletId: number, query: ReportQuery): OutletReport | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'supervisor')
   if ('error' in scope) return scope
   const range = parseDateRange(query.from, query.to)
   if (!range) return BAD_RANGE
+  const only = narrow(query)
+  if (!only) return { error: 'ID shift atau kasir tidak valid.', status: 400 }
   const outlet = sql.exec<Outlet>('SELECT id, code, name, timezone FROM resto_outlets WHERE id = ?', outletId).one()
-  const voids = paidVoids(sql, outlet, range.from, range.to)
+  const voids = paidVoids(sql, outlet, range.from, range.to, only)
   const settled = sql.exec<{ sid: number; id: number; number: string; business_date: string; settled_at: string; total: number; customer_name: string; closed_at: string | null }>(
     `SELECT s.id AS sid, b.id, b.number, s.business_date, s.settled_at, s.total, b.customer_name, b.closed_at
       FROM resto_settlements s JOIN resto_bills b ON b.id = s.bill_id
-      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ? ORDER BY s.settled_at DESC, s.id DESC LIMIT 500`, outletId, range.from, range.to).toArray()
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql} ORDER BY s.settled_at DESC, s.id DESC LIMIT 500`, outletId, range.from, range.to, ...only.params).toArray()
   const payments = sql.exec<{ settlement_id: number; method: PaymentMethod; amount: number }>(
     `SELECT p.settlement_id, p.method, p.amount FROM resto_payments p JOIN resto_settlements s ON s.id = p.settlement_id
-      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ? ORDER BY p.id`, outletId, range.from, range.to).toArray()
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql} ORDER BY p.id`, outletId, range.from, range.to, ...only.params).toArray()
   return {
-    ...range, outlet: { id: outlet.id, code: outlet.code, name: outlet.name }, totals: totals(sql, outlet, range.from, range.to, voids),
+    ...range, outlet: { id: outlet.id, code: outlet.code, name: outlet.name }, totals: totals(sql, outlet, range.from, range.to, voids, only),
     bills: settled.map(b => ({ id: b.id, number: b.number, businessDate: b.business_date, settledAt: b.settled_at, total: b.total, customerName: b.customer_name, closed: b.closed_at !== null,
       payments: payments.filter(p => p.settlement_id === b.sid).map(p => ({ method: p.method, amount: p.amount })) })),
     paidVoids: voids,

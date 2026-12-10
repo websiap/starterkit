@@ -24,8 +24,8 @@ export function closeBill(storage: Storage, userId: number, outletId: number, bi
     if (!bill) return notFound
     const undelivered = sql.exec<{ n: number }>(`SELECT (${UNDELIVERED}) AS n FROM resto_bills b WHERE b.id = ?`, billId).one().n
     const current = state(bill.status, bill.closed_at !== null, undelivered)
-    if (bill.closed_at !== null) return conflict('Bill ini sudah ditutup.', current)
-    if (bill.status !== 'PAID') return conflict('Bill harus lunas sebelum ditutup.', current)
+    if (bill.closed_at !== null) return conflict('Pesanan ini sudah ditutup.', current)
+    if (bill.status !== 'PAID') return conflict('Pesanan harus lunas sebelum ditutup.', current)
     if (undelivered) return conflict(`Masih ada ${undelivered} item yang belum diantar.`, current)
     if (!sql.exec("UPDATE resto_bills SET closed_by = ?, closed_at = ? WHERE id = ? AND status = 'PAID' AND closed_at IS NULL RETURNING id", userId, now.toISOString(), billId).toArray().length) return conflict('Bill ini sudah ditutup.', current)
     writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.close', detail: bill.number })

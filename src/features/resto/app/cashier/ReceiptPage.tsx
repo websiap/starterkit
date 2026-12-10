@@ -22,7 +22,7 @@ function View({ outletId }: { outletId: number }) {
     <style>{'@media print { body * { visibility: hidden } #receipt, #receipt * { visibility: visible } #receipt { position: absolute; left: 0; top: 0; width: 100%; max-width: 80mm; border: 0 } }'}</style>
     <h1 className="sr-only">Struk {r.billNumber}</h1>
     <div className="flex flex-wrap gap-2">
-      <Button asChild variant="ghost"><Link to={`/app/resto/o/${outletId}/cashier/${billId}`}><ArrowLeft />Kembali ke bill</Link></Button>
+      <Button asChild variant="ghost"><Link to={`/app/resto/o/${outletId}/cashier/${billId}`}><ArrowLeft />Kembali ke pesanan</Link></Button>
       <Button onClick={() => window.print()}><Printer />Cetak struk</Button>
     </div>
     <article id="receipt" className="mx-auto w-full max-w-sm space-y-3 rounded-lg border bg-background p-4 font-mono text-sm" aria-label={`Struk ${r.billNumber}`}>
