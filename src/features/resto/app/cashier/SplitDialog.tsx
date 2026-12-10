@@ -27,7 +27,7 @@ export default function SplitDialog({ outletId, bill, onClose }: { outletId: num
   return <FormDialog title={`Pisah pesanan ${bill.number}`} description="Pilih item yang dipindah ke pesanan baru. Status dapur item ikut pindah dan tidak dikirim ulang." submit={moving.length ? `Pisah ${rupiah(moved)}` : 'Pisah pesanan'} busyLabel="Memisah…" canSubmit={picked.size >= 1 && picked.size < lines.length} onClose={onClose}
     onSubmit={async () => {
       const result = await request<{ bill: Bill }>(`/api/resto/outlets/${outletId}/bills/${bill.id}/split`, 'POST', { key: key.current, itemIds: [...picked], keepTable })
-      toast.success(`Pesanan ${result.bill.number} dibuat.`, { action: { label: 'Buka', onClick: () => navigate(`/app/resto/o/${outletId}/cashier/${result.bill.id}`) } })
+      toast.success(`Pesanan ${result.bill.number} dibuat.`, { action: { label: 'Buka', onClick: () => navigate(`/app/resto/o/${outletId}/cashier?bill=${result.bill.id}`) } })
       onClose()
     }}>
     <ul className="space-y-2" aria-label="Item yang dipindah">

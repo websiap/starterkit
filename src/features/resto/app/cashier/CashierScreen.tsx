@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ClipboardList, Minus, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { Minus, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -12,12 +12,14 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { queryClient, request } from '@/ui/shared'
-import type { Bill, BillItem, BillSummary, MenuProduct, OutletModifier, ServiceType, Table } from '../../contract'
+import type { Bill, BillItem, MenuProduct, OutletModifier, RestoRole, ServiceType, Table } from '../../contract'
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
+import BillSheet from './BillSheet'
 import ChoiceDialog from './ChoiceDialog'
 import PayDialog from './PayDialog'
+import { useCurrentShift } from '../shift/ShiftDialogs'
 
 // The one-screen cashier (SPEC "Cashier screen (rev 2)"): menu on the left, the current order on the right. The first
 // tap creates the bill; Simpan sends it to the kitchen to be paid later, Bayar takes the money (and sends it).
@@ -30,7 +32,7 @@ const EMPTY: Draft = { serviceType: 'DINE_IN', tableId: null, customerName: '' }
 /** What a line adds: the product, its chosen modifiers, a quantity, and a note. */
 export type LineInput = { productId: number; qty: number; modifierIds: number[]; note: string }
 
-function Screen({ outletId, outletActive }: { outletId: number; outletActive: boolean }) {
+function Screen({ outletId, outletActive, role }: { outletId: number; outletActive: boolean; role: RestoRole }) {
   const base = `/api/resto/outlets/${outletId}`
   const poll = useFallbackInterval()
   const [params, setParams] = useSearchParams()
@@ -39,7 +41,6 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
   const menu = useQuery<{ products: MenuProduct[] }>({ queryKey: [`${base}/menu`] })
   const mods = useQuery<{ modifiers: OutletModifier[] }>({ queryKey: [`${base}/modifiers`] })
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })
-  const open = useQuery<{ bills: BillSummary[] }>({ queryKey: [`${base}/bills`], refetchInterval: poll })
   const bill = useQuery<{ bill: Bill }>({ queryKey: [`${base}/bills/${billId}`], enabled: billId !== null, refetchInterval: poll })
   const current = billId !== null ? bill.data?.bill ?? null : null
   const [draft, setDraft] = useState<Draft>(EMPTY)
@@ -49,6 +50,7 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
   const [category, setCategory] = useState<number | 'all'>('all')
   const [choosing, setChoosing] = useState<MenuProduct | null>(null)
   const [paying, setPaying] = useState(false)
+  const [detail, setDetail] = useState(false)
   const [busy, setBusy] = useState(false)
   const startKey = useRef(crypto.randomUUID())
   const searchRef = useRef<HTMLInputElement>(null)
@@ -120,14 +122,15 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
     return () => window.removeEventListener('keydown', onKey)
   }, [current, live])
 
-  const openCount = open.data?.bills.length ?? 0
+  const myShift = useCurrentShift(outletId).data?.recap?.shift
+  const staleShift = myShift && myShift.businessDate < new Date().toLocaleDateString('en-CA')
+    ? new Date(`${myShift.businessDate}T12:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' }) : null
   const error = menu.error ?? mods.error ?? (billId !== null ? bill.error : null)
 
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-2xl font-semibold tracking-tight">Kasir</h1>
-      <Button asChild variant="outline"><Link to={`/app/resto/o/${outletId}/orders`}><ClipboardList />Pesanan terbuka{openCount ? <Badge className="ml-1">{openCount}</Badge> : null}</Link></Button>
-    </div>
+    <h1 className="sr-only">Kasir</h1>
+    {/* A shift left open from an earlier day: closing it keeps daily reports tidy. */}
+    {staleShift && <Alert role="status" className="border-amber-500/50 bg-amber-500/10"><AlertDescription>Shift ini dibuka {staleShift}. Kalau sudah ganti hari, tutup dulu di <Link to={`/app/resto/o/${outletId}/shift`} className="font-medium underline underline-offset-4">rekap shift</Link> supaya laporan per hari rapi.</AlertDescription></Alert>}
     {!outletActive && <Alert role="status"><AlertDescription>Outlet ini nonaktif, jadi pesanan baru tidak bisa dibuat.</AlertDescription></Alert>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
@@ -165,7 +168,7 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
           <h2 className="font-semibold">{current ? <span className="font-mono">{current.number}</span> : 'Pesanan baru'}</h2>
           <div className="flex gap-1">
             {current && <Button size="sm" variant="ghost" onClick={next}>Baru</Button>}
-            {current && <Button asChild size="sm" variant="ghost"><Link to={`/app/resto/o/${outletId}/cashier/${current.id}`}><MoreHorizontal />Lainnya</Link></Button>}
+            {current && <Button size="sm" variant="ghost" onClick={() => setDetail(true)}><MoreHorizontal />Lainnya</Button>}
           </div>
         </div>
         <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1" role="radiogroup" aria-label="Jenis layanan">
@@ -218,6 +221,7 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
       <Button disabled={busy || current.status !== 'OPEN' || !live} onClick={() => setPaying(true)}>Bayar</Button>
     </div>}
     {choosing && mods.data && <ChoiceDialog product={choosing} modifiers={mods.data.modifiers} onClose={() => setChoosing(null)} onAdd={async (line) => { await add(line); setChoosing(null) }} />}
+    {detail && current && <BillSheet outletId={outletId} billId={current.id} role={role} onClose={() => setDetail(false)} onCanceled={() => { setDetail(false); next() }} />}
     {paying && current && <PayDialog outletId={outletId} bill={current} onNext={next} onClose={() => setPaying(false)} />}
   </div>
 }
@@ -225,6 +229,6 @@ function Screen({ outletId, outletActive }: { outletId: number; outletActive: bo
 /** The cashier's screen: menu and current order side by side. */
 export default function CashierScreen() {
   return <OutletGate roles={['cashier']} denied="Hanya kasir, supervisor, dan admin perusahaan yang dapat membuka layar kasir.">
-    {({ outletId, outlet }) => <Screen outletId={outletId} outletActive={outlet.active} />}
+    {({ outletId, outlet }) => <Screen outletId={outletId} outletActive={outlet.active} role={outlet.role} />}
   </OutletGate>
 }

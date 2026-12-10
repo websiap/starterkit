@@ -7,6 +7,7 @@ import { Badge } from '@/ui/components/badge'
 import { ROLE_LABELS, type Me } from '../contract'
 import { useLiveConnected, useOutletLive } from './live'
 import { rememberOutlet, setMe } from './navState'
+import { CashierBar, useCashierFocus, useOnCashier } from './cashier/CashierBar'
 
 /** The outlet in the URL (`/app/resto/o/:outletId`), shown in the top bar. Never falls back to another outlet. */
 export function useOutletId(): number | null {
@@ -24,6 +25,8 @@ export default function ActiveOutlet() {
   useOutletLive(outletId)
   const known = !!me.data?.companies.some((c) => c.outlets.some((o) => o.id === outletId))
   const revalidator = useRevalidator()
+  const onCashier = useOnCashier()
+  useCashierFocus()
   // The sidebar shows this outlet's work; it is drawn by the area layout, which redraws on a revalidation.
   useEffect(() => {
     if (me.data) setMe(me.data)
@@ -35,6 +38,7 @@ export default function ActiveOutlet() {
   const company = me.data.companies.find((c) => c.outlets.some((o) => o.id === outletId))
   const outlet = company?.outlets.find((o) => o.id === outletId)
   if (!company || !outlet) return <Badge variant="destructive" role="status">Outlet tidak tersedia</Badge>
+  if (onCashier) return <CashierBar outlet={outlet} live={live} />
   return <div className="flex min-w-0 items-center gap-2 text-sm" role="status" aria-label={`Outlet aktif: ${outlet.name}, ${company.name}, sebagai ${ROLE_LABELS[outlet.role]}`}>
     <Store className="size-4 shrink-0 text-muted-foreground" aria-hidden />
     <span className="hidden text-muted-foreground sm:inline">Outlet aktif</span>

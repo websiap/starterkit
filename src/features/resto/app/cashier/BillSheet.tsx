@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Ban, Banknote, Check, DoorClosed, Receipt as ReceiptIcon, Pencil, Plus, Scissors, Send, Settings2, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Ban, Check, DoorClosed, Send, Receipt as ReceiptIcon, Pencil, Scissors, Settings2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -11,41 +11,47 @@ import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
-import { Separator } from '@/ui/components/separator'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { queryClient, request } from '@/ui/shared'
-import type { Bill, BillItem, MenuProduct, OutletModifier, RestoRole, Table } from '../../contract'
-import OutletGate from '../OutletGate'
+import type { Bill, BillItem, RestoRole, Table } from '../../contract'
 import { rupiah } from '../format'
 import { changeItemStatus } from '../fulfillment/status'
-import AddItemDialog from './AddItemDialog'
 import { BILL_STATUS_LABELS, ITEM_STATUS_LABELS, SERVICE_MODE_LABELS, SERVICE_TYPE_LABELS } from './labels'
 import { useFallbackInterval } from '../live'
-import PaymentDialog, { METHOD_LABELS } from './PaymentDialog'
+import { METHOD_LABELS } from './PaymentDialog'
 import SplitDialog from './SplitDialog'
 
 const NONE = 'none'
-type Dialog = { kind: 'add'; product: MenuProduct } | { kind: 'edit-item'; item: BillItem } | { kind: 'cancel-item'; item: BillItem } | { kind: 'void-item'; item: BillItem } | { kind: 'bill' } | { kind: 'cancel-bill' } | { kind: 'split' } | { kind: 'pay' }
+type Dialog = { kind: 'edit-item'; item: BillItem } | { kind: 'cancel-item'; item: BillItem } | { kind: 'void-item'; item: BillItem } | { kind: 'bill' } | { kind: 'cancel-bill' } | { kind: 'split' }
 
-function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
-  const { billId } = useParams()
+/**
+ * One order in full, in a sheet over the cashier ("Lainnya"): table and notes, split, cancel, every line with its kitchen
+ * status and per-line edit, cancel, void, and delivered, then payment, receipt, and closing. Adding items, saving, and
+ * paying stay on the cashier panel behind it.
+ */
+export default function BillSheet({ outletId, billId, role, onClose, onCanceled }: { outletId: number; billId: number; role: RestoRole; onClose: () => void; onCanceled: () => void }) {
+  return <Sheet open onOpenChange={(v) => { if (!v) onClose() }}>
+    <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+      <Detail outletId={outletId} billId={billId} role={role} onCanceled={onCanceled} />
+    </SheetContent>
+  </Sheet>
+}
+
+function Detail({ outletId, billId, role, onCanceled }: { outletId: number; billId: number; role: RestoRole; onCanceled: () => void }) {
   const base = `/api/resto/outlets/${outletId}`
   const poll = useFallbackInterval()
   const bill = useQuery<{ bill: Bill }>({ queryKey: [`${base}/bills/${billId}`], refetchInterval: poll })
-  const menu = useQuery<{ products: MenuProduct[] }>({ queryKey: [`${base}/menu`] })
-  const mods = useQuery<{ modifiers: OutletModifier[] }>({ queryKey: [`${base}/modifiers`] })
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const [search, setSearch] = useState('')
   const close = () => setDialog(null)
 
-  if (bill.isPending) return <Skeleton className="h-40 w-full" />
-  if (bill.isError) return <div className="space-y-4"><Alert variant="destructive" role="alert"><AlertDescription>{bill.error.message}</AlertDescription></Alert><Button asChild variant="outline"><Link to={`/app/resto/o/${outletId}/cashier?bill=${billId}`}>Kembali ke kasir</Link></Button></div>
+  if (bill.isPending) return <div className="p-4"><SheetHeader className="sr-only"><SheetTitle>Memuat pesanan</SheetTitle><SheetDescription>Memuat…</SheetDescription></SheetHeader><Skeleton className="h-40 w-full" /></div>
+  if (bill.isError) return <div className="p-4"><SheetHeader className="px-0"><SheetTitle>Pesanan</SheetTitle><SheetDescription>Pesanan tidak dapat dimuat.</SheetDescription></SheetHeader><Alert variant="destructive" role="alert"><AlertDescription>{bill.error.message}</AlertDescription></Alert></div>
   const b = bill.data.bill
   const open = b.status === 'OPEN'
   const paid = b.status === 'PAID'
   const manager = role === 'supervisor' || role === 'company_admin'
-  const fresh = b.items.filter((i) => i.status === 'ADDED').length
   const active = b.items.filter((i) => i.status !== 'CANCELED' && i.status !== 'VOID').length
   const undelivered = b.items.filter((i) => i.status !== 'DELIVERED' && i.status !== 'CANCELED' && i.status !== 'VOID').length
   const closed = b.closedAt !== null
@@ -57,32 +63,32 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
     try { await changeItemStatus(outletId, item, 'DELIVERED'); toast.success(`${item.name} diantar.`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengubah status.') }
   }
-  const submit = async () => {
+  const fresh = b.items.filter((i) => i.status === 'ADDED').length
+  const send = async () => {
     try { await request(`${base}/bills/${b.id}/save`, 'POST', {}); toast.success(`${fresh} item dikirim ke dapur.`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengirim pesanan.') }
   }
-  const orderable = (menu.data?.products ?? []).filter((p) => p.productActive && p.entry?.published && p.entry.available && p.name.toLowerCase().includes(search.trim().toLowerCase()))
   const itemUrl = (item: BillItem) => `${base}/bills/${b.id}/items/${item.id}`
 
-  return <div className="space-y-6">
-    <Button asChild variant="ghost"><Link to={`/app/resto/o/${outletId}/cashier?bill=${b.id}`}><ArrowLeft />Kembali ke kasir</Link></Button>
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="font-mono text-2xl font-semibold tracking-tight">{b.number}</h1>
-        <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-          <Badge variant={open ? 'outline' : b.status === 'CANCELED' ? 'destructive' : 'secondary'}>{BILL_STATUS_LABELS[b.status]}</Badge>
-          <span>{SERVICE_TYPE_LABELS[b.serviceType]} · {SERVICE_MODE_LABELS[b.serviceMode]}</span>
-          <span>· {b.tableLabel ? `Meja ${b.tableLabel}` : 'Tanpa meja'}</span>
-          {b.customerName && <span>· {b.customerName}</span>}
-        </p>
+  return <div className="space-y-5 p-4">
+    <SheetHeader className="p-0 pr-8">
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <SheetTitle className="font-mono text-xl">{b.number}</SheetTitle>
+          <SheetDescription className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={open ? 'outline' : b.status === 'CANCELED' ? 'destructive' : 'secondary'}>{BILL_STATUS_LABELS[b.status]}</Badge>
+            <span>{SERVICE_TYPE_LABELS[b.serviceType]} · {SERVICE_MODE_LABELS[b.serviceMode]}</span>
+            <span>· {b.tableLabel ? `Meja ${b.tableLabel}` : 'Tanpa meja'}</span>
+            {b.customerName && <span>· {b.customerName}</span>}
+          </SheetDescription>
         {b.notes && <p className="text-sm">Catatan: {b.notes}</p>}
         {b.status === 'CANCELED' && <p className="text-sm text-muted-foreground">Dibatalkan{b.cancelReason ? `: ${b.cancelReason}` : '.'}</p>}
+        </div>
+        <div className="shrink-0 text-right"><div className="text-sm text-muted-foreground">Total</div><div className="text-xl font-semibold" aria-live="polite">{rupiah(b.total)}</div></div>
       </div>
-      <div className="text-right"><div className="text-sm text-muted-foreground">Total</div><div className="text-2xl font-semibold" aria-live="polite">{rupiah(b.total)}</div></div>
-    </div>
-    {(open || paid) && <div className="flex flex-wrap items-center gap-2">
-      {open && active > 0 && <Button onClick={() => setDialog({ kind: 'pay' })}><Banknote />Bayar</Button>}
-      {fresh > 0 && open && <Button variant="outline" onClick={() => void submit()}><Send />Simpan, kirim ke dapur ({fresh})</Button>}
+    </SheetHeader>
+    {open && <div className="flex flex-wrap items-center gap-2">
+      {fresh > 0 && <Button onClick={() => void send()}><Send />Kirim ke dapur ({fresh})</Button>}
       {open && <Button variant="outline" onClick={() => setDialog({ kind: 'bill' })}><Settings2 />Ubah meja dan catatan</Button>}
       {open && active > 1 && <Button variant="outline" onClick={() => setDialog({ kind: 'split' })}><Scissors />Pisah pesanan</Button>}
       {open && <Button variant="outline" onClick={() => setDialog({ kind: 'cancel-bill' })}><X />Batalkan pesanan</Button>}
@@ -99,7 +105,7 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
     </section>}
 
     <section className="space-y-3" aria-labelledby="bill-items">
-      <h2 id="bill-items" className="text-lg font-semibold">Pesanan</h2>
+      <h2 id="bill-items" className="font-semibold">Item</h2>
       {!b.items.length && <p className="text-sm text-muted-foreground">Belum ada item.</p>}
       <ul className="divide-y rounded-lg border">
         {b.items.map((i) => {
@@ -124,24 +130,6 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
       </ul>
     </section>
 
-    {open && <><Separator />
-      <section className="space-y-3" aria-labelledby="bill-menu">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="bill-menu" className="text-lg font-semibold">Menu</h2>
-          <div className="w-full max-w-xs"><Label htmlFor="menu-search" className="sr-only">Cari menu</Label><Input id="menu-search" type="search" placeholder="Cari menu…" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" /></div>
-        </div>
-        {(menu.isPending || mods.isPending) && !menu.error && <Skeleton className="h-24 w-full" />}
-        {(menu.error ?? mods.error) && <Alert variant="destructive" role="alert"><AlertDescription>{(menu.error ?? mods.error)!.message}</AlertDescription></Alert>}
-        {menu.data && !orderable.length && <p className="text-sm text-muted-foreground">{search ? 'Tidak ada menu yang cocok.' : 'Belum ada menu yang dijual dan tersedia di outlet ini.'}</p>}
-        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{orderable.map((p) => <li key={p.productId}>
-          <Button variant="outline" className="h-auto w-full justify-between gap-3 py-3 text-left" disabled={!mods.data} onClick={() => setDialog({ kind: 'add', product: p })}>
-            <span><span className="block font-medium">{p.name}</span>{p.categoryName && <span className="block text-xs font-normal text-muted-foreground">{p.categoryName}</span>}</span>
-            <span className="flex items-center gap-1 font-medium"><Plus className="size-4" />{rupiah(p.entry!.price)}</span>
-          </Button>
-        </li>)}</ul>
-      </section></>}
-
-    {dialog?.kind === 'add' && mods.data && <AddItemDialog base={base} billId={b.id} product={dialog.product} modifiers={mods.data.modifiers} onClose={close} />}
     {dialog?.kind === 'edit-item' && <FormDialog title={`Ubah ${dialog.item.name}`} description="Jumlah dan catatan. Harga mengikuti harga saat item dipesan." submit="Simpan" busyLabel="Menyimpan…" onClose={close}
       onSubmit={async (data) => { await request(itemUrl(dialog.item), 'PUT', { qty: Number(data.get('qty')), note: data.get('note') }); toast.success('Item disimpan.'); close() }}>
       <div className="space-y-2"><Label htmlFor="ei-qty">Jumlah</Label><Input id="ei-qty" name="qty" type="number" inputMode="numeric" required min={1} max={1000} step={1} defaultValue={dialog.item.qty} /></div>
@@ -155,7 +143,6 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
       onSubmit={async (data) => { await changeItemStatus(outletId, dialog.item, 'VOID', String(data.get('reason') ?? '')); toast.success('Item di-void.'); close() }}>
       <div className="space-y-2"><Label htmlFor="vi-reason">Alasan</Label><Input id="vi-reason" name="reason" required maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
-    {dialog?.kind === 'pay' && <PaymentDialog outletId={outletId} bill={b} onDone={close} onClose={close} />}
     {dialog?.kind === 'split' && <SplitDialog outletId={outletId} bill={b} onClose={close} />}
     {dialog?.kind === 'bill' && tables.data && <FormDialog title="Ubah pesanan" description="Pindah meja hanya mengubah letak pesanan, bukan pesanan atau pembayarannya." submit="Simpan" busyLabel="Menyimpan…" onClose={close}
       onSubmit={async (data) => {
@@ -173,15 +160,8 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
       <div className="space-y-2"><Label htmlFor="eb-notes">Catatan pesanan</Label><Input id="eb-notes" name="notes" maxLength={300} defaultValue={b.notes} autoComplete="off" /></div>
     </FormDialog>}
     {dialog?.kind === 'cancel-bill' && <FormDialog title={`Batalkan pesanan ${b.number}?`} description="Semua item yang belum diproses ikut dibatalkan. Pesanan tidak bisa dibuka lagi." submit="Batalkan pesanan" busyLabel="Membatalkan…" destructive onClose={close}
-      onSubmit={async (data) => { await request(`${base}/bills/${b.id}/cancel`, 'POST', { reason: data.get('reason') }); toast.success('Pesanan dibatalkan.'); close() }}>
+      onSubmit={async (data) => { await request(`${base}/bills/${b.id}/cancel`, 'POST', { reason: data.get('reason') }); toast.success('Pesanan dibatalkan.'); close(); onCanceled() }}>
       <div className="space-y-2"><Label htmlFor="cb-reason">Alasan{b.itemCount ? '' : ' (opsional)'}</Label><Input id="cb-reason" name="reason" required={b.itemCount > 0} maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
   </div>
-}
-
-/** One bill: lines, total, adding items from the outlet menu, table assignment, and cancellation. */
-export default function BillScreen() {
-  return <OutletGate roles={['cashier']} denied="Hanya kasir, supervisor, dan admin perusahaan yang dapat membuka bill.">
-    {({ outletId, outlet }) => <Screen outletId={outletId} role={outlet.role} />}
-  </OutletGate>
 }
