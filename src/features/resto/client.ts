@@ -2,6 +2,7 @@ import { BarChart3, ChefHat, ClipboardList, HandPlatter, History, Receipt, Setti
 import { defineClient, type NavEntry } from '@/ui/pages'
 import ActiveOutlet from './app/ActiveOutlet'
 import OutletSwitcher from './app/OutletSwitcher'
+import { isCashierPath } from './app/cashier/CashierBar'
 import { livePath, setMe, setSessionUser, visibleFor, type Screen } from './app/navState'
 import type { Me } from './contract'
 
@@ -31,6 +32,8 @@ export default defineClient({
   header: { app: ActiveOutlet },
   // The outlet being worked in, at the top of the sidebar like a workspace switcher.
   sidebarHeader: { app: OutletSwitcher },
+  // The cashier works on one screen: the sidebar folds and the top bar keeps only the cashier's actions.
+  focus: { app: isCashierPath },
   // Memberships for the sidebar's role filter; the pages load their own copy through React Query.
   async session(user, area) {
     setSessionUser(user)

@@ -7,7 +7,7 @@ import { Badge } from '@/ui/components/badge'
 import { ROLE_LABELS, type Me } from '../contract'
 import { useLiveConnected, useOutletLive } from './live'
 import { rememberOutlet, setMe } from './navState'
-import { CashierBar, useCashierFocus, useOnCashier } from './cashier/CashierBar'
+import { CashierBar, useOnCashier } from './cashier/CashierBar'
 
 /** The outlet in the URL (`/app/resto/o/:outletId`), shown in the top bar. Never falls back to another outlet. */
 export function useOutletId(): number | null {
@@ -26,7 +26,6 @@ export default function ActiveOutlet() {
   const known = !!me.data?.companies.some((c) => c.outlets.some((o) => o.id === outletId))
   const revalidator = useRevalidator()
   const onCashier = useOnCashier()
-  useCashierFocus()
   // The sidebar shows this outlet's work; it is drawn by the area layout, which redraws on a revalidation.
   useEffect(() => {
     if (me.data) setMe(me.data)

@@ -8,7 +8,7 @@ Steps 0 to 15 of [PLAN.md](PLAN.md) are done (SPEC revision 2 implemented). Step
 
 ## Next
 
-All planned steps (0 to 15) and the review fixes are done, including the outlet switcher and the cashier focus mode (folded sidebar, quick actions in the top bar as dialogs, the order detail in a sheet). The latest commit is local until the user asks to push. Next work comes from the user's review; there is no open plan step.
+All planned steps (0 to 15) and the review fixes are done, including the outlet switcher and the cashier focus mode (the starter's `focus`: folded sidebar, no breadcrumb or search; the cashier's actions in the top bar as dialogs; the order detail in a sheet). Recent commits are local until the user asks to push. Next work comes from the user's review; there is no open plan step.
 
 ## Good to know
 
@@ -21,3 +21,4 @@ All planned steps (0 to 15) and the review fixes are done, including the outlet 
 - Local dev data (not reset): `admin` / `Password123!@#` with company "Warung Websiap" (outlets PST and CBG, products incl. Kopi Susu); `owner2` / `Password123!@#` (a second starter admin made for the wizard walkthrough) with "Warung Bu Sri", outlet WBS, one paid order and an open shift.
 - Editing a page during a browser check triggers HMR, which empties forms already filled; refill after an edit.
 - `bun run test` runs with `--maxWorkers=2`; account-heavy fixtures are slow. Do not inflate timeouts to hide it.
+- `TaskStop` on `bun run dev` can leave the Vite child running on its port; the next dev server then takes another port (5174, 5175). Read the port from the dev log instead of assuming 5173.

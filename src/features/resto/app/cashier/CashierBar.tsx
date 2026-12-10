@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, ClipboardList, Clock, Plus, Wallet } from 'lucide-react'
 import { Link, matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -7,7 +7,6 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Skeleton } from '@/ui/components/skeleton'
-import { useSidebar } from '@/ui/components/sidebar'
 import type { BillSummary, MeOutlet, OutletReport } from '../../contract'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
@@ -15,28 +14,11 @@ import { CashDialog, OpenShiftDialog, useCurrentShift } from '../shift/ShiftDial
 import { BILL_STATUS_LABELS, SERVICE_TYPE_LABELS } from './labels'
 import { METHOD_LABELS } from './PaymentDialog'
 
-const FOCUS = 'resto.focus'
+/** True on the one-screen cashier (`/app/resto/o/:id/cashier`), not its receipt page. */
+export const isCashierPath = (pathname: string) => !!matchPath('/app/resto/o/:outletId/cashier', pathname)
 
-/** True on the one-screen cashier (`/app/resto/o/:id/cashier`), not its receipt or bill pages. */
 export function useOnCashier() {
-  const { pathname } = useLocation()
-  return !!matchPath('/app/resto/o/:outletId/cashier', pathname)
-}
-
-/**
- * Focus mode for the cashier: the sidebar folds while the cashier screen is open and comes back afterwards. The state
- * before is kept in sessionStorage, so a reload on the cashier screen still restores it on leaving.
- */
-export function useCashierFocus() {
-  const onCashier = useOnCashier()
-  const { open, setOpen, isMobile } = useSidebar()
-  useEffect(() => {
-    if (isMobile) return
-    let folded = false
-    try { folded = sessionStorage.getItem(FOCUS) === '1' } catch { /* private mode */ }
-    if (onCashier && open && !folded) { try { sessionStorage.setItem(FOCUS, '1') } catch { /* private mode */ } setOpen(false) }
-    if (!onCashier && folded) { try { sessionStorage.removeItem(FOCUS) } catch { /* private mode */ } setOpen(true) }
-  }, [onCashier, isMobile])
+  return isCashierPath(useLocation().pathname)
 }
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
