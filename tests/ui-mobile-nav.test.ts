@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Home } from 'lucide-react'
 import { mobileNavSplit, type NavGroup } from '@/ui/pages'
 
-const item = (path: string, label = path) => ({ path, label, icon: Home })
+const item = (path: string, label = path) => ({ path, href: path, label, icon: Home })
 const groups: NavGroup[] = [
   { label: 'Menu', items: [item('/app'), item('/app/orang'), item('/app/riwayat'), item('/app/impor')] },
   { label: 'Pengelolaan', items: [item('/admin/users'), item('/admin/settings')] },

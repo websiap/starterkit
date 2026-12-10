@@ -252,6 +252,24 @@ describe('pageRoutes and navItems', () => {
     expect(regrouped.map(g => `${g.label}: ${g.items.map(i => i.path).join(' ')}`)).toEqual(['Menu: /admin /admin/stock /admin/menu', 'Sistem: /admin/users'])
   })
 
+  it('links an entry to its href(user), worked out again on every call, while path stays its name', () => {
+    let workspace = 3
+    const modules = { '/src/features/shop/client.ts': { default: { nav: [
+      { area: 'app', path: '/app/shop/go/orders', href: (user: AuthUser) => `/app/shop/${workspace}/orders?u=${user.id}`, label: 'Pesanan', icon: Home, order: 1 },
+      { area: 'app', path: '/app/shop/go/stock', href: () => `/app/shop/${workspace}/stock`, label: 'Stok', icon: Home, order: 2 },
+      { area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 3 },
+    ] satisfies NavEntry[] } } }
+    const links = (project = {}) => navItems('app', modules, project, userAs('member')).map(i => `${i.path} ${i.href}`)
+    expect(links()).toEqual(['/app/shop/go/orders /app/shop/3/orders?u=1', '/app/shop/go/stock /app/shop/3/stock', '/app/notes /app/notes'])
+    // The starter keeps no copy: the next render sees the workspace the plugin now holds.
+    workspace = 4
+    expect(navGroups('app', userAs('member'), modules, {})[0].items.map(i => i.href)).toEqual(['/app/shop/4/orders?u=1', '/app/shop/4/stock', '/app/notes'])
+    // The project's options still name entries by path.
+    expect(links({ nav: { hide: ['/app/shop/go/stock'], rename: { '/app/shop/go/orders': 'Order' } } })).toEqual(['/app/shop/go/orders /app/shop/4/orders?u=1', '/app/notes /app/notes'])
+    // Without a signed-in user there is nothing to work it out for: the entry links to its path.
+    expect(navItems('app', modules, {}).map(i => i.href)).toEqual(['/app/shop/go/orders', '/app/shop/go/stock', '/app/notes'])
+  })
+
   it('fills the top bar from enabled plugins by name, then the project', () => {
     const [A, B, P] = [() => null, () => null, () => null]
     const slots = headerSlots('app', {
