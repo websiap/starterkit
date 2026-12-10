@@ -84,6 +84,12 @@ export type ClientPlugin = {
    * areas use the `app` one on every page.
    */
   sidebarHeader?: Partial<Record<AreaName, ComponentType<SidebarHeaderProps>>>
+  /**
+   * Pages for one task at a time (a cashier's screen), by path: while one is open the sidebar shows folded (the user
+   * may still open it; their own choice comes back on leaving) and the top bar keeps only the `header` slots, without
+   * the breadcrumb and the search button (the palette's shortcut still works). Combined areas use `app`.
+   */
+  focus?: Partial<Record<AreaName, (pathname: string) => boolean>>
   /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
   start?: (area: AreaName) => void
   /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
@@ -187,6 +193,12 @@ export function sidebarHeader(area: AreaName, modules: ClientModules, project: P
   const found = enabledClients(modules, project).flatMap(client => client.sidebarHeader?.[name] ?? [])
   if (found.length > 1) throw new Error(`Two clients replace the sidebar header of /${name}. Disable one of the plugins.`)
   return found[0] ?? null
+}
+
+/** True when an enabled client marks `pathname` as a focus page (`focus` in its client.ts). Pure, for tests. */
+export function focusPage(area: AreaName, pathname: string, modules: ClientModules, project: ProjectConfig): boolean {
+  const name: AreaName = project.areas === 'combined' ? 'app' : area
+  return enabledClients(modules, project).some(client => client.focus?.[name]?.(pathname) ?? false)
 }
 
 /** The layout that replaces an area's sidebar layout, or null for the default. Throws when two enabled clients set one. Pure, for tests. */
