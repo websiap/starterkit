@@ -19,8 +19,15 @@ export type NavEntry = {
   /** The label on a button of the phone's bottom bar (`mobileNav`), when `label` is too long there ("Verifikasi" for "Verifikasi transfer"). Dropped when the project renames the entry. */
   shortLabel?: string
   visible?: (user: AuthUser) => boolean
+  /**
+   * The link the entry opens and is highlighted on, worked out for the signed-in user on every render: the page of the
+   * workspace being worked in (`/app/shop/3/orders`). `path` stays the entry's name in the project's `nav` options and
+   * `mobileNav`, and is the link while no user is known.
+   */
+  href?: (user: AuthUser) => string
 }
-export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
+/** `href` is where the entry links (its `href(user)`, else `path`); `path` names it. */
+export type NavItem = { path: string; href: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
 /** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
 export type Command = {
   id: string
@@ -149,10 +156,11 @@ export function navItems(area: AreaName, modules: ClientModules, project: Projec
     .flatMap(client => client.nav ?? [])
     .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
-    .map(({ path, label, icon, group: own, shortLabel }) => {
+    .map(({ path, href: live, label, icon, group: own, shortLabel }) => {
       const group = regroup[path] ?? own
       const short = rename[path] === undefined ? shortLabel : undefined
-      return { path, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
+      const href = live && user ? live(user) : path
+      return { path, href, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
     })
 }
 
