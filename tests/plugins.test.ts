@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import type { Env } from '@/server/types'
-import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -304,6 +304,18 @@ describe('pageRoutes and navItems', () => {
     expect(sidebarHeader('admin', heads, { disabled: ['off'], areas: 'combined' })).toBe(A)
     expect(sidebarHeader('admin', heads, {})).toBe(B)
     expect(() => sidebarHeader('app', heads, {})).toThrow(/Two clients replace the sidebar header of \/app/)
+  })
+
+  it('marks focus pages from enabled clients, by area (combined areas use app)', () => {
+    const modules = {
+      '/src/features/shop/client.tsx': { default: { focus: { app: (path: string) => /^\/app\/shop\/\d+\/cashier$/.test(path) } } },
+      '/src/features/off/client.tsx': { default: { focus: { app: () => true, admin: () => true } } },
+    }
+    expect(focusPage('app', '/app/shop/3/cashier', modules, { disabled: ['off'] })).toBe(true)
+    expect(focusPage('app', '/app/shop/3/orders', modules, { disabled: ['off'] })).toBe(false)
+    expect(focusPage('admin', '/app/shop/3/cashier', modules, { disabled: ['off'] })).toBe(false)
+    expect(focusPage('admin', '/app/shop/3/cashier', modules, { disabled: ['off'], areas: 'combined' })).toBe(true)
+    expect(focusPage('admin', '/admin/users', modules, {})).toBe(true)
   })
 
   it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only; entries under their group', () => {
