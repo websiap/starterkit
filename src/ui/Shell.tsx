@@ -29,7 +29,7 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -199,6 +199,12 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
   const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
   const brand = brandOf(usePublicSettings())
+  const { pathname } = useLocation()
+  const focus = focusPage(areaName(area), pathname, clientModules, PROJECT)
+  // The user's sidebar choice (kept in a cookie), and whether they opened it by hand on a focus page.
+  const [chosen, setChosen] = useState(sidebarOpen)
+  const [peek, setPeek] = useState(false)
+  useEffect(() => setPeek(false), [focus])
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate, roleLabel: roleOf(data.user) } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
@@ -218,7 +224,13 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
       </Link>
     </SidebarMenuButton>
   </SidebarMenuItem></SidebarMenu>
-  return <SidebarProvider defaultOpen={sidebarOpen()}>
+  const changeOpen = (open: boolean) => {
+    if (!focus) { setChosen(open); return }
+    setPeek(open)
+    // The provider stores every change; a peek on a focus page must not replace the user's choice.
+    queueMicrotask(() => { document.cookie = `sidebar_state=${chosen}; path=/; max-age=${60 * 60 * 24 * 7}` })
+  }
+  return <SidebarProvider open={focus ? peek : chosen} onOpenChange={changeOpen}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
         {/* A client's `sidebarHeader` (a workspace switcher) replaces the brand link and may keep it. */}
@@ -256,13 +268,13 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
       <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
         <SidebarTrigger className={cn('-ml-1', mobileNav && 'max-md:hidden')} />
         <Separator orientation="vertical" className={cn('mr-2 data-[orientation=vertical]:h-4', mobileNav && 'max-md:hidden')} />
-        <Breadcrumb><BreadcrumbList>
+        {!focus && <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
-        </BreadcrumbList></Breadcrumb>
+        </BreadcrumbList></Breadcrumb>}
         {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
         <div className="ml-auto flex min-w-0 items-center gap-2">
-          <PaletteButton />
+          {!focus && <PaletteButton />}
           {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className="min-w-0"><Slot /></div>)}
         </div>
       </header>
