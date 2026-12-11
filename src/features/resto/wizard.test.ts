@@ -85,4 +85,26 @@ describe('the setup wizard (AC-17)', () => {
     expect((await api(`/api/resto/outlets/${outletId}/checklist`, stranger.cookie)).status).toBe(404)
     expect((await api(`/api/resto/outlets/${outletId}/tables/bulk`, admin, 'POST', { count: 0 })).status).toBe(400)
   })
+
+  it('makes a numbered range with a prefix, area, and seats, skipping labels the outlet has (any case)', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const company = await startCompany(cookie)
+    const outletId = await createOutlet(cookie, company.body.company.id, 'WBS', 'Pusat')
+    const bulk = (body: unknown) => api<{ created: number; skipped: string[] }>(`/api/resto/outlets/${outletId}/tables/bulk`, cookie, 'POST', body)
+    expect((await api(`/api/resto/outlets/${outletId}/tables`, cookie, 'POST', { label: 'a2' })).status).toBe(201)
+    const made = await bulk({ from: 1, to: 4, prefix: 'A', area: 'Teras', capacity: 4 })
+    expect([made.status, made.body.created, made.body.skipped]).toEqual([200, 3, ['A2']])
+    expect((await bulk({ from: 1, to: 2, prefix: '  VIP ' })).body.created).toBe(2)
+    const rows = await inMain(sql => sql.exec<{ label: string; area: string; capacity: number | null }>(
+      'SELECT label, area, capacity FROM resto_tables WHERE outlet_id = ? ORDER BY id', outletId).toArray())
+    expect(rows).toEqual([
+      { label: 'a2', area: '', capacity: null },
+      { label: 'A1', area: 'Teras', capacity: 4 }, { label: 'A3', area: 'Teras', capacity: 4 }, { label: 'A4', area: 'Teras', capacity: 4 },
+      { label: 'VIP 1', area: '', capacity: null }, { label: 'VIP 2', area: '', capacity: null },
+    ])
+    for (const bad of [{ from: 5, to: 4 }, { from: 1, to: 101 }, { from: 1, to: 2, prefix: 'X'.repeat(11) }, { from: 1, to: 2, capacity: 0 }, { from: 1, to: 2, count: 2 }]) {
+      expect((await bulk(bad)).status).toBe(400)
+    }
+    expect((await bulk({ from: 1, to: 100, prefix: 'B' })).body.created).toBe(100)
+  })
 })

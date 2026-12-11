@@ -1,5 +1,5 @@
 import { administrator, sessionHash } from '@/features/auth/server'
-import { parseCompanyName, parseQuickMenu, parseTableCount, type Checklist, type Company, type RestoError } from './contract'
+import { parseCompanyName, parseQuickMenu, parseTableBatch, type Checklist, type Company, type RestoError } from './contract'
 import { atomically } from './atomic'
 import { writeAudit } from './audit'
 import { createProductInside } from './catalog'
@@ -71,21 +71,23 @@ export function quickMenu(storage: Storage, userId: number, outletId: number, va
 }
 
 /** Tables step: tables labelled 1..count, skipping labels the outlet already has. Supervisors and company admins. */
-export function bulkTables(storage: Storage, userId: number, outletId: number, value: unknown): { created: number } | RestoError {
-  const count = parseTableCount(value)
-  if (count === null) return { error: 'Jumlah meja 1–100.', status: 400 }
+/** Many tables at once (`parseTableBatch`); labels the outlet already has are skipped and named back. */
+export function bulkTables(storage: Storage, userId: number, outletId: number, value: unknown): { created: number; skipped: string[] } | RestoError {
+  const batch = parseTableBatch(value)
+  if (!batch) return { error: 'Nomor meja tidak valid: paling banyak 100 meja sekaligus, awalan maksimal 10 karakter, kapasitas 1–500 bila diisi.', status: 400 }
   return storage.transactionSync(() => {
     const sql = storage.sql
     const scope = authorize(sql, userId, { outletId }, 'supervisor')
     if ('error' in scope) return scope
     let created = 0
-    for (let n = 1; n <= count; n++) {
-      if (sql.exec('SELECT 1 FROM resto_tables WHERE outlet_id = ? AND label = ?', outletId, String(n)).toArray().length) continue
-      const id = sql.exec<{ id: number }>('INSERT INTO resto_tables (outlet_id, label) VALUES (?, ?) RETURNING id', outletId, String(n)).one().id
-      writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'table', entityId: String(id), action: 'table.create', detail: String(n) })
+    const skipped: string[] = []
+    for (const label of batch.labels) {
+      if (sql.exec('SELECT 1 FROM resto_tables WHERE outlet_id = ? AND label = ?', outletId, label).toArray().length) { skipped.push(label); continue }
+      const id = sql.exec<{ id: number }>('INSERT INTO resto_tables (outlet_id, label, area, capacity) VALUES (?, ?, ?, ?) RETURNING id', outletId, label, batch.area, batch.capacity).one().id
+      writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'table', entityId: String(id), action: 'table.create', detail: label })
       created++
     }
-    return { created }
+    return { created, skipped }
   })
 }
 

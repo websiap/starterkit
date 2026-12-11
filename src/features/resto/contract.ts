@@ -652,8 +652,30 @@ export function parseQuickMenu(value: unknown): QuickItem[] | null {
   return items
 }
 
-/** `{ count }`: tables labelled 1..count, 1 to 100. */
-export function parseTableCount(value: unknown): number | null {
-  if (!isRecord(value) || !onlyKeys(value, ['count'])) return null
-  return typeof value.count === 'number' && Number.isInteger(value.count) && value.count >= 1 && value.count <= 100 ? value.count : null
+export type TableBatch = { labels: string[]; area: string; capacity: number | null }
+export const MAX_TABLE_BATCH = 100
+
+/** The labels of a batch: the prefix followed by each number from `from` to `to`. Shared with the dialog's preview. */
+export function batchLabels(prefix: string, from: number, to: number): string[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => `${prefix}${from + i}`)
+}
+
+/** Tables made at once: `{ count }` (labels 1..count, the wizard) or `{ from, to, prefix?, area?, capacity? }`
+ *  (labels prefix+from .. prefix+to, at most 100). The prefix keeps a trailing space ("VIP " makes "VIP 1"). */
+export function parseTableBatch(value: unknown): TableBatch | null {
+  if (!isRecord(value)) return null
+  const whole = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+  if ('count' in value) {
+    if (!onlyKeys(value, ['count']) || !whole(value.count, 1, MAX_TABLE_BATCH)) return null
+    return { labels: batchLabels('', 1, value.count as number), area: '', capacity: null }
+  }
+  if (!onlyKeys(value, ['from', 'to', 'prefix', 'area', 'capacity'])) return null
+  if (!whole(value.from, 0, 9999) || !whole(value.to, 0, 9999)) return null
+  const from = value.from as number, to = value.to as number
+  if (to < from || to - from + 1 > MAX_TABLE_BATCH) return null
+  const prefix = value.prefix === undefined ? '' : typeof value.prefix === 'string' && value.prefix.length <= 10 ? value.prefix.trimStart() : null
+  const area = value.area === undefined ? '' : text(value.area, 0, 50)
+  const capacity = value.capacity === undefined ? null : parseCapacity(value.capacity)
+  if (prefix === null || area === null || capacity === undefined) return null
+  return { labels: batchLabels(prefix, from, to), area, capacity }
 }
