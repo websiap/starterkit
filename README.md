@@ -255,7 +255,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
-- **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
+- **Rate limit**: in a 15-minute window, 5 login or registration attempts per client, and 50 failed logins per username from all clients together (so failures from elsewhere cannot lock the owner out). A client is its IP address; an IPv6 client is its whole /64 network. A successful login clears the counters. Stored in the database.
 
 ### Google login (optional)
 
