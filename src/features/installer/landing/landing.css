@@ -35,6 +35,7 @@ body {
 .lp { overflow-x: clip; }
 .lp a { color: inherit; }
 .lp :focus-visible { outline: 3px solid var(--kunyit); outline-offset: 3px; border-radius: 4px; }
+.lede, .section-head p, .app-text, .steps p, .gains p, .compare li, .ledger p, .faq p, .closing p { text-wrap: pretty; }
 
 .punct { margin-left: -.09em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -99,7 +100,7 @@ body {
 .phones { position: relative; margin: 0; min-height: 30rem; }
 .phone {
   position: absolute; width: 16.5rem; padding: .6rem; border-radius: 2.2rem; background: var(--nila);
-  box-shadow: 8px 8px 0 var(--kunyit);
+  box-shadow: 0 22px 44px -16px rgba(30, 42, 94, .32), 0 0 0 3px var(--kunyit);
 }
 .phone-front { right: 0; top: 0; z-index: 2; }
 .phone-back { left: 0; top: 3rem; width: 14.5rem; transform: rotate(-5deg); box-shadow: none; }
@@ -156,9 +157,9 @@ body {
 /* Apps */
 .apps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.5rem; }
 .app { display: flex; flex-direction: column; background: var(--white); border: 2px solid var(--nila); border-radius: 18px; overflow: hidden; }
-.app-featured { box-shadow: 6px 6px 0 var(--kunyit); }
+.app-featured { border-color: var(--kunyit-deep); box-shadow: 0 14px 30px -14px rgba(30, 42, 94, .18); }
 .app-shot { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-bottom: 2px solid var(--nila); background: var(--kabut); }
-.app-shot-icon { display: grid; place-items: center; color: var(--nila); background: repeating-linear-gradient(-45deg, var(--kertas) 0 10px, var(--kabut) 10px 11px); }
+.app-shot-icon { display: grid; place-items: center; color: var(--nila); background: var(--kertas); }
 .app-body { display: flex; flex-direction: column; gap: .6rem; padding: 1.25rem 1.25rem 1.4rem; flex: 1; }
 .app-title { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.2; }
 .app-icon { display: grid; place-items: center; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: 9px; background: var(--kertas); border: 1.5px solid var(--kabut); }
@@ -187,8 +188,9 @@ body {
 
 /* Gains: what using the apps is like. */
 .gains { list-style: none; margin: clamp(2.5rem, 5vw, 4rem) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; }
-.gain-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 14px; background: var(--white); border: 2px solid var(--nila); color: var(--nila); }
-.gains h3 { margin: 1rem 0 .4rem; font-size: 1.125rem; font-weight: 800; letter-spacing: -.01em; }
+.gains li { border-top: 2px solid var(--kabut); padding-top: 1.25rem; }
+.gains h3 { display: flex; align-items: flex-start; gap: .55rem; margin: 0 0 .5rem; font-size: 1.125rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.3; }
+.gains h3 svg { flex-shrink: 0; margin-top: .15rem; color: var(--kunyit-deep); }
 .gains p { margin: 0; color: var(--nila-soft); font-size: .9875rem; }
 @media (max-width: 900px) { .gains { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .gains { grid-template-columns: 1fr; } }
@@ -208,7 +210,7 @@ body {
 .why .section-head p { color: var(--kabut); }
 .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
 .compare-col { padding: 1.75rem; border: 2px solid #3a4680; border-radius: 18px; }
-.compare-ours { background: var(--kertas); color: var(--nila); border-color: var(--kertas); box-shadow: 6px 6px 0 var(--kunyit); }
+.compare-ours { background: var(--kertas); color: var(--nila); border-color: var(--kunyit); box-shadow: 0 18px 38px -16px rgba(10, 15, 38, .55); }
 .compare h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 1rem; font-size: 1.1875rem; font-weight: 800; letter-spacing: -.01em; }
 .compare ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
 .compare li { position: relative; padding-left: 1.75rem; }

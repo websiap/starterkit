@@ -48,14 +48,14 @@ const installHref = (usecase: string, signedIn: boolean) => {
 /** One row of a sample app in the hero's phones. */
 type SampleRow = { icon: string; tone: string; title: string; meta: string; side?: string }
 
-function Phone({ className, address, name, sub, rows, total }: { className: string; address: string; name: string; sub: string; rows: SampleRow[]; total?: [string, string] }) {
+function Phone({ className, address, name, sub, rows, total, back }: { className: string; address: string; name: string; sub: string; rows: SampleRow[]; total?: [string, string]; back?: boolean }) {
   return <div class={`phone ${className}`}>
     <div class="phone-screen">
-      <div class="phone-status" aria-hidden="true"><span>09.41</span><span>4G</span></div>
+      <div class="phone-status" aria-hidden="true"><span>09.41</span>{!back && <span>4G</span>}</div>
       <div class="phone-browser" aria-hidden="true">
         <p class="phone-address"><Glyph name="lock" size={12} /><span>{address}</span></p>
-        <span class="phone-tabs">2</span>
-        <span class="phone-menu" />
+        {!back && <span class="phone-tabs">2</span>}
+        {!back && <span class="phone-menu" />}
       </div>
       <p class="phone-app">{name}<small>{sub}</small></p>
       {total && <p class="phone-total"><small>{total[0]}</small>{total[1]}</p>}
@@ -74,7 +74,7 @@ function Phone({ className, address, name, sub, rows, total }: { className: stri
  * from an app store). */
 function Phones() {
   return <figure class="phones" aria-labelledby="phones-caption">
-    <Phone className="phone-back" address="warung-bu-sri.workers.dev" name="Kasir Warung" sub="Hari ini" total={['Penjualan', 'Rp 1.284.000']}
+    <Phone className="phone-back" back address="warung-bu-sri.workers.dev" name="Kasir Warung" sub="Hari ini" total={['Penjualan', 'Rp 1.284.000']}
       rows={[{ icon: 'shopping-basket', tone: 'kunyit', title: 'Beras 5 kg', meta: '2 × Rp 72.000' }]} />
     <Phone className="phone-front" address="keluarga-santoso.workers.dev" name="Catatan Keluarga" sub="4 anggota" rows={[
       { icon: 'syringe', tone: 'merah', title: 'Imunisasi Aisyah', meta: 'Puskesmas Sukamaju', side: '24 Nov' },
@@ -200,8 +200,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
         </ol>
         <ul class="gains">
           {GAINS.map(([icon, heading, text]) => <li>
-            <span class="gain-icon"><Glyph name={icon} size={26} /></span>
-            <h3>{heading}</h3>
+            <h3><Glyph name={icon} size={20} /><span>{heading}</span></h3>
             <p>{text}</p>
           </li>)}
         </ul>
