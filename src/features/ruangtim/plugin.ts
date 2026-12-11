@@ -701,7 +701,7 @@ const plugin = definePlugin({
     ruangtimListInvitations: read(({ storage }: RpcContext, userId: number) => invitations.listInvitations(storage, userId)),
     ruangtimCreateInvitations: write(({ storage }: RpcContext, userId: number, origin: string, input: InvitationInput) => invitations.createInvitations(storage, userId, origin, input)),
     ruangtimRevokeInvitation: write(({ storage }: RpcContext, userId: number, id: number) => invitations.revokeInvitation(storage, userId, id)),
-    ruangtimResendInvitation: write(({ storage }: RpcContext, userId: number, origin: string, id: number) => invitations.resendInvitation(storage, userId, origin, id)),
+    ruangtimResendInvitation: write(({ storage }: RpcContext, userId: number, origin: string, id: number, sendEmail?: boolean) => invitations.resendInvitation(storage, userId, origin, id, sendEmail === true)),
     ruangtimPreviewInvitation: read(({ storage }: RpcContext, token: string) => invitations.previewInvitation(storage, token, APP_NAME)),
     ruangtimAcceptInvitation: write(({ storage, env }: RpcContext, token: string, fullName: unknown, password: unknown) => invitations.acceptInvitation(storage, env.AUTH_PEPPER, token, fullName, password)),
 

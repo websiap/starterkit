@@ -3,11 +3,13 @@
 // invitation's role, puts the person in HQ and the invitation's rooms, and ends the invitation. Runs inside the
 // Durable Object.
 import { validPassword, hashPassword } from '@/features/auth/server'
-import { PASSWORD_MIN } from '@/app.config'
-import { can, canSeeRoom, effectiveRole, invitableRoles, isOverrideRole, starterRole, type CompanyRole } from './access'
+import { APP_NAME, PASSWORD_MIN } from '@/app.config'
+import { enqueueMail, mailEnabled, mailStatus } from '@/features/mail/server'
+import { can, canSeeRoom, effectiveRole, invitableRoles, isOverrideRole, ROLE_LABELS, starterRole, type CompanyRole } from './access'
 import { fullNameValue, invitationLine, type CreateInvitationsResult, type Failure, type Invitation, type InvitationInput, type InvitationPreview, type InvitationStatus, type IssuedInvitation, type Ok } from './contract'
 import { personOf, type Person } from './person'
 import { changed } from './realtime'
+import { timeZoneOf } from './members'
 import { hqId, joinRoom } from './rooms'
 import { newToken, tokenHash } from './tokens'
 
@@ -38,8 +40,12 @@ function roomNames(sql: SqlStorage, ids: number[]) {
     ORDER BY name COLLATE NOCASE`, ...ids).toArray().map(row => ({ id: row.id, name: row.name }))
 }
 
+const mailRef = (id: number) => `ruangtim:invitation:${id}`
+
 function invitationOf(sql: SqlStorage, row: InvitationRow): Invitation {
+  const mail = mailStatus(sql, mailRef(row.id))
   return {
+    mail: mail && { status: mail.status, error: mail.lastError },
     id: row.id, email: row.email, fullName: row.full_name, role: row.role, rooms: roomNames(sql, JSON.parse(row.room_ids) as number[]),
     invitedBy: row.inviter ?? 'Mantan anggota', createdAt: row.created_at, expiresAt: row.expires_at, status: statusOf(row),
   }
@@ -49,6 +55,28 @@ const inviteDays = (sql: SqlStorage) => {
   const row = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'ruangtim.inviteDays'").toArray()[0]
   const days = row ? Number(JSON.parse(row.value)) : 7
   return Number.isInteger(days) && days >= 1 && days <= 30 ? days : 7
+}
+
+/**
+ * Queues the invitation email for a new link, in the transaction that made it (`mail` plugin; the alarm delivers it).
+ * The link is in the body, so the outbox keeps it until it is sent; the outbox is left out of backups.
+ */
+function queueInvitationMail(sql: SqlStorage, invitation: IssuedInvitation) {
+  const company = companyOf(sql, APP_NAME)
+  const until = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZoneOf(sql) }).format(invitation.expiresAt)
+  const rooms = invitation.rooms.map(room => room.name)
+  const text = [
+    invitation.fullName ? `Halo ${invitation.fullName},` : 'Halo,',
+    '',
+    `${invitation.invitedBy} mengundang Anda ke ruang kerja ${company} sebagai ${ROLE_LABELS[invitation.role]}.`,
+    ...(rooms.length ? [`Anda juga langsung masuk ke ruang: ${rooms.join(', ')}.`] : []),
+    '',
+    `Buka tautan ini untuk bergabung (berlaku sampai ${until}):`,
+    invitation.link,
+    '',
+    `Tautan ini khusus untuk ${invitation.email}. Jika Anda tidak mengenal pengundangnya, abaikan email ini.`,
+  ].join('\n')
+  enqueueMail(sql, { to: invitation.email, subject: `Undangan bergabung ke ${company}`, text, ref: mailRef(invitation.id) })
 }
 
 /**
@@ -81,6 +109,7 @@ export async function createInvitations(storage: Storage, userId: number, origin
     const now = Date.now()
     const expiresAt = now + inviteDays(storage.sql) * DAY
     const result: CreateInvitationsResult = { created: [], skipped: [] }
+    const sendEmail = input.sendEmail && mailEnabled(storage.sql)
     const seen = new Set<string>()
     input.lines.forEach((line, index) => {
       const parsed = invitationLine(line)
@@ -94,7 +123,12 @@ export async function createInvitations(storage: Storage, userId: number, origin
       const token = tokens[index]!
       const row = storage.sql.exec<InvitationRow>(`INSERT INTO rt_invitations (token_hash, email, full_name, role, room_ids, invited_by, created_at, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, token.hash, parsed.email, parsed.fullName, input.role, JSON.stringify(input.roomIds), person.id, now, expiresAt).one()
-      result.created.push({ ...invitationOf(storage.sql, { ...row, inviter: person.fullName }), link: linkTo(origin, token.raw) })
+      const issued: IssuedInvitation = { ...invitationOf(storage.sql, { ...row, inviter: person.fullName }), link: linkTo(origin, token.raw) }
+      if (sendEmail) {
+        queueInvitationMail(storage.sql, issued)
+        issued.mail = { status: 'pending', error: null }
+      }
+      result.created.push(issued)
     })
     return result
   })
@@ -131,8 +165,8 @@ export function revokeInvitation(storage: Storage, userId: number, id: number): 
   })
 }
 
-/** A new link (the old one stops working) and a new expiry. */
-export async function resendInvitation(storage: Storage, userId: number, origin: string, id: number): Promise<IssuedInvitation | Failure> {
+/** A new link (the old one stops working) and a new expiry. With `sendEmail`, also emailed when mail is set up. */
+export async function resendInvitation(storage: Storage, userId: number, origin: string, id: number, sendEmail = false): Promise<IssuedInvitation | Failure> {
   const token = await newToken()
   return storage.transactionSync(() => {
     const person = personOf(storage.sql, userId)
@@ -142,7 +176,12 @@ export async function resendInvitation(storage: Storage, userId: number, origin:
     if ('error' in row) return row
     const expiresAt = Date.now() + inviteDays(storage.sql) * DAY
     storage.sql.exec('UPDATE rt_invitations SET token_hash = ?, expires_at = ? WHERE id = ?', token.hash, expiresAt, id)
-    return { ...invitationOf(storage.sql, { ...row, expires_at: expiresAt }), link: linkTo(origin, token.raw) }
+    const issued: IssuedInvitation = { ...invitationOf(storage.sql, { ...row, expires_at: expiresAt }), link: linkTo(origin, token.raw) }
+    if (sendEmail && mailEnabled(storage.sql)) {
+      queueInvitationMail(storage.sql, issued)
+      issued.mail = { status: 'pending', error: null }
+    }
+    return issued
   })
 }
 

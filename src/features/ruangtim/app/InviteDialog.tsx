@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
-import { Check, Copy, MessageCircle } from 'lucide-react'
+import { Check, Copy, Mail, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/ui/components/textarea'
 import { request } from '@/ui/shared'
 import { invitableRoles, ROLE_LABELS, type CompanyRole } from '../access'
-import { LIMITS, type CreateInvitationsResult, type IssuedInvitation, type Me } from '../contract'
+import { LIMITS, type CreateInvitationsResult, type Invitation, type IssuedInvitation, type Me } from '../contract'
 import { dateFormat } from './format'
 import { ROLE_HINTS } from './people'
 
@@ -26,6 +27,19 @@ export function groupMessage(invitations: IssuedInvitation[], company: string, t
   const until = invitations[0] ? dateFormat(timeZone).format(invitations[0].expiresAt) : ''
   const lines = invitations.map(i => `• ${i.fullName || i.email}: ${i.link}`)
   return `Halo semua, mulai sekarang kita bekerja di ruang kerja ${company}. Buka tautan atas namamu untuk bergabung (berlaku sampai ${until}):\n${lines.join('\n')}`
+}
+
+const MAIL_LABELS: Record<NonNullable<Invitation['mail']>['status'], string> = {
+  pending: 'Email dalam antrean', sending: 'Email sedang dikirim', sent: 'Email terkirim', failed: 'Email gagal',
+}
+
+/** Where the invitation email stands, with the server's error on a failure. Nothing when no email was sent. */
+export function MailBadge({ mail }: { mail: Invitation['mail'] }) {
+  if (!mail) return null
+  const retrying = mail.status === 'pending' && mail.error
+  return <Badge variant="outline" className={mail.status === 'failed' ? 'text-destructive' : undefined} title={mail.error ?? undefined}>
+    <Mail />{retrying ? 'Email dicoba lagi' : MAIL_LABELS[mail.status]}
+  </Badge>
 }
 
 export const whatsappHref = (message: string) => `https://wa.me/?text=${encodeURIComponent(message)}`
@@ -47,6 +61,7 @@ export function IssuedLinks({ invitations, me }: { invitations: IssuedInvitation
             <p className="truncate font-medium">{invitation.fullName || invitation.email}</p>
             <p className="truncate text-xs text-muted-foreground">{invitation.fullName ? `${invitation.email} · ` : ''}{ROLE_LABELS[invitation.role]}</p>
           </div>
+          <MailBadge mail={invitation.mail} />
           <Button asChild size="sm"><a href={whatsappHref(message)} target="_blank" rel="noreferrer"><MessageCircle />Kirim lewat WhatsApp</a></Button>
           <Button size="sm" variant="outline" aria-label={`Salin tautan untuk ${invitation.email}`}
             onClick={() => { void copy(message, 'Pesan undangan disalin.'); setCopied(invitation.id) }}>
@@ -58,6 +73,7 @@ export function IssuedLinks({ invitations, me }: { invitations: IssuedInvitation
     {invitations.length > 1 && <Button variant="outline" className="w-full" onClick={() => void copy(groupMessage(invitations, me.company.name, me.company.timeZone), 'Pesan grup disalin.')}>
       <Copy />Salin pesan grup ({invitations.length} orang)
     </Button>}
+    {invitations.some(invitation => invitation.mail) && <p className="text-xs text-muted-foreground">Tautan juga dikirim lewat email. WhatsApp dan Salin tetap bisa dipakai jika email tidak sampai.</p>}
     <p className="text-xs text-muted-foreground">Tautan hanya tampil sekarang. Jika hilang, kirim ulang dari daftar undangan: tautan lama berhenti berlaku.</p>
   </div>
 }
@@ -71,6 +87,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   const [text, setText] = useState('')
   const [role, setRole] = useState<CompanyRole>('member')
   const [rooms, setRooms] = useState<number[]>(roomId ? [roomId] : [])
+  const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<CreateInvitationsResult | null>(null)
@@ -80,13 +97,13 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   function close(next: boolean) {
     if (busy) return
     onOpenChange(next)
-    if (!next) { setText(''); setResult(null); setError(''); setRole('member'); setRooms(roomId ? [roomId] : []) }
+    if (!next) { setText(''); setResult(null); setError(''); setRole('member'); setRooms(roomId ? [roomId] : []); setSendEmail(true) }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setBusy(true); setError('')
-    try { setResult(await request<CreateInvitationsResult>('/api/ruangtim/invitations', 'POST', { text, role, roomIds: rooms })) }
+    try { setResult(await request<CreateInvitationsResult>('/api/ruangtim/invitations', 'POST', { text, role, roomIds: rooms, sendEmail: me.company.mail && sendEmail })) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal membuat undangan.') }
     finally { setBusy(false) }
   }
@@ -129,6 +146,10 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
             <Checkbox checked={rooms.includes(room.id)} onCheckedChange={on => setRooms(current => on ? [...current, room.id] : current.filter(id => id !== room.id))} />{room.name}
           </label>)}</div>}
         </fieldset>
+        {me.company.mail && <label className="flex items-start gap-2 text-sm">
+          <Checkbox checked={sendEmail} onCheckedChange={on => setSendEmail(on === true)} className="mt-0.5" />
+          <span>Kirim juga lewat email<span className="block text-xs text-muted-foreground">Tautan tetap tampil untuk dibagikan lewat WhatsApp atau disalin.</span></span>
+        </label>}
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>Batal</Button>

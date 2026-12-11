@@ -5,6 +5,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
+- **Invitation email (2026-12-12)** is committed on `usecase/ruangtim`, not pushed yet. It uses the starter's `mail`
+  plugin (main PR #13, merged; Actions merged `main` into this branch). Not yet tried in the browser on ruangtim.
+  See "Phase 5: invitation email" below.
 - **Phase 3 is done** (see "Phase 3" below), manual pass included, committed (`9ef5322`). With search, `bun run check`
   and `bun run test` (389 passed, 18 skipped) pass.
 - **Phases 0–2 are done** (PLAN.md): accounts and roles, rooms and tasks, communication and realtime. Both phase-1
@@ -45,6 +48,21 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   `.wrangler/state-demo-fase2` (the phase-2 demo).
 - Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
   a short scroll; the room's tab bar does not scroll the active tab into view (Jadwal and Pertanyaan sit off screen).
+
+## Phase 5: invitation email (2026-12-12)
+
+- The user chose their own SMTP server (Mailketing, STARTTLS on 587) over Cloudflare Email Sending, with settings an
+  admin edits in the database; the generic part went to `main` as the `mail` plugin (PR #13). A test email from the
+  settings page reached Gmail after the sender domain was verified on Mailketing's side (it was queued but not
+  delivered before: no SPF/DKIM on the sender domain).
+- ruangtim: `invitations.ts` queues an email per new link (`enqueueMail`, ref `ruangtim:invitation:<id>`) in the
+  invitation's transaction when the request asks (`sendEmail`) and `mailEnabled`; resend takes `{ sendEmail }` and
+  emails the new link. `Invitation.mail` carries the latest email's status; `Me.company.mail` says whether mail is set
+  up. The plugin owns the alarm, so `scheduler.runAlarm` calls `deliverDue` and `jobs.scheduleAlarm` also looks at
+  `nextMailDue` (no `waitUntil` in the routes: `afterWrite` points the alarm at the new mail).
+- UI: "Kirim juga lewat email" (checked by default) in Undang orang, a mail badge on issued links and on Anggota >
+  Undangan (title shows the server's error), resend sends `sendEmail: me.company.mail`.
+- Tests: `invite-email.test.ts`. Not yet tried in the browser on ruangtim.
 
 ## Phase 5: PWA (2026-11-19)
 

@@ -2,6 +2,7 @@
 // create, change, or remove such a thing set its job in the same transaction; `afterWrite` then points the Durable
 // Object's alarm at the earliest run. rt_jobs is left out of backups (rowlessTables): `ensureJobs` rebuilds it from the
 // tables it summarizes when a restored database starts without it. Runs inside the Durable Object.
+import { nextMailDue } from '@/features/mail/server'
 import { clockNow } from './clock'
 
 export const JOB_KINDS = ['card_recurrence', 'checkin_round', 'event_reminder', 'post_close', 'due_reminder', 'file_purge', 'retention_sweep'] as const
@@ -34,9 +35,11 @@ export const nextJobAt = (sql: SqlStorage): number | null => sql.exec<{ at: numb
 // on every write method when nothing moved.
 const alarms = new WeakMap<DurableObjectStorage, number | null>()
 
-/** Points the alarm at the earliest job, or clears it. Synchronous: storage calls are ordered without awaiting. */
+/** Points the alarm at the earliest job or due mail (`mail` plugin), or clears it. Synchronous: storage calls are ordered without awaiting. */
 export function scheduleAlarm(storage: DurableObjectStorage) {
-  const next = nextJobAt(storage.sql)
+  const jobAt = nextJobAt(storage.sql)
+  const mailAt = nextMailDue(storage.sql)
+  const next = jobAt === null ? mailAt : mailAt === null ? jobAt : Math.min(jobAt, mailAt)
   if (alarms.has(storage) && alarms.get(storage) === next) return
   alarms.set(storage, next)
   if (next === null) void storage.deleteAlarm()

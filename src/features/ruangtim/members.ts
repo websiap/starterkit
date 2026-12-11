@@ -1,6 +1,7 @@
 // People of the company: the Super User made at setup, my own profile and settings, and Anggota (roles, deactivate,
 // remove, password resets, handing over Super User). `rt_members.role` is the company role; `users.role` follows it
 // (access.ts `starterRole`) and is written only here, in the same transaction. Runs inside the Durable Object.
+import { mailEnabled } from '@/features/mail/server'
 import { hashPassword } from '@/features/auth/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ListPage } from '@/features/list/contract'
@@ -73,7 +74,7 @@ export function me(storage: Storage, userId: number, appName: string): Me | Fail
       prefs: { ...prefs, favorites: prefs.favorites.filter(id => visible.has(id)), recent: prefs.recent.filter(id => visible.has(id)) },
       company: {
         name: company?.name ?? appName, timeZone: timeZoneOf(storage.sql), configured: !!company,
-        people: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_members').one().n,
+        people: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_members').one().n, mail: mailEnabled(storage.sql),
       },
       rooms,
     }

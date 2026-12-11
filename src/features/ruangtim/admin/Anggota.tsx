@@ -15,12 +15,12 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
-import { request } from '@/ui/shared'
+import { queryClient, request } from '@/ui/shared'
 import { canChangeRole, canManagePerson, can, COMPANY_ROLES, ROLE_LABELS, type CompanyRole } from '../access'
 import type { Invitation, IssuedInvitation, Me, Member } from '../contract'
 import { SensitiveDialog } from '../app/feedback'
 import { dateFormat, relativeTime } from '../app/format'
-import { InviteDialog, IssuedLinks } from '../app/InviteDialog'
+import { InviteDialog, IssuedLinks, MailBadge } from '../app/InviteDialog'
 import { useMe } from '../app/me'
 import { PersonAvatar, RoleBadge, ROLE_HINTS } from '../app/people'
 
@@ -64,7 +64,10 @@ function Invitations({ me, onLinks, onRevoke }: { me: Me; onLinks: (invitations:
   if (!data) return null
   if (!data.length) return <EmptyState icon={Mail} title="Tidak ada undangan terbuka" description="Undangan yang belum dipakai tampil di sini sampai orangnya bergabung." />
   async function resend(invitation: Invitation) {
-    try { onLinks([await request<IssuedInvitation>(`/api/ruangtim/invitations/${invitation.id}/resend`, 'POST')]) }
+    try {
+      onLinks([await request<IssuedInvitation>(`/api/ruangtim/invitations/${invitation.id}/resend`, 'POST', { sendEmail: me.company.mail })])
+      void queryClient.invalidateQueries({ queryKey: ['/api/ruangtim/invitations'] })
+    }
     catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal mengirim ulang.') }
   }
   return <ul className="divide-y rounded-lg border">{data.map(invitation => <li key={invitation.id} className="flex flex-wrap items-center gap-3 p-3">
@@ -75,6 +78,7 @@ function Invitations({ me, onLinks, onRevoke }: { me: Me; onLinks: (invitations:
         {' · '}diundang {invitation.invitedBy}, {relativeTime(invitation.createdAt)}
       </p>
     </div>
+    <MailBadge mail={invitation.mail} />
     {invitation.status === 'expired'
       ? <Badge variant="outline" className="text-destructive">Kedaluwarsa</Badge>
       : <Badge variant="secondary">Berlaku s.d. {format.format(invitation.expiresAt)}</Badge>}

@@ -33,7 +33,7 @@ Cicle is proprietary (PT Bit Aplikasi Masa Depan). Therefore:
 | Files | R2 bucket `FILES`, private. Uploaded through `upload` routes, downloaded through an authenticated route that checks access. Default limit 25 MB per file (setting, at most 95 MB because of the Workers request body limit). |
 | Realtime | One WebSocket per open tab to `Db`, tag `ruangtim`. Sockets only **receive** short change events. Every write goes through an HTTP route and a `write(...)` RPC method (the WebSocket hooks must not write). |
 | Background work | The plugin owns the Durable Object `alarm`: one scheduler for recurring cards, check-in questions, schedule reminders, auto-closing announcements, due-date reminders, and cleanup, driven by the table `rt_jobs`. |
-| Email | **None until phase 5.** Invitations are links an admin copies or shares through WhatsApp. Phase 5 adds email through Cloudflare Email Sending, behind a setting. |
+| Email | **None until phase 5.** Invitations are links an admin copies or shares through WhatsApp. Phase 5 adds email through the starter's `mail` plugin (own SMTP server), behind its settings; the links stay. |
 | Push notifications | In-app notifications from phase 2 (bell + WebSocket). Web Push in phase 5. |
 | Time zone, language | One company time zone (setting, default `Asia/Jakarta`); timestamps stored as UTC milliseconds. Indonesian UI. |
 | Scale | Small and medium companies: up to about 150 accounts, 50 rooms, and a few hundred chat messages per hour. Not a SaaS for many companies. |
@@ -885,8 +885,9 @@ update of `docs/ruangtim/PLAN.md` and `HANDOFF.md`.
 - **Open API** under a `serverApi` prefix `/api/v1`: bearer keys (`rt_company_…` bound to one room with scopes, or
   `rt_user_…` acting as the user), hashed, shown once; endpoints for rooms, lists, cards (create, update, move, copy,
   archive, bulk), checklists, comments, labels, members, my tasks; per-key rate limits by tier; docs page in the app.
-- **Email** (Cloudflare Email Sending): invitations, a daily digest of unread notifications, check-in rounds;
-  `rt_outbox` with retries; unsubscribe link per kind.
+- **Email** (the starter's `mail` plugin: the company's own SMTP server set in Pengaturan > Email, outbox with
+  retries in `mail_outbox`): invitations (built: optional per invitation, resend emails the new link, status shown);
+  later a daily digest of unread notifications and check-in rounds, with an unsubscribe link per kind.
 - **Web Push**: VAPID keys as settings (generated), service worker registered in the `start` hook, RFC 8291 payload
   encryption with Web Crypto, quiet hours, per-device subscriptions.
 - **PWA** (built 2026-11-19): installable app, offline read of the last opened board and chats (pattern of

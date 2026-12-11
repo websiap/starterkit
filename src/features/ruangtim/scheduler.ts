@@ -4,6 +4,7 @@
 // after 1, 5, then 30 minutes, then records the error and skips to the next scheduled run. Never runs inside a
 // `write(...)` method. Runs inside the Durable Object.
 import { activityDays } from './activity'
+import { deliverDue } from '@/features/mail/server'
 import type { RpcContext } from '@/server/plugin'
 import { clockNow } from './clock'
 import { COMM_LIMITS } from './contract-comm'
@@ -175,5 +176,7 @@ export async function runAlarm(ctx: RpcContext) {
     for (const job of due) await runJob(ctx, job.id, now)
     if (due.length < BATCH) break
   }
+  // Mail queued by invitations (and anything else using the mail plugin): the plugin owns the alarm, so it delivers.
+  try { await deliverDue(ctx) } catch (error) { console.error('Mail delivery failed:', error) }
   scheduleAlarm(ctx.storage)
 }

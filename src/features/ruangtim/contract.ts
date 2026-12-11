@@ -97,7 +97,8 @@ export type Me = {
   status: string
   prefs: Prefs
   /** `people`: accounts in the company, deactivated ones included. */
-  company: { name: string; timeZone: string; configured: boolean; people: number }
+  /** `mail`: an SMTP server is set up (Pengaturan > Email), so invitations can also go by email. */
+  company: { name: string; timeZone: string; configured: boolean; people: number; mail: boolean }
   rooms: RoomSummary[]
 }
 
@@ -127,6 +128,8 @@ export type Invitation = {
   createdAt: number
   expiresAt: number
   status: InvitationStatus
+  /** The invitation email of the latest link: null when none was sent. */
+  mail: { status: 'pending' | 'sending' | 'sent' | 'failed'; error: string | null } | null
 }
 
 /** A new or resent invitation: its link is shown once (only its hash is stored). */
@@ -185,7 +188,8 @@ export function invitationLine(line: string): { email: string; fullName: string 
   return { email, fullName }
 }
 
-export type InvitationInput = { lines: string[]; role: CompanyRole; roomIds: number[] }
+/** `sendEmail`: also email each link (only when mail is set up). */
+export type InvitationInput = { lines: string[]; role: CompanyRole; roomIds: number[]; sendEmail: boolean }
 
 export function invitationInput(body: Record<string, unknown>): InvitationInput | Failure {
   if (typeof body.text !== 'string' || body.text.length > LIMITS.invitationText) return { error: 'Daftar email tidak valid.', status: 400 }
@@ -198,7 +202,7 @@ export function invitationInput(body: Record<string, unknown>): InvitationInput 
   if (!Array.isArray(rawRooms) || rawRooms.length > 50) return { error: 'Daftar ruang tidak valid.', status: 400 }
   const roomIds = rawRooms.map(positiveId)
   if (roomIds.some(id => id === null)) return { error: 'Daftar ruang tidak valid.', status: 400 }
-  return { lines, role, roomIds: [...new Set(roomIds as number[])] }
+  return { lines, role, roomIds: [...new Set(roomIds as number[])], sendEmail: body.sendEmail === true }
 }
 
 export type AcceptInput = { fullName: string; password: string }

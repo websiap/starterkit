@@ -5,7 +5,8 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; email waits (the user's call).
+Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation email built 2026-12-12 on the starter's
+`mail` plugin (own SMTP server).
 
 ## Phase 0: project and accounts
 
@@ -128,7 +129,10 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; email waits 
 ## Phase 5: integrations
 
 - [ ] Open API: keys (company and user), scopes, hashing, rate limit tiers, endpoints, docs page
-- [ ] Email through Cloudflare Email Sending: invitations, digest, check-in rounds, outbox, unsubscribe
+- [x] Invitation email through the starter's `mail` plugin (SMTP set in Pengaturan > Email): "Kirim juga lewat email"
+      when inviting, resend emails the new link, status badge per invitation, delivery by the plugin's alarm
+      (`invite-email.test.ts`)
+- [ ] More email: daily digest, check-in rounds, unsubscribe per kind
 - [ ] Web Push: VAPID settings, service worker, RFC 8291 encryption, quiet hours
 - [x] PWA: install (dynamic manifest, company logo and short name), offline read of the last boards and chats;
       checked in a production preview (offline reload of a board and a chat, an offline send refused, logout clears)
@@ -139,4 +143,5 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; email waits 
 ## Open questions
 
 - Should Administrators be able to read direct messages for compliance? Answered 2026-11-19: no, they stay private.
-- Email provider for phase 5: Cloudflare Email Sending (preferred) or an external API. Not now (2026-11-19).
+- Email provider for phase 5: answered 2026-12-12: the company's own SMTP server, through a `mail` plugin on `main`
+  (settings in the database, password as an encrypted secret, outbox with retries).

@@ -44,7 +44,7 @@ describe('setup', () => {
     const { cookie } = await bootstrapAdmin()
     expect((await call('/api/admin/ruangtim/company', { method: 'POST', cookie, body: { name: 'CV Maju Jaya', timeZone: 'Asia/Makassar' } })).status).toBe(200)
     const mine = await me(cookie)
-    expect(mine.company).toEqual({ name: 'CV Maju Jaya', timeZone: 'Asia/Makassar', configured: true, people: 1 })
+    expect(mine.company).toEqual({ name: 'CV Maju Jaya', timeZone: 'Asia/Makassar', configured: true, people: 1, mail: false })
     expect(mine.rooms[0]!.name).toBe('CV Maju Jaya')
     expect((await call('/api/admin/ruangtim/company', { method: 'POST', cookie, body: { name: 'X', timeZone: 'Europe/Paris' } })).status).toBe(400)
     const manager = await join(cookie, 'mira@example.test', 'manager')
