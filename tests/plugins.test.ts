@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import type { Env } from '@/server/types'
-import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -252,6 +252,24 @@ describe('pageRoutes and navItems', () => {
     expect(regrouped.map(g => `${g.label}: ${g.items.map(i => i.path).join(' ')}`)).toEqual(['Menu: /admin /admin/stock /admin/menu', 'Sistem: /admin/users'])
   })
 
+  it('links an entry to its href(user), worked out again on every call, while path stays its name', () => {
+    let workspace = 3
+    const modules = { '/src/features/shop/client.ts': { default: { nav: [
+      { area: 'app', path: '/app/shop/go/orders', href: (user: AuthUser) => `/app/shop/${workspace}/orders?u=${user.id}`, label: 'Pesanan', icon: Home, order: 1 },
+      { area: 'app', path: '/app/shop/go/stock', href: () => `/app/shop/${workspace}/stock`, label: 'Stok', icon: Home, order: 2 },
+      { area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 3 },
+    ] satisfies NavEntry[] } } }
+    const links = (project = {}) => navItems('app', modules, project, userAs('member')).map(i => `${i.path} ${i.href}`)
+    expect(links()).toEqual(['/app/shop/go/orders /app/shop/3/orders?u=1', '/app/shop/go/stock /app/shop/3/stock', '/app/notes /app/notes'])
+    // The starter keeps no copy: the next render sees the workspace the plugin now holds.
+    workspace = 4
+    expect(navGroups('app', userAs('member'), modules, {})[0].items.map(i => i.href)).toEqual(['/app/shop/4/orders?u=1', '/app/shop/4/stock', '/app/notes'])
+    // The project's options still name entries by path.
+    expect(links({ nav: { hide: ['/app/shop/go/stock'], rename: { '/app/shop/go/orders': 'Order' } } })).toEqual(['/app/shop/go/orders /app/shop/4/orders?u=1', '/app/notes /app/notes'])
+    // Without a signed-in user there is nothing to work it out for: the entry links to its path.
+    expect(navItems('app', modules, {}).map(i => i.href)).toEqual(['/app/shop/go/orders', '/app/shop/go/stock', '/app/notes'])
+  })
+
   it('fills the top bar from enabled plugins by name, then the project', () => {
     const [A, B, P] = [() => null, () => null, () => null]
     const slots = headerSlots('app', {
@@ -273,6 +291,31 @@ describe('pageRoutes and navItems', () => {
     expect(areaLayout('admin', layouts, { disabled: ['off'] })).toBeNull()
     expect(areaLayout('admin', layouts, {})).toBe(B)
     expect(() => areaLayout('app', layouts, {})).toThrow(/Two clients replace the layout of \/app/)
+  })
+
+  it('takes the sidebar header from one enabled client, the app one in combined areas, and refuses two', () => {
+    const [A, B] = [() => null, () => null]
+    const heads = {
+      '/src/features/a/client.tsx': { default: { sidebarHeader: { app: A } } },
+      '/src/features/off/client.tsx': { default: { sidebarHeader: { app: B, admin: B } } },
+    }
+    expect(sidebarHeader('app', heads, { disabled: ['off'] })).toBe(A)
+    expect(sidebarHeader('admin', heads, { disabled: ['off'] })).toBeNull()
+    expect(sidebarHeader('admin', heads, { disabled: ['off'], areas: 'combined' })).toBe(A)
+    expect(sidebarHeader('admin', heads, {})).toBe(B)
+    expect(() => sidebarHeader('app', heads, {})).toThrow(/Two clients replace the sidebar header of \/app/)
+  })
+
+  it('marks focus pages from enabled clients, by area (combined areas use app)', () => {
+    const modules = {
+      '/src/features/shop/client.tsx': { default: { focus: { app: (path: string) => /^\/app\/shop\/\d+\/cashier$/.test(path) } } },
+      '/src/features/off/client.tsx': { default: { focus: { app: () => true, admin: () => true } } },
+    }
+    expect(focusPage('app', '/app/shop/3/cashier', modules, { disabled: ['off'] })).toBe(true)
+    expect(focusPage('app', '/app/shop/3/orders', modules, { disabled: ['off'] })).toBe(false)
+    expect(focusPage('admin', '/app/shop/3/cashier', modules, { disabled: ['off'] })).toBe(false)
+    expect(focusPage('admin', '/app/shop/3/cashier', modules, { disabled: ['off'], areas: 'combined' })).toBe(true)
+    expect(focusPage('admin', '/admin/users', modules, {})).toBe(true)
   })
 
   it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only; entries under their group', () => {

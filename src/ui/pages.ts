@@ -19,8 +19,15 @@ export type NavEntry = {
   /** The label on a button of the phone's bottom bar (`mobileNav`), when `label` is too long there ("Verifikasi" for "Verifikasi transfer"). Dropped when the project renames the entry. */
   shortLabel?: string
   visible?: (user: AuthUser) => boolean
+  /**
+   * The link the entry opens and is highlighted on, worked out for the signed-in user on every render: the page of the
+   * workspace being worked in (`/app/shop/3/orders`). `path` stays the entry's name in the project's `nav` options and
+   * `mobileNav`, and is the link while no user is known.
+   */
+  href?: (user: AuthUser) => string
 }
-export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
+/** `href` is where the entry links (its `href(user)`, else `path`); `path` names it. */
+export type NavItem = { path: string; href: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
 /** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
 export type Command = {
   id: string
@@ -71,6 +78,18 @@ export type ClientPlugin = {
    * The session check and its redirects still run first; the layout renders `outlet` where the area's pages go.
    */
   layout?: Partial<Record<AreaName, ComponentType<AreaLayoutProps>>>
+  /**
+   * Replaces the top of an area's sidebar (the brand link), for a workspace switcher (the organization or outlet the user
+   * works in). It receives the starter's brand link to keep or wrap. One enabled client at most per area; combined
+   * areas use the `app` one on every page.
+   */
+  sidebarHeader?: Partial<Record<AreaName, ComponentType<SidebarHeaderProps>>>
+  /**
+   * Pages for one task at a time (a cashier's screen), by path: while one is open the sidebar shows folded (the user
+   * may still open it; their own choice comes back on leaving) and the top bar keeps only the `header` slots, without
+   * the breadcrumb and the search button (the palette's shortcut still works). Combined areas use `app`.
+   */
+  focus?: Partial<Record<AreaName, (pathname: string) => boolean>>
   /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
   start?: (area: AreaName) => void
   /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
@@ -143,10 +162,11 @@ export function navItems(area: AreaName, modules: ClientModules, project: Projec
     .flatMap(client => client.nav ?? [])
     .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
-    .map(({ path, label, icon, group: own, shortLabel }) => {
+    .map(({ path, href: live, label, icon, group: own, shortLabel }) => {
       const group = regroup[path] ?? own
       const short = rename[path] === undefined ? shortLabel : undefined
-      return { path, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
+      const href = live && user ? live(user) : path
+      return { path, href, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
     })
 }
 
@@ -162,6 +182,23 @@ export type AreaLayoutProps = {
   logout: () => Promise<boolean>
   /** The current page of the area. */
   outlet: ReactNode
+}
+
+/** What a client's `sidebarHeader` receives: the signed-in user and the starter's brand link (logo or name, linking home). */
+export type SidebarHeaderProps = { user: AuthUser; brand: ReactNode }
+
+/** The component that replaces the top of an area's sidebar, or null for the brand link. Throws when two enabled clients set one. Pure, for tests. */
+export function sidebarHeader(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType<SidebarHeaderProps> | null {
+  const name: AreaName = project.areas === 'combined' ? 'app' : area
+  const found = enabledClients(modules, project).flatMap(client => client.sidebarHeader?.[name] ?? [])
+  if (found.length > 1) throw new Error(`Two clients replace the sidebar header of /${name}. Disable one of the plugins.`)
+  return found[0] ?? null
+}
+
+/** True when an enabled client marks `pathname` as a focus page (`focus` in its client.ts). Pure, for tests. */
+export function focusPage(area: AreaName, pathname: string, modules: ClientModules, project: ProjectConfig): boolean {
+  const name: AreaName = project.areas === 'combined' ? 'app' : area
+  return enabledClients(modules, project).some(client => client.focus?.[name]?.(pathname) ?? false)
 }
 
 /** The layout that replaces an area's sidebar layout, or null for the default. Throws when two enabled clients set one. Pure, for tests. */
