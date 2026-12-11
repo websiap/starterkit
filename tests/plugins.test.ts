@@ -6,8 +6,11 @@ import { emailHandlerOf, plugins, resolvePlugins } from '@/server/plugins'
 import worker from '@/index'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
+import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
-import { accountRoleLabel, areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { serverApiCors, serverApiMatcher } from '@/server/cors'
+import type { Env } from '@/server/types'
+import { accountRoleLabel, areaLayout, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -249,6 +252,24 @@ describe('pageRoutes and navItems', () => {
     expect(regrouped.map(g => `${g.label}: ${g.items.map(i => i.path).join(' ')}`)).toEqual(['Menu: /admin /admin/stock /admin/menu', 'Sistem: /admin/users'])
   })
 
+  it('links an entry to its href(user), worked out again on every call, while path stays its name', () => {
+    let workspace = 3
+    const modules = { '/src/features/shop/client.ts': { default: { nav: [
+      { area: 'app', path: '/app/shop/go/orders', href: (user: AuthUser) => `/app/shop/${workspace}/orders?u=${user.id}`, label: 'Pesanan', icon: Home, order: 1 },
+      { area: 'app', path: '/app/shop/go/stock', href: () => `/app/shop/${workspace}/stock`, label: 'Stok', icon: Home, order: 2 },
+      { area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 3 },
+    ] satisfies NavEntry[] } } }
+    const links = (project = {}) => navItems('app', modules, project, userAs('member')).map(i => `${i.path} ${i.href}`)
+    expect(links()).toEqual(['/app/shop/go/orders /app/shop/3/orders?u=1', '/app/shop/go/stock /app/shop/3/stock', '/app/notes /app/notes'])
+    // The starter keeps no copy: the next render sees the workspace the plugin now holds.
+    workspace = 4
+    expect(navGroups('app', userAs('member'), modules, {})[0].items.map(i => i.href)).toEqual(['/app/shop/4/orders?u=1', '/app/shop/4/stock', '/app/notes'])
+    // The project's options still name entries by path.
+    expect(links({ nav: { hide: ['/app/shop/go/stock'], rename: { '/app/shop/go/orders': 'Order' } } })).toEqual(['/app/shop/go/orders /app/shop/4/orders?u=1', '/app/notes /app/notes'])
+    // Without a signed-in user there is nothing to work it out for: the entry links to its path.
+    expect(navItems('app', modules, {}).map(i => i.href)).toEqual(['/app/shop/go/orders', '/app/shop/go/stock', '/app/notes'])
+  })
+
   it('fills the top bar from enabled plugins by name, then the project', () => {
     const [A, B, P] = [() => null, () => null, () => null]
     const slots = headerSlots('app', {
@@ -270,6 +291,31 @@ describe('pageRoutes and navItems', () => {
     expect(areaLayout('admin', layouts, { disabled: ['off'] })).toBeNull()
     expect(areaLayout('admin', layouts, {})).toBe(B)
     expect(() => areaLayout('app', layouts, {})).toThrow(/Two clients replace the layout of \/app/)
+  })
+
+  it('takes the sidebar header from one enabled client, the app one in combined areas, and refuses two', () => {
+    const [A, B] = [() => null, () => null]
+    const heads = {
+      '/src/features/a/client.tsx': { default: { sidebarHeader: { app: A } } },
+      '/src/features/off/client.tsx': { default: { sidebarHeader: { app: B, admin: B } } },
+    }
+    expect(sidebarHeader('app', heads, { disabled: ['off'] })).toBe(A)
+    expect(sidebarHeader('admin', heads, { disabled: ['off'] })).toBeNull()
+    expect(sidebarHeader('admin', heads, { disabled: ['off'], areas: 'combined' })).toBe(A)
+    expect(sidebarHeader('admin', heads, {})).toBe(B)
+    expect(() => sidebarHeader('app', heads, {})).toThrow(/Two clients replace the sidebar header of \/app/)
+  })
+
+  it('marks focus pages from enabled clients, by area (combined areas use app)', () => {
+    const modules = {
+      '/src/features/shop/client.tsx': { default: { focus: { app: (path: string) => /^\/app\/shop\/\d+\/cashier$/.test(path) } } },
+      '/src/features/off/client.tsx': { default: { focus: { app: () => true, admin: () => true } } },
+    }
+    expect(focusPage('app', '/app/shop/3/cashier', modules, { disabled: ['off'] })).toBe(true)
+    expect(focusPage('app', '/app/shop/3/orders', modules, { disabled: ['off'] })).toBe(false)
+    expect(focusPage('admin', '/app/shop/3/cashier', modules, { disabled: ['off'] })).toBe(false)
+    expect(focusPage('admin', '/app/shop/3/cashier', modules, { disabled: ['off'], areas: 'combined' })).toBe(true)
+    expect(focusPage('admin', '/admin/users', modules, {})).toBe(true)
   })
 
   it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only; entries under their group', () => {
@@ -464,5 +510,77 @@ describe('Worker email handler', () => {
     if (hook) expect((worker as ExportedHandler<Cloudflare.Env>).email).toBe(hook)
     else expect('email' in worker).toBe(false)
     expect(typeof worker.fetch).toBe('function')
+  })
+})
+
+describe('serverApiCors', () => {
+  const buildApp = (apis: NonNullable<Plugin['serverApi']>[]) => {
+    const app = new Hono<Env>()
+    app.use('/api/*', serverApiCors(serverApiMatcher(apis)))
+    app.get('/api/v1/ok', c => c.json({ ok: true }))
+    app.get('/api/v1/internal/ok', c => c.json({ ok: true }))
+    app.get('/api/v1/denied', c => c.json({ error: 'Unauthorized' }, 401))
+    app.get('/api/v1/boom', () => { throw new Error('boom') })
+    app.get('/api/plain/ok', c => c.json({ ok: true }))
+    app.notFound(c => c.json({ error: 'Not found' }, 404))
+    app.onError((_, c) => c.json({ error: 'Internal server error' }, 500))
+    return app
+  }
+
+  it('keeps existing behaviour when cors is unset (no CORS headers, OPTIONS → 404)', async () => {
+    const app = buildApp([{ prefix: '/api/plain' }])
+    const preflight = await app.request('/api/plain/ok', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://client.example', 'Access-Control-Request-Method': 'POST' },
+    })
+    expect(preflight.status).toBe(404)
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBeNull()
+
+    const ok = await app.request('/api/plain/ok', { headers: { Origin: 'https://client.example' } })
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('answers OPTIONS preflight and attaches CORS headers to normal and error responses when cors is true', async () => {
+    const app = buildApp([{ prefix: '/api/v1', cors: true }, { prefix: '/api/plain' }])
+    const preflight = await app.request('/api/v1/ok', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://client.example',
+        'Access-Control-Request-Method': 'PATCH',
+        'Access-Control-Request-Headers': 'X-Private-Api-Key, Content-Type',
+      },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain('PATCH')
+    expect(preflight.headers.get('Access-Control-Allow-Headers')).toContain('X-Private-Api-Key')
+
+    for (const [path, status] of [['/api/v1/ok', 200], ['/api/v1/denied', 401], ['/api/v1/missing', 404], ['/api/v1/boom', 500]] as const) {
+      const res = await app.request(path, { headers: { Origin: 'https://client.example' } })
+      expect(res.status, path).toBe(status)
+      expect(res.headers.get('Access-Control-Allow-Origin'), path).toBe('*')
+    }
+
+    // Sibling serverApi without cors: true stays untouched.
+    const plain = await app.request('/api/plain/ok', { headers: { Origin: 'https://client.example' } })
+    expect(plain.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it.each([false, undefined])('does not inherit CORS from a later parent prefix when the selected prefix has cors: %s', async (cors) => {
+    const app = buildApp([{ prefix: '/api/v1/internal', cors }, { prefix: '/api/v1', cors: true }])
+    const origin = { Origin: 'https://client.example' }
+    const preflight = { method: 'OPTIONS', headers: { ...origin, 'Access-Control-Request-Method': 'PATCH' } }
+
+    const internal = await app.request('/api/v1/internal/ok', preflight)
+    expect(internal.status).toBe(404)
+    expect(internal.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    const actual = await app.request('/api/v1/internal/ok', { headers: origin })
+    expect(actual.status).toBe(200)
+    expect(actual.headers.get('Access-Control-Allow-Origin')).toBeNull()
+
+    const parent = await app.request('/api/v1/ok', preflight)
+    expect(parent.status).toBe(204)
+    expect(parent.headers.get('Access-Control-Allow-Origin')).toBe('*')
   })
 })

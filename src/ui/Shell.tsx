@@ -29,7 +29,7 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -69,8 +69,8 @@ const initials = (username: string) => username.slice(0, 2).toUpperCase()
 function useCurrentItem(area: Area, user: AuthUser | undefined) {
   const { pathname } = useLocation()
   return (user ? groupsOf(area, user) : []).flatMap(group => group.items)
-    .filter((item) => pathname === item.path || pathname.startsWith(item.path + '/'))
-    .sort((a, b) => b.path.length - a.path.length)[0]
+    .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+    .sort((a, b) => b.href.length - a.href.length)[0]
 }
 
 /** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in. */
@@ -147,9 +147,9 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
     const named = label === item.label ? {} : { 'aria-label': item.label }
     const content = <><item.icon className="size-5 shrink-0" /><span className="max-w-full truncate">{label}</span></>
     // A page of the other area is in the other bundle: a full page load.
-    return inArea(area, item.path)
-      ? <NavLink to={item.path} end={item.path === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
-      : <a href={item.path} className={className} {...named}>{content}</a>
+    return inArea(area, item.href)
+      ? <NavLink to={item.href} end={item.href === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
+      : <a href={item.href} className={className} {...named}>{content}</a>
   }
   return <>
     <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -193,12 +193,18 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
   </>
 }
 
-function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutProps> | null }) {
+function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType<AreaLayoutProps> | null; head: ComponentType<SidebarHeaderProps> | null }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
   const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
   const brand = brandOf(usePublicSettings())
+  const { pathname } = useLocation()
+  const focus = focusPage(areaName(area), pathname, clientModules, PROJECT)
+  // The user's sidebar choice (kept in a cookie), and whether they opened it by hand on a focus page.
+  const [chosen, setChosen] = useState(sidebarOpen)
+  const [peek, setPeek] = useState(false)
+  useEffect(() => setPeek(false), [focus])
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate, roleLabel: roleOf(data.user) } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
@@ -208,19 +214,27 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const links = linksOf(area, data.user)
   const groups = groupsOf(area, data.user)
   const mobileNav = Boolean(PROJECT.mobileNav)
-  return <SidebarProvider defaultOpen={sidebarOpen()}>
+  const brandLink = <SidebarMenu><SidebarMenuItem>
+    <SidebarMenuButton size="lg" asChild>
+      <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
+        {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
+        <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
+        {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
+        {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
+      </Link>
+    </SidebarMenuButton>
+  </SidebarMenuItem></SidebarMenu>
+  const changeOpen = (open: boolean) => {
+    if (!focus) { setChosen(open); return }
+    setPeek(open)
+    // The provider stores every change; a peek on a focus page must not replace the user's choice.
+    queueMicrotask(() => { document.cookie = `sidebar_state=${chosen}; path=/; max-age=${60 * 60 * 24 * 7}` })
+  }
+  return <SidebarProvider open={focus ? peek : chosen} onOpenChange={changeOpen}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton size="lg" asChild>
-            <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
-              {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
-              <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
-              {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
-              {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem></SidebarMenu>
+        {/* A client's `sidebarHeader` (a workspace switcher) replaces the brand link and may keep it. */}
+        {Head ? <Head user={data.user} brand={brandLink} /> : brandLink}
       </SidebarHeader>
       <SidebarContent>
         {groups.map((group) => <SidebarGroup key={group.label}>
@@ -229,9 +243,9 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
             {group.items.map((item) => <SidebarMenuItem key={item.path}>
               <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
                 {/* A page of the other area is in the other bundle: a full page load. */}
-                {inArea(area, item.path)
-                  ? <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
-                  : <a href={item.path}><item.icon />{item.label}</a>}
+                {inArea(area, item.href)
+                  ? <NavLink to={item.href} end={item.href === area.base}><item.icon />{item.label}</NavLink>
+                  : <a href={item.href}><item.icon />{item.label}</a>}
               </SidebarMenuButton>
             </SidebarMenuItem>)}
           </SidebarMenu>
@@ -254,13 +268,13 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
       <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
         <SidebarTrigger className={cn('-ml-1', mobileNav && 'max-md:hidden')} />
         <Separator orientation="vertical" className={cn('mr-2 data-[orientation=vertical]:h-4', mobileNav && 'max-md:hidden')} />
-        <Breadcrumb><BreadcrumbList>
+        {!focus && <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
-        </BreadcrumbList></Breadcrumb>
+        </BreadcrumbList></Breadcrumb>}
         {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
         <div className="ml-auto flex min-w-0 items-center gap-2">
-          <PaletteButton />
+          {!focus && <PaletteButton />}
           {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className="min-w-0"><Slot /></div>)}
         </div>
       </header>
@@ -312,9 +326,10 @@ async function session(area: Area): Promise<{ setup: boolean; user: AuthUser | n
 export function mountArea(area: Area) {
   for (const client of clients) client.start?.(areaName(area))
   const own = areaLayout(areaName(area), clientModules, PROJECT)
+  const head = sidebarHeader(areaName(area), clientModules, PROJECT)
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
-    path: '/', element: <Layout area={area} own={own} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
+    path: '/', element: <Layout area={area} own={own} head={head} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
       const me = await session(area)
       const redirect = me.setup ? '/setup'
