@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# `bun run sync-main [ref]`: merge the starter (default origin/main) into the current project branch, then verify.
-# `bun run sync-main --verify [ref]`: only verify, e.g. after resolving the conflicts of a merge this script stopped on.
-# Verify = install dependencies, project identity and no edited file from main (scripts/init-project.mjs --check),
+# `bun run sync-upstream [ref]` (or `bun run sync-main [ref]`): merge the starter into the current project, then verify.
+# The starter is upstream/main in a project's own repository, origin/main on a `usecase/*` branch of the starter's
+# repository (scripts/lib/upstream.ts); pass a ref to merge another one.
+# `bun run sync-upstream --verify [ref]`: only verify, e.g. after resolving the conflicts of a merge this script stopped on.
+# Verify = install dependencies, project identity and no edited file from the starter (scripts/init-project.mjs --check),
 # typecheck, tests.
-# Turns on git rerere for this repo, so a conflict resolved once on one branch is resolved the same way on the others.
+# Turns on git rerere for this repo, so a conflict resolved once is resolved the same way the next time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,28 +17,29 @@ verify() {
   bun run test
 }
 
-if [ "${1:-}" = "--verify" ]; then verify "${2:-origin/main}"; exit; fi
+if [ "${1:-}" = "--verify" ]; then verify "${2:-$(bun scripts/starter.ts ref)}"; exit; fi
 
-ref="${1:-origin/main}"
+ref="${1:-$(bun scripts/starter.ts ref)}"
 branch="$(git branch --show-current)"
 [ -n "$branch" ] || fail "Not on a branch."
-[ "$branch" != "main" ] || fail "This is main. Check out the project branch to sync."
+! bun scripts/starter.ts is-main || fail "This is the starter's main. Check out the project branch, or work in the project's own repository."
 git diff --quiet && git diff --cached --quiet || fail "Commit or stash your changes first."
 
 git config rerere.enabled true
 git config rerere.autoUpdate true
-case "$ref" in origin/*) git fetch origin "${ref#origin/}" ;; esac
+remote="$(bun scripts/starter.ts remote "$ref")"
+[ -z "$remote" ] || git fetch "$remote" "${ref#"$remote"/}"
 
 if git merge --no-edit "$ref"; then
   verify "$ref"
 else
-  cat >&2 <<EOF
+  cat >&2 <<MSG
 
 The merge of $ref into $branch stopped on conflicts (files listed above; rerere already applied any resolution it remembers).
 Keep the project's names: the class alias in src/durable-objects.ts, and "name", class_name, and the v1 migration in wrangler.jsonc.
-Take main's version of every other file; the project's changes belong in src/project/ and its own plugins.
-Then: git add <files> && git commit --no-edit && bun run sync-main --verify
+Take the starter's version of every other file; the project's changes belong in src/project/ and its own plugins.
+Then: git add <files> && git commit --no-edit && bun run sync-upstream --verify $ref
 To give up: git merge --abort
-EOF
+MSG
   exit 1
 fi
