@@ -96,6 +96,20 @@ describe('openSmtp', () => {
     ])
   })
 
+  it('returns the final reply and logs the conversation without credentials', async () => {
+    const fake = server(standard(['STARTTLS', 'AUTH LOGIN'], { '<data>': '250 2.0.0 Ok: queued as ABC123' }))
+    const log: string[] = []
+    const session = await openSmtp({ ...config, port: 587, security: 'starttls' }, fake.connect, 1000, log)
+    expect(await session.send({ from: 'me@test.id', to: 'you@test.id', data: 'hello' })).toBe('250 2.0.0 Ok: queued as ABC123')
+    expect(log[0]).toBe('Menghubungi mail.test:587 (STARTTLS)')
+    expect(log).toContain('S: 220 mail.test ready')
+    expect(log).toContain('TLS aktif')
+    expect(log).toContain('C: AUTH LOGIN (kata sandi)')
+    expect(log).toContain('C: <isi email, 5 karakter>')
+    expect(log.at(-1)).toBe('S: 250 2.0.0 Ok: queued as ABC123')
+    expect(log.join('\n')).not.toContain(btoa('pw'))
+  })
+
   it('upgrades with STARTTLS, greets again, and falls back to AUTH LOGIN', async () => {
     const fake = server(standard(['STARTTLS', 'AUTH LOGIN']))
     const session = await openSmtp({ ...config, port: 587, security: 'starttls' }, fake.connect)

@@ -35,7 +35,8 @@ export type SmtpSocket = {
 export type Connect = (address: { hostname: string; port: number }, options: { secureTransport: 'on' | 'starttls'; allowHalfOpen: boolean }) => SmtpSocket
 
 export type SmtpSession = {
-  send(envelope: Envelope): Promise<void>
+  /** Answers the server's final reply (`250 2.0.0 Ok: queued as …`). */
+  send(envelope: Envelope): Promise<string>
   close(): Promise<void>
 }
 
@@ -53,7 +54,7 @@ class Connection {
   #decoder = new TextDecoder()
   #buffer = ''
 
-  constructor(public socket: SmtpSocket, private timeout: number) {
+  constructor(public socket: SmtpSocket, private timeout: number, private log?: string[]) {
     this.#reader = socket.readable.getReader()
     this.#writer = socket.writable.getWriter()
   }
@@ -96,18 +97,20 @@ class Connection {
     }
   }
 
-  async write(text: string) {
+  async write(text: string, shown?: string) {
+    if (shown !== undefined) this.log?.push(`C: ${shown}`)
     await this.#writer.write(encoder.encode(text))
   }
 
   /** Sends a command and checks its reply code. `shown` replaces the command in error messages (credentials). */
   async command(text: string, expected: number[], shown = text): Promise<Reply> {
-    await this.write(`${text}\r\n`)
+    await this.write(`${text}\r\n`, shown)
     return this.expect(expected, shown)
   }
 
   async expect(expected: number[], step: string): Promise<Reply> {
     const reply = await this.reply()
+    for (const line of reply.lines) this.log?.push(`S: ${reply.code} ${line}`.trimEnd())
     if (!expected.includes(reply.code)) throw new SmtpError(`${step}: ${reply.code} ${reply.lines.join(' ').slice(0, 300)}`, reply.code)
     return reply
   }
@@ -129,14 +132,16 @@ async function authenticate(connection: Connection, caps: string[], username: st
 }
 
 /** Connects, greets, upgrades to TLS when asked, and signs in. The session then sends any number of messages. */
-export async function openSmtp(config: SmtpConfig, connect: Connect, timeout = TIMEOUT): Promise<SmtpSession> {
+/** `log`, when given, receives the conversation (`C:` client, `S:` server), credentials left out. */
+export async function openSmtp(config: SmtpConfig, connect: Connect, timeout = TIMEOUT, log?: string[]): Promise<SmtpSession> {
+  log?.push(`Menghubungi ${config.host}:${config.port} (${config.security === 'tls' ? 'TLS langsung' : 'STARTTLS'})`)
   let socket: SmtpSocket
   try {
     socket = connect({ hostname: config.host, port: config.port }, { secureTransport: config.security === 'tls' ? 'on' : 'starttls', allowHalfOpen: false })
   } catch (error) {
     throw new SmtpError(`Tidak bisa terhubung ke ${config.host}:${config.port}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const connection = new Connection(socket, timeout)
+  const connection = new Connection(socket, timeout, log)
   try {
     await connection.expect([220], 'Sapaan server')
     let caps = capabilities(await connection.command(`EHLO ${config.clientName}`, [250]))
@@ -144,6 +149,7 @@ export async function openSmtp(config: SmtpConfig, connect: Connect, timeout = T
       if (!caps.includes('STARTTLS')) throw new SmtpError('Server SMTP tidak mendukung STARTTLS. Pilih TLS langsung atau port lain.')
       await connection.command('STARTTLS', [220])
       connection.upgrade()
+      log?.push('TLS aktif')
       caps = capabilities(await connection.command(`EHLO ${config.clientName}`, [250]))
     }
     if (config.username) await authenticate(connection, caps, config.username, config.password)
@@ -159,8 +165,9 @@ export async function openSmtp(config: SmtpConfig, connect: Connect, timeout = T
         await connection.command(`MAIL FROM:<${from}>`, [250])
         await connection.command(`RCPT TO:<${to}>`, [250, 251])
         await connection.command('DATA', [354])
-        await connection.write(dotStuff(data))
-        await connection.expect([250], 'Isi email')
+        await connection.write(dotStuff(data), `<isi email, ${data.length} karakter>`)
+        const reply = await connection.expect([250], 'Isi email')
+        return `${reply.code} ${reply.lines.join(' ')}`.trim()
       } catch (error) {
         // A refused message leaves the session usable for the next one once it is reset.
         if (error instanceof SmtpError && error.code !== null) await connection.command('RSET', [250]).catch(() => {})

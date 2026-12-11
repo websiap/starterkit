@@ -6,4 +6,5 @@ export const isAddress = (value: unknown): value is string =>
 
 export type MailFailure = { error: string; status: 400 | 401 | 403 | 422 | 502 }
 
-export type TestMailResult = { success: true } | MailFailure
+/** `transcript`: the SMTP conversation, credentials left out, to see which server answered and what it said. */
+export type TestMailResult = { success: true; reply: string; transcript: string[] } | (MailFailure & { transcript?: string[] })

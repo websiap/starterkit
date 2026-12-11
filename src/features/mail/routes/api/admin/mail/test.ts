@@ -8,5 +8,5 @@ export const POST: Handler<Env> = async c => {
   const input = await jsonInput(c)
   if (!input) return c.json({ error: 'Input tidak valid.' }, 400)
   const result = await database(c.env).mailSendTest(sessionToken(c), input.to)
-  return 'error' in result ? c.json({ error: result.error }, result.status) : c.json(result)
+  return 'error' in result ? c.json({ error: result.error, transcript: result.transcript }, result.status) : c.json(result)
 }

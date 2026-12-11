@@ -34,9 +34,9 @@ export type MailStatus = {
 export type DeliveryReport = { sent: number; failed: number; retrying: number }
 
 /** Opens an SMTP session. Tests pass a fake one. */
-export type Transport = (config: SmtpConfig) => Promise<SmtpSession>
+export type Transport = (config: SmtpConfig, log?: string[]) => Promise<SmtpSession>
 
-export const smtpTransport: Transport = config => openSmtp(config, connect)
+export const smtpTransport: Transport = (config, log) => openSmtp(config, connect, undefined, log)
 
 type Row = { id: number; to_address: string; subject: string; text_body: string; html_body: string | null; attempts: number }
 type Outcome = { id: number; attempts: number; error: SmtpError | null }
@@ -219,20 +219,22 @@ export async function sendTestMail(storage: Storage, env: object, token: string 
   if (!isAddress(to)) return { error: 'Isi alamat email tujuan yang valid.', status: 400 }
   const setup = await configOf(storage, env)
   if ('error' in setup) return { error: setup.error, status: 422 }
+  const transcript: string[] = []
   let session: SmtpSession | null = null
   try {
-    session = await transport(setup.config)
+    session = await transport(setup.config, transcript)
     const site = getSetting(storage.sql, 'site.title')
-    await session.send({
+    const reply = await session.send({
       from: setup.from.address, to, data: compose({
         from: setup.from, to, subject: `Email tes dari ${site}`,
         text: `Email ini dikirim dari Pengaturan > Email (SMTP) di ${site}.\n\nJika Anda menerimanya, pengaturan SMTP sudah benar.`,
       }),
     })
-    return { success: true }
+    await session.close()
+    session = null
+    return { success: true, reply, transcript }
   } catch (error) {
-    return { error: `Gagal mengirim: ${shortError(error)}`, status: 502 }
-  } finally {
     await session?.close()
+    return { error: `Gagal mengirim: ${shortError(error)}`, status: 502, transcript }
   }
 }

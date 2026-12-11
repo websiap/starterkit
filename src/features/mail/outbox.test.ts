@@ -26,7 +26,7 @@ function fakeTransport(refuse: Record<string, SmtpError> = {}, failOpen: Error |
     configs.push(config)
     if (failOpen) throw failOpen
     return {
-      send: async (envelope) => { const error = refuse[envelope.to]; if (error) throw error; sent.push(envelope) },
+      send: async (envelope) => { const error = refuse[envelope.to]; if (error) throw error; sent.push(envelope); return '250 queued' },
       close: async () => {},
     }
   }
