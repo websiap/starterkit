@@ -162,3 +162,61 @@ describe('no leaks', () => {
     expect(publicValues).toEqual({ 'ai.model': 'claude' })
   })
 })
+
+describe('clearOn', () => {
+  const smtp = buildRegistry({
+    '/f/smtp.ts': { default: defineSettings({
+      sections: [{ id: 'smtp', title: 'SMTP', order: 100 }],
+      settings: {
+        'smtp.host': { section: 'smtp', type: 'text', label: 'Host', default: 'mail.example.test' },
+        'smtp.user': { section: 'smtp', type: 'text', label: 'User', default: '' },
+        'smtp.port': { section: 'smtp', type: 'number', label: 'Port', default: 465 },
+        'smtp.password': { section: 'smtp', type: 'secret', label: 'Password', clearOn: ['smtp.host', 'smtp.user'] },
+      },
+    }) },
+  })
+  const saveSmtp = (token: string, changes: unknown) => inMain(storage => saveSettings(storage, envOf(), token, 'smtp', changes, smtp))
+  const password = () => inMain(storage => getSecret(storage, envOf(), 'smtp.password', smtp))
+
+  async function configured() {
+    const token = await admin()
+    await saveSmtp(token, { 'smtp.host': 'smtp.one.test', 'smtp.user': 'me', 'smtp.password': 'hunter2' })
+    return token
+  }
+
+  it('deletes the secret when a setting it belongs to changes', async () => {
+    const token = await configured()
+    const result = await saveSmtp(token, { 'smtp.host': 'smtp.two.test' })
+    expect(result).toMatchObject({ settings: { 'smtp.password': { configured: false }, 'smtp.host': { value: 'smtp.two.test' } } })
+    expect(await password()).toBeNull()
+  })
+
+  it('counts a reset to the default as a change', async () => {
+    const token = await configured()
+    await saveSmtp(token, { 'smtp.host': null })
+    expect(await password()).toBeNull()
+  })
+
+  it('keeps the secret when the value stays the same or another setting changes', async () => {
+    const token = await configured()
+    await saveSmtp(token, { 'smtp.host': 'smtp.one.test', 'smtp.port': 587 })
+    expect(await password()).toBe('hunter2')
+  })
+
+  it('keeps a new secret saved with the change', async () => {
+    const token = await configured()
+    await saveSmtp(token, { 'smtp.user': 'you', 'smtp.password': 'new-one' })
+    expect(await password()).toBe('new-one')
+  })
+
+  it('refuses a clearOn key that is not another plain setting', () => {
+    const declare = (clearOn: string[]) => () => buildRegistry({
+      '/f/x.ts': { default: defineSettings({
+        sections: [{ id: 'x', title: 'X', order: 1 }],
+        settings: { 'x.secret': { section: 'x', type: 'secret', label: 'S', clearOn: clearOn as `${string}.${string}`[] } },
+      }) },
+    })
+    expect(declare(['x.missing'])).toThrow(/clearOn "x.missing"/)
+    expect(declare(['x.secret'])).toThrow(/clearOn "x.secret"/)
+  })
+})
