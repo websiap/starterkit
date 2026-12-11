@@ -4,6 +4,10 @@
 
 /** The remote that holds the starter in a project's own repository. */
 export const UPSTREAM_REMOTE = 'upstream'
+/** The Worker name of the starter itself (`wrangler.jsonc` on its `main`); a project always has its own. */
+export const STARTER_WORKER = 'starter'
+/** Where the public starter lives; .github/workflows/sync-upstream.yml has the same default. */
+export const STARTER_URL = 'https://github.com/websiap/starterkit.git'
 
 /**
  * The ref a project merges and compares itself with: `upstream/main` when the repository has an `upstream` remote
@@ -14,9 +18,25 @@ export function starterRef(remotes: readonly string[], hasOriginMain: boolean): 
   return hasOriginMain ? 'origin/main' : 'main'
 }
 
-/** True on the starter's own `main`: a project is never there (its own repository has an `upstream` remote). */
-export function isStarterMain(branch: string, remotes: readonly string[]): boolean {
-  return branch === 'main' && !remotes.includes(UPSTREAM_REMOTE)
+/**
+ * True on the starter's own `main`: the branch `main`, the Worker `starter`, and no `upstream` remote. A project's own
+ * repository straight after `git clone` of the starter still has the Worker `starter`, but its `upstream` remote.
+ */
+export function isStarterMain(branch: string, remotes: readonly string[], worker: string): boolean {
+  return branch === 'main' && worker === STARTER_WORKER && !remotes.includes(UPSTREAM_REMOTE)
+}
+
+/**
+ * Why `ref` cannot be the starter to merge or compare with, or undefined when it is: its `wrangler.jsonc` names
+ * another Worker (`refWorker`). That happens in a clone of a project's own repository that never got its `upstream`
+ * remote: `origin/main` is then the project itself.
+ */
+export function notStarterProblem(ref: string, refWorker: string | undefined): string | undefined {
+  if (refWorker === STARTER_WORKER) return undefined
+  return `${ref} is not the starter: its Worker is ${refWorker ? `"${refWorker}"` : 'unknown'}, not "${STARTER_WORKER}".
+A project in its own repository merges the starter from a remote named ${UPSTREAM_REMOTE}. Add it once per clone:
+  git remote add ${UPSTREAM_REMOTE} ${STARTER_URL}
+Or pass the starter's ref yourself.`
 }
 
 /** The remote to fetch before merging `ref` (`upstream/main` → `upstream`), or undefined for a local branch. */

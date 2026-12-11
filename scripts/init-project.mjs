@@ -9,9 +9,9 @@
 // with its merge-base with <ref> (default: the starter's ref, see scripts/lib/upstream.ts). Exit code 1 on a problem.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { applyIdentity, defaultClassName, identityProblems, readIdentity } from './lib/project-identity.ts'
+import { applyIdentity, defaultClassName, identityProblems, readIdentity, readWorker } from './lib/project-identity.ts'
 import { CORE_EDITS_HELP, coreEdits, pluginNames } from './lib/core-edits.ts'
-import { isStarterMain, starterRef } from './lib/upstream.ts'
+import { isStarterMain, notStarterProblem, starterRef } from './lib/upstream.ts'
 
 const root = resolve(import.meta.dir, '..')
 const paths = { wrangler: 'wrangler.jsonc', durableObjects: 'src/durable-objects.ts', packageJson: 'package.json', projectConfig: 'src/project/config.ts' }
@@ -46,6 +46,9 @@ if (args.includes('--check')) {
   if (worker === 'starter') process.exit(0)
 
   const ref = option('--base') ?? starterRef(remotes, git('rev-parse', '--verify', '--quiet', 'origin/main').ok)
+  const refWrangler = git('show', `${ref}:wrangler.jsonc`)
+  const notStarter = notStarterProblem(ref, refWrangler.ok ? readWorker(refWrangler.out) : undefined)
+  if (notStarter) fail(notStarter)
   const base = git('merge-base', 'HEAD', ref)
   if (!base.ok) fail(`Cannot find where this branch left ${ref}: ${base.err || 'no common commit'}.`)
   const sha = base.out.trim()
@@ -69,7 +72,7 @@ const force = args.includes('--force')
 const [worker, ...rest] = args.filter((arg) => arg !== '--force')
 if (!worker || rest.length) fail('Usage: bun run init-project <worker-name> [--class MyAppDb] [--app-name "My App"] [--force]\n       bun run init-project --check')
 
-if (isStarterMain(git('branch', '--show-current').out.trim(), remotes) && !force) {
+if (isStarterMain(git('branch', '--show-current').out.trim(), remotes, readIdentity(files).worker) && !force) {
   fail('This is the starter\'s main, which stays the starter (Worker "starter", class Db). Make the project with `bun run new-project`, or create a project branch first, or pass --force.')
 }
 

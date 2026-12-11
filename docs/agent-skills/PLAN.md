@@ -1,6 +1,6 @@
 # Plan: projects in their own repository, agent skills, and the docs workflow
 
-Status: phases 1 to 4 done on branch `feat/project-repos` (one commit per phase, one pull request to `main`); the Phase 3 proof in another harness is still open. Where the work stands: `docs/agent-skills/HANDOFF.md`.
+Status: phases 1 to 4 done on branch `feat/project-repos` (one commit per phase, then review fixes; one pull request to `main`), including the Phase 3 proof in another harness. Where the work stands: `docs/agent-skills/HANDOFF.md`.
 
 ## Goal
 
@@ -13,7 +13,7 @@ Status: phases 1 to 4 done on branch `feat/project-repos` (one commit per phase,
 - Existing `usecase/*` branches stay where they are. Separate repositories are for new and client projects.
 - A project repository is a plain clone: remote `upstream` = the starter, `origin` = the project. Not a GitHub template (unrelated history makes every merge conflict) and not a fork (a fork of a public repository stays public).
 - Sync stays a merge (`git merge upstream/main`), with the same checks as `sync-main`. Automatic sync opens a pull request in the project repository.
-- The starter's own `main` is a checkout on branch `main` with no `upstream` remote: the sync scripts refuse there. The Worker name `starter` still marks the starter for `init-project --check` and the workflows.
+- The Worker name `starter` marks the starter. Its own `main` (branch `main`, Worker `starter`, no `upstream` remote) is where the sync scripts refuse to run. The ref they merge or compare with must have the Worker `starter` too (`scripts/starter.ts check-ref`), so a project clone without `upstream`, whose `origin/main` is the project itself, gets a clear message instead of a merge of the project into itself.
 - Installer catalog releases for separate repositories are out of scope.
 - Skills are prefixed `websiap-`. One source in `.agents/skills/`, linked from `.claude/skills`.
 - Known risk: `check-branches` sees only `usecase/*` branches of this repository. A starter change that breaks a separate project is found by that project's weekly sync, not before the push to `main`.
@@ -50,7 +50,7 @@ Done when a `usecase/*` branch and a separate clone both sync with no argument.
    - `docs/prototypes/`: `index.html`, `app-example.html`, `assets/theme.js`, `assets/shell.js`, `assets/data.js`. `shell.js` reads `PROTO = { app, nav, roles }` from `data.js`, so a project edits only `data.js`, its pages, and an optional `assets/project.css`. `theme.js` sets `P` (`rp`, `digits`, `icons`, `toast`); `shell.js` sets `UI` (`esc`, `date`, `sheet`, `dialog`, `field`, `head`).
    - `docs/spec-interactive.html`: optional, the section skeleton above.
 2. `tests/templates.test.ts`: the `:root` and `.dark` tokens in `templates/project/docs/prototypes/assets/theme.js` equal `src/ui/style.css`; the Tailwind and lucide versions it pins equal `package.json`. A theme change on `main` then fails until the template follows.
-3. `scripts/new-project.ts` (`bun run new-project <folder> <worker-name> [--app-name <name>] [--origin <url>]`): clone the starter into `<folder>`, rename `origin` to `upstream`, run `init-project`, copy `templates/project/` into `AGENTS.project.md` and `docs/<worker-name>/` with the placeholders filled, `bun install`, `check`, `test`, first commit, and with `--origin` add the remote and push. Refuses an existing folder.
+3. `scripts/new-project.ts` (`bun run new-project <folder> <worker-name> [--app-name <name>] [--origin <url>]`): clone the starter's `main` into `<folder>` with the remote named `upstream`, run `init-project`, copy `templates/project/` into `AGENTS.project.md` and `docs/<worker-name>/` with the placeholders filled, `bun install`, `check`, `test`, first commit, and with `--origin` add the remote and push. Refuses an existing folder.
 4. `.github/workflows/sync-upstream.yml` (shipped on `main`, skipped when the Worker is `starter`): weekly and manual. Fetch `upstream`, run `sync-main` on a new branch, open a pull request on success, open an issue on conflict or failure. Needs only `GITHUB_TOKEN` when the starter is public.
 5. Proof: `new-project` into the scratchpad produces a repository whose `init-project --check`, `check`, and `test` pass, and whose prototypes open with `python3 -m http.server`. `bun run check` and `bun run test` on `main`.
 
@@ -90,3 +90,5 @@ Done when one command gives a ready project with docs and prototypes, and its sy
 - 2026-12-11: plan written after surveying the 19 `usecase/*` branches' docs and prototypes.
 - 2026-12-11: Phase 1 (`dc5c81948`) and Phase 2 (`f60573c65`) committed. `new-project` and the sync into a scratch clone ran end to end.
 - 2026-12-12: Phase 3: eight skills in `.agents/skills/`, `.claude/skills` links to them, `tests/skills.test.ts` checks their frontmatter, length, `bun run` scripts, and paths. Phase 4: ADR 0003, README ("Start a new project", "Keep a project up to date", "Agent skills"), AGENTS.md ("Skills", merging and releasing for both a branch and a repository). The Phase 3 proof (a fresh session in another harness) is left for the reviewer.
+- 2026-12-12: review fixes. A clone without `upstream` used to merge its own `origin/main` into itself; now `bun scripts/starter.ts check-ref` (in `sync-main.sh` and `init-project --check`) refuses a ref whose Worker is not `starter`. `new-project` clones the starter's `main`, not whatever branch the source has checked out. The spec skill changes documents only and writes unanswered choices as decisions marked "proposed, not confirmed" plus an **Open questions** section, now in the SPEC template. Disabling starter plugins moved from `new-project` to the plan's setup phase.
+- 2026-12-12: Phase 3 proof with opencode (Codex had no API key; omp answered 401). Given only "start a clinic queue app, I will not answer questions", it found `websiap-new-project` and `websiap-spec`, made `klinik-antrean`, and wrote a draft SPEC with decisions, open questions, 17 TC and 3 BC checks, and the domain terms in `AGENTS.project.md`. It read `websiap-plan` and held it back because the SPEC is not approved. Misses, fixed above: it cloned the checked-out branch, and it edited `src/project/config.ts` before the plan.

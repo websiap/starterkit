@@ -15,6 +15,8 @@ description: Merge the latest websiap starter into a project (its own repository
 
 `scripts/lib/upstream.ts` picks the ref: `upstream/main` when the repository has an `upstream` remote (a project in its own repository), else `origin/main` (a `usecase/*` branch in the starter's repository), else `main`. `bun scripts/starter.ts ref` prints it.
 
+A fresh `git clone` of a project has no `upstream` remote, so the ref falls back to the project's own `origin/main`. `sync-upstream` and `init-project --check` refuse that ref (`bun scripts/starter.ts check-ref <ref>`: the starter's Worker is named `starter`) and print the fix: add the remote once per clone, `git remote add upstream https://github.com/websiap/starterkit.git`.
+
 ## Commands
 
 On the project's branch, with a clean working tree:

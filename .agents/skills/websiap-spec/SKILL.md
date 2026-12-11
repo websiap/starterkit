@@ -33,10 +33,12 @@ description: Write or change a websiap project's requirements in docs/<project>/
 - A requirement that needs a starter change (a filter or slot) says so; it is built on the starter first.
 - Do not plan a check the starter or another project already proves.
 - Keep it short: a rule appears once, in the feature it belongs to.
+- The spec changes documents only: SPEC, the terms in `AGENTS.project.md`, `spec-interactive.html`, and the handoff. Code and `src/project/config.ts` wait for the plan.
+- When the user cannot answer, write the likeliest choice as a decision marked "proposed, not confirmed" and list it under **Open questions**.
 
 ## Done when
 
 - Every feature has its rules and messages, and every rule has an acceptance check.
-- Open questions are listed for the user, not guessed.
+- Open questions are listed in the SPEC's **Open questions** section, not guessed.
 - The status line is current, and `PLAN.md` (if it exists) still matches; otherwise update it with `websiap-plan`.
 - `websiap-handoff` records where the spec stands.

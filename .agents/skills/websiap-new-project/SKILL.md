@@ -24,14 +24,14 @@ A project lives in its own repository. The starter is its `upstream` remote; the
 bun run new-project ../my-app my-app --app-name "My App" --origin git@github.com:<owner>/my-app.git
 ```
 
-It clones the starter into the folder (which must not exist), renames the remote to `upstream`, installs, runs `init-project`, copies the templates into `AGENTS.project.md` and `docs/<worker>/`, runs `init-project --check`, `check`, and `test`, and makes the first commit on `main`. With `--origin` it adds that remote and pushes `main`.
+It clones the starter's `main` into the folder (which must not exist), with the remote named `upstream`, installs, runs `init-project`, copies the templates into `AGENTS.project.md` and `docs/<worker>/`, runs `init-project --check`, `check`, and `test`, and makes the first commit on `main`. With `--origin` it adds that remote and pushes `main`.
 
 When a step fails, the script says which; fix it in the new folder and finish the remaining steps by hand (the list is at the top of `scripts/new-project.ts`).
 
 ## After it runs
 
 - `cd` into the new folder; from now on work there. Read `AGENTS.md`, then `AGENTS.project.md`.
-- Disable starter plugins the app does not need in `src/project/config.ts` (`disabled: ['notes']`). Keep the folders: merges from the starter would conflict.
+- Starter plugins the app does not need are chosen in the spec and disabled in the plan's setup phase (`disabled: ['notes']` in `src/project/config.ts`). Keep their folders: merges from the starter would conflict.
 - New secrets: `.dev.vars.example`, `secrets.required` in `wrangler.jsonc`, `src/project/env.d.ts` (README, "Start a new project", step 4).
 - Next: write the spec (`websiap-spec`).
 

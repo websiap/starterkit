@@ -5,20 +5,20 @@ Plan and step status: `docs/agent-skills/PLAN.md`. Decision record: `docs/decisi
 ## Where the work stands (2026-12-12)
 
 - Branch `feat/project-repos`, one commit per phase (1 to 4), one pull request to `main`.
-- All four phases are built. `bun run check` and `bun run test` pass on the branch.
-- Open: the Phase 3 proof. A fresh session in another harness (Codex, opencode, or Gemini CLI), given only "start a project for X", should find and follow `websiap-new-project` and then `websiap-spec`.
+- All four phases are built, reviewed, and fixed. `bun run check` and `bun run test` pass on the branch.
+- The Phase 3 proof is done, with opencode; the result is in the plan's log. Codex (no API key) and omp (401) could not run here.
 
 ## Next
 
 1. Review and merge the pull request. `check-branches` runs on it, because it touches scripts and `vitest.config.ts`.
-2. Run the Phase 3 proof in a scratch directory. Record the result in the plan's log. If a skill was missed or misread, fix its `description` or steps. Do not add a harness-specific copy.
-3. After the merge, create the first real project with `bun run new-project` and let its weekly sync run once.
+2. After the merge, create the first real project with `bun run new-project` and let its weekly sync run once.
+3. When a harness misses or misreads a skill, fix its `description` or steps; do not add a harness-specific copy.
 
 ## What exists
 
 - Scripts:
-  - `scripts/lib/upstream.ts`: the starter's ref. It is `upstream/main` when an `upstream` remote exists, otherwise `origin/main`.
-  - `scripts/starter.ts`: the shell entry to `upstream.ts`.
+  - `scripts/lib/upstream.ts`: the starter's ref. It is `upstream/main` when an `upstream` remote exists, otherwise `origin/main`. `notStarterProblem` refuses a ref whose Worker is not `starter` (a project clone without `upstream`).
+  - `scripts/starter.ts`: the shell entry to `upstream.ts` (`ref`, `remote`, `check-ref`, `is-main`, `worker`). `sync-main.sh` and `init-project --check` run `check-ref`.
   - `scripts/new-project.ts`: makes a project repository from the starter.
   - `scripts/sync-main.sh`: run with `bun run sync-upstream` or `bun run sync-main`. Works for both a project repository and a `usecase/*` branch.
 - Workflows:

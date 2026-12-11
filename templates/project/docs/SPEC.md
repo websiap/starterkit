@@ -40,6 +40,10 @@ Out of scope unless the user asks:
 
 1. **<!-- decision -->**
 
+## Open questions
+
+<!-- What the user has not answered yet, each with the decision it blocks. Remove a question once it is answered and recorded above. Delete the section when it is empty. -->
+
 ## N. Acceptance
 
 Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a browser check.

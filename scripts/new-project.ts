@@ -1,7 +1,7 @@
 // `bun run new-project <folder> <worker-name> [--app-name "My App"] [--origin <url>] [--from <starter>]`
 // Starts a project in its own repository, next to the starter (docs/decisions/0003-projects-in-their-own-repositories.md):
 //
-//   1. clone the starter into <folder> (which must not exist) and rename its remote to `upstream`;
+//   1. clone the starter's `main` into <folder> (which must not exist), its remote named `upstream`;
 //   2. `bun install`, then `init-project <worker-name> [--app-name]` names the Worker and its Durable Object class;
 //   3. copy templates/project (scripts/lib/templates.ts) into AGENTS.project.md and docs/<worker-name>/;
 //   4. `init-project --check`, `check`, and `test`; then the first commit on `main`;
@@ -73,9 +73,9 @@ function filesIn(folder: string): string[] {
     .sort()
 }
 
-// 1. The clone. Its `main` becomes the project's `main`; the starter stays reachable as `upstream`.
-run(process.cwd(), 'git', 'clone', '--origin', 'upstream', from, target)
-if (git(target, 'branch', '--show-current') !== 'main') run(target, 'git', 'branch', '-m', 'main')
+// 1. The clone. The starter's `main` (not whatever branch its HEAD names) becomes the project's `main`: it is the ref
+// `init-project --check` and `sync-upstream` compare with and merge, as `upstream/main`.
+run(process.cwd(), 'git', 'clone', '--origin', 'upstream', '--branch', 'main', from, target)
 
 // 2. Dependencies and names.
 run(target, 'bun', 'install')

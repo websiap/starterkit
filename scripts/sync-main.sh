@@ -29,6 +29,7 @@ git config rerere.enabled true
 git config rerere.autoUpdate true
 remote="$(bun scripts/starter.ts remote "$ref")"
 [ -z "$remote" ] || git fetch "$remote" "${ref#"$remote"/}"
+bun scripts/starter.ts check-ref "$ref"
 
 if git merge --no-edit "$ref"; then
   verify "$ref"
