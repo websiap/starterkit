@@ -7,7 +7,7 @@ import { fillTemplate, placeholdersIn, PLACEHOLDERS, templateTarget, TEMPLATE_RO
 // starter's theme, their CDN versions the ones package.json pins, and their placeholders the ones it fills.
 const templates = import.meta.glob<string>('/templates/project/**/*', { query: '?raw', import: 'default', eager: true })
 const files = Object.entries(templates).map(([path, text]) => ({ path: path.slice(`/${TEMPLATE_ROOT}`.length), text }))
-const theme = files.find(({ path }) => path === 'docs/prototypes/assets/theme.js')!.text
+const theme = files.find(({ path }) => path === 'docs/prototypes/assets/theme.js')?.text ?? ''
 
 /** The custom properties declared in the block opened by the line `selector {` (top level, so not `.dark ::selection`). */
 function declarations(css: string, selector: string): Record<string, string> {
@@ -21,7 +21,7 @@ function declarations(css: string, selector: string): Record<string, string> {
 
 describe('project templates', () => {
   it('exist', () => {
-    expect(files.map(({ path }) => path)).toEqual(expect.arrayContaining(['AGENTS.project.md', 'docs/SPEC.md', 'docs/PLAN.md', 'docs/HANDOFF.md', 'docs/prototypes/index.html']))
+    expect(files.map(({ path }) => path)).toEqual(expect.arrayContaining(['AGENTS.project.md', 'docs/SPEC.md', 'docs/PLAN.md', 'docs/HANDOFF.md', 'docs/prototypes/index.html', 'docs/prototypes/assets/theme.js']))
   })
 
   it.each([':root', '.dark', '@theme inline'])('prototype theme: %s has the tokens of src/ui/style.css', (selector) => {

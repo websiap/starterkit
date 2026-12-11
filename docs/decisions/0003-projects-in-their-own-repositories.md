@@ -1,6 +1,6 @@
 # 0003: New projects live in their own repositories, with the starter as `upstream`
 
-Date: 2026-12-11. Status: accepted; implemented on `feat/project-repos`. Plan: [docs/agent-skills/PLAN.md](../agent-skills/PLAN.md).
+Date: 2026-12-11. Status: accepted; implemented in pull request #12. Plan: [docs/agent-skills/PLAN.md](../agent-skills/PLAN.md).
 
 ## Context
 
