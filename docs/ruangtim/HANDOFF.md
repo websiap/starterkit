@@ -11,11 +11,15 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   case studies were run in the browser with three accounts each.
 - Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
   R2 on the user's Cloudflare account is still to be checked before the first deploy.
-- The branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
-  (`/Users/fadlee/Projects/fullstack-hono-react-cf`) is on `usecase/event` with the user's uncommitted work: never
-  touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
-  for commits and pushes explicitly.
-- Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
+- The branch lives in its own worktree, `/Users/fadlee/Projects/websiap-starterkit-ruangtim` (since 2026-12-12; the
+  repository is now `websiap/starterkit`). The main checkout (`/Users/fadlee/Projects/websiap-starterkit`) stays on
+  `main`. Never use a bare `git stash` (the stash is shared between worktrees). The user asks for commits and pushes
+  explicitly.
+- The old worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`, still holds the local databases named
+  below (`.wrangler/state*`); the new worktree starts with none. Copy the one you need into this worktree's
+  `.wrangler/` with no dev server running.
+- The user often runs several projects at once, so the dev port varies: use the server that serves this worktree, or
+  start one on a free port with `bunx vite --port <port> --strictPort`.
 - **Release `ruangtim/v0.1.0`** (2026-11-19, asked by the user): phases 0–4 and the PWA; `src/project/installer.json`
   lists it in the installer's catalog. R2 must still be enabled on the account that installs it.
 - **Phase 4 is done**, manual pass included (below). **Phase 5: PWA is done** (below, `a675ca0`).
@@ -24,8 +28,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
-  (`docs/decisions/0002-web-installer.md`, `docs/plugins/SPEC.md`), unrelated. A `main` worktree for starter changes:
-  `/Users/fadlee/Projects/fullstack-hono-react-cf-main`.
+  (`docs/decisions/0002-web-installer.md`, `docs/plugins/SPEC.md`), unrelated. Starter changes are made in the main checkout,
+  `/Users/fadlee/Projects/websiap-starterkit` (on `main`).
 - `usecase/ruangtim` is pushed and tracks `origin/usecase/ruangtim`.
 - **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
   http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
@@ -62,7 +66,6 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   test logo was removed again from the demo database); in the preview, Mira's board and room chat reloaded offline
   with the banner, an offline send kept the text and showed the Indonesian error, logging out emptied IndexedDB and
   the shell cache. Not checked in a browser: Beranda's new setup step, and installing on a real phone.
-- The dev server that was on 5173 stopped during this work; one runs on 5180 now.
 
 ## Phase 4 so far: search
 
