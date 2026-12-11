@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Pencil } from 'lucide-react'
+import { Pencil, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -15,8 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/ui/components/separator'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
-import { request } from '@/ui/shared'
-import type { MenuProduct, OutletModifier, Station } from '../contract'
+import { queryClient, request } from '@/ui/shared'
+import type { MenuProduct, OutletModifier, QuickItem, Station } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
 import { rupiah } from './format'
 
@@ -24,6 +24,19 @@ const NONE = 'none', SKIP = 'skip'
 type Dialog = { kind: 'product'; product: MenuProduct } | { kind: 'modifier'; modifier: OutletModifier }
 
 /** The menu of one outlet: price, publication, stock, and kitchen routing per product, and the price of each modifier. */
+/** A small starting menu for trying the cashier on an empty company; drinks served as poured skip the kitchen. */
+const SAMPLE_MENU: QuickItem[] = [
+  { name: 'Nasi Goreng', category: 'Makanan', price: 20000, skipKitchen: false },
+  { name: 'Mie Goreng', category: 'Makanan', price: 18000, skipKitchen: false },
+  { name: 'Ayam Bakar', category: 'Makanan', price: 25000, skipKitchen: false },
+  { name: 'Soto Ayam', category: 'Makanan', price: 18000, skipKitchen: false },
+  { name: 'Pisang Goreng', category: 'Camilan', price: 12000, skipKitchen: false },
+  { name: 'Es Teh', category: 'Minuman', price: 5000, skipKitchen: true },
+  { name: 'Es Jeruk', category: 'Minuman', price: 7000, skipKitchen: true },
+  { name: 'Kopi Susu', category: 'Minuman', price: 12000, skipKitchen: true },
+  { name: 'Air Mineral', category: 'Minuman', price: 4000, skipKitchen: true },
+]
+
 export default function OutletMenu() {
   const outletId = useOutletId()
   const me = useMe()
@@ -33,6 +46,8 @@ export default function OutletMenu() {
   const stations = useQuery<{ stations: Station[] }>({ queryKey: [`${base}/stations`], enabled: allowed })
   const modifiers = useQuery<{ modifiers: OutletModifier[] }>({ queryKey: [`${base}/modifiers`], enabled: allowed })
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const admin = !!me.data?.companies.some((c) => c.admin && c.outlets.some((o) => o.id === outletId))
+  const [seeding, setSeeding] = useState(false)
 
   if (me.isPending) return <Skeleton className="h-24 w-full" />
   if (me.isError) return <Alert variant="destructive" role="alert"><AlertDescription>{me.error.message}</AlertDescription></Alert>
@@ -55,7 +70,15 @@ export default function OutletMenu() {
         <Table>
           <TableHeader><TableRow><TableHead>Produk</TableHead><TableHead>Harga</TableHead><TableHead>Dapur</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
           <TableBody>
-            {!menu.data.products.length && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Belum ada produk di katalog perusahaan.</TableCell></TableRow>}
+            {!menu.data.products.length && <TableRow><TableCell colSpan={5} className="whitespace-normal py-8 text-center">
+              <div className="mx-auto max-w-md space-y-3">
+                <p className="text-muted-foreground">Belum ada produk di katalog perusahaan.</p>
+                {admin ? <>
+                  <Button onClick={() => setSeeding(true)}><Sparkles />Isi contoh menu</Button>
+                  <p className="text-xs text-muted-foreground">{SAMPLE_MENU.length} menu makanan dan minuman dengan harga contoh, langsung dijual di outlet ini. Bisa diubah atau dihapus nanti.</p>
+                </> : <p className="text-xs text-muted-foreground">Minta admin perusahaan menambah produk, atau mengisi contoh menu dari halaman ini.</p>}
+              </div>
+            </TableCell></TableRow>}
             {menu.data.products.map((p) => <TableRow key={p.productId}>
               <TableCell><div className="font-medium">{p.name}</div>{p.categoryName && <div className="text-xs text-muted-foreground">{p.categoryName}</div>}</TableCell>
               <TableCell>{p.entry ? rupiah(p.entry.price) : '—'}</TableCell>
@@ -91,6 +114,17 @@ export default function OutletMenu() {
       </section>
     </>}
 
+    {seeding && <FormDialog title="Isi contoh menu?" description="Menu berikut ditambahkan ke katalog perusahaan dan langsung dijual di outlet ini. Harga bisa diubah dan menu bisa dihapus nanti."
+      submit={`Tambahkan ${SAMPLE_MENU.length} menu`} busyLabel="Menambahkan…" onClose={() => setSeeding(false)}
+      onSubmit={async () => {
+        const { count } = await request<{ count: number }>(`${base}/quick-menu`, 'POST', { items: SAMPLE_MENU })
+        void queryClient.invalidateQueries()
+        toast.success(`${count} contoh menu ditambahkan.`)
+        setSeeding(false)
+      }}>
+      <ul className="divide-y rounded-md border text-sm">{SAMPLE_MENU.map((m) => <li key={m.name} className="flex justify-between gap-3 px-3 py-1.5">
+        <span>{m.name} <span className="text-muted-foreground">· {m.category}{m.skipKitchen ? ' · langsung siap' : ''}</span></span><span className="tabular-nums">{rupiah(m.price)}</span></li>)}</ul>
+    </FormDialog>}
     {ready && dialog?.kind === 'product' && (() => { const p = dialog.product; return <FormDialog title={`Menu ${p.name}`} description="Produk yang dijual bisa dipesan di outlet ini. Pilih dapur yang aktif, atau Langsung siap untuk yang tidak perlu dimasak." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
       onSubmit={async (data) => {
         const route = String(data.get('route'))

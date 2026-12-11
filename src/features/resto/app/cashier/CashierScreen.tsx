@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Minus, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
+import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -51,6 +52,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const [choosing, setChoosing] = useState<MenuProduct | null>(null)
   const [paying, setPaying] = useState(false)
   const [detail, setDetail] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const startKey = useRef(crypto.randomUUID())
   const searchRef = useRef<HTMLInputElement>(null)
@@ -105,11 +107,6 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     void run(() => request(`${base}/bills/${current.id}`, 'PUT', patch), 'Gagal mengubah pesanan.')
   }
   const next = () => { setPaying(false); setBillId(null); setDraft(EMPTY); setSearch(''); searchRef.current?.focus() }
-  const save = () => run(async () => {
-    await request(`${base}/bills/${current!.id}/save`, 'POST', {})
-    toast.success(`${current!.number} disimpan dan dikirim ke dapur.`)
-    next()
-  }, 'Gagal menyimpan pesanan.')
 
   // Keyboard: "/" focuses the search, F9 opens payment.
   useEffect(() => {
@@ -167,7 +164,6 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">{current ? <span className="font-mono">{current.number}</span> : 'Pesanan baru'}</h2>
           <div className="flex gap-1">
-            {current && <Button size="sm" variant="ghost" onClick={next}>Baru</Button>}
             {current && <Button size="sm" variant="ghost" onClick={() => setDetail(true)}><MoreHorizontal />Lainnya</Button>}
           </div>
         </div>
@@ -210,7 +206,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
         <div className="flex items-baseline justify-between border-t pt-2"><span className="text-muted-foreground">Total</span><span className="text-2xl font-semibold" aria-live="polite">{rupiah(current?.total ?? 0)}</span></div>
         {current && current.status !== 'OPEN' && <Alert role="status"><AlertDescription>{current.status === 'PAID' ? 'Pesanan ini sudah lunas.' : 'Pesanan ini dibatalkan.'}</AlertDescription></Alert>}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="h-12" disabled={busy || !current || current.status !== 'OPEN' || !fresh} onClick={() => void save()} title="Kirim ke dapur, bayar nanti">Simpan</Button>
+          <Button variant="outline" className="h-12" disabled={busy || !current || current.status !== 'OPEN' || !fresh} onClick={() => setSaving(true)} title="Kirim ke dapur, bayar nanti">Simpan</Button>
           <Button className="h-12" disabled={busy || !current || current.status !== 'OPEN' || !live} onClick={() => setPaying(true)} title="F9">Bayar</Button>
         </div>
         <p className="text-xs text-muted-foreground">Simpan: kirim ke dapur, bayar nanti. Bayar: terima uang sekarang{fresh ? ' lalu kirim ke dapur' : ''}.</p>
@@ -221,6 +217,18 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
       <Button disabled={busy || current.status !== 'OPEN' || !live} onClick={() => setPaying(true)}>Bayar</Button>
     </div>}
     {choosing && mods.data && <ChoiceDialog product={choosing} modifiers={mods.data.modifiers} onClose={() => setChoosing(null)} onAdd={async (line) => { await add(line); setChoosing(null) }} />}
+    {saving && current && <FormDialog title={`Simpan ${current.number}?`} description={`${fresh} item baru dikirim ke dapur. Pembayaran nanti, dari Pesanan terbuka.`}
+      submit="Simpan dan kirim" busyLabel="Mengirim…" onClose={() => setSaving(false)}
+      onSubmit={async () => {
+        await request(`${base}/bills/${current.id}/save`, 'POST', {})
+        toast.success(`${current.number} disimpan dan dikirim ke dapur.`)
+        setSaving(false)
+        next()
+      }}>
+      <ul className="divide-y rounded-md border text-sm">{current.items.filter((i) => i.status === 'ADDED').map((i) => <li key={i.id} className="flex justify-between gap-3 px-3 py-1.5">
+        <span>{i.name} <span className="text-muted-foreground">×{i.qty}</span></span><span className="tabular-nums">{rupiah(i.lineTotal)}</span></li>)}</ul>
+      {(current.tableLabel || current.customerName) && <p className="text-sm text-muted-foreground">{[current.tableLabel && `Meja ${current.tableLabel}`, current.customerName].filter(Boolean).join(' · ')}</p>}
+    </FormDialog>}
     {detail && current && <BillSheet outletId={outletId} billId={current.id} role={role} onClose={() => setDetail(false)} onCanceled={() => { setDetail(false); next() }} />}
     {paying && current && <PayDialog outletId={outletId} bill={current} onNext={next} onClose={() => setPaying(false)} />}
   </div>

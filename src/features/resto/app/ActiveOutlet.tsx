@@ -37,6 +37,11 @@ export default function ActiveOutlet() {
   const outlet = company?.outlets.find((o) => o.id === outletId)
   if (!company || !outlet) return <Badge variant="destructive" role="status">Outlet tidak tersedia</Badge>
   if (onCashier) return <CashierBar outlet={outlet} live={live} />
-  // The outlet itself is shown by the switcher at the top of the sidebar; the top bar keeps only the live state.
-  return <Badge variant={live ? 'outline' : 'destructive'} title={live ? 'Perubahan tampil otomatis.' : 'Koneksi langsung terputus. Data diperbarui tiap 30 detik.'}>{live ? 'Live' : 'Terputus'}</Badge>
+  // The outlet and its live state (a dot) are on the switcher at the top of the sidebar; the top bar speaks up only
+  // when the connection is lost, which also shows on phones, where the sidebar is hidden.
+  return live ? null : <Disconnected />
+}
+
+export function Disconnected() {
+  return <Badge variant="destructive" role="status" title="Koneksi langsung terputus. Data diperbarui tiap 30 detik.">Terputus</Badge>
 }

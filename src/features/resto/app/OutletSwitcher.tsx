@@ -7,6 +7,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/u
 import type { SidebarHeaderProps } from '@/ui/pages'
 import { ROLE_LABELS } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
+import { useLiveConnected } from './live'
 import { activeOutlet, rememberOutlet, setMe } from './navState'
 
 /**
@@ -18,6 +19,7 @@ export default function OutletSwitcher({ brand }: SidebarHeaderProps) {
   const inUrl = useOutletId()
   const navigate = useNavigate()
   const { isMobile } = useSidebar()
+  const live = useLiveConnected()
   useEffect(() => { if (me.data) setMe(me.data) }, [me.data])
   const companies = me.data?.companies.filter((c) => c.outlets.length || c.admin) ?? []
   if (!companies.some((c) => c.outlets.length)) return <>{brand}</>
@@ -27,8 +29,14 @@ export default function OutletSwitcher({ brand }: SidebarHeaderProps) {
   return <SidebarMenu><SidebarMenuItem>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground" aria-label={shown ? `Outlet aktif: ${shown.outlet.name}. Ganti outlet` : 'Pilih outlet'}>
-          <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-xs font-bold text-sidebar-primary-foreground">{shown ? shown.outlet.code.slice(0, 3) : <Store className="size-4" />}</div>
+        <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground" aria-label={shown ? `Outlet aktif: ${shown.outlet.name}${inUrl !== null ? (live ? ', live' : ', koneksi terputus') : ''}. Ganti outlet` : 'Pilih outlet'}>
+          <div className="relative flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-xs font-bold text-sidebar-primary-foreground">
+            {shown ? shown.outlet.code.slice(0, 3) : <Store className="size-4" />}
+            {/* The live connection of the outlet page open: green while changes show at once, red while it falls back to polling.
+                Inside the tile: the folded sidebar's menu button is exactly the tile's size and clips what sticks out. The ring in the sidebar's colour keeps it apart from a tile of the same hue. */}
+            {inUrl !== null && <span className={`absolute right-0.5 bottom-0.5 size-2 rounded-full ring-2 ring-sidebar ${live ? 'bg-emerald-500' : 'bg-red-500'}`}
+              title={live ? 'Live: perubahan tampil otomatis.' : 'Terputus: data diperbarui tiap 30 detik.'} />}
+          </div>
           <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-semibold">{shown ? shown.outlet.name : 'Pilih outlet'}</span>
             <span className="truncate text-xs text-muted-foreground">{shown ? `${shown.company.name} · ${ROLE_LABELS[shown.outlet.role]}` : 'Belum ada outlet aktif'}</span>

@@ -21,4 +21,4 @@ All planned steps (0 to 15) and the review fixes are done, including the outlet 
 - Local dev data (not reset): `admin` / `Password123!@#` with company "Warung Websiap" (outlets PST and CBG, products incl. Kopi Susu); `owner2` / `Password123!@#` (a second starter admin made for the wizard walkthrough) with "Warung Bu Sri", outlet WBS, one paid order and an open shift.
 - Editing a page during a browser check triggers HMR, which empties forms already filled; refill after an edit.
 - `bun run test` runs with `--maxWorkers=2`; account-heavy fixtures are slow. Do not inflate timeouts to hide it.
-- `TaskStop` on `bun run dev` can leave the Vite child running on its port; the next dev server then takes another port (5174, 5175). Read the port from the dev log instead of assuming 5173.
+- Browser checks use the dev server the user runs on http://localhost:5173 (it hot-reloads); do not start and stop one. `TaskStop` on `bun run dev` leaves the Vite child running.

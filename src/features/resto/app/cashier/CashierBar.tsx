@@ -10,6 +10,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import type { BillSummary, MeOutlet, OutletReport } from '../../contract'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
+import { Disconnected } from '../ActiveOutlet'
 import { CashDialog, OpenShiftDialog, useCurrentShift } from '../shift/ShiftDialogs'
 import { BILL_STATUS_LABELS, SERVICE_TYPE_LABELS } from './labels'
 import { METHOD_LABELS } from './PaymentDialog'
@@ -24,8 +25,8 @@ export function useOnCashier() {
 const time = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
 /**
- * The cashier's top bar: a new order, the shift (with today's sales for supervisors and company admins), open orders,
- * and cash in or out. Each opens a dialog over the cashier; the full page is one button away.
+ * The cashier's top bar, left to right: the shift (with today's sales for supervisors and company admins), open orders,
+ * cash in or out, and a new order last. Each opens a dialog over the cashier; the full page is one button away.
  */
 export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }) {
   const o = `/app/resto/o/${outlet.id}`
@@ -40,8 +41,7 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
   const unpaid = open.data?.bills.filter((b) => b.status === 'OPEN').length ?? 0
   const managing = outlet.role === 'company_admin' || outlet.role === 'supervisor'
   return <div className="flex min-w-0 items-center gap-1 text-sm" aria-label="Aksi cepat kasir">
-    {/* Always there; off while the cashier is already on a new order. */}
-    <Button size="sm" className="mr-1" disabled={!params.get('bill')} onClick={() => navigate(`${o}/cashier`, { replace: true })}><Plus />Pesanan baru</Button>
+    {!live && <Disconnected />}
     <Button variant="ghost" size="sm" className="min-w-0" onClick={() => setShown(current ? 'shift' : 'open-shift')}>
       <Clock />{current ? <span className="truncate"><span className="hidden lg:inline">Shift {current.number.slice(-2)} · </span>sejak {time(current.openedAt)}</span> : <span className="text-destructive">Shift belum dibuka</span>}
     </Button>
@@ -49,7 +49,8 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
       <ClipboardList /><span className="hidden md:inline">Pesanan terbuka</span>{unpaid ? <Badge className="ml-0.5 px-1.5">{unpaid}</Badge> : null}
     </Button>
     {current && <Button variant="ghost" size="sm" onClick={() => setCash(true)}><Wallet /><span className="hidden md:inline">Kas</span></Button>}
-    <Badge variant={live ? 'outline' : 'destructive'} className="ml-1" title={live ? 'Perubahan tampil otomatis.' : 'Koneksi langsung terputus. Data diperbarui tiap 30 detik.'}>{live ? 'Live' : 'Terputus'}</Badge>
+    {/* The main action, always last; off while the cashier is already on a new order. */}
+    <Button size="sm" className="ml-1" disabled={!params.get('bill')} onClick={() => navigate(`${o}/cashier`, { replace: true })}><Plus />Pesanan baru</Button>
     {cash && current && <CashDialog outletId={outlet.id} shiftId={current.id} kind="IN" onClose={() => setCash(false)} />}
     {shown === 'open-shift' && <OpenShiftDialog outletId={outlet.id} onDone={() => setShown(null)} onClose={() => setShown(null)} />}
     {shown === 'shift' && current && <QuickDialog title={`Shift ${current.number}`} description={`Dibuka ${time(current.openedAt)} dengan modal ${rupiah(current.openingFloat)}.`}
