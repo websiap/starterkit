@@ -1,6 +1,6 @@
 # Plan: projects in their own repository, agent skills, and the docs workflow
 
-Status: in progress on branch `feat/project-repos` (one commit per phase, one pull request to `main`). Where the work stands: `docs/agent-skills/HANDOFF.md`.
+Status: phases 1 to 4 done on branch `feat/project-repos` (one commit per phase, one pull request to `main`); the Phase 3 proof in another harness is still open. Where the work stands: `docs/agent-skills/HANDOFF.md`.
 
 ## Goal
 
@@ -47,7 +47,7 @@ Done when a `usecase/*` branch and a separate clone both sync with no argument.
 
 1. `templates/project/` on `main` (outside `src/`, so the build and the plugin globs never see it):
    - `AGENTS.project.md`, `docs/HANDOFF.md`, `docs/SPEC.md`, `docs/PLAN.md`, `docs/phases/F0-example.md`: headings and one-line guidance per section, taken from the branches above. Placeholders `{{project}}`, `{{appName}}`, `{{date}}`.
-   - `docs/prototypes/`: `index.html`, `app-example.html`, `assets/theme.js`, `assets/shell.js`, `assets/data.js`. `shell.js` reads `PROTO = { app, nav, roles }` from `data.js`, so a project edits only `data.js`, its pages, and an optional `assets/project.css`. `UI` keeps the shared helpers (`esc`, `date`, `rp`, `sheet`, `dialog`, `field`, `head`).
+   - `docs/prototypes/`: `index.html`, `app-example.html`, `assets/theme.js`, `assets/shell.js`, `assets/data.js`. `shell.js` reads `PROTO = { app, nav, roles }` from `data.js`, so a project edits only `data.js`, its pages, and an optional `assets/project.css`. `theme.js` sets `P` (`rp`, `digits`, `icons`, `toast`); `shell.js` sets `UI` (`esc`, `date`, `sheet`, `dialog`, `field`, `head`).
    - `docs/spec-interactive.html`: optional, the section skeleton above.
 2. `tests/templates.test.ts`: the `:root` and `.dark` tokens in `templates/project/docs/prototypes/assets/theme.js` equal `src/ui/style.css`; the Tailwind and lucide versions it pins equal `package.json`. A theme change on `main` then fails until the template follows.
 3. `scripts/new-project.ts` (`bun run new-project <folder> <worker-name> [--app-name <name>] [--origin <url>]`): clone the starter into `<folder>`, rename `origin` to `upstream`, run `init-project`, copy `templates/project/` into `AGENTS.project.md` and `docs/<worker-name>/` with the placeholders filled, `bun install`, `check`, `test`, first commit, and with `--origin` add the remote and push. Refuses an existing folder.
@@ -76,7 +76,7 @@ Done when one command gives a ready project with docs and prototypes, and its sy
 
 ## Phase 4: docs
 
-1. `docs/decisions/0003-projects-in-their-own-repository.md`: the decisions above and the known risk.
+1. `docs/decisions/0003-projects-in-their-own-repositories.md`: the decisions above and the known risk.
 2. `AGENTS.md`: "Merging the starter" covers both a branch and a repository; a short "Skills" section pointing to `.agents/skills/` and the workflow order; the release section shortened to the rules, with the procedure in `websiap-release`.
 3. `README.md`: "Start a new project" leads with `new-project`; the branch path stays for existing projects.
 
@@ -88,3 +88,5 @@ Done when one command gives a ready project with docs and prototypes, and its sy
 ## Log
 
 - 2026-12-11: plan written after surveying the 19 `usecase/*` branches' docs and prototypes.
+- 2026-12-11: Phase 1 (`dc5c81948`) and Phase 2 (`f60573c65`) committed. `new-project` and the sync into a scratch clone ran end to end.
+- 2026-12-12: Phase 3: eight skills in `.agents/skills/`, `.claude/skills` links to them, `tests/skills.test.ts` checks their frontmatter, length, `bun run` scripts, and paths. Phase 4: ADR 0003, README ("Start a new project", "Keep a project up to date", "Agent skills"), AGENTS.md ("Skills", merging and releasing for both a branch and a repository). The Phase 3 proof (a fresh session in another harness) is left for the reviewer.

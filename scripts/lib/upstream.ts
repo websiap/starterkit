@@ -1,6 +1,6 @@
 // Where a project finds the starter it merges. A project lives either on a `usecase/*` branch of the starter's own
 // repository (the starter is `origin/main`) or in a repository of its own made by `bun run new-project`, whose
-// `origin` is the project and whose `upstream` remote is the starter (docs/decisions/0003-projects-in-their-own-repository.md).
+// `origin` is the project and whose `upstream` remote is the starter (docs/decisions/0003-projects-in-their-own-repositories.md).
 
 /** The remote that holds the starter in a project's own repository. */
 export const UPSTREAM_REMOTE = 'upstream'
