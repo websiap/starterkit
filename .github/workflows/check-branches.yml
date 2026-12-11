@@ -9,6 +9,9 @@
 #
 # git rerere does not exist here: a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. Such a
 # branch still merges, but only locally.
+#
+# A project in its own repository (Worker name other than `starter`) has no `usecase/*` branches: there the list is
+# empty and the check job is skipped. Such a project takes the starter through sync-upstream.yml instead.
 name: Check branches
 
 on:
@@ -36,11 +39,22 @@ jobs:
     outputs:
       branches: ${{ steps.list.outputs.branches }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - id: list
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.branches }}
         run: |
+          worker="$(bun scripts/starter.ts worker)"
+          if [ "$worker" != starter ]; then
+            echo "::notice::Project $worker in its own repository: no usecase/* branch to check."
+            echo 'branches=[]' >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ -n "$REQUESTED" ]; then names="$(tr -s ' ' '\n' <<<"$REQUESTED")"
           else names="$(gh api --paginate "repos/$GITHUB_REPOSITORY/branches" --jq '.[].name | select(startswith("usecase/"))')"; fi
           names="$(grep -v '^$' <<<"$names" || true)"
@@ -50,6 +64,7 @@ jobs:
 
   check:
     needs: list
+    if: needs.list.outputs.branches != '[]'
     name: ${{ matrix.branch }}
     runs-on: ubuntu-latest
     permissions:

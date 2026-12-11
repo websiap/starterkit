@@ -30,6 +30,9 @@ export default defineConfig({
     include: ['tests/**/*.test.ts', 'src/features/*/**/*.test.ts'],
     exclude: (project.disabled ?? []).map(name => `src/features/${name}/**`),
     setupFiles: ['./tests/setup.ts'],
+    // Vitest turns CSS it does not include into an empty module, ?raw imports too: tests/templates.test.ts reads the
+    // starter's theme to compare it with the prototype kit's.
+    css: { include: [/src\/ui\/style\.css/] },
     // When a stream returned over RPC errors (the backup time limit in tests/backup-server.test.ts), workerd also
     // rejects a promise of its own on the receiving side. The test catches the error from read(); this second
     // rejection is unreachable from test code (an `unhandledrejection` listener sees it but cannot stop the report).
