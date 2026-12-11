@@ -14,6 +14,12 @@ const encoder = new TextEncoder()
 const SESSION_LIFETIME = 7 * 24 * 60 * 60 * 1000
 const ATTEMPT_WINDOW = 15 * 60 * 1000
 const MAX_ATTEMPTS = 5
+/**
+ * Failed logins one account name takes within `ATTEMPT_WINDOW` from all clients together. Higher than `MAX_ATTEMPTS`
+ * (which already limits each client) so that a few failures from elsewhere cannot lock the owner out; it still caps
+ * guesses spread over many addresses.
+ */
+const MAX_NAME_ATTEMPTS = 50
 const GOOGLE_FLOW_LIFETIME = 10 * 60 * 1000
 const BY_EMAIL = LOGIN === 'email'
 /** The column an account signs in with. */
@@ -167,21 +173,23 @@ export function administrator(sql: SqlStorage, hash: string | null): Credentials
 }
 
 function reserveAttempt(sql: SqlStorage, name: string, clientKey: string): AuthError | null {
-  return reserveAttemptKeys(sql, [`client:${clientKey}`, `${NAME}:${name}`])
+  return reserveAttemptKeys(sql, [`client:${clientKey}`, [`${NAME}:${name}`, MAX_NAME_ATTEMPTS]])
 }
 
 /**
- * Counts one attempt against every key, or answers 429 when any key reached `MAX_ATTEMPTS` within
- * `ATTEMPT_WINDOW`. Call inside `transactionSync`. Also used by the backup password check (`backup:<id>`).
+ * Counts one attempt against every key, or answers 429 when any key reached its limit within `ATTEMPT_WINDOW`: a
+ * `[key, max]` pair sets its own, a bare key allows `MAX_ATTEMPTS`. Call inside `transactionSync`. Also used by the
+ * backup password check (`backup:<id>`).
  */
-export function reserveAttemptKeys(sql: SqlStorage, keys: string[]): AuthError | null {
+export function reserveAttemptKeys(sql: SqlStorage, entries: (string | [key: string, max: number])[]): AuthError | null {
   const now = Date.now()
+  const keys = entries.map((entry) => (typeof entry === 'string' ? [entry, MAX_ATTEMPTS] as const : entry))
   sql.exec('DELETE FROM auth_attempts WHERE reset_at <= ?', now)
-  for (const key of keys) {
+  for (const [key, max] of keys) {
     const attempts = sql.exec<{ attempts: number }>('SELECT attempts FROM auth_attempts WHERE key = ?', key).toArray()[0]?.attempts ?? 0
-    if (attempts >= MAX_ATTEMPTS) return { error: 'Terlalu banyak percobaan. Coba lagi nanti.', status: 429 }
+    if (attempts >= max) return { error: 'Terlalu banyak percobaan. Coba lagi nanti.', status: 429 }
   }
-  for (const key of keys) {
+  for (const [key] of keys) {
     sql.exec(`INSERT INTO auth_attempts (key, attempts, reset_at) VALUES (?, 1, ?)
       ON CONFLICT(key) DO UPDATE SET attempts = attempts + 1`, key, now + ATTEMPT_WINDOW)
   }
