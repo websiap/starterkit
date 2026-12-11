@@ -1,0 +1,108 @@
+# In a project's own repository: merges the starter's main every week (or on demand) with `bun run sync-upstream`,
+# which also checks names and edited starter files, typechecks, and runs the tests.
+#   - It passed: the merge is pushed to a `sync-upstream/<starter commit>` branch and a pull request is opened.
+#   - It failed (a conflict or a failing check): an issue says so, with the log; sync by hand with
+#     `bun run sync-upstream` (the websiap-sync-upstream skill).
+# Does nothing in the starter itself (Worker name `starter`) and when main already contains the starter's main.
+#
+# The starter is https://github.com/websiap/starterkit.git; a repository variable STARTER_URL names another one.
+# Pull requests opened with the workflow's token start no other workflow: CI does not run on them by itself, but this
+# job already ran the same checks. Close and reopen the pull request to run CI anyway.
+# The tests never see the token: checkout keeps no credentials, and only the last steps get it.
+name: Sync from the starter
+
+on:
+  schedule:
+    - cron: '17 2 * * 1' # Mondays, 02:17 UTC
+  workflow_dispatch:
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - id: plan
+        name: Find the starter's new commits
+        env:
+          STARTER_URL: ${{ vars.STARTER_URL || 'https://github.com/websiap/starterkit.git' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          worker="$(bun scripts/starter.ts worker)"
+          if [ "$worker" = starter ]; then echo "::notice::This is the starter: nothing to sync."; exit 0; fi
+          git remote add upstream "$STARTER_URL"
+          git fetch --quiet upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then echo "::notice::main already contains the starter's main."; exit 0; fi
+          branch="sync-upstream/$(git rev-parse --short upstream/main)"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent 2>/dev/null; then
+            echo "::notice::$branch exists already: merge or close its pull request first."; exit 0
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      - id: sync
+        name: Merge and verify
+        if: steps.plan.outputs.branch
+        env:
+          BRANCH: ${{ steps.plan.outputs.branch }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --quiet --create "$BRANCH"
+          set -o pipefail
+          bash scripts/sync-main.sh upstream/main 2>&1 | tee "$RUNNER_TEMP/sync.log"
+      - name: Open a pull request
+        if: steps.plan.outputs.branch && steps.sync.outcome == 'success'
+        env:
+          BRANCH: ${{ steps.plan.outputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
+          {
+            echo "Merges the starter's main ($(git rev-parse --short upstream/main)) into this project."
+            echo
+            echo "\`bun run sync-upstream\` passed: project names, no edited starter file, typecheck, tests."
+            echo
+            echo '### Starter commits'
+            git log --oneline --no-merges HEAD^1..upstream/main | sed 's/^/- /' | head -50
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$BRANCH" --title "chore: sync from the starter ($(git rev-parse --short upstream/main))" --body-file "$RUNNER_TEMP/body.md"
+      - name: Report the failure
+        if: failure() && steps.sync.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Sync from the starter failed'
+          {
+            echo "The weekly merge of the starter's main ($(git rev-parse --short upstream/main)) stopped: $RUN_URL"
+            echo
+            echo 'Merge it by hand: `bun run sync-upstream` on main (the websiap-sync-upstream skill), then push.'
+            echo
+            echo '<details><summary>Last lines of the log</summary>'
+            echo
+            echo '```'
+            tail -80 "$RUNNER_TEMP/sync.log"
+            echo '```'
+            echo '</details>'
+          } > "$RUNNER_TEMP/issue.md"
+          number="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')"
+          if [ -n "$number" ]; then gh issue comment "$number" --body-file "$RUNNER_TEMP/issue.md"
+          else gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"; fi

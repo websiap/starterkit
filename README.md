@@ -12,9 +12,9 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 
 UI text and API error messages are in Indonesian. Code and docs are in English.
 
-Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
+Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it). The steps of a project (start it, write its spec, prototype, plan, build a plugin, hand off, sync, release) are agent skills in `.agents/skills/websiap-*/SKILL.md`; see [Agent skills](#agent-skills).
 
-Use-case branches are built on this starter:
+New projects live in their own repositories, made with `bun run new-project` (see [Start a new project](#start-a-new-project) and [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)). The use-case branches below were made before that and stay branches of this repository:
 
 - `usecase/absensi`: employee attendance (check in and out inside a work location).
 - `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
@@ -52,6 +52,11 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 | `bun run auth:recovery-code` | Store a one-time recovery code as the Worker's `ADMIN_RECOVERY_CODE` and print the `/recover` link (see [Admin recovery](#admin-recovery)). |
+| `bun run new-project <folder> <worker-name>` | Start a project in its own repository (see [Start a new project](#start-a-new-project)). |
+| `bun run init-project <worker-name>` | Name a project's Worker and Durable Object class; `--check` verifies the names and that no starter file is edited. |
+| `bun run sync-upstream` | In a project: merge the starter, then check, typecheck, and test (see [Keep a project up to date](#keep-a-project-up-to-date)). `sync-main` is the same script. |
+| `bun run check-branches` | In the starter: merge the current commit into a copy of every `usecase/*` branch and check each. |
+| `bun run release` | Tag releases of `usecase/*` branches for the web installer (see [Releases for the web installer](#releases-for-the-web-installer)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
 
@@ -540,17 +545,29 @@ git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
 
 A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`. A project that binds a Vectorize index describes it there too, since `wrangler.jsonc` cannot: `"vectorize": [{ "binding": "VECTORS", "dimensions": 1024, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }]`. The release refuses a binding without exactly one description, and `release.json` carries them for the installer, which creates one index per installation.
 
+A project in its own repository tags its releases `v<version>` (no installer package: `release.yml` builds only `<usecase>/v<version>` tags of this repository). The `websiap-release` skill covers both.
+
 `GET /api/version` is public and uncached: `{ usecase, version, commit, migrations }`. A dev build reports `0.0.0-dev`. `migrations` are the build's migration names in order; an upgrade must ship every one of them.
 
 ## Start a new project
 
-1. Start a branch from `main` (`git switch -c usecase/my-app main`), so you can merge later starter changes (see [Keep a project up to date](#keep-a-project-up-to-date)). A copy (`bunx degit <owner>/<repo> my-app`) works too, but loses that.
+A new project gets a repository of its own, a clone of the starter that keeps its history so later starter changes merge (why: [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)). From a checkout of the starter:
+
+```bash
+bun run new-project ../my-app my-app --app-name "My App" --origin git@github.com:<owner>/my-app.git
+```
+
+It clones the starter's `main` into `../my-app` (which must not exist) with the starter as the remote `upstream`, installs, names the project (`init-project`, step 3 below), copies `templates/project/` into `AGENTS.project.md` and `docs/my-app/` (spec, plan, handoff, phases, prototypes), checks, runs the tests, and makes the first commit on `main`. With `--origin` it adds the project's own empty repository as `origin` and pushes. `--from` clones another starter (a URL or a path). The new repository syncs from the starter with `bun run sync-upstream` and a weekly workflow (see [Keep a project up to date](#keep-a-project-up-to-date)). Then follow steps 2 and 4 to 6.
+
+A copy without history (`bunx degit <owner>/<repo> my-app`) works, but can never merge the starter again. The `usecase/*` branches of this repository were started as branches (`git switch -c usecase/my-app main`, then step 3 by hand) and keep working that way.
+
+1. Make the project with `bun run new-project` (above); it also does step 3.
 2. For another starting site title or other defaults, add `src/project/settings.overrides.ts` (see [Settings](#settings)).
 3. Name the project, **before the first deploy**:
    ```bash
    bun run init-project my-app --app-name "My App"
    ```
-   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree and, on a project branch, that no file from `main` is edited (see [Change the starter from a project](#change-the-starter-from-a-project)). Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
+   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on the starter's own `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree and, in a project, that no file from the starter is edited (see [Change the starter from a project](#change-the-starter-from-a-project)). Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
 4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production. Tests give every key a fixed value, so a new secret needs no test setup. Declare its type in `src/project/env.d.ts`:
 
    ```ts
@@ -622,17 +639,25 @@ The loading screen reads `--spa-loading-bg`, `-text`, `-track`, `-accent`, each 
 
 If none of these covers what the project needs, add a filter or slot on `main` first (default: the old behaviour), then `bun run sync-main` on the project branch.
 
-The rule is checked. On a project branch (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from `main` was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with `origin/main`, uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
+The rule is checked. In a project (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from the starter was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with the starter (`upstream/main` in a project repository, `origin/main` on a branch), uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
 
 ## Keep a project up to date
 
-After a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
+**A project in its own repository** merges the starter's `main` from the remote `upstream`. `.github/workflows/sync-upstream.yml` does it every Monday (and from the Actions tab): it runs `bun run sync-upstream`, then opens a pull request from a `sync-upstream/<starter commit>` branch when every check passed, or an issue with the log when the merge conflicts or a check fails. CI does not start by itself on a pull request opened by the workflow's token (the job already ran the same checks); close and reopen it to run CI. A repository variable `STARTER_URL` names another starter than `https://github.com/websiap/starterkit.git`. By hand, on `main` with no uncommitted changes:
+
+```bash
+bun run sync-upstream        # fetches and merges upstream/main
+```
+
+The rest of this section holds for both: the script, its checks, and how to resolve a conflict are the same.
+
+**A `usecase/*` branch of this repository**: after a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
 
 ```bash
 bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
 ```
 
-It merges, installs dependencies, then checks the project names and core edits (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
+`sync-main` and `sync-upstream` are one script: it finds the starter itself (`upstream/main` when the repository has an `upstream` remote, else `origin/main`; `scripts/lib/upstream.ts`). Before it merges, it checks that the ref is the starter (its Worker is named `starter`): a fresh `git clone` of a project has no `upstream` remote, and its `origin/main` is the project itself. Add the remote once per clone: `git remote add upstream https://github.com/websiap/starterkit.git`. `init-project --check` refuses the same ref. It merges, installs dependencies, then checks the project names and core edits (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
 
 Before pushing a change to `main`, see what it does to every project:
 
@@ -644,6 +669,30 @@ bun run check-branches usecase/resto   # some of them
 For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
 
 GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
+
+## Agent skills
+
+The steps of building a project are written once as agent skills, so any coding agent follows the same workflow. Each is a folder `.agents/skills/websiap-<step>/` with a `SKILL.md` (the open Agent Skills format: a `name` and a `description` the agent matches against the request, then the instructions). In a project they arrive with the starter and stay in step through `sync-upstream`.
+
+| Skill | Use it to |
+| --- | --- |
+| `websiap-new-project` | start a project in its own repository (`bun run new-project`) |
+| `websiap-spec` | write and change `docs/<project>/SPEC.md`, the requirements and acceptance checks |
+| `websiap-prototype` | build clickable HTML screens in `docs/<project>/prototypes/` before the build |
+| `websiap-plan` | turn the spec into `docs/<project>/PLAN.md`, phases with exit criteria |
+| `websiap-add-plugin` | build a feature as a plugin in `src/features/<name>/` |
+| `websiap-handoff` | rewrite `docs/<project>/HANDOFF.md` at the end of a session |
+| `websiap-sync-upstream` | merge the starter and resolve conflicts the project's way |
+| `websiap-release` | tag a release |
+
+The documents they fill start from `templates/project/`, which `new-project` copies. Agents find the skills here:
+
+| Agent | Reads |
+| --- | --- |
+| Codex, Gemini CLI, opencode, omp | `.agents/skills/` |
+| Claude Code | `.claude/skills/`, a symbolic link to `.agents/skills/` |
+
+On Windows the link needs Git's `core.symlinks` (Developer Mode or an administrator shell before cloning); without it Claude Code sees a text file and finds no skills. Instructions that hold for every task stay in `AGENTS.md` (`CLAUDE.md` imports it). `tests/skills.test.ts` checks each skill's frontmatter and length, and that the scripts and paths it names exist; it cannot check that a skill still describes what a script does, so change both together.
 
 ## Gotchas
 

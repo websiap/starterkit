@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contoh · Prototype {{appName}}</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="example" data-title="Contoh" class="space-y-6"></main>
+<script>
+// A list page: a heading with an action, a table, and a sheet that adds a row through a rule in data.js.
+function render() {
+  const rows = S.db.items.filter((x) => x.status === 'aktif')
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Contoh', 'Halaman daftar sebagai titik awal. Ganti dengan halaman fitur dari SPEC.', S.role === 'admin' ? '<button class="btn btn-primary" onclick="P.open(\'add\')"><i data-lucide="plus"></i>Tambah</button>' : '')}
+    <div class="rounded-xl border bg-card">
+      ${rows.length ? `<table class="tbl"><thead><tr><th>Nama</th><th>Dibuat</th></tr></thead><tbody>
+        ${rows.map((x) => `<tr><td class="font-medium">${UI.esc(x.name)}</td><td>${UI.date(x.createdAt)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="p-8 text-center text-sm text-muted-foreground">Belum ada data.</p>'}
+    </div>
+    <p class="proto-note">Staf hanya melihat daftar; tombol Tambah khusus Admin, dan server menolak permintaannya dari Staf.</p>
+    ${UI.sheet('add', 'Tambah data', UI.field('Nama', '<input id="addName" class="input" autocomplete="off">', 'Harus unik.'),
+      '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="add()">Simpan</button>')}`
+  P.icons()
+}
+function add() {
+  try { S.addItem(document.getElementById('addName').value); P.close('add'); P.toast('Data ditambahkan.'); render() }
+  catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>
