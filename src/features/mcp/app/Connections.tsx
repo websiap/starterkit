@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plug, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { McpConnection } from '@/features/mcp/contract'
+import { you } from '@/app.config'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -36,17 +37,17 @@ export default function Connections() {
   }
 
   return <div className="max-w-3xl space-y-6">
-    <PageHeader title="Koneksi MCP" description="Aplikasi AI yang Anda izinkan bertindak atas nama akun ini. Hak akses akun Anda tetap berlaku, dan Anda bisa mencabut akses kapan saja." />
+    <PageHeader title="Koneksi MCP" description={you('Aplikasi AI yang Anda izinkan bertindak atas nama akun ini. Hak akses akun Anda tetap berlaku, dan Anda bisa mencabut akses kapan saja.', 'Aplikasi AI yang kamu izinkan bertindak atas nama akun ini. Hak akses akunmu tetap berlaku, dan kamu bisa mencabut akses kapan saja.')} />
 
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div>}
 
     {data && !data.endpoint && <Alert role="status"><AlertDescription>
-      Akses MCP sedang tidak aktif di situs ini, jadi aplikasi AI tidak bisa memakai koneksi di bawah. Koneksi tetap tersimpan, dan berlaku lagi saat admin mengaktifkannya. Anda tetap bisa mencabutnya.
+      Akses MCP sedang tidak aktif di situs ini, jadi aplikasi AI tidak bisa memakai koneksi di bawah. Koneksi tetap tersimpan, dan berlaku lagi saat admin mengaktifkannya. {you('Anda tetap bisa mencabutnya.', 'Kamu tetap bisa mencabutnya.')}
     </AlertDescription></Alert>}
 
     {data && data.connections.length === 0 && <EmptyState icon={Plug} title="Belum ada aplikasi yang terhubung"
-      description={data.endpoint ? <>Tambahkan konektor di aplikasi AI Anda dengan alamat <code className="[overflow-wrap:anywhere] rounded bg-muted px-1.5 py-0.5 text-foreground">{data.endpoint}</code>, lalu setujui permintaan akses di sini.</> : 'Setelah admin mengaktifkan MCP, aplikasi yang Anda izinkan muncul di sini.'} />}
+      description={data.endpoint ? <>Tambahkan konektor di aplikasi AI{you(' Anda', 'mu')} dengan alamat <code className="[overflow-wrap:anywhere] rounded bg-muted px-1.5 py-0.5 text-foreground">{data.endpoint}</code>, lalu setujui permintaan akses di sini.</> : you('Setelah admin mengaktifkan MCP, aplikasi yang Anda izinkan muncul di sini.', 'Setelah admin mengaktifkan MCP, aplikasi yang kamu izinkan muncul di sini.')} />}
 
     {data && data.connections.length > 0 && <ul className="space-y-3">
       {data.connections.map((connection) => <li key={connection.id}><Card><CardContent className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -67,7 +68,7 @@ export default function Connections() {
 
     <ConfirmDialog open={confirming} onOpenChange={setConfirming} destructive
       title={`Cabut akses ${revoking?.client ?? ''}?`}
-      description="Aplikasi ini langsung berhenti bisa memakai akun Anda. Untuk menghubungkannya lagi, Anda perlu menyetujui permintaan akses dari awal."
+      description={you('Aplikasi ini langsung berhenti bisa memakai akun Anda. Untuk menghubungkannya lagi, Anda perlu menyetujui permintaan akses dari awal.', 'Aplikasi ini langsung berhenti bisa memakai akunmu. Untuk menghubungkannya lagi, kamu perlu menyetujui permintaan akses dari awal.')}
       confirmLabel="Cabut akses" onConfirm={() => revoking && revoke(revoking)} />
   </div>
 }
