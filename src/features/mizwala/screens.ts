@@ -6,6 +6,7 @@ import { publicSettings } from '@/features/settings/read'
 import type { Screen, ScreenReport, ScreenState, Snapshot } from './contract'
 import { calendar, schedule, ticker } from './server'
 import { screenSlides } from './media'
+import { screenInfo } from './info'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { error: string; status: 400 | 401 | 404 | 429 }
@@ -95,10 +96,12 @@ export function deleteScreen(sql: SqlStorage, id: number): { id: number } | null
 /** The content every screen shows. Pure reads; the order of every list is fixed so equal content hashes equally. */
 export function snapshot(sql: SqlStorage): Snapshot {
   const { monthStarts, agenda } = calendar(sql)
+  const info = screenInfo(sql)
   return {
     settings: publicSettings(sql), monthStarts, agenda: agenda.map(({ date, name }) => ({ date, name })), schedule: schedule(sql).rows,
     ticker: ticker(sql).rows.filter(row => row.enabled).map(({ label, text }) => ({ label, text })),
-    ...screenSlides(sql),
+    ...screenSlides(sql, info.kajian.flatMap(k => k.mediaId ? [k.mediaId] : [])),
+    info,
   }
 }
 

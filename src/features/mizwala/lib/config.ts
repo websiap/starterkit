@@ -51,6 +51,7 @@ export type DisplayConfig = {
   sholatScreen: 'clock' | 'black' | 'calm'
   iqomahMessage: string
   beep: boolean
+  fridaySlide: boolean
 }
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => allowed.includes(value as T) ? value as T : fallback
@@ -81,5 +82,6 @@ export function displayConfig(values: Record<string, unknown> | undefined): Disp
     sholatScreen: pick(v['mizwala.sholatScreen'], ['clock', 'black', 'calm'], 'clock'),
     iqomahMessage: typeof v['mizwala.iqomahMessage'] === 'string' ? v['mizwala.iqomahMessage'] : 'Luruskan dan rapatkan shaf',
     beep: v['mizwala.beep'] === true,
+    fridaySlide: v['mizwala.fridaySlide'] !== false,
   }
 }

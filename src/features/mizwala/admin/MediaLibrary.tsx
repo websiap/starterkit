@@ -85,7 +85,7 @@ export default function MediaLibraryPage() {
           <p className="truncate font-medium" title={media.name}>{media.name}</p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>{MEDIA_TYPES[media.mime]?.label ?? media.mime} · {megabytes(media.size)}</span>
-            {media.slides > 0 && <Badge variant="secondary">{media.slides} slide</Badge>}
+            {media.slides > 0 && <Badge variant="secondary">Dipakai {media.slides}×</Badge>}
             {!media.ready && <Badge variant="outline">Unggahan terputus</Badge>}
           </div>
           <Button variant="ghost" size="sm" className="-ml-2" disabled={busy} onClick={() => void remove(media)}>{media.ready ? 'Hapus' : 'Batalkan unggahan'}</Button>

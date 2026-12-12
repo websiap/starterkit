@@ -3,6 +3,8 @@ import { parseIsoDate } from './lib/prayer'
 import type { MonthStart } from './lib/hijri'
 import type { ScheduleRow } from './lib/schedule-csv'
 import { MEDIA_NAME_MAX, MEDIA_TYPES, type MediaKind } from './lib/media'
+import { OFFICER_PRAYERS, type BookSummary, type DailyOfficer, type FridayOfficers, type Kajian, type Quote, type ScreenInfo } from './lib/info'
+import { OFFICER_NAME_MAX } from './lib/officers-csv'
 import { SLIDE_TYPES, youtubeId, type ScreenSlide, type SlideSchedule, type SlideType } from './lib/slides'
 
 export type AgendaItem = { id: number; date: string; name: string }
@@ -58,6 +60,8 @@ export type Snapshot = {
   slides: ScreenSlide[]
   /** Every file the shown slides use: the TV downloads all of them before it switches to this snapshot. */
   media: ManifestItem[]
+  /** Officers, cash books, kajian, and quotes, for their slides and the running-text shortcodes. */
+  info: ScreenInfo
 }
 export type ManifestItem = { id: string; kind: MediaKind; mime: string; size: number }
 /** What the TV reports with each snapshot request (headers), so Layar shows whether it is current. */
@@ -142,6 +146,8 @@ export function parseSlide(body: unknown): SlideInput | string {
   if (type === 'text' && !title && !bodyText) return 'Isi judul atau isi pengumuman.'
   if (type === 'youtube' && !youtubeId(url)) return 'Tautan YouTube tidak dikenali.'
   if (type === 'web' && !/^https:\/\/[^\s]+$/.test(url)) return 'Alamat web harus diawali https://.'
+  const ref = Number.isInteger(b.ref) && (b.ref as number) > 0 ? b.ref as number : null
+  if (type === 'finance' && !ref) return 'Pilih buku kas.'
   const duration = b.durationS
   if (!(duration === null && type === 'video') && !(Number.isInteger(duration) && (duration as number) >= 5 && (duration as number) <= 600)) return 'Durasi 5–600 detik.'
   const s = (b.schedule ?? {}) as Record<string, unknown>
@@ -152,7 +158,97 @@ export function parseSlide(body: unknown): SlideInput | string {
   if ((s.start != null || s.end != null) && !(hhmm(s.start) && hhmm(s.end) && s.start !== s.end)) return 'Isi jam mulai dan jam selesai (JJ:MM), keduanya berbeda.'
   const schedule: SlideSchedule = { from: (s.from as string) ?? null, until: (s.until as string) ?? null, days: [...new Set(days as number[])].sort(), start: (s.start as string) ?? null, end: (s.end as string) ?? null }
   return {
-    type, mediaId: type === 'image' || type === 'video' ? mediaId : null, title, body: bodyText, url: type === 'youtube' || type === 'web' ? url : '',
+    type, mediaId: type === 'image' || type === 'video' ? mediaId : null, ref: type === 'finance' ? ref : null, title, body: bodyText, url: type === 'youtube' || type === 'web' ? url : '',
     durationS: duration as number | null, exclusive: b.exclusive === true, fullscreen: b.fullscreen === true, enabled: b.enabled !== false, schedule,
   }
+}
+
+// Mosque information (phase 6).
+
+export type Officers = { daily: DailyOfficer[]; friday: FridayOfficers[] }
+export type OfficerImport = { imported: number } | { errors: string[] }
+export type Books = { books: BookSummary[] }
+export type BookInput = { name: string; opening: number }
+export type LineInput = { date: string; kind: 'in' | 'out'; amount: number; note: string }
+export type KajianInput = Omit<Kajian, 'id'>
+export type QuoteInput = Omit<Quote, 'id'>
+export const BOOK_NAME_MAX = 60
+export const LINE_NOTE_MAX = 120
+export const AMOUNT_MAX = 1_000_000_000_000
+export const QUOTE_TEXT_MAX = 400
+export const QUOTE_SOURCE_MAX = 100
+
+const name = (value: unknown) => typeof value === 'string' && value.trim().length <= OFFICER_NAME_MAX ? value.trim() : null
+
+/** The whole weekly grid from the Petugas page; empty names are allowed (that slot has no officer). */
+export function parseDailyOfficers(body: unknown): DailyOfficer[] | null {
+  const rows = record(body)?.daily
+  if (!Array.isArray(rows) || rows.length > 35) return null
+  const out: DailyOfficer[] = []
+  for (const row of rows) {
+    const r = record(row)
+    const imam = name(r?.imam), muadzin = name(r?.muadzin)
+    if (!r || !Number.isInteger(r.weekday) || (r.weekday as number) < 0 || (r.weekday as number) > 6 || !OFFICER_PRAYERS.includes(r.prayer as never) || imam === null || muadzin === null) return null
+    if (out.some(o => o.weekday === r.weekday && o.prayer === r.prayer)) return null
+    out.push({ weekday: r.weekday as number, prayer: r.prayer as DailyOfficer['prayer'], imam, muadzin })
+  }
+  return out
+}
+
+export function parseFriday(body: unknown): FridayOfficers | string {
+  const r = record(body)
+  if (!r || !isoDay(r.date)) return 'Tanggal tidak valid.'
+  const [y, m, d] = (r.date as string).split('-').map(Number)
+  if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== 5) return 'Tanggal harus hari Jumat.'
+  const khatib = name(r.khatib), imam = name(r.imam), muadzin = name(r.muadzin)
+  if (khatib === null || imam === null || muadzin === null) return `Nama paling panjang ${OFFICER_NAME_MAX} karakter.`
+  if (!khatib && !imam && !muadzin) return 'Isi minimal satu nama.'
+  return { date: r.date as string, khatib, imam, muadzin }
+}
+
+export function parseOfficerImport(body: unknown): { kind: 'daily' | 'friday'; csv: string } | null {
+  const r = record(body)
+  if (!r || (r.kind !== 'daily' && r.kind !== 'friday') || typeof r.csv !== 'string' || r.csv.length > SCHEDULE_CSV_MAX) return null
+  return { kind: r.kind, csv: r.csv }
+}
+
+const amount = (value: unknown, min: number) => Number.isInteger(value) && (value as number) >= min && (value as number) <= AMOUNT_MAX
+
+export function parseBook(body: unknown): BookInput | string {
+  const r = record(body)
+  const bookName = typeof r?.name === 'string' ? r.name.trim() : ''
+  if (!bookName || bookName.length > BOOK_NAME_MAX) return `Isi nama buku (paling panjang ${BOOK_NAME_MAX} karakter).`
+  if (!amount(r!.opening, -AMOUNT_MAX)) return 'Saldo awal harus angka rupiah bulat.'
+  return { name: bookName, opening: r!.opening as number }
+}
+
+export function parseLine(body: unknown): LineInput | string {
+  const r = record(body)
+  if (!r || !isoDay(r.date)) return 'Tanggal tidak valid.'
+  if (r.kind !== 'in' && r.kind !== 'out') return 'Pilih pemasukan atau pengeluaran.'
+  if (!amount(r.amount, 1)) return 'Jumlah harus angka rupiah bulat, lebih dari 0.'
+  const note = typeof r.note === 'string' ? r.note.trim() : ''
+  if (!note || note.length > LINE_NOTE_MAX) return `Isi keterangan (paling panjang ${LINE_NOTE_MAX} karakter).`
+  return { date: r.date as string, kind: r.kind, amount: r.amount as number, note }
+}
+
+export function parseKajian(body: unknown): KajianInput | string {
+  const r = record(body)
+  if (!r) return 'Permintaan tidak valid.'
+  const title = text(r.title, 80), speaker = text(r.speaker, 60), place = text(r.place, 60)
+  if (!title || title.length > 80) return 'Isi judul kajian (paling panjang 80 karakter).'
+  if (speaker.length > 60 || place.length > 60) return 'Nama pemateri dan tempat paling panjang 60 karakter.'
+  if (!isoDay(r.date)) return 'Tanggal tidak valid.'
+  const time = typeof r.time === 'string' ? r.time.trim() : ''
+  if (time && !hhmm(time)) return 'Jam tidak valid (JJ:MM).'
+  const mediaId = typeof r.mediaId === 'string' && /^[a-f0-9]{24}$/.test(r.mediaId) ? r.mediaId : null
+  return { title, speaker, date: r.date as string, time, place, mediaId }
+}
+
+export function parseQuote(body: unknown): QuoteInput | string {
+  const r = record(body)
+  const quote = text(r?.text, QUOTE_TEXT_MAX), source = text(r?.source, QUOTE_SOURCE_MAX)
+  if (!quote || quote.length > QUOTE_TEXT_MAX) return `Isi kutipan (paling panjang ${QUOTE_TEXT_MAX} karakter).`
+  if (source.length > QUOTE_SOURCE_MAX) return `Sumber paling panjang ${QUOTE_SOURCE_MAX} karakter.`
+  return { text: quote, source, enabled: r!.enabled !== false }
 }

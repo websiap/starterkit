@@ -17,6 +17,7 @@ import { addDays, dayTimes, hhmm, hhmmss, isoDate, mosqueDate, mosqueSeconds, ne
 import { manualDay } from '../lib/schedule-csv'
 import { phaseAt, type PhaseId, type PhaseState } from '../lib/phases'
 import { fillTicker, type TickerItem } from '../lib/ticker'
+import { EMPTY_INFO, fridaySlideDue, longDate, OFFICER_PRAYERS, officersOn, PRAYER_NAMES, quoteAt, rupiah, slideHasContent, tickerValues, upcomingFriday, upcomingKajian, type OfficerPrayer, type ScreenInfo } from '../lib/info'
 import { activeSlides, youtubeId, type ScreenSlide } from '../lib/slides'
 import { Qr } from './Qr'
 import { cacheMedia, mediaUrl, pruneMedia } from './media-cache'
@@ -186,7 +187,7 @@ function useScreen() {
   return { stored, paired, pending, online, test }
 }
 
-type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; slides?: ScreenSlide[]; phase: PhaseId | null }
+type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; slides?: ScreenSlide[]; info?: ScreenInfo; phase: PhaseId | null }
 
 /** In preview mode: the content the admin page sends (same origin only), and when its phase was chosen. */
 function usePreview() {
@@ -197,7 +198,7 @@ function usePreview() {
       const data = event.data as Partial<PreviewMessage> | null
       if (event.origin !== location.origin || data?.type !== 'mizwala-preview' || !data.settings) return
       setPreview(previous => ({
-        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [], slides: data.slides ?? [], media: [] },
+        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [], slides: data.slides ?? [], media: [], info: data.info ?? EMPTY_INFO },
         phase: data.phase ?? null,
         startedMs: previous && previous.phase === (data.phase ?? null) ? previous.startedMs : Date.now(),
       }))
@@ -243,8 +244,60 @@ function PhaseScreen({ phase, label, clock, display }: { phase: PhaseState; labe
   }
 }
 
+type InfoContext = { info: ScreenInfo; date: string; weekday: number }
+const AUTO_FRIDAY: ScreenSlide = { id: -1, type: 'friday', mediaId: null, ref: null, title: '', body: '', url: '', durationS: 15, exclusive: false, fullscreen: false, schedule: { from: null, until: null, days: [], start: null, end: null } }
+const shortDate = (iso: string) => longDate(iso, false).replace(/ \d{4}$/, '')
+const Li = ({ k, v, className }: { k: React.ReactNode; v: React.ReactNode; className?: string }) => <div className={`tv-li ${className ?? ''}`}><span>{k}</span><b>{v}</b></div>
+
+/** Officers, the cash book, kajian, and quotes, drawn from the snapshot's `info`. */
+function InfoSlide({ slide, ctx }: { slide: ScreenSlide; ctx: InfoContext }) {
+  const { info, date, weekday } = ctx
+  switch (slide.type) {
+    case 'quote': {
+      const quote = quoteAt(info.quotes, Math.floor(Date.now() / ((slide.durationS ?? 10) * 1000)))
+      return <div className="tv-info tv-quote">{quote && <><p>“{quote.text}”</p>{quote.source && <small>{quote.source}</small>}</>}</div>
+    }
+    case 'finance': {
+      const book = info.books.find(b => b.id === slide.ref)
+      if (!book) return null
+      return <div className="tv-info"><h2>{book.name}</h2>
+        <div className="tv-list">
+          <Li k="Saldo awal" v={rupiah(book.opening)} /><Li k="Pemasukan" v={rupiah(book.income)} /><Li k="Pengeluaran" v={rupiah(book.expense)} />
+          <Li className="total" k="Saldo" v={rupiah(book.balance)} />
+        </div>
+        {book.lines.length > 0 && <div className="tv-list">{book.lines.slice(0, 4).map(line =>
+          <Li key={line.id} k={`${shortDate(line.date)} · ${line.note}`} v={<span className={line.kind === 'in' ? 'in' : ''}>{line.kind === 'in' ? '+' : '−'}{rupiah(line.amount).slice(3)}</span>} />)}</div>}
+      </div>
+    }
+    case 'kajian': {
+      const list = upcomingKajian(info.kajian, date)
+      const first = list[0]
+      if (list.length === 1 && first.mediaId) return <div className="tv-info"><div className="tv-poster"><img src={mediaUrl(first.mediaId)} alt="" />
+        <div><div className="sub">Kajian · {longDate(first.date)}{first.time && `, ${first.time}`}</div><h2>{first.title}</h2>{first.speaker && <div className="sub">{first.speaker}{first.place && ` · ${first.place}`}</div>}</div></div></div>
+      return <div className="tv-info"><h2>Jadwal kajian</h2><div className="tv-list">{list.map(k =>
+        <Li key={k.id} k={<>{k.title}{k.speaker && <> · {k.speaker}</>}</>} v={`${k.date === date ? 'Hari ini' : shortDate(k.date)}${k.time ? `, ${k.time}` : ''}`} />)}</div></div>
+    }
+    case 'officers': {
+      const jumat = weekday === 5 ? upcomingFriday(info.friday, date) : null
+      const rows = officersOn(info.officers, weekday).filter(o => !(jumat?.date === date && o.prayer === 'dzuhur'))
+      return <div className="tv-info"><h2>Petugas sholat hari ini</h2><div className="tv-list">
+        {jumat?.date === date && <Li k="Jumat" v={[jumat.imam && `Imam ${jumat.imam}`, jumat.muadzin && `Muadzin ${jumat.muadzin}`].filter(Boolean).join(' · ')} />}
+        {rows.map(o => <Li key={o.prayer} k={PRAYER_NAMES[o.prayer]} v={[o.imam && `Imam ${o.imam}`, o.muadzin && `Muadzin ${o.muadzin}`].filter(Boolean).join(' · ')} />)}
+      </div></div>
+    }
+    case 'friday': {
+      const row = upcomingFriday(info.friday, date)
+      if (!row) return null
+      return <div className="tv-info"><div className="sub">{row.date === date ? 'Hari ini' : longDate(row.date)}</div><h2>Petugas sholat Jumat</h2><div className="tv-list">
+        {row.khatib && <Li k="Khatib" v={row.khatib} />}{row.imam && <Li k="Imam" v={row.imam} />}{row.muadzin && <Li k="Muadzin" v={row.muadzin} />}
+      </div></div>
+    }
+    default: return null
+  }
+}
+
 /** Plays the due slides in turn: images and text for their duration, a video to its end (or its duration). */
-function Stage({ slides, fallback, onCurrent }: { slides: ScreenSlide[]; fallback: React.ReactNode; onCurrent: (slide: ScreenSlide | null) => void }) {
+function Stage({ slides, fallback, onCurrent, ctx }: { slides: ScreenSlide[]; fallback: React.ReactNode; onCurrent: (slide: ScreenSlide | null) => void; ctx: InfoContext }) {
   const [index, setIndex] = useState(0)
   const key = slides.map(slide => slide.id).join(',')
   const current = slides.length ? slides[index % slides.length] : null
@@ -267,6 +320,7 @@ function Stage({ slides, fallback, onCurrent }: { slides: ScreenSlide[]; fallbac
       return <iframe key={current.id} className="tv-slide" title="YouTube" allow="autoplay" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`} />
     }
     case 'web': return <iframe key={current.id} className="tv-slide" title="Halaman web" src={current.url} sandbox="allow-scripts allow-same-origin" />
+    default: return <InfoSlide key={current.id} slide={current} ctx={ctx} />
   }
 }
 
@@ -325,7 +379,6 @@ function App() {
   const settings = content?.settings ?? EMBEDDED
   const config = useMemo(() => prayerConfig(settings), [settings])
   const display = useMemo(() => displayConfig(settings), [settings])
-  const tickerItems = useMemo(() => fillTicker(content?.ticker ?? [], {}), [content])
   const minuteKey = Math.floor(reading.nowMs / 60_000)
   const place = config.place
   const today = mosqueDate(reading.nowMs, place.utcOffsetMin)
@@ -343,9 +396,19 @@ function App() {
   const phase: PhaseState = test
     ? { id: test.phase, prayer: nextObligatory, endsIn: PREVIEW ? 300 - (Math.floor((deviceMs - test.startedMs) / 1000) % 300) : Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
     : phaseAt(times, seconds, friday, display.phases)
-  const slides = useMemo(() => activeSlides(content?.slides ?? [], {
-    date: todayIso, weekday: new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay(), minute: Math.floor(seconds / 60), online,
-  }), [content, todayIso, minuteKey, online]) // eslint-disable-line react-hooks/exhaustive-deps
+  const weekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay()
+  const info = content?.info ?? EMPTY_INFO
+  const minute = Math.floor(seconds / 60)
+  // The officers shown by {imam} and {muadzin}: of the prayer under way, else of the coming one today.
+  const inPrayer = phase.id !== 'normal' && phase.id !== 'syuruq' && OFFICER_PRAYERS.includes(phase.prayer as OfficerPrayer)
+  const officerPrayer = inPrayer ? phase.prayer as OfficerPrayer : OFFICER_PRAYERS.find(key => times[key] * 60 > seconds) ?? null
+  const tickerItems = useMemo(() => fillTicker(content?.ticker ?? [], tickerValues(info, { date: todayIso, weekday, next: officerPrayer, dayNumber: Math.floor(Date.UTC(today.year, today.month - 1, today.day) / 86_400_000) })),
+    [content, todayIso, officerPrayer]) // eslint-disable-line react-hooks/exhaustive-deps
+  const slides = useMemo(() => {
+    const due = activeSlides(content?.slides ?? [], { date: todayIso, weekday, minute, online }).filter(slide => slideHasContent(slide, info, todayIso, weekday))
+    const autoFriday = display.fridaySlide && fridaySlideDue(weekday, minute, times.maghrib, times.dzuhur) && upcomingFriday(info.friday, todayIso) && !due.some(slide => slide.exclusive || slide.type === 'friday')
+    return autoFriday ? [AUTO_FRIDAY, ...due] : due
+  }, [content, todayIso, minuteKey, online, display.fridaySlide, times]) // eslint-disable-line react-hooks/exhaustive-deps
   const [shownSlide, setShownSlide] = useState<ScreenSlide | null>(null)
   const label = (key: PrayerKey | null) => !key ? '' : key === 'dzuhur' && friday ? 'Jumat' : PRAYER_LABELS[key]
 
@@ -404,7 +467,7 @@ function App() {
         </div>)}
       </div>
       <main className="tv-stage">
-        <Stage slides={slides} onCurrent={setShownSlide} fallback={<>
+        <Stage slides={slides} onCurrent={setShownSlide} ctx={{ info, date: todayIso, weekday }} fallback={<>
           <img className="tv-slide tv-art" src={slideUrl} alt="" />
           {phase.id !== 'syuruq' && <div className="tv-caption"><small>{agenda.length ? 'Agenda hari ini' : 'Selamat datang'}</small><strong>{agenda.length ? agenda.join(' · ') : name}</strong></div>}
         </>} />

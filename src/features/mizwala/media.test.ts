@@ -54,7 +54,7 @@ describe('media upload', () => {
     expect(ranged.headers.get('Content-Range')).toBe(`bytes ${PART_SIZE - 2}-${PART_SIZE + 1}/${data.length}`)
     expect([...new Uint8Array(await ranged.arrayBuffer())]).toEqual([...data.slice(PART_SIZE - 2, PART_SIZE + 2)])
     expect((await call(`/api/admin/mizwala/media/${id}/file`, { cookie, headers: { Range: `bytes=${data.length}-` } })).status).toBe(416)
-  })
+  }, 30_000) // moves more than 10 MB through the Worker: slow on a busy machine
 
   it('refuses unknown types, oversized files, wrong part sizes, and an incomplete list of parts', async () => {
     const { cookie } = await bootstrapAdmin()

@@ -107,13 +107,13 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 | `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version` (orientation comes with the display phase) |
 | `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
 | `mizwala_media` | `id` (random, public), `kind` (image, video, audio), `name`, `mime`, `size`, `r2_key` (random, never shown), `upload_id` while unfinished, `ready`, `created_at` |
-| `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; more in phases 6 and 8), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window) |
+| `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; more in phases 6 and 8), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window), `ref` (the book of a finance slide) |
 | `mizwala_ticker` | `id`, `position`, `label` (≤ 40), `text` (1–300), `enabled` |
-| `mizwala_officers_daily` | `weekday`, `prayer`, `imam`, `muadzin` |
+| `mizwala_officers_daily` | `weekday`, `prayer` (key), `imam`, `muadzin` |
 | `mizwala_officers_friday` | `date`, `khatib`, `imam`, `muadzin` |
-| `mizwala_books`, `mizwala_book_lines` | finance books and their lines |
-| `mizwala_posts` | `kind` (kajian, info, agenda), title, body, dates, poster `media_id` |
-| `mizwala_quotes` | `group`, text, source |
+| `mizwala_books`, `mizwala_book_lines` | books (`name`, `opening`, `position`) and lines (`book_id`, `date`, `kind` in/out, `amount` in rupiah, `note`) |
+| `mizwala_kajian` | `title`, `speaker`, `date`, `time`, `place`, poster `media_id` (announcements are text slides; the agenda is `mizwala_agenda`) |
+| `mizwala_quotes` | `text`, `source`, `enabled` |
 | `mizwala_schedule` | manual CSV prayer times per date (minutes after midnight; Imsak and Terbit nullable) |
 | `mizwala_month_starts`, `mizwala_agenda` | declared Hijri month starts; the mosque's agenda days |
 | `mizwala_audio_schedules` | playlist (JSON of media ids), mode, offset, prayer, catch-up |

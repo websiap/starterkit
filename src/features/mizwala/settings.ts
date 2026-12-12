@@ -58,6 +58,7 @@ const declaration = defineSettings({
     },
     'mizwala.textScale': count('tampilan', 'Ukuran huruf (%)', 100, 80, 140, 'Perbesar kalau tulisan kurang terbaca dari shaf belakang.'),
     'mizwala.showLogo': { section: 'tampilan', type: 'boolean', label: 'Tampilkan logo', description: 'Logo diunggah di halaman Logo & aplikasi.', default: true, public: true },
+    'mizwala.fridaySlide': { section: 'tampilan', type: 'boolean', label: 'Slide petugas Jumat otomatis', description: 'Dari Maghrib hari Kamis sampai Dzuhur hari Jumat, bila petugas Jumat sudah diisi.', default: true, public: true },
     'mizwala.tickerSpeed': {
       section: 'tampilan', type: 'select', label: 'Kecepatan teks berjalan', default: 'normal', public: true,
       options: [{ value: 'slow', label: 'Lambat' }, { value: 'normal', label: 'Sedang' }, { value: 'fast', label: 'Cepat' }],

@@ -72,13 +72,16 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] Migration `mizwala_0004_media_slides`; **Slide** page: image, video (fixed duration or to its end), text announcement, YouTube and web (marked "butuh internet", skipped offline); order by drag and drop or arrows; schedule (dates, weekdays, time window, also across midnight); exclusive; full screen (clock and running text stay). Live preview plays the saved, enabled slides.
 - [x] Slide scheduling as a pure module with tests.
 - [x] Browser check on the user's dev server: uploaded a 3000×2000 JPG (stored 1920×1280, 27 KB) and a 15 MB MP4 (2 parts); slides image 6 s → video to its end (20 s) → text cycled in the preview; drag and drop reordered; a full-screen slide hid the prayer list. Test files and slides removed.
-- [ ] Offline playback from the worker cache (needs a build: `preview`, not run while the user's `dev` is up) and on the real TV: a 100 MB video plays offline after a reboot.
+- [x] Offline playback from the worker cache on a build (checked in phase 6's session): with the server stopped, a reloaded `/tv` showed "Offline · konten tersimpan" and the 15 MB video kept playing and looping from `mizwala-media`.
+- [ ] On the real TV: a 100 MB video plays offline after a reboot.
 
 ### 6. Mosque information
-- [ ] Migration `mizwala_0004_info`: daily officers, Friday officers, finance books and lines, posts (kajian, info, agenda), quotes.
-- [ ] Admin pages for each; CSV import for officers (choose the pattern from `absensi`, `bimbel`, `event`, or `infaqlink`).
-- [ ] Their slide types and shortcodes on the TV; automatic Friday-officers slide (Thursday evening to Friday noon, setting).
-- [ ] Tests: validation, CSV import, finance totals.
+- [x] Migration `mizwala_0005_info`: weekly officers (weekday × prayer), Friday officers by date, cash books and lines, kajian (with an optional poster), quotes. The slides table is rebuilt with more types and `ref` (the book of a finance slide).
+- [x] **Info masjid** page with tabs Petugas, Kas, Kajian, Kutipan. Officers from CSV (`hari,sholat,imam,muadzin` and `tanggal,khatib,imam,muadzin`) with the reader of the schedule import (`lib/schedule-csv.ts`), all or nothing, Indonesian messages per line; templates to download.
+- [x] Slide types Laporan kas (totals and the four latest lines), Jadwal kajian (four soonest; one with a poster shows the poster), Petugas sholat hari ini (Friday Dzuhur from the Friday officers), Petugas Jumat, Kutipan. A slide whose data is empty is skipped. Automatic Friday-officers slide from Thursday's Maghrib to Friday's Dzuhur (setting `mizwala.fridaySlide`, on by default).
+- [x] Shortcodes filled on the TV: `{imam}`/`{muadzin}` (the prayer under way, else the coming one today; Friday Dzuhur from the Friday officers), `{jumat}`, `{kas}` (first book's balance), `{quote}` (one a day).
+- [x] Tests: pure rules (shortcodes, Friday window, kajian order, formats), CSV import, officer and Friday validation, book totals and refusing to delete a book a slide shows, kajian poster check, snapshot `info`.
+- [x] Browser check on a build (`preview` on 4317; the user's `dev` was not running): data entered through each tab, five info slides cycled in the Slide preview with the right figures (Rp 12.500.000 + 3.250.000 − 450.000 = Rp 15.300.000), shortcodes filled in the running text. Test data removed.
 
 ### 7. Audio
 - [ ] Migration `mizwala_0005_audio`; audio library categories (adzan, tarhim, murottal, beep).
@@ -105,6 +108,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: Phase 6. Posts were narrowed to kajian: announcements are text slides (phase 5) and the agenda already exists (phase 2). Quote groups were left out (one list, enabled or hidden). The snapshot carries the latest 60 Friday rows and kajian and 8 lines per book, never filtered by today's date, so its version changes only with the data. Book lines have no foreign key (backups restore table by table); the server deletes a book's lines with it. Media used as a kajian poster cannot be deleted, like media a slide uses. The 10 MB upload test got a 30 s limit after timing out once under a full parallel run.
 
 - 2026-12-12: Phase 5. Every file uses the multipart upload (an image is one part), so there is one protocol to test. The manifest carries id, kind, type, and size, no SHA-256: hashing a large video in the browser costs memory, ids never change content, and the TV checks the size. R2 is touched only by Worker routes; a media row is deleted before its object, so a failed R2 delete leaves an orphan object, never a broken slide. Slides "relative to a prayer" are left out for now (time windows cover most uses); the theme's background image is dropped in favour of full-screen image slides. Fixed during the check: "0.1 MB" shown for an empty library, and a large image kept its pixels when the shrunk copy was heavier.
 

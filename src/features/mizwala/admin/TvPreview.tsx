@@ -7,17 +7,20 @@ import { Label } from '@/ui/components/label'
 import { PHASE_LABELS, type PhaseId } from '../lib/phases'
 import type { TickerItem } from '../lib/ticker'
 import type { ScreenSlide } from '../lib/slides'
+import type { ScreenInfo } from '../lib/info'
+import { useQuery } from '@tanstack/react-query'
 
 const selectClass = 'h-9 rounded-md border border-input bg-background px-3 text-sm'
 const PHASES: (PhaseId | 'normal')[] = ['normal', 'menjelang', 'adzan', 'iqomah', 'sholat', 'khutbah', 'syuruq']
 
 export default function TvPreview({ settings, ticker, slides, initialPhase = 'normal', description = 'Berubah seketika saat isian diubah, sebelum disimpan.' }: { settings: Record<string, unknown> | null; ticker: TickerItem[]; slides?: ScreenSlide[]; initialPhase?: PhaseId; description?: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  const info = useQuery<ScreenInfo>({ queryKey: ['/api/admin/mizwala/info/screen'] }).data
   const [phase, setPhase] = useState<PhaseId>(initialPhase)
   const send = useCallback(() => {
     if (!settings) return
-    frame.current?.contentWindow?.postMessage({ type: 'mizwala-preview', settings, ticker, slides, phase: phase === 'normal' ? null : phase }, location.origin)
-  }, [settings, ticker, slides, phase])
+    frame.current?.contentWindow?.postMessage({ type: 'mizwala-preview', settings, ticker, slides, info, phase: phase === 'normal' ? null : phase }, location.origin)
+  }, [settings, ticker, slides, info, phase])
 
   useEffect(() => { send() }, [send])
   useEffect(() => {

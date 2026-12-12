@@ -2,7 +2,9 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import * as mizwala from './server'
 import * as screens from './screens'
 import * as media from './media'
-import type { SlideInput } from './contract'
+import * as info from './info'
+import type { BookInput, KajianInput, LineInput, QuoteInput, SlideInput } from './contract'
+import type { DailyOfficer, FridayOfficers } from './lib/info'
 import type { MediaKind } from './lib/media'
 import type { ScreenReport } from './contract'
 
@@ -101,6 +103,76 @@ const plugin = definePlugin({
   );
   CREATE INDEX mizwala_slides_media ON mizwala_slides(media_id);`,
     },
+    {
+      // Mosque information, and slides of more types (with `ref`, the book of a finance slide): SQLite cannot widen a
+      // CHECK, so the slides table is rebuilt with its rows.
+      name: 'mizwala_0005_info',
+      sql: `CREATE TABLE mizwala_officers_daily (
+    weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+    prayer TEXT NOT NULL CHECK(prayer IN ('subuh', 'dzuhur', 'ashar', 'maghrib', 'isya')),
+    imam TEXT NOT NULL DEFAULT '' CHECK(length(imam) <= 60),
+    muadzin TEXT NOT NULL DEFAULT '' CHECK(length(muadzin) <= 60),
+    PRIMARY KEY (weekday, prayer)
+  );
+  CREATE TABLE mizwala_officers_friday (
+    date TEXT PRIMARY KEY,
+    khatib TEXT NOT NULL DEFAULT '' CHECK(length(khatib) <= 60),
+    imam TEXT NOT NULL DEFAULT '' CHECK(length(imam) <= 60),
+    muadzin TEXT NOT NULL DEFAULT '' CHECK(length(muadzin) <= 60)
+  );
+  CREATE TABLE mizwala_books (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+    opening INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL
+  );
+  CREATE TABLE mizwala_book_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('in', 'out')),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 120)
+  );
+  CREATE INDEX mizwala_book_lines_book ON mizwala_book_lines(book_id, date);
+  CREATE TABLE mizwala_kajian (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 80),
+    speaker TEXT NOT NULL DEFAULT '',
+    date TEXT NOT NULL,
+    time TEXT NOT NULL DEFAULT '',
+    place TEXT NOT NULL DEFAULT '',
+    media_id TEXT REFERENCES mizwala_media(id)
+  );
+  CREATE INDEX mizwala_kajian_date ON mizwala_kajian(date);
+  CREATE TABLE mizwala_quotes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL CHECK(length(text) BETWEEN 1 AND 400),
+    source TEXT NOT NULL DEFAULT '' CHECK(length(source) <= 100),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1))
+  );
+  CREATE TABLE mizwala_slides_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('image', 'video', 'text', 'youtube', 'web', 'quote', 'finance', 'kajian', 'officers', 'friday')),
+    media_id TEXT REFERENCES mizwala_media(id),
+    ref INTEGER,
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    duration_s INTEGER,
+    exclusive INTEGER NOT NULL DEFAULT 0,
+    fullscreen INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    schedule TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  INSERT INTO mizwala_slides_new (id, position, type, media_id, title, body, url, duration_s, exclusive, fullscreen, enabled, schedule, created_at)
+    SELECT id, position, type, media_id, title, body, url, duration_s, exclusive, fullscreen, enabled, schedule, created_at FROM mizwala_slides;
+  DROP TABLE mizwala_slides;
+  ALTER TABLE mizwala_slides_new RENAME TO mizwala_slides;
+  CREATE INDEX mizwala_slides_media ON mizwala_slides(media_id);`,
+    },
   ],
   rowlessTables: ['mizwala_pairings'],
   rpc: {
@@ -137,6 +209,27 @@ const plugin = definePlugin({
     mizwalaUpdateSlide: write(({ sql }: RpcContext, id: number, input: SlideInput) => media.updateSlide(sql, id, input)),
     mizwalaReorderSlides: write(({ sql }: RpcContext, ids: number[]) => media.reorderSlides(sql, ids)),
     mizwalaDeleteSlide: write(({ sql }: RpcContext, id: number) => media.deleteSlide(sql, id)),
+    mizwalaScreenInfo: read(({ sql }: RpcContext) => info.screenInfo(sql)),
+    mizwalaOfficers: read(({ sql }: RpcContext) => info.officers(sql)),
+    mizwalaSaveDailyOfficers: write(({ sql }: RpcContext, rows: DailyOfficer[]) => info.saveDailyOfficers(sql, rows)),
+    mizwalaSaveFriday: write(({ sql }: RpcContext, row: FridayOfficers) => info.saveFriday(sql, row)),
+    mizwalaDeleteFriday: write(({ sql }: RpcContext, date: string) => info.deleteFriday(sql, date)),
+    mizwalaImportOfficers: write(({ sql }: RpcContext, kind: 'daily' | 'friday', csv: string) => info.importOfficers(sql, kind, csv)),
+    mizwalaBooks: read(({ sql }: RpcContext) => info.books(sql)),
+    mizwalaBook: read(({ sql }: RpcContext, id: number) => info.book(sql, id)),
+    mizwalaAddBook: write(({ sql }: RpcContext, input: BookInput) => info.addBook(sql, input)),
+    mizwalaUpdateBook: write(({ sql }: RpcContext, id: number, input: BookInput) => info.updateBook(sql, id, input)),
+    mizwalaDeleteBook: write(({ sql }: RpcContext, id: number) => info.deleteBook(sql, id)),
+    mizwalaAddBookLine: write(({ sql }: RpcContext, bookId: number, input: LineInput) => info.addLine(sql, bookId, input)),
+    mizwalaDeleteBookLine: write(({ sql }: RpcContext, id: number) => info.deleteLine(sql, id)),
+    mizwalaKajian: read(({ sql }: RpcContext) => info.kajian(sql)),
+    mizwalaAddKajian: write(({ sql }: RpcContext, input: KajianInput) => info.addKajian(sql, input)),
+    mizwalaUpdateKajian: write(({ sql }: RpcContext, id: number, input: KajianInput) => info.updateKajian(sql, id, input)),
+    mizwalaDeleteKajian: write(({ sql }: RpcContext, id: number) => info.deleteKajian(sql, id)),
+    mizwalaQuotes: read(({ sql }: RpcContext) => info.quotes(sql)),
+    mizwalaAddQuote: write(({ sql }: RpcContext, input: QuoteInput) => info.addQuote(sql, input)),
+    mizwalaUpdateQuote: write(({ sql }: RpcContext, id: number, input: QuoteInput) => info.updateQuote(sql, id, input)),
+    mizwalaDeleteQuote: write(({ sql }: RpcContext, id: number) => info.deleteQuote(sql, id)),
     mizwalaTestPhase: read(({ state }: RpcContext, phase: string | null) => screens.sendTest(state, phase)),
   },
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),

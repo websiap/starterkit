@@ -16,7 +16,7 @@ import SectionForm from './SectionForm'
 import TvPreview from './TvPreview'
 
 const TICKER = '/api/admin/mizwala/ticker'
-const SHORTCODE_HELP: Record<string, string> = { imam: 'imam sholat berikutnya', muadzin: 'muadzin sholat berikutnya', jumat: 'petugas Jumat terdekat', kas: 'saldo kas', quote: 'kutipan acak' }
+const SHORTCODE_HELP: Record<string, string> = { imam: 'imam sholat yang berlangsung atau berikutnya', muadzin: 'muadzinnya', jumat: 'petugas Jumat terdekat', kas: 'saldo buku kas pertama', quote: 'kutipan, berganti tiap hari' }
 
 function TickerCard() {
   const { data } = useQuery<{ rows: TickerRow[] }>({ queryKey: [TICKER] })
@@ -39,7 +39,7 @@ function TickerCard() {
   const rows = data?.rows ?? []
   return <Card>
     <CardHeader><CardTitle>Teks berjalan</CardTitle>
-      <CardDescription>Baris tampil bergantian di bagian bawah layar. Kode di dalam kurung kurawal diisi otomatis di TV: {SHORTCODES.map(code => <span key={code}><code>{`{${code}}`}</code> {SHORTCODE_HELP[code]}; </span>)}baris yang datanya belum ada tidak ditampilkan (data petugas, kas, dan kutipan menyusul).</CardDescription></CardHeader>
+      <CardDescription>Baris tampil bergantian di bagian bawah layar. Kode di dalam kurung kurawal diisi otomatis di TV: {SHORTCODES.map(code => <span key={code}><code>{`{${code}}`}</code> {SHORTCODE_HELP[code]}; </span>)}baris yang datanya belum ada tidak ditampilkan. Datanya diisi di <Link className="underline" to="/admin/mizwala/info">Info masjid</Link>.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       <form onSubmit={add}><fieldset disabled={busy} className="grid gap-3 sm:grid-cols-[180px_1fr_auto] sm:items-end">
         <div className="space-y-2"><Label htmlFor="ticker-label">Label (boleh kosong)</Label><Input id="ticker-label" maxLength={TICKER_LABEL_MAX} placeholder="Info" value={label} onChange={event => setLabel(event.target.value)} /></div>

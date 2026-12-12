@@ -44,7 +44,7 @@ export function mediaFile(sql: SqlStorage, id: string): { key: string; mime: str
 }
 
 export function listMedia(sql: SqlStorage): MediaList {
-  const rows = sql.exec<MediaRow & { slides: number }>(`SELECT m.*, (SELECT count(*) FROM mizwala_slides s WHERE s.media_id = m.id) AS slides
+  const rows = sql.exec<MediaRow & { slides: number }>(`SELECT m.*, ((SELECT count(*) FROM mizwala_slides s WHERE s.media_id = m.id) + (SELECT count(*) FROM mizwala_kajian k WHERE k.media_id = m.id)) AS slides
     FROM mizwala_media m ORDER BY m.created_at DESC, m.id`).toArray()
   return {
     media: rows.map((row): Media => ({ id: row.id, kind: row.kind, name: row.name, mime: row.mime, size: row.size, ready: row.ready === 1, createdAt: row.created_at, slides: row.slides })),
@@ -58,16 +58,18 @@ export function deleteMedia(sql: SqlStorage, id: string): { key: string; uploadI
   if (!row) return null
   const used = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mizwala_slides WHERE media_id = ?', id).one().n
   if (used) return { error: `Media ini dipakai di ${used} slide. Hapus atau ganti slidenya dulu.`, status: 409 }
+  const posters = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mizwala_kajian WHERE media_id = ?', id).one().n
+  if (posters) return { error: `Media ini dipakai sebagai poster ${posters} kajian. Ganti posternya dulu.`, status: 409 }
   sql.exec('DELETE FROM mizwala_media WHERE id = ?', id)
   return { key: row.r2_key, uploadId: row.ready ? null : row.upload_id }
 }
 
 // Slides.
 
-type SlideDbRow = { id: number; type: SlideType; media_id: string | null; title: string; body: string; url: string; duration_s: number | null; exclusive: number; fullscreen: number; enabled: number; schedule: string; media_name: string | null }
+type SlideDbRow = { id: number; type: SlideType; media_id: string | null; ref: number | null; title: string; body: string; url: string; duration_s: number | null; exclusive: number; fullscreen: number; enabled: number; schedule: string; media_name: string | null }
 
 const slideOf = (row: SlideDbRow): SlideRow => ({
-  id: row.id, type: row.type, mediaId: row.media_id, title: row.title, body: row.body, url: row.url, durationS: row.duration_s,
+  id: row.id, type: row.type, mediaId: row.media_id, ref: row.ref, title: row.title, body: row.body, url: row.url, durationS: row.duration_s,
   exclusive: row.exclusive === 1, fullscreen: row.fullscreen === 1, enabled: row.enabled === 1, schedule: JSON.parse(row.schedule) as SlideSchedule, mediaName: row.media_name,
 })
 
@@ -76,6 +78,7 @@ export function listSlides(sql: SqlStorage): { slides: SlideRow[] } {
 }
 
 function mediaProblem(sql: SqlStorage, input: SlideInput): Failure | null {
+  if (input.type === 'finance' && !sql.exec('SELECT 1 FROM mizwala_books WHERE id = ?', input.ref).toArray().length) return { error: 'Buku kas tidak ditemukan.', status: 400 }
   if (!input.mediaId) return null
   const media = sql.exec<{ kind: MediaKind; ready: number }>('SELECT kind, ready FROM mizwala_media WHERE id = ?', input.mediaId).toArray()[0]
   if (!media || !media.ready) return { error: 'Media tidak ditemukan atau belum selesai diunggah.', status: 400 }
@@ -83,20 +86,20 @@ function mediaProblem(sql: SqlStorage, input: SlideInput): Failure | null {
   return null
 }
 
-const values = (input: SlideInput) => [input.type, input.mediaId, input.title, input.body, input.url, input.durationS, input.exclusive ? 1 : 0, input.fullscreen ? 1 : 0, input.enabled ? 1 : 0, JSON.stringify(input.schedule)]
+const values = (input: SlideInput) => [input.type, input.mediaId, input.ref, input.title, input.body, input.url, input.durationS, input.exclusive ? 1 : 0, input.fullscreen ? 1 : 0, input.enabled ? 1 : 0, JSON.stringify(input.schedule)]
 
 export function addSlide(sql: SqlStorage, input: SlideInput): { slides: SlideRow[] } | Failure {
   const problem = mediaProblem(sql, input)
   if (problem) return problem
-  sql.exec(`INSERT INTO mizwala_slides (position, type, media_id, title, body, url, duration_s, exclusive, fullscreen, enabled, schedule)
-    VALUES ((SELECT coalesce(max(position), 0) + 1 FROM mizwala_slides), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...values(input))
+  sql.exec(`INSERT INTO mizwala_slides (position, type, media_id, ref, title, body, url, duration_s, exclusive, fullscreen, enabled, schedule)
+    VALUES ((SELECT coalesce(max(position), 0) + 1 FROM mizwala_slides), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...values(input))
   return listSlides(sql)
 }
 
 export function updateSlide(sql: SqlStorage, id: number, input: SlideInput): { slides: SlideRow[] } | Failure | null {
   const problem = mediaProblem(sql, input)
   if (problem) return problem
-  const done = sql.exec(`UPDATE mizwala_slides SET type = ?, media_id = ?, title = ?, body = ?, url = ?, duration_s = ?, exclusive = ?, fullscreen = ?, enabled = ?, schedule = ?
+  const done = sql.exec(`UPDATE mizwala_slides SET type = ?, media_id = ?, ref = ?, title = ?, body = ?, url = ?, duration_s = ?, exclusive = ?, fullscreen = ?, enabled = ?, schedule = ?
     WHERE id = ? RETURNING id`, ...values(input), id).toArray().length
   return done ? listSlides(sql) : null
 }
@@ -113,10 +116,10 @@ export function deleteSlide(sql: SqlStorage, id: number): { slides: SlideRow[] }
   return sql.exec('DELETE FROM mizwala_slides WHERE id = ? RETURNING id', id).toArray().length ? listSlides(sql) : null
 }
 
-/** The enabled slides as screens get them, and the manifest of the files they use. */
-export function screenSlides(sql: SqlStorage): { slides: ScreenSlide[]; media: ManifestItem[] } {
+/** The enabled slides as screens get them, and the manifest of the files they and `extraIds` (kajian posters) use. */
+export function screenSlides(sql: SqlStorage, extraIds: string[] = []): { slides: ScreenSlide[]; media: ManifestItem[] } {
   const slides = listSlides(sql).slides.filter(slide => slide.enabled).map(({ enabled: _enabled, mediaName: _name, ...slide }) => slide)
-  const ids = [...new Set(slides.flatMap(slide => slide.mediaId ? [slide.mediaId] : []))].sort()
+  const ids = [...new Set([...slides.flatMap(slide => slide.mediaId ? [slide.mediaId] : []), ...extraIds])].sort()
   const media = ids.flatMap(id => sql.exec<MediaRow>('SELECT * FROM mizwala_media WHERE id = ? AND ready = 1', id).toArray().map(row => ({ id: row.id, kind: row.kind, mime: row.mime, size: row.size })))
   return { slides, media }
 }

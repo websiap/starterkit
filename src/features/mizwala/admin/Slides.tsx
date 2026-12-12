@@ -13,7 +13,7 @@ import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
 import { getPublicSettings } from '@/ui/site'
 import { request } from '@/ui/shared'
-import type { MediaList, SlideInput, SlideRow, TickerRow } from '../contract'
+import type { Books, MediaList, SlideInput, SlideRow, TickerRow } from '../contract'
 import { ALWAYS, DEFAULT_DURATION_S, SLIDE_TYPES, type SlideType } from '../lib/slides'
 import { MediaThumb } from './MediaLibrary'
 import TvPreview from './TvPreview'
@@ -21,16 +21,19 @@ import TvPreview from './TvPreview'
 const SLIDES = '/api/admin/mizwala/slides'
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm'
 const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
-const EMPTY: SlideInput = { type: 'image', mediaId: null, title: '', body: '', url: '', durationS: DEFAULT_DURATION_S, exclusive: false, fullscreen: false, enabled: true, schedule: ALWAYS }
+const EMPTY: SlideInput = { type: 'image', mediaId: null, ref: null, title: '', body: '', url: '', durationS: DEFAULT_DURATION_S, exclusive: false, fullscreen: false, enabled: true, schedule: ALWAYS }
 
 function scheduleText(slide: SlideRow) {
   const s = slide.schedule
   const parts = [s.from || s.until ? `${s.from ?? '…'} s.d. ${s.until ?? '…'}` : '', s.days.length ? s.days.map(d => DAYS[d]).join(', ') : '', s.start ? `${s.start}–${s.end}` : '']
   return parts.filter(Boolean).join(' · ') || 'Setiap saat'
 }
-const describe = (slide: SlideRow) => slide.type === 'image' || slide.type === 'video' ? slide.mediaName ?? '(media terhapus)' : slide.type === 'text' ? slide.title || slide.body : slide.url
+const INFO_TEXT: Partial<Record<SlideType, string>> = { quote: 'Kutipan bergantian', kajian: 'Empat kajian terdekat', officers: 'Imam dan muadzin hari ini', friday: 'Jumat terdekat' }
+const describe = (slide: SlideRow, books: Books['books']) => slide.type === 'image' || slide.type === 'video' ? slide.mediaName ?? '(media terhapus)'
+  : slide.type === 'text' ? slide.title || slide.body : slide.type === 'finance' ? books.find(b => b.id === slide.ref)?.name ?? 'Buku kas'
+  : INFO_TEXT[slide.type] ?? slide.url
 
-function SlideForm({ initial, editingId, media, onDone }: { initial: SlideInput; editingId: number | null; media: MediaList | undefined; onDone: () => void }) {
+function SlideForm({ initial, editingId, media, books, onDone }: { initial: SlideInput; editingId: number | null; media: MediaList | undefined; books: Books['books']; onDone: () => void }) {
   const [form, setForm] = useState<SlideInput>(initial)
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<SlideInput>) => setForm(current => ({ ...current, ...patch }))
@@ -51,7 +54,7 @@ function SlideForm({ initial, editingId, media, onDone }: { initial: SlideInput;
   return <form onSubmit={submit}><fieldset disabled={busy} className="space-y-5">
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2"><Label htmlFor="slide-type">Jenis</Label>
-        <select id="slide-type" className={selectClass} value={form.type} onChange={event => { const type = event.target.value as SlideType; set({ type, mediaId: null, durationS: type === 'video' ? null : form.durationS ?? DEFAULT_DURATION_S }) }}>
+        <select id="slide-type" className={selectClass} value={form.type} onChange={event => { const type = event.target.value as SlideType; set({ type, mediaId: null, ref: type === 'finance' ? books[0]?.id ?? null : null, durationS: type === 'video' ? null : form.durationS ?? DEFAULT_DURATION_S }) }}>
           {Object.entries(SLIDE_TYPES).map(([value, type]) => <option key={value} value={value}>{type.label}</option>)}
         </select></div>
       <div className="space-y-2"><Label htmlFor="slide-duration">Durasi (detik)</Label>
@@ -66,6 +69,13 @@ function SlideForm({ initial, editingId, media, onDone }: { initial: SlideInput;
           className={`overflow-hidden rounded-md border-2 text-left ${form.mediaId === item.id ? 'border-primary' : 'border-transparent'}`} onClick={() => set({ mediaId: item.id })}>
           <MediaThumb media={item} className="aspect-video w-full" /><span className="block truncate px-1 py-0.5 text-xs">{item.name}</span></button>)}</div>}
     </div>}
+
+    {form.type === 'finance' && <div className="space-y-2"><Label htmlFor="slide-book">Buku kas</Label>
+      {books.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada buku kas. Buat dulu di <Link className="underline" to="/admin/mizwala/info?tab=kas">Info masjid → Kas</Link>.</p> :
+        <select id="slide-book" className={selectClass} value={form.ref ?? ''} onChange={event => set({ ref: Number(event.target.value) })}>{books.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</div>}
+
+    {(form.type === 'quote' || form.type === 'kajian' || form.type === 'officers' || form.type === 'friday') && <p className="text-sm text-muted-foreground">
+      Isinya diambil dari <Link className="underline" to={`/admin/mizwala/info?tab=${{ quote: 'kutipan', kajian: 'kajian', officers: 'petugas', friday: 'petugas' }[form.type]}`}>Info masjid</Link>. Bila datanya kosong, slide dilewati.</p>}
 
     {form.type === 'text' && <div className="grid gap-4">
       <div className="space-y-2"><Label htmlFor="slide-title">Judul</Label><Input id="slide-title" maxLength={80} value={form.title} onChange={event => set({ title: event.target.value })} placeholder="Kerja bakti" /></div>
@@ -99,6 +109,7 @@ function SlideForm({ initial, editingId, media, onDone }: { initial: SlideInput;
 export default function SlidesPage() {
   const { data } = useQuery<{ slides: SlideRow[] }>({ queryKey: [SLIDES] })
   const media = useQuery<MediaList>({ queryKey: ['/api/admin/mizwala/media'] }).data
+  const books = useQuery<Books>({ queryKey: ['/api/admin/mizwala/info/books'] }).data?.books ?? []
   const tickerRows = useQuery<{ rows: TickerRow[] }>({ queryKey: ['/api/admin/mizwala/ticker'] }).data?.rows
   const [editing, setEditing] = useState<{ id: number | null; input: SlideInput; key: number }>({ id: null, input: EMPTY, key: 0 })
   const [dragged, setDragged] = useState<number | null>(null)
@@ -124,7 +135,7 @@ export default function SlidesPage() {
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,42%)]">
       <div className="space-y-6">
         <Card><CardHeader><CardTitle>{editing.id ? 'Ubah slide' : 'Tambah slide'}</CardTitle></CardHeader>
-          <CardContent><SlideForm key={editing.key} initial={editing.input} editingId={editing.id} media={media} onDone={reset} /></CardContent></Card>
+          <CardContent><SlideForm key={editing.key} initial={editing.input} editingId={editing.id} media={media} books={books} onDone={reset} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Urutan</CardTitle><CardDescription>Seret baris untuk mengubah urutan, atau pakai tombol panah.</CardDescription></CardHeader>
           <CardContent>
             <ol className="divide-y rounded-md border">{slides.length ? slides.map((slide, index) => <li key={slide.id} draggable onDragStart={() => setDragged(slide.id)} onDragOver={event => event.preventDefault()} onDrop={event => drop(event, index)}
@@ -134,7 +145,7 @@ export default function SlidesPage() {
                 <div className="flex flex-wrap items-center gap-2"><strong>{index + 1}. {SLIDE_TYPES[slide.type].label.replace(/ \(.*\)$/, '')}</strong>
                   {!slide.enabled && <Badge variant="outline">Nonaktif</Badge>}{slide.exclusive && <Badge>Eksklusif</Badge>}{slide.fullscreen && <Badge variant="secondary">Layar penuh</Badge>}
                   {SLIDE_TYPES[slide.type].online && <Badge variant="outline">Butuh internet</Badge>}</div>
-                <p className="truncate text-muted-foreground">{describe(slide)} · {slide.durationS === null ? 'sampai selesai' : `${slide.durationS} detik`} · {scheduleText(slide)}</p>
+                <p className="truncate text-muted-foreground">{describe(slide, books)} · {slide.durationS === null ? 'sampai selesai' : `${slide.durationS} detik`} · {scheduleText(slide)}</p>
               </div>
               <div className="flex gap-1">
                 <Button variant="ghost" size="sm" disabled={busy || index === 0} aria-label={`Naikkan slide ${index + 1}`} onClick={() => move(index, index - 1)}>↑</Button>

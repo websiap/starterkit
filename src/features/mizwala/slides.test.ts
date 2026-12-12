@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ALWAYS, activeSlides, scheduled, youtubeId, type ScreenSlide } from './lib/slides'
 
 const slide = (id: number, patch: Partial<ScreenSlide> = {}): ScreenSlide => ({
-  id, type: 'text', mediaId: null, title: `S${id}`, body: '', url: '', durationS: 10, exclusive: false, fullscreen: false, schedule: ALWAYS, ...patch,
+  id, type: 'text', mediaId: null, ref: null, title: `S${id}`, body: '', url: '', durationS: 10, exclusive: false, fullscreen: false, schedule: ALWAYS, ...patch,
 })
 const SATURDAY = { date: '2026-12-12', weekday: 6, minute: 9 * 60, online: true }
 

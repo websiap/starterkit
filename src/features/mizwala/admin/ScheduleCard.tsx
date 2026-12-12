@@ -14,7 +14,7 @@ import { scheduleCsv } from '../lib/schedule-csv'
 
 const TEMPLATE_DAYS = 31
 
-function download(text: string, name: string) {
+export function download(text: string, name: string) {
   const url = URL.createObjectURL(new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }))
   const link = Object.assign(document.createElement('a'), { href: url, download: name })
   link.click()

@@ -21,7 +21,7 @@ export const SCHEDULE_MAX_ROWS = 800
 const MAX_ERRORS = 20
 
 /** RFC 4180 fields: quotes, doubled quotes, and line breaks inside quotes. */
-function records(text: string, delimiter: string): string[][] {
+export function records(text: string, delimiter: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -43,7 +43,7 @@ function records(text: string, delimiter: string): string[][] {
   return rows.filter(cells => cells.some(cell => cell.trim() !== ''))
 }
 
-function parseDate(text: string): string | null {
+export function parseDate(text: string): string | null {
   const value = text.trim()
   const slashed = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)
   const iso = slashed ? `${slashed[3]}-${slashed[2].padStart(2, '0')}-${slashed[1].padStart(2, '0')}` : value
