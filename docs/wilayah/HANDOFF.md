@@ -2,7 +2,7 @@
 
 ## Status
 
-Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`, no
+Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
 tracking `origin/usecase/wilayah`). Pushed on 2026-12-12; not deployed, not released.
 
 Phases 0–5 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
