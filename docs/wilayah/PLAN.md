@@ -87,8 +87,15 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Browser check: no horizontal overflow at 360 px on every public page; screenshots at 500 px and desktop.
 
 ### 5. Wrap-up
-- [ ] README section for the project (a shared file), `src/project/installer.json` if the user wants a catalog
-      release, HANDOFF note for shopkit Phase 3 (export URL and shape).
+- [x] README section for the project (a shared file).
+- [x] `src/project/installer.json` (user, 2026-12-12: list it in the catalog); `release.json` in a test build
+      carries the title and description.
+- [ ] Installer support, on `usecase/installer` (waits for the user's go-ahead): the `ratelimits` binding (refused
+      today as unsupported) and `client/_headers` sent as `assets.config._headers` instead of uploaded as a file
+      (today the static API would lose CORS and `Cache-Control`). Wrangler's own shape, from its source:
+      `{ type: 'ratelimit', name, namespace_id, simple }` and `metadata.assets.config._headers = <file text>`.
+- [ ] Release tag `wilayah/v0.1.0` after the installer can install it (ask first).
+- [x] Note for shopkit's session: the export URL and shape (HANDOFF, "Good to know"; SPEC, "Files").
 
 ### Later (pick with the user)
 - Typo-tolerant search (user, 2026-12-12: noted, not now); village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
@@ -136,3 +143,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
   disabled, the MCP tests that use notes and `site-layout.test.ts` (a project `Layout`) skip by design: 639 passed,
   9 skipped. (3) chrome-devtools-axi: the window does not go below 500 px, and screenshots fail after
   `emulate --viewport`; check 360 px overflow with emulation and `eval`, take screenshots without it.
+- 2026-12-12: Phase 5 started. The installer (`usecase/installer`, `deploy/script.ts`, `deploy/assets.ts`) refuses a
+  release with `ratelimits` and uploads `client/_headers` as a plain file, so `_headers` rules would not apply on an
+  installed Worker. `bun run deploy` (Wrangler) handles both. A release zip built from this branch has
+  `client/_headers` and `ratelimits` in `worker/wrangler.json`.

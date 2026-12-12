@@ -1,4 +1,33 @@
-# Starter
+# Wilayah
+
+A public, read-only API of Indonesia's administrative regions (provinsi, kabupaten/kota, kecamatan, desa/kelurahan)
+with postal codes, for forms and address lookups. No account and no key; CORS is open. The data is Cahya DSN's
+[wilayah](https://github.com/cahyadsn/wilayah) and [wilayah_kodepos](https://github.com/cahyadsn/wilayah_kodepos)
+(MIT), following Kepmendagri No 300.2.2-2138 Tahun 2025.
+
+- **Lists** are static JSON under `public/api/v1/` (wilayah.id's paths and shape), served by Workers static assets:
+  `provinces.json`, `regencies/{province}.json`, `districts/{regency}.json`, `villages/{district}.json`,
+  `export/districts.json`, `version.json`.
+- **Search, detail, and postal lookup** run in the Worker on the same files: `/api/v1/search?q=`,
+  `/api/v1/regions/{code}`, `/api/v1/postal-codes/{code}`, limited to 120 requests per minute per IP.
+- **Pages**: `/` (search), `/dokumentasi` (every endpoint, with examples), `/atribusi` (sources and licenses).
+  `/admin` shows the data version.
+
+```sh
+curl https://YOUR_WORKER/api/v1/districts/35.78.json
+curl 'https://YOUR_WORKER/api/v1/search?q=karang+pilang'
+```
+
+Update the data: change the pinned commits in `scripts/wilayah/sources.json`, then `bun run wilayah:data` (downloads
+and checks the source files into `data/wilayah/`, not committed) and `bun run wilayah:build` (rewrites
+`public/api/v1/`, prints the counts and what changed), review, commit, and deploy. The generated files are committed
+because neither `bun run deploy` nor the release build runs project scripts. `bun scripts/wilayah/bench.ts` times the
+search against the 10 ms CPU of the Free plan.
+
+Design and decisions: [docs/wilayah/SPEC.md](docs/wilayah/SPEC.md); progress: [docs/wilayah/PLAN.md](docs/wilayah/PLAN.md).
+The starterkit reference below covers development, deployment, settings, and backups.
+
+## Starterkit reference
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
 

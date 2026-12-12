@@ -5,7 +5,7 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`, no
 upstream set). Commits are local; nothing is pushed.
 
-Phases 0–4 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
+Phases 0–4 (and most of 5) of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
 (`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
@@ -14,9 +14,9 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phase 5 (wrap-up): a README section for the project, `src/project/installer.json` only if the user wants a catalog
-release (check first that the web installer sends `public/_headers`), and a note for shopkit's session with the
-export URL and shape. Ask the user before pushing, deploying, or releasing.
+Phase 5: README and `src/project/installer.json` are done. Left: installer support for `ratelimits` and `_headers`
+on `usecase/installer` (PLAN, Phase 5; waits for the user's go-ahead, it is another project's branch), then the
+release tag `wilayah/v0.1.0` (ask first). Never push, deploy, or release without asking.
 
 ## Good to know
 
@@ -34,7 +34,7 @@ export URL and shape. Ask the user before pushing, deploying, or releasing.
 - Starter quirk: `/api` responses get `Cache-Control: no-store` on the context; set headers with `c.header` to win.
 - `scripts/release.ts` on `main` runs `vite build` directly and `bun run deploy` runs `bun run build`; neither runs a
   project script first, which is why the generated files are committed. The release zip is 6.2 MB.
-- The web installer may not send `_headers` (PLAN Log, Phase 1); check before a catalog release.
+- The web installer does not send `_headers` and refuses `ratelimits` yet (PLAN Log, Phase 5); `bun run deploy` works.
 - `usecase/shopkit` waits for this project's export: `GET /api/v1/export/districts.json` (shape in SPEC, "Files"),
   with `version.json` for the data version. Tell its session; do not edit that branch from here.
 - Donations' wilayah.id proxy, the compat target, is only in history: `git show 7171c1388:src/features/donations/wilayah.ts`.
