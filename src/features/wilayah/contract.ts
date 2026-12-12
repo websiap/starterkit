@@ -28,8 +28,36 @@ export const ancestorsOf = (code: string): string[] => {
  * `Kab.` → `kab`), every other non-alphanumeric character a separator.
  */
 export const wordsOf = (text: string): string[] =>
-  text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/['’`.]/g, '').split(/[^a-z0-9]+/).filter(Boolean)
+  // Nearly every name is ASCII: skip the Unicode decomposition for those (search runs this on thousands of names).
+  (/^[\x00-\x7f]*$/.test(text) ? text : text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).toLowerCase()
+    .replace(/['\u2019`.]/g, '').split(/[^a-z0-9]+/).filter(Boolean)
 
 /** The search shard of one word: its first three letters, or the whole word when shorter. */
 export const shardOf = (word: string): string => word.slice(0, 3)
+
+export const MAX_QUERY = 100
+export const MAX_LIMIT = 50
+export const DEFAULT_LIMIT = 10
+
+export type SearchQuery = { text: string; words: string[]; levels: Level[] | null; limit: number }
+
+/** The parameters of `GET /api/v1/search`, or the Indonesian reason they are refused. */
+export function parseSearchQuery(params: URLSearchParams): SearchQuery | { error: string } {
+  const raw = params.get('q') ?? ''
+  if (raw.length > MAX_QUERY) return { error: `Kata kunci paling panjang ${MAX_QUERY} karakter.` }
+  const words = wordsOf(raw)
+  if (words.join('').length < 3) return { error: 'Kata kunci minimal 3 huruf.' }
+  let levels: Level[] | null = null
+  const level = params.get('level')
+  if (level) {
+    const names = level.split(',').map(name => name.trim())
+    if (!names.every(name => (LEVELS as readonly string[]).includes(name))) {
+      return { error: `level harus salah satu dari ${LEVELS.join(', ')}.` }
+    }
+    levels = names as Level[]
+  }
+  const limitText = params.get('limit')
+  const limit = limitText === null ? DEFAULT_LIMIT : Number(limitText)
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return { error: `limit harus 1 sampai ${MAX_LIMIT}.` }
+  return { text: words.join(' '), words, levels, limit }
+}

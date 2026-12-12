@@ -68,13 +68,16 @@ Prove the hosting before building on it; each item is a test or a recorded check
       (acceptance 1, 3).
 
 ### 3. Worker endpoints
-- [ ] Plugin skeleton `src/features/wilayah/` (`plugin.ts` with `serverApi`, `contract.ts`, `client.ts`), file reader
-      over `env.ASSETS` with an isolate LRU.
-- [ ] Search: shards, path check, ranking, limits (acceptance 2).
-- [ ] `regions/{code}` and `postal-codes/{kodepos}` (acceptance 3, 4).
-- [ ] ETag/304, `Cache-Control`, Cache API layer, CORS and method checks (acceptance 6).
-- [ ] Rate limit binding `WILAYAH_LIMIT` (`wrangler.jsonc`, `src/project/env.d.ts`) with a mocked test
-      (acceptance 8).
+- [x] File reader over `env.ASSETS` with an isolate LRU and a test override (`files.ts`); answers in `lookup.ts`;
+      limit, version, ETag/304, Cache API, and headers in `http.ts`; thin routes `routes/api/v1/search.ts`,
+      `regions/[code].ts`, `postal-codes/[code].ts`. (`client.ts` waits for Phase 4's pages.)
+- [x] Search: shards, path check, ranking with bare names, limits, prefilter; `scripts/wilayah/bench.ts`
+      (acceptance 2).
+- [x] `regions/{code}` and `postal-codes/{kodepos}` (acceptance 3, 4).
+- [x] ETag/304, `Cache-Control`, Cache API layer, CORS, 503 without data, writes refused (acceptance 6).
+- [x] Rate limit binding `WILAYAH_LIMIT` (`wrangler.jsonc`, `src/project/env.d.ts`), 120/min per IP, tested with
+      the local binding (acceptance 8).
+- [x] Checked with the real files on `vite dev` and on `vite preview` (headers, 304, 404 cached).
 
 ### 4. Pages
 - [ ] `src/project/config.ts`: disable `home` and `notes`; `/app` → `/admin`; `/admin` with version and counts.
@@ -116,4 +119,12 @@ Prove the hosting before building on it; each item is a test or a recorded check
   (`Tu`, `O'o`, `OP`), so search shards also key whole short words. Output: 2,829 search shards (largest `bar`, 87 KB),
   471 postal shards, export 311 KB (92 KB gzipped), version `20260213-2cd4808e`. A rebuild is byte-identical; the
   release zip grows to 6.2 MB with 11,152 asset files.
+- 2026-12-12: Phase 3 done. Found on the way: (1) `env.ASSETS.fetch` with a made-up host answers 403 in `vite dev`
+  (Vite's host check), so the reader asks with the request's origin. (2) The starter's `c.header('Cache-Control',
+  'no-store')` before every `/api` route is copied by Hono onto a returned response; `http.ts` overrides it with
+  `c.header`. (3) The local runtime runs the Rate Limiting binding, so the limit is tested for real. (4) A Write tool
+  turned `\u0300` escapes into literal characters once (`contract.ts`); check for literal combining characters
+  after writing regexes with escapes. (5) Search CPU: four large shards took 11 ms warm in Bun; a substring prefilter
+  for plain names brought it to about 6 ms, cold about 10 ms including file reads. (6) "bandung" listed kecamatan
+  Bandung before Kota/Kabupaten Bandung; opening level words no longer count against an exact match.
 

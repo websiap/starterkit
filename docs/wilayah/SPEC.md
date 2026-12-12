@@ -161,8 +161,11 @@ is not an asset, so the request goes to the Worker, which answers `404` JSON wit
 Three endpoints compute an answer from the static files. They live in the plugin `wilayah` as `serverApi`
 `/api/v1` with `cors: true` (the pattern of `usecase/sheetapi`): no session, CORS `*`, `OPTIONS` answered. They read
 files with `env.ASSETS.fetch` (binding `ASSETS` in `wrangler.jsonc`) through a small file reader, replaced in tests
-because the Vitest pool has no asset layer, and keep parsed files in isolate memory (a
-bounded LRU, a few MB). Each answer carries `Cache-Control: public, max-age=3600`, an `ETag` of the data version and
+because the Vitest pool has no asset layer, and keep parsed files in isolate memory (an LRU of 400 files, a few MB).
+The binding is asked with the request's own origin: on Cloudflare only the path matters, and `vite dev` refuses an
+unknown host. Code: `files.ts` (reader), `lookup.ts` (answers), `http.ts` (limit, version, ETag, cache, headers),
+thin routes under `routes/api/v1/`. The starter sets `Cache-Control: no-store` on the request context for `/api`, and
+Hono copies context headers onto a route's response, so `http.ts` sets its headers with `c.header`. Each answer carries `Cache-Control: public, max-age=3600`, an `ETag` of the data version and
 the URL, `304` on a matching `If-None-Match`, and goes through the Cache API keyed by URL and data version when it
 works. Errors are Indonesian in `{ "error": "…" }`: a bad code or query shape `400`, an unknown code `404`.
 
@@ -184,14 +187,18 @@ Names and queries are split into words the same way (`wordsOf` in `contract.ts`)
 characters. The endpoint loads the shard of each query word (at most four): the first three letters of a longer word,
 where a region's word must start with the query word, or the whole word for a shorter one, where it must equal it.
 It takes the regions found that way and keeps those where every query word starts a word of the full
-path (own name and parents, from `names.json`). Ranking: all words in the own name first, then an exact name match,
-then a higher level (provinsi before desa), then a shorter path, then the code. `level` filters; `limit` is 1–50,
+path (own name and parents, from `names.json`). A plain ASCII name that contains none of the query words is skipped
+before it is split into words, which keeps the heaviest query (four large shards) at about 6 ms warm in
+`scripts/wilayah/bench.ts`. Ranking: all words in the own name first, then an exact name match, where a name's
+opening level words do not count (`Kota Bandung` and `Kabupaten Bandung` match `bandung` exactly), then a higher
+level (provinsi before desa), then a shorter path, then the code. A missing `version.json` or `names.json` is `503`. `level` filters; `limit` is 1–50,
 default 10. No typo tolerance in the first version (decided; noted under PLAN "Later").
 
 ### Detail
 
-`GET /api/v1/regions/{code}` → the region, its level, parents, path, and postal codes (distinct and sorted for a
-kecamatan, one for a desa). Read from the parent's list file and `names.json`.
+`GET /api/v1/regions/{code}` → the region, its level, parents, path, and `postal_codes` (distinct and sorted
+for a kecamatan, the one code of a desa as a one-item list, absent for provinsi and kabupaten/kota). Read from the
+parent's list file, whose `meta.parents` gives the parents.
 
 ```json
 // GET /api/v1/regions/35.78.01
@@ -300,7 +307,8 @@ checked in CI either way):
    `304` on `If-None-Match`, `OPTIONS`, and refuse `POST`.
 7. Building twice from the same sources gives byte-identical files; a broken tuple fails the build with its line; a
    desa whose kecamatan is missing fails the build.
-8. More than the limit from one IP in a minute answers `429` (binding mocked in tests).
+8. More than the limit from one IP in a minute answers `429` with `Retry-After` and CORS (the local runtime runs the
+   Rate Limiting binding, so the test uses the real binding).
 9. `/`, `/cari`, `/dokumentasi`, `/atribusi` render without a session, show the copyright notices, and fit 360 px.
 
 ## Decisions on the open questions (user, 2026-12-12)

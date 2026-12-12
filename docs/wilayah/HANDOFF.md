@@ -5,16 +5,15 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`, no
 upstream set). Commits are local; nothing is pushed.
 
-Phases 0, 1, and 2 of [PLAN.md](PLAN.md) are done. The static API exists: `public/api/v1/` holds 11,142 generated
-files (version `20260213-2cd4808e`) built by `bun run wilayah:build` from the sources pinned in
-`scripts/wilayah/sources.json`. Code: `src/features/wilayah/` `parse.ts`, `contract.ts`, `generate.ts` (pure, tested),
-`plugin.ts` (only `serverApi` `/api/v1` so far), `scripts/wilayah/data.ts` and `build.ts`. `check` and `test` are
-green (67 files, 638 passed, 1 skipped).
+Phases 0–3 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
+version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
+(`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`) with ETag/304, Cache API, CORS, and a
+120/min per-IP limit (`WILAYAH_LIMIT`). `check` and `test` are green (69 files, 656 passed, 1 skipped).
 
 ## Next
 
-Phase 3, step 1: the plugin's file reader over `env.ASSETS` (injectable, since the Vitest pool has no asset layer)
-with an isolate LRU, then search (SPEC, "Search"), detail, postal lookup, headers and cache, rate limit.
+Phase 4, step 1: `src/project/config.ts` disables `home` and `notes`; the plugin serves `/`, `/app` (→ `/admin`),
+and `/admin` with the data version and counts. Then `/cari`, `/dokumentasi`, `/atribusi`, `/atribusi.txt`.
 
 ## Good to know
 
@@ -22,15 +21,16 @@ with an isolate LRU, then search (SPEC, "Search"), detail, postal lookup, header
   Local account `admin` / `Password123!@#`, created on `/setup` when local data is new.
 - Never hand-edit `public/api/v1/`: change the generator, run `bun run wilayah:data && bun run wilayah:build`, commit.
   `full-data.test.ts` regenerates and compares when `data/wilayah/` exists; without it (CI) that test skips.
+- After a change to search, run `bun scripts/wilayah/bench.ts`; the worst warm case is about 6 ms (Free: 10 ms CPU).
 - `vite dev` ignores `public/_headers`; check CORS and caching of static files with
   `bun run build && bunx vite preview --port 5178 --strictPort`. On preview, `OPTIONS` is answered by Vite itself.
-- The Vitest pool has no asset layer and no `env.ASSETS`: Worker endpoints take a file reader; tests inject one
-  (e.g. built by `generate()` from a fixture, as in `generate.test.ts`).
+- The Vitest pool has no asset layer and no `env.ASSETS`: tests call `useFileReader` (`files.ts`) with files from
+  `generate(input())` (`fixture.ts`), and reset it after each test.
+- Starter quirk: `/api` responses get `Cache-Control: no-store` on the context; set headers with `c.header` to win.
 - `scripts/release.ts` on `main` runs `vite build` directly and `bun run deploy` runs `bun run build`; neither runs a
   project script first, which is why the generated files are committed. The release zip is 6.2 MB.
 - The web installer may not send `_headers` (PLAN Log, Phase 1); check before a catalog release.
 - `usecase/shopkit` waits for this project's export: `GET /api/v1/export/districts.json` (shape in SPEC, "Files"),
   with `version.json` for the data version. Tell its session; do not edit that branch from here.
 - Donations' wilayah.id proxy, the compat target, is only in history: `git show 7171c1388:src/features/donations/wilayah.ts`.
-- Rate limit pattern: `usecase/installer` `src/features/installer/relay.ts` and its `ratelimits` entry in `wrangler.jsonc`.
-- zsh: in `git show "${B}:path"` keep the braces.
+- zsh: quote paths with brackets (`"routes/api/v1/regions/[code].ts"`); in `git show "${B}:path"` keep the braces.
