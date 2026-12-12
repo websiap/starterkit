@@ -112,13 +112,14 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Changelog entries in `scripts/wilayah/changelog/` from `build.ts`; `changes.ts` (snapshot, diff, public files)
       with tests; `changes.json` and `changes/{version}.json`; first entry for `20260213-2cd4808e`.
 - [x] `/perubahan`, `/perubahan/{version}`, links from home and footer, `changes.json` on `/dokumentasi`; page tests.
-- [ ] Release (`wilayah/v0.3.0`) and upgrade the install (ask first).
+- [x] Released `wilayah/v0.3.0` on `96dc6f4` (user, 2026-12-13), with phases 8 and 9.
+- [ ] Upgrade the install (the user, from the installer) and check there.
 
 ### 8. Village-level export (user, 2026-12-13: per provinsi)
 - [x] `export/villages/{province}.json` in `generate.ts` (38 files); tests in `generate.test.ts`, `full-data.test.ts`
       (38 files, 83,762 desa, matches `villages/`), `pages.test.ts` ("Coba").
 - [x] `/dokumentasi` entry with a "Coba" form (`/coba?jenis=export-villages`); SPEC "Files" and "Examples".
-- [ ] Release together with phase 7 (user, 2026-12-13: "nanti dulu rilisnya").
+- [x] Released in `wilayah/v0.3.0`.
 
 ### 9. Public MCP (user, 2026-12-13: without login)
 - [x] `mcp.ts` (four read-only tools over `lookup.ts`) and `POST /api/v1/mcp` under the `serverApi` prefix.

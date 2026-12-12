@@ -14,11 +14,11 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phases 7 (data update routine and changelog), 8 (village export per provinsi), and 9 (public MCP at
-`/api/v1/mcp`) are done and committed locally, not pushed; the "Masuk" link is gone from the public header. The user
-put the release off ("nanti dulu rilisnya"). When they say go: push, tag `wilayah/v0.3.0`, upgrade
-https://wilayah.websiap.my.id/ from the installer, then check `/perubahan`, `/api/v1/changes.json`,
-`/api/v1/export/villages/35.json`, and the MCP endpoint there (curl, then a real client such as Claude).
+`wilayah/v0.3.0` (`96dc6f4`: data changelog and `wilayah:update`, no "Masuk" link, village export per provinsi,
+public MCP at `/api/v1/mcp`) is released and in the catalog. The user upgrades https://wilayah.websiap.my.id/ from
+the installer's Perbarui tab (manifest of about 11,570 files goes through the large-JSON relay); then check
+`/api/version` says 0.3.0, `/perubahan`, `/api/v1/changes.json`, `/api/v1/export/villages/35.json` (CORS and
+caching headers), the MCP endpoint with curl (initialize, tools/list, a search), and then a real client (Claude).
 
 ## Good to know
 
