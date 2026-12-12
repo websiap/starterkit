@@ -149,7 +149,7 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation e
 - [x] `DatePicker`/`MomentPicker` replace the browser's date inputs; template example cards due at 17.00
 - [x] Laporan statuses: "Sesuai jadwal", "Tanpa tenggat"; template list "To Do" → "Antrean"; copy uses "kamu"
 - [x] Beranda: "Perlu perhatianmu" heading, calm empty state, "Berikutnya", logo step can be skipped
-- [ ] After main PR #14 (`address`, `siteLink`) merges: `bun run sync-main`, then `address: 'kamu'` and
+- [x] After main PR #14 (`address`, `siteLink`) merges: `bun run sync-main`, then `address: 'kamu'` and
       `siteLink: false` in `src/project/config.ts`
 
 ## Open questions

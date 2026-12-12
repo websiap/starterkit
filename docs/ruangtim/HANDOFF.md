@@ -6,10 +6,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 ## Where things stand
 
 - **UI pass (2026-12-12)**: the review against Linear and its fixes (PLAN.md, "UI pass") are committed on
-  `usecase/ruangtim`, not pushed. `bun run check`, `bun run test` (698 passed), and `init-project --check` pass;
-  checked in the browser on desktop and at 390px. Left to do: main PR #14 (starter option `address: 'kamu'` and
-  `siteLink`; checks green, merging is the user's call), then `bun run sync-main` and set both in
-  `src/project/config.ts`. Not yet checked: dark mode and the login page after the sync.
+  `usecase/ruangtim`, not pushed. Main PR #14 (starter options `address` and `siteLink`) is merged and synced; this
+  project sets `address: 'kamu'` and `siteLink: false`. `bun run check`, `bun run test`, and `init-project --check`
+  pass; checked in the browser on desktop, at 390px, and in dark mode.
 - Shared UI pieces to reuse: `app/nav.tsx` (`AppLink`, `useAppNavigate`: links across `/app` and `/admin`, which are
   separate bundles), `app/page.tsx` (`Toolbar`, `ArchiveToggle`, `Loading`, width rules in its header), `app/DatePicker.tsx`,
   `StatusIcon`/`stageOf` in `board/BoardTools.tsx`. Create dialogs open from anywhere with a `ruangtim:create` event.
