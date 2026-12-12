@@ -1,5 +1,5 @@
 import type { Child } from 'hono/jsx'
-import { APP_NAME } from '@/app.config'
+import { APP_NAME, you } from '@/app.config'
 import type { ConsentLine } from '@/server/tools'
 
 // The two pages of /oauth/authorize: the consent and a plain notice. Server-rendered outside the SPA, with no token in
@@ -55,14 +55,14 @@ export type ConsentProps = { nonce: string; client: string; redirectOrigin: stri
 export function ConsentPage({ nonce, client, redirectOrigin, lines, account }: ConsentProps) {
   return (
     <Frame title="Izinkan akses">
-      <h1>Izinkan {client} memakai akun Anda?</h1>
+      <h1>Izinkan {client} memakai {you('akun Anda', 'akunmu')}?</h1>
       <dl>
         <dt>Kembali ke</dt><dd class="origin">{redirectOrigin}</dd>
         <dt>Akun</dt><dd>{account} di {APP_NAME}</dd>
       </dl>
       <h2>Yang bisa dilakukan aplikasi ini</h2>
       <ul>{lines.map(line => <li class={line.scope === 'mcp:write' ? 'write' : undefined}>{line.text}</li>)}</ul>
-      <p class="muted">Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di <a href="/app/mcp">Koneksi MCP</a>.</p>
+      <p class="muted">{you('Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di', 'Hak akses akunmu tetap berlaku. Kamu bisa mencabut akses kapan saja di')} <a href="/app/mcp">Koneksi MCP</a>.</p>
       <form method="post" action="/oauth/authorize">
         <input type="hidden" name="nonce" value={nonce} />
         <button type="submit" name="decision" value="deny">Tolak</button>
