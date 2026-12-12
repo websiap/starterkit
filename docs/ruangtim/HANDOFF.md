@@ -5,14 +5,16 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **UI pass (2026-12-12)**: the review against Linear and its fixes (PLAN.md, "UI pass") are committed on
-  `usecase/ruangtim`, not pushed. Main PR #14 (starter options `address` and `siteLink`) is merged and synced; this
-  project sets `address: 'kamu'` and `siteLink: false`. `bun run check`, `bun run test`, and `init-project --check`
-  pass; checked in the browser on desktop, at 390px, and in dark mode.
+- **UI pass (2026-12-12)** is done and pushed (PLAN.md, "UI pass"): the review against Linear and its fixes. Main
+  PRs #14 (starter options `address` and `siteLink`) and #15 (the MCP consent test follows `address`) are merged and
+  synced; this project sets `address: 'kamu'` and `siteLink: false`. `bun run check`, `bun run test` (699 passed),
+  and `init-project --check` pass; checked in the browser on desktop, at 390px, and in dark mode. Not yet seen in the
+  browser: the login page while signed out (covered by tests only). Rooms made before the pass keep their "To Do"
+  list; only new rooms get "Antrean".
 - Shared UI pieces to reuse: `app/nav.tsx` (`AppLink`, `useAppNavigate`: links across `/app` and `/admin`, which are
   separate bundles), `app/page.tsx` (`Toolbar`, `ArchiveToggle`, `Loading`, width rules in its header), `app/DatePicker.tsx`,
   `StatusIcon`/`stageOf` in `board/BoardTools.tsx`. Create dialogs open from anywhere with a `ruangtim:create` event.
-- **Invitation email (2026-12-12)** is committed on `usecase/ruangtim`, not pushed yet. It uses the starter's `mail`
+- **Invitation email (2026-12-12)** is committed and pushed on `usecase/ruangtim`. It uses the starter's `mail`
   plugin (main PR #13, merged; Actions merged `main` into this branch). Not yet tried in the browser on ruangtim.
   See "Phase 5: invitation email" below.
 - **Phase 3 is done** (see "Phase 3" below), manual pass included, committed (`9ef5322`). With search, `bun run check`
