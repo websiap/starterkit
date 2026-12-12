@@ -9,8 +9,10 @@ const SHELL_MARKER = 'name="mizwala-shell" content="tv"'
 const NETWORK_TIMEOUT_MS = 5000
 
 const shellPath = path => path === SHELL_PATH
-const staticAsset = url => url.origin === self.location.origin && !url.search &&
-  /^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|ttf|png|jpe?g|webp|avif|svg|ico|mp3|mp4)$/.test(url.pathname)
+// Hashed build files, and the logo by version (`/brand/logo?v=3`: a new upload gets a new version).
+const staticAsset = url => url.origin === self.location.origin && ((!url.search &&
+  /^\/assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|ttf|png|jpe?g|webp|avif|svg|ico|mp3|mp4)$/.test(url.pathname))
+  || (/^\/brand\/logo(?:-dark)?$/.test(url.pathname) && /^\?v=\d+$/.test(url.search)))
 const safeResponse = response => response.ok && !response.redirected && response.type !== 'opaque' && response.headers.get('Vary') !== '*'
 
 self.addEventListener('install', event => {

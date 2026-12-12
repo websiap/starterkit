@@ -78,11 +78,11 @@ A state machine on the TV, from the prayer times and phase settings, recomputed 
 | Khutbah Jumat | Friday Dzuhur, N minutes | calm screen |
 | Syuruq / Dhuha | after sunrise, N minutes | forbidden-time notice, optional sound |
 
-A master switch turns the phases off. Each phase has a "test on TV" button that sends a command over the WebSocket (online only).
+Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Maghrib 5 / Isya 8, sholat 10, khutbah 30, syuruq 15. On Friday Dzuhur is labelled Jumat and goes adzan → khutbah → sholat. Syuruq is a banner on the normal screen, not a full screen. A master switch turns the phases off. Each phase has a "test on TV" button that sends a command over the WebSocket to the connected screens for 30 seconds (online only).
 
 ## Content
 
-- **Theme**: start with 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); colours, logo on/off, text scale, background image. More layouts later.
+- **Theme**: 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); 3 palettes, logo on/off, text scale; background image with media (phase 5). More layouts later.
 - **Slides**: image, video (MP4 H.264), quote, finance report, finance details, kajian, announcement, agenda, daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours, or relative to a prayer); exclusive slides; full-screen mode with chosen overlays (clock, next prayer, running text).
 - **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
 - **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, announcements, agenda; quote groups. CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
@@ -108,7 +108,7 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 | `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
 | `mizwala_media` | `id`, `kind` (image, video, audio), `name`, `r2_key`, `size`, `sha256`, `mime`, `duration_ms`, `created_at` |
 | `mizwala_slides` | `id`, `position`, `type`, `media_id`, `ref_id`, `duration_s`, `options` (JSON), `schedule` (JSON), `exclusive`, `enabled` |
-| `mizwala_ticker` | `id`, `position`, `label`, `text`, `enabled` |
+| `mizwala_ticker` | `id`, `position`, `label` (≤ 40), `text` (1–300), `enabled` |
 | `mizwala_officers_daily` | `weekday`, `prayer`, `imam`, `muadzin` |
 | `mizwala_officers_friday` | `date`, `khatib`, `imam`, `muadzin` |
 | `mizwala_books`, `mizwala_book_lines` | finance books and their lines |

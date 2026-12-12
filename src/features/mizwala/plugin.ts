@@ -58,6 +58,16 @@ const plugin = definePlugin({
     expires_at TEXT NOT NULL
   );`,
     },
+    {
+      name: 'mizwala_0003_ticker',
+      sql: `CREATE TABLE mizwala_ticker (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    label TEXT NOT NULL DEFAULT '' CHECK(length(label) <= 40),
+    text TEXT NOT NULL CHECK(length(text) BETWEEN 1 AND 300),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1))
+  );`,
+    },
   ],
   rowlessTables: ['mizwala_pairings'],
   rpc: {
@@ -76,6 +86,12 @@ const plugin = definePlugin({
     mizwalaRenameScreen: write(({ sql }: RpcContext, id: number, name: string) => screens.renameScreen(sql, id, name)),
     mizwalaRevokeScreen: write(({ sql }: RpcContext, id: number) => screens.revokeScreen(sql, id)),
     mizwalaDeleteScreen: write(({ sql }: RpcContext, id: number) => screens.deleteScreen(sql, id)),
+    mizwalaTicker: read(({ sql }: RpcContext) => mizwala.ticker(sql)),
+    mizwalaAddTicker: write(({ sql }: RpcContext, input: { label: string; text: string; enabled: boolean }) => mizwala.addTicker(sql, input)),
+    mizwalaUpdateTicker: write(({ sql }: RpcContext, id: number, input: { label: string; text: string; enabled: boolean }) => mizwala.updateTicker(sql, id, input)),
+    mizwalaMoveTicker: write(({ sql }: RpcContext, id: number, direction: -1 | 1) => mizwala.moveTicker(sql, id, direction)),
+    mizwalaDeleteTicker: write(({ sql }: RpcContext, id: number) => mizwala.deleteTicker(sql, id)),
+    mizwalaTestPhase: read(({ state }: RpcContext, phase: string | null) => screens.sendTest(state, phase)),
   },
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
   fetch: ({ state, sql }, request) => new URL(request.url).pathname === '/api/tv/live'

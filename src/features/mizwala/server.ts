@@ -1,6 +1,6 @@
 // Mizwala's rules and SQL. Runs only inside the Durable Object.
 import { getSetting } from '@/features/settings/read'
-import type { AgendaItem, Calendar, Schedule, ScheduleImport } from './contract'
+import type { AgendaItem, Calendar, Schedule, ScheduleImport, TickerRow } from './contract'
 import { monthStartProblem, type MonthStart } from './lib/hijri'
 import { parseScheduleCsv, type ScheduleRow } from './lib/schedule-csv'
 
@@ -55,4 +55,36 @@ export function importSchedule(sql: SqlStorage, csv: string): ScheduleImport {
 
 export function clearSchedule(sql: SqlStorage): { deleted: number } {
   return { deleted: sql.exec('DELETE FROM mizwala_schedule RETURNING date').toArray().length }
+}
+
+// Running text rows, in the order the TV shows them.
+
+type TickerDbRow = { id: number; label: string; text: string; enabled: number }
+export function ticker(sql: SqlStorage): { rows: TickerRow[] } {
+  return { rows: sql.exec<TickerDbRow>('SELECT id, label, text, enabled FROM mizwala_ticker ORDER BY position, id').toArray().map(row => ({ ...row, enabled: row.enabled === 1 })) }
+}
+
+export function addTicker(sql: SqlStorage, input: { label: string; text: string; enabled: boolean }): { rows: TickerRow[] } {
+  sql.exec('INSERT INTO mizwala_ticker (position, label, text, enabled) VALUES ((SELECT coalesce(max(position), 0) + 1 FROM mizwala_ticker), ?, ?, ?)', input.label, input.text, input.enabled ? 1 : 0)
+  return ticker(sql)
+}
+
+export function updateTicker(sql: SqlStorage, id: number, input: { label: string; text: string; enabled: boolean }): { rows: TickerRow[] } | null {
+  const done = sql.exec('UPDATE mizwala_ticker SET label = ?, text = ?, enabled = ? WHERE id = ? RETURNING id', input.label, input.text, input.enabled ? 1 : 0, id).toArray().length
+  return done ? ticker(sql) : null
+}
+
+/** Swaps a row with its neighbour above (-1) or below (1); at an end nothing moves. */
+export function moveTicker(sql: SqlStorage, id: number, direction: -1 | 1): { rows: TickerRow[] } | null {
+  const ids = sql.exec<{ id: number }>('SELECT id FROM mizwala_ticker ORDER BY position, id').toArray().map(row => row.id)
+  const from = ids.indexOf(id)
+  if (from < 0) return null
+  const to = from + direction
+  if (to >= 0 && to < ids.length) [ids[from], ids[to]] = [ids[to], ids[from]]
+  ids.forEach((rowId, index) => sql.exec('UPDATE mizwala_ticker SET position = ? WHERE id = ?', index + 1, rowId))
+  return ticker(sql)
+}
+
+export function deleteTicker(sql: SqlStorage, id: number): { rows: TickerRow[] } | null {
+  return sql.exec('DELETE FROM mizwala_ticker WHERE id = ? RETURNING id', id).toArray().length ? ticker(sql) : null
 }

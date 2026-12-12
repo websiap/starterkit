@@ -54,11 +54,14 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] Browser check (fresh build, `preview` on 4317): QR pairing screen; Layar opened from the QR link with the code filled in; the TV showed content 2.5 s after approval; an agenda added in admin reached the TV in about 0.1 s without reload; Layar showed "Online · Konten terbaru · 11 GB kosong · tv-3"; revoking kept the content and showed a new code. Test data removed afterwards.
 
 ### 4. Display: themes, phases, running text
-- [ ] Phase state machine (pure module) with settings per phase; tests over a day's timeline including Friday and Syuruq.
-- [ ] Three themes (landscape sidebar, landscape bottom bar, portrait); colours, text scale, background, logo.
-- [ ] Running text rows and shortcodes (`{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`), filled on the TV.
-- [ ] Admin pages **Tampilan**, **Fase Ibadah** (with "test on TV" over the socket), **Teks Berjalan**.
-- [ ] Check on the real TV: a full phase cycle with shortened durations.
+- [x] Phase state machine (`lib/phases.ts`, pure) with settings per phase (section `fase`, master switch as the section toggle); tests over Maghrib, countdowns, Friday (khutbah instead of iqomah), Syuruq, zero waits, switch off.
+- [x] Three layouts (landscape sidebar, landscape bottom bar, portrait) on one markup with CSS grid areas; three palettes; text scale (sizes in units of the longer screen side); logo on/off (the starter's logo, cached by version in the TV worker). Background image moves to phase 5 (it needs media).
+- [x] Running text rows (`mizwala_0003_ticker`) and shortcodes (`{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`) filled on the TV; a row with a shortcode that has no value is left out. The values come with phase 6 (officers, cash book, quotes).
+- [x] Admin pages **Tampilan** (settings + running text) and **Fase ibadah** (settings + "Uji di TV" over the socket, 30 seconds, "Hentikan uji"). Running text sits on Tampilan instead of its own page.
+- [x] Optional beep (Web Audio, no file) when the adzan countdown starts and when the iqomah ends.
+- [x] Tests: phases, display settings fallback and validation, running text API and snapshot (only shown rows), shortcodes, test command over the socket.
+- [x] Browser check (fresh build): a running text row added in Tampilan scrolled on the TV within seconds; switching to "jadwal di bawah" + "Biru malam" and to portrait + "Terang" followed live (portrait seen in a 432×768 frame); "Menjelang iqomah" from Uji di TV showed the countdown, the shaf message, and the test badge; "Hentikan uji" ended it. Settings reset and the row removed afterwards.
+- [ ] Check on the real TV: a full phase cycle with shortened durations, beep with the kiosk browser's autoplay setting.
 
 ### 5. Media and slides
 - [ ] `MEDIA` R2 binding (`wrangler.jsonc`, `src/project/env.d.ts`), tests with the simulated bucket (as `usecase/absensi`).
@@ -87,6 +90,7 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Their slides and admin pages; tests.
 
 ### 9. Release readiness
+- [ ] TV picks up a new build by itself: after a deploy, a TV that started from its cached page keeps the old bundle until it reloads (seen in phase 4 when the network answer took longer than the worker's 5-second timeout). Report the build in the snapshot and reload when it differs, outside a phase.
 - [ ] Backup page help says R2 media is not in the SQL file (through a project override, not a `main` edit); decide on media export (spec open question 3).
 - [ ] `src/project/installer.json` with title and Indonesian description; `RELEASE_USECASE=mizwala RELEASE_VERSION=… bun scripts/release.ts` builds and fits 3 MB.
 - [ ] Admin guide page (**Bantuan**): setting up the TV, kiosk browser settings, clock advice.
@@ -99,6 +103,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: Phase 4. Display and phase options are ordinary settings (sections `tampilan`, `fase`) so they reach the TV in the snapshot and appear on `/admin/settings` too; the Mizwala pages render the same fields with the starter's `SettingField` (`admin/SectionForm.tsx` repeats the core of the settings page's unexported `SectionCard`). "Uji di TV" is a read RPC that sends a JSON message on the screen sockets; it writes nothing. Phases never cross midnight. The pairing badge moved to the top right so it no longer covers the caption.
 
 - 2026-12-12: Phase 3. The screen secret is an httpOnly cookie, not a bearer token in IndexedDB: the browser sends it with the snapshot request and the WebSocket upgrade (a browser cannot set headers on a socket), and script never sees it. Pairing codes are stored as they are (6 digits, 10 minutes, approval needs an admin), not hashed. The snapshot is kept in localStorage, not IndexedDB: it is small, and one synchronous write makes the switch atomic; media (phase 6) goes to Cache Storage as planned. `afterWrite` wakes screens only after writes that change what they show (Mizwala content, `saveSettings`, `brand*`), not after logins. A restored backup is not a plugin write: screens catch up on their next poll. The TV used to report the version it showed before a switch, so Layar said "Konten lama" until the next poll; it now reports again right after switching.
 

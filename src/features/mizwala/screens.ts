@@ -4,7 +4,7 @@
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { publicSettings } from '@/features/settings/read'
 import type { Screen, ScreenReport, ScreenState, Snapshot } from './contract'
-import { calendar, schedule } from './server'
+import { calendar, schedule, ticker } from './server'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { error: string; status: 400 | 401 | 404 | 429 }
@@ -94,7 +94,10 @@ export function deleteScreen(sql: SqlStorage, id: number): { id: number } | null
 /** The content every screen shows. Pure reads; the order of every list is fixed so equal content hashes equally. */
 export function snapshot(sql: SqlStorage): Snapshot {
   const { monthStarts, agenda } = calendar(sql)
-  return { settings: publicSettings(sql), monthStarts, agenda: agenda.map(({ date, name }) => ({ date, name })), schedule: schedule(sql).rows }
+  return {
+    settings: publicSettings(sql), monthStarts, agenda: agenda.map(({ date, name }) => ({ date, name })), schedule: schedule(sql).rows,
+    ticker: ticker(sql).rows.filter(row => row.enabled).map(({ label, text }) => ({ label, text })),
+  }
 }
 
 export async function snapshotVersion(sql: SqlStorage): Promise<{ body: string; etag: string }> {
@@ -149,4 +152,16 @@ export function notify(state: DurableObjectState, sql: SqlStorage) {
       else socket.send('changed')
     } catch { /* already closing */ }
   }
+}
+
+/**
+ * "Test on TV": every connected screen shows `phase` for a short while (null ends the test). Writes nothing, so it
+ * is a read. Answers how many screens are connected; a screen offline misses the test.
+ */
+export function sendTest(state: DurableObjectState, phase: string | null): { screens: number } {
+  const sockets = state.getWebSockets(SCREEN_TAG)
+  const message = JSON.stringify({ type: 'test', phase })
+  let sent = 0
+  for (const socket of sockets) { try { socket.send(message); sent++ } catch { /* closing */ } }
+  return { screens: sent }
 }

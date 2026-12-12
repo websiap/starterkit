@@ -7,8 +7,16 @@ const correction = (name: string) => ({
   section: 'sholat', type: 'number', label: `Koreksi ${name} (menit)`, default: 0, min: -30, max: 30, integer: true, public: true,
 }) as const
 
+const count = (section: string, label: string, fallback: number, min: number, max: number, description?: string) => ({
+  section, type: 'number', label, description, default: fallback, min, max, integer: true, public: true,
+}) as const
+
 const declaration = defineSettings({
-  sections: [{ id: 'sholat', title: 'Waktu sholat', description: 'Lokasi masjid dan cara menghitung jadwal. Dihitung di TV, jadi tetap jalan tanpa internet.', order: 20 }],
+  sections: [
+    { id: 'sholat', title: 'Waktu sholat', description: 'Lokasi masjid dan cara menghitung jadwal. Dihitung di TV, jadi tetap jalan tanpa internet.', order: 20 },
+    { id: 'tampilan', title: 'Tampilan TV', description: 'Tata letak, warna, dan ukuran huruf layar TV.', order: 21 },
+    { id: 'fase', title: 'Fase ibadah', description: 'Layar berganti sendiri menjelang adzan, saat adzan, menjelang iqomah, dan saat sholat.', order: 22, toggle: 'mizwala.phasesOn' },
+  ],
   settings: {
     'mizwala.address': {
       section: 'site', type: 'text', label: 'Alamat masjid', description: 'Tampil di bawah nama masjid pada layar TV.', default: '', maxLength: 120, public: true,
@@ -39,6 +47,39 @@ const declaration = defineSettings({
     'mizwala.hijriCorrection': {
       section: 'sholat', type: 'number', label: 'Koreksi tanggal Hijriah (hari)', description: 'Geser semua tanggal Hijriah. Awal bulan hasil sidang isbat diatur di halaman Waktu sholat.', default: 0, min: -2, max: 2, integer: true, public: true,
     },
+    'mizwala.layout': {
+      section: 'tampilan', type: 'select', label: 'Tata letak', default: 'sidebar', public: true,
+      options: [{ value: 'sidebar', label: 'Mendatar, jadwal di samping' }, { value: 'bottom', label: 'Mendatar, jadwal di bawah' }, { value: 'portrait', label: 'Tegak (TV diputar)' }],
+    },
+    'mizwala.palette': {
+      section: 'tampilan', type: 'select', label: 'Warna', default: 'zaitun', public: true,
+      options: [{ value: 'zaitun', label: 'Hijau zaitun dan emas' }, { value: 'malam', label: 'Biru malam' }, { value: 'pasir', label: 'Terang (pasir)' }],
+    },
+    'mizwala.textScale': count('tampilan', 'Ukuran huruf (%)', 100, 80, 140, 'Perbesar kalau tulisan kurang terbaca dari shaf belakang.'),
+    'mizwala.showLogo': { section: 'tampilan', type: 'boolean', label: 'Tampilkan logo', description: 'Logo diunggah di halaman Logo & aplikasi.', default: true, public: true },
+    'mizwala.tickerSpeed': {
+      section: 'tampilan', type: 'select', label: 'Kecepatan teks berjalan', default: 'normal', public: true,
+      options: [{ value: 'slow', label: 'Lambat' }, { value: 'normal', label: 'Sedang' }, { value: 'fast', label: 'Cepat' }],
+    },
+    'mizwala.phasesOn': { section: 'fase', type: 'boolean', label: 'Aktifkan fase ibadah', default: true, public: true },
+    'mizwala.beforeAdzanMin': count('fase', 'Menjelang adzan (menit)', 5, 0, 30, '0 = tanpa hitung mundur adzan.'),
+    'mizwala.adzanMin': count('fase', 'Lama adzan (menit)', 4, 1, 15),
+    'mizwala.iqomahSubuh': count('fase', 'Jeda iqomah Subuh (menit)', 10, 0, 30, '0 = langsung sholat.'),
+    'mizwala.iqomahDzuhur': count('fase', 'Jeda iqomah Dzuhur (menit)', 8, 0, 30),
+    'mizwala.iqomahAshar': count('fase', 'Jeda iqomah Ashar (menit)', 8, 0, 30),
+    'mizwala.iqomahMaghrib': count('fase', 'Jeda iqomah Maghrib (menit)', 5, 0, 30),
+    'mizwala.iqomahIsya': count('fase', 'Jeda iqomah Isya (menit)', 8, 0, 30),
+    'mizwala.sholatMin': count('fase', 'Lama sholat (menit)', 10, 1, 30),
+    'mizwala.khutbahMin': count('fase', 'Lama khutbah Jumat (menit)', 30, 10, 60, 'Hari Jumat, setelah adzan Dzuhur: layar khutbah, lalu sholat.'),
+    'mizwala.syuruqMin': count('fase', 'Pemberitahuan syuruq (menit)', 15, 0, 30, 'Setelah matahari terbit: waktu dilarang sholat. 0 = tidak ditampilkan.'),
+    'mizwala.sholatScreen': {
+      section: 'fase', type: 'select', label: 'Layar saat sholat', default: 'clock', public: true,
+      options: [{ value: 'clock', label: 'Gelap dengan jam kecil' }, { value: 'black', label: 'Gelap total' }, { value: 'calm', label: 'Tenang, dengan nama sholat' }],
+    },
+    'mizwala.iqomahMessage': {
+      section: 'fase', type: 'text', label: 'Pesan menjelang iqomah', default: 'Luruskan dan rapatkan shaf', maxLength: 80, public: true,
+    },
+    'mizwala.beep': { section: 'fase', type: 'boolean', label: 'Bunyi beep', description: 'Saat hitung mundur adzan mulai dan saat iqomah. Aktifkan juga izin suara otomatis di aplikasi kiosk TV.', default: false, public: true },
   },
 })
 export default declaration

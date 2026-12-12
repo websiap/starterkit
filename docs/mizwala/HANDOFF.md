@@ -4,12 +4,12 @@
 
 - Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala` (from `origin/main` at `195c1d196`). Local commits only, **not pushed**.
 - Phase 1 checked in desktop Chrome, also over ngrok. **The real-TV check is still open** (user chose to go on with phase 2 meanwhile).
-- Phases 2 and 3 are done and checked in a browser (PLAN.md). The `preview` on 4317 runs the phase 3 build; it was started by the agent (ngrok host variable set) and stops when that session ends.
-- Browser profile note: the agent's test browser holds a revoked test screen's cookie and a stored snapshot for `localhost:4317`; harmless.
+- Phases 2, 3, and 4 are done and checked in a browser (PLAN.md). The `preview` on 4317 runs the phase 4 build; it was started by the agent (ngrok host variable set) and stops when that session ends.
+- Local data has a screen named "Utama" that the user paired (not the agent): leave it. The test browser's `/tv` is that screen.
 
 ## Next
 
-0. Phase 4 (display: themes, phases, running text). Pairing and sync now exist, so the real-TV check below can also cover pairing by QR and live updates.
+0. Phase 5 (media and slides): ask before creating the R2 bucket or deploying. The real-TV check below can now also cover pairing by QR, live updates, and a phase cycle (shorten durations in Fase ibadah, or use Uji di TV).
 1. Get the TV to the app over HTTPS (service workers need a secure origin; `localhost` only counts on the same machine). Options to ask the user about: a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's Cloudflare account. Never without asking.
 2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; audio autoplay (not built yet: add a test beep if the user wants it checked now).
 3. Record the results in PLAN.md's Log, answer spec questions 1 and 2, decide with the user whether phase 2 starts as planned.

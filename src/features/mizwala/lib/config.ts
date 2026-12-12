@@ -1,6 +1,7 @@
 // Reads the prayer settings (src/features/mizwala/settings.ts) from a plain key → value map: the TV's embedded public
 // settings, or the admin form's values for its preview. Pure; anything missing or malformed falls back to the default.
 import { METHODS, type MethodId } from './methods'
+import { DEFAULT_PHASES, type PhaseSettings } from './phases'
 import { DEFAULT_OPTIONS, type Obligatory, type Place, type TimesOptions } from './prayer'
 
 export type PrayerConfig = {
@@ -33,5 +34,52 @@ export function prayerConfig(values: Record<string, unknown> | undefined): Praye
     showTerbit: v['mizwala.showTerbit'] !== false,
     hijriCorrection: num(v['mizwala.hijriCorrection'], 0, -2, 2),
     zoneLabel: ZONES[utcOffsetMin],
+  }
+}
+
+// Display and phase settings (sections `tampilan` and `fase`).
+
+export type Layout = 'sidebar' | 'bottom' | 'portrait'
+export type Palette = 'zaitun' | 'malam' | 'pasir'
+export type DisplayConfig = {
+  layout: Layout
+  palette: Palette
+  textScale: number
+  showLogo: boolean
+  tickerSeconds: number // seconds per 100 characters of running text
+  phases: PhaseSettings
+  sholatScreen: 'clock' | 'black' | 'calm'
+  iqomahMessage: string
+  beep: boolean
+}
+
+const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => allowed.includes(value as T) ? value as T : fallback
+const int = (value: unknown, fallback: number, min: number, max: number) => Math.round(num(value, fallback, min, max))
+
+export function displayConfig(values: Record<string, unknown> | undefined): DisplayConfig {
+  const v = values ?? {}
+  const d = DEFAULT_PHASES
+  return {
+    layout: pick(v['mizwala.layout'], ['sidebar', 'bottom', 'portrait'], 'sidebar'),
+    palette: pick(v['mizwala.palette'], ['zaitun', 'malam', 'pasir'], 'zaitun'),
+    textScale: int(v['mizwala.textScale'], 100, 80, 140),
+    showLogo: v['mizwala.showLogo'] !== false,
+    tickerSeconds: { slow: 14, normal: 10, fast: 7 }[pick(v['mizwala.tickerSpeed'], ['slow', 'normal', 'fast'], 'normal')],
+    phases: {
+      on: v['mizwala.phasesOn'] !== false,
+      beforeAdzanMin: int(v['mizwala.beforeAdzanMin'], d.beforeAdzanMin, 0, 30),
+      adzanMin: int(v['mizwala.adzanMin'], d.adzanMin, 1, 15),
+      iqomahMin: {
+        subuh: int(v['mizwala.iqomahSubuh'], d.iqomahMin.subuh, 0, 30), dzuhur: int(v['mizwala.iqomahDzuhur'], d.iqomahMin.dzuhur, 0, 30),
+        ashar: int(v['mizwala.iqomahAshar'], d.iqomahMin.ashar, 0, 30), maghrib: int(v['mizwala.iqomahMaghrib'], d.iqomahMin.maghrib, 0, 30),
+        isya: int(v['mizwala.iqomahIsya'], d.iqomahMin.isya, 0, 30),
+      },
+      sholatMin: int(v['mizwala.sholatMin'], d.sholatMin, 1, 30),
+      khutbahMin: int(v['mizwala.khutbahMin'], d.khutbahMin, 10, 60),
+      syuruqMin: int(v['mizwala.syuruqMin'], d.syuruqMin, 0, 30),
+    },
+    sholatScreen: pick(v['mizwala.sholatScreen'], ['clock', 'black', 'calm'], 'clock'),
+    iqomahMessage: typeof v['mizwala.iqomahMessage'] === 'string' ? v['mizwala.iqomahMessage'] : 'Luruskan dan rapatkan shaf',
+    beep: v['mizwala.beep'] === true,
   }
 }

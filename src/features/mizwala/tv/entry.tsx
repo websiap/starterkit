@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The TV display (/tv): clock with the clock guard, today's prayer times and Hijri date computed here, the
-// next-prayer countdown, one bundled slide, and the service worker for offline starts. Content comes from the last
+// next-prayer countdown, worship phases, running text, one bundled slide, and the service worker for offline starts.
+// Layout, palette, and text scale come from the `tampilan` settings. Content comes from the last
 // snapshot the screen received (kept in localStorage; the page's embedded public settings until the first one). An
 // unpaired screen shows a pairing code; a revoked one keeps its content and shows a new code in a corner.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -9,10 +10,13 @@ import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import type { ScreenState } from '../contract'
 import { advanceClock, parseClockState, readClock, syncClock, type ClockState } from './clock'
-import { prayerConfig } from '../lib/config'
+import { brandOf } from '@/features/brand/brand'
+import { displayConfig, prayerConfig, type DisplayConfig } from '../lib/config'
 import { hijriDate, hijriLabel, holidayOn } from '../lib/hijri'
-import { addDays, dayTimes, hhmm, hhmmss, isoDate, mosqueDate, mosqueSeconds, nextPrayer, PRAYER_LABELS, PRAYER_ORDER, type MosqueDate } from '../lib/prayer'
+import { addDays, dayTimes, hhmm, hhmmss, isoDate, mosqueDate, mosqueSeconds, nextPrayer, PRAYER_LABELS, PRAYER_ORDER, type MosqueDate, type Obligatory, type PrayerKey } from '../lib/prayer'
 import { manualDay } from '../lib/schedule-csv'
+import { phaseAt, type PhaseId, type PhaseState } from '../lib/phases'
+import { fillTicker, type TickerItem } from '../lib/ticker'
 import { Qr } from './Qr'
 import { fetchScreenState, fetchSnapshot, loadSnapshot, requestCode, saveSnapshot, type Stored } from './sync'
 import { TV_CSS } from './style'
@@ -24,6 +28,7 @@ const SYNC_EVERY_MS = 5 * 60_000
 const SAVE_EVERY_MS = 60_000
 const PAIR_POLL_MS = 3_000
 const PING_EVERY_MS = 50_000
+const TEST_SECONDS = 30
 const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
@@ -74,6 +79,7 @@ function useScreen() {
   const [paired, setPaired] = useState<Paired>('unknown')
   const [pending, setPending] = useState<Pending | null>(null)
   const [online, setOnline] = useState(false)
+  const [test, setTest] = useState<{ phase: PhaseId; startedMs: number } | null>(null)
   const storedRef = useRef(stored)
 
   const sync = useCallback(async () => {
@@ -136,7 +142,13 @@ function useScreen() {
       clearInterval(ping)
       socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/tv/live`)
       socket.onopen = () => { delay = 5_000; void sync() }
-      socket.onmessage = (event) => { if (event.data === 'changed') void sync() }
+      socket.onmessage = (event) => {
+        if (event.data === 'changed') { void sync(); return }
+        try {
+          const message = JSON.parse(String(event.data)) as { type?: string; phase?: PhaseId | null }
+          if (message.type === 'test') setTest(message.phase ? { phase: message.phase, startedMs: Date.now() } : null)
+        } catch { /* not ours */ }
+      }
       socket.onclose = (event) => {
         clearInterval(ping)
         if (stopped) return
@@ -152,13 +164,63 @@ function useScreen() {
     return () => { stopped = true; clearTimeout(retry); clearInterval(ping); socket?.close(1000); window.removeEventListener('online', reconnect) }
   }, [paired, sync])
 
-  return { stored, paired, pending, online }
+  // A test ends by itself after TEST_SECONDS.
+  useEffect(() => {
+    if (!test) return
+    const timer = setTimeout(() => setTest(null), TEST_SECONDS * 1000 - (Date.now() - test.startedMs))
+    return () => clearTimeout(timer)
+  }, [test])
+
+  return { stored, paired, pending, online, test }
+}
+
+/** Three short beeps through Web Audio (no file to cache). Silent when the kiosk browser blocks audio. */
+function beep() {
+  try {
+    const context = new AudioContext()
+    for (let i = 0; i < 3; i++) {
+      const tone = context.createOscillator(), gain = context.createGain()
+      tone.frequency.value = 880
+      gain.gain.setValueAtTime(0.25, context.currentTime + i * 0.35)
+      gain.gain.setValueAtTime(0, context.currentTime + i * 0.35 + 0.2)
+      tone.connect(gain).connect(context.destination)
+      tone.start(context.currentTime + i * 0.35)
+      tone.stop(context.currentTime + i * 0.35 + 0.2)
+    }
+    setTimeout(() => void context.close(), 1500)
+  } catch { /* no audio */ }
+}
+
+const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+/** The full-screen phase views. Normal and syuruq return null (syuruq is a banner on the normal screen). */
+function PhaseScreen({ phase, label, clock, display }: { phase: PhaseState; label: string; clock: string; display: DisplayConfig }) {
+  switch (phase.id) {
+    case 'menjelang': return <div className="tv-phase"><small>Menjelang adzan</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div><div className="clock">{clock}</div></div>
+    case 'adzan': return <div className="tv-phase"><small>Waktunya adzan</small><h1>{label}</h1><p>Mari hentikan aktivitas dan jawab panggilan adzan.</p><div className="clock">{clock}</div></div>
+    case 'iqomah': return <div className="tv-phase"><small>Menjelang iqomah</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div>{display.iqomahMessage && <p>{display.iqomahMessage}</p>}</div>
+    case 'khutbah': return <div className="tv-phase dark"><h1>Khutbah Jumat sedang berlangsung</h1><p>Mohon tidak berbicara dan matikan nada dering.</p><div className="clock">{clock}</div></div>
+    case 'sholat':
+      if (display.sholatScreen === 'black') return <div className="tv-phase dark" />
+      if (display.sholatScreen === 'calm') return <div className="tv-phase dark"><h1>Sholat {label}</h1><div className="clock">{clock}</div></div>
+      return <div className="tv-phase dark"><div className="clock">{clock}</div></div>
+    default: return null
+  }
+}
+
+function Ticker({ items, fallback, secondsPer100 }: { items: TickerItem[]; fallback: string; secondsPer100: number }) {
+  if (!items.length) return <div className="tv-ticker"><span>{fallback}</span></div>
+  const length = items.reduce((sum, item) => sum + item.label.length + item.text.length + 6, 0)
+  return <div className="tv-ticker"><span className="run" style={{ ['--dur' as string]: `${Math.max(12, Math.round(length * secondsPer100 / 100) + 8)}s` }}>
+    {items.map((item, index) => <span key={index}>{index > 0 && <i>•</i>}{item.label && <b>{item.label}</b>}{item.text}</span>)}
+  </span></div>
 }
 
 function App() {
   const [clock, setClock] = useState<ClockState | null>(loadClock)
   const [deviceMs, setDeviceMs] = useState(() => Date.now())
-  const { stored, paired, pending, online } = useScreen()
+  const { stored, paired, pending, online, test } = useScreen()
+  const lastPhase = useRef<PhaseId>('normal')
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -194,6 +256,8 @@ function App() {
   const content = stored?.data
   const settings = content?.settings ?? EMBEDDED
   const config = useMemo(() => prayerConfig(settings), [settings])
+  const display = useMemo(() => displayConfig(settings), [settings])
+  const tickerItems = useMemo(() => fillTicker(content?.ticker ?? [], {}), [content])
   const place = config.place
   const today = mosqueDate(reading.nowMs, place.utcOffsetMin)
   const todayIso = isoDate(today)
@@ -202,6 +266,24 @@ function App() {
     const next = addDays(today, 1)
     return [dayTimes(today, place, config.options, manual(today)), dayTimes(next, place, config.options, manual(next))]
   }, [todayIso, config, content]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const seconds = mosqueSeconds(reading.nowMs, place.utcOffsetMin)
+  const friday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay() === 5
+  const next = nextPrayer(times, tomorrow, seconds)
+  const nextObligatory = next.key as Obligatory
+  const phase: PhaseState = test
+    ? { id: test.phase, prayer: nextObligatory, endsIn: Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
+    : phaseAt(times, seconds, friday, display.phases)
+  const label = (key: PrayerKey | null) => !key ? '' : key === 'dzuhur' && friday ? 'Jumat' : PRAYER_LABELS[key]
+
+  useEffect(() => {
+    const previous = lastPhase.current
+    lastPhase.current = phase.id
+    if (display.beep && reading.trusted && ((phase.id === 'menjelang' && previous !== 'menjelang') || (phase.id === 'sholat' && previous === 'iqomah'))) beep()
+  }, [phase.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rootClass = `tv-root p-${display.palette}`
+  const rootStyle = { ['--u' as string]: `${display.textScale / 100}vmax` }
 
   if (!reading.trusted) {
     return <div className="tv-warn" role="alert">
@@ -212,7 +294,7 @@ function App() {
   }
 
   if (paired === 'no' && !stored) {
-    return <div className="tv-pair">
+    return <div className={rootClass} style={rootStyle}><div className="tv-pair">
       <div>
         <h1>Pasangkan layar ini</h1>
         <p>Di HP pengurus, pindai kode QR, atau buka menu <b>Layar</b> di halaman admin lalu ketik kodenya.</p>
@@ -220,41 +302,48 @@ function App() {
         <p>Kode berlaku 10 menit dan diganti otomatis.</p>
       </div>
       {pending && <Qr value={pairUrl(pending.code)} label="Kode QR untuk memasangkan layar" />}
-    </div>
+    </div></div>
   }
 
   const name = siteTitle(settings)
   const address = typeof settings['mizwala.address'] === 'string' ? settings['mizwala.address'] : ''
-  const seconds = mosqueSeconds(reading.nowMs, place.utcOffsetMin)
-  const next = nextPrayer(times, tomorrow, seconds)
+  const brand = brandOf(settings)
+  const logo = display.showLogo && brand.logo ? (display.palette === 'pasir' ? brand.logo.light : brand.logo.dark) : null
   const hijri = hijriDate(today, config.hijriCorrection, content?.monthStarts)
   const holiday = holidayOn(hijri)
   const agenda = content?.agenda.filter(item => item.date === todayIso).map(item => item.name) ?? []
   const status = online ? (paired === 'no' ? 'Online · belum dipasangkan' : 'Online') : stored ? 'Offline · konten tersimpan' : 'Offline · belum pernah sinkron'
+  const clockText = hhmmss(seconds)
 
-  return <div className="tv">
-    <aside className="tv-side">
-      <div className="tv-name">{name}</div>
-      {address && <div className="tv-address">{address}</div>}
-      <div className="tv-clock">{hhmmss(seconds)}</div>
-      <div className="tv-date">{dateLabel(today)} · {config.zoneLabel}<br />{hijriLabel(hijri)}{holiday && <> · {holiday}</>}</div>
+  return <div className={rootClass} style={rootStyle}>
+    <div className={`tv l-${display.layout}`}>
+      <header className="tv-head">
+        {logo && <img src={logo} alt="" />}
+        <div><div className="tv-name">{name}</div>{address && <div className="tv-address">{address}</div>}</div>
+      </header>
+      <div className="tv-time">
+        <div className="tv-clock">{display.layout === 'bottom' ? clockText.slice(0, 5) : clockText}</div>
+        <div className="tv-date">{dateLabel(today)} · {config.zoneLabel}<br />{hijriLabel(hijri)}{holiday && <> · {holiday}</>}</div>
+      </div>
       <div className="tv-rows">
         {PRAYER_ORDER.filter(key => (key !== 'imsak' || config.showImsak) && (key !== 'terbit' || config.showTerbit)).map(key => <div key={key} className={key === next.key ? 'tv-row on' : 'tv-row'}>
-          <span>{PRAYER_LABELS[key]}</span><span>{hhmm(times[key])}</span>
+          <span>{label(key)}</span><b>{hhmm(times[key])}</b>
         </div>)}
       </div>
-    </aside>
-    <main className="tv-main">
-      <div className="tv-stage">
+      <main className="tv-stage">
         <img src={slideUrl} alt="" />
         <div className="tv-top">
-          <div className="tv-next">Menuju <b>{PRAYER_LABELS[next.key]}</b><span>{hhmmss(next.inSeconds)}</span></div>
+          <div className="tv-next">Menuju <b>{label(next.key)}</b><span>{hhmmss(next.inSeconds)}</span></div>
           <div className="tv-chip">{status}</div>
         </div>
-        <div className="tv-caption"><small>{agenda.length ? 'Agenda hari ini' : 'Selamat datang'}</small><strong>{agenda.length ? agenda.join(' · ') : name}</strong></div>
-      </div>
-      <div className="tv-ticker">{address || name}</div>
-    </main>
+        {phase.id === 'syuruq'
+          ? <div className="tv-syuruq">Waktu syuruq: belum masuk waktu sholat Dhuha ({countdown(phase.endsIn)} lagi)</div>
+          : <div className="tv-caption"><small>{agenda.length ? 'Agenda hari ini' : 'Selamat datang'}</small><strong>{agenda.length ? agenda.join(' · ') : name}</strong></div>}
+      </main>
+      <Ticker items={tickerItems} fallback={address || name} secondsPer100={display.tickerSeconds} />
+    </div>
+    <PhaseScreen phase={phase} label={label(phase.prayer)} clock={clockText} display={display} />
+    {test && <div className="tv-test">Uji tampilan · {TEST_SECONDS - Math.min(TEST_SECONDS, Math.floor((deviceMs - test.startedMs) / 1000))} detik</div>}
     {paired === 'no' && pending && <div className="tv-pair-badge">
       <Qr value={pairUrl(pending.code)} label="Kode QR untuk memasangkan layar" />
       <div><p>Layar ini belum dipasangkan. Kode:</p><div className="code">{spaced(pending.code)}</div></div>
