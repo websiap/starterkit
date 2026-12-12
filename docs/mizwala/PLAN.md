@@ -35,11 +35,14 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Decide with the user: go on as specified, or change the plan (another device, RTC advice, APK earlier).
 
 ### 2. Mosque settings
-- [ ] `src/features/mizwala/settings.ts`: identity (name, address line), coordinates, time zone, method, ihtiyat, per-prayer corrections, Imsak/Terbit/Dhuha display, Hijri global correction.
-- [ ] Admin pages: **Masjid** (identity, logo through `brand`), **Lokasi & Waktu** (map pick with GPS button, manual coordinates, method, corrections, preview of today's times computed in the browser).
-- [ ] Hijri per-month overrides and holiday/agenda list (migration `mizwala_0001_calendar`).
-- [ ] Manual schedule CSV: template download, upload, per-date override (`mizwala_schedule_overrides`).
-- [ ] Tests: settings validation, CSV parsing and override precedence, Hijri correction.
+- [x] `src/features/mizwala/settings.ts` (all public, so the TV page carries them): address (in the starter's `site` section), coordinates, time zone, method (8), ihtiyat, per-prayer corrections, show Imsak/Terbit, Hijri global correction. Mosque name = `site.title`, relabelled "Nama masjid" in `src/project/settings.overrides.ts` (label only: the starter's shared tests expect its default to stay `APP_NAME`). Dhuha display moved to phase 4 (Syuruq phase).
+- [x] Admin page **Waktu sholat** (`/admin/mizwala/waktu`): coordinates with a GPS button and an OpenStreetMap link (no map library), method, corrections, live preview computed like the TV. No separate **Masjid** page: name, address and logo are on the starter's Settings and Logo pages.
+- [x] Hijri: declared month starts instead of per-month 29/30 (see Log), agenda list; migration `mizwala_0001_calendar` (`mizwala_month_starts`, `mizwala_agenda`, `mizwala_schedule`).
+- [x] Manual schedule CSV: template filled with the computed times of the next 31 days, upload (all or nothing, `,` or `;`, DD/MM/YYYY), replace per date, clear.
+- [x] TV reads the settings (place, method, corrections, display toggles, Hijri correction, address). Declared month starts and the manual schedule reach the TV with the phase 3 snapshot.
+- [x] Tests: methods, corrections, manual override; Hijri (epoch, correction, declared starts, pending start); CSV parsing; admin API (admin only, month starts, agenda, schedule import/clear); settings validation and embedding in `/tv`.
+- [ ] Browser check of the admin page and the TV with saved settings (waiting: the user's `preview` on 4317 runs the phase 1 build).
+- [ ] Compare with an official Kemenag table (waiting for one from the user).
 
 ### 3. Screens and sync
 - [ ] Migration `mizwala_0002_screens`: `mizwala_screens`, `mizwala_pairings` (rowless).
@@ -95,6 +98,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: Phase 2. Hijri corrections are declared month starts (the date isbat announces), not a 29/30 length per month: that is what administrators read in the news, and it needs no chain of lengths. The settings are visible on `/admin/settings` too (a `hidden` setting cannot be saved through the API), so both pages edit the same values. Pure modules shared by TV and admin moved to `src/features/mizwala/lib/`; the method list is its own module so `settings.ts` does not load `adhan`.
 
 - 2026-12-12: User checked `/tv` in desktop Chrome over an ngrok HTTPS URL to `vite preview` (`__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ngrok-free.app`; `vite.config.ts` is a `main` file). DevTools offline + reload: shell and JS from the service worker, clock and prayer times run, status "Offline · konten tersimpan". Failed requests were the expected ones (navigation and warm-up fetch of `/tv`, `/api/tv/time`, `favicon.ico`). Still open: the real TV (STB clock after a power cut, Fully Kiosk autostart).
 

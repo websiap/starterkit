@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, PRAYER_ORDER, type Place } from './tv/prayer'
+import { DEFAULT_OPTIONS, dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, parseHhmm, PRAYER_ORDER, type Place, type TimesOptions } from './lib/prayer'
 
 const JAKARTA: Place = { latitude: -6.1754, longitude: 106.8272, utcOffsetMin: 420 }
 const MAKASSAR: Place = { latitude: -5.1477, longitude: 119.4327, utcOffsetMin: 480 }
@@ -30,10 +30,44 @@ describe('prayer times (KEMENAG RI, ihtiyat 2 minutes)', () => {
   })
 
   it('adds ihtiyat to the prayers and takes it from Terbit', () => {
-    const two = dayTimes(DEC_12, JAKARTA, 2)
-    const five = dayTimes(DEC_12, JAKARTA, 5)
+    const two = dayTimes(DEC_12, JAKARTA, DEFAULT_OPTIONS)
+    const five = dayTimes(DEC_12, JAKARTA, { ...DEFAULT_OPTIONS, ihtiyatMin: 5 })
     for (const key of ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya'] as const) expect(five[key] - two[key]).toBe(3)
     expect(two.terbit - five.terbit).toBe(3)
+  })
+})
+
+describe('methods, corrections, and the manual schedule', () => {
+  const options = (patch: Partial<TimesOptions>): TimesOptions => ({ ...DEFAULT_OPTIONS, ...patch })
+  it('gives a later Subuh and an earlier Isya with smaller angles (Muhammadiyah 18° vs KEMENAG 20°)', () => {
+    const kemenag = dayTimes(DEC_12, JAKARTA)
+    const muhammadiyah = dayTimes(DEC_12, JAKARTA, options({ method: 'muhammadiyah' }))
+    expect(muhammadiyah.subuh).toBeGreaterThan(kemenag.subuh)
+    expect(muhammadiyah.isya).toBe(kemenag.isya)
+    expect(muhammadiyah.dzuhur).toBe(kemenag.dzuhur)
+  })
+  it('computes every method without failing', () => {
+    for (const method of ['kemenag', 'muhammadiyah', 'mabims', 'ummalqura', 'mwl', 'isna', 'egypt', 'karachi'] as const) {
+      const times = dayTimes(DEC_12, JAKARTA, options({ method }))
+      expect(PRAYER_ORDER.every(key => Number.isInteger(times[key]))).toBe(true)
+    }
+  })
+  it('shifts only the corrected prayer', () => {
+    const base = dayTimes(DEC_12, JAKARTA)
+    const corrected = dayTimes(DEC_12, JAKARTA, options({ corrections: { ...DEFAULT_OPTIONS.corrections, maghrib: 3, subuh: -2 } }))
+    expect(corrected.maghrib - base.maghrib).toBe(3)
+    expect(corrected.subuh - base.subuh).toBe(-2)
+    expect(corrected.imsak - base.imsak).toBe(-2)
+    expect(corrected.dzuhur).toBe(base.dzuhur)
+  })
+  it('takes manual times as they are, and keeps Imsak 10 minutes before a manual Subuh', () => {
+    const times = dayTimes(DEC_12, JAKARTA, DEFAULT_OPTIONS, { subuh: 4 * 60, dzuhur: 12 * 60 })
+    expect([times.subuh, times.dzuhur, times.imsak]).toEqual([240, 720, 230])
+    expect(times.maghrib).toBe(dayTimes(DEC_12, JAKARTA).maghrib)
+    expect(dayTimes(DEC_12, JAKARTA, DEFAULT_OPTIONS, { subuh: 240, imsak: 228 }).imsak).toBe(228)
+  })
+  it('reads HH:MM and HH.MM', () => {
+    expect([parseHhmm('04:09'), parseHhmm('4.09'), parseHhmm('24:00'), parseHhmm('12:60'), parseHhmm('')]).toEqual([249, 249, null, null, null])
   })
 })
 

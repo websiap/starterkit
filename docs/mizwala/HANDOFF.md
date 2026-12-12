@@ -3,11 +3,12 @@
 ## Status
 
 - Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala` (from `origin/main` at `195c1d196`). Local commits only, **not pushed**.
-- Phase 1 code is done and checked in a desktop browser (see PLAN.md, phase 1). `bun run check`, `bun run test` (600 passed, 7 skipped: `notes` is disabled) and `init-project --check` pass.
-- **Not done: the check on the user's real TV** (Fully Kiosk Browser). It is the gate before phase 2.
+- Phase 1 checked in desktop Chrome, also over ngrok. **The real-TV check is still open** (user chose to go on with phase 2 meanwhile).
+- Phase 2 code and tests are done (PLAN.md, phase 2). Open: a browser check of `/admin/mizwala/waktu` and `/tv` with saved settings.
 
 ## Next
 
+0. Browser check of phase 2 (needs the user's `preview` on 4317 restarted with a new build, or their OK to restart it), then phase 3 (screens and sync).
 1. Get the TV to the app over HTTPS (service workers need a secure origin; `localhost` only counts on the same machine). Options to ask the user about: a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's Cloudflare account. Never without asking.
 2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; audio autoplay (not built yet: add a test beep if the user wants it checked now).
 3. Record the results in PLAN.md's Log, answer spec questions 1 and 2, decide with the user whether phase 2 starts as planned.

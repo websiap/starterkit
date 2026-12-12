@@ -1,0 +1,118 @@
+// Prayer times for one mosque day, computed on the device (TV and admin preview alike; no network). Pure: callers
+// pass the date, the place, and the options. Wall-clock values are minutes after the mosque's midnight, in the mosque's
+// time zone, never the device's.
+import { CalculationMethod, CalculationParameters, Coordinates, PrayerTimes, Rounding } from 'adhan'
+import type { MethodId } from './methods'
+
+export type Place = { latitude: number; longitude: number; utcOffsetMin: number }
+export type MosqueDate = { year: number; month: number; day: number }
+export type PrayerKey = 'imsak' | 'subuh' | 'terbit' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya'
+export type Obligatory = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya'
+export type DayTimes = Record<PrayerKey, number>
+/** Times from the manual schedule (CSV) for one date, minutes after midnight. They replace the computed ones as they are. */
+export type ManualDay = Partial<Record<PrayerKey, number>>
+
+export const PRAYER_LABELS: Record<PrayerKey, string> = {
+  imsak: 'Imsak', subuh: 'Subuh', terbit: 'Terbit', dzuhur: 'Dzuhur', ashar: 'Ashar', maghrib: 'Maghrib', isya: 'Isya',
+}
+export const PRAYER_ORDER: PrayerKey[] = ['imsak', 'subuh', 'terbit', 'dzuhur', 'ashar', 'maghrib', 'isya']
+/** The five prayers a countdown points at (Imsak and Terbit are shown, not counted down to). */
+export const OBLIGATORY: Obligatory[] = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya']
+
+
+export type TimesOptions = { method: MethodId; ihtiyatMin: number; corrections: Record<Obligatory, number> }
+export const DEFAULT_OPTIONS: TimesOptions = { method: 'kemenag', ihtiyatMin: 2, corrections: { subuh: 0, dzuhur: 0, ashar: 0, maghrib: 0, isya: 0 } }
+
+const IMSAK_BEFORE_SUBUH_MIN = 10
+
+function baseParameters(method: MethodId): CalculationParameters {
+  switch (method) {
+    case 'kemenag': return new CalculationParameters(null, 20, 18)
+    case 'muhammadiyah': return new CalculationParameters(null, 18, 18)
+    case 'mabims': return CalculationMethod.Singapore()
+    case 'ummalqura': return CalculationMethod.UmmAlQura()
+    case 'mwl': return CalculationMethod.MuslimWorldLeague()
+    case 'isna': return CalculationMethod.NorthAmerica()
+    case 'egypt': return CalculationMethod.Egyptian()
+    case 'karachi': return CalculationMethod.Karachi()
+  }
+}
+
+/** The method's angles, then ihtiyat added to every prayer (taken from Terbit) and the per-prayer corrections, rounded up. */
+function parameters({ method, ihtiyatMin, corrections }: TimesOptions) {
+  const params = baseParameters(method)
+  params.rounding = Rounding.Up
+  params.adjustments = {
+    fajr: ihtiyatMin + corrections.subuh,
+    sunrise: -ihtiyatMin,
+    dhuhr: ihtiyatMin + corrections.dzuhur,
+    asr: ihtiyatMin + corrections.ashar,
+    maghrib: ihtiyatMin + corrections.maghrib,
+    isha: ihtiyatMin + corrections.isya,
+  }
+  return params
+}
+
+/** Minutes after the mosque's midnight for an instant, in the mosque's time zone. */
+export function wallMinutes(instant: Date, utcOffsetMin: number) {
+  const shifted = new Date(instant.getTime() + utcOffsetMin * 60_000)
+  return shifted.getUTCHours() * 60 + shifted.getUTCMinutes()
+}
+
+/** The mosque's calendar date at an instant (the device's own time zone plays no part). */
+export function mosqueDate(nowMs: number, utcOffsetMin: number): MosqueDate {
+  const shifted = new Date(nowMs + utcOffsetMin * 60_000)
+  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate() }
+}
+
+/** Seconds after the mosque's midnight at an instant. */
+export function mosqueSeconds(nowMs: number, utcOffsetMin: number) {
+  const shifted = new Date(nowMs + utcOffsetMin * 60_000)
+  return shifted.getUTCHours() * 3600 + shifted.getUTCMinutes() * 60 + shifted.getUTCSeconds()
+}
+
+export const isoDate = ({ year, month, day }: MosqueDate) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+export function parseIsoDate(text: string): MosqueDate | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  if (!match) return null
+  const date = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
+  return isoDate(addDays(date, 0)) === text ? date : null
+}
+export function addDays({ year, month, day }: MosqueDate, days: number): MosqueDate {
+  const date = new Date(Date.UTC(year, month - 1, day + days))
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }
+}
+
+export function dayTimes(date: MosqueDate, place: Place, options: TimesOptions = DEFAULT_OPTIONS, manual?: ManualDay | null): DayTimes {
+  // adhan reads the date's local year, month and day; a local-midnight Date carries exactly those in any time zone.
+  const times = new PrayerTimes(new Coordinates(place.latitude, place.longitude), new Date(date.year, date.month - 1, date.day), parameters(options))
+  const wall = (d: Date) => wallMinutes(d, place.utcOffsetMin)
+  const { imsak, ...manualRest } = manual ?? {}
+  const merged = {
+    subuh: wall(times.fajr),
+    terbit: wall(times.sunrise),
+    dzuhur: wall(times.dhuhr),
+    ashar: wall(times.asr),
+    maghrib: wall(times.maghrib),
+    isya: wall(times.isha),
+    ...manualRest,
+  }
+  return { imsak: imsak ?? merged.subuh - IMSAK_BEFORE_SUBUH_MIN, ...merged }
+}
+
+/** The next obligatory prayer after `seconds` (seconds after midnight); after Isya it is tomorrow's Subuh. */
+export function nextPrayer(today: DayTimes, tomorrow: DayTimes, seconds: number): { key: PrayerKey; inSeconds: number } {
+  for (const key of OBLIGATORY) {
+    if (today[key] * 60 > seconds) return { key, inSeconds: today[key] * 60 - seconds }
+  }
+  return { key: 'subuh', inSeconds: 86_400 - seconds + tomorrow.subuh * 60 }
+}
+
+const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
+export const hhmm = (minutes: number) => `${pad(minutes / 60)}:${pad(minutes % 60)}`
+export const hhmmss = (seconds: number) => `${pad(seconds / 3600)}:${pad((seconds % 3600) / 60)}:${pad(seconds % 60)}`
+/** `HH:MM` (or `HH.MM`) to minutes after midnight, or null. */
+export function parseHhmm(text: string): number | null {
+  const match = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/.exec(text.trim())
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+}

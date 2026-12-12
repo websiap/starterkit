@@ -5,6 +5,7 @@ html,body{margin:0;height:100%;background:#14201C;color:#F3EDE0;font-family:syst
 .tv{display:flex;width:100vw;height:100vh}
 .tv-side{width:31vw;box-sizing:border-box;padding:4vh 2.2vw;background:#0F1A17;display:flex;flex-direction:column;gap:1.6vh}
 .tv-name{font-size:2.1vw;font-weight:600;line-height:1.2}
+.tv-address{font-size:1.15vw;color:#A9A291;margin-top:-1vh}
 .tv-clock{font-size:6vw;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;margin-top:1vh}
 .tv-date{font-size:1.35vw;color:#D9D2C1;line-height:1.5}
 .tv-rows{display:flex;flex-direction:column;gap:.3vh;margin-top:1vh}

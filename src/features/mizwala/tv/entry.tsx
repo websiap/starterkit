@@ -1,19 +1,23 @@
 /** @jsxImportSource react */
-// The TV display (/tv). Phase 1, the feasibility check: clock with the clock guard, today's prayer times computed
-// here, the next-prayer countdown, one bundled slide, and the service worker for offline starts. No pairing or
-// snapshot yet (phase 3); the place is fixed until settings exist (phase 2).
+// The TV display (/tv): clock with the clock guard, today's prayer times and Hijri date computed here from the
+// mosque's settings (public settings embedded in the page, so they are cached with it), the next-prayer countdown, one
+// bundled slide, and the service worker for offline starts. Declared month starts, the manual schedule, pairing and
+// the content snapshot come with phase 3.
 import { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import { advanceClock, parseClockState, readClock, syncClock, type ClockState } from './clock'
-import { dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, PRAYER_LABELS, PRAYER_ORDER, type Place } from './prayer'
+import { prayerConfig } from '../lib/config'
+import { hijriDate, hijriLabel, holidayOn } from '../lib/hijri'
+import { addDays, dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, PRAYER_LABELS, PRAYER_ORDER } from '../lib/prayer'
 import { TV_CSS } from './style'
 import slideUrl from './slide.svg'
 
-// Jakarta (Monas), WIB. Replaced by the mosque's settings in phase 2.
-const PLACE: Place = { latitude: -6.1754, longitude: 106.8272, utcOffsetMin: 420 }
-const ZONE_LABEL = 'WIB'
+const SETTINGS = getPublicSettings()
+const CONFIG = prayerConfig(SETTINGS)
+const PLACE = CONFIG.place
+const ADDRESS = typeof SETTINGS['mizwala.address'] === 'string' ? SETTINGS['mizwala.address'] : ''
 const CLOCK_KEY = 'mizwala.clock'
 const SYNC_EVERY_MS = 5 * 60_000
 const SAVE_EVERY_MS = 60_000
@@ -100,8 +104,7 @@ function App() {
   const today = mosqueDate(reading.nowMs, PLACE.utcOffsetMin)
   const todayKey = `${today.year}-${today.month}-${today.day}`
   const [times, tomorrow] = useMemo(() => {
-    const next = mosqueDate(reading.nowMs + 86_400_000, PLACE.utcOffsetMin)
-    return [dayTimes(today, PLACE), dayTimes(next, PLACE)]
+    return [dayTimes(today, PLACE, CONFIG.options), dayTimes(addDays(today, 1), PLACE, CONFIG.options)]
   }, [todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!reading.trusted) {
@@ -114,15 +117,18 @@ function App() {
 
   const seconds = mosqueSeconds(reading.nowMs, PLACE.utcOffsetMin)
   const next = nextPrayer(times, tomorrow, seconds)
+  const hijri = hijriDate(today, CONFIG.hijriCorrection)
+  const holiday = holidayOn(hijri)
   const status = online ? 'Online' : reading.synced ? 'Offline · konten tersimpan' : 'Offline · belum pernah sinkron'
 
   return <div className="tv">
     <aside className="tv-side">
-      <div className="tv-name">{siteTitle(getPublicSettings())}</div>
+      <div className="tv-name">{siteTitle(SETTINGS)}</div>
+      {ADDRESS && <div className="tv-address">{ADDRESS}</div>}
       <div className="tv-clock">{hhmmss(seconds)}</div>
-      <div className="tv-date">{dateLabel(reading.nowMs)} · {ZONE_LABEL}</div>
+      <div className="tv-date">{dateLabel(reading.nowMs)} · {CONFIG.zoneLabel}<br />{hijriLabel(hijri)}{holiday && <> · {holiday}</>}</div>
       <div className="tv-rows">
-        {PRAYER_ORDER.map(key => <div key={key} className={key === next.key ? 'tv-row on' : 'tv-row'}>
+        {PRAYER_ORDER.filter(key => (key !== 'imsak' || CONFIG.showImsak) && (key !== 'terbit' || CONFIG.showTerbit)).map(key => <div key={key} className={key === next.key ? 'tv-row on' : 'tv-row'}>
           <span>{PRAYER_LABELS[key]}</span><span>{hhmm(times[key])}</span>
         </div>)}
       </div>
@@ -136,7 +142,7 @@ function App() {
         </div>
         <div className="tv-caption"><small>Mizwala</small><strong>Uji kelayakan: layar ini tetap jalan tanpa internet.</strong></div>
       </div>
-      <div className="tv-ticker">Metode KEMENAG RI · ihtiyat 2 menit · koordinat contoh: Jakarta</div>
+      <div className="tv-ticker">{ADDRESS || siteTitle(SETTINGS)}</div>
     </main>
   </div>
 }

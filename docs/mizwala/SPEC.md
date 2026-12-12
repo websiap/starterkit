@@ -61,7 +61,7 @@ The TV can only be as right as its clock. Many Android STBs have no battery RTC:
 - Computed in the browser with the `adhan` package (MIT). Methods: KEMENAG RI (Subuh 20°, Isya 18°), Muhammadiyah, MABIMS, Umm al-Qura, MWL, ISNA, Egypt, Karachi. Ihtiyat (default 2 minutes) and a per-prayer minute correction.
 - Inputs: latitude, longitude, time zone (WIB/WITA/WIT or an explicit offset), method. Imsak (10 minutes before Subuh), Terbit, Dhuha shown optionally.
 - **Manual schedule (CSV)**: an uploaded table of dates and times overrides the computed times on the dates it lists; other dates use the method.
-- **Hijri date**: tabular calculation on the TV with a global correction (−2…+2 days) and a per-month override (29, 30, or auto) for the government's isbat decision. Islamic holidays and custom agenda days from a list.
+- **Hijri date**: tabular calculation on the TV with a global correction (−2…+2 days), and **declared month starts** for the government's isbat decision ("1 Ramadhan 1448 = 2027-02-09", within 3 days of the estimate): a declared start wins for 30 days or until the next one, and the days before it stay in the previous month. Islamic holidays built in; custom agenda days from a list.
 - Tests compare the computed times with a fixed table for a few cities and dates.
 
 ## Worship phases
@@ -114,11 +114,12 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 | `mizwala_books`, `mizwala_book_lines` | finance books and their lines |
 | `mizwala_posts` | `kind` (kajian, info, agenda), title, body, dates, poster `media_id` |
 | `mizwala_quotes` | `group`, text, source |
-| `mizwala_schedule_overrides` | manual CSV prayer times per date |
+| `mizwala_schedule` | manual CSV prayer times per date (minutes after midnight; Imsak and Terbit nullable) |
+| `mizwala_month_starts`, `mizwala_agenda` | declared Hijri month starts; the mosque's agenda days |
 | `mizwala_audio_schedules` | playlist (JSON of media ids), mode, offset, prayer, catch-up |
 | `mizwala_ramadhan_nights`, `mizwala_qurban` | phase 8 |
 
-Settings an administrator changes (mosque identity, coordinates, time zone, method, corrections, Hijri corrections, phase durations, theme, sleep schedule, media budget) go in `src/features/mizwala/settings.ts`, read through the starter's settings engine. They reach screens through the snapshot like everything else.
+Settings an administrator changes (mosque name = `site.title`, relabelled in `src/project/settings.overrides.ts`; address; coordinates, time zone, method, corrections, Hijri corrections, phase durations, theme, sleep schedule, media budget) go in `src/features/mizwala/settings.ts`, read through the starter's settings engine. They reach screens through the snapshot like everything else.
 
 ## Access
 
