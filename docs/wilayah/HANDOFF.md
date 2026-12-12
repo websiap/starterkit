@@ -3,7 +3,7 @@
 ## Status
 
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`, no
-upstream set). Commits are local; nothing is pushed.
+tracking `origin/usecase/wilayah`). Pushed on 2026-12-12; not deployed, not released.
 
 Phases 0–5 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
@@ -14,8 +14,8 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Push both branches (this one and `usecase/installer`, whose local commit adds `ratelimits` and `_headers` support),
-deploy the installer, then tag `wilayah/v0.1.0` and install it on a real account: check CORS on
+Both branches are pushed (`usecase/installer` `38ef1bb` adds `ratelimits` and `_headers` support). Deploy the
+installer, then tag `wilayah/v0.1.0` and install it on a real account: check CORS on
 `/api/v1/provinces.json` and the 429 after 120 searches a minute. Each of those steps needs the user's go-ahead.
 
 ## Good to know
