@@ -96,7 +96,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
       `{ type: 'ratelimit', name, namespace_id, simple }` and `metadata.assets.config._headers = <file text>`.
 - [x] Release tag `wilayah/v0.1.0` on `caba7ad` (user, 2026-12-12); the Release workflow built it and uploaded it
       to the installer's R2 bucket.
-- [ ] Install from the catalog on a real account and check CORS on `/api/v1/provinces.json` and the 429.
+- [x] Installed from the catalog at https://wilayah.websiap.my.id/ (user, 2026-12-12) and checked there.
 - [x] Note for shopkit's session: the export URL and shape (HANDOFF, "Good to know"; SPEC, "Files").
 
 ### Later (pick with the user)
@@ -152,3 +152,10 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - 2026-12-12: Installer support done on `usecase/installer` (local commit): `ratelimits` bound, `_headers` and
   `_redirects` sent in `assets.config` and no longer uploaded. This branch's release zip passes the installer's
   `readBundle`, `scriptMetadata`, and `manifestOf` (11,151 files). Not yet tried on a real account.
+- 2026-12-12: First install, at https://wilayah.websiap.my.id/. It first failed with 413 at the assets upload
+  session: the manifest of 11,151 files is 960 KiB, over the installer relay's 512 KB JSON limit; fixed on
+  `usecase/installer` (`280cdef`, large JSON bodies through `/api/relay/upload`). Checked on the install: static
+  files carry `Access-Control-Allow-Origin: *` and the `_headers` `Cache-Control`, `/_headers` is 404; search
+  ("bandung": Kota, then Kabupaten Bandung), detail, postal lookup (97791), every page, 404 for an unknown code,
+  ETag and 304. Rate limit: 200 sequential requests on one connection gave 120 × 200 then 80 × 429, but 380
+  requests in parallel over many connections all passed (the binding is approximate, per instance; SPEC).

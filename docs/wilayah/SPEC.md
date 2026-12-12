@@ -225,6 +225,10 @@ parent's list file, whose `meta.parents` gives the parents.
 Only the Worker endpoints (static files are served before the Worker runs). Per client IP (`CF-Connecting-IP`),
 before any cache lookup: 120 requests per 60 seconds, then `429` with `Retry-After` and `{ "error": "Terlalu banyak
 permintaan. Coba lagi sebentar." }`.
+The binding is approximate (Cloudflare: counts are local per instance and per location, synced in the background,
+with no stated bound). Seen on the first install (2026-12-12): 200 sequential requests on one connection got exactly
+120 answers and then 429s; 380 requests sent ten at a time over separate connections all passed. It holds back one
+client looping on the API, not a spread-out burst; a strict limit would need a Durable Object.
 
 - `main` has no per-IP limit for public routes (auth's `reserveAttemptKeys` writes DO rows; mcp's `RateWindows` in
   `src/features/mcp/limits.ts` is in memory).
