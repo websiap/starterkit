@@ -2,6 +2,7 @@ import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@
 import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
+import * as store from './storefront'
 import type { ProductInput } from './contract'
 import * as general from './general'
 import { migrations } from './migrations'
@@ -41,6 +42,10 @@ const plugin = definePlugin({
     shopkitSearchDistricts: read(({ sql }: RpcContext, q: string) => regions.searchDistricts(sql, q)),
     shopkitSearchRegions: read(({ sql }: RpcContext, q: string) => regions.searchRegions(sql, q)),
     shopkitGetDistrict: read(({ sql }: RpcContext, code: string) => regions.getDistrict(sql, code)),
+    shopkitStoreList: read(({ sql }: RpcContext, options: { q?: string; category?: string; sort?: store.StoreSort; page?: number }) => store.storeList(sql, options)),
+    shopkitStoreCatalog: read(({ sql }: RpcContext, slug: string, page?: number) => store.storeCatalog(sql, slug, page)),
+    shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
+    shopkitStoreProduct: read(({ sql }: RpcContext, slug: string) => store.storeProduct(sql, slug)),
     shopkitListCouriers: read(({ sql }: RpcContext) => couriers.listCouriers(sql)),
     shopkitGetCourier: read(({ sql }: RpcContext, id: number) => couriers.getCourier(sql, id)),
     shopkitSaveCourier: write(({ storage }: RpcContext, input: CourierInput, id?: number) => couriers.saveCourier(storage, input, id)),

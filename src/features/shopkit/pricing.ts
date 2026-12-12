@@ -18,8 +18,8 @@ export function combinations(groups: Group[]): Combo[] {
   return groups.reduce<Combo[]>((combos, group) => combos.flatMap((combo) => group.options.map((option) => [...combo, option.ref])), [[]])
 }
 
-export function priceFor(rules: PriceRule[], combo: Combo, qty = 1): PriceRule | null {
-  let best: PriceRule | null = null
+export function priceFor<R extends Pick<PriceRule, 'opts' | 'minQty'>>(rules: R[], combo: Combo, qty = 1): R | null {
+  let best: R | null = null
   for (const rule of rules) {
     if (rule.minQty <= qty && matches(rule.opts, combo) && (!best || rule.minQty > best.minQty)) best = rule
   }

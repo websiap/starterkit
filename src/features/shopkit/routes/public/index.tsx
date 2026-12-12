@@ -1,14 +1,34 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { siteTitle } from '@/features/site/title'
-import { PublicLayout } from '@/public/layout'
+import { database } from '@/server/db'
+import { storePage } from '@/features/shopkit/site/Document'
+import { Chips, ProductGrid } from '@/features/shopkit/site/parts'
 
-// The storefront's home. Phase 4 replaces this with the store's sections.
-export const GET: Handler<Env> = (c) => c.render(
-  <PublicLayout>
-    <main class="hero">
-      <h1>{siteTitle(c.get('publicSettings'))}</h1>
-      <p>Toko sedang disiapkan. Silakan kembali lagi nanti.</p>
-    </main>
-  </PublicLayout>
-)
+/** The storefront's home: catalogs, categories, newest products. Tampilan will make the sections configurable. */
+export const GET: Handler<Env> = async (c) => {
+  const store = siteTitle(c.get('publicSettings'))
+  const home = await database(c.env).shopkitStoreHome()
+  const section = (title: string, href: string, body: unknown) => <section class="space-y-4">
+    <div class="flex items-end justify-between gap-3">
+      <h2 class="text-xl font-semibold tracking-tight">{title}</h2>
+      <a href={href} class="shrink-0 text-sm font-medium text-primary hover:underline">Lihat semua</a>
+    </div>
+    {body}
+  </section>
+  return storePage(c, { title: store, path: '/' }, <div class="space-y-10">
+    <section class="rounded-2xl bg-gradient-to-br from-primary/15 via-primary/5 to-transparent px-6 py-10 sm:px-10 sm:py-14">
+      <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">{store}</h1>
+      <p class="mt-2 max-w-xl text-muted-foreground">Pilih produk, masukkan ke keranjang, dan bayar dengan transfer bank.</p>
+      <a href="/produk" class="mt-6 inline-block rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90">Belanja sekarang</a>
+    </section>
+    {home.categories.length > 0 && <section class="space-y-3">
+      <h2 class="text-xl font-semibold tracking-tight">Kategori</h2>
+      <Chips items={home.categories.map((cat) => ({ label: cat.name, href: `/kategori/${cat.slug}`, active: false }))} />
+    </section>}
+    {home.catalogs.map((catalog) => section(catalog.name, `/katalog/${catalog.slug}`, <ProductGrid items={catalog.items} />))}
+    {home.newest.length
+      ? section('Produk Terbaru', '/produk', <ProductGrid items={home.newest} />)
+      : <p class="py-10 text-center text-muted-foreground">Toko sedang disiapkan. Silakan kembali lagi nanti.</p>}
+  </div>)
+}

@@ -1,0 +1,95 @@
+// What the storefront reads: public lists, catalogs, the home sections, and a product page. Runs only inside the
+// Durable Object. Lists show `public` products that have a price; `link` products open only from their URL.
+import { getSetting } from '@/features/settings/server'
+import { catalogProductIds } from './catalogs'
+import type { CatalogCondition } from './catalog'
+import type { StoreCard, StoreProduct } from './picker'
+import { productBySlug } from './products'
+
+export const STORE_PAGE_SIZE = 24
+export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
+export type StorePage = { items: StoreCard[]; total: number; page: number; pages: number }
+export type StoreHome = { categories: { name: string; slug: string; products: number }[]; catalogs: { name: string; slug: string; items: StoreCard[] }[]; newest: StoreCard[] }
+
+const SOLD_OUT = 'p.track_stock = 1 AND p.allow_backorder = 0 AND p.stock_total <= 0'
+const CARD = `p.slug, p.name, p.price_min AS priceMin, p.price_max AS priceMax, (${SOLD_OUT}) AS soldOut,
+  (SELECT key FROM shopkit_product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image,
+  (SELECT max(r.compare_at) FROM shopkit_price_rules r WHERE r.product_id = p.id AND r.min_qty = 1 AND r.price = p.price_min AND r.compare_at > r.price) AS compareAt`
+const ORDER: Record<StoreSort, string> = { terbaru: 'p.created_at DESC, p.id DESC', termurah: 'p.price_min, p.id DESC', termahal: 'p.price_max DESC, p.id DESC' }
+
+/** Products a list may show: public, priced, and not sold out when the store hides sold-out products. */
+const listable = (sql: SqlStorage) => `p.visibility = 'public' AND p.price_min IS NOT NULL${getSetting(sql, 'shopkit.outOfStock') === 'hide' ? ` AND NOT (${SOLD_OUT})` : ''}`
+
+type CardRow = Omit<StoreCard, 'soldOut'> & { soldOut: number }
+const card = (row: CardRow): StoreCard => ({ ...row, soldOut: !!row.soldOut })
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
+
+export function storeList(sql: SqlStorage, options: { q?: string; category?: string; sort?: StoreSort; page?: number }): (StorePage & { category: { name: string; slug: string } | null }) | null {
+  const category = options.category ? sql.exec<{ id: number; name: string; slug: string }>('SELECT id, name, slug FROM shopkit_categories WHERE slug = ?', options.category).toArray()[0] : undefined
+  if (options.category && !category) return null
+  const where = [listable(sql)]
+  const params: SqlStorageValue[] = []
+  if (category) { where.push('p.category_id = ?'); params.push(category.id) }
+  for (const word of (options.q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 6)) { where.push("p.name LIKE ? ESCAPE '\\'"); params.push(`%${escapeLike(word)}%`) }
+  const total = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_products p WHERE ${where.join(' AND ')}`, ...params).one().n
+  const pages = Math.max(1, Math.ceil(total / STORE_PAGE_SIZE))
+  const page = Math.min(Math.max(1, options.page ?? 1), pages)
+  const items = sql.exec<CardRow>(`SELECT ${CARD} FROM shopkit_products p WHERE ${where.join(' AND ')} ORDER BY ${ORDER[options.sort ?? 'terbaru']} LIMIT ? OFFSET ?`,
+    ...params, STORE_PAGE_SIZE, (page - 1) * STORE_PAGE_SIZE).toArray().map(card)
+  return { items, total, page, pages, category: category ? { name: category.name, slug: category.slug } : null }
+}
+
+/** Cards for product ids, in that order, leaving out what a list may not show. */
+function cards(sql: SqlStorage, ids: number[]): StoreCard[] {
+  if (!ids.length) return []
+  const rows = sql.exec<CardRow & { id: number }>(`SELECT p.id, ${CARD} FROM shopkit_products p WHERE ${listable(sql)} AND p.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)).toArray()
+  const byId = new Map(rows.map(({ id, ...row }) => [id, card(row)]))
+  return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+}
+
+type CatalogRow = { id: number; name: string; slug: string; kind: 'manual' | 'auto'; match: 'all' | 'any'; conditions: string }
+const catalogIds = (sql: SqlStorage, row: CatalogRow) => catalogProductIds(sql, { id: row.id, kind: row.kind, match: row.match, conditions: JSON.parse(row.conditions) as CatalogCondition[] })
+
+export function storeCatalog(sql: SqlStorage, slug: string, page = 1): (StorePage & { name: string; slug: string }) | null {
+  const row = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs WHERE slug = ?', slug).toArray()[0]
+  if (!row) return null
+  const all = cards(sql, catalogIds(sql, row))
+  const pages = Math.max(1, Math.ceil(all.length / STORE_PAGE_SIZE))
+  const current = Math.min(Math.max(1, page), pages)
+  return { name: row.name, slug: row.slug, items: all.slice((current - 1) * STORE_PAGE_SIZE, current * STORE_PAGE_SIZE), total: all.length, page: current, pages }
+}
+
+/** The home sections until Tampilan makes them configurable: catalogs, categories, newest products. */
+export function storeHome(sql: SqlStorage): StoreHome {
+  const catalogs = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs ORDER BY created_at, id').toArray()
+    .map((row) => ({ name: row.name, slug: row.slug, items: cards(sql, catalogIds(sql, row)).slice(0, 8) })).filter((c) => c.items.length > 0)
+  const categories = sql.exec<{ name: string; slug: string; products: number }>(`SELECT c.name, c.slug, count(p.id) AS products FROM shopkit_categories c
+    JOIN shopkit_products p ON p.category_id = c.id AND ${listable(sql)} GROUP BY c.id ORDER BY c.position, c.name`).toArray()
+  const newest = sql.exec<CardRow>(`SELECT ${CARD} FROM shopkit_products p WHERE ${listable(sql)} ORDER BY ${ORDER.terbaru} LIMIT 8`).toArray().map(card)
+  return { catalogs, categories, newest }
+}
+
+export type StoreProductPage = {
+  product: StoreProduct
+  description: string
+  category: { name: string; slug: string } | null
+  seo: { title: string; description: string; noindex: boolean }
+}
+
+/** A public or link-only product, without cost prices or SKUs. */
+export function storeProduct(sql: SqlStorage, slug: string): StoreProductPage | null {
+  const p = productBySlug(sql, slug)
+  if (!p || p.visibility === 'hidden') return null
+  const category = p.categoryId === null ? null : sql.exec<{ name: string; slug: string }>('SELECT name, slug FROM shopkit_categories WHERE id = ?', p.categoryId).toArray()[0] ?? null
+  return {
+    product: {
+      code: p.code, slug: p.slug, name: p.name, images: p.images, minQty: p.minQty, maxQty: p.maxQty, wholesale: p.wholesale,
+      groups: p.groups, trackStock: p.trackStock, allowBackorder: p.allowBackorder,
+      priceRules: p.priceRules.map(({ opts, minQty, price, compareAt }) => ({ opts, minQty, price, compareAt })),
+      stock: p.stockRules.map(({ opts, stock }) => ({ opts, stock })),
+    },
+    description: p.description,
+    category,
+    seo: { title: p.seoTitle || p.name, description: p.seoDescription, noindex: p.visibility === 'link' || p.seoHidden },
+  }
+}

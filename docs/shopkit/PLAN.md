@@ -61,8 +61,7 @@ Rules for every step:
 - [x] Migration `shopkit_0002_products`: products, images, groups, options, rules, stock history, categories.
 - [x] Remove images nothing uses (`removeUnused` from `usecase/event`), now that products reference them.
 - [x] Admin: product list, form (General, Variasi, Harga, Stok, Berat), duplicate, delete.
-- [ ] Archive instead of delete once orders exist (Phase 4); Markdown description rendering (copy `usecase/lms`
-      `markdown.ts`, add `markdown-it`) with the storefront product page.
+- [ ] Archive instead of delete once orders exist (Phase 4). (Markdown descriptions: done with the product page.)
 - [x] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
 - [x] Katalog (manual and by condition).
 
@@ -73,7 +72,7 @@ Rules for every step:
 - [x] Custom courier (rates per region, Dihitung di Checkout / oleh Staf), Ambil di Toko; weight rounding.
 
 ### 4. Storefront and checkout
-- [ ] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
+- [x] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
 - [ ] Cart (browser) and server re-pricing endpoint.
 - [ ] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
 - [ ] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
@@ -161,3 +160,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `cost: null`. Ambil di Toko is a setting (`shopkit.pickup`, `shopkit.pickupNote`), listed last at cost 0.
   `quoteShipping(sql, district, grams)` is what checkout and the order write must call. A rate whose region a later
   sync removed stays on its courier, flagged on the admin. COD per courier waits for payments (Phase 4).
+- 2026-12-12: Phase 4 step 1. Storefront pages (`site/Document.tsx` `storePage`, `site/lists.tsx`, `site/parts.tsx`,
+  routes `/`, `/produk`, `/kategori/:slug`, `/katalog/:slug`, `/produk/:slug`, `/product/:slug` → 301) read through
+  `storefront.ts`. Lists show public, priced products (sold-out ones hidden when `shopkit.outOfStock` is `hide`);
+  `link` products open only by URL, noindex. The product page sends the island no cost prices or SKUs. The island
+  (`site/main.tsx`, on every page for the header cart count) mounts `ProductBuy`, which uses `picker.ts` (pure,
+  tested): range until every group is chosen, sold-out options disabled, wholesale tiers, qty within min/max/stock.
+  The cart is `localStorage` `shopkit.cart` (`site/cart.ts`: `{code, combo, qty}` only). Descriptions render with
+  `markdown.ts` copied from `usecase/lms`. Home sections are fixed (hero, categories, catalogs, newest) until
+  Tampilan. "Beli Sekarang" goes to `/keranjang`, which is step 2.

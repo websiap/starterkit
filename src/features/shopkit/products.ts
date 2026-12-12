@@ -72,6 +72,11 @@ function load(sql: SqlStorage, row: ProductRow): Product {
   }
 }
 
+export function productBySlug(sql: SqlStorage, slug: string): Product | null {
+  const row = sql.exec<ProductRow>('SELECT * FROM shopkit_products WHERE slug = ?', slug).toArray()[0]
+  return row ? load(sql, row) : null
+}
+
 export function getProduct(sql: SqlStorage, code: string): Product | null {
   const row = sql.exec<ProductRow>('SELECT * FROM shopkit_products WHERE code = ?', code).toArray()[0]
   return row ? load(sql, row) : null

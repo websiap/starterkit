@@ -14,15 +14,16 @@ R2 on save and delete. Region data: region data synced from the wilayah app on
 Pengaturan > Pengiriman (`/admin/settings/shipping`, `regions.ts`, `region-data.ts`, migration `shopkit_0004_regions`)
 and the store address picks a kecamatan (`admin/DistrictPicker.tsx`). Phase 3 is done: custom couriers with rates
 per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same page (`couriers.ts`, `shipping.ts`,
-`admin/CourierForm.tsx` at `/admin/settings/shipping/courier/new|edit/:id`). `check` and `test` are green (645
-passed, 7 skipped).
+`admin/CourierForm.tsx` at `/admin/settings/shipping/courier/new|edit/:id`). Phase 4 step 1 is done: the storefront
+(`/`, `/produk`, `/kategori/:slug`, `/katalog/:slug`, `/produk/:slug`) with the variation picker island
+(`site/`, `storefront.ts`, `picker.ts`). `check` and `test` are green (652 passed, 7 skipped).
 
 ## Next
 
-Phase 4 (storefront and checkout), first step: layout, home sections, product list/category/catalog, and the product
-page (variation picker, prices from `pricing.ts` rules). Read SPEC.md "Storefront" first. Checkout must quote shipping
-through `couriers.ts` `quoteShipping` and search addresses on the local region copy (needs a public, rate-limited
-search route; the admin one is staff-only).
+Phase 4 step 2: the cart page `/keranjang` (lines from `site/cart.ts` localStorage) and a public re-pricing endpoint
+(the server prices each `{code, combo, qty}` with `pricing.ts`, reports missing/hidden products, sold-out or reduced
+stock, and min/max qty). Then step 3 (bank transfer settings) and step 4 (checkout through `couriers.ts`
+`quoteShipping`, needing a public, rate-limited region search).
 
 ## Decisions from the user (2026-12-12)
 
@@ -50,10 +51,12 @@ copy, and orders store full region names so code changes cannot break them.
   (`usecase/event`, `usecase/infaqlink`, `usecase/donations`), QRIS matching (`usecase/qris-bridge`), email (`mail`
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
 - Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
-  courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on.
+  courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on;
+  dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version
   `/api/v1/version.json`, details in its `docs/wilayah/SPEC.md` ("Files"). Its search endpoint is rate limited; sync
   uses the export only.
 - Local data has one product "Kaos Polos Katun" (P-30JdI, 2×2 variations) category "Atasan", and two catalogs.
 - Tailwind in dev does not see classes from files created while the server runs: restart the dev server.
+- ego-browser cannot resize the viewport; the storefront's mobile layout (sticky buy bar, search row) is unchecked in a browser.
 - zsh: in `git show "${B}:path"` keep the braces; `$B:s...` is read as a zsh modifier.
