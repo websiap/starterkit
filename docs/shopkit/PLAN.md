@@ -73,7 +73,7 @@ Rules for every step:
 
 ### 4. Storefront and checkout
 - [x] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
-- [ ] Cart (browser) and server re-pricing endpoint.
+- [x] Cart (browser) and server re-pricing endpoint.
 - [ ] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
 - [ ] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
       with the race test (acceptance 7).
@@ -169,3 +169,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   The cart is `localStorage` `shopkit.cart` (`site/cart.ts`: `{code, combo, qty}` only). Descriptions render with
   `markdown.ts` copied from `usecase/lms`. Home sections are fixed (hero, categories, catalogs, newest) until
   Tampilan. "Beli Sekarang" goes to `/keranjang`, which is step 2.
+- 2026-12-13: Phase 4 step 2. `/keranjang` (island `site/CartPage.tsx`) prices the browser's cart through public
+  `POST /api/shopkit/cart` (read only, no rate limit). `cart-pricing.ts` `priceCart` is pure and is what the order
+  write must reuse: lines in order, combinations sharing a stock rule share its stock, qty capped by stock left and
+  `maxQty` and raised to `minQty` (`problem: 'qty'`, the page writes the fixed qty back), hidden/unknown products or
+  combinations are `gone`, no stock is `sold_out`; totals (subtotal, grams with volume weight, count) leave those out
+  and `ready` is false until they are removed. No cost prices or SKUs in the answer.

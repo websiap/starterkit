@@ -16,14 +16,15 @@ and the store address picks a kecamatan (`admin/DistrictPicker.tsx`). Phase 3 is
 per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same page (`couriers.ts`, `shipping.ts`,
 `admin/CourierForm.tsx` at `/admin/settings/shipping/courier/new|edit/:id`). Phase 4 step 1 is done: the storefront
 (`/`, `/produk`, `/kategori/:slug`, `/katalog/:slug`, `/produk/:slug`) with the variation picker island
-(`site/`, `storefront.ts`, `picker.ts`). `check` and `test` are green (652 passed, 7 skipped).
+(`site/`, `storefront.ts`, `picker.ts`), and step 2: the cart page `/keranjang` priced by `POST /api/shopkit/cart`
+(`cart-pricing.ts`). `check` and `test` are green (656 passed, 7 skipped).
 
 ## Next
 
-Phase 4 step 2: the cart page `/keranjang` (lines from `site/cart.ts` localStorage) and a public re-pricing endpoint
-(the server prices each `{code, combo, qty}` with `pricing.ts`, reports missing/hidden products, sold-out or reduced
-stock, and min/max qty). Then step 3 (bank transfer settings) and step 4 (checkout through `couriers.ts`
-`quoteShipping`, needing a public, rate-limited region search).
+Phase 4 step 3: bank transfer settings (accounts, instruksi, kode unik +/- max) and Bayar di Tempat, on a Pengaturan
+page following Berdu's Pembayaran. Then step 4: checkout (`/checkout`, 3 steps) creating the order in one write with
+`cart-pricing.ts` `priceCart` and `couriers.ts` `quoteShipping`, a public rate-limited region search, and the race
+test (acceptance 7).
 
 ## Decisions from the user (2026-12-12)
 
@@ -58,5 +59,7 @@ copy, and orders store full region names so code changes cannot break them.
   uses the export only.
 - Local data has one product "Kaos Polos Katun" (P-30JdI, 2×2 variations) category "Atasan", and two catalogs.
 - Tailwind in dev does not see classes from files created while the server runs: restart the dev server.
-- ego-browser cannot resize the viewport; the storefront's mobile layout (sticky buy bar, search row) is unchecked in a browser.
+- `bun run test` logs about 14 "uncaught exception" stacks from shopkit RPCs: `tests/backup-lock.test.ts` calls every
+  method without arguments on purpose. Under load, a few starter tests can time out at 5 s; rerun those files.
+- ego-browser cannot resize the viewport; the storefront's mobile layout (sticky buy bar, cart summary bar, search row) is unchecked in a browser.
 - zsh: in `git show "${B}:path"` keep the braces; `$B:s...` is read as a zsh modifier.

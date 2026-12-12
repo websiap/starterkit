@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import type { StoreProduct } from '../picker'
 import { onCartCount } from './cart'
+import { CartPage } from './CartPage'
 import { ProductBuy } from './ProductBuy'
 
 onCartCount((count) => {
@@ -28,6 +29,7 @@ if (root) {
   const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
+    cart: () => <CartPage />,
   }
   createRoot(root).render(<>
     {screens[root.dataset.page ?? '']?.()}

@@ -4,7 +4,8 @@ import { getSetting } from '@/features/settings/server'
 import { catalogProductIds } from './catalogs'
 import type { CatalogCondition } from './catalog'
 import type { StoreCard, StoreProduct } from './picker'
-import { productBySlug } from './products'
+import { priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
+import { getProduct, productBySlug } from './products'
 
 export const STORE_PAGE_SIZE = 24
 export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
@@ -92,4 +93,11 @@ export function storeProduct(sql: SqlStorage, slug: string): StoreProductPage | 
     category,
     seo: { title: p.seoTitle || p.name, description: p.seoDescription, noindex: p.visibility === 'link' || p.seoHidden },
   }
+}
+
+/** The cart page's prices: every line re-priced from the current rules and stock. */
+export function storeCart(sql: SqlStorage, lines: CartInputLine[]): PricedCart {
+  const cache = new Map<string, ReturnType<typeof getProduct>>()
+  const find = (code: string) => { if (!cache.has(code)) cache.set(code, getProduct(sql, code)); return cache.get(code)! }
+  return priceCart(find, lines)
 }

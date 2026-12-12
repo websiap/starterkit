@@ -9,6 +9,7 @@ import { migrations } from './migrations'
 import * as products from './products'
 import * as regions from './regions'
 import type { CourierInput } from './shipping'
+import type { CartInputLine } from './cart-pricing'
 
 const plugin = definePlugin({
   name: 'shopkit',
@@ -44,6 +45,7 @@ const plugin = definePlugin({
     shopkitGetDistrict: read(({ sql }: RpcContext, code: string) => regions.getDistrict(sql, code)),
     shopkitStoreList: read(({ sql }: RpcContext, options: { q?: string; category?: string; sort?: store.StoreSort; page?: number }) => store.storeList(sql, options)),
     shopkitStoreCatalog: read(({ sql }: RpcContext, slug: string, page?: number) => store.storeCatalog(sql, slug, page)),
+    shopkitStoreCart: read(({ sql }: RpcContext, lines: CartInputLine[]) => store.storeCart(sql, lines)),
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string) => store.storeProduct(sql, slug)),
     shopkitListCouriers: read(({ sql }: RpcContext) => couriers.listCouriers(sql)),
