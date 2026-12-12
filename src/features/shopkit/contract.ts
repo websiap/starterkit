@@ -48,6 +48,8 @@ export type GeneralSettings = {
   storeName: string
   timezone: string
   storeAddress: string
+  /** Kecamatan code from the local region data, or ''. */
+  storeDistrict: string
   storePostalCode: string
   storePhone: string
   allowBackorder: boolean
@@ -66,6 +68,7 @@ export const GENERAL_KEYS = {
   storeName: 'site.title',
   timezone: 'shopkit.timezone',
   storeAddress: 'shopkit.storeAddress',
+  storeDistrict: 'shopkit.storeDistrict',
   storePostalCode: 'shopkit.storePostalCode',
   storePhone: 'shopkit.storePhone',
   allowBackorder: 'shopkit.allowBackorder',

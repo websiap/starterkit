@@ -14,7 +14,7 @@ export default function Home() {
   const title = useSiteTitle()
   const { data } = useQuery<GeneralSettings>({ queryKey: ['/api/admin/shopkit/general'] })
   const steps: Step[] = [
-    { label: 'Isi nama dan alamat toko', done: !!data?.storeAddress.trim(), to: '/admin/settings/general' },
+    { label: 'Isi nama dan alamat toko', done: !!data?.storeAddress.trim() && !!data.storeDistrict, to: '/admin/settings/general' },
     { label: 'Tambahkan produk pertama', done: false, note: 'Segera' },
     { label: 'Atur ongkos kirim', done: false, note: 'Segera' },
     { label: 'Tambahkan rekening bank', done: false, note: 'Segera' },

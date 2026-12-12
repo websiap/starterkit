@@ -2,6 +2,7 @@
 // settings page, so all are hidden there. Pure: the admin bundle and the Durable Object both import this file.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
+import { DEFAULT_REGION_SOURCE } from './region-data'
 
 const section = 'shopkit'
 
@@ -10,6 +11,14 @@ const declaration = defineSettings({
   settings: {
     'shopkit.timezone': { section, type: 'select', label: 'Zona Waktu', default: 'Asia/Jakarta', options: TIMEZONES, hidden: true },
     'shopkit.storeAddress': { section, type: 'textarea', label: 'Alamat', default: '', maxLength: 500, hidden: true },
+    'shopkit.storeDistrict': {
+      section, type: 'text', label: 'Kecamatan', default: '', maxLength: 8, hidden: true,
+      validate: (value) => (value && !/^\d{2}\.\d{2}\.\d{2}$/.test(value) ? 'Pilih kecamatan dari daftar.' : null),
+    },
+    'shopkit.regionSource': {
+      section, type: 'text', label: 'Sumber data wilayah', default: DEFAULT_REGION_SOURCE, maxLength: 200, hidden: true,
+      validate: (value) => (/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w.~-]+)*$/i.test(value) ? null : 'Alamat harus berupa https://… tanpa garis miring di akhir.'),
+    },
     'shopkit.storePostalCode': {
       section, type: 'text', label: 'Kode Pos', default: '', maxLength: 5, hidden: true,
       validate: (value) => (value && !/^\d{5}$/.test(value) ? 'Kode pos terdiri dari 5 angka.' : null),

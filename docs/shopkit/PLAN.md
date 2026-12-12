@@ -67,9 +67,9 @@ Rules for every step:
 - [x] Katalog (manual and by condition).
 
 ### 3. Regions and shipping
-- [ ] Waits for `usecase/wilayah`. Local `shopkit_regions`/`shopkit_postal_codes` (kecamatan level) filled by a sync
-      from that API (admin button, version/ETag check); region search on the local copy, with tests.
-- [ ] Store address in General uses the region search.
+- [x] Local `shopkit_regions`/`shopkit_postal_codes` (kecamatan level) filled by a sync from the wilayah app
+      (Pengaturan > Pengiriman, version then ETag check); region search on the local copy, with tests.
+- [x] Store address in General uses the region search.
 - [ ] Custom courier (rates per region, Dihitung di Checkout / oleh Staf), Ambil di Toko; weight rounding.
 
 ### 4. Storefront and checkout
@@ -145,3 +145,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
 - 2026-12-12: Region data decided: cahyadsn's `wilayah` + `wilayah_kodepos` (MIT), served as a public API by a new
   project `usecase/wilayah` (started by the user in another session). Shopkit pauses before Phase 3 and will sync a
   local kecamatan-level copy from that API.
+- 2026-12-12: Phase 3 steps 1–2 done. The wilayah app's export (wilayah/v0.1.0, `https://wilayah.websiap.my.id`)
+  is synced by `regions.ts` `syncRegions`, a `steps` method (network outside the lock): `version.json` first, the
+  export only when the version differs (with the stored ETag), parsed and checked whole by `region-data.ts`, then
+  replaced in one transaction; failures keep the old data and record `last_error`. Source URL is the hidden setting
+  `shopkit.regionSource`. The store address keeps `shopkit.storeDistrict` (kecamatan code, checked against the local
+  data). Search: every word must appear in the full label; names starting with the first word first, then by name.
+  Tests stub `globalThis.fetch`, which reaches the Durable Object in the test runtime. Known: on
+  `/admin/settings/shipping` the sidebar highlights the starter's "Pengaturan aplikasi" (`/admin/settings` is the
+  longest matching href); fixing it needs a nav match option on `main`.

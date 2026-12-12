@@ -132,4 +132,34 @@ export const migrations: Migration[] = [
   ) WITHOUT ROWID;
   CREATE INDEX shopkit_catalog_products_product ON shopkit_catalog_products(product_id);`,
   },
+  {
+    // A local copy of the wilayah app's export (provinces, regencies, kecamatan, and postal codes per kecamatan),
+    // replaced whole by a sync. Addresses on orders keep names, so a later data revision cannot break them.
+    name: 'shopkit_0004_regions',
+    sql: `CREATE TABLE shopkit_regions (
+    code TEXT PRIMARY KEY,
+    level INTEGER NOT NULL CHECK(level IN (1, 2, 3)),
+    name TEXT NOT NULL,
+    parent TEXT,
+    label TEXT NOT NULL,
+    search TEXT NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX shopkit_regions_parent ON shopkit_regions(parent);
+  CREATE TABLE shopkit_postal_codes (
+    district TEXT NOT NULL,
+    code TEXT NOT NULL,
+    PRIMARY KEY (district, code)
+  ) WITHOUT ROWID;
+  CREATE INDEX shopkit_postal_codes_code ON shopkit_postal_codes(code);
+  CREATE TABLE shopkit_region_sync (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    version TEXT,
+    data_source TEXT,
+    attribution TEXT,
+    etag TEXT,
+    synced_at INTEGER,
+    checked_at INTEGER,
+    last_error TEXT
+  );`,
+  },
 ]

@@ -1,10 +1,11 @@
-import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import type { ProductInput } from './contract'
 import * as general from './general'
 import { migrations } from './migrations'
 import * as products from './products'
+import * as regions from './regions'
 
 const plugin = definePlugin({
   name: 'shopkit',
@@ -32,6 +33,11 @@ const plugin = definePlugin({
     shopkitPreviewCatalog: read(({ sql }: RpcContext, input: CatalogInput) => catalogs.previewCatalog(sql, input)),
     shopkitSaveCatalog: write(({ storage }: RpcContext, input: CatalogInput, id?: number) => catalogs.saveCatalog(storage, input, id)),
     shopkitDeleteCatalog: write(({ sql }: RpcContext, id: number) => catalogs.deleteCatalog(sql, id)),
+    shopkitRegionStatus: read(({ sql }: RpcContext) => regions.regionStatus(sql)),
+    shopkitSaveRegionSource: write(({ storage }: RpcContext, actorId: number, input: unknown) => regions.saveRegionSource(storage, actorId, input)),
+    shopkitSyncRegions: steps((ctx: RpcContext) => regions.syncRegions(ctx)),
+    shopkitSearchDistricts: read(({ sql }: RpcContext, q: string) => regions.searchDistricts(sql, q)),
+    shopkitGetDistrict: read(({ sql }: RpcContext, code: string) => regions.getDistrict(sql, code)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
   },
 })

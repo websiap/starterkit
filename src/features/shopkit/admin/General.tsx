@@ -2,6 +2,7 @@
 // Pengaturan > General, laid out as in Berdu: the store on the left, product and order rules in the right column.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -17,8 +18,10 @@ import {
   EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER,
   type GeneralSettings, type InvoiceFormat,
 } from '../contract'
+import type { District, RegionStatus } from '../region-data'
 import { formatInvoice, localDate } from '../invoice'
 import { SectionNav, SETTINGS_LINKS } from './SectionNav'
+import { DistrictPicker } from './DistrictPicker'
 import { Field, Select, Side } from './fields'
 
 const API = '/api/admin/shopkit/general'
@@ -40,6 +43,10 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
   useUnsaved(dirty, busy)
+  const { data: regions } = useQuery<RegionStatus>({ queryKey: ['/api/admin/shopkit/regions'] })
+  const { data: district } = useQuery<District>({ queryKey: [`/api/admin/shopkit/regions/${form.storeDistrict}`], enabled: form.storeDistrict !== '', retry: false })
+  const [postalCodes, setPostalCodes] = useState<string[] | null>(null)
+  const codes = form.storeDistrict ? postalCodes ?? district?.postalCodes ?? [] : []
 
   const set = <K extends keyof GeneralSettings>(key: K) => (value: GeneralSettings[K]) => setForm((current) => ({ ...current, [key]: value }))
   const text = (key: 'storeName' | 'storeAddress' | 'storePostalCode' | 'storePhone' | 'invoicePrefix') =>
@@ -83,10 +90,27 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
         <Card>
           <CardHeader><CardTitle>Alamat</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">Dipakai sebagai alamat asal pengiriman dan tampil di invoice. Pencarian kecamatan menyusul bersama pengaturan ongkir.</p>
-            <Field id="storeAddress" label="Alamat" error={errors.storeAddress}><Textarea {...text('storeAddress')} maxLength={500} placeholder="Jl. Contoh No. 1, Kecamatan, Kota, Provinsi" /></Field>
+            <p className="text-sm text-muted-foreground">Alamat asal pengiriman; tampil di invoice.</p>
+            <Field id="storeAddress" label="Alamat" error={errors.storeAddress}><Textarea {...text('storeAddress')} maxLength={500} placeholder="Jl. Contoh No. 1, RT/RW, kelurahan" /></Field>
+            <Field id="storeDistrict" label="Kecamatan" error={errors.storeDistrict}
+              hint={form.storeDistrict || (regions && regions.counts.districts === 0) ? undefined : 'Ketik paling sedikit 3 huruf.'}>
+              {regions && regions.counts.districts === 0
+                ? <p className="text-sm text-muted-foreground">Data wilayah belum ada. <Link className="text-primary underline" to="/admin/settings/shipping">Sinkronkan di Pengiriman</Link>.</p>
+                : <DistrictPicker id="storeDistrict" value={form.storeDistrict} invalid={!!errors.storeDistrict}
+                  onChange={(district) => {
+                    setPostalCodes(district?.postalCodes ?? [])
+                    setForm((current) => ({ ...current, storeDistrict: district?.code ?? '',
+                      storePostalCode: district && !district.postalCodes.includes(current.storePostalCode) ? district.postalCodes[0] ?? '' : current.storePostalCode }))
+                  }} />}
+            </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="storePostalCode" label="Kode Pos" error={errors.storePostalCode}><Input {...text('storePostalCode')} inputMode="numeric" maxLength={5} placeholder="12345" /></Field>
+              <Field id="storePostalCode" label="Kode Pos" error={errors.storePostalCode}>
+                {codes.length > 0
+                  ? <Select id="storePostalCode" value={form.storePostalCode} onChange={set('storePostalCode')} invalid={!!errors.storePostalCode}
+                    options={[...(codes.includes(form.storePostalCode) || !form.storePostalCode ? [] : [{ value: form.storePostalCode, label: form.storePostalCode }]),
+                      ...codes.map((code) => ({ value: code, label: code }))]} />
+                  : <Input {...text('storePostalCode')} inputMode="numeric" maxLength={5} placeholder="12345" />}
+              </Field>
               <Field id="storePhone" label="Telepon" error={errors.storePhone}><Input {...text('storePhone')} inputMode="tel" maxLength={30} placeholder="+62811…" /></Field>
             </div>
           </CardContent>

@@ -10,13 +10,17 @@ price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migrat
 pages `/admin/product/list`, `/admin/product/new`, `/admin/product/edit/:code`, `/admin/product/category/list`,
 `/admin/inventory` (Kelola Stok), `/admin/product/stock/all/all` (Riwayat Stok), Katalog at
 `/admin/product/catalog/list` (manual or by conditions, `catalog.ts`, `catalogs.ts`, migration `shopkit_0003_catalogs`); images nothing uses are deleted from
-R2 on save and delete. `check` and `test` are green (628 passed, 7 skipped).
+R2 on save and delete. Phase 3 steps 1–2 are done: region data synced from the wilayah app on
+Pengaturan > Pengiriman (`/admin/settings/shipping`, `regions.ts`, `region-data.ts`, migration `shopkit_0004_regions`)
+and the store address picks a kecamatan (`admin/DistrictPicker.tsx`). `check` and `test` are green (637 passed, 7
+skipped).
 
 ## Next
 
-Shopkit is paused after Phase 2. Phase 3 (regions and shipping) waits for `usecase/wilayah`, a separate project on
-this starterkit that the user started in another session (2026-12-12): it serves the cahyadsn region data as a
-public API. Pick up Phase 3 once that project's sync export exists: read its `docs/wilayah/SPEC.md` first.
+Phase 3 step 3: custom couriers (rates per region: all Indonesia, province, regency, or kecamatan; flat or per kg;
+"Dihitung oleh Staf"), Ambil di Toko, and weight rounding, on Pengaturan > Pengiriman (`admin/Shipping.tsx`). Rates
+key on region codes from the local copy (`shopkit_regions`); show a warning for a rate whose code a later sync
+removed.
 
 ## Decisions from the user (2026-12-12)
 
@@ -43,6 +47,10 @@ copy, and orders store full region names so code changes cannot break them.
   Reusable: R2 media (`usecase/event` `src/features/event/media.ts`, `app/image.ts` for browser resize), Duitku
   (`usecase/event`, `usecase/infaqlink`, `usecase/donations`), QRIS matching (`usecase/qris-bridge`), email (`mail`
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
+- Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222.
+- The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version
+  `/api/v1/version.json`, details in its `docs/wilayah/SPEC.md` ("Files"). Its search endpoint is rate limited; sync
+  uses the export only.
 - Local data has one product "Kaos Polos Katun" (P-30JdI, 2×2 variations) category "Atasan", and two catalogs.
 - Tailwind in dev does not see classes from files created while the server runs: restart the dev server.
 - zsh: in `git show "${B}:path"` keep the braces; `$B:s...` is read as a zsh modifier.

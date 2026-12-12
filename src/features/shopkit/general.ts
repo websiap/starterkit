@@ -28,6 +28,10 @@ export function saveGeneral(storage: Storage, actorId: number, input: unknown): 
     && Number(values.expiryWarning) >= Number(values.expireAfter)) {
     errors.expiryWarning = 'Peringatan harus lebih awal dari waktu expired.'
   }
+  if (!errors.storeDistrict && values.storeDistrict
+    && !storage.sql.exec('SELECT 1 FROM shopkit_regions WHERE code = ? AND level = 3', values.storeDistrict).toArray().length) {
+    errors.storeDistrict = 'Pilih kecamatan dari daftar.'
+  }
   if (Object.keys(errors).length) return { errors }
   storage.transactionSync(() => {
     for (const field of fields) putSetting(storage.sql, GENERAL_KEYS[field], values[field], actorId)
