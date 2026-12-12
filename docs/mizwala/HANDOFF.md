@@ -2,14 +2,14 @@
 
 ## Status
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.1.0`** (commit `5a86e697a`, in the installer catalog). Phase 7 (audio) and phase 8 (Ramadhan, qurban, sleep) are committed locally on top, **not pushed**.
-- Phases 2–8 are done and checked in a browser (PLAN.md); phase 9's self-update and installer listing too. **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
+- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.1.0`** (commit `5a86e697a`, in the installer catalog). Phases 7 (audio), 8 (Ramadhan, qurban, sleep), and 9 (guide, backup note, fresh check) are committed locally on top, **not pushed**.
+- Phases 2–9 are done and checked in a browser (PLAN.md), except phase 9's open decision on media export (spec question 3). **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
 - The user sometimes runs `dev` on port 5176 in this worktree; in the phase 8 session it was not running and the agent started and stopped its own there (never start `preview` here at the same time).
 - Local data has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
 
 ## Next
 
-0. Ask the user what comes next: the rest of phase 9 (Backup help about R2 media, Bantuan page, full check), the real-TV test, or phase 10 (APK). A release of phases 7–8 (`mizwala/v0.2.0`) needs the push and the tag, both only on request.
+0. Ask the user: media export alongside the SQL backup in v1 (spec question 3), and whether `main`'s Backup page should get a note slot for projects with R2. Then the real-TV test, phase 10 (APK), or a release of phases 7–9 (`mizwala/v0.2.0`, the push and the tag only on request).
 1. Real TV: get it to the app over HTTPS (service workers need a secure origin): a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's account (`bun run deploy` creates the R2 bucket). Never without asking.
 2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline; sleep for the current hour then waking before a prayer; Uji di TV → Tarawih.
 3. Record the results in PLAN.md's Log and answer spec questions 1 and 2.
@@ -17,6 +17,7 @@
 ## Good to know
 
 - Through ngrok: `bun run build && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ngrok-free.app bunx vite preview --port 4317 --strictPort`, then `ngrok http 4317`. Desktop Chrome passed this way (PLAN.md Log).
+- The guide is at `/panduan` (public). Its kiosk steps use generic names: fill in the real menu names after the real-TV test.
 - Offline needs a build: use `bun run build && bunx vite preview --port 4317 --strictPort` in this worktree (port 4317 so it does not clash with other worktrees' servers). `dev` does not exercise the service worker.
 - To test a reset clock in a browser: set `localStorage['mizwala.clock']` to `{"offsetMs":0,"lastGoodMs":<a time a year ahead>}` and reload.
 - After the R2 binding was added, the user's `dev` server picked it up without a restart (uploads worked).

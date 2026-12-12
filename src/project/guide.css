@@ -1,0 +1,20 @@
+/* The administrator's guide (/panduan, src/features/mizwala/guide/Guide.tsx), after the starter's src/style.css.
+   Pattern: usecase/qris-bridge's src/project/theme.css. */
+.guide{max-width:800px;padding:56px 0 80px;line-height:1.75}
+.guide-hero h1{font-size:clamp(30px,5vw,46px);letter-spacing:-1.5px;line-height:1.15;margin-bottom:18px}
+.guide-hero>p:not(.eyebrow){color:var(--muted);max-width:65ch}
+.guide-note{border-left:3px solid var(--accent);padding:8px 14px;background:#eef4f0;border-radius:0 6px 6px 0;font-size:14px}
+.guide-toc{display:flex;flex-wrap:wrap;gap:8px;margin:32px 0 8px;position:sticky;top:0;background:#fafbf9;padding:10px 0;border-bottom:1px solid var(--border);z-index:1}
+.guide-toc a{font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:999px;text-decoration:none;color:inherit}
+.guide-toc a:hover{border-color:var(--accent);color:var(--accent)}
+.guide-section{padding-top:40px;scroll-margin-top:56px}
+.guide-section h2{display:flex;align-items:center;gap:12px;font-size:24px;letter-spacing:-.5px;margin:0 0 6px}
+.guide-number{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-size:14px}
+.guide-lead{color:var(--muted)}
+.guide-steps{counter-reset:step;list-style:none;padding:0;display:grid;gap:10px}
+.guide-steps li{counter-increment:step;display:grid;grid-template-columns:28px 1fr;column-gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:#fff}
+.guide-steps li::before{content:counter(step);grid-row:span 2;font-weight:700;color:var(--accent)}
+.guide-steps span{color:var(--muted);font-size:14px}
+.guide-list{padding-left:20px}
+.guide-list li{margin-bottom:6px}
+.guide code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#eef1ec;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}

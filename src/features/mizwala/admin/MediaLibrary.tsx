@@ -60,7 +60,7 @@ export default function MediaLibraryPage() {
   const share = data ? Math.min(100, (data.usedBytes / data.budgetBytes) * 100) : 0
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Media</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Gambar dan video untuk slide, audio untuk adzan dan murottal (menu Audio). TV mengunduh semuanya, jadi tetap tampil tanpa internet. Gambar diperkecil otomatis sebelum diunggah. Video: MP4 (H.264).</p></div>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Gambar dan video untuk slide, audio untuk adzan dan murottal (menu Audio). TV mengunduh semuanya, jadi tetap tampil tanpa internet. Gambar diperkecil otomatis sebelum diunggah. Video: MP4 (H.264). File media tidak ikut di file Backup (hanya daftarnya): simpan file aslinya di komputer pengurus.</p></div>
 
     <Card>
       <CardHeader><CardTitle>Unggah</CardTitle>

@@ -103,10 +103,12 @@ Goal: prove the offline display on the user's device before building the rest. T
 
 ### 9. Release readiness
 - [x] TV picks up a new build by itself (`tv/update.ts`): it compares its entry script with the one `/tv` serves, after each socket reconnect (a deploy closes sockets) and every 30 minutes, and reloads when online in the normal phase, at most once per build per 15 minutes (no loop when a slow network returns the cached page). The snapshot request reports `tv-4+<build hash>`, shown on Layar. Checked on two builds in a separate worktree with its own data: the paired TV moved from build A to B 16 s after the server came back, online, up to date.
-- [ ] Backup page help says R2 media is not in the SQL file (through a project override, not a `main` edit); decide on media export (spec open question 3).
+- [x] Say that R2 media is not in the SQL backup: the starter's Backup page has no filter or slot for a project's note, so it is said on the Media page and in the guide's Backup section instead (no `main` edit). A note slot on `main`'s Backup page would serve every project with R2 (absensi, cms too): only if the user wants it.
+- [ ] Decide on media export (spec open question 3): waiting for the user.
 - [x] `src/project/installer.json` with title and Indonesian description; `RELEASE_USECASE=mizwala RELEASE_VERSION=… bun scripts/release.ts` builds and fits 3 MB.
-- [ ] Admin guide page (**Bantuan**): setting up the TV, kiosk browser settings, clock advice.
-- [ ] Full check on a fresh local database and on the real TV.
+- [x] Admin guide `/panduan` (public, server-rendered, pattern of `usecase/qris-bridge`), linked as "Panduan layar" under Bantuan in the admin sidebar: device and https, kiosk app (start URL, start on boot, autoplay, keep screen on; menu names left generic until the real-TV test), pairing, the clock and the "Jam perangkat belum benar" screen, sound and the "Suara diblokir" notice, offline, backup. Its stylesheet `src/project/guide.css` is linked from `src/project/head.tsx` on `/panduan` only. Test: `guide.test.ts`.
+- [x] Full check on a fresh local database (scratch worktree, build, `vite preview` on 4318): admin created on `/setup`; every Mizwala page, Backup, and the guide rendered without alerts or console errors; a TV paired and showed a text slide within seconds, service worker in control; with the server stopped, the reloaded TV showed "Offline · konten tersimpan", the slide, and the prayer times. Installer package `mizwala-0.2.0.zip` built: Worker 294 KiB compressed. Scratch worktree removed.
+- [ ] Full check on the real TV (with the phase 1 gate).
 
 ### 10. Optional: Android WebView APK (only if time allows)
 - [ ] `android/` Gradle project: one activity, full-screen WebView, service workers and DOM storage on, `mediaPlaybackRequiresUserGesture = false`, keep screen on.
