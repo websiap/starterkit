@@ -17,14 +17,16 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 `admin/CourierForm.tsx` at `/admin/settings/shipping/courier/new|edit/:id`). Phase 4 step 1 is done: the storefront
 (`/`, `/produk`, `/kategori/:slug`, `/katalog/:slug`, `/produk/:slug`) with the variation picker island
 (`site/`, `storefront.ts`, `picker.ts`), and step 2: the cart page `/keranjang` priced by `POST /api/shopkit/cart`
-(`cart-pricing.ts`). `check` and `test` are green (656 passed, 7 skipped).
+(`cart-pricing.ts`), and step 3: Pengaturan > Pembayaran at `/admin/settings/payment` (`payment.ts`, `payments.ts`).
+`check` and `test` are green (661 passed, 7 skipped).
 
 ## Next
 
-Phase 4 step 3: bank transfer settings (accounts, instruksi, kode unik +/- max) and Bayar di Tempat, on a Pengaturan
-page following Berdu's Pembayaran. Then step 4: checkout (`/checkout`, 3 steps) creating the order in one write with
-`cart-pricing.ts` `priceCart` and `couriers.ts` `quoteShipping`, a public rate-limited region search, and the race
-test (acceptance 7).
+Phase 4 step 4: checkout `/checkout` (Data Pembeli → Pengiriman → Pembayaran, SPEC "Checkout"). The order is created in
+one synchronous write: re-price with `cart-pricing.ts` `priceCart`, quote with `couriers.ts` `quoteShipping`, take a
+kode unik with `payment.ts` `pickUniqueCode` among unpaid orders, number with `invoice.ts`, reduce stock per
+"Kurangi stok ketika". Needs the orders migration, a public rate-limited region search, and the race test
+(acceptance 7). Then the invoice page and Konfirmasi Pembayaran (step 5).
 
 ## Decisions from the user (2026-12-12)
 
@@ -53,6 +55,7 @@ copy, and orders store full region names so code changes cannot break them.
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
 - Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
   courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on;
+  payment: BCA and Mandiri accounts, kode unik add up to 500, Bayar di Tempat on;
   dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version
   `/api/v1/version.json`, details in its `docs/wilayah/SPEC.md` ("Files"). Its search endpoint is rate limited; sync

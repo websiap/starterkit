@@ -4,6 +4,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
 import { DEFAULT_REGION_SOURCE } from './region-data'
 import { WEIGHT_ROUNDING } from './shipping'
+import { UNIQUE_CODE_MODES } from './payment'
 
 const section = 'shopkit'
 
@@ -23,6 +24,12 @@ const declaration = defineSettings({
     'shopkit.weightRounding': { section, type: 'select', label: 'Pembulatan berat', default: 'ceil', options: WEIGHT_ROUNDING, hidden: true },
     'shopkit.pickup': { section, type: 'boolean', label: 'Ambil di Toko', default: false, hidden: true },
     'shopkit.pickupNote': { section, type: 'text', label: 'Catatan Ambil di Toko', default: '', maxLength: 300, hidden: true },
+    'shopkit.bankTransfer': { section, type: 'boolean', label: 'Transfer Bank', default: true, hidden: true },
+    'shopkit.transferInstructions': { section, type: 'text', label: 'Instruksi transfer', default: '', maxLength: 1000, hidden: true },
+    'shopkit.uniqueCode': { section, type: 'select', label: 'Kode Unik', default: 'add', options: UNIQUE_CODE_MODES, hidden: true },
+    'shopkit.uniqueCodeMax': { section, type: 'number', label: 'Nilai maksimal kode unik', default: 999, min: 1, max: 999, integer: true, hidden: true },
+    'shopkit.cod': { section, type: 'boolean', label: 'Bayar di Tempat', default: false, hidden: true },
+    'shopkit.codNote': { section, type: 'text', label: 'Catatan Bayar di Tempat', default: '', maxLength: 300, hidden: true },
     'shopkit.storePostalCode': {
       section, type: 'text', label: 'Kode Pos', default: '', maxLength: 5, hidden: true,
       validate: (value) => (value && !/^\d{5}$/.test(value) ? 'Kode pos terdiri dari 5 angka.' : null),

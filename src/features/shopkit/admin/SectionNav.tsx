@@ -17,6 +17,7 @@ export function SectionNav({ links, label }: { links: SectionLink[]; label: stri
 /** Pengaturan's pages. Pembayaran joins in Phase 4. */
 export const SETTINGS_LINKS: SectionLink[] = [
   { to: '/admin/settings/general', label: 'General' },
+  { to: '/admin/settings/payment', label: 'Pembayaran' },
   { to: '/admin/settings/shipping', label: 'Pengiriman' },
   { to: '/admin/users', label: 'Staf' },
 ]

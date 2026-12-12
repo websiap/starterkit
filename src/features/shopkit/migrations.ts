@@ -186,4 +186,15 @@ export const migrations: Migration[] = [
     PRIMARY KEY (courier_id, region)
   ) WITHOUT ROWID;`,
   },
+  {
+    // Bank accounts for Transfer Bank. Orders keep a copy of the account they were paid to.
+    name: 'shopkit_0006_bank_accounts',
+    sql: `CREATE TABLE shopkit_bank_accounts (
+    id INTEGER PRIMARY KEY,
+    position INTEGER NOT NULL,
+    bank TEXT NOT NULL,
+    name TEXT NOT NULL,
+    number TEXT NOT NULL
+  );`,
+  },
 ]

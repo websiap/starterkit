@@ -1,0 +1,75 @@
+// Payment methods: bank transfer with kode unik, and Bayar di Tempat. Pure: the settings form, its check, and the kode
+// unik the order write picks.
+import type { FieldErrors } from './contract'
+
+export type UniqueCodeMode = 'add' | 'subtract' | 'off'
+export const UNIQUE_CODE_MODES: { value: UniqueCodeMode; label: string }[] = [
+  { value: 'add', label: 'Penambahan' },
+  { value: 'subtract', label: 'Pengurangan' },
+  { value: 'off', label: 'Tidak dipakai' },
+]
+
+export type BankAccount = { id: number | null; bank: string; name: string; number: string }
+export type PaymentSettings = {
+  bankTransfer: boolean
+  instructions: string
+  uniqueCode: UniqueCodeMode
+  uniqueCodeMax: number
+  accounts: BankAccount[]
+  cod: boolean
+  codNote: string
+}
+
+export const PAYMENT_LIMITS = { accounts: 10, bank: 40, name: 80, number: 30, instructions: 1000, codNote: 300, uniqueCodeMax: 999 } as const
+export const BANKS = ['BCA', 'BRI', 'BNI', 'Mandiri', 'BSI', 'CIMB Niaga', 'Permata', 'BTN', 'Danamon', 'OCBC', 'Bank Jago', 'SeaBank', 'blu by BCA Digital', 'Jenius']
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+
+export function parsePaymentSettings(value: unknown): { value: PaymentSettings } | FieldErrors {
+  if (!isRecord(value)) return { errors: { form: 'Permintaan tidak valid.' } }
+  const L = PAYMENT_LIMITS
+  const errors: Record<string, string> = {}
+  const bankTransfer = value.bankTransfer === true
+  const instructions = text(value.instructions)
+  if (instructions.length > L.instructions) errors.instructions = `Instruksi maks. ${L.instructions} karakter.`
+  const uniqueCode = UNIQUE_CODE_MODES.find((m) => m.value === value.uniqueCode)?.value
+  if (!uniqueCode) errors.uniqueCode = 'Pilih cara memakai kode unik.'
+  const max = value.uniqueCodeMax
+  if (!Number.isInteger(max) || (max as number) < 1 || (max as number) > L.uniqueCodeMax) errors.uniqueCodeMax = `Nilai maksimal 1 sampai ${L.uniqueCodeMax}.`
+  const codNote = text(value.codNote)
+  if (codNote.length > L.codNote) errors.codNote = `Catatan maks. ${L.codNote} karakter.`
+
+  const accounts: BankAccount[] = []
+  if (!Array.isArray(value.accounts) || value.accounts.length > L.accounts) errors.accounts = `Maks. ${L.accounts} rekening.`
+  else for (const [i, raw] of value.accounts.entries()) {
+    const id = isRecord(raw) && Number.isInteger(raw.id) ? raw.id as number : null
+    const bank = isRecord(raw) ? text(raw.bank) : '', name = isRecord(raw) ? text(raw.name) : '', number = isRecord(raw) ? text(raw.number) : ''
+    if (!bank || !name || !number || bank.length > L.bank || name.length > L.name || number.length > L.number) { errors.accounts = `Rekening ke-${i + 1}: isi nama bank, nama pemilik, dan nomor rekening.`; break }
+    if (!/^[\d -]+$/.test(number)) { errors.accounts = `Rekening ke-${i + 1}: nomor rekening hanya angka, spasi, dan tanda hubung.`; break }
+    accounts.push({ id, bank, name, number })
+  }
+  if (!errors.accounts && bankTransfer && accounts.length === 0) errors.accounts = 'Tambahkan paling tidak satu rekening, atau matikan Transfer Bank.'
+  if (Object.keys(errors).length) return { errors }
+  return { value: { bankTransfer, instructions, uniqueCode: uniqueCode!, uniqueCodeMax: max as number, accounts, cod: value.cod === true, codNote } }
+}
+
+/**
+ * A kode unik from 1 to `max` that no unpaid order holds: starts at a random code and walks up, wrapping around.
+ * Null when every code is taken (the order then goes without one).
+ */
+export function pickUniqueCode(taken: Set<number>, max: number, random: () => number = Math.random): number | null {
+  const start = Math.floor(random() * max) + 1
+  for (let i = 0; i < max; i++) {
+    const code = ((start - 1 + i) % max) + 1
+    if (!taken.has(code)) return code
+  }
+  return null
+}
+
+/** The amount to transfer. Subtracting never takes the total below what remains after the code (at least 1 rupiah). */
+export function applyUniqueCode(amount: number, code: number | null, mode: UniqueCodeMode): { uniqueCode: number; total: number } {
+  if (!code || mode === 'off') return { uniqueCode: 0, total: amount }
+  if (mode === 'add') return { uniqueCode: code, total: amount + code }
+  return amount - code >= 1 ? { uniqueCode: -code, total: amount - code } : { uniqueCode: 0, total: amount }
+}

@@ -74,7 +74,7 @@ Rules for every step:
 ### 4. Storefront and checkout
 - [x] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
 - [x] Cart (browser) and server re-pricing endpoint.
-- [ ] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
+- [x] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
 - [ ] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
       with the race test (acceptance 7).
 - [ ] Invoice page, Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan; `/konfirmasi` page.
@@ -175,3 +175,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `maxQty` and raised to `minQty` (`problem: 'qty'`, the page writes the fixed qty back), hidden/unknown products or
   combinations are `gone`, no stock is `sold_out`; totals (subtotal, grams with volume weight, count) leave those out
   and `ready` is false until they are removed. No cost prices or SKUs in the answer.
+- 2026-12-13: Phase 4 step 3. Pengaturan > Pembayaran at `/admin/settings/payment` (a tab beside Pengiriman, so the
+  page sits under Pengaturan; Berdu's `/admin/payment/list` redirects there). Accounts in `shopkit_bank_accounts`
+  (migration `shopkit_0006_bank_accounts`, ids kept across saves); `shopkit.bankTransfer`, `transferInstructions`,
+  `uniqueCode` (add/subtract/off), `uniqueCodeMax` (1–999, default 999), `cod`, `codNote`. Bank transfer on needs an
+  account. `payment.ts` has the pure `pickUniqueCode` (random start, walks up past codes unpaid orders hold) and
+  `applyUniqueCode` (subtracting never goes below 1 rupiah) for the order write. Home's checklist now checks
+  products and payment.
