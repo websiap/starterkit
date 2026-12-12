@@ -3,8 +3,10 @@ import * as mizwala from './server'
 import * as screens from './screens'
 import * as media from './media'
 import * as info from './info'
-import type { BookInput, KajianInput, LineInput, QuoteInput, SlideInput } from './contract'
+import * as audio from './audio'
+import type { AudioScheduleInput, BookInput, KajianInput, LineInput, QuoteInput, SlideInput } from './contract'
 import type { DailyOfficer, FridayOfficers } from './lib/info'
+import type { AdzanAudio } from './lib/audio'
 import type { MediaKind } from './lib/media'
 import type { ScreenReport } from './contract'
 
@@ -173,6 +175,33 @@ const plugin = definePlugin({
   ALTER TABLE mizwala_slides_new RENAME TO mizwala_slides;
   CREATE INDEX mizwala_slides_media ON mizwala_slides(media_id);`,
     },
+    {
+      name: 'mizwala_0006_audio',
+      sql: `ALTER TABLE mizwala_media ADD COLUMN duration_s REAL;
+  CREATE TABLE mizwala_audio_schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+    mode TEXT NOT NULL CHECK(mode IN ('before', 'after', 'fixed')),
+    prayers TEXT NOT NULL DEFAULT '[]',
+    at_min INTEGER CHECK(at_min BETWEEN 0 AND 1439),
+    offset_min INTEGER NOT NULL DEFAULT 0 CHECK(offset_min BETWEEN 0 AND 180),
+    days TEXT NOT NULL DEFAULT '[]',
+    catch_up INTEGER NOT NULL DEFAULT 1 CHECK(catch_up IN (0, 1)),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE mizwala_audio_items (
+    schedule_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    media_id TEXT NOT NULL,
+    PRIMARY KEY (schedule_id, position)
+  );
+  CREATE INDEX mizwala_audio_items_media ON mizwala_audio_items(media_id);
+  CREATE TABLE mizwala_adzan (
+    slot TEXT PRIMARY KEY CHECK(slot IN ('subuh', 'other')),
+    media_id TEXT NOT NULL
+  );`,
+    },
   ],
   rowlessTables: ['mizwala_pairings'],
   rpc: {
@@ -196,7 +225,7 @@ const plugin = definePlugin({
     mizwalaUpdateTicker: write(({ sql }: RpcContext, id: number, input: { label: string; text: string; enabled: boolean }) => mizwala.updateTicker(sql, id, input)),
     mizwalaMoveTicker: write(({ sql }: RpcContext, id: number, direction: -1 | 1) => mizwala.moveTicker(sql, id, direction)),
     mizwalaDeleteTicker: write(({ sql }: RpcContext, id: number) => mizwala.deleteTicker(sql, id)),
-    mizwalaStartMedia: write(({ sql }: RpcContext, input: { name: string; mime: string; size: number; kind: MediaKind }) => media.startMedia(sql, input)),
+    mizwalaStartMedia: write(({ sql }: RpcContext, input: { name: string; mime: string; size: number; kind: MediaKind; durationS: number | null }) => media.startMedia(sql, input)),
     mizwalaSetUploadId: write(({ sql }: RpcContext, id: string, uploadId: string) => media.setUploadId(sql, id, uploadId)),
     mizwalaPendingUpload: read(({ sql }: RpcContext, id: string) => media.pendingUpload(sql, id)),
     mizwalaFinishMedia: write(({ sql }: RpcContext, id: string) => media.finishMedia(sql, id)),
@@ -230,6 +259,12 @@ const plugin = definePlugin({
     mizwalaAddQuote: write(({ sql }: RpcContext, input: QuoteInput) => info.addQuote(sql, input)),
     mizwalaUpdateQuote: write(({ sql }: RpcContext, id: number, input: QuoteInput) => info.updateQuote(sql, id, input)),
     mizwalaDeleteQuote: write(({ sql }: RpcContext, id: number) => info.deleteQuote(sql, id)),
+    mizwalaAudio: read(({ sql }: RpcContext) => audio.audioSettings(sql)),
+    mizwalaAddAudioSchedule: write(({ sql }: RpcContext, input: AudioScheduleInput) => audio.addSchedule(sql, input)),
+    mizwalaUpdateAudioSchedule: write(({ sql }: RpcContext, id: number, input: AudioScheduleInput) => audio.updateSchedule(sql, id, input)),
+    mizwalaDeleteAudioSchedule: write(({ sql }: RpcContext, id: number) => audio.deleteSchedule(sql, id)),
+    mizwalaSetAdzan: write(({ sql }: RpcContext, input: AdzanAudio) => audio.setAdzan(sql, input)),
+    mizwalaStopAudio: read(({ state }: RpcContext) => screens.stopAudio(state)),
     mizwalaTestPhase: read(({ state }: RpcContext, phase: string | null) => screens.sendTest(state, phase)),
   },
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),

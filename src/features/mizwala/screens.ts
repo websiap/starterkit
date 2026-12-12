@@ -7,6 +7,8 @@ import type { Screen, ScreenReport, ScreenState, Snapshot } from './contract'
 import { calendar, schedule, ticker } from './server'
 import { screenSlides } from './media'
 import { screenInfo } from './info'
+import { screenAudio } from './audio'
+import { audioMediaIds } from './lib/audio'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { error: string; status: 400 | 401 | 404 | 429 }
@@ -97,11 +99,13 @@ export function deleteScreen(sql: SqlStorage, id: number): { id: number } | null
 export function snapshot(sql: SqlStorage): Snapshot {
   const { monthStarts, agenda } = calendar(sql)
   const info = screenInfo(sql)
+  const audio = screenAudio(sql)
   return {
     settings: publicSettings(sql), monthStarts, agenda: agenda.map(({ date, name }) => ({ date, name })), schedule: schedule(sql).rows,
     ticker: ticker(sql).rows.filter(row => row.enabled).map(({ label, text }) => ({ label, text })),
-    ...screenSlides(sql, info.kajian.flatMap(k => k.mediaId ? [k.mediaId] : [])),
+    ...screenSlides(sql, [...info.kajian.flatMap(k => k.mediaId ? [k.mediaId] : []), ...audioMediaIds(audio)]),
     info,
+    audio,
   }
 }
 
@@ -164,8 +168,17 @@ export function notify(state: DurableObjectState, sql: SqlStorage) {
  * is a read. Answers how many screens are connected; a screen offline misses the test.
  */
 export function sendTest(state: DurableObjectState, phase: string | null): { screens: number } {
+  return broadcast(state, { type: 'test', phase })
+}
+
+/** "Stop audio": connected screens stop what plays now (until that playlist's next window). A read, like the test. */
+export function stopAudio(state: DurableObjectState): { screens: number } {
+  return broadcast(state, { type: 'audio-stop' })
+}
+
+function broadcast(state: DurableObjectState, body: object): { screens: number } {
   const sockets = state.getWebSockets(SCREEN_TAG)
-  const message = JSON.stringify({ type: 'test', phase })
+  const message = JSON.stringify(body)
   let sent = 0
   for (const socket of sockets) { try { socket.send(message); sent++ } catch { /* closing */ } }
   return { screens: sent }

@@ -13,6 +13,8 @@ export type PhaseSettings = {
   sholatMin: number
   khutbahMin: number
   syuruqMin: number
+  /** Adzan length in seconds per prayer, from its audio file (lib/audio.ts); `adzanMin` for the others. */
+  adzanSec?: Partial<Record<Obligatory, number>>
 }
 /** `endsIn`: seconds left in the phase (the countdown shown for menjelang adzan and iqomah). */
 export type PhaseState = { id: PhaseId; prayer: Obligatory | null; endsIn: number }
@@ -32,7 +34,7 @@ export function prayerPhases(times: DayTimes, prayer: Obligatory, friday: boolea
   const at = times[prayer] * 60
   const phases: [PhaseId, number, number][] = []
   if (s.beforeAdzanMin > 0) phases.push(['menjelang', at - s.beforeAdzanMin * 60, at])
-  let t = at + s.adzanMin * 60
+  let t = at + (s.adzanSec?.[prayer] ?? s.adzanMin * 60)
   phases.push(['adzan', at, t])
   if (friday && prayer === 'dzuhur') {
     phases.push(['khutbah', t, t + s.khutbahMin * 60]); t += s.khutbahMin * 60

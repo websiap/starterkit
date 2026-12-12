@@ -68,7 +68,7 @@ const declaration = defineSettings({
     },
     'mizwala.phasesOn': { section: 'fase', type: 'boolean', label: 'Aktifkan fase ibadah', default: true, public: true },
     'mizwala.beforeAdzanMin': count('fase', 'Menjelang adzan (menit)', 5, 0, 30, '0 = tanpa hitung mundur adzan.'),
-    'mizwala.adzanMin': count('fase', 'Lama adzan (menit)', 4, 1, 15),
+    'mizwala.adzanMin': count('fase', 'Lama adzan (menit)', 4, 1, 15, 'Bila file adzan dipasang di menu Audio, lama adzan mengikuti panjang file.'),
     'mizwala.iqomahSubuh': count('fase', 'Jeda iqomah Subuh (menit)', 10, 0, 30, '0 = langsung sholat.'),
     'mizwala.iqomahDzuhur': count('fase', 'Jeda iqomah Dzuhur (menit)', 8, 0, 30),
     'mizwala.iqomahAshar': count('fase', 'Jeda iqomah Ashar (menit)', 8, 0, 30),

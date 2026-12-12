@@ -136,7 +136,7 @@ describe('slides', () => {
     await call('/api/admin/mizwala/slides', { method: 'POST', cookie, body: { type: 'text', title: 'Off', durationS: 8, enabled: false } })
     const snapshot = await (await call('/api/tv/snapshot', { cookie: screen })).json<Snapshot>()
     expect(snapshot.slides).toMatchObject([{ type: 'image', mediaId: image, durationS: 8 }])
-    expect(snapshot.media).toEqual([{ id: image, kind: 'image', mime: 'image/jpeg', size: 3000 }])
+    expect(snapshot.media).toEqual([{ id: image, kind: 'image', mime: 'image/jpeg', size: 3000, durationS: null }])
     const file = await call(`/api/tv/media/${image}`, { cookie: screen })
     expect(file.status).toBe(200)
     expect((await file.arrayBuffer()).byteLength).toBe(3000)

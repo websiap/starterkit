@@ -2,17 +2,17 @@
 
 ## Status
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala` (from `origin/main` at `195c1d196`). Local commits only, **not pushed**.
-- Phase 1 checked in desktop Chrome, also over ngrok. **The real-TV check is still open** (user chose to go on with phase 2 meanwhile).
-- Phases 2–6 are done and checked in a browser (PLAN.md), phase 5's offline video included (on a build). Phase 9's first item (TV reloads to a new build by itself) is done too. The user sometimes runs `dev` on port 5176 in this worktree; it was not running in the phase 6 session, so the agent used `preview` on 4317 and stopped it afterwards (never both at once).
-- Local data has a screen named "Utama" that the user paired (not the agent): leave it. The test browser's `/tv` is that screen.
+- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.1.0`** (commit `5a86e697a`, in the installer catalog). Phase 7 (audio) is committed locally on top, **not pushed**.
+- Phases 2–7 are done and checked in a browser (PLAN.md); phase 9's self-update and installer listing too. **The real-TV check is still open** (phase 1 gate, and phase 7's autoplay and offline audio).
+- The user sometimes runs `dev` on port 5176 in this worktree (it was running in the phase 7 session and the agent used it; never start `preview` here at the same time).
+- Local data has a screen named "Utama" that the user paired (not the agent) and three of the user's images, one used by a slide: leave them. The agent's browser profile is **not** paired with 5176 (phase 7 paired a temporary "Uji audio" screen and removed it).
 
 ## Next
 
-0. Phase 7 (audio: murottal before adzan, adzan sound, schedules; needs the kiosk app's autoplay permission). The R2 bucket is created by `bun run deploy`: ask first. The real-TV check below can now also cover pairing by QR, live updates, and a phase cycle (shorten durations in Fase ibadah, or use Uji di TV).
-1. Get the TV to the app over HTTPS (service workers need a secure origin; `localhost` only counts on the same machine). Options to ask the user about: a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's Cloudflare account. Never without asking.
-2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; audio autoplay (not built yet: add a test beep if the user wants it checked now).
-3. Record the results in PLAN.md's Log, answer spec questions 1 and 2, decide with the user whether phase 2 starts as planned.
+0. Ask the user what comes next: phase 8 (Ramadhan, qurban, sleep), the rest of phase 9 (Backup help about R2 media, Bantuan page, full check), or the real-TV test. A release of phase 7 (`mizwala/v0.2.0`) needs the push and the tag, both only on request.
+1. Real TV: get it to the app over HTTPS (service workers need a secure origin): a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's account (`bun run deploy` creates the R2 bucket). Never without asking.
+2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline.
+3. Record the results in PLAN.md's Log and answer spec questions 1 and 2.
 
 ## Good to know
 
@@ -25,3 +25,5 @@
 - To test something on a build while the user's `dev` runs here: `git worktree add --detach <scratch dir> HEAD`, clone `node_modules` (`cp -c -R`), copy `.dev.vars`, build, and `vite preview` on another port (4318); it has its own empty data (create the admin on `/setup`). Remove the worktree afterwards.
 - Pairing by hand: open `/tv`, then `/admin/mizwala/layar` (admin / Password123!@#) and type the code. Revoke and remove test screens afterwards.
 - Patterns to copy (never import across branches): `usecase/bimbel` (kiosk pairing), `usecase/catatbareng` (service worker, offline), `usecase/infaqlink` and `usecase/ruangtim` (WebSocket hooks), `usecase/absensi` (R2 binding and tests), `usecase/cms` (media library). Rate limiting: `reserveAttemptKeys` in `src/features/auth/server.ts`.
+- Audio in a desktop browser: Chrome refuses autoplay until the page had a click, so the TV shows the red "Suara diblokir" notice; click the page once. To see what plays, patch `HTMLMediaElement.prototype.play` in `page.evaluate` to keep the element in `window.__audio`. Test M4A files: make a WAV with Python and convert with `afconvert -f m4af -d aac` (macOS reports them as `audio/x-m4a`, now accepted).
+- ego-browser waits can be slow (a click call took ~12 s once): sample state in a loop with timestamps before concluding a timer misfired.

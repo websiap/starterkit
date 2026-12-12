@@ -9,11 +9,11 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { queryClient, request } from '@/ui/shared'
 import type { Media, MediaList } from '../contract'
-import { MEDIA_TYPES, megabytes } from '../lib/media'
+import { duration } from '../lib/audio'
+import { MEDIA_ACCEPT, MEDIA_TYPES, megabytes } from '../lib/media'
 import { shrinkImage, uploadMedia } from './upload'
 
 const MEDIA = '/api/admin/mizwala/media'
-const ACCEPT = Object.keys(MEDIA_TYPES).join(',')
 export const fileUrl = (id: string) => `${MEDIA}/${id}/file`
 
 export function MediaThumb({ media, className = '' }: { media: Pick<Media, 'id' | 'kind' | 'ready'>; className?: string }) {
@@ -60,7 +60,7 @@ export default function MediaLibraryPage() {
   const share = data ? Math.min(100, (data.usedBytes / data.budgetBytes) * 100) : 0
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Media</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Gambar, video, dan audio untuk slide. TV mengunduh semuanya, jadi tetap tampil tanpa internet. Gambar diperkecil otomatis sebelum diunggah. Video: MP4 (H.264).</p></div>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Gambar dan video untuk slide, audio untuk adzan dan murottal (menu Audio). TV mengunduh semuanya, jadi tetap tampil tanpa internet. Gambar diperkecil otomatis sebelum diunggah. Video: MP4 (H.264).</p></div>
 
     <Card>
       <CardHeader><CardTitle>Unggah</CardTitle>
@@ -68,7 +68,7 @@ export default function MediaLibraryPage() {
       <CardContent className="space-y-4">
         <div className="h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-label="Ruang media terpakai" aria-valuenow={Math.round(share)} aria-valuemin={0} aria-valuemax={100}>
           <div className={`h-full ${share > 90 ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${share}%` }} /></div>
-        <input ref={input} type="file" multiple accept={ACCEPT} className="sr-only" id="media-files" onChange={event => void upload(event.target.files)} />
+        <input ref={input} type="file" multiple accept={MEDIA_ACCEPT} className="sr-only" id="media-files" onChange={event => void upload(event.target.files)} />
         <Button type="button" disabled={uploads.length > 0} onClick={() => input.current?.click()}>Pilih file…</Button>
         {uploads.length > 0 && <ul className="space-y-2" aria-live="polite">{uploads.map((item, i) => <li key={i} className="text-sm">
           <div className="flex justify-between gap-3"><span className="truncate">{item.name}</span><span className="tabular-nums text-muted-foreground">{item.progress < 0 ? 'Gagal' : `${Math.round(item.progress * 100)}%`}</span></div>
@@ -84,7 +84,7 @@ export default function MediaLibraryPage() {
         <div className="space-y-2 p-3 text-sm">
           <p className="truncate font-medium" title={media.name}>{media.name}</p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>{MEDIA_TYPES[media.mime]?.label ?? media.mime} · {megabytes(media.size)}</span>
+            <span>{MEDIA_TYPES[media.mime]?.label ?? media.mime} · {megabytes(media.size)}{media.durationS ? ` · ${duration(media.durationS)}` : ''}</span>
             {media.slides > 0 && <Badge variant="secondary">Dipakai {media.slides}×</Badge>}
             {!media.ready && <Badge variant="outline">Unggahan terputus</Badge>}
           </div>

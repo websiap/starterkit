@@ -89,6 +89,7 @@ ${palettes}
 .tv-phase.dark{background:#000;color:#555}.tv-phase.dark .clock{color:#3a3a3a;font-size:${u(3)}}
 .tv-phase.dark h1{color:#4a4a4a;font-size:${u(3.4)}}
 .tv-test{position:fixed;top:${u(1.2)};left:50%;transform:translateX(-50%);background:#B3261E;color:#fff;font-size:${u(1.3)};padding:${u(0.4)} ${u(1.2)};border-radius:99em}
+.tv-sound{position:fixed;bottom:${u(4.5)};left:50%;transform:translateX(-50%);max-width:80vw;text-align:center;background:#B3261E;color:#fff;font-size:${u(1.1)};padding:${u(0.4)} ${u(1.2)};border-radius:${u(0.6)}}
 
 .tv-warn{position:fixed;inset:0;background:#2A1210;color:#F3EDE0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;text-align:center;padding:0 8vw}
 .tv-warn h1{font-size:${u(4.6)};margin:0}.tv-warn p{font-size:${u(2)};margin:0;color:#F1D6CF;max-width:70vw}

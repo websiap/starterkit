@@ -19,6 +19,8 @@ import { phaseAt, type PhaseId, type PhaseState } from '../lib/phases'
 import { fillTicker, type TickerItem } from '../lib/ticker'
 import { EMPTY_INFO, fridaySlideDue, longDate, OFFICER_PRAYERS, officersOn, PRAYER_NAMES, quoteAt, rupiah, slideHasContent, tickerValues, upcomingFriday, upcomingKajian, type OfficerPrayer, type ScreenInfo } from '../lib/info'
 import { activeSlides, youtubeId, type ScreenSlide } from '../lib/slides'
+import { adzanFile, adzanSeconds, audioAt, EMPTY_AUDIO, SILENT_PHASES, type AudioCue } from '../lib/audio'
+import { useAudioPlayer } from './audio-player'
 import { Qr } from './Qr'
 import { cacheMedia, mediaUrl, pruneMedia } from './media-cache'
 import { newerEntry, reloadFor } from './update'
@@ -88,6 +90,7 @@ function useScreen() {
   const [online, setOnline] = useState(false)
   const [test, setTest] = useState<{ phase: PhaseId; startedMs: number } | null>(null)
   const [update, setUpdate] = useState<string | null>(null) // a newer build's entry, reloaded to when the screen is idle
+  const [audioStop, setAudioStop] = useState(0) // changes on each "Hentikan audio" from the admin
   const storedRef = useRef(stored)
 
   const sync = useCallback(async () => {
@@ -162,6 +165,7 @@ function useScreen() {
         try {
           const message = JSON.parse(String(event.data)) as { type?: string; phase?: PhaseId | null }
           if (message.type === 'test') setTest(message.phase ? { phase: message.phase, startedMs: Date.now() } : null)
+          if (message.type === 'audio-stop') setAudioStop(Date.now())
         } catch { /* not ours */ }
       }
       socket.onclose = (event) => {
@@ -193,7 +197,7 @@ function useScreen() {
     return () => clearInterval(timer)
   }, [])
 
-  return { stored, paired, pending, online, test, update }
+  return { stored, paired, pending, online, test, update, audioStop }
 }
 
 type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; slides?: ScreenSlide[]; info?: ScreenInfo; phase: PhaseId | null }
@@ -207,7 +211,7 @@ function usePreview() {
       const data = event.data as Partial<PreviewMessage> | null
       if (event.origin !== location.origin || data?.type !== 'mizwala-preview' || !data.settings) return
       setPreview(previous => ({
-        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [], slides: data.slides ?? [], media: [], info: data.info ?? EMPTY_INFO },
+        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [], slides: data.slides ?? [], media: [], info: data.info ?? EMPTY_INFO, audio: EMPTY_AUDIO },
         phase: data.phase ?? null,
         startedMs: previous && previous.phase === (data.phase ?? null) ? previous.startedMs : Date.now(),
       }))
@@ -402,9 +406,12 @@ function App() {
   const friday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay() === 5
   const next = nextPrayer(times, tomorrow, seconds)
   const nextObligatory = next.key as Obligatory
+  const audio = content?.audio ?? EMPTY_AUDIO
+  const durations = useMemo(() => Object.fromEntries((content?.media ?? []).flatMap(item => item.durationS ? [[item.id, item.durationS]] : [])) as Record<string, number>, [content])
+  const phases = useMemo(() => ({ ...display.phases, adzanSec: adzanSeconds(audio.adzan, durations) }), [display, audio, durations])
   const phase: PhaseState = test
     ? { id: test.phase, prayer: nextObligatory, endsIn: PREVIEW ? 300 - (Math.floor((deviceMs - test.startedMs) / 1000) % 300) : Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
-    : phaseAt(times, seconds, friday, display.phases)
+    : phaseAt(times, seconds, friday, phases)
   const weekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay()
   const info = content?.info ?? EMPTY_INFO
   const minute = Math.floor(seconds / 60)
@@ -421,10 +428,25 @@ function App() {
   const [shownSlide, setShownSlide] = useState<ScreenSlide | null>(null)
   const label = (key: PrayerKey | null) => !key ? '' : key === 'dzuhur' && friday ? 'Jumat' : PRAYER_LABELS[key]
 
+  // Audio: the adzan file in the Adzan phase (also in "Uji di TV"), else the playlist due, except while the congregation
+  // is quiet. Keys carry the date, so a playlist stopped or skipped today still plays tomorrow.
+  let cue: AudioCue | null = null
+  if (!PREVIEW && reading.trusted && phase.id === 'adzan' && phase.prayer) {
+    const file = adzanFile(audio.adzan, phase.prayer)
+    const length = test ? TEST_SECONDS : phases.adzanSec[phase.prayer] ?? phases.adzanMin * 60
+    const into = Math.max(0, length - phase.endsIn)
+    const key = test ? `test-${test.startedMs}` : `${todayIso}/adzan-${phase.prayer}`
+    if (file) cue = { windowKey: key, itemKey: `${key}#0`, mediaId: file, offset: into, late: into, catchUp: false }
+  } else if (!PREVIEW && reading.trusted && !test && !SILENT_PHASES.includes(phase.id)) {
+    const due = audioAt(audio, { times, seconds, weekday, friday, phases, durations })
+    if (due) cue = { ...due, windowKey: `${todayIso}/${due.windowKey}`, itemKey: `${todayIso}/${due.itemKey}` }
+  }
+  const sound = useAudioPlayer(cue, screen.audioStop)
+
   useEffect(() => {
     const previous = lastPhase.current
     lastPhase.current = phase.id
-    if (display.beep && !PREVIEW && reading.trusted && ((phase.id === 'menjelang' && previous !== 'menjelang') || (phase.id === 'sholat' && previous === 'iqomah'))) beep()
+    if (display.beep && !PREVIEW && reading.trusted && !sound.playing && ((phase.id === 'menjelang' && previous !== 'menjelang') || (phase.id === 'sholat' && previous === 'iqomah'))) beep()
   }, [phase.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A newer build is waiting: reload while nothing time-critical shows (online, normal phase, no test).
@@ -494,6 +516,7 @@ function App() {
       <Ticker items={slides.length && agenda.length ? [{ label: 'Agenda hari ini', text: agenda.join(' · ') }, ...tickerItems] : tickerItems} fallback={address || name} secondsPer100={display.tickerSeconds} />
     </div>
     <PhaseScreen phase={phase} label={label(phase.prayer)} clock={clockText} display={display} />
+    {sound.blocked && <div className="tv-sound" role="status">Suara diblokir browser TV · tekan tombol remote atau sentuh layar sekali, atau izinkan suara otomatis di aplikasi kiosk</div>}
     {test && !PREVIEW && <div className="tv-test">Uji tampilan · {TEST_SECONDS - Math.min(TEST_SECONDS, Math.floor((deviceMs - test.startedMs) / 1000))} detik</div>}
     {paired === 'no' && pending && <div className="tv-pair-badge">
       <Qr value={pairUrl(pending.code)} label="Kode QR untuk memasangkan layar" />

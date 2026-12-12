@@ -86,7 +86,7 @@ Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Magh
 - **Slides**: image, video (MP4 H.264), quote, finance report, finance details, kajian, announcement, agenda, daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours, or relative to a prayer); exclusive slides; full-screen mode with chosen overlays (clock, next prayer, running text).
 - **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
 - **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, announcements, agenda; quote groups. CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
-- **Audio**: adzan, tarhim, murottal, beep files. Playlists scheduled relative to a prayer (end just before adzan, start after sholat) or at a fixed time; catch-up when the TV starts in the middle; a stop command (online).
+- **Audio**: an adzan file for Subuh and one for the other prayers (Friday's Dzuhur included); the Adzan phase lasts as long as the file plus 10 s. Playlists (murottal, tarhim) scheduled relative to a prayer (end N minutes before adzan, start N minutes after sholat ends) or at a fixed time, on chosen weekdays; catch-up (join at the right second) when the TV starts in the middle, else skip that run; a stop command (online). Playlists are silent during adzan, iqomah, khutbah, and sholat; when two overlap, the upper one plays. The beep stays synthesized (Web Audio, no file). A file's length is read in the admin's browser at upload and stored; a playlist whose lengths are unknown cannot be saved. When the kiosk browser refuses autoplay, the TV says so and one remote key press or touch allows it.
 - **Ramadhan**: imam, bilal, kultum, takjil per night (30-day generator and CSV), Ramadhan infaq book, dark screen during tarawih.
 - **Qurban**: cattle groups of 7, single cattle, goats, paid flag; empty places shown as "slot tersedia" with the committee's contact.
 - **Sleep schedule**: dark screen with a small clock at set hours (anti burn-in), woken N minutes before each prayer. Never a real power off.
@@ -106,7 +106,7 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 |---|---|
 | `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version` (orientation comes with the display phase) |
 | `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
-| `mizwala_media` | `id` (random, public), `kind` (image, video, audio), `name`, `mime`, `size`, `r2_key` (random, never shown), `upload_id` while unfinished, `ready`, `created_at` |
+| `mizwala_media` | `id` (random, public), `kind` (image, video, audio), `name`, `mime`, `size`, `r2_key` (random, never shown), `upload_id` while unfinished, `ready`, `created_at`, `duration_s` (audio and video, measured at upload) |
 | `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; more in phases 6 and 8), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window), `ref` (the book of a finance slide) |
 | `mizwala_ticker` | `id`, `position`, `label` (≤ 40), `text` (1–300), `enabled` |
 | `mizwala_officers_daily` | `weekday`, `prayer` (key), `imam`, `muadzin` |
@@ -116,7 +116,8 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 | `mizwala_quotes` | `text`, `source`, `enabled` |
 | `mizwala_schedule` | manual CSV prayer times per date (minutes after midnight; Imsak and Terbit nullable) |
 | `mizwala_month_starts`, `mizwala_agenda` | declared Hijri month starts; the mosque's agenda days |
-| `mizwala_audio_schedules` | playlist (JSON of media ids), mode, offset, prayer, catch-up |
+| `mizwala_audio_schedules`, `mizwala_audio_items` | playlists (`name`, `mode` before/after/fixed, `prayers` JSON, `at_min`, `offset_min`, `days` JSON, `catch_up`, `enabled`) and their files in order (`schedule_id`, `position`, `media_id`) |
+| `mizwala_adzan` | `slot` (subuh, other) → `media_id` |
 | `mizwala_ramadhan_nights`, `mizwala_qurban` | phase 8 |
 
 Settings an administrator changes (mosque name = `site.title`, relabelled in `src/project/settings.overrides.ts`; address; coordinates, time zone, method, corrections, Hijri corrections, phase durations, theme, sleep schedule, media budget) go in `src/features/mizwala/settings.ts`, read through the starter's settings engine. They reach screens through the snapshot like everything else.

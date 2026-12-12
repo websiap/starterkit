@@ -84,20 +84,22 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] Browser check on a build (`preview` on 4317; the user's `dev` was not running): data entered through each tab, five info slides cycled in the Slide preview with the right figures (Rp 12.500.000 + 3.250.000 − 450.000 = Rp 15.300.000), shortcodes filled in the running text. Test data removed.
 
 ### 7. Audio
-- [ ] Migration `mizwala_0005_audio`; audio library categories (adzan, tarhim, murottal, beep).
-- [ ] Playlists relative to a prayer (end before adzan, start after sholat) or fixed time; catch-up; stop command (online). Scheduling as a pure module with tests.
-- [ ] Adzan audio in the Adzan phase (phase length follows the file).
-- [ ] Check on the real TV: tarhim ends just before adzan, offline.
+- [x] Migration `mizwala_0006_audio` (0005 went to phase 6): `duration_s` on media (measured in the admin's browser at upload), playlists and their items, the two adzan slots. No library categories: a file's use (adzan slot or playlist) says what it is.
+- [x] **Audio** page (group Sholat): adzan for Subuh and for the other prayers; playlists before adzan, after sholat, or at a fixed time, on chosen weekdays, with catch-up; "Hentikan audio di TV" (socket message, online screens). Scheduling in `lib/audio.ts` (pure, tested); player in `tv/audio-player.ts`.
+- [x] Adzan audio in the Adzan phase (phase length = file + 10 s); "Uji di TV → Adzan" plays it. Playlists are silent in adzan, iqomah, khutbah, and sholat. Autoplay refused: the TV shows a notice, one key press or touch allows it.
+- [x] Tests: windows (before, after, fixed, days, midnight, unknown lengths, order), adzan length in phases, parsing, saving and refusals, snapshot `audio` and manifest durations, files in use not deletable, MIME aliases.
+- [x] Browser check on the user's `dev` (5176) with a temporary screen: M4A files uploaded through Media (durations 75.1 s and 20.1 s), playlist and adzan set through the form; at the scheduled minute Chrome refused autoplay and the notice showed; one click and the file played from the right second (18 s in at 04:57:18); "Hentikan audio" stopped it for the rest of the run; "Uji di TV → Adzan" played the adzan to its end. Test data and screen removed.
+- [ ] Check on the real TV: tarhim ends just before adzan, offline, autoplay allowed in the kiosk app.
 
 ### 8. Ramadhan, qurban, sleep
-- [ ] Migration `mizwala_0006_seasonal`: Ramadhan nights (30-day generator, CSV), Ramadhan infaq book, tarawih dark screen; qurban groups and slots.
+- [ ] Migration `mizwala_0007_seasonal`: Ramadhan nights (30-day generator, CSV), Ramadhan infaq book, tarawih dark screen; qurban groups and slots.
 - [ ] Sleep schedule: dark screen with small clock, wake before each prayer.
 - [ ] Their slides and admin pages; tests.
 
 ### 9. Release readiness
 - [x] TV picks up a new build by itself (`tv/update.ts`): it compares its entry script with the one `/tv` serves, after each socket reconnect (a deploy closes sockets) and every 30 minutes, and reloads when online in the normal phase, at most once per build per 15 minutes (no loop when a slow network returns the cached page). The snapshot request reports `tv-4+<build hash>`, shown on Layar. Checked on two builds in a separate worktree with its own data: the paired TV moved from build A to B 16 s after the server came back, online, up to date.
 - [ ] Backup page help says R2 media is not in the SQL file (through a project override, not a `main` edit); decide on media export (spec open question 3).
-- [ ] `src/project/installer.json` with title and Indonesian description; `RELEASE_USECASE=mizwala RELEASE_VERSION=… bun scripts/release.ts` builds and fits 3 MB.
+- [x] `src/project/installer.json` with title and Indonesian description; `RELEASE_USECASE=mizwala RELEASE_VERSION=… bun scripts/release.ts` builds and fits 3 MB.
 - [ ] Admin guide page (**Bantuan**): setting up the TV, kiosk browser settings, clock advice.
 - [ ] Full check on a fresh local database and on the real TV.
 
@@ -108,6 +110,10 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-13: Phase 7. Durations are measured by the admin's browser and stored, because scheduling "end just before adzan" needs them and the TV must not wait for metadata to compute a timetable. Two adzan slots (Subuh and the rest) instead of one per prayer: Subuh's words differ, the others are the same call. The test upload showed that macOS gives M4A files the type `audio/x-m4a`, which the server refused: aliases and extensions now map to the known types (`canonicalMime`), on both sides.
+
+- 2026-12-13: Released `mizwala/v0.1.0` (commit `5a86e697a`): branch pushed for the first time, tag pushed alone; the Release workflow passed (check, test, package) and uploaded the package to the installer's R2 bucket; the user saw Mizwala in the installer. No GitHub Release, no deploy.
 
 - 2026-12-12: TV self-update (phase 9, first item), done before phase 7 at the user's request. The build is read from the page's hashed entry script rather than sent in the snapshot: no build step or starter change needed, and `dev` (unhashed sources) never reloads. Tested in a temporary worktree on port 4318 because the user's `dev` was running in this worktree.
 

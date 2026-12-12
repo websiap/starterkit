@@ -1,10 +1,11 @@
 // Shapes shared by the admin page and the server, and the input parsers. Pure: no React, Hono, or database imports.
-import { parseIsoDate } from './lib/prayer'
+import { OBLIGATORY, parseIsoDate, type Obligatory } from './lib/prayer'
 import type { MonthStart } from './lib/hijri'
 import type { ScheduleRow } from './lib/schedule-csv'
-import { MEDIA_NAME_MAX, MEDIA_TYPES, type MediaKind } from './lib/media'
+import { canonicalMime, MEDIA_NAME_MAX, MEDIA_TYPES, type MediaKind } from './lib/media'
 import { OFFICER_PRAYERS, type BookSummary, type DailyOfficer, type FridayOfficers, type Kajian, type Quote, type ScreenInfo } from './lib/info'
 import { OFFICER_NAME_MAX } from './lib/officers-csv'
+import { AUDIO_ITEMS_MAX, AUDIO_MODES, AUDIO_NAME_MAX, AUDIO_OFFSET_MAX, type AdzanAudio, type AudioMode, type AudioSchedule, type ScreenAudio } from './lib/audio'
 import { SLIDE_TYPES, youtubeId, type ScreenSlide, type SlideSchedule, type SlideType } from './lib/slides'
 
 export type AgendaItem = { id: number; date: string; name: string }
@@ -62,8 +63,11 @@ export type Snapshot = {
   media: ManifestItem[]
   /** Officers, cash books, kajian, and quotes, for their slides and the running-text shortcodes. */
   info: ScreenInfo
+  /** Adzan files and playlists (phase 7). Missing in snapshots stored by older builds. */
+  audio: ScreenAudio
 }
-export type ManifestItem = { id: string; kind: MediaKind; mime: string; size: number }
+/** `durationS`: an audio or video file's length, measured in the admin's browser at upload; null when unknown. */
+export type ManifestItem = { id: string; kind: MediaKind; mime: string; size: number; durationS: number | null }
 /** What the TV reports with each snapshot request (headers), so Layar shows whether it is current. */
 export type ScreenReport = { applied: string | null; storageFree: number | null; appVersion: string | null }
 
@@ -100,22 +104,28 @@ export function parseTickerRow(body: unknown): { label: string; text: string; en
 
 // Media and slides (phase 5).
 
-export type Media = { id: string; kind: MediaKind; name: string; mime: string; size: number; ready: boolean; createdAt: string; slides: number }
+export type Media = { id: string; kind: MediaKind; name: string; mime: string; size: number; ready: boolean; createdAt: string; slides: number; durationS: number | null }
 export type MediaList = { media: Media[]; usedBytes: number; budgetBytes: number }
 export type SlideRow = ScreenSlide & { enabled: boolean; mediaName: string | null }
 export type SlideInput = Omit<ScreenSlide, 'id'> & { enabled: boolean }
 
-/** `{ name, mime, size }` to start an upload: a known type, within its size limit. */
-export function parseMediaStart(body: unknown): { name: string; mime: string; size: number; kind: MediaKind } | string {
+export const DURATION_MAX_S = 6 * 3600
+
+/** `{ name, mime, size, durationS? }` to start an upload: a known type, within its size limit. The duration (audio and video
+ * only) is what the admin's browser read from the file; anything else is dropped. */
+export function parseMediaStart(body: unknown): { name: string; mime: string; size: number; kind: MediaKind; durationS: number | null } | string {
   if (!body || typeof body !== 'object') return 'Permintaan tidak valid.'
-  const { name, mime, size } = body as Record<string, unknown>
-  const type = typeof mime === 'string' ? MEDIA_TYPES[mime] : undefined
+  const { name, size, durationS } = body as Record<string, unknown>
+  const raw = (body as Record<string, unknown>).mime
+  const mime = typeof raw === 'string' ? canonicalMime(raw, typeof name === 'string' ? name : '') : ''
+  const type = MEDIA_TYPES[mime]
   if (!type) return `Jenis file tidak didukung. Pakai ${Object.values(MEDIA_TYPES).map(t => t.label).join(', ')}.`
   const clean = typeof name === 'string' ? name.trim().slice(0, MEDIA_NAME_MAX) : ''
   if (!clean) return 'Nama file kosong.'
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 1) return 'Ukuran file tidak valid.'
   if (size > type.max) return `File ${type.label} paling besar ${Math.round(type.max / 1024 / 1024)} MB.`
-  return { name: clean, mime: mime as string, size, kind: type.kind }
+  const length = type.kind !== 'image' && typeof durationS === 'number' && Number.isFinite(durationS) && durationS > 0 && durationS <= DURATION_MAX_S ? Math.round(durationS * 1000) / 1000 : null
+  return { name: clean, mime, size, kind: type.kind, durationS: length }
 }
 
 /** `{ parts: [{ part, etag }] }` to finish an upload. */
@@ -251,4 +261,48 @@ export function parseQuote(body: unknown): QuoteInput | string {
   if (!quote || quote.length > QUOTE_TEXT_MAX) return `Isi kutipan (paling panjang ${QUOTE_TEXT_MAX} karakter).`
   if (source.length > QUOTE_SOURCE_MAX) return `Sumber paling panjang ${QUOTE_SOURCE_MAX} karakter.`
   return { text: quote, source, enabled: r!.enabled !== false }
+}
+
+// Audio (phase 7).
+
+export type AudioScheduleInput = Omit<AudioSchedule, 'id'> & { enabled: boolean }
+/** A playlist as the Audio page lists it: its files' names and the total length (null if a duration is unknown). */
+export type AudioScheduleRow = AudioSchedule & { enabled: boolean; itemNames: string[]; totalS: number | null }
+export type AudioSettings = { schedules: AudioScheduleRow[]; adzan: AdzanAudio }
+
+const MEDIA_ID = /^[a-f0-9]{24}$/
+const intIn = (value: unknown, min: number, max: number) => Number.isInteger(value) && (value as number) >= min && (value as number) <= max
+
+/** A playlist from the Audio page, or an Indonesian message saying what is wrong. Files are checked by the server. */
+export function parseAudioSchedule(body: unknown): AudioScheduleInput | string {
+  const input = record(body)
+  if (!input) return 'Permintaan tidak valid.'
+  const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : ''
+  if (!name || name.length > AUDIO_NAME_MAX) return `Nama 1–${AUDIO_NAME_MAX} karakter.`
+  const mode = input.mode as AudioMode
+  if (!(typeof mode === 'string' && mode in AUDIO_MODES)) return 'Pilih kapan audio diputar.'
+  const prayers = Array.isArray(input.prayers) ? input.prayers : null
+  if (!prayers || !prayers.every(p => OBLIGATORY.includes(p as Obligatory))) return 'Pilihan sholat tidak valid.'
+  const cleanPrayers = OBLIGATORY.filter(p => prayers.includes(p))
+  if (mode !== 'fixed' && !cleanPrayers.length) return 'Pilih minimal satu sholat.'
+  if (mode === 'fixed' && !intIn(input.atMin, 0, 1439)) return 'Isi jam mulai.'
+  if (!intIn(input.offsetMin ?? 0, 0, AUDIO_OFFSET_MAX)) return `Selisih waktu 0–${AUDIO_OFFSET_MAX} menit.`
+  const days = Array.isArray(input.days) ? input.days : null
+  if (!days || !days.every(d => intIn(d, 0, 6))) return 'Pilihan hari tidak valid.'
+  const items = Array.isArray(input.items) ? input.items : null
+  if (!items || !items.length) return 'Tambahkan minimal satu file audio.'
+  if (items.length > AUDIO_ITEMS_MAX) return `Paling banyak ${AUDIO_ITEMS_MAX} file dalam satu jadwal.`
+  if (!items.every(id => typeof id === 'string' && MEDIA_ID.test(id))) return 'Daftar file tidak valid.'
+  if (typeof input.catchUp !== 'boolean' || typeof input.enabled !== 'boolean') return 'Permintaan tidak valid.'
+  return {
+    name, mode, prayers: mode === 'fixed' ? [] : cleanPrayers, atMin: mode === 'fixed' ? input.atMin as number : null, offsetMin: mode === 'fixed' ? 0 : (input.offsetMin ?? 0) as number,
+    days: [...new Set(days as number[])].sort(), items: items as string[], catchUp: input.catchUp, enabled: input.enabled,
+  }
+}
+
+/** `{ subuh, other }`: a media id or null for each. */
+export function parseAdzan(body: unknown): AdzanAudio | null {
+  const input = record(body)
+  const ok = (value: unknown) => value === null || (typeof value === 'string' && MEDIA_ID.test(value))
+  return input && ok(input.subuh) && ok(input.other) ? { subuh: input.subuh as string | null, other: input.other as string | null } : null
 }

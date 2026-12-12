@@ -6,20 +6,21 @@ import type { ManifestItem, Media, MediaList, SlideInput, SlideRow } from './con
 import type { MediaKind } from './lib/media'
 import { megabytes } from './lib/media'
 import type { ScreenSlide, SlideSchedule, SlideType } from './lib/slides'
+import { audioUses } from './audio'
 
 type Failure = { error: string; status: 400 | 404 | 409 | 413 }
-type MediaRow = { id: string; kind: MediaKind; name: string; mime: string; size: number; r2_key: string; upload_id: string | null; ready: number; created_at: string }
+type MediaRow = { id: string; kind: MediaKind; name: string; mime: string; size: number; r2_key: string; upload_id: string | null; ready: number; created_at: string; duration_s: number | null }
 
 const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('')
 const budgetBytes = (sql: SqlStorage) => getSetting(sql, 'mizwala.mediaBudgetMb') * 1024 * 1024
 const usedBytes = (sql: SqlStorage) => sql.exec<{ n: number }>('SELECT coalesce(sum(size), 0) AS n FROM mizwala_media').one().n
 
 /** Reserves room for an upload (unfinished uploads count too) and gives the R2 key to upload to. */
-export function startMedia(sql: SqlStorage, input: { name: string; mime: string; size: number; kind: MediaKind }): { id: string; key: string } | Failure {
+export function startMedia(sql: SqlStorage, input: { name: string; mime: string; size: number; kind: MediaKind; durationS?: number | null }): { id: string; key: string } | Failure {
   const budget = budgetBytes(sql), used = usedBytes(sql)
   if (used + input.size > budget) return { error: `Ruang media tidak cukup: tersisa ${megabytes(Math.max(0, budget - used))} dari ${megabytes(budget)}. Hapus media yang tidak dipakai atau naikkan batas di Pengaturan umum → Media.`, status: 413 }
   const id = hex(12), key = `media/${hex(16)}`
-  sql.exec('INSERT INTO mizwala_media (id, kind, name, mime, size, r2_key) VALUES (?, ?, ?, ?, ?, ?)', id, input.kind, input.name, input.mime, input.size, key)
+  sql.exec('INSERT INTO mizwala_media (id, kind, name, mime, size, r2_key, duration_s) VALUES (?, ?, ?, ?, ?, ?, ?)', id, input.kind, input.name, input.mime, input.size, key, input.durationS ?? null)
   return { id, key }
 }
 
@@ -44,10 +45,11 @@ export function mediaFile(sql: SqlStorage, id: string): { key: string; mime: str
 }
 
 export function listMedia(sql: SqlStorage): MediaList {
-  const rows = sql.exec<MediaRow & { slides: number }>(`SELECT m.*, ((SELECT count(*) FROM mizwala_slides s WHERE s.media_id = m.id) + (SELECT count(*) FROM mizwala_kajian k WHERE k.media_id = m.id)) AS slides
+  const rows = sql.exec<MediaRow & { slides: number }>(`SELECT m.*, ((SELECT count(*) FROM mizwala_slides s WHERE s.media_id = m.id) + (SELECT count(*) FROM mizwala_kajian k WHERE k.media_id = m.id)
+    + (SELECT count(DISTINCT schedule_id) FROM mizwala_audio_items a WHERE a.media_id = m.id) + (SELECT count(*) FROM mizwala_adzan z WHERE z.media_id = m.id)) AS slides
     FROM mizwala_media m ORDER BY m.created_at DESC, m.id`).toArray()
   return {
-    media: rows.map((row): Media => ({ id: row.id, kind: row.kind, name: row.name, mime: row.mime, size: row.size, ready: row.ready === 1, createdAt: row.created_at, slides: row.slides })),
+    media: rows.map((row): Media => ({ id: row.id, kind: row.kind, name: row.name, mime: row.mime, size: row.size, ready: row.ready === 1, createdAt: row.created_at, slides: row.slides, durationS: row.duration_s })),
     usedBytes: usedBytes(sql), budgetBytes: budgetBytes(sql),
   }
 }
@@ -60,6 +62,8 @@ export function deleteMedia(sql: SqlStorage, id: string): { key: string; uploadI
   if (used) return { error: `Media ini dipakai di ${used} slide. Hapus atau ganti slidenya dulu.`, status: 409 }
   const posters = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mizwala_kajian WHERE media_id = ?', id).one().n
   if (posters) return { error: `Media ini dipakai sebagai poster ${posters} kajian. Ganti posternya dulu.`, status: 409 }
+  const audio = audioUses(sql, id)
+  if (audio) return { error: 'Media ini dipakai di menu Audio (adzan atau jadwal audio). Ganti di sana dulu.', status: 409 }
   sql.exec('DELETE FROM mizwala_media WHERE id = ?', id)
   return { key: row.r2_key, uploadId: row.ready ? null : row.upload_id }
 }
@@ -116,10 +120,10 @@ export function deleteSlide(sql: SqlStorage, id: number): { slides: SlideRow[] }
   return sql.exec('DELETE FROM mizwala_slides WHERE id = ? RETURNING id', id).toArray().length ? listSlides(sql) : null
 }
 
-/** The enabled slides as screens get them, and the manifest of the files they and `extraIds` (kajian posters) use. */
+/** The enabled slides as screens get them, and the manifest of the files they and `extraIds` (kajian posters, audio) use. */
 export function screenSlides(sql: SqlStorage, extraIds: string[] = []): { slides: ScreenSlide[]; media: ManifestItem[] } {
   const slides = listSlides(sql).slides.filter(slide => slide.enabled).map(({ enabled: _enabled, mediaName: _name, ...slide }) => slide)
   const ids = [...new Set([...slides.flatMap(slide => slide.mediaId ? [slide.mediaId] : []), ...extraIds])].sort()
-  const media = ids.flatMap(id => sql.exec<MediaRow>('SELECT * FROM mizwala_media WHERE id = ? AND ready = 1', id).toArray().map(row => ({ id: row.id, kind: row.kind, mime: row.mime, size: row.size })))
+  const media = ids.flatMap(id => sql.exec<MediaRow>('SELECT * FROM mizwala_media WHERE id = ? AND ready = 1', id).toArray().map(row => ({ id: row.id, kind: row.kind, mime: row.mime, size: row.size, durationS: row.duration_s })))
   return { slides, media }
 }
