@@ -162,6 +162,13 @@ export type ProjectConfig = {
    * Default `/app`. Changing it after people installed the app makes browsers treat it as another app.
    */
   startUrl?: string
+  /**
+   * How the starter's screens address the person: `Anda` (default) or `kamu`, for a project whose own pages say "kamu".
+   * Covers the login, setup, password, backup, and MCP screens.
+   */
+  address?: 'Anda' | 'kamu'
+  /** Whether the login and signup pages link back to the site ("Kembali ke situs"). Default true; false when `/` only leads back to login. */
+  siteLink?: boolean
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never
