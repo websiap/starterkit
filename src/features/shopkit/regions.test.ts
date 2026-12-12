@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GeneralSettings } from './contract'
 import type { District, RegionStatus } from './region-data'
-import { SAMPLE } from './region-data.sample'
+import { SAMPLE, upstream } from './region-data.sample'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 
 const R = '/api/admin/shopkit/regions'
@@ -10,23 +10,6 @@ let admin = ''
 beforeEach(async () => { admin = (await bootstrapAdmin()).cookie })
 afterEach(() => { vi.restoreAllMocks() })
 
-/** The wilayah app as the test wants it; records what was asked. */
-function upstream(data: unknown = SAMPLE, { version = SAMPLE.version, status = 200, etag = 'W/"e1"' } = {}) {
-  const asked: string[] = []
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = String(input instanceof Request ? input.url : input)
-    asked.push(url)
-    if (status !== 200) return new Response('down', { status })
-    if (url === `${BASE}/api/v1/version.json`) return Response.json({ version })
-    if (url === `${BASE}/api/v1/export/districts.json`) {
-      const sent = new Headers(init?.headers).get('If-None-Match')
-      if (sent === etag) return new Response(null, { status: 304 })
-      return Response.json(data, { headers: { ETag: etag } })
-    }
-    throw new Error(`unexpected fetch ${url}`)
-  })
-  return asked
-}
 const sync = () => call(`${R}/sync`, { method: 'POST', cookie: admin })
 const status = async () => (await call(R, { cookie: admin })).json<RegionStatus>()
 const search = async (q: string) => (await call(`${R}/search?q=${encodeURIComponent(q)}`, { cookie: admin })).json<District[]>()
@@ -78,6 +61,8 @@ describe('region data', () => {
     expect((await search('pakis malang'))).toEqual([{ code: '35.07.23', name: 'Pakis', label: 'Pakis, Kabupaten Malang, Jawa Timur', postalCodes: ['65154'] }])
     expect((await search('jawa timur')).map((d) => d.name)).toEqual(['Karang Pilang', 'Pakis'])
     expect(await search('ka')).toEqual([])
+    const all = await (await call(`${R}/search?q=surabaya&all=1`, { cookie: admin })).json()
+    expect(all).toEqual([{ code: '35.78', level: 2, label: 'Kota Surabaya, Jawa Timur' }, { code: '35.78.01', level: 3, label: 'Karang Pilang, Kota Surabaya, Jawa Timur' }])
     const district = await (await call(`${R}/35.78.01`, { cookie: admin })).json<District>()
     expect(district.postalCodes).toEqual(['60221', '60222', '60223'])
     expect((await call(`${R}/35.99.99`, { cookie: admin })).status).toBe(404)

@@ -14,11 +14,11 @@ async function upload(file: File): Promise<string> {
   return data.key
 }
 
-/** Up to 10 images; the first is the main one. Upload, reorder with the arrows, remove. */
-export function ImagesField({ value, onChange, disabled, error }: { value: string[]; onChange: (keys: string[]) => void; disabled?: boolean; error?: string }) {
+/** Up to `max` images (10 by default); the first is the main one. Upload, reorder with the arrows, remove. */
+export function ImagesField({ value, onChange, disabled, error, max = PRODUCT_LIMITS.images }: { value: string[]; onChange: (keys: string[]) => void; disabled?: boolean; error?: string; max?: number }) {
   const input = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(0)
-  const room = PRODUCT_LIMITS.images - value.length
+  const room = max - value.length
 
   async function add(files: FileList | null) {
     const chosen = [...(files ?? [])].slice(0, room)
@@ -56,8 +56,8 @@ export function ImagesField({ value, onChange, disabled, error }: { value: strin
         <span className="flex flex-col items-center gap-1 text-xs">{uploading ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}{uploading ? 'Mengunggah…' : 'Tambah'}</span>
       </button>}
     </div>
-    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => void add(event.target.files)} />
-    <p className="text-xs text-muted-foreground">JPG, PNG, atau WebP, maks. 2 MB per gambar, sampai {PRODUCT_LIMITS.images} gambar. Gambar pertama jadi gambar utama.</p>
+    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple={max > 1} hidden onChange={(event) => void add(event.target.files)} />
+    <p className="text-xs text-muted-foreground">JPG, PNG, atau WebP, maks. 2 MB per gambar{max > 1 ? `, sampai ${max} gambar. Gambar pertama jadi gambar utama.` : '.'}</p>
     {error && <p className="text-xs text-destructive">{error}</p>}
   </div>
 }

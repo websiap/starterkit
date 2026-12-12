@@ -70,7 +70,7 @@ Rules for every step:
 - [x] Local `shopkit_regions`/`shopkit_postal_codes` (kecamatan level) filled by a sync from the wilayah app
       (Pengaturan > Pengiriman, version then ETag check); region search on the local copy, with tests.
 - [x] Store address in General uses the region search.
-- [ ] Custom courier (rates per region, Dihitung di Checkout / oleh Staf), Ambil di Toko; weight rounding.
+- [x] Custom courier (rates per region, Dihitung di Checkout / oleh Staf), Ambil di Toko; weight rounding.
 
 ### 4. Storefront and checkout
 - [ ] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
@@ -154,3 +154,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   Tests stub `globalThis.fetch`, which reaches the Durable Object in the test runtime. Known: on
   `/admin/settings/shipping` the sidebar highlights the starter's "Pengaturan aplikasi" (`/admin/settings` is the
   longest matching href); fixing it needs a nav match option on `main`.
+- 2026-12-12: Phase 3 done. Couriers (`couriers.ts`, `shipping.ts`, migration `shopkit_0005_couriers`) have one rate
+  per region ('' = all of Indonesia); the most specific region holding the kecamatan wins (codes match by whole
+  segments). Per-kg rates charge at least 1 kg after rounding (`shopkit.weightRounding`: ceil, 0.3 kg tolerance, or
+  exact); a line weighs the larger of actual and volume weight (P×L×T/6000). "Dihitung oleh Staf" couriers quote
+  `cost: null`. Ambil di Toko is a setting (`shopkit.pickup`, `shopkit.pickupNote`), listed last at cost 0.
+  `quoteShipping(sql, district, grams)` is what checkout and the order write must call. A rate whose region a later
+  sync removed stays on its courier, flagged on the admin. COD per courier waits for payments (Phase 4).

@@ -1,11 +1,13 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
+import * as couriers from './couriers'
 import type { ProductInput } from './contract'
 import * as general from './general'
 import { migrations } from './migrations'
 import * as products from './products'
 import * as regions from './regions'
+import type { CourierInput } from './shipping'
 
 const plugin = definePlugin({
   name: 'shopkit',
@@ -37,7 +39,15 @@ const plugin = definePlugin({
     shopkitSaveRegionSource: write(({ storage }: RpcContext, actorId: number, input: unknown) => regions.saveRegionSource(storage, actorId, input)),
     shopkitSyncRegions: steps((ctx: RpcContext) => regions.syncRegions(ctx)),
     shopkitSearchDistricts: read(({ sql }: RpcContext, q: string) => regions.searchDistricts(sql, q)),
+    shopkitSearchRegions: read(({ sql }: RpcContext, q: string) => regions.searchRegions(sql, q)),
     shopkitGetDistrict: read(({ sql }: RpcContext, code: string) => regions.getDistrict(sql, code)),
+    shopkitListCouriers: read(({ sql }: RpcContext) => couriers.listCouriers(sql)),
+    shopkitGetCourier: read(({ sql }: RpcContext, id: number) => couriers.getCourier(sql, id)),
+    shopkitSaveCourier: write(({ storage }: RpcContext, input: CourierInput, id?: number) => couriers.saveCourier(storage, input, id)),
+    shopkitDeleteCourier: write(({ sql }: RpcContext, id: number) => couriers.deleteCourier(sql, id)),
+    shopkitShippingSettings: read(({ sql }: RpcContext) => couriers.shippingSettings(sql)),
+    shopkitSaveShippingSettings: write(({ storage }: RpcContext, actorId: number, input: unknown) => couriers.saveShippingSettings(storage, actorId, input)),
+    shopkitQuoteShipping: read(({ sql }: RpcContext, district: string, grams: number) => couriers.quoteShipping(sql, district, grams)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
   },
 })

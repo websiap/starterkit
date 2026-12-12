@@ -7,16 +7,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { PageHeader } from '@/ui/page'
 import { useSiteTitle } from '@/ui/site'
 import type { GeneralSettings } from '../contract'
+import type { CourierSummary, ShippingSettings } from '../shipping'
 
 type Step = { label: string; done: boolean; to?: string; note?: string }
 
 export default function Home() {
   const title = useSiteTitle()
   const { data } = useQuery<GeneralSettings>({ queryKey: ['/api/admin/shopkit/general'] })
+  const { data: couriers } = useQuery<CourierSummary[]>({ queryKey: ['/api/admin/shopkit/couriers'] })
+  const { data: shipping } = useQuery<ShippingSettings>({ queryKey: ['/api/admin/shopkit/shipping'] })
   const steps: Step[] = [
     { label: 'Isi nama dan alamat toko', done: !!data?.storeAddress.trim() && !!data.storeDistrict, to: '/admin/settings/general' },
     { label: 'Tambahkan produk pertama', done: false, note: 'Segera' },
-    { label: 'Atur ongkos kirim', done: false, note: 'Segera' },
+    { label: 'Atur ongkos kirim', done: !!couriers?.some((c) => !c.hidden) || !!shipping?.pickup, to: '/admin/settings/shipping' },
     { label: 'Tambahkan rekening bank', done: false, note: 'Segera' },
   ]
   return <div className="space-y-6">

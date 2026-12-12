@@ -3,6 +3,7 @@
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
 import { DEFAULT_REGION_SOURCE } from './region-data'
+import { WEIGHT_ROUNDING } from './shipping'
 
 const section = 'shopkit'
 
@@ -19,6 +20,9 @@ const declaration = defineSettings({
       section, type: 'text', label: 'Sumber data wilayah', default: DEFAULT_REGION_SOURCE, maxLength: 200, hidden: true,
       validate: (value) => (/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w.~-]+)*$/i.test(value) ? null : 'Alamat harus berupa https://… tanpa garis miring di akhir.'),
     },
+    'shopkit.weightRounding': { section, type: 'select', label: 'Pembulatan berat', default: 'ceil', options: WEIGHT_ROUNDING, hidden: true },
+    'shopkit.pickup': { section, type: 'boolean', label: 'Ambil di Toko', default: false, hidden: true },
+    'shopkit.pickupNote': { section, type: 'text', label: 'Catatan Ambil di Toko', default: '', maxLength: 300, hidden: true },
     'shopkit.storePostalCode': {
       section, type: 'text', label: 'Kode Pos', default: '', maxLength: 5, hidden: true,
       validate: (value) => (value && !/^\d{5}$/.test(value) ? 'Kode pos terdiri dari 5 angka.' : null),

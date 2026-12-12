@@ -1,18 +1,26 @@
 /** @jsxImportSource react */
-// Pengaturan > Pengiriman. For now the region data the address search and rates use; couriers join next.
+// Pengaturan > Pengiriman: couriers, rounding and Ambil di Toko, a quote tool, and the region data.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Pencil, Plus, RefreshCw, Trash2, Truck } from 'lucide-react'
 import { toast } from 'sonner'
-import type { RegionStatus } from '@/features/shopkit/region-data'
-import { formatNumber } from '@/features/shopkit/format'
+import type { District, RegionStatus } from '@/features/shopkit/region-data'
+import { formatNumber, rupiah } from '@/features/shopkit/format'
+import { WEIGHT_ROUNDING, type CourierSummary, type ShippingOption, type ShippingSettings, type WeightRounding } from '@/features/shopkit/shipping'
+import { Badge } from '@/ui/components/badge'
+import { Checkbox } from '@/ui/components/checkbox'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { RowActions } from '@/ui/RowActions'
+import { DistrictPicker } from './DistrictPicker'
+import { NumberInput } from './NumberInput'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
-import { Field } from './fields'
+import { Field, Select, Side } from './fields'
 import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 
 const API = '/api/admin/shopkit/regions'
@@ -22,10 +30,92 @@ export default function Shipping() {
   const { data, error } = useQuery<RegionStatus>({ queryKey: [API] })
   return <div className="space-y-6">
     <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
-    <PageHeader title="Pengiriman" description="Data wilayah untuk alamat dan ongkos kirim. Pengaturan kurir menyusul." />
+    <PageHeader title="Pengiriman" description="Kurir, ongkos kirim, dan data wilayah untuk alamat." />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {data && <RegionCard status={data} />}
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-6">
+        <Couriers />
+        {data && <RegionCard status={data} />}
+      </div>
+      <div className="space-y-4">
+        <ShippingOptions />
+        {data && data.counts.districts > 0 && <QuoteTool />}
+      </div>
+    </div>
   </div>
+}
+
+function Couriers() {
+  const { data } = useQuery<CourierSummary[]>({ queryKey: ['/api/admin/shopkit/couriers'] })
+  const [removing, setRemoving] = useState<CourierSummary | null>(null)
+  return <Card>
+    <CardHeader className="flex flex-row items-start justify-between gap-3">
+      <div className="space-y-1.5"><CardTitle>Kurir</CardTitle><CardDescription>Kurir toko sendiri dengan tarif per wilayah, atau ongkir yang dihitung staf.</CardDescription></div>
+      <Button asChild size="sm"><Link to="/admin/settings/shipping/courier/new"><Plus />Tambah Kurir</Link></Button>
+    </CardHeader>
+    <CardContent className="px-0">
+      {data?.length === 0 && <p className="px-6 text-sm text-muted-foreground">Belum ada kurir. Pembeli belum bisa memilih pengiriman.</p>}
+      <ul className="divide-y">{data?.map((courier) => <li key={courier.id} className="flex items-center gap-3 px-6 py-2.5">
+        {courier.image ? <img src={`/media/${courier.image}`} alt="" className="size-8 rounded border object-cover" /> : <span className="grid size-8 place-items-center rounded border bg-muted text-muted-foreground"><Truck className="size-4" /></span>}
+        <div className="min-w-0 flex-1">
+          <Link to={`/admin/settings/shipping/courier/edit/${courier.id}`} className="block truncate font-medium hover:text-primary hover:underline">{courier.name}</Link>
+          <p className="text-xs text-muted-foreground">{courier.mode === 'staff' ? 'Dihitung oleh Staf' : 'Dihitung di Checkout'} · {courier.rates} wilayah
+            {courier.missing > 0 && <span className="text-amber-700 dark:text-amber-400"> · {courier.missing} wilayah perlu diperiksa</span>}</p>
+        </div>
+        {courier.hidden && <Badge variant="secondary">Tersembunyi</Badge>}
+        <RowActions label={`Aksi untuk ${courier.name}`} actions={[{ label: 'Edit', icon: Pencil, to: `/admin/settings/shipping/courier/edit/${courier.id}` }]}
+          danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(courier) }]} />
+      </li>)}</ul>
+    </CardContent>
+    <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
+      title={`Hapus kurir “${removing?.name ?? ''}”?`} description="Kurir ini tidak lagi muncul di checkout."
+      onConfirm={async () => { if (removing) { await request(`/api/admin/shopkit/couriers/${removing.id}`, 'DELETE'); toast.success('Kurir dihapus.') } }} />
+  </Card>
+}
+
+function ShippingOptions() {
+  const { data } = useQuery<ShippingSettings>({ queryKey: ['/api/admin/shopkit/shipping'] })
+  return data ? <ShippingOptionsForm key={JSON.stringify(data)} initial={data} /> : null
+}
+
+function ShippingOptionsForm({ initial }: { initial: ShippingSettings }) {
+  const [form, setForm] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  async function save() {
+    setBusy(true)
+    try { await request('/api/admin/shopkit/shipping', 'PUT', form); toast.success('Pengaturan pengiriman tersimpan.') }
+    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan.') } finally { setBusy(false) }
+  }
+  return <Side title="Pengaturan">
+    <Field id="weightRounding" label="Pembulatan berat" hint="Untuk tarif per kg. Paling sedikit 1 kg; berat volume (P×L×T/6000) dipakai bila lebih besar.">
+      <Select id="weightRounding" value={form.weightRounding} options={WEIGHT_ROUNDING} onChange={(v) => setForm({ ...form, weightRounding: v as WeightRounding })} />
+    </Field>
+    <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.pickup} onCheckedChange={(on) => setForm({ ...form, pickup: on === true })} />Ambil di Toko</label>
+    {form.pickup && <Field id="pickupNote" label="Catatan Ambil di Toko" hint="mis. jam buka. Alamat toko diambil dari General.">
+      <Input id="pickupNote" maxLength={300} value={form.pickupNote} onChange={(e) => setForm({ ...form, pickupNote: e.target.value })} />
+    </Field>}
+    <Button type="button" size="sm" disabled={!dirty || busy} onClick={() => void save()}>Simpan</Button>
+  </Side>
+}
+
+/** Cek ongkir: what a buyer in a kecamatan would see, for a weight. */
+function QuoteTool() {
+  const [district, setDistrict] = useState<District | null>(null)
+  const [grams, setGrams] = useState<number | null>(1000)
+  const { data } = useQuery<ShippingOption[]>({
+    queryKey: [`/api/admin/shopkit/shipping/quote?district=${district?.code ?? ''}&grams=${grams ?? 0}`], enabled: !!district && grams !== null,
+  })
+  return <Side title="Cek ongkir">
+    <Field id="quoteDistrict" label="Kecamatan tujuan"><DistrictPicker id="quoteDistrict" value={district?.code ?? ''} onChange={setDistrict} /></Field>
+    <Field id="quoteGrams" label="Berat (gram)"><NumberInput id="quoteGrams" value={grams} onChange={setGrams} /></Field>
+    {district && data && (data.length === 0
+      ? <p className="text-sm text-muted-foreground">Tidak ada pengiriman ke kecamatan ini.</p>
+      : <ul className="divide-y rounded-md border text-sm">{data.map((option) => <li key={option.courierId ?? 'pickup'} className="flex justify-between gap-2 px-3 py-2">
+        <span>{option.name}{option.estimate && <span className="block text-xs text-muted-foreground">{option.estimate}</span>}</span>
+        <span className="tabular-nums">{option.cost === null ? 'Dihitung staf' : option.cost === 0 ? 'Gratis' : rupiah(option.cost)}</span>
+      </li>)}</ul>)}
+  </Side>
 }
 
 function RegionCard({ status }: { status: RegionStatus }) {
@@ -54,7 +144,7 @@ function RegionCard({ status }: { status: RegionStatus }) {
     }
   }
 
-  return <Card className="max-w-3xl">
+  return <Card>
     <CardHeader>
       <CardTitle>Data wilayah</CardTitle>
       <CardDescription>Provinsi, kabupaten/kota, kecamatan, dan kode pos, disalin dari aplikasi wilayah. Pencarian alamat dan ongkir memakai salinan ini, jadi checkout tidak bergantung pada aplikasi itu.</CardDescription>

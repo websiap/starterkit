@@ -162,4 +162,28 @@ export const migrations: Migration[] = [
     last_error TEXT
   );`,
   },
+  {
+    // Custom couriers (Berdu's "Kurir"): rates per region ('' = all of Indonesia, else a province, regency, or
+    // kecamatan code); the most specific region holding the buyer's kecamatan wins (shipping.ts).
+    name: 'shopkit_0005_couriers',
+    sql: `CREATE TABLE shopkit_couriers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+    mode TEXT NOT NULL CHECK(mode IN ('checkout', 'staff')),
+    note TEXT NOT NULL DEFAULT '',
+    image TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE shopkit_courier_rates (
+    courier_id INTEGER NOT NULL REFERENCES shopkit_couriers(id) ON DELETE CASCADE,
+    region TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('flat', 'per_kg')),
+    price INTEGER NOT NULL CHECK(price >= 0),
+    estimate TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (courier_id, region)
+  ) WITHOUT ROWID;`,
+  },
 ]

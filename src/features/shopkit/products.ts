@@ -193,9 +193,10 @@ export function deleteProduct(storage: Storage, code: string): { unusedImages: s
   return { unusedImages: unusedMedia(sql, images) }
 }
 
-/** The given image keys that no product uses. Banners and other images will be checked here too when they exist. */
+/** The given image keys that no product or courier uses. Banners and other images join here when they exist. */
 export function unusedMedia(sql: SqlStorage, keys: string[]): string[] {
-  return [...new Set(keys)].filter((key) => !sql.exec('SELECT 1 FROM shopkit_product_images WHERE key = ? LIMIT 1', key).toArray().length)
+  return [...new Set(keys)].filter((key) => !sql.exec(`SELECT 1 FROM shopkit_product_images WHERE key = ?1
+    UNION ALL SELECT 1 FROM shopkit_couriers WHERE image = ?1 LIMIT 1`, key).toArray().length)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

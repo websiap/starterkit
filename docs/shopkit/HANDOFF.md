@@ -10,17 +10,19 @@ price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migrat
 pages `/admin/product/list`, `/admin/product/new`, `/admin/product/edit/:code`, `/admin/product/category/list`,
 `/admin/inventory` (Kelola Stok), `/admin/product/stock/all/all` (Riwayat Stok), Katalog at
 `/admin/product/catalog/list` (manual or by conditions, `catalog.ts`, `catalogs.ts`, migration `shopkit_0003_catalogs`); images nothing uses are deleted from
-R2 on save and delete. Phase 3 steps 1–2 are done: region data synced from the wilayah app on
+R2 on save and delete. Region data: region data synced from the wilayah app on
 Pengaturan > Pengiriman (`/admin/settings/shipping`, `regions.ts`, `region-data.ts`, migration `shopkit_0004_regions`)
-and the store address picks a kecamatan (`admin/DistrictPicker.tsx`). `check` and `test` are green (637 passed, 7
-skipped).
+and the store address picks a kecamatan (`admin/DistrictPicker.tsx`). Phase 3 is done: custom couriers with rates
+per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same page (`couriers.ts`, `shipping.ts`,
+`admin/CourierForm.tsx` at `/admin/settings/shipping/courier/new|edit/:id`). `check` and `test` are green (645
+passed, 7 skipped).
 
 ## Next
 
-Phase 3 step 3: custom couriers (rates per region: all Indonesia, province, regency, or kecamatan; flat or per kg;
-"Dihitung oleh Staf"), Ambil di Toko, and weight rounding, on Pengaturan > Pengiriman (`admin/Shipping.tsx`). Rates
-key on region codes from the local copy (`shopkit_regions`); show a warning for a rate whose code a later sync
-removed.
+Phase 4 (storefront and checkout), first step: layout, home sections, product list/category/catalog, and the product
+page (variation picker, prices from `pricing.ts` rules). Read SPEC.md "Storefront" first. Checkout must quote shipping
+through `couriers.ts` `quoteShipping` and search addresses on the local region copy (needs a public, rate-limited
+search route; the admin one is staff-only).
 
 ## Decisions from the user (2026-12-12)
 
@@ -47,7 +49,8 @@ copy, and orders store full region names so code changes cannot break them.
   Reusable: R2 media (`usecase/event` `src/features/event/media.ts`, `app/image.ts` for browser resize), Duitku
   (`usecase/event`, `usecase/infaqlink`, `usecase/donations`), QRIS matching (`usecase/qris-bridge`), email (`mail`
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
-- Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222.
+- Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
+  courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on.
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version
   `/api/v1/version.json`, details in its `docs/wilayah/SPEC.md` ("Files"). Its search endpoint is rate limited; sync
   uses the export only.

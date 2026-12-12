@@ -5,7 +5,7 @@ import { registry } from '@/features/settings/registry'
 import { getSetting, putSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import type { FieldErrors } from './contract'
-import { parseRegionExport, REGION_SEARCH_MIN, searchText, type District, type RegionStatus } from './region-data'
+import { parseRegionExport, REGION_SEARCH_MIN, searchText, type District, type RegionHit, type RegionLevel, type RegionStatus } from './region-data'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type SyncRow = { version: string | null; data_source: string | null; attribution: string | null; etag: string | null; synced_at: number | null; checked_at: number | null }
@@ -100,12 +100,20 @@ export function getDistrict(sql: SqlStorage, code: string): District | null {
  * start with the first word come first, then by name. Empty below three letters.
  */
 export function searchDistricts(sql: SqlStorage, q: string, limit = 20): District[] {
+  return findRegions(sql, q, [3], limit).map((row) => ({ code: row.code, name: row.name, label: row.label, postalCodes: postalCodes(sql, row.code) }))
+}
+
+/** Provinces, regencies, and kecamatan matching `q`, broader levels first (for a courier's rate regions). */
+export function searchRegions(sql: SqlStorage, q: string, limit = 20): RegionHit[] {
+  return findRegions(sql, q, [1, 2, 3], limit).map(({ code, level, label }) => ({ code, level, label }))
+}
+
+function findRegions(sql: SqlStorage, q: string, levels: number[], limit: number) {
   const words = searchText(q).split(' ').filter(Boolean).slice(0, 6)
   if (words.join('').length < REGION_SEARCH_MIN) return []
-  const like = (word: string) => `%${word.replace(/[\\%_]/g, '\\$&')}%`
-  const rows = sql.exec<{ code: string; name: string; label: string }>(`SELECT code, name, label FROM shopkit_regions
-    WHERE level = 3 AND ${words.map(() => `search LIKE ? ESCAPE '\\'`).join(' AND ')}
-    ORDER BY CASE WHEN search LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name, label LIMIT ?`,
-  ...words.map(like), `${words[0]!.replace(/[\\%_]/g, '\\$&')}%`, limit).toArray()
-  return rows.map((row) => ({ ...row, postalCodes: postalCodes(sql, row.code) }))
+  const escape = (word: string) => word.replace(/[\\%_]/g, '\\$&')
+  return sql.exec<{ code: string; level: RegionLevel; name: string; label: string }>(`SELECT code, level, name, label FROM shopkit_regions
+    WHERE level IN (${levels.join(', ')}) AND ${words.map(() => `search LIKE ? ESCAPE '\\'`).join(' AND ')}
+    ORDER BY CASE WHEN search LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, level, name, label LIMIT ?`,
+  ...words.map((word) => `%${escape(word)}%`), `${escape(words[0]!)}%`, limit).toArray()
 }

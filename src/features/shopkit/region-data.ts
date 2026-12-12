@@ -6,6 +6,9 @@ export type RegionLevel = 1 | 2 | 3
 export type Region = { code: string; level: RegionLevel; name: string; parent: string | null; label: string; search: string }
 export type RegionExport = { version: string; source: string; attribution: string; regions: Region[]; postalCodes: [string, string][] }
 
+/** A region found by search, at any level. */
+export type RegionHit = { code: string; level: RegionLevel; label: string }
+
 /** One kecamatan as the address picker shows it. */
 export type District = { code: string; name: string; label: string; postalCodes: string[] }
 
