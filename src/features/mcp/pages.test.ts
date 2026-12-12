@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountSession, call } from '../../../tests/helpers'
 import type { McpConnection } from './contract'
+import { you } from '@/app.config'
 import { BASE_URL, CLAUDE, issue, latestUserId, mcpWorld, saveMcp } from './testing'
 
 // What the browser pages of Task 6 are built from: the consent page's markup and the connections API. How they look
@@ -18,7 +19,7 @@ describe('the consent page', () => {
   it('names the app, where it returns to and the account, and marks the write permission', async () => {
     const { alice } = await mcpWorld()
     const read = await (await consent(alice, 'mcp:read', '198.51.100.201')).text()
-    expect(read).toContain('Izinkan Claude memakai akun Anda?')
+    expect(read).toContain(`Izinkan Claude memakai ${you('akun Anda', 'akunmu')}?`)
     expect(read).toContain('https://claude.ai')
     expect(read).toContain('alice')
     expect(read).not.toContain('class="write"')
