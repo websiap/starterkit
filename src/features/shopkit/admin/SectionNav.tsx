@@ -19,3 +19,10 @@ export const SETTINGS_LINKS: SectionLink[] = [
   { to: '/admin/settings/general', label: 'General' },
   { to: '/admin/users', label: 'Staf' },
 ]
+
+/** Produk's pages. Katalog and Impor join later in Phase 2 and Phase 9. */
+export const PRODUCT_LINKS: SectionLink[] = [
+  { to: '/admin/product/list', label: 'Produk' },
+  { to: '/admin/inventory', label: 'Kelola Stok' },
+  { to: '/admin/product/category/list', label: 'Kategori' },
+]

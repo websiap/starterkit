@@ -44,3 +44,8 @@ export async function serveImage(c: Context<Env>, key: string): Promise<Response
   headers.set('X-Content-Type-Options', 'nosniff')
   return new Response(object.body, { headers })
 }
+
+/** Deletes images the database says nothing uses any more. A failed delete only leaves a stray file. */
+export async function removeUnused(env: Cloudflare.Env, keys: string[]) {
+  if (keys.length) await env.FILES.delete(keys).catch(() => undefined)
+}

@@ -54,12 +54,14 @@ Rules for every step:
       `usecase/event` with its tests.
 
 ### 2. Products
-- [ ] `pricing.ts`: rule resolution for price (with reseller group and min qty), stock, weight; combination listing
+- [x] `pricing.ts`: rule resolution for price (with reseller group and min qty), stock, weight; combination listing
       and uncovered-combination warnings. Unit tests first (SPEC acceptance 1).
-- [ ] Migration `shopkit_0002_products`: products, images, groups, options, rules, stock history, categories.
-- [ ] Remove images nothing uses (`removeUnused` from `usecase/event`), now that products reference them.
-- [ ] Admin: product list, form (General, Variasi, Harga, Stok, Berat), duplicate, delete (archive when ordered).
-- [ ] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
+- [x] Migration `shopkit_0002_products`: products, images, groups, options, rules, stock history, categories.
+- [x] Remove images nothing uses (`removeUnused` from `usecase/event`), now that products reference them.
+- [x] Admin: product list, form (General, Variasi, Harga, Stok, Berat), duplicate, delete.
+- [ ] Archive instead of delete once orders exist (Phase 4); Markdown description rendering (copy `usecase/lms`
+      `markdown.ts`, add `markdown-it`) with the storefront product page.
+- [x] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
 - [ ] Katalog (manual and by condition).
 
 ### 3. Regions and shipping
@@ -128,3 +130,8 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `server.ts`). `/app` sends admins to `/admin` (members see a no-access note; a project filter lands admins on
   `/admin` after login). Sub-pages of a menu are tabs (`admin/SectionNav.tsx`). The upload route exists; deleting
   unused images waits for products (Phase 2).
+- 2026-12-12: Phase 2 products done except Katalog. Rules resolve in `pricing.ts` (first matching rule; for wholesale the
+  highest reached tier wins); the form's state helpers are pure in `product-form.ts`. Server code is `products.ts`;
+  migrations moved to `migrations.ts`. Stock rules keep ids across edits and every change writes `shopkit_stock_history`
+  (history survives product deletion). Products are addressed by public code `P-xxxxx`. Reseller price rules wait for
+  reseller groups (Phase 6). New Tailwind classes in new files need a dev-server restart to appear.

@@ -5,14 +5,15 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-shopkit` on `usecase/shopkit`. Commits are local; nothing is
 pushed.
 
-Phases 0 and 1 of [PLAN.md](PLAN.md) are done: project named (`shopkit`, class `ShopkitDb`), spec and plan, plugin
-`src/features/shopkit/` with Pengaturan > General (`/admin/settings/general`), the order-number generator
-(`invoice.ts`, `general.ts` `nextInvoiceNumber`), R2 image upload and serving (`media.ts`, `/media/:key`), storefront
-placeholder at `/`, Home with a setup checklist at `/admin`. `check` and `test` are green (598 passed, 7 skipped).
+Phases 0 and 1 of [PLAN.md](PLAN.md) are done, and Phase 2 except Katalog: products with variation groups and ordered
+price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migration `shopkit_0002_products`), admin
+pages `/admin/product/list`, `/admin/product/new`, `/admin/product/edit/:code`, `/admin/product/category/list`,
+`/admin/inventory` (Kelola Stok), `/admin/product/stock/all/all` (Riwayat Stok); images nothing uses are deleted from
+R2 on save and delete. `check` and `test` are green (621 passed, 7 skipped).
 
 ## Next
 
-Phase 2 (Products), starting with `pricing.ts` test-first (SPEC acceptance 1).
+Phase 2's last step, Katalog (manual and by condition), then Phase 3 (regions and shipping).
 
 ## Decisions from the user (2026-12-12)
 
@@ -30,4 +31,6 @@ delivery yet), every staff admin has full access.
   Reusable: R2 media (`usecase/event` `src/features/event/media.ts`, `app/image.ts` for browser resize), Duitku
   (`usecase/event`, `usecase/infaqlink`, `usecase/donations`), QRIS matching (`usecase/qris-bridge`), email (`mail`
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
+- Local data has one product "Kaos Polos Katun" (P-30JdI, 2×2 variations) and category "Atasan".
+- Tailwind in dev does not see classes from files created while the server runs: restart the dev server.
 - zsh: in `git show "${B}:path"` keep the braces; `$B:s...` is read as a zsh modifier.

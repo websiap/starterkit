@@ -1,4 +1,4 @@
-import { Home, Settings } from 'lucide-react'
+import { Home, Package, Settings } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 // The sidebar follows Berdu's menu order. Entries join as their pages are built (PLAN.md); sub-pages of a menu are
@@ -6,6 +6,7 @@ import { defineClient } from '@/ui/pages'
 export default defineClient({
   nav: [
     { area: 'admin', path: '/admin', label: 'Home', icon: Home, order: 0 },
+    { area: 'admin', path: '/admin/product', label: 'Produk', icon: Package, order: 20 },
     { area: 'admin', path: '/admin/settings/general', label: 'Pengaturan', icon: Settings, order: 70 },
   ],
 })

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Pengaturan > General, laid out as in Berdu: the store on the left, product and order rules in the right column.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -19,6 +19,7 @@ import {
 } from '../contract'
 import { formatInvoice, localDate } from '../invoice'
 import { SectionNav, SETTINGS_LINKS } from './SectionNav'
+import { Field, Select, Side } from './fields'
 
 const API = '/api/admin/shopkit/general'
 
@@ -30,32 +31,6 @@ export default function GeneralRoute() {
     {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
       : data ? <GeneralForm initial={data} /> : <p role="status">Memuat pengaturan…</p>}
   </div>
-}
-
-type Option = { value: string; label: string }
-
-function Field({ id, label, error, hint, children, className }: { id: string; label: string; error?: string; hint?: string; children: ReactNode; className?: string }) {
-  return <div className={className ?? 'space-y-1.5'}>
-    <Label htmlFor={id}>{label}</Label>
-    {children}
-    {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-    {error && <p id={`${id}-error`} className="text-xs text-destructive">{error}</p>}
-  </div>
-}
-
-function Select({ id, value, options, onChange, invalid }: { id: string; value: string; options: Option[]; onChange: (value: string) => void; invalid?: boolean }) {
-  return <select id={id} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
-    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
-    value={value} onChange={(event) => onChange(event.target.value)}>
-    {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-  </select>
-}
-
-function Side({ title, children }: { title: string; children: ReactNode }) {
-  return <Card className="gap-4 py-4">
-    <CardHeader className="px-4"><CardTitle className="text-sm">{title}</CardTitle></CardHeader>
-    <CardContent className="space-y-3 px-4">{children}</CardContent>
-  </Card>
 }
 
 function GeneralForm({ initial }: { initial: GeneralSettings }) {
