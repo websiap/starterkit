@@ -137,6 +137,14 @@ describe('public pages', () => {
     expect(await html('/tidak-ada', 404)).toContain('© 2017-2025 Cahya DSN, berlisensi MIT')
   })
 
+  it('shows no login link: the public has no account here', async () => {
+    for (const path of ['/', '/cari', '/dokumentasi', '/atribusi', '/perubahan']) {
+      const page = await html(path)
+      expect(page, path).not.toContain('Masuk')
+      expect(page, path).not.toContain('href="/admin"')
+    }
+  })
+
   it('keeps the account areas behind the login', async () => {
     expect((await get('/admin')).status).toBe(302)
     expect((await get('/app')).status).toBe(302)

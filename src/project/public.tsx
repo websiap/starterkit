@@ -1,11 +1,11 @@
-// The frame of the public pages: the starter's header with links to the search and the docs, and a footer that
+// The frame of the public pages: the starter's header with links to the search and the docs (no login link: the
+// public has no account here; an admin opens /admin directly), and a footer that
 // credits the data's author on every page (the MIT notices are on /atribusi; docs/wilayah/SPEC.md, "Attribution").
 import { useRequestContext } from 'hono/jsx-renderer'
 import type { Child } from 'hono/jsx'
 import { brandOf } from '@/features/brand/brand'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
-import { ADMIN_HOME } from '@/app.config'
 
 function BrandMark() {
   const settings = useRequestContext<Env>().get('publicSettings')
@@ -20,7 +20,6 @@ export function Layout({ children }: { children: Child }) {
       <nav class="site-nav" aria-label="Navigasi utama">
         <a href="/cari">Cari</a>
         <a href="/dokumentasi">Dokumentasi</a>
-        <a class="admin-link" href={ADMIN_HOME}>Masuk</a>
       </nav>
     </header>
     {children}

@@ -327,7 +327,8 @@ previous version. The home page's version and the footer link there.
 
 The plugin serves `/` (so `home` is disabled) and the docs; `notes` is disabled. Public pages are Hono JSX without
 client JavaScript, in Indonesian. `src/project/public.tsx` replaces the starter's frame: its header plus links to
-`/cari` and `/dokumentasi`, and a footer crediting the data ("Data wilayah dan kode pos © 2017-2025 Cahya DSN,
+`/cari` and `/dokumentasi`, without the starter's "Masuk" link (user, 2026-12-13: visitors have no account; an admin
+opens `/admin` directly), and a footer crediting the data ("Data wilayah dan kode pos © 2017-2025 Cahya DSN,
 berlisensi MIT", linking to `/atribusi`) on every public page, the 404 page included. `src/project/head.tsx` adds
 `src/project/public.css` to public pages only.
 

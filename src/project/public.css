@@ -64,6 +64,6 @@ details .code{margin-top:8px;max-height:420px}
 }
 
 .site-nav{display:flex;align-items:center;gap:18px;font-size:14px}
-.site-nav a:not(.admin-link):hover{color:var(--accent)}
+.site-nav a:hover{color:var(--accent)}
 .site-footer a{text-decoration:underline;text-underline-offset:3px}
 @media (max-width:640px){.site-nav{gap:12px}.brand{font-size:20px}}
