@@ -20,7 +20,9 @@
     "init-project": "bun scripts/init-project.mjs",
     "sync-main": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
-    "release": "bun scripts/tag-release.ts"
+    "release": "bun scripts/tag-release.ts",
+    "wilayah:data": "bun scripts/wilayah/data.ts",
+    "wilayah:build": "bun scripts/wilayah/build.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

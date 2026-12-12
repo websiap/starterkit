@@ -56,7 +56,9 @@ Counted in the files downloaded on 2026-12-12 (the acceptance numbers):
 
 Examples: `35` Jawa Timur, `35.78` Kota Surabaya, `35.78.01` Karang Pilang (kecamatan) with postal codes 60221 (two
 desa), 60222, 60223; `35.78.01.1001` Karang Pilang (kelurahan). Names are kept as the source writes them
-(`Kabupaten Aceh Selatan`, `Kota Surabaya`).
+(`Kabupaten Aceh Selatan`, `Kota Surabaya`), except that runs of whitespace become one space and the ends are trimmed
+(five names had stray spaces). Some names have only short words (`Tu`, `O'o`, `OP`, `Na IX-X`); the source files use
+CRLF line ends and the postal file starts with a BOM.
 
 The build reads the files from a pinned commit of each repository (the commit is recorded in `version.json`), so a
 rebuild is reproducible.
@@ -71,7 +73,7 @@ From Cloudflare's docs (read 2026-12-12):
 | Static asset files per Worker version | 20,000, at most 25 MiB each | About 11,200 files (below). A new level of detail must fit what is left. |
 | `_headers` | 100 rules, 2,000 characters per line; not applied to Worker responses | Static files get CORS and caching from `public/_headers`; Worker endpoints set their own headers. |
 | Worker requests | 100,000 / day | Only search, detail, and postal lookup use the Worker; cached, rate-limited per IP. |
-| Worker CPU per request | 10 ms | A Worker endpoint reads at most a few small files (the largest search shard is 85 KB) and keeps them in isolate memory. |
+| Worker CPU per request | 10 ms | A Worker endpoint reads at most a few small files (the largest search shard is 87 KB) and keeps them in isolate memory. |
 | Subrequests per request | 50 | A Worker endpoint makes at most 5 asset or cache reads. Whether `env.ASSETS.fetch` counts as one is not stated; assumed yes. |
 | Cache API | Functional on custom domains; unconfirmed on `*.workers.dev` | Optional layer; the isolate memory works everywhere. |
 | Durable Object | Not used for region data | The starter's DO keeps only accounts and settings. |
@@ -89,10 +91,11 @@ wilayah.id (`code`, `name`); each list item is `{ code, name }` plus fields of i
 | `districts/{regency}.json` | The kecamatan of a kabupaten/kota, each with `postal_codes` | 514 |
 | `villages/{district}.json` | The desa of a kecamatan, each with `postal_code` | 7,285 |
 | `export/districts.json` | Every provinsi, kabupaten/kota, and kecamatan with postal codes, for sync | 1 |
-| `_index/names.json` | Every code above desa level → name (7,837 entries, about 200 KB), to build paths | 1 |
-| `_index/search/{abc}.json` | Search shards: regions whose own name has a word starting with those three letters (2,830 shards; the largest, `bar`, has 2,652 entries, about 85 KB) | 2,830 |
+| `_index/names.json` | Every code above desa level → name (7,837 entries, 188 KB), to build paths | 1 |
+| `_index/search/{key}.json` | Search shards `[[code, name], …]`: regions whose own name has a word starting with those three letters, or, for a word shorter than three letters, that whole word (`tu`). The largest, `bar`, is 87 KB | 2,829 |
 | `_index/postal/{602}.json` | Postal code → desa codes, by the first three digits (471 shards) | 471 |
-| | **Total** | **about 11,140** |
+| `LICENSE-DATA.txt` | The sources, their commits, and both MIT license texts | 1 |
+| | **Total (built 2026-12-12)** | **11,142 files, 13.3 MB** |
 
 `_index/` is internal: its layout may change between versions, and the docs say so. Every list file carries a
 `meta` object: the data version and the parents of the listed level, so a client gets a code's full path from the one
@@ -102,11 +105,10 @@ file it already reads.
 
 ```json
 // GET /api/v1/version.json
-{ "version": "2025.2138-20260213",
+{ "version": "20260213-2cd4808e",
   "source": "Kepmendagri No 300.2.2-2138 Tahun 2025",
-  "source_edited": "2026-02-13 16:45:21",
-  "source_commits": { "wilayah": "<sha>", "wilayah_kodepos": "<sha>" },
-  "built_at": "2026-12-13T02:10:00Z",
+  "source_edited": { "wilayah": "2026-02-13 16:45:21", "wilayah_kodepos": "2025-06-30 10:32:27" },
+  "source_commits": { "wilayah": "cahyadsn/wilayah@1d4beca…", "wilayah_kodepos": "cahyadsn/wilayah_kodepos@ba84971…" },
   "counts": { "province": 38, "regency": 514, "district": 7285, "village": 83762, "postal_codes": 10632 },
   "attribution": "Data: cahyadsn/wilayah © 2017-2025 Cahya DSN dan cahyadsn/wilayah_kodepos © 2024 Cahya DSN, lisensi MIT." }
 ```
@@ -115,7 +117,7 @@ file it already reads.
 // GET /api/v1/districts/35.78.json
 { "data": [ { "code": "35.78.01", "name": "Karang Pilang", "postal_codes": ["60221", "60222", "60223"] },
             { "code": "35.78.02", "name": "Jambangan", "postal_codes": ["…"] } ],
-  "meta": { "version": "2025.2138-20260213",
+  "meta": { "version": "20260213-2cd4808e",
             "parents": [ { "code": "35", "name": "Jawa Timur", "level": "province" },
                          { "code": "35.78", "name": "Kota Surabaya", "level": "regency" } ] } }
 ```
@@ -127,14 +129,16 @@ file it already reads.
 ```
 
 ```json
-// GET /api/v1/export/districts.json  (about 450 KB, about 120 KB compressed)
+// GET /api/v1/export/districts.json  (311 KB, 92 KB gzipped)
 { "version": "…", "source": "…", "attribution": "…",
   "provinces": [ ["35", "Jawa Timur"] ],
   "regencies": [ ["35.78", "Kota Surabaya"] ],
   "districts": [ ["35.78.01", "Karang Pilang", ["60221", "60222", "60223"]] ] }
 ```
 
-Export rows are arrays to keep it small; the parent is the code minus its last segment. A village-level export
+`version` is the date of the regions file's `last edit` and an FNV-1a fingerprint of every code, name, and postal
+code: it changes whenever the data does, and a build has no clock, so rebuilding gives identical files. Export rows
+are arrays to keep it small; the parent is the code minus its last segment. A village-level export
 (about 4 MB) is a later option.
 
 ### Headers of static files
@@ -175,9 +179,11 @@ works. Errors are Indonesian in `{ "error": "…" }`: a bad code or query shape 
       "path": "Karang Pilang, Karang Pilang, Kota Surabaya, Jawa Timur" } ] }
 ```
 
-Names are normalized: lower case, `'` and `.` dropped, other punctuation to spaces. The query needs a word of at
-least three letters. The endpoint loads the shard of each query word (at most four), takes the regions whose own name
-has a word starting with one of the query words, and keeps those where every query word starts a word of the full
+Names and queries are split into words the same way (`wordsOf` in `contract.ts`): accents dropped, lower case,
+`'`, `’`, `` ` `` and `.` removed, every other non-alphanumeric character a separator. The query needs at least three
+characters. The endpoint loads the shard of each query word (at most four): the first three letters of a longer word,
+where a region's word must start with the query word, or the whole word for a shorter one, where it must equal it.
+It takes the regions found that way and keeps those where every query word starts a word of the full
 path (own name and parents, from `names.json`). Ranking: all words in the own name first, then an exact name match,
 then a higher level (provinsi before desa), then a shorter path, then the code. `level` filters; `limit` is 1–50,
 default 10. No typo tolerance in the first version (decided; noted under PLAN "Later").
@@ -223,7 +229,7 @@ permintaan. Coba lagi sebentar." }`.
 
 ## Build and data updates
 
-`bun run wilayah:data` downloads the two source files at the pinned commits (`scripts/wilayah-sources.json`) into
+`bun run wilayah:data` downloads the two source files at the pinned commits and SHA-256 hashes (`scripts/wilayah/sources.json`), with the two `LICENSE` files, into
 `data/wilayah/` (gitignored). `bun run wilayah:build` then:
 
 1. parses both files with a strict tuple parser (header meta, quoting, doubled quotes; an error names the file and
@@ -234,8 +240,9 @@ permintaan. Coba lagi sebentar." }`.
    deterministically (sorted, stable JSON), and fails if there would be more than 19,000 files in `public/`;
 4. prints what changed against the previous build: counts per level, codes added and removed, names changed.
 
-Parsing and generating are pure functions in `src/features/wilayah/` (`parse.ts`, `generate.ts`), tested in Vitest;
-the script only reads and writes files.
+Parsing and generating are pure functions in `src/features/wilayah/` (`parse.ts`, `generate.ts`, with `contract.ts`),
+tested in Vitest; the scripts (`scripts/wilayah/data.ts`, `build.ts`) only fetch, read, and write files. A full build
+takes about two seconds.
 
 The generated files are committed (decided 2026-12-12): deploys, `vite build`, the release workflow of `main`
 (`scripts/release.ts` runs `vite build` directly, before any project script), and `vite dev` all see them without a

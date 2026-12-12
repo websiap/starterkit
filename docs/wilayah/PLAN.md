@@ -55,14 +55,17 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Sample removed; `public/_headers` and the binding kept.
 
 ### 2. Build
-- [ ] `scripts/wilayah-sources.json` (pinned commits), `bun run wilayah:data` downloading into gitignored
-      `data/wilayah/`.
-- [ ] `src/features/wilayah/parse.ts`: tuple parser for both files, test-first (quoting, doubled quotes, header meta,
-      line numbers on error); full-file test against the SPEC counts, skipped without `data/wilayah/`.
-- [ ] `generate.ts`: validation and every file of SPEC "Files" as a pure map path → JSON; tests for shapes, `meta`,
-      determinism, the file-count guard (acceptance 1, 3, 5, 7).
-- [ ] `bun run wilayah:build`: writes `public/api/v1/`, removes stale files, prints counts and the diff against the
-      previous build. Generate the real files and commit them.
+- [x] `scripts/wilayah/sources.json` (commits and SHA-256 of both SQL files and both LICENSE files),
+      `bun run wilayah:data` (`scripts/wilayah/data.ts`) downloading into gitignored `data/wilayah/`.
+- [x] `src/features/wilayah/parse.ts`: tuple parser for both files, test-first (`parse.test.ts`: CRLF, BOM, quoting,
+      doubled quotes, header meta, swapped files, line numbers on error).
+- [x] `contract.ts` (levels, code shapes, `wordsOf`, `shardOf`) and `generate.ts`: validation and every file of SPEC
+      "Files" as a pure map path → content; `generate.test.ts` for shapes, `meta`, the donations parser, indexes,
+      determinism, version, and each validation problem (acceptance 5, 7).
+- [x] `bun run wilayah:build` (`scripts/wilayah/build.ts`): replaces `public/api/v1/`, guards the file count, prints
+      counts and the diff against the previous build. Real files generated and committed (11,142 files, 13.3 MB);
+      `full-data.test.ts` checks them always and regenerates them byte for byte when `data/wilayah/` exists
+      (acceptance 1, 3).
 
 ### 3. Worker endpoints
 - [ ] Plugin skeleton `src/features/wilayah/` (`plugin.ts` with `serverApi`, `contract.ts`, `client.ts`), file reader
@@ -106,4 +109,11 @@ Prove the hosting before building on it; each item is a test or a recorded check
   file reader. (4) The web installer (`usecase/installer` `deploy/assets.ts`) uploads assets in Cloudflare's buckets,
   so 11,000 files are few requests, but nothing there mentions `_headers`; `wrangler deploy` (our `bun run deploy`)
   sends it. Check the installer before a catalog release (Phase 5).
+- 2026-12-12: Phase 2 done. Sources pinned at cahyadsn/wilayah `1d4beca` and cahyadsn/wilayah_kodepos `ba84971`
+  (byte-identical to the files counted in Phase 0). Surprises: both files use CRLF and the postal file starts with a
+  BOM; the postal header says `purpose`, not `note`; its comment says © 2024-2025 while its LICENSE says © 2024 (the
+  LICENSE is what we quote); five names have stray spaces (collapsed); some names have only one- or two-letter words
+  (`Tu`, `O'o`, `OP`), so search shards also key whole short words. Output: 2,829 search shards (largest `bar`, 87 KB),
+  471 postal shards, export 311 KB (92 KB gzipped), version `20260213-2cd4808e`. A rebuild is byte-identical; the
+  release zip grows to 6.2 MB with 11,152 asset files.
 

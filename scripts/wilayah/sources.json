@@ -1,0 +1,18 @@
+{
+  "wilayah": {
+    "repository": "cahyadsn/wilayah",
+    "commit": "1d4becadb3264f6616475f941a4840877c8f3661",
+    "files": {
+      "wilayah.sql": { "path": "db/wilayah.sql", "sha256": "c4c3396d9380d4edee072af1d9dff83573b574d7cd00a6562cf82e200e954031" },
+      "wilayah.LICENSE": { "path": "LICENSE", "sha256": "bd2e18e40a01567ce518c9b866041ad212838dd51df3596e0b97425b52e3fdcb" }
+    }
+  },
+  "wilayah_kodepos": {
+    "repository": "cahyadsn/wilayah_kodepos",
+    "commit": "ba8497156c5cc9bcbfc527f7b8875d403eda2354",
+    "files": {
+      "wilayah_kodepos.sql": { "path": "db/wilayah_kodepos.sql", "sha256": "7ddc564b45582ffeaa469eddc756b9c0f09c77371e4756577c4b70e346ab8b2c" },
+      "wilayah_kodepos.LICENSE": { "path": "LICENSE", "sha256": "4f1ca94ef4795a12d24c82b92761e80e358d03f37c4024ea8a2b89a787de5b89" }
+    }
+  }
+}

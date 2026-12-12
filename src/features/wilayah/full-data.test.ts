@@ -1,0 +1,72 @@
+// The acceptance numbers of docs/wilayah/SPEC.md on the real data. The committed files under public/api/v1 are
+// checked always; regenerating them from data/wilayah/ (`bun run wilayah:data`, gitignored) is checked when those
+// files are present, and must give the committed files byte for byte (nobody edited the output by hand).
+import { describe, expect, it } from 'vitest'
+import { generate } from './generate'
+import { parsePostalCodes, parseRegions } from './parse'
+import sources from '../../../scripts/wilayah/sources.json'
+
+const committed = import.meta.glob<string>([
+  '/public/api/v1/version.json',
+  '/public/api/v1/provinces.json',
+  '/public/api/v1/regencies/35.json',
+  '/public/api/v1/districts/35.78.json',
+  '/public/api/v1/villages/35.78.01.json',
+  '/public/api/v1/export/districts.json',
+  '/public/api/v1/_index/names.json',
+  '/public/api/v1/_index/search/kar.json',
+  '/public/api/v1/_index/postal/602.json',
+  '/public/api/v1/LICENSE-DATA.txt',
+], { query: '?raw', import: 'default', eager: true })
+const file = (path: string) => {
+  const body = committed[`/public/api/v1/${path}`]
+  if (body === undefined) throw new Error(`public/api/v1/${path} is not committed`)
+  return body
+}
+
+const sourcesOnDisk = import.meta.glob<string>('/data/wilayah/*', { query: '?raw', import: 'default', eager: true })
+const source = (name: string) => sourcesOnDisk[`/data/wilayah/${name}`]
+const haveSources = ['wilayah.sql', 'wilayah_kodepos.sql', 'wilayah.LICENSE', 'wilayah_kodepos.LICENSE'].every(name => source(name) !== undefined)
+
+describe('committed region files', () => {
+  it('count every level as the source does', () => {
+    expect(JSON.parse(file('version.json')).counts).toEqual({ province: 38, regency: 514, district: 7285, village: 83762, postal_codes: 10632 })
+    const exported = JSON.parse(file('export/districts.json')) as { districts: [string, string, string[]][] }
+    expect(exported.districts).toHaveLength(7285)
+    expect(exported.districts.reduce((sum, [, , postal]) => sum + postal.length, 0)).toBe(11580)
+  })
+
+  it('give Karang Pilang (35.78.01) its parents and postal codes', () => {
+    const districts = JSON.parse(file('districts/35.78.json'))
+    expect(districts.data[0]).toEqual({ code: '35.78.01', name: 'Karang Pilang', postal_codes: ['60221', '60222', '60223'] })
+    expect(districts.meta.parents).toEqual([
+      { code: '35', name: 'Jawa Timur', level: 'province' }, { code: '35.78', name: 'Kota Surabaya', level: 'regency' },
+    ])
+    expect(JSON.parse(file('_index/postal/602.json'))['60221'].filter((code: string) => code.startsWith('35.78.01.'))).toHaveLength(2)
+    expect(JSON.parse(file('_index/search/kar.json'))).toContainEqual(['35.78.01', 'Karang Pilang'])
+  })
+
+  it('carry both copyright notices', () => {
+    expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2017-2025 Cahya DSN')
+    expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2024 Cahya DSN')
+  })
+})
+
+describe.skipIf(!haveSources)('regenerating from data/wilayah/', () => {
+  it('gives the committed files byte for byte', () => {
+    const { files } = generate({
+      regions: parseRegions(source('wilayah.sql')),
+      postal: parsePostalCodes(source('wilayah_kodepos.sql')),
+      sources: {
+        wilayah: { repository: sources.wilayah.repository, commit: sources.wilayah.commit },
+        wilayah_kodepos: { repository: sources.wilayah_kodepos.repository, commit: sources.wilayah_kodepos.commit },
+      },
+      licenses: { wilayah: source('wilayah.LICENSE'), wilayah_kodepos: source('wilayah_kodepos.LICENSE') },
+    })
+    expect(files.size).toBe(11142)
+    for (const path of Object.keys(committed)) {
+      const relative = path.slice('/public/api/v1/'.length)
+      expect(files.get(relative), relative).toBe(committed[path])
+    }
+  })
+})
