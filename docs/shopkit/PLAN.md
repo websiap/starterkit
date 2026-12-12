@@ -1,0 +1,124 @@
+# Shopkit plan
+
+Spec: [SPEC.md](SPEC.md). Update this file in the same commit as the work it tracks.
+
+## How to resume
+
+1. Read [HANDOFF.md](HANDOFF.md), then SPEC.md, then the first unchecked step below.
+2. `git log --oneline` shows the last finished step (commits are prefixed `shopkit:`).
+3. Run `bun install && bun run check && bun run test` on a clean tree before continuing; fix a red baseline first.
+4. Add short notes under **Log** when a decision changes or something surprising happens.
+
+Rules for every step:
+- `check` and `test` green at the end of the step.
+- New behaviour goes test-first: write the failing test, watch it fail, then implement.
+- No remote deploy, secret change, or push without asking the user.
+- Migrations are append-only (`shopkit_000N_*`); never edit a committed one.
+- UI text and API errors in Indonesian; code, comments, docs, commits in English.
+- Admin labels, statuses, and URLs follow SPEC.md (Berdu's); when unsure, check `research/berdu-notes.md`.
+- Before building a piece, look for it on `main` and other `usecase/*` branches (AGENTS.md, "Reuse before building").
+
+## Decisions
+
+- **One plugin** `shopkit` (prefix for tables, migrations, RPC methods). `home` and `notes` disabled.
+- **Staff** = starter admins, full access. **Customers** = Shopkit's own table and session cookie, reusing the
+  starter's password and attempt helpers. Customer pages live under `/akun/*` because `/login` belongs to staff.
+- **Price/stock/weight model** = Berdu's ordered rules with "Apa Saja", resolved by a pure, unit-tested function.
+- **Storefront** = Hono JSX pages plus one React entry for interactive parts (pattern of `usecase/event`'s site).
+- **Images** in R2 binding `FILES`, copying `usecase/event`'s `media.ts` and browser resize.
+- **Shipping rates** = manual courier rates per region in the core (user, 2026-12-12). A provider API (Biteship or
+  another) is "Later", behind an interface so checkout does not change.
+- **Payments** = bank transfer with kode unik and buyer confirmation only (plus Bayar di Tempat). Gateway is "Later".
+- **Products** = physical only in the core; digital delivery is "Later".
+- **Contracts** = hand-written `parseX(value: unknown)` like `src/features/notes/contract.ts`.
+
+## Steps
+
+### 0. Preparation
+- [x] Berdu explored; notes in `research/berdu-notes.md`.
+- [x] Worktree `../websiap-starterkit-shopkit` on `usecase/shopkit`; `bun run init-project shopkit` (class `ShopkitDb`).
+- [x] SPEC.md, PLAN.md, HANDOFF.md, AGENTS.project.md written.
+- [x] User answered the open questions (2026-12-12): manual rates, bank transfer only, no digital yet, full access for
+      staff.
+- [ ] Baseline `bun run check && bun run test` green; first commit.
+
+### 1. Foundations
+- [ ] `src/project/config.ts`: disable `home` and `notes`; nav order and labels per SPEC (Berdu's menu).
+- [ ] Plugin skeleton `src/features/shopkit/` (`plugin.ts`, `contract.ts`, `server.ts`, `client.ts`), `/` placeholder
+      storefront, `/app` → `/admin`, `/admin` Home placeholder; verify that `/admin/settings/general` coexists with
+      the starter's `/admin/settings`.
+- [ ] Settings General (`settings.ts`): store name, time zone, address (region later), product defaults, Kurangi stok
+      ketika, expiry and warning, invoice prefix/format/start, unpaid reminder. Page `/admin/settings/general`.
+- [ ] Order number generator (pure, all 8 formats, time-zone aware) with tests; counters table in `shopkit_0001`.
+- [ ] R2 binding `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`; media upload route copied from
+      `usecase/event` with its tests.
+
+### 2. Products
+- [ ] `pricing.ts`: rule resolution for price (with reseller group and min qty), stock, weight; combination listing
+      and uncovered-combination warnings. Unit tests first (SPEC acceptance 1).
+- [ ] Migration `shopkit_0002_products`: products, images, groups, options, rules, stock history, categories.
+- [ ] Admin: product list, form (General, Variasi, Harga, Stok, Berat), duplicate, delete (archive when ordered).
+- [ ] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
+- [ ] Katalog (manual and by condition).
+
+### 3. Regions and shipping
+- [ ] Choose the region dataset (license), bundle it, load it into `regions`/`postal_codes`; search with tests.
+- [ ] Store address in General uses the region search.
+- [ ] Custom courier (rates per region, Dihitung di Checkout / oleh Staf), Ambil di Toko; weight rounding.
+
+### 4. Storefront and checkout
+- [ ] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
+- [ ] Cart (browser) and server re-pricing endpoint.
+- [ ] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
+- [ ] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
+      with the race test (acceptance 7).
+- [ ] Invoice page, Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan; `/konfirmasi` page.
+- [ ] `/checkout/new?p[0][id]=…` and `/product/:slug` compatibility.
+
+### 5. Order management
+- [ ] Order list with tabs, search, filters; detail with timeline and Laba.
+- [ ] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
+- [ ] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
+- [ ] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry and reminders in `alarm`.
+- [ ] Print pages: Invoice, Packing Slip, Thermal (bulk).
+- [ ] Edit Order and Duplikat.
+
+### 6. Customers and resellers
+- [ ] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
+- [ ] Customer signup/login/logout/forgot password (`/akun/*`), account page, order history, saved addresses.
+- [ ] Login Sebagai Pelanggan, Ubah Password.
+- [ ] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
+
+### 7. Discounts
+- [ ] Pure evaluation (`discounts.ts`) of all 7 types and conditions, with tests.
+- [ ] Admin list and form; checkout coupon field with matching coupons; limits enforced in the order write.
+
+### 8. Notifications
+- [ ] Template rendering (Berdu variable names, optional spaces) with tests.
+- [ ] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
+- [ ] Riwayat Email page (from `mailStatus`/outbox metadata).
+- [ ] WhatsApp templates and `wa.me` buttons on order detail.
+
+### 9. Refunds, returns, drafts
+- [ ] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
+- [ ] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
+- [ ] Draft orders (form, list, Tetapkan Order) with the computed rates.
+
+### 10. Reports
+- [ ] Laporan Penjualan (data modes, filters, breakdowns), per-product detail report, Home dashboard figures.
+- [ ] CSV/XLSX export of orders, products (import shapes), customers.
+
+### 11. Import from Berdu
+- [ ] Browser-side `.xlsx`/`.csv` reading (check other branches for a parser first), preview with row errors.
+- [ ] Produk Baru (images fetched into R2), Update Harga/Stok/Berat, Pelanggan; keep `P-` codes.
+- [ ] Acceptance 6 with Berdu's sample files as fixtures.
+
+### Later (pick after the core, with the user)
+Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
+Formulir Data and reseller signup form, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Checkout
+Tertinggal, Order Custom Labels, Spesifikasi Produk, Segmen, Newsletter, Blog and extra pages (Markdown), page-view
+counter, provider online booking and tracking, Berdu API import, Turnstile on checkout.
+
+## Log
+
+- 2026-12-12: Berdu trial explored (admin, buyer flow, apps, import samples, API docs). Project named `shopkit`.

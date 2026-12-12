@@ -1,0 +1,19 @@
+# Shopkit project notes
+
+Read with `AGENTS.md`. Reading order: `docs/shopkit/HANDOFF.md`, `docs/shopkit/SPEC.md`, `docs/shopkit/PLAN.md`.
+Research on the store this project follows: `docs/shopkit/research/berdu-notes.md`.
+
+- One seller per Worker (`shopkit`, class `ShopkitDb`). Everything is one plugin, `src/features/shopkit/`:
+  migrations `shopkit_*`, RPC methods `shopkit*`, tables `shopkit_*`.
+- The admin follows Berdu (berdu.id): menu tree, labels, status names, field names, URL shapes, `{{ variable }}`
+  names. Keep them when building; a user moving from Berdu must recognize every screen. The storefront has its own
+  clean, mobile-first design and does not copy Berdu.
+- Unofficial: never use Berdu's name or logo in the product, and copy no code, markup, styles, images, or long text.
+- Staff are starter admins (`/admin`). Customers are Shopkit's own accounts with their own session cookie, under
+  `/akun/*` (`/login` is the staff login).
+- Money is integer rupiah, weights integer grams, times UTC shown in the store's time zone.
+- Prices, stock, and weights are ordered rules ("first matching rule wins", "Apa Saja" matches any option), resolved
+  by the pure functions in `pricing.ts`. Never compute a price in the browser that the server does not recompute.
+- Every check guarding stock, coupon limits, or the kode unik and the write that depends on it run in one synchronous
+  `write(...)`, with no `await` between them.
+- Images in R2 (`FILES`), following `usecase/event`'s `media.ts`.
