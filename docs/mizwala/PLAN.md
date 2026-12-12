@@ -41,7 +41,7 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] Manual schedule CSV: template filled with the computed times of the next 31 days, upload (all or nothing, `,` or `;`, DD/MM/YYYY), replace per date, clear.
 - [x] TV reads the settings (place, method, corrections, display toggles, Hijri correction, address). Declared month starts and the manual schedule reach the TV with the phase 3 snapshot.
 - [x] Tests: methods, corrections, manual override; Hijri (epoch, correction, declared starts, pending start); CSV parsing; admin API (admin only, month starts, agenda, schedule import/clear); settings validation and embedding in `/tv`.
-- [ ] Browser check of the admin page and the TV with saved settings (waiting: the user's `preview` on 4317 runs the phase 1 build).
+- [x] Checked in a browser on a fresh build (`preview` on 4317, restarted with the user's OK): the page renders under **Waktu sholat** in the sidebar; changing the method updates the preview before saving (KEMENAG Subuh 04:09 → Muhammadiyah 04:18) and marks the form unsaved; ihtiyat 2 → 3 saved and `/tv` showed every time a minute later (Dzuhur 11:50), then restored to 2; a month start added and listed, one 59 days off refused with the server's message, then removed. GPS and CSV upload were not clicked in the browser (no location in the test browser; CSV covered by API tests).
 - [ ] Compare with an official Kemenag table (waiting for one from the user).
 
 ### 3. Screens and sync
