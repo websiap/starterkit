@@ -17,7 +17,9 @@ import { addDays, dayTimes, hhmm, hhmmss, isoDate, mosqueDate, mosqueSeconds, ne
 import { manualDay } from '../lib/schedule-csv'
 import { phaseAt, type PhaseId, type PhaseState } from '../lib/phases'
 import { fillTicker, type TickerItem } from '../lib/ticker'
+import { activeSlides, youtubeId, type ScreenSlide } from '../lib/slides'
 import { Qr } from './Qr'
+import { cacheMedia, mediaUrl, pruneMedia } from './media-cache'
 import { fetchScreenState, fetchSnapshot, loadSnapshot, requestCode, saveSnapshot, type Stored } from './sync'
 import { TV_CSS } from './style'
 import slideUrl from './slide.svg'
@@ -92,9 +94,15 @@ function useScreen() {
       if (result.kind === 'unpaired') { setPaired('no'); return }
       setPaired('yes')
       setPending(null)
-      if (result.kind === 'new' && saveSnapshot(result.stored)) {
+      if (result.kind === 'new') {
+        try { await cacheMedia(result.stored.data.media ?? []) } catch (error) {
+          console.warn('Mizwala: media not downloaded, keeping the current content', error) // retried at the next sync
+          return
+        }
+        if (!saveSnapshot(result.stored)) return
         storedRef.current = result.stored
         setStored(result.stored)
+        void pruneMedia(result.stored.data.media ?? []).catch(() => {})
         void fetchSnapshot(result.stored).catch(() => {}) // reports the version now shown, so Layar marks it current
       }
     } catch {
@@ -178,7 +186,7 @@ function useScreen() {
   return { stored, paired, pending, online, test }
 }
 
-type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; phase: PhaseId | null }
+type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; slides?: ScreenSlide[]; phase: PhaseId | null }
 
 /** In preview mode: the content the admin page sends (same origin only), and when its phase was chosen. */
 function usePreview() {
@@ -189,7 +197,7 @@ function usePreview() {
       const data = event.data as Partial<PreviewMessage> | null
       if (event.origin !== location.origin || data?.type !== 'mizwala-preview' || !data.settings) return
       setPreview(previous => ({
-        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [] },
+        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [], slides: data.slides ?? [], media: [] },
         phase: data.phase ?? null,
         startedMs: previous && previous.phase === (data.phase ?? null) ? previous.startedMs : Date.now(),
       }))
@@ -232,6 +240,33 @@ function PhaseScreen({ phase, label, clock, display }: { phase: PhaseState; labe
       if (display.sholatScreen === 'calm') return <div className="tv-phase dark"><h1>Sholat {label}</h1><div className="clock">{clock}</div></div>
       return <div className="tv-phase dark"><div className="clock">{clock}</div></div>
     default: return null
+  }
+}
+
+/** Plays the due slides in turn: images and text for their duration, a video to its end (or its duration). */
+function Stage({ slides, fallback, onCurrent }: { slides: ScreenSlide[]; fallback: React.ReactNode; onCurrent: (slide: ScreenSlide | null) => void }) {
+  const [index, setIndex] = useState(0)
+  const key = slides.map(slide => slide.id).join(',')
+  const current = slides.length ? slides[index % slides.length] : null
+  const next = useCallback(() => setIndex(i => (i + 1) % Math.max(1, slides.length)), [slides.length])
+  useEffect(() => { setIndex(0) }, [key])
+  useEffect(() => { onCurrent(current) }, [current, onCurrent])
+  useEffect(() => {
+    if (!current || (current.type === 'video' && current.durationS === null) || slides.length < 2 && current.type !== 'video') return
+    const timer = setTimeout(next, (current.durationS ?? 10) * 1000)
+    return () => clearTimeout(timer)
+  }, [current, next, slides.length])
+  if (!current) return <>{fallback}</>
+  const media = current.mediaId ? mediaUrl(current.mediaId) : ''
+  switch (current.type) {
+    case 'image': return <img key={current.id} className="tv-slide" src={media} alt="" />
+    case 'video': return <video key={current.id} className="tv-slide" src={media} autoPlay muted playsInline loop={slides.length === 1} onEnded={next} onError={next} />
+    case 'text': return <div key={current.id} className="tv-text">{current.title && <h2>{current.title}</h2>}{current.body && <p>{current.body}</p>}</div>
+    case 'youtube': {
+      const id = youtubeId(current.url)
+      return <iframe key={current.id} className="tv-slide" title="YouTube" allow="autoplay" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`} />
+    }
+    case 'web': return <iframe key={current.id} className="tv-slide" title="Halaman web" src={current.url} sandbox="allow-scripts allow-same-origin" />
   }
 }
 
@@ -291,6 +326,7 @@ function App() {
   const config = useMemo(() => prayerConfig(settings), [settings])
   const display = useMemo(() => displayConfig(settings), [settings])
   const tickerItems = useMemo(() => fillTicker(content?.ticker ?? [], {}), [content])
+  const minuteKey = Math.floor(reading.nowMs / 60_000)
   const place = config.place
   const today = mosqueDate(reading.nowMs, place.utcOffsetMin)
   const todayIso = isoDate(today)
@@ -307,6 +343,10 @@ function App() {
   const phase: PhaseState = test
     ? { id: test.phase, prayer: nextObligatory, endsIn: PREVIEW ? 300 - (Math.floor((deviceMs - test.startedMs) / 1000) % 300) : Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
     : phaseAt(times, seconds, friday, display.phases)
+  const slides = useMemo(() => activeSlides(content?.slides ?? [], {
+    date: todayIso, weekday: new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay(), minute: Math.floor(seconds / 60), online,
+  }), [content, todayIso, minuteKey, online]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [shownSlide, setShownSlide] = useState<ScreenSlide | null>(null)
   const label = (key: PrayerKey | null) => !key ? '' : key === 'dzuhur' && friday ? 'Jumat' : PRAYER_LABELS[key]
 
   useEffect(() => {
@@ -349,7 +389,7 @@ function App() {
   const clockText = hhmmss(seconds)
 
   return <div className={rootClass} style={rootStyle}>
-    <div className={`tv l-${display.layout}`}>
+    <div className={`tv l-${display.layout}${shownSlide?.fullscreen ? ' tv-full' : ''}`}>
       <header className="tv-head">
         {logo && <img src={logo} alt="" />}
         <div><div className="tv-name">{name}</div>{address && <div className="tv-address">{address}</div>}</div>
@@ -364,16 +404,18 @@ function App() {
         </div>)}
       </div>
       <main className="tv-stage">
-        <img src={slideUrl} alt="" />
+        <Stage slides={slides} onCurrent={setShownSlide} fallback={<>
+          <img className="tv-slide tv-art" src={slideUrl} alt="" />
+          {phase.id !== 'syuruq' && <div className="tv-caption"><small>{agenda.length ? 'Agenda hari ini' : 'Selamat datang'}</small><strong>{agenda.length ? agenda.join(' · ') : name}</strong></div>}
+        </>} />
         <div className="tv-top">
+          {shownSlide?.fullscreen && <div className="tv-next">{clockText.slice(0, 5)}</div>}
           <div className="tv-next">Menuju <b>{label(next.key)}</b><span>{hhmmss(next.inSeconds)}</span></div>
           <div className="tv-chip">{status}</div>
         </div>
-        {phase.id === 'syuruq'
-          ? <div className="tv-syuruq">Waktu syuruq: belum masuk waktu sholat Dhuha ({countdown(phase.endsIn)} lagi)</div>
-          : <div className="tv-caption"><small>{agenda.length ? 'Agenda hari ini' : 'Selamat datang'}</small><strong>{agenda.length ? agenda.join(' · ') : name}</strong></div>}
+        {phase.id === 'syuruq' && <div className="tv-syuruq">Waktu syuruq: belum masuk waktu sholat Dhuha ({countdown(phase.endsIn)} lagi)</div>}
       </main>
-      <Ticker items={tickerItems} fallback={address || name} secondsPer100={display.tickerSeconds} />
+      <Ticker items={slides.length && agenda.length ? [{ label: 'Agenda hari ini', text: agenda.join(' · ') }, ...tickerItems] : tickerItems} fallback={address || name} secondsPer100={display.tickerSeconds} />
     </div>
     <PhaseScreen phase={phase} label={label(phase.prayer)} clock={clockText} display={display} />
     {test && !PREVIEW && <div className="tv-test">Uji tampilan · {TEST_SECONDS - Math.min(TEST_SECONDS, Math.floor((deviceMs - test.startedMs) / 1000))} detik</div>}

@@ -6,17 +6,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Label } from '@/ui/components/label'
 import { PHASE_LABELS, type PhaseId } from '../lib/phases'
 import type { TickerItem } from '../lib/ticker'
+import type { ScreenSlide } from '../lib/slides'
 
 const selectClass = 'h-9 rounded-md border border-input bg-background px-3 text-sm'
 const PHASES: (PhaseId | 'normal')[] = ['normal', 'menjelang', 'adzan', 'iqomah', 'sholat', 'khutbah', 'syuruq']
 
-export default function TvPreview({ settings, ticker, initialPhase = 'normal' }: { settings: Record<string, unknown> | null; ticker: TickerItem[]; initialPhase?: PhaseId }) {
+export default function TvPreview({ settings, ticker, slides, initialPhase = 'normal', description = 'Berubah seketika saat isian diubah, sebelum disimpan.' }: { settings: Record<string, unknown> | null; ticker: TickerItem[]; slides?: ScreenSlide[]; initialPhase?: PhaseId; description?: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [phase, setPhase] = useState<PhaseId>(initialPhase)
   const send = useCallback(() => {
     if (!settings) return
-    frame.current?.contentWindow?.postMessage({ type: 'mizwala-preview', settings, ticker, phase: phase === 'normal' ? null : phase }, location.origin)
-  }, [settings, ticker, phase])
+    frame.current?.contentWindow?.postMessage({ type: 'mizwala-preview', settings, ticker, slides, phase: phase === 'normal' ? null : phase }, location.origin)
+  }, [settings, ticker, slides, phase])
 
   useEffect(() => { send() }, [send])
   useEffect(() => {
@@ -28,7 +29,7 @@ export default function TvPreview({ settings, ticker, initialPhase = 'normal' }:
   const portrait = settings?.['mizwala.layout'] === 'portrait'
   return <Card className="lg:sticky lg:top-4">
     <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-      <div className="space-y-1.5"><CardTitle>Pratinjau</CardTitle><CardDescription>Berubah seketika saat isian diubah, sebelum disimpan.</CardDescription></div>
+      <div className="space-y-1.5"><CardTitle>Pratinjau</CardTitle><CardDescription>{description}</CardDescription></div>
       <div className="flex items-center gap-2"><Label htmlFor="preview-phase" className="text-xs text-muted-foreground">Fase</Label>
         <select id="preview-phase" className={selectClass} value={phase} onChange={event => setPhase(event.target.value as PhaseId)}>
           {PHASES.map(id => <option key={id} value={id}>{PHASE_LABELS[id]}</option>)}

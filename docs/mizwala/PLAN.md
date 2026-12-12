@@ -65,13 +65,14 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Check on the real TV: a full phase cycle with shortened durations, beep with the kiosk browser's autoplay setting.
 
 ### 5. Media and slides
-- [ ] `MEDIA` R2 binding (`wrangler.jsonc`, `src/project/env.d.ts`), tests with the simulated bucket (as `usecase/absensi`).
-- [ ] Image and audio upload (`upload` route), image resize in the browser, media library page, budget check.
-- [ ] Video chunked upload with R2 multipart (create, parts ≤ 20 MB, complete, abort); tests for order, missing parts, abort, and budget.
-- [ ] Media route for screens (token or signed URL), immutable caching; service worker caches media and answers Range requests.
-- [ ] Migration `mizwala_0003_slides`; **Slide** page: types, order by drag and drop, durations, schedule, exclusive, full-screen overlays; YouTube/web marked "butuh internet" and skipped offline.
-- [ ] Slide scheduling as a pure module with tests.
-- [ ] Check on the real TV: a 100 MB video plays offline after a reboot.
+- [x] `MEDIA` R2 binding (`wrangler.jsonc`, bucket `mizwala-media`, created by `bun run deploy`; `src/project/env.d.ts`), tests with the simulated bucket.
+- [x] One upload protocol for every file: start (type, size, budget reserved) → parts of 10 MiB through an `upload` route, in any order → complete (all parts once, stored size checked) or cancel. Images shrunk to 1920 px in the browser first. **Media** page with progress, room used, thumbnails, delete (refused while a slide uses the file). Budget: setting `mizwala.mediaBudgetMb` (default 2000), unfinished uploads count.
+- [x] Tests: whole file and ranges served back byte for byte, parts in reverse order, wrong part size, missing parts, cancel frees room, budget, admin only.
+- [x] Media route for screens `/api/tv/media/:id` (screen cookie, or an admin session for the preview), `immutable`, Range (206/416). The TV downloads every listed file into Cache Storage (`mizwala-media`) before it switches snapshot, deletes unlisted ones after; the TV worker answers media from that cache, cutting ranges for video.
+- [x] Migration `mizwala_0004_media_slides`; **Slide** page: image, video (fixed duration or to its end), text announcement, YouTube and web (marked "butuh internet", skipped offline); order by drag and drop or arrows; schedule (dates, weekdays, time window, also across midnight); exclusive; full screen (clock and running text stay). Live preview plays the saved, enabled slides.
+- [x] Slide scheduling as a pure module with tests.
+- [x] Browser check on the user's dev server: uploaded a 3000×2000 JPG (stored 1920×1280, 27 KB) and a 15 MB MP4 (2 parts); slides image 6 s → video to its end (20 s) → text cycled in the preview; drag and drop reordered; a full-screen slide hid the prayer list. Test files and slides removed.
+- [ ] Offline playback from the worker cache (needs a build: `preview`, not run while the user's `dev` is up) and on the real TV: a 100 MB video plays offline after a reboot.
 
 ### 6. Mosque information
 - [ ] Migration `mizwala_0004_info`: daily officers, Friday officers, finance books and lines, posts (kajian, info, agenda), quotes.
@@ -104,6 +105,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: Phase 5. Every file uses the multipart upload (an image is one part), so there is one protocol to test. The manifest carries id, kind, type, and size, no SHA-256: hashing a large video in the browser costs memory, ids never change content, and the TV checks the size. R2 is touched only by Worker routes; a media row is deleted before its object, so a failed R2 delete leaves an orphan object, never a broken slide. Slides "relative to a prayer" are left out for now (time windows cover most uses); the theme's background image is dropped in favour of full-screen image slides. Fixed during the check: "0.1 MB" shown for an empty library, and a large image kept its pixels when the shrunk copy was heavier.
 
 - 2026-12-12: Phase 4. Display and phase options are ordinary settings (sections `tampilan`, `fase`) so they reach the TV in the snapshot and appear on `/admin/settings` too; the Mizwala pages render the same fields with the starter's `SettingField` (`admin/SectionForm.tsx` repeats the core of the settings page's unexported `SectionCard`). "Uji di TV" is a read RPC that sends a JSON message on the screen sockets; it writes nothing. Phases never cross midnight. The pairing badge moved to the top right so it no longer covers the caption.
 

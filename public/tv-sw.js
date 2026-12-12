@@ -83,6 +83,10 @@ self.addEventListener('fetch', event => {
     })())
     return
   }
+  if (/^\/api\/tv\/media\/[a-f0-9]{24}$/.test(url.pathname)) {
+    event.respondWith(mediaResponse(request))
+    return
+  }
   if (!staticAsset(url)) return
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME)
@@ -93,3 +97,22 @@ self.addEventListener('fetch', event => {
     return response
   })())
 })
+
+// Media the page downloaded (src/features/mizwala/tv/media-cache.ts). A video asks for byte ranges: they are cut from
+// the cached file, so playback works offline. A file not cached yet goes to the network.
+const MEDIA_CACHE = 'mizwala-media'
+async function mediaResponse(request) {
+  const cached = await caches.match(request.url, { cacheName: MEDIA_CACHE })
+  if (!cached) return fetch(request)
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') || '')
+  if (!range) return cached
+  const blob = await cached.blob()
+  const size = blob.size
+  let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+  let end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+  if (!range[1] && !range[2] || start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  return new Response(blob.slice(start, end + 1), { status: 206, headers: {
+    'Content-Type': cached.headers.get('Content-Type') || 'application/octet-stream',
+    'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1), 'Accept-Ranges': 'bytes',
+  } })
+}

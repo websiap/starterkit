@@ -1,11 +1,14 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as mizwala from './server'
 import * as screens from './screens'
+import * as media from './media'
+import type { SlideInput } from './contract'
+import type { MediaKind } from './lib/media'
 import type { ScreenReport } from './contract'
 
 // Writes after which screens fetch the snapshot again: Mizwala's own (minus those that change nothing a screen shows),
 // settings, and the logo. A restored backup is not a plugin write: screens catch up on their next poll.
-const QUIET = new Set(['mizwalaRequestPairing', 'mizwalaScreenSnapshot', 'mizwalaApproveScreen', 'mizwalaRenameScreen', 'mizwalaDeleteScreen'])
+const QUIET = new Set(['mizwalaRequestPairing', 'mizwalaScreenSnapshot', 'mizwalaApproveScreen', 'mizwalaRenameScreen', 'mizwalaDeleteScreen', 'mizwalaStartMedia', 'mizwalaSetUploadId', 'mizwalaFinishMedia', 'mizwalaDeleteMedia'])
 const changesScreens = (method: string) => (method.startsWith('mizwala') && !QUIET.has(method)) || method === 'saveSettings' || method.startsWith('brand')
 
 // Mizwala, the mosque TV display (docs/mizwala/SPEC.md).
@@ -68,6 +71,36 @@ const plugin = definePlugin({
     enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1))
   );`,
     },
+    {
+      name: 'mizwala_0004_media_slides',
+      sql: `CREATE TABLE mizwala_media (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('image', 'video', 'audio')),
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size > 0),
+    r2_key TEXT NOT NULL UNIQUE,
+    upload_id TEXT,
+    ready INTEGER NOT NULL DEFAULT 0 CHECK(ready IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE mizwala_slides (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('image', 'video', 'text', 'youtube', 'web')),
+    media_id TEXT REFERENCES mizwala_media(id),
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    duration_s INTEGER,
+    exclusive INTEGER NOT NULL DEFAULT 0,
+    fullscreen INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    schedule TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX mizwala_slides_media ON mizwala_slides(media_id);`,
+    },
   ],
   rowlessTables: ['mizwala_pairings'],
   rpc: {
@@ -91,6 +124,19 @@ const plugin = definePlugin({
     mizwalaUpdateTicker: write(({ sql }: RpcContext, id: number, input: { label: string; text: string; enabled: boolean }) => mizwala.updateTicker(sql, id, input)),
     mizwalaMoveTicker: write(({ sql }: RpcContext, id: number, direction: -1 | 1) => mizwala.moveTicker(sql, id, direction)),
     mizwalaDeleteTicker: write(({ sql }: RpcContext, id: number) => mizwala.deleteTicker(sql, id)),
+    mizwalaStartMedia: write(({ sql }: RpcContext, input: { name: string; mime: string; size: number; kind: MediaKind }) => media.startMedia(sql, input)),
+    mizwalaSetUploadId: write(({ sql }: RpcContext, id: string, uploadId: string) => media.setUploadId(sql, id, uploadId)),
+    mizwalaPendingUpload: read(({ sql }: RpcContext, id: string) => media.pendingUpload(sql, id)),
+    mizwalaFinishMedia: write(({ sql }: RpcContext, id: string) => media.finishMedia(sql, id)),
+    mizwalaMediaFile: read(({ sql }: RpcContext, id: string) => media.mediaFile(sql, id)),
+    mizwalaScreenMediaFile: read(({ sql }: RpcContext, tokenHash: string, id: string) => screens.activeScreen(sql, tokenHash) ? media.mediaFile(sql, id) : null),
+    mizwalaMedia: read(({ sql }: RpcContext) => media.listMedia(sql)),
+    mizwalaDeleteMedia: write(({ sql }: RpcContext, id: string) => media.deleteMedia(sql, id)),
+    mizwalaSlides: read(({ sql }: RpcContext) => media.listSlides(sql)),
+    mizwalaAddSlide: write(({ sql }: RpcContext, input: SlideInput) => media.addSlide(sql, input)),
+    mizwalaUpdateSlide: write(({ sql }: RpcContext, id: number, input: SlideInput) => media.updateSlide(sql, id, input)),
+    mizwalaReorderSlides: write(({ sql }: RpcContext, ids: number[]) => media.reorderSlides(sql, ids)),
+    mizwalaDeleteSlide: write(({ sql }: RpcContext, id: number) => media.deleteSlide(sql, id)),
     mizwalaTestPhase: read(({ state }: RpcContext, phase: string | null) => screens.sendTest(state, phase)),
   },
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),

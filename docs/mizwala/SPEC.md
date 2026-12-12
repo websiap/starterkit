@@ -41,7 +41,7 @@ As the starter: code, comments, and docs in English; UI text and API errors in I
 
 ## Sync model
 
-- `GET /api/tv/snapshot` (screen token) returns the whole content as one JSON document: settings, slides, schedules, data, running text, and a **media manifest** (id, URL, size, SHA-256, type). Its version is the SHA-256 of that document, sent as an `ETag`; the TV asks with `If-None-Match` and gets 304 when nothing changed. No stored version counter, so no write can forget to bump one.
+- `GET /api/tv/snapshot` (screen token) returns the whole content as one JSON document: settings, slides, schedules, data, running text, and a **media manifest** (id, kind, type, size; the file is `/api/tv/media/<id>`). Its version is the SHA-256 of that document, sent as an `ETag`; the TV asks with `If-None-Match` and gets 304 when nothing changed. No stored version counter, so no write can forget to bump one.
 - The TV downloads the snapshot and every media file it does not have yet into Cache Storage, checks sizes, and only then switches to the new version (atomic: never half old, half new). Media no longer listed is deleted after the switch.
 - While online the TV holds a WebSocket. The plugin's `afterWrite` hook (it runs after every plugin write method, with the method's name) sends "changed" to every screen socket after a Mizwala or settings write; the TV then asks for the snapshot. Without a socket the TV polls every 5 minutes and on every `online` event.
 - The TV reports `version applied`, `last seen`, free storage, and app version on each sync; **Layar** shows them, so administrators can see which screens are behind.
@@ -95,7 +95,7 @@ Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Magh
 
 - R2 bucket `MEDIA` (created by `bun run deploy`, as in `usecase/absensi`). Keys are random; responses never show keys. Media served to screens by id with a screen token or a signed URL, `Cache-Control: immutable` (ids never change content).
 - Images are resized in the admin's browser before upload (as `usecase/absensi` does for photos). Image and audio uploads use an `upload = { maxSize }` route.
-- **Video** above the single-request limit is uploaded in chunks with R2 multipart upload (create, parts of up to 20 MB through an `upload` route, complete; abort on cancel). No branch has this yet: phase 5 builds it with tests.
+- **Every file** is uploaded with R2 multipart (start with type and size, parts of 10 MiB through an `upload` route in any order, complete with the stored size checked; cancel aborts). An image is one part.
 - Media rows live in the database; the files do not. **The starter's SQL backup does not contain R2 files.** v1 states this in the backup page's help; a media export is a later step if wanted.
 
 ## Data model (first cut; phases refine it)
@@ -106,8 +106,8 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 |---|---|
 | `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version` (orientation comes with the display phase) |
 | `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
-| `mizwala_media` | `id`, `kind` (image, video, audio), `name`, `r2_key`, `size`, `sha256`, `mime`, `duration_ms`, `created_at` |
-| `mizwala_slides` | `id`, `position`, `type`, `media_id`, `ref_id`, `duration_s`, `options` (JSON), `schedule` (JSON), `exclusive`, `enabled` |
+| `mizwala_media` | `id` (random, public), `kind` (image, video, audio), `name`, `mime`, `size`, `r2_key` (random, never shown), `upload_id` while unfinished, `ready`, `created_at` |
+| `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; more in phases 6 and 8), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window) |
 | `mizwala_ticker` | `id`, `position`, `label` (≤ 40), `text` (1–300), `enabled` |
 | `mizwala_officers_daily` | `weekday`, `prayer`, `imam`, `muadzin` |
 | `mizwala_officers_friday` | `date`, `khatib`, `imam`, `muadzin` |

@@ -5,6 +5,7 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { publicSettings } from '@/features/settings/read'
 import type { Screen, ScreenReport, ScreenState, Snapshot } from './contract'
 import { calendar, schedule, ticker } from './server'
+import { screenSlides } from './media'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { error: string; status: 400 | 401 | 404 | 429 }
@@ -54,7 +55,7 @@ export function requestPairing(storage: Storage, tokenHash: string, clientKey: s
 
 type ScreenRow = { id: number; name: string; created_at: string; last_seen_at: string | null; revoked_at: string | null; applied_version: string | null; storage_free: number | null; app_version: string | null }
 
-const activeScreen = (sql: SqlStorage, tokenHash: string) => HASH.test(tokenHash)
+export const activeScreen = (sql: SqlStorage, tokenHash: string) => HASH.test(tokenHash)
   ? sql.exec<ScreenRow>('SELECT * FROM mizwala_screens WHERE token_hash = ? AND revoked_at IS NULL', tokenHash).toArray()[0]
   : undefined
 
@@ -97,6 +98,7 @@ export function snapshot(sql: SqlStorage): Snapshot {
   return {
     settings: publicSettings(sql), monthStarts, agenda: agenda.map(({ date, name }) => ({ date, name })), schedule: schedule(sql).rows,
     ticker: ticker(sql).rows.filter(row => row.enabled).map(({ label, text }) => ({ label, text })),
+    ...screenSlides(sql),
   }
 }
 

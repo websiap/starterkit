@@ -15,6 +15,7 @@ const declaration = defineSettings({
   sections: [
     { id: 'sholat', title: 'Waktu sholat', description: 'Lokasi masjid dan cara menghitung jadwal. Dihitung di TV, jadi tetap jalan tanpa internet.', order: 20 },
     { id: 'tampilan', title: 'Tampilan TV', description: 'Tata letak, warna, dan ukuran huruf layar TV.', order: 21 },
+    { id: 'media', title: 'Media', description: 'Gambar, video, dan audio untuk slide.', order: 23 },
     { id: 'fase', title: 'Fase ibadah', description: 'Layar berganti sendiri menjelang adzan, saat adzan, menjelang iqomah, dan saat sholat.', order: 22, toggle: 'mizwala.phasesOn' },
   ],
   settings: {
@@ -60,6 +61,9 @@ const declaration = defineSettings({
     'mizwala.tickerSpeed': {
       section: 'tampilan', type: 'select', label: 'Kecepatan teks berjalan', default: 'normal', public: true,
       options: [{ value: 'slow', label: 'Lambat' }, { value: 'normal', label: 'Sedang' }, { value: 'fast', label: 'Cepat' }],
+    },
+    'mizwala.mediaBudgetMb': {
+      section: 'media', type: 'number', label: 'Batas ruang media (MB)', description: 'Semua media diunduh ke tiap TV. Sesuaikan dengan ruang kosong TV yang paling kecil (lihat menu Layar).', default: 2000, min: 100, max: 20000, integer: true,
     },
     'mizwala.phasesOn': { section: 'fase', type: 'boolean', label: 'Aktifkan fase ibadah', default: true, public: true },
     'mizwala.beforeAdzanMin': count('fase', 'Menjelang adzan (menit)', 5, 0, 30, '0 = tanpa hitung mundur adzan.'),

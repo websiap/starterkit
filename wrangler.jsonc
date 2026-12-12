@@ -4,6 +4,8 @@
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  // Slide images, videos, and audio. `bun run deploy` creates the bucket if it does not exist yet (R2 must be enabled on the account).
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "mizwala-media" }],
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "MizwalaDb" }]
   },
