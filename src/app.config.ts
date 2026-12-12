@@ -39,3 +39,12 @@ export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role
 
 /** Where the installed app opens (ProjectConfig `startUrl`). */
 export const START_URL = PROJECT.startUrl ?? '/app'
+
+/** `anda` or `kamu`, by how the project addresses people (ProjectConfig `address`). Pure, for tests. */
+export const addressed = (address: ProjectConfig['address'], anda: string, kamu: string) => address === 'kamu' ? kamu : anda
+
+/** A sentence of a starter screen in the project's form of address: `you('akun Anda', 'akunmu')`. */
+export const you = (anda: string, kamu: string) => addressed(PROJECT.address, anda, kamu)
+
+/** Whether login and signup link back to the site (ProjectConfig `siteLink`). */
+export const SITE_LINK = PROJECT.siteLink ?? true
