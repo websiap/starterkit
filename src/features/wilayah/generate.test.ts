@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DataError, diffRegions, generate, searchKeys, type GenerateInput } from './generate'
+import { DataError, generate, searchKeys, type GenerateInput } from './generate'
 import { POSTAL, REGIONS, input } from './fixture'
 
 const json = (files: Map<string, string>, path: string) => {
@@ -170,17 +170,5 @@ describe('searchKeys', () => {
     expect(searchKeys('Na IX-X')).toEqual(['na', 'ix', 'x'])
     expect(searchKeys('Kab. Bandung')).toEqual(['kab', 'ban'])
     expect(searchKeys('Regapu’u')).toEqual(['reg'])
-  })
-})
-
-describe('diffRegions', () => {
-  it('lists codes added, removed, and renamed', () => {
-    const before = new Map([['35', 'Jawa Timur'], ['35.78', 'Kota Surabaya'], ['35.79', 'Kota Batu']])
-    const after = new Map([['35', 'Jawa Timur'], ['35.78', 'Kota Surabaya Raya'], ['35.80', 'Kota Baru']])
-    expect(diffRegions(before, after)).toEqual({
-      added: [['35.80', 'Kota Baru']],
-      removed: [['35.79', 'Kota Batu']],
-      renamed: [['35.78', 'Kota Surabaya', 'Kota Surabaya Raya']],
-    })
   })
 })

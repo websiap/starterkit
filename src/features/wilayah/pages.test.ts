@@ -4,9 +4,23 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { call } from '../../../tests/helpers'
 import { useFileReader } from './files'
 import { input } from './fixture'
+import { changelogFiles, type ChangeEntry } from './changes'
 import { generate } from './generate'
 
-const { files } = generate(input())
+const { files, version } = generate(input())
+const versionFile = JSON.parse(files.get('version.json')!) as Pick<ChangeEntry, 'source_edited' | 'source_commits' | 'counts'>
+const entry = (overrides: Partial<ChangeEntry>): ChangeEntry => ({
+  version, previous: null, ...versionFile, added: [], removed: [], renamed: [], postal: [], ...overrides,
+})
+for (const [path, body] of changelogFiles([
+  entry({ version: '20260101-0000000a' }),
+  entry({
+    previous: '20260101-0000000a',
+    added: [['35.78.02.1001', 'Jambangan']],
+    renamed: [['35.78.01.1001', 'Karangpilang', 'Karang Pilang']],
+    postal: [['35.78.01.1004', '60229', '60221']],
+  }),
+])) files.set(path, body)
 let ipCounter = 0
 const get = (path: string) => call(path, { ip: `192.0.2.${++ipCounter % 250}` })
 const html = async (path: string, status = 200) => {
@@ -93,8 +107,31 @@ describe('public pages', () => {
     expect((await get('/coba?jenis=admin&kode=35')).status).toBe(400)
   })
 
+  it('changelog: every version newest first, and each version\'s changes with where the region is', async () => {
+    const index = await html('/perubahan')
+    expect(index.indexOf(version)).toBeLessThan(index.indexOf('20260101-0000000a'))
+    expect(index).toContain('versi saat ini')
+    expect(index).toContain('1 wilayah baru, 1 berganti nama, 1 berganti kode pos.')
+    expect(index).toContain('Versi pertama yang diterbitkan.')
+    expect(index).toContain(`href="/perubahan/${version}"`)
+
+    const page = await html(`/perubahan/${version}`)
+    expect(page).toContain('Berganti nama (1)')
+    expect(page).toContain('Karangpilang → <strong>Karang Pilang</strong>')
+    expect(page).toContain('Desa/kelurahan, Karang Pilang, Kota Surabaya, Jawa Timur')
+    expect(page).toContain('60229 → <strong>60221</strong>')
+    expect(page).toContain('Wilayah baru (1)')
+    expect(page).not.toContain('Wilayah dihapus')
+    expect(page).toContain('href="/perubahan/20260101-0000000a"')
+    expect(page).toContain(`href="/api/v1/changes/${version}.json"`)
+
+    expect(await html('/perubahan/20260101-0000000a')).toContain('Versi pertama yang diterbitkan di situs ini.')
+    await html('/perubahan/20991231-ffffffff', 404)
+    await html('/perubahan/../version', 404)
+  })
+
   it('credits the data on every public page, the 404 page included', async () => {
-    for (const path of ['/', '/cari', '/dokumentasi', '/atribusi']) {
+    for (const path of ['/', '/cari', '/dokumentasi', '/atribusi', '/perubahan']) {
       expect(await html(path), path).toContain('© 2017-2025 Cahya DSN, berlisensi MIT')
     }
     expect(await html('/tidak-ada', 404)).toContain('© 2017-2025 Cahya DSN, berlisensi MIT')

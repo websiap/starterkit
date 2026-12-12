@@ -17,6 +17,7 @@ const committed = import.meta.glob<string>([
   '/public/api/v1/_index/search/kar.json',
   '/public/api/v1/_index/postal/602.json',
   '/public/api/v1/LICENSE-DATA.txt',
+  '/public/api/v1/changes.json',
 ], { query: '?raw', import: 'default', eager: true })
 const file = (path: string) => {
   const body = committed[`/public/api/v1/${path}`]
@@ -46,6 +47,11 @@ describe('committed region files', () => {
     expect(JSON.parse(file('_index/search/kar.json'))).toContainEqual(['35.78.01', 'Karang Pilang'])
   })
 
+  it('list the published data version in the changelog', () => {
+    const { version } = JSON.parse(file('version.json'))
+    expect(JSON.parse(file('changes.json')).data[0].version).toBe(version)
+  })
+
   it('carry both copyright notices', () => {
     expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2017-2025 Cahya DSN')
     expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2024 Cahya DSN')
@@ -63,9 +69,10 @@ describe.skipIf(!haveSources)('regenerating from data/wilayah/', () => {
       },
       licenses: { wilayah: source('wilayah.LICENSE'), wilayah_kodepos: source('wilayah_kodepos.LICENSE') },
     })
-    expect(files.size).toBe(11503) // 11,142 plus 361 typo dictionary files
+    expect(files.size).toBe(11503) // 11,142 plus 361 typo dictionary files; the changelog files come from build.ts
     for (const path of Object.keys(committed)) {
       const relative = path.slice('/public/api/v1/'.length)
+      if (relative === 'changes.json') continue
       expect(files.get(relative), relative).toBe(committed[path])
     }
   })

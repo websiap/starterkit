@@ -96,7 +96,9 @@ wilayah.id (`code`, `name`); each list item is `{ code, name }` plus fields of i
 | `_index/postal/{602}.json` | Postal code → desa codes, by the first three digits (471 shards) | 471 |
 | `_index/words/{s8}.json` | Typo dictionary: every word of every name with how many regions use it, `[[word, count], …]`, one file per first letter and length (48,206 words; the largest, `s8`, is 15 KB) | 361 |
 | `LICENSE-DATA.txt` | The sources, their commits, and both MIT license texts | 1 |
-| | **Total (built 2026-12-12, with the typo dictionary)** | **11,503 files, 14.0 MB** |
+| `changes.json` | Every published data version, newest first, with the number of changes (see "Data changelog") | 1 |
+| `changes/{version}.json` | One version's changelog entry in full | 1 per version |
+| | **Total (built 2026-12-13, typo dictionary and one changelog entry)** | **11,505 files, 14.0 MB** |
 
 `_index/` is internal: its layout may change between versions, and the docs say so. Every list file carries a
 `meta` object: the data version and the parents of the listed level, so a client gets a code's full path from the one
@@ -278,8 +280,48 @@ takes about two seconds.
 The generated files are committed (decided 2026-12-12): deploys, `vite build`, the release workflow of `main`
 (`scripts/release.ts` runs `vite build` directly, before any project script), and `vite dev` all see them without a
 new hook on `main`, and a data update shows up in review as a diff of the regions that changed. A data update is
-then: change the pinned commits, `wilayah:data`, `wilayah:build`, review the summary, commit, deploy (with the user's
-approval). Going back is a Cloudflare rollback to the previous Worker version, or reverting the commit.
+then: `wilayah:update` (or change the pinned commits by hand and `wilayah:data`), `wilayah:build`, review the summary
+and the new changelog entry, commit both, release, upgrade the install (each with the user's approval). Going back is a Cloudflare rollback to the previous Worker version, or reverting the commit.
+
+## Data changelog
+
+Added 2026-12-13 (user: "lanjut nomor 1", a data update routine with a public changelog).
+
+`bun run wilayah:update` (`scripts/wilayah/update.ts`) asks GitHub for the latest commit of each source repository's
+default branch, downloads the pinned files at that commit, and compares their SHA-256 with `sources.json`. A commit
+that changes them is pinned (commit and hashes, in the file's one-line-per-file layout) and its files saved in
+`data/wilayah/`; a commit that leaves them byte for byte the same is not, since it would change no data, only the
+commit shown on `/atribusi`. `--check` only reports. Unauthenticated GitHub API: 60 calls an hour, two per run.
+
+`bun run wilayah:build` keeps one changelog entry per data version in `scripts/wilayah/changelog/{version}.json`
+(committed, the history; `public/api/v1/` is rewritten whole, so it cannot live there):
+
+```json
+{ "version": "20260213-2cd4808e", "previous": "20260129-8299ba2b",
+  "source_edited": { … }, "source_commits": { … }, "counts": { … },
+  "added": [["code", "name"]], "removed": [["code", "name"]],
+  "renamed": [["81.05.16.2002", "Kwamor Kecil Ata", "Kwamor Kecil Mata Ata"]], "postal": [["code", "old", "new"]] }
+```
+
+- The entry compares the new build with the build in `public/api/v1/` before it (`snapshotOf` and `diffSnapshots`
+  in `changes.ts`, on the list files: every code with its name, and each desa's postal code). A kecamatan's
+  `postal_codes` follow from its desa and are not listed again.
+- No entry yet and no other version to compare with: the first entry, `previous: null`, empty lists. That is
+  `20260213-2cd4808e`, the version published before the changelog existed.
+- An entry that exists is never rewritten, so building again (or going back to an older version) keeps history.
+- Every entry is published: `changes.json` (each entry with `changes: {added, removed, renamed, postal}` counts
+  instead of the lists, newest first by version, which starts with the source's edit date) and
+  `changes/{version}.json` (the entry). `changelogFiles` refuses a malformed or repeated version.
+
+Checked on real data (2026-12-13): building `cahyadsn/wilayah` at `60e6391` (2026-01-29) and then at the pinned
+commit gave one change, the desa 81.05.16.2002 renamed from "Kwamor Kecil Ata" to "Kwamor Kecil Mata Ata", as the
+upstream commit message says. Both upstream repositories had no newer data files on 2026-12-13
+(`wilayah_kodepos` has newer commits, its files unchanged).
+
+Pages: `/perubahan` lists the versions with their counts ("1 berganti nama."), the current one marked;
+`/perubahan/{version}` shows each list (at most 300 rows each, then a link to the JSON), each region with its
+level and parents from `names.json` (a removed region's missing parent shows as its code), and links to the
+previous version. The home page's version and the footer link there.
 
 ## Pages
 
@@ -301,6 +343,7 @@ berlisensi MIT", linking to `/atribusi`) on every public page, the 404 page incl
   shape and redirects (`302`) to the API URL in a new tab; a GET form cannot put a value into a path.
 - `/atribusi`: the sources pinned to their commits, the decree, the data version, and `LICENSE-DATA.txt` (both MIT
   notices) in full. `/atribusi.txt` serves that file as plain text.
+- `/perubahan` and `/perubahan/{version}`: the data changelog (see "Data changelog").
 - `/app` sends an admin to `/admin` (another account sees a short note); `/admin` ("Data wilayah") shows the counts,
   the version, and the sources' dates and commits from `version.json`, and how data is updated (build and deploy).
   No data management in the admin.

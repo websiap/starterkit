@@ -33,7 +33,7 @@ button.button{border:0;cursor:pointer;font:inherit;font-size:13px;font-weight:60
 
 .results{list-style:none;padding:0;margin:0;border:1px solid var(--border);border-radius:8px;background:#fff}
 .results li+li{border-top:1px solid var(--border)}
-.results a{display:grid;grid-template-columns:120px 1fr auto;gap:4px 14px;align-items:baseline;padding:12px 16px;text-decoration:none!important;color:inherit!important}
+.results a,.results .row{display:grid;grid-template-columns:120px 1fr auto;gap:4px 14px;align-items:baseline;padding:12px 16px;text-decoration:none!important;color:inherit!important}
 .results a:hover{background:#f4f7f2}
 .results .level{font-size:12px;color:var(--muted)}
 .results .name{font-weight:500;overflow-wrap:anywhere}
@@ -57,7 +57,7 @@ details .code{margin-top:8px;max-height:420px}
   .site-header{height:64px}
   .hero.wilayah-home{padding-top:36px}
   .search-form{flex-direction:column}
-  .results a{grid-template-columns:1fr auto}
+  .results a,.results .row{grid-template-columns:1fr auto}
   .results .name{grid-column:1/-1;grid-row:2}
   .toc ul{columns:1}
   .endpoint{padding:16px}

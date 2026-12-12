@@ -18,9 +18,12 @@ curl https://YOUR_WORKER/api/v1/districts/35.78.json
 curl 'https://YOUR_WORKER/api/v1/search?q=karang+pilang'
 ```
 
-Update the data: change the pinned commits in `scripts/wilayah/sources.json`, then `bun run wilayah:data` (downloads
-and checks the source files into `data/wilayah/`, not committed) and `bun run wilayah:build` (rewrites
-`public/api/v1/`, prints the counts and what changed), review, commit, and deploy. The generated files are committed
+Update the data: `bun run wilayah:update --check` says whether the source repositories have new files;
+`bun run wilayah:update` pins the new commits in `scripts/wilayah/sources.json` and downloads the files into
+`data/wilayah/` (not committed; `bun run wilayah:data` downloads the pinned files on a fresh checkout). Then
+`bun run wilayah:build` rewrites `public/api/v1/`, prints the counts and what changed, and writes the version's
+changelog entry in `scripts/wilayah/changelog/` (published on `/perubahan` and as `changes.json`). Review, commit,
+release, and upgrade the install. The generated files are committed
 because neither `bun run deploy` nor the release build runs project scripts. `bun scripts/wilayah/bench.ts` times the
 search against the 10 ms CPU of the Free plan.
 

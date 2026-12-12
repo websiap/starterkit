@@ -23,9 +23,9 @@ export async function GET(c: Context<Env>) {
   const { origin, base, version } = await siteOf(c)
   if (!version) return c.render(<PublicLayout><main class="page"><h1>Dokumentasi API</h1><NoData /></main></PublicLayout>)
   const read = readerOf(c.env, origin)
-  const [provinces, regencies, districts, villages, exported, found, detail, postal] = await Promise.all([
+  const [provinces, regencies, districts, villages, exported, changes, found, detail, postal] = await Promise.all([
     read('provinces.json'), read('regencies/35.json'), read('districts/35.78.json'), read('villages/35.78.01.json'),
-    read('export/districts.json'),
+    read('export/districts.json'), read('changes.json'),
     search(read, parseSearchQuery(new URLSearchParams({ q: 'karang pilang', limit: '2' })) as SearchQuery),
     regionDetail(read, '35.78.01'), postalLookup(read, '60221'),
   ])
@@ -48,6 +48,12 @@ export async function GET(c: Context<Env>) {
       about: <>Semua provinsi, kabupaten/kota, dan kecamatan beserta kode posnya dalam satu file (sekitar 300 KB, 90 KB
         terkompresi). Baris berupa array; induk sebuah kode adalah kode itu tanpa segmen terakhirnya. Kirim
         {' '}<code>If-None-Match</code> dengan ETag terakhir: jawaban <code>304</code> berarti data tidak berubah.</> },
+    { id: 'changes', title: 'Perubahan data', path: '/changes.json', example: '/changes.json', response: changes,
+      about: <>Setiap versi data, terbaru dulu, dengan jumlah wilayah yang ditambah, dihapus, berganti nama, atau berganti
+        kode pos dibanding versi <code>previous</code>. Daftar lengkapnya per versi ada di
+        {' '}<code>/changes/{'{versi}'}.json</code> (<code>added</code> dan <code>removed</code> berisi
+        {' '}<code>[kode, nama]</code>; <code>renamed</code> dan <code>postal</code> berisi <code>[kode, lama, baru]</code>).
+        Juga sebagai halaman: <a href="/perubahan">Perubahan data</a>.</> },
   ]
   const endpoints: Endpoint[] = [
     { id: 'search', title: 'Cari wilayah', path: '/search?q={kata}&level={tingkat}&limit={jumlah}', example: '/search?q=karang+pilang', response: found,

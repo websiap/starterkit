@@ -5,7 +5,7 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
 tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
-Phases 0–6 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,503,
+Phases 0–7 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,505,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
 (`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
@@ -14,14 +14,17 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Nothing in progress. https://wilayah.websiap.my.id/ runs 0.2.0 (typo-tolerant search), checked (PLAN Log). Open
-choices for the user: PLAN "Later"; a strict rate limit only if the approximate binding proves too loose.
+Phase 7 (data update routine and changelog) is done and committed locally, not pushed. Next, each with the user's
+go-ahead: push, tag `wilayah/v0.3.0`, upgrade https://wilayah.websiap.my.id/ from the installer, then check
+`/perubahan` and `/api/v1/changes.json` there.
 
 ## Good to know
 
 - Dev server for this worktree: `bun run dev --port 5178 --strictPort` (5173–5176 are used by other worktrees).
   Local account `admin` / `Password123!@#` exists in this worktree's local data (created 2026-12-12).
 - Never hand-edit `public/api/v1/`: change the generator, run `bun run wilayah:data && bun run wilayah:build`, commit.
+  A data update: `bun run wilayah:update`, `bun run wilayah:build`, commit `public/api/v1/` with the new entry in
+  `scripts/wilayah/changelog/` (never edit or delete an entry: it is the published history).
   `full-data.test.ts` regenerates and compares when `data/wilayah/` exists; without it (CI) that test skips.
 - After a change to search, run `bun scripts/wilayah/bench.ts`; the worst warm case is about 6 ms (Free: 10 ms CPU).
 - `vite dev` ignores `public/_headers`; check CORS and caching of static files with

@@ -107,6 +107,13 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Released `wilayah/v0.2.0` on `b57941f` (user, 2026-12-12); the Release workflow uploaded it to the catalog.
 - [x] Upgraded https://wilayah.websiap.my.id/ to 0.2.0 (user, 2026-12-12) and checked there.
 
+### 7. Data update routine and changelog (user, 2026-12-13: go)
+- [x] `bun run wilayah:update [--check]`: newest upstream commits, pinned only when the files change.
+- [x] Changelog entries in `scripts/wilayah/changelog/` from `build.ts`; `changes.ts` (snapshot, diff, public files)
+      with tests; `changes.json` and `changes/{version}.json`; first entry for `20260213-2cd4808e`.
+- [x] `/perubahan`, `/perubahan/{version}`, links from home and footer, `changes.json` on `/dokumentasi`; page tests.
+- [ ] Release (`wilayah/v0.3.0`) and upgrade the install (ask first).
+
 ### Later (pick with the user)
 - Village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
   (`wilayah.search`); a public changelog of data versions.
@@ -178,3 +185,9 @@ Prove the hosting before building on it; each item is a test or a recorded check
   large-JSON relay path). Checked there: `/api/version` says 0.2.0 at `b57941f`; "soerabaja" → corrected "surabaya",
   Kota Surabaya first; "karang pilnag" → "karang pilang"; "karang pilang" has no `corrected`; `/cari?q=jogjakarta`
   shows Kota Yogyakarta; the dictionary files carry the `_headers` CORS and caching; pages and other endpoints 200.
+- 2026-12-13: Phase 7 (update routine, changelog). Upstream had no newer data: both pins are their repositories'
+  HEAD (`wilayah_kodepos` has commits after the file's last change, same bytes). Simulated an update with
+  `cahyadsn/wilayah` at `60e6391` (2026-01-29): the build found the one rename (81.05.16.2002, "Kwamor Kecil Ata" →
+  "Kwamor Kecil Mata Ata"; the upstream message spells it "Kwawor"), and wrote the entries both ways; restored after.
+  Exercised `wilayah:update` with a fake older pin: a changed file is pinned with its new hash, an unchanged one is
+  not, and `sources.json` keeps its layout byte for byte.

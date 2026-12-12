@@ -21,7 +21,7 @@ export async function GET(c: Context<Env>) {
           </ul>
           <pre class="code"><code>curl {base}/provinces.json</code></pre>
           <p class="links"><a class="button" href="/dokumentasi">Dokumentasi API</a> <a class="button secondary" href="/atribusi">Atribusi data</a></p>
-          <p class="source">Sumber: {version.source}. Versi data <code>{version.version}</code>. {version.attribution}</p>
+          <p class="source">Sumber: {version.source}. Versi data <a href="/perubahan"><code>{version.version}</code></a>. {version.attribution}</p>
         </> : <NoData />}
       </main>
     </PublicLayout>

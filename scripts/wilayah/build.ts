@@ -1,11 +1,13 @@
 // `bun run wilayah:build`: turns the source files in data/wilayah/ (from `bun run wilayah:data`) into the static API
 // under public/api/v1/ (docs/wilayah/SPEC.md, "Build and data updates"). Replaces the folder whole, refuses data that
 // does not hold together, keeps public/ under the Free plan's asset file limit, and prints what changed against the
-// previous build. The parsing and generating are src/features/wilayah/parse.ts and generate.ts (tested); this file only
-// reads and writes.
+// previous build. A new data version also gets an entry in scripts/wilayah/changelog/ (committed), and every entry
+// there is published as changes.json and changes/{version}.json. The parsing, generating, and diffing are
+// src/features/wilayah/parse.ts, generate.ts, and changes.ts (tested); this file only reads and writes.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { DataError, diffRegions, generate } from '../../src/features/wilayah/generate'
+import { changelogFiles, diffSnapshots, isEmpty, snapshotOf, type ChangeEntry } from '../../src/features/wilayah/changes'
+import { DataError, generate } from '../../src/features/wilayah/generate'
 import { parsePostalCodes, parseRegions, SourceError } from '../../src/features/wilayah/parse'
 import sources from './sources.json'
 
@@ -13,6 +15,7 @@ const root = join(import.meta.dirname, '..', '..')
 const data = join(root, 'data', 'wilayah')
 const publicDir = join(root, 'public')
 const target = join(publicDir, 'api', 'v1')
+const changelog = join(import.meta.dirname, 'changelog')
 // Cloudflare allows 20,000 static files per Worker version on the Free plan; keep room for everything else.
 const MAX_PUBLIC_FILES = 19_000
 
@@ -32,18 +35,11 @@ function filesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(path => statSync(join(dir, path)).isFile())
 }
 
-/** `code → name` of the build now in public/api/v1, for the change summary. Empty when there is none. */
-function previousNames(): Map<string, string> {
-  const names = new Map<string, string>()
-  const index = join(target, '_index', 'names.json')
-  if (!existsSync(index)) return names
-  for (const [code, name] of Object.entries(JSON.parse(readFileSync(index, 'utf8')) as Record<string, string>)) names.set(code, name)
-  const villages = join(target, 'villages')
-  for (const file of existsSync(villages) ? readdirSync(villages) : []) {
-    const { data } = JSON.parse(readFileSync(join(villages, file), 'utf8')) as { data: { code: string; name: string }[] }
-    for (const { code, name } of data) names.set(code, name)
+/** The list files of the build now in public/api/v1, as `[path, body]`. */
+function* previousLists(): Generator<[string, string]> {
+  for (const path of filesUnder(target)) {
+    if (/^(provinces\.json|(regencies|districts|villages)\/)/.test(path)) yield [path, readFileSync(join(target, path), 'utf8')]
   }
-  return names
 }
 
 let generated
@@ -63,16 +59,41 @@ try {
 }
 const { files, version, counts } = generated
 
+// The changelog entry of this version: compared with the build in public/api/v1 when that is another version, or the
+// first entry (empty lists) when there is no entry yet and nothing older to compare with. An existing entry stays.
+const previousVersion = existsSync(join(target, 'version.json'))
+  ? (JSON.parse(readFileSync(join(target, 'version.json'), 'utf8')) as { version: string }).version
+  : null
+const before = snapshotOf(previousLists())
+const after = snapshotOf(files)
+const diff = diffSnapshots(before, after)
+const entryPath = join(changelog, `${version}.json`)
+const versionFile = JSON.parse(files.get('version.json')!) as Pick<ChangeEntry, 'source_edited' | 'source_commits' | 'counts'>
+if (!existsSync(entryPath)) {
+  const compared = previousVersion !== null && previousVersion !== version
+  const entry: ChangeEntry = {
+    version,
+    previous: compared ? previousVersion : null,
+    source_edited: versionFile.source_edited,
+    source_commits: versionFile.source_commits,
+    counts: versionFile.counts,
+    ...(compared ? diff : { added: [], removed: [], renamed: [], postal: [] }),
+  }
+  mkdirSync(changelog, { recursive: true })
+  writeFileSync(entryPath, JSON.stringify(entry, null, 1) + '\n')
+  console.log(`Changelog: wrote ${relative(root, entryPath)}${compared ? ` (compared with ${previousVersion})` : ' (first entry)'}.`)
+}
+const entries = readdirSync(changelog).filter(name => name.endsWith('.json'))
+  .map(name => JSON.parse(readFileSync(join(changelog, name), 'utf8')) as ChangeEntry)
+try {
+  for (const [path, body] of changelogFiles(entries)) files.set(path, body)
+} catch (error) {
+  fail((error as Error).message)
+}
+
 const otherPublicFiles = filesUnder(publicDir).filter(path => !path.startsWith(join('api', 'v1') + '/')).length
 if (otherPublicFiles + files.size > MAX_PUBLIC_FILES) {
   fail(`${files.size} generated files + ${otherPublicFiles} other files in public/ exceed ${MAX_PUBLIC_FILES}.`)
-}
-
-const before = previousNames()
-const after = new Map<string, string>()
-for (const [path, body] of files) {
-  if (!/^(provinces|regencies\/|districts\/|villages\/)/.test(path)) continue
-  for (const { code, name } of (JSON.parse(body) as { data: { code: string; name: string }[] }).data) after.set(code, name)
 }
 
 rmSync(target, { recursive: true, force: true })
@@ -89,9 +110,11 @@ console.log(`Counts: ${counts.province} provinsi, ${counts.regency} kabupaten/ko
 console.log(`Wrote ${files.size} files (${(bytes / 1024 / 1024).toFixed(1)} MB) to ${relative(root, target)}/; public/ now has ${otherPublicFiles + files.size} files.`)
 if (!before.size) {
   console.log('No previous build to compare with.')
+} else if (isEmpty(diff)) {
+  console.log(`No region, name, or postal code changed since the previous build (${previousVersion}).`)
 } else {
-  const { added, removed, renamed } = diffRegions(before, after)
-  console.log(`Changes since the previous build: ${added.length} added, ${removed.length} removed, ${renamed.length} renamed.`)
+  const { added, removed, renamed, postal } = diff
+  console.log(`Changes since the previous build (${previousVersion}): ${added.length} added, ${removed.length} removed, ${renamed.length} renamed, ${postal.length} postal codes changed.`)
   const show = (label: string, rows: string[][]) => {
     for (const row of rows.slice(0, 20)) console.log(`  ${label} ${row.join(' → ')}`)
     if (rows.length > 20) console.log(`  … and ${rows.length - 20} more ${label}`)
@@ -99,4 +122,5 @@ if (!before.size) {
   show('+', added)
   show('-', removed)
   show('~', renamed)
+  show('#', postal)
 }

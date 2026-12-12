@@ -22,7 +22,8 @@
     "check-branches": "bash scripts/check-branches.sh",
     "release": "bun scripts/tag-release.ts",
     "wilayah:data": "bun scripts/wilayah/data.ts",
-    "wilayah:build": "bun scripts/wilayah/build.ts"
+    "wilayah:build": "bun scripts/wilayah/build.ts",
+    "wilayah:update": "bun scripts/wilayah/update.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

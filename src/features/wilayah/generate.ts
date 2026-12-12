@@ -159,16 +159,6 @@ export function generate(input: GenerateInput): Generated {
 }
 
 /** Codes added, removed, and renamed between two builds (`code → name` maps). */
-export function diffRegions(before: Map<string, string>, after: Map<string, string>) {
-  const sorted = <T extends string[]>(rows: T[]) => rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-  return {
-    added: sorted([...after].filter(([code]) => !before.has(code))),
-    removed: sorted([...before].filter(([code]) => !after.has(code))),
-    renamed: sorted([...after].filter(([code, name]) => before.has(code) && before.get(code) !== name)
-      .map(([code, name]) => [code, before.get(code)!, name] as [string, string, string])),
-  }
-}
-
 /** `© 2017-2025 Cahya DSN` from a license's `Copyright (c) 2017-2025 Cahya DSN` line. */
 function copyrightOf(license: string) {
   const holder = /Copyright\s+\(c\)\s+(.+)/i.exec(license)?.[1]?.trim()

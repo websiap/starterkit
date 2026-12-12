@@ -25,7 +25,7 @@ export function Layout({ children }: { children: Child }) {
     </header>
     {children}
     <footer class="site-footer">
-      Data wilayah dan kode pos © 2017-2025 Cahya DSN, berlisensi MIT (<a href="/atribusi">atribusi</a>).
+      Data wilayah dan kode pos © 2017-2025 Cahya DSN, berlisensi MIT (<a href="/atribusi">atribusi</a>, <a href="/perubahan">perubahan data</a>).
     </footer>
   </div>
 }
