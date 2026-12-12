@@ -64,7 +64,7 @@ export default function MediaLibraryPage() {
 
     <Card>
       <CardHeader><CardTitle>Unggah</CardTitle>
-        <CardDescription>{data ? `Terpakai ${megabytes(data.usedBytes)} dari ${megabytes(data.budgetBytes)}. Batas ruang diatur di Pengaturan → Media.` : 'Memuat…'}</CardDescription></CardHeader>
+        <CardDescription>{data ? `Terpakai ${megabytes(data.usedBytes)} dari ${megabytes(data.budgetBytes)}. Batas ruang diatur di Pengaturan umum → Media.` : 'Memuat…'}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-label="Ruang media terpakai" aria-valuenow={Math.round(share)} aria-valuemin={0} aria-valuemax={100}>
           <div className={`h-full ${share > 90 ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${share}%` }} /></div>

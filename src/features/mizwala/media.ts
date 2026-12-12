@@ -17,7 +17,7 @@ const usedBytes = (sql: SqlStorage) => sql.exec<{ n: number }>('SELECT coalesce(
 /** Reserves room for an upload (unfinished uploads count too) and gives the R2 key to upload to. */
 export function startMedia(sql: SqlStorage, input: { name: string; mime: string; size: number; kind: MediaKind }): { id: string; key: string } | Failure {
   const budget = budgetBytes(sql), used = usedBytes(sql)
-  if (used + input.size > budget) return { error: `Ruang media tidak cukup: tersisa ${megabytes(Math.max(0, budget - used))} dari ${megabytes(budget)}. Hapus media yang tidak dipakai atau naikkan batas di Pengaturan.`, status: 413 }
+  if (used + input.size > budget) return { error: `Ruang media tidak cukup: tersisa ${megabytes(Math.max(0, budget - used))} dari ${megabytes(budget)}. Hapus media yang tidak dipakai atau naikkan batas di Pengaturan umum → Media.`, status: 413 }
   const id = hex(12), key = `media/${hex(16)}`
   sql.exec('INSERT INTO mizwala_media (id, kind, name, mime, size, r2_key) VALUES (?, ?, ?, ?, ?, ?)', id, input.kind, input.name, input.mime, input.size, key)
   return { id, key }

@@ -78,7 +78,7 @@ function FridayCard({ friday }: { friday: Officers['friday'] }) {
   }
 
   return <Card><CardHeader><CardTitle>Petugas Jumat</CardTitle>
-    <CardDescription>Khatib, imam, dan muadzin per tanggal. Tanggal yang sudah ada akan ditimpa. Slide otomatis tampil dari Maghrib hari Kamis (bisa dimatikan di Tampilan).</CardDescription></CardHeader>
+    <CardDescription>Khatib, imam, dan muadzin per tanggal. Tanggal yang sudah ada akan ditimpa. Slide otomatis tampil dari Maghrib hari Kamis (bisa dimatikan di Tampilan layar).</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-3 sm:grid-cols-[10rem_1fr_1fr_1fr_auto] sm:items-end">
         <div className="space-y-1"><Label htmlFor="friday-date">Tanggal (Jumat)</Label><Input id="friday-date" type="date" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></div>
