@@ -114,9 +114,14 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] `/perubahan`, `/perubahan/{version}`, links from home and footer, `changes.json` on `/dokumentasi`; page tests.
 - [ ] Release (`wilayah/v0.3.0`) and upgrade the install (ask first).
 
+### 8. Village-level export (user, 2026-12-13: per provinsi)
+- [x] `export/villages/{province}.json` in `generate.ts` (38 files); tests in `generate.test.ts`, `full-data.test.ts`
+      (38 files, 83,762 desa, matches `villages/`), `pages.test.ts` ("Coba").
+- [x] `/dokumentasi` entry with a "Coba" form (`/coba?jenis=export-villages`); SPEC "Files" and "Examples".
+- [ ] Release together with phase 7 (user, 2026-12-13: "nanti dulu rilisnya").
+
 ### Later (pick with the user)
-- Village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
-  (`wilayah.search`); a public changelog of data versions.
+- cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools (`wilayah.search`).
 
 ## Log
 
@@ -191,3 +196,6 @@ Prove the hosting before building on it; each item is a test or a recorded check
   "Kwamor Kecil Mata Ata"; the upstream message spells it "Kwawor"), and wrote the entries both ways; restored after.
   Exercised `wilayah:update` with a fake older pin: a changed file is pinned with its new hash, an unchanged one is
   not, and `sources.json` keeps its layout byte for byte.
+- 2026-12-13: Phase 8 (village export per provinsi). Sizes on real data: 3.2 MB in all, from 11 KB (31, DKI Jakarta)
+  to 322 KB (33, Jawa Tengah; 66 KB gzipped). Public assets now 11,545 files, under the 19,000 the build allows.
+  Also dropped the "Masuk" link from the public header (user: not needed; visitors have no account).

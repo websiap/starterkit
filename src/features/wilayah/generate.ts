@@ -116,6 +116,16 @@ export function generate(input: GenerateInput): Generated {
     regencies: ofLevel('regency').map(code => [code, names.get(code)]),
     districts: ofLevel('district').map(code => [code, names.get(code), districtPostal(code)]),
   })
+  // The village-level export, one file per provinsi (SPEC, "Files"): pairs with export/districts.json for the levels above.
+  const villagesOf = new Map<string, [string, string, string][]>()
+  for (const code of ofLevel('village')) {
+    const province = code.slice(0, 2)
+    if (!villagesOf.has(province)) villagesOf.set(province, [])
+    villagesOf.get(province)!.push([code, names.get(code)!, postalOf.get(code)!])
+  }
+  for (const code of ofLevel('province')) {
+    put(`export/villages/${code}.json`, { version, source, attribution, province: [code, names.get(code)], villages: villagesOf.get(code) ?? [] })
+  }
 
   put('_index/names.json', Object.fromEntries(codes.filter(code => levelOf(code) !== 'village').map(code => [code, names.get(code)])))
   const shards = new Map<string, [string, string][]>()

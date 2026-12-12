@@ -11,6 +11,7 @@ const PATHS: Record<string, { shape: RegExp; label: string; url: (code: string) 
   regencies: { shape: /^\d{2}$/, label: 'kode provinsi (contoh: 35)', url: code => `/api/v1/regencies/${code}.json` },
   districts: { shape: /^\d{2}\.\d{2}$/, label: 'kode kabupaten/kota (contoh: 35.78)', url: code => `/api/v1/districts/${code}.json` },
   villages: { shape: /^\d{2}\.\d{2}\.\d{2}$/, label: 'kode kecamatan (contoh: 35.78.01)', url: code => `/api/v1/villages/${code}.json` },
+  'export-villages': { shape: /^\d{2}$/, label: 'kode provinsi (contoh: 35)', url: code => `/api/v1/export/villages/${code}.json` },
 }
 
 export function GET(c: Context<Env>) {

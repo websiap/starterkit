@@ -70,6 +70,24 @@ describe('generate', () => {
     }
   })
 
+  it('writes the village-level export, one file per provinsi, with each desa\'s postal code', () => {
+    expect(json(files, 'export/villages/35.json')).toEqual({
+      version,
+      source: 'Kepmendagri No 300.2.2-2138 Tahun 2025',
+      attribution: json(files, 'version.json').attribution,
+      province: ['35', 'Jawa Timur'],
+      villages: [
+        ['35.78.01.1001', 'Karang Pilang', '60221'],
+        ['35.78.01.1002', 'Kebraon', '60222'],
+        ['35.78.01.1003', 'Kedurus', '60223'],
+        ['35.78.01.1004', 'Waru Gunung', '60221'],
+        ['35.78.02.1001', 'Jambangan', '60232'],
+      ],
+    })
+    expect(json(files, 'export/villages/11.json').villages).toHaveLength(3)
+    expect([...files.keys()].filter(path => path.startsWith('export/villages/'))).toEqual(['export/villages/11.json', 'export/villages/35.json'])
+  })
+
   it('writes a compact export of every level down to kecamatan, with postal codes', () => {
     expect(json(files, 'export/districts.json')).toEqual({
       version,

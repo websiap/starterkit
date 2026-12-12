@@ -97,6 +97,7 @@ describe('public pages', () => {
       ['/coba?jenis=regencies&kode=35', '/api/v1/regencies/35.json'],
       ['/coba?jenis=districts&kode=35.78', '/api/v1/districts/35.78.json'],
       ['/coba?jenis=villages&kode=35.78.01', '/api/v1/villages/35.78.01.json'],
+      ['/coba?jenis=export-villages&kode=35', '/api/v1/export/villages/35.json'],
     ]
     for (const [from, to] of tries) {
       const response = await get(from)

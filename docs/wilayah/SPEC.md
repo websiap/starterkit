@@ -91,6 +91,7 @@ wilayah.id (`code`, `name`); each list item is `{ code, name }` plus fields of i
 | `districts/{regency}.json` | The kecamatan of a kabupaten/kota, each with `postal_codes` | 514 |
 | `villages/{district}.json` | The desa of a kecamatan, each with `postal_code` | 7,285 |
 | `export/districts.json` | Every provinsi, kabupaten/kota, and kecamatan with postal codes, for sync | 1 |
+| `export/villages/{province}.json` | Every desa of one provinsi with its postal code, for sync (3.2 MB in all; the largest, `33`, 322 KB, 66 KB gzipped) | 38 |
 | `_index/names.json` | Every code above desa level → name (7,837 entries, 188 KB), to build paths | 1 |
 | `_index/search/{key}.json` | Search shards `[[code, name], …]`: regions whose own name has a word starting with those three letters, or, for a word shorter than three letters, that whole word (`tu`). The largest, `bar`, is 87 KB | 2,829 |
 | `_index/postal/{602}.json` | Postal code → desa codes, by the first three digits (471 shards) | 471 |
@@ -98,7 +99,7 @@ wilayah.id (`code`, `name`); each list item is `{ code, name }` plus fields of i
 | `LICENSE-DATA.txt` | The sources, their commits, and both MIT license texts | 1 |
 | `changes.json` | Every published data version, newest first, with the number of changes (see "Data changelog") | 1 |
 | `changes/{version}.json` | One version's changelog entry in full | 1 per version |
-| | **Total (built 2026-12-13, typo dictionary and one changelog entry)** | **11,505 files, 14.0 MB** |
+| | **Total (built 2026-12-13, typo dictionary, village exports, one changelog entry)** | **11,543 files, 17.1 MB** |
 
 `_index/` is internal: its layout may change between versions, and the docs say so. Every list file carries a
 `meta` object: the data version and the parents of the listed level, so a client gets a code's full path from the one
@@ -139,10 +140,20 @@ file it already reads.
   "districts": [ ["35.78.01", "Karang Pilang", ["60221", "60222", "60223"]] ] }
 ```
 
+```json
+// GET /api/v1/export/villages/35.json  (320 KB, 65 KB gzipped)
+{ "version": "…", "source": "…", "attribution": "…",
+  "province": ["35", "Jawa Timur"],
+  "villages": [ ["35.78.01.1001", "Karang Pilang", "60221"] ] }
+```
+
 `version` is the date of the regions file's `last edit` and an FNV-1a fingerprint of every code, name, and postal
 code: it changes whenever the data does, and a build has no clock, so rebuilding gives identical files. Export rows
-are arrays to keep it small; the parent is the code minus its last segment. A village-level export
-(about 4 MB) is a later option.
+are arrays to keep it small; the parent is the code minus its last segment. The village-level export (user,
+2026-12-13: "pecah per provinsi") is one file per provinsi, so a client takes only the provinces it serves and none
+is past about 320 KB; one file of every desa would be 3.2 MB. It carries only the desa: the levels above are in
+`export/districts.json`. Each file has its own ETag, so a sync that sends `If-None-Match` per file downloads only
+the provinsi that changed.
 
 ### Headers of static files
 

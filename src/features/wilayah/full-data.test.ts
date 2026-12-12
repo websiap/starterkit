@@ -13,6 +13,7 @@ const committed = import.meta.glob<string>([
   '/public/api/v1/districts/35.78.json',
   '/public/api/v1/villages/35.78.01.json',
   '/public/api/v1/export/districts.json',
+  '/public/api/v1/export/villages/35.json',
   '/public/api/v1/_index/names.json',
   '/public/api/v1/_index/search/kar.json',
   '/public/api/v1/_index/postal/602.json',
@@ -35,6 +36,14 @@ describe('committed region files', () => {
     const exported = JSON.parse(file('export/districts.json')) as { districts: [string, string, string[]][] }
     expect(exported.districts).toHaveLength(7285)
     expect(exported.districts.reduce((sum, [, , postal]) => sum + postal.length, 0)).toBe(11580)
+  })
+
+  it('export every desa of a provinsi with its postal code', () => {
+    const exported = JSON.parse(file('export/villages/35.json')) as { province: string[]; villages: [string, string, string][] }
+    expect(exported.province).toEqual(['35', 'Jawa Timur'])
+    expect(exported.villages.filter(([code]) => code.startsWith('35.78.01.'))).toEqual(
+      JSON.parse(file('villages/35.78.01.json')).data.map((v: { code: string; name: string; postal_code: string }) => [v.code, v.name, v.postal_code]))
+    expect(exported.villages.every(([code, , postal]) => code.startsWith('35.') && /^\d{5}$/.test(postal))).toBe(true)
   })
 
   it('give Karang Pilang (35.78.01) its parents and postal codes', () => {
@@ -69,7 +78,10 @@ describe.skipIf(!haveSources)('regenerating from data/wilayah/', () => {
       },
       licenses: { wilayah: source('wilayah.LICENSE'), wilayah_kodepos: source('wilayah_kodepos.LICENSE') },
     })
-    expect(files.size).toBe(11503) // 11,142 plus 361 typo dictionary files; the changelog files come from build.ts
+    expect(files.size).toBe(11541) // 11,142, 361 typo dictionary files, 38 village exports; the changelog files come from build.ts
+    const villages = [...files].filter(([path]) => path.startsWith('export/villages/'))
+    expect(villages).toHaveLength(38)
+    expect(villages.reduce((sum, [, body]) => sum + JSON.parse(body).villages.length, 0)).toBe(83762)
     for (const path of Object.keys(committed)) {
       const relative = path.slice('/public/api/v1/'.length)
       if (relative === 'changes.json') continue
