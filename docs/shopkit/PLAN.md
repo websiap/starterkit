@@ -30,6 +30,8 @@ Rules for every step:
   another) is "Later", behind an interface so checkout does not change.
 - **Payments** = bank transfer with kode unik and buyer confirmation only (plus Bayar di Tempat). Gateway is "Later".
 - **Products** = physical only in the core; digital delivery is "Later".
+- **Region data** = cahyadsn's (MIT), served by the separate `usecase/wilayah` app; Shopkit syncs a local
+  kecamatan-level copy and never calls the API at checkout (user, 2026-12-12).
 - **Contracts** = hand-written `parseX(value: unknown)` like `src/features/notes/contract.ts`.
 
 ## Steps
@@ -65,7 +67,8 @@ Rules for every step:
 - [x] Katalog (manual and by condition).
 
 ### 3. Regions and shipping
-- [ ] Choose the region dataset (license), bundle it, load it into `regions`/`postal_codes`; search with tests.
+- [ ] Waits for `usecase/wilayah`. Local `shopkit_regions`/`shopkit_postal_codes` (kecamatan level) filled by a sync
+      from that API (admin button, version/ETag check); region search on the local copy, with tests.
 - [ ] Store address in General uses the region search.
 - [ ] Custom courier (rates per region, Dihitung di Checkout / oleh Staf), Ambil di Toko; weight rounding.
 
@@ -139,3 +142,6 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   lowest price), not SQL; `catalogs.ts` `catalogProductIds` is what discounts and the storefront will call. A manual
   catalog keeps its order; a condition catalog lists newest first. The catalog preview uses plain `fetch`: a `request`
   POST invalidates every query and would refetch the preview forever.
+- 2026-12-12: Region data decided: cahyadsn's `wilayah` + `wilayah_kodepos` (MIT), served as a public API by a new
+  project `usecase/wilayah` (started by the user in another session). Shopkit pauses before Phase 3 and will sync a
+  local kecamatan-level copy from that API.
