@@ -2,7 +2,7 @@
 // One settings section as a card, built from its declaration with the starter's SettingField (the same fields as
 // /admin/settings, which edits the same values). Pattern: SectionCard in src/features/settings/admin/Settings.tsx,
 // without its sections' special cases; it is not exported, so the core is repeated here.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { validateSetting, type SecretState, type SettingState, type SettingsMap } from '@/features/settings/contract'
@@ -19,7 +19,8 @@ type Key = keyof typeof registry.settings
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isSecret = (state: SettingsMap[string]): state is SecretState => 'secret' in state
 
-export default function SectionForm({ sectionId, footer }: { sectionId: string; footer?: React.ReactNode }) {
+/** `onValues` gets every non-secret setting as it would be after saving (unsaved edits included), for a live preview. */
+export default function SectionForm({ sectionId, footer, onValues }: { sectionId: string; footer?: React.ReactNode; onValues?: (values: Record<string, unknown>) => void }) {
   const { data, error } = useQuery<Listing>({ queryKey: [ENDPOINT] })
   const section = registry.sections.find(item => item.id === sectionId)!
   const [edits, setEdits] = useState<Record<string, unknown>>({})
@@ -27,6 +28,14 @@ export default function SectionForm({ sectionId, footer }: { sectionId: string; 
   const [busy, setBusy] = useState(false)
   const dirty = Object.keys(edits).length > 0
   useUnsaved(dirty, busy)
+
+  useEffect(() => {
+    if (!onValues || !data) return
+    const values: Record<string, unknown> = {}
+    for (const [key, state] of Object.entries(data.settings)) if (!isSecret(state)) values[key] = state.value
+    for (const [key, value] of Object.entries(edits)) values[key] = value === null ? registry.settings[key as Key]!.default : value
+    onValues(values)
+  }, [data, edits, onValues])
 
   if (error) return <p role="alert" className="text-sm text-destructive">{error.message}</p>
   if (!data) return <p role="status" className="text-sm text-muted-foreground">Memuat pengaturan…</p>

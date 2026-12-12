@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
-import type { ScreenState } from '../contract'
+import type { ScreenState, Snapshot } from '../contract'
 import { advanceClock, parseClockState, readClock, syncClock, type ClockState } from './clock'
 import { brandOf } from '@/features/brand/brand'
 import { displayConfig, prayerConfig, type DisplayConfig } from '../lib/config'
@@ -23,6 +23,9 @@ import { TV_CSS } from './style'
 import slideUrl from './slide.svg'
 
 const EMBEDDED = getPublicSettings()
+// `/tv?preview`: the admin's Tampilan and Fase ibadah pages show this page in a frame and send it unsaved settings.
+// It neither syncs, pairs, nor registers the worker.
+const PREVIEW = new URLSearchParams(location.search).has('preview')
 const CLOCK_KEY = 'mizwala.clock'
 const SYNC_EVERY_MS = 5 * 60_000
 const SAVE_EVERY_MS = 60_000
@@ -100,6 +103,7 @@ function useScreen() {
   }, [])
 
   useEffect(() => {
+    if (PREVIEW) return
     const offline = () => setOnline(false)
     void sync()
     const interval = setInterval(sync, SYNC_EVERY_MS)
@@ -174,6 +178,29 @@ function useScreen() {
   return { stored, paired, pending, online, test }
 }
 
+type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; phase: PhaseId | null }
+
+/** In preview mode: the content the admin page sends (same origin only), and when its phase was chosen. */
+function usePreview() {
+  const [preview, setPreview] = useState<{ content: Snapshot; phase: PhaseId | null; startedMs: number } | null>(null)
+  useEffect(() => {
+    if (!PREVIEW) return
+    const receive = (event: MessageEvent) => {
+      const data = event.data as Partial<PreviewMessage> | null
+      if (event.origin !== location.origin || data?.type !== 'mizwala-preview' || !data.settings) return
+      setPreview(previous => ({
+        content: { settings: data.settings!, monthStarts: [], agenda: [], schedule: [], ticker: data.ticker ?? [] },
+        phase: data.phase ?? null,
+        startedMs: previous && previous.phase === (data.phase ?? null) ? previous.startedMs : Date.now(),
+      }))
+    }
+    window.addEventListener('message', receive)
+    window.parent.postMessage({ type: 'mizwala-preview-ready' }, location.origin)
+    return () => window.removeEventListener('message', receive)
+  }, [])
+  return preview
+}
+
 /** Three short beeps through Web Audio (no file to cache). Silent when the kiosk browser blocks audio. */
 function beep() {
   try {
@@ -217,20 +244,26 @@ function Ticker({ items, fallback, secondsPer100 }: { items: TickerItem[]; fallb
 }
 
 function App() {
-  const [clock, setClock] = useState<ClockState | null>(loadClock)
+  const [clock, setClock] = useState<ClockState | null>(() => PREVIEW ? null : loadClock())
   const [deviceMs, setDeviceMs] = useState(() => Date.now())
-  const { stored, paired, pending, online, test } = useScreen()
+  const screen = useScreen()
+  const preview = usePreview()
+  const { stored, pending } = screen
+  const paired: Paired = PREVIEW ? 'yes' : screen.paired
+  const online = PREVIEW || screen.online
+  const test = PREVIEW ? (preview?.phase ? { phase: preview.phase, startedMs: preview.startedMs } : null) : screen.test
   const lastPhase = useRef<PhaseId>('normal')
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     const tick = () => { setDeviceMs(Date.now()); timer = setTimeout(tick, 1005 - (Date.now() % 1000)) }
     tick()
-    void registerWorker()
+    if (!PREVIEW) void registerWorker()
     return () => clearTimeout(timer)
   }, [])
 
   useEffect(() => {
+    if (PREVIEW) return
     let stopped = false
     const sync = async () => {
       try {
@@ -253,7 +286,7 @@ function App() {
     if (next && clock && next.lastGoodMs - clock.lastGoodMs >= SAVE_EVERY_MS) { setClock(next); saveClock(next) }
   }, [deviceMs]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const content = stored?.data
+  const content = PREVIEW ? preview?.content : stored?.data
   const settings = content?.settings ?? EMBEDDED
   const config = useMemo(() => prayerConfig(settings), [settings])
   const display = useMemo(() => displayConfig(settings), [settings])
@@ -272,14 +305,14 @@ function App() {
   const next = nextPrayer(times, tomorrow, seconds)
   const nextObligatory = next.key as Obligatory
   const phase: PhaseState = test
-    ? { id: test.phase, prayer: nextObligatory, endsIn: Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
+    ? { id: test.phase, prayer: nextObligatory, endsIn: PREVIEW ? 300 - (Math.floor((deviceMs - test.startedMs) / 1000) % 300) : Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
     : phaseAt(times, seconds, friday, display.phases)
   const label = (key: PrayerKey | null) => !key ? '' : key === 'dzuhur' && friday ? 'Jumat' : PRAYER_LABELS[key]
 
   useEffect(() => {
     const previous = lastPhase.current
     lastPhase.current = phase.id
-    if (display.beep && reading.trusted && ((phase.id === 'menjelang' && previous !== 'menjelang') || (phase.id === 'sholat' && previous === 'iqomah'))) beep()
+    if (display.beep && !PREVIEW && reading.trusted && ((phase.id === 'menjelang' && previous !== 'menjelang') || (phase.id === 'sholat' && previous === 'iqomah'))) beep()
   }, [phase.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rootClass = `tv-root p-${display.palette}`
@@ -312,7 +345,7 @@ function App() {
   const hijri = hijriDate(today, config.hijriCorrection, content?.monthStarts)
   const holiday = holidayOn(hijri)
   const agenda = content?.agenda.filter(item => item.date === todayIso).map(item => item.name) ?? []
-  const status = online ? (paired === 'no' ? 'Online · belum dipasangkan' : 'Online') : stored ? 'Offline · konten tersimpan' : 'Offline · belum pernah sinkron'
+  const status = PREVIEW ? 'Pratinjau' : online ? (paired === 'no' ? 'Online · belum dipasangkan' : 'Online') : stored ? 'Offline · konten tersimpan' : 'Offline · belum pernah sinkron'
   const clockText = hhmmss(seconds)
 
   return <div className={rootClass} style={rootStyle}>
@@ -343,7 +376,7 @@ function App() {
       <Ticker items={tickerItems} fallback={address || name} secondsPer100={display.tickerSeconds} />
     </div>
     <PhaseScreen phase={phase} label={label(phase.prayer)} clock={clockText} display={display} />
-    {test && <div className="tv-test">Uji tampilan · {TEST_SECONDS - Math.min(TEST_SECONDS, Math.floor((deviceMs - test.startedMs) / 1000))} detik</div>}
+    {test && !PREVIEW && <div className="tv-test">Uji tampilan · {TEST_SECONDS - Math.min(TEST_SECONDS, Math.floor((deviceMs - test.startedMs) / 1000))} detik</div>}
     {paired === 'no' && pending && <div className="tv-pair-badge">
       <Qr value={pairUrl(pending.code)} label="Kode QR untuk memasangkan layar" />
       <div><p>Layar ini belum dipasangkan. Kode:</p><div className="code">{spaced(pending.code)}</div></div>

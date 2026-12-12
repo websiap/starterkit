@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Tampilan: layout, palette, text scale, logo (settings section `tampilan`), and the running text rows.
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import { request } from '@/ui/shared'
 import { TICKER_LABEL_MAX, TICKER_TEXT_MAX, type TickerRow } from '../contract'
 import { SHORTCODES } from '../lib/ticker'
 import SectionForm from './SectionForm'
+import TvPreview from './TvPreview'
 
 const TICKER = '/api/admin/mizwala/ticker'
 const SHORTCODE_HELP: Record<string, string> = { imam: 'imam sholat berikutnya', muadzin: 'muadzin sholat berikutnya', jumat: 'petugas Jumat terdekat', kas: 'saldo kas', quote: 'kutipan acak' }
@@ -68,10 +69,15 @@ function TickerCard() {
 }
 
 export default function DisplayPage() {
+  const [values, setValues] = useState<Record<string, unknown> | null>(null)
+  const rows = useQuery<{ rows: TickerRow[] }>({ queryKey: [TICKER] }).data?.rows
+  const ticker = useMemo(() => (rows ?? []).filter(row => row.enabled).map(({ label, text }) => ({ label, text })), [rows])
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Tampilan</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Atur tampilan layar TV. Nama dan alamat masjid ada di <Link className="underline" to="/admin/settings">Pengaturan</Link>, logo di <Link className="underline" to="/admin/brand">Logo &amp; aplikasi</Link>.</p></div>
-    <SectionForm sectionId="tampilan" />
-    <TickerCard />
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,42%)]">
+      <div className="space-y-6"><SectionForm sectionId="tampilan" onValues={setValues} /><TickerCard /></div>
+      <TvPreview settings={values} ticker={ticker} />
+    </div>
   </div>
 }
