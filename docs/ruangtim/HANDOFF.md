@@ -5,11 +5,11 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **Sample data (2026-12-12)** is committed on `usecase/ruangtim`, not pushed:
+- **Sample data (2026-12-12)** is done and pushed:
   "Isi data contoh" on Beranda for the owner of an empty workspace, "Hapus data contoh" from the top-bar badge (SPEC
   "Data contoh", `sample.ts`, `sample.test.ts`). Tests pass, and the whole loop was checked in the browser
-  on an empty local workspace (2026-12-13). The previous local database (CV Maju Bersama, the UI review's data) is
-  kept in `.wrangler/state-maju-bersama`; the current `.wrangler/state` holds only `admin@example.com`.
+  on an empty local workspace (2026-12-13). `.wrangler/state` is back to the UI review's database (CV Maju
+  Bersama); the empty one used for the check is kept in `.wrangler/state-sample-check`.
 - **UI pass (2026-12-12)** is done and pushed (PLAN.md, "UI pass"): the review against Linear and its fixes. Main
   PRs #14 (starter options `address` and `siteLink`) and #15 (the MCP consent test follows `address`) are merged and
   synced; this project sets `address: 'kamu'` and `siteLink: false`. `bun run check`, `bun run test` (699 passed),
