@@ -94,7 +94,9 @@ Prove the hosting before building on it; each item is a test or a recorded check
       today as unsupported) and `client/_headers` sent as `assets.config._headers` instead of uploaded as a file
       (today the static API would lose CORS and `Cache-Control`). Wrangler's own shape, from its source:
       `{ type: 'ratelimit', name, namespace_id, simple }` and `metadata.assets.config._headers = <file text>`.
-- [ ] Release tag `wilayah/v0.1.0` after the installer can install it (ask first).
+- [x] Release tag `wilayah/v0.1.0` on `caba7ad` (user, 2026-12-12); the Release workflow built it and uploaded it
+      to the installer's R2 bucket.
+- [ ] Install from the catalog on a real account and check CORS on `/api/v1/provinces.json` and the 429.
 - [x] Note for shopkit's session: the export URL and shape (HANDOFF, "Good to know"; SPEC, "Files").
 
 ### Later (pick with the user)

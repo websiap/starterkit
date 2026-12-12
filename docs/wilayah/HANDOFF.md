@@ -3,7 +3,7 @@
 ## Status
 
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
-tracking `origin/usecase/wilayah`). Pushed on 2026-12-12; not deployed, not released.
+tracking `origin/usecase/wilayah`). Pushed and released (`wilayah/v0.1.0`) on 2026-12-12; not yet installed anywhere.
 
 Phases 0–5 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
@@ -14,9 +14,10 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Both branches are pushed (`usecase/installer` `38ef1bb` adds `ratelimits` and `_headers` support). Deploy the
-installer, then tag `wilayah/v0.1.0` and install it on a real account: check CORS on
-`/api/v1/provinces.json` and the 429 after 120 searches a minute. Each of those steps needs the user's go-ahead.
+Released as `wilayah/v0.1.0` (`caba7ad`), in the installer's catalog; the installer with `ratelimits` and `_headers`
+support is deployed. Install it from the catalog on a real account, then check: `curl -I
+https://<worker>/api/v1/provinces.json` shows `Access-Control-Allow-Origin: *` and the `Cache-Control` from
+`_headers`; `/api/v1/search?q=bandung` answers; the 121st search from one IP within a minute answers 429.
 
 ## Good to know
 
