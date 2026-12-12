@@ -1,0 +1,149 @@
+# Mizwala Spec
+
+Status: draft 2026-12-12, waiting for the user's review. Progress lives in [PLAN.md](./PLAN.md).
+
+Mizwala is a mosque TV display: clock, prayer times, worship phases (adzan, iqomah, sholat), slides, running text, and mosque information, managed by the mosque's administrators from a phone. Branch `usecase/mizwala` builds it on this starter. The name comes from *mizwalah*, the sundial once used to find prayer times.
+
+It is a product of its own. It does not reuse another product's name, text, themes, or assets.
+
+## Goals
+
+- **One instance per mosque.** One Worker, one Durable Object database, one R2 bucket, deployed for one mosque (by hand or through the installer). No tenants, no licences, no billing.
+- **The TV runs offline.** After setup, the TV shows the clock, prayer times, worship phases, cached slides, cached audio, and running text with no network, for days. Internet is needed for the first setup and whenever the administrators want new content to reach the TV.
+- **Offline-first sync.** Administrators change content from anywhere. A TV that is online receives the change within seconds (WebSocket). A TV that was offline catches up the next time it is online, even briefly (a phone hotspot).
+- **Prayer times are computed on the TV**, from the mosque's coordinates and method, so they never need the network.
+- Runs on the Cloudflare Free plan (R2 needs a payment method on the account, still within the free tier).
+
+## Non-goals
+
+- No SaaS, multi-mosque tenancy, licence keys, trials, or payments.
+- Nothing that needs the TV's hardware or the mosque's local network: no local remote over WiFi, no USB/flash-drive import, no RTSP/ONVIF CCTV, no Bluetooth or ESP32 modules (RTC, relay, IR), no physical TV power off/on, no screen video recording. The optional APK (phase 10) covers only boot autostart, keeping the screen on, and autoplay.
+- No offline editing: the admin panel is online only.
+- No per-menu permissions or magic links in v1. Every administrator is an `admin` account; more can be added in `/admin/users`.
+
+## Language
+
+As the starter: code, comments, and docs in English; UI text and API errors in Indonesian. Table and feature names in English.
+
+## Parts
+
+1. **Admin panel** (`/admin`, the starter's SPA): the mosque's administrators sign in and edit everything below. Mobile first.
+2. **TV display** (`/tv`): a `spaPage()` with its own client entry, opened full screen in a kiosk browser (Fully Kiosk Browser to start; the optional APK later). No user session: it authenticates as a paired screen.
+3. **Service worker** (`public/tv-sw.js`): caches the `/tv` shell, its hashed assets, and media, so a TV that reboots offline starts again. It follows `usecase/catatbareng`'s `public/sw.js` (shell-only caching, generation counter, safe-response checks) and adds media with HTTP Range support.
+
+## Pairing a screen
+
+- The TV opens `/tv`. Not paired yet, it asks the server for a pairing code and shows it large with a QR code that links to `/admin/screens/pair?code=…`.
+- An administrator opens that link (or types the code in **Layar**), names the screen, and approves. The server issues a random screen token; only its SHA-256 hash is stored (as the starter stores sessions).
+- The TV receives the token on its next poll of the pairing code and keeps it in IndexedDB. Pairing codes are 6 digits, expire after 10 minutes, are used once, and are rate limited per client (`reserveAttemptKeys` from `src/features/auth/server.ts`).
+- An administrator can rename or revoke a screen. A revoked token gets 401 and the TV returns to the pairing screen, **but keeps showing its cached content until it is paired again** (a revoked screen must not go dark during a prayer).
+- Screen routes are public API routes (`access = 'public'`) whose `server.ts` checks the bearer token; the WebSocket upgrade checks it too.
+
+## Sync model
+
+- `GET /api/tv/snapshot` (screen token) returns the whole content as one JSON document: settings, slides, schedules, data, running text, and a **media manifest** (id, URL, size, SHA-256, type). Its version is the SHA-256 of that document, sent as an `ETag`; the TV asks with `If-None-Match` and gets 304 when nothing changed. No stored version counter, so no write can forget to bump one.
+- The TV downloads the snapshot and every media file it does not have yet into Cache Storage, checks sizes, and only then switches to the new version (atomic: never half old, half new). Media no longer listed is deleted after the switch.
+- While online the TV holds a WebSocket. The plugin's `afterWrite` hook (it runs after every plugin write method, with the method's name) sends "changed" to every screen socket after a Mizwala or settings write; the TV then asks for the snapshot. Without a socket the TV polls every 5 minutes and on every `online` event.
+- The TV reports `version applied`, `last seen`, free storage, and app version on each sync; **Layar** shows them, so administrators can see which screens are behind.
+- Storage: the TV calls `navigator.storage.persist()`. The admin panel shows total media size; uploads are refused above a budget (setting, default 2 GB) so a small STB is not filled.
+
+## The clock
+
+The TV can only be as right as its clock. Many Android STBs have no battery RTC: after a power cut with no network their clock restarts in the past.
+
+- While online, the TV computes `offset = server time − device time` from the snapshot response and shows `device time + offset`. It stores the offset and the last server time seen (`lastGood`).
+- Offline, it keeps using the stored offset. If the device time is earlier than `lastGood` (minus a margin), the clock was reset: the TV shows a full-screen notice "Jam perangkat belum benar. Sambungkan internet sebentar atau atur jam TV." instead of prayer times that would be wrong.
+- Times are shown in the mosque's time zone (setting), never the device's.
+- The spec recommends a TV or STB that keeps time without power, or a small UPS. Phase 1 tests the real device.
+
+## Prayer times
+
+- Computed in the browser with the `adhan` package (MIT). Methods: KEMENAG RI (Subuh 20°, Isya 18°), Muhammadiyah, MABIMS, Umm al-Qura, MWL, ISNA, Egypt, Karachi. Ihtiyat (default 2 minutes) and a per-prayer minute correction.
+- Inputs: latitude, longitude, time zone (WIB/WITA/WIT or an explicit offset), method. Imsak (10 minutes before Subuh), Terbit, Dhuha shown optionally.
+- **Manual schedule (CSV)**: an uploaded table of dates and times overrides the computed times on the dates it lists; other dates use the method.
+- **Hijri date**: tabular calculation on the TV with a global correction (−2…+2 days) and a per-month override (29, 30, or auto) for the government's isbat decision. Islamic holidays and custom agenda days from a list.
+- Tests compare the computed times with a fixed table for a few cities and dates.
+
+## Worship phases
+
+A state machine on the TV, from the prayer times and phase settings, recomputed every second from the clock:
+
+| Phase | When | Shows |
+|---|---|---|
+| Normal | otherwise | theme with slides, next prayer and countdown |
+| Menjelang adzan | N minutes before (setting) | large countdown, optional beep |
+| Adzan | at the time, for N minutes (or the length of the adzan audio) | prayer name, optional adzan audio |
+| Menjelang iqomah | per-prayer wait (0 = none) | large countdown, imam name, "luruskan shaf" message |
+| Sholat | N minutes | black screen with a small clock (option) or calm screen |
+| Khutbah Jumat | Friday Dzuhur, N minutes | calm screen |
+| Syuruq / Dhuha | after sunrise, N minutes | forbidden-time notice, optional sound |
+
+A master switch turns the phases off. Each phase has a "test on TV" button that sends a command over the WebSocket (online only).
+
+## Content
+
+- **Theme**: start with 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); colours, logo on/off, text scale, background image. More layouts later.
+- **Slides**: image, video (MP4 H.264), quote, finance report, finance details, kajian, announcement, agenda, daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours, or relative to a prayer); exclusive slides; full-screen mode with chosen overlays (clock, next prayer, running text).
+- **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
+- **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, announcements, agenda; quote groups. CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
+- **Audio**: adzan, tarhim, murottal, beep files. Playlists scheduled relative to a prayer (end just before adzan, start after sholat) or at a fixed time; catch-up when the TV starts in the middle; a stop command (online).
+- **Ramadhan**: imam, bilal, kultum, takjil per night (30-day generator and CSV), Ramadhan infaq book, dark screen during tarawih.
+- **Qurban**: cattle groups of 7, single cattle, goats, paid flag; empty places shown as "slot tersedia" with the committee's contact.
+- **Sleep schedule**: dark screen with a small clock at set hours (anti burn-in), woken N minutes before each prayer. Never a real power off.
+
+## Media storage
+
+- R2 bucket `MEDIA` (created by `bun run deploy`, as in `usecase/absensi`). Keys are random; responses never show keys. Media served to screens by id with a screen token or a signed URL, `Cache-Control: immutable` (ids never change content).
+- Images are resized in the admin's browser before upload (as `usecase/absensi` does for photos). Image and audio uploads use an `upload = { maxSize }` route.
+- **Video** above the single-request limit is uploaded in chunks with R2 multipart upload (create, parts of up to 20 MB through an `upload` route, complete; abort on cancel). No branch has this yet: phase 5 builds it with tests.
+- Media rows live in the database; the files do not. **The starter's SQL backup does not contain R2 files.** v1 states this in the backup page's help; a media export is a later step if wanted.
+
+## Data model (first cut; phases refine it)
+
+Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
+
+| Table | Notes |
+|---|---|
+| `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version`, `orientation` |
+| `mizwala_pairings` | short-lived: `code_hash`, `client_key`, `expires_at`, `screen_id` once approved (rowless) |
+| `mizwala_media` | `id`, `kind` (image, video, audio), `name`, `r2_key`, `size`, `sha256`, `mime`, `duration_ms`, `created_at` |
+| `mizwala_slides` | `id`, `position`, `type`, `media_id`, `ref_id`, `duration_s`, `options` (JSON), `schedule` (JSON), `exclusive`, `enabled` |
+| `mizwala_ticker` | `id`, `position`, `label`, `text`, `enabled` |
+| `mizwala_officers_daily` | `weekday`, `prayer`, `imam`, `muadzin` |
+| `mizwala_officers_friday` | `date`, `khatib`, `imam`, `muadzin` |
+| `mizwala_books`, `mizwala_book_lines` | finance books and their lines |
+| `mizwala_posts` | `kind` (kajian, info, agenda), title, body, dates, poster `media_id` |
+| `mizwala_quotes` | `group`, text, source |
+| `mizwala_schedule_overrides` | manual CSV prayer times per date |
+| `mizwala_audio_schedules` | playlist (JSON of media ids), mode, offset, prayer, catch-up |
+| `mizwala_ramadhan_nights`, `mizwala_qurban` | phase 8 |
+
+Settings an administrator changes (mosque identity, coordinates, time zone, method, corrections, Hijri corrections, phase durations, theme, sleep schedule, media budget) go in `src/features/mizwala/settings.ts`, read through the starter's settings engine. They reach screens through the snapshot like everything else.
+
+## Access
+
+- Administrators: `admin` accounts. The `/admin` area holds every Mizwala page. `/app` is not used in v1 (members have nothing to do); `areas` stays default.
+- Screens: screen token only, read-only, plus the status report on sync.
+- Public site `/`: the starter's `home` for now. A public page with today's prayer times is a later option.
+
+## Starter plugins
+
+- Disabled: `notes`.
+- Kept: `auth`, `settings`, `backup`, `site`, `brand` (the mosque's logo and app icon), `home`, `mail` (off until configured; used only for the starter's own mail), `mcp` (off by default).
+
+## Optional APK (phase 10)
+
+A small Android TV app (Kotlin, one activity with a WebView) that opens the instance's `/tv`:
+- starts on boot (`BOOT_COMPLETED`), keeps the screen on, allows media autoplay, full screen;
+- enables service workers, DOM storage, and media cache in the WebView;
+- asks for the instance URL once (typed or scanned), then remembers it;
+- built with Gradle in a separate folder (`android/`) of this branch, signed by the user. No Play Store release in scope.
+
+Until then, Fully Kiosk Browser (or any kiosk browser with autostart and autoplay) is the supported shell.
+
+## Open questions
+
+1. Does the user's STB keep its clock across a power cut without network? (Phase 1 answers it.)
+2. Which kiosk browser runs on the user's device with working service workers and autoplay? (Phase 1.)
+3. Media export alongside the SQL backup: needed in v1?
+4. Portrait screens: needed in v1?
