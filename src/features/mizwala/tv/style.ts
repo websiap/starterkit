@@ -24,4 +24,11 @@ html,body{margin:0;height:100%;background:#14201C;color:#F3EDE0;font-family:syst
 .tv-ticker{height:7.5vh;background:#D4A64A;color:#14201C;font-size:1.7vw;display:flex;align-items:center;padding:0 2vw;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-warn{position:fixed;inset:0;background:#2A1210;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;text-align:center;padding:0 8vw}
 .tv-warn h1{font-size:4.6vw;margin:0}.tv-warn p{font-size:2vw;margin:0;color:#F1D6CF;max-width:70vw}
+.tv-pair{position:fixed;inset:0;background:#0F1A16;display:flex;align-items:center;justify-content:center;gap:6vw;padding:0 8vw}
+.tv-pair h1{font-size:3.4vw;margin:0 0 2vh}.tv-pair p{font-size:1.8vw;margin:0 0 1.5vh;color:#C9D6CF;max-width:46vw}
+.tv-pair .code,.tv-pair-badge .code{font-variant-numeric:tabular-nums;letter-spacing:.12em;color:#D4A64A;font-weight:700}
+.tv-pair .code{font-size:7vw;margin:3vh 0}
+.tv-pair svg{width:26vw;height:26vw;border-radius:1vw}
+.tv-pair-badge{position:fixed;right:2vw;bottom:10vh;display:flex;gap:1.5vw;align-items:center;background:rgba(15,26,22,.92);border:1px solid #D4A64A;border-radius:1vw;padding:1.2vw 1.6vw;max-width:40vw}
+.tv-pair-badge svg{width:9vw;height:9vw;flex:none}.tv-pair-badge p{margin:0;font-size:1.2vw;color:#C9D6CF}.tv-pair-badge .code{font-size:2.6vw}
 `

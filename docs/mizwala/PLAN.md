@@ -45,12 +45,13 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Compare with an official Kemenag table (waiting for one from the user).
 
 ### 3. Screens and sync
-- [ ] Migration `mizwala_0002_screens`: `mizwala_screens`, `mizwala_pairings` (rowless).
-- [ ] Pairing: code request (public, rate limited), approve in **Layar** (also from the QR link), token issue (hash stored), poll, revoke, rename.
-- [ ] `GET /api/tv/snapshot` with ETag/304; status report (last seen, applied version, free storage, app version).
-- [ ] WebSocket `/api/tv/live` (screen token; tag `mizwala`), `afterWrite` sends "changed" after Mizwala and settings writes; follow `usecase/infaqlink` or `usecase/ruangtim` for hooks and hibernation.
-- [ ] TV: pairing screen; snapshot store in IndexedDB; atomic switch; poll every 5 minutes and on `online`; keeps showing cached content when revoked or offline.
-- [ ] Tests: pairing expiry, single use, rate limit, revoked token 401, snapshot ETag stable and changes on a write, socket notified after a settings write.
+- [x] Migration `mizwala_0002_screens`: `mizwala_screens`, `mizwala_pairings` (rowless).
+- [x] Pairing: code request (public, rate limited), approve in **Layar** (also from the QR link), poll, revoke, rename, remove a revoked screen. The secret is an httpOnly cookie set when the code is requested (see Log).
+- [x] `GET /api/tv/snapshot` with ETag/304 (SHA-256 of the JSON: public settings, month starts, agenda, manual schedule); status report in headers (applied version, free storage, app version), shown in Layar as online/offline, "Konten terbaru/lama", last sync, free space.
+- [x] WebSocket `/api/tv/live` (cookie; tag `mizwala`; runtime ping/pong), `afterWrite` sends "changed" after Mizwala writes that change content, settings, and logo writes; closes revoked screens with 4001.
+- [x] TV: pairing screen with QR; snapshot kept in localStorage (one write = atomic switch); sync on load, every 5 minutes, on `online`, and on "changed"; socket with backoff; reports the new version right after switching; a revoked screen keeps its content and shows a new code in a corner. Month starts, agenda, and the manual schedule now reach the TV.
+- [x] Tests: pairing (cookie, code, approval, single use, expiry, rate limit, admin only), rename/revoke/remove, revoked 401, snapshot ETag stable, 304, changes on a write, status report, socket refused unpaired and cross-origin, "changed" after a settings write, 4001 on revoke; stored snapshot parsing.
+- [x] Browser check (fresh build, `preview` on 4317): QR pairing screen; Layar opened from the QR link with the code filled in; the TV showed content 2.5 s after approval; an agenda added in admin reached the TV in about 0.1 s without reload; Layar showed "Online · Konten terbaru · 11 GB kosong · tv-3"; revoking kept the content and showed a new code. Test data removed afterwards.
 
 ### 4. Display: themes, phases, running text
 - [ ] Phase state machine (pure module) with settings per phase; tests over a day's timeline including Friday and Syuruq.
@@ -98,6 +99,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: Phase 3. The screen secret is an httpOnly cookie, not a bearer token in IndexedDB: the browser sends it with the snapshot request and the WebSocket upgrade (a browser cannot set headers on a socket), and script never sees it. Pairing codes are stored as they are (6 digits, 10 minutes, approval needs an admin), not hashed. The snapshot is kept in localStorage, not IndexedDB: it is small, and one synchronous write makes the switch atomic; media (phase 6) goes to Cache Storage as planned. `afterWrite` wakes screens only after writes that change what they show (Mizwala content, `saveSettings`, `brand*`), not after logins. A restored backup is not a plugin write: screens catch up on their next poll. The TV used to report the version it showed before a switch, so Layar said "Konten lama" until the next poll; it now reports again right after switching.
 
 - 2026-12-12: Phase 2. Hijri corrections are declared month starts (the date isbat announces), not a 29/30 length per month: that is what administrators read in the news, and it needs no chain of lengths. The settings are visible on `/admin/settings` too (a `hidden` setting cannot be saved through the API), so both pages edit the same values. Pure modules shared by TV and admin moved to `src/features/mizwala/lib/`; the method list is its own module so `settings.ts` does not load `adhan`.
 

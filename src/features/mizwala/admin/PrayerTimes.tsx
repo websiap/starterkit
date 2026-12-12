@@ -39,7 +39,7 @@ export default function PrayerTimesPage() {
   const saved = prayerConfig(formOf(data.settings))
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Waktu sholat</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Jadwal dihitung di TV dari lokasi dan metode di bawah, jadi tetap jalan tanpa internet. TV memakai perubahan setelah halaman TV dimuat ulang.</p></div>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Jadwal dihitung di TV dari lokasi dan metode di bawah, jadi tetap jalan tanpa internet. TV yang online menerima perubahan dalam beberapa detik; TV yang offline menyusul saat tersambung lagi.</p></div>
     <LocationCard key={JSON.stringify(formOf(data.settings))} initial={formOf(data.settings)} calendar={calendar} schedule={schedule} />
     <HijriCard calendar={calendar} config={saved} />
     <ScheduleCard schedule={schedule} config={saved} />

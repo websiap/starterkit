@@ -33,11 +33,11 @@ As the starter: code, comments, and docs in English; UI text and API errors in I
 
 ## Pairing a screen
 
-- The TV opens `/tv`. Not paired yet, it asks the server for a pairing code and shows it large with a QR code that links to `/admin/screens/pair?code=…`.
-- An administrator opens that link (or types the code in **Layar**), names the screen, and approves. The server issues a random screen token; only its SHA-256 hash is stored (as the starter stores sessions).
-- The TV receives the token on its next poll of the pairing code and keeps it in IndexedDB. Pairing codes are 6 digits, expire after 10 minutes, are used once, and are rate limited per client (`reserveAttemptKeys` from `src/features/auth/server.ts`).
-- An administrator can rename or revoke a screen. A revoked token gets 401 and the TV returns to the pairing screen, **but keeps showing its cached content until it is paired again** (a revoked screen must not go dark during a prayer).
-- Screen routes are public API routes (`access = 'public'`) whose `server.ts` checks the bearer token; the WebSocket upgrade checks it too.
+- The TV opens `/tv`. Not paired yet, it asks for a pairing code (`POST /api/tv/pair`). The Worker makes a random secret, sets it as an httpOnly cookie (`mizwala_screen`, 400 days, re-sent with every snapshot so it never expires on a screen that syncs), and passes only its SHA-256 to the database, with a new 6-digit code. The TV shows the code large with a QR code that links to `/admin/mizwala/layar?code=…`.
+- An administrator opens that link (or types the code in **Layar**), names the screen, and approves: the pending hash becomes a screen. The TV polls `GET /api/tv/state` every 3 seconds and switches to its content once paired. No token travels after the code: the browser already holds the secret (pattern from `usecase/bimbel`'s kiosks).
+- Pairing codes expire after 10 minutes, are used once, and are rate limited: 10 requests per client per 15 minutes (`reserveAttemptKeys`), at most 30 waiting codes. A code alone cannot pair anything: only a signed-in administrator approves.
+- An administrator can rename or revoke a screen, and remove a revoked one. A revoked screen gets 401 and its socket is closed (4001); the TV **keeps showing its cached content** with a new code and QR in a corner until it is paired again (a revoked screen must not go dark during a prayer).
+- Screen routes are public API routes (`access = 'public'`) that hash the cookie and let `screens.ts` check it; the WebSocket upgrade checks it too, and only from the page's own origin.
 
 ## Sync model
 
@@ -104,8 +104,8 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 
 | Table | Notes |
 |---|---|
-| `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version`, `orientation` |
-| `mizwala_pairings` | short-lived: `code_hash`, `client_key`, `expires_at`, `screen_id` once approved (rowless) |
+| `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version` (orientation comes with the display phase) |
+| `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
 | `mizwala_media` | `id`, `kind` (image, video, audio), `name`, `r2_key`, `size`, `sha256`, `mime`, `duration_ms`, `created_at` |
 | `mizwala_slides` | `id`, `position`, `type`, `media_id`, `ref_id`, `duration_s`, `options` (JSON), `schedule` (JSON), `exclusive`, `enabled` |
 | `mizwala_ticker` | `id`, `position`, `label`, `text`, `enabled` |

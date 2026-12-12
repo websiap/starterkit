@@ -32,3 +32,39 @@ export function parseScheduleImport(body: unknown): string | null {
   const csv = record(body)?.csv
   return typeof csv === 'string' && csv.length <= SCHEDULE_CSV_MAX ? csv : null
 }
+
+/** A paired TV as the Layar page lists it. `upToDate`: its last report names the current snapshot version. */
+export type Screen = {
+  id: number
+  name: string
+  createdAt: string
+  lastSeenAt: string | null
+  revoked: boolean
+  upToDate: boolean
+  storageFree: number | null
+  appVersion: string | null
+}
+/** What the TV learns from `GET /api/tv/state`. A revoked or unknown screen is `new`. */
+export type ScreenState = { status: 'new' } | { status: 'pending'; code: string; expiresAt: string } | { status: 'paired'; name: string }
+/** The whole content a TV shows, as `GET /api/tv/snapshot` returns it. Its version is the SHA-256 of this JSON. */
+export type Snapshot = { settings: Record<string, unknown>; monthStarts: MonthStart[]; agenda: { date: string; name: string }[]; schedule: ScheduleRow[] }
+/** What the TV reports with each snapshot request (headers), so Layar shows whether it is current. */
+export type ScreenReport = { applied: string | null; storageFree: number | null; appVersion: string | null }
+
+export const SCREEN_NAME_MAX = 60
+
+/** A screen name: trimmed, 1–60 characters, or null. */
+export function screenName(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const name = value.trim().replace(/\s+/g, ' ')
+  return name.length >= 1 && name.length <= SCREEN_NAME_MAX ? name : null
+}
+
+/** `{ code, name }` from the Layar form: the six digits the TV shows (spaces ignored) and a name. */
+export function parseApprove(body: unknown): { code: string; name: string } | null {
+  if (!body || typeof body !== 'object') return null
+  const { code, name } = body as Record<string, unknown>
+  const digits = typeof code === 'string' ? code.replace(/\s/g, '') : ''
+  const clean = screenName(name)
+  return /^\d{6}$/.test(digits) && clean ? { code: digits, name: clean } : null
+}
