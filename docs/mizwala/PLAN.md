@@ -95,7 +95,7 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Their slides and admin pages; tests.
 
 ### 9. Release readiness
-- [ ] TV picks up a new build by itself: after a deploy, a TV that started from its cached page keeps the old bundle until it reloads (seen in phase 4 when the network answer took longer than the worker's 5-second timeout). Report the build in the snapshot and reload when it differs, outside a phase.
+- [x] TV picks up a new build by itself (`tv/update.ts`): it compares its entry script with the one `/tv` serves, after each socket reconnect (a deploy closes sockets) and every 30 minutes, and reloads when online in the normal phase, at most once per build per 15 minutes (no loop when a slow network returns the cached page). The snapshot request reports `tv-4+<build hash>`, shown on Layar. Checked on two builds in a separate worktree with its own data: the paired TV moved from build A to B 16 s after the server came back, online, up to date.
 - [ ] Backup page help says R2 media is not in the SQL file (through a project override, not a `main` edit); decide on media export (spec open question 3).
 - [ ] `src/project/installer.json` with title and Indonesian description; `RELEASE_USECASE=mizwala RELEASE_VERSION=… bun scripts/release.ts` builds and fits 3 MB.
 - [ ] Admin guide page (**Bantuan**): setting up the TV, kiosk browser settings, clock advice.
@@ -108,6 +108,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: TV self-update (phase 9, first item), done before phase 7 at the user's request. The build is read from the page's hashed entry script rather than sent in the snapshot: no build step or starter change needed, and `dev` (unhashed sources) never reloads. Tested in a temporary worktree on port 4318 because the user's `dev` was running in this worktree.
 
 - 2026-12-12: Admin sidebar grouped: Utama (Dashboard, Layar), Isi layar (Slide, Info masjid, Media), Sholat (Waktu sholat, Fase ibadah), Pengaturan (Tampilan layar, Logo & aplikasi, Pengaturan umum, Pengguna, Backup). Mizwala entries carry `group`; starter pages are regrouped, ordered, and "Pengaturan" renamed to "Pengaturan umum" through `nav` in `src/project/config.ts`, so no starter file changes.
 
