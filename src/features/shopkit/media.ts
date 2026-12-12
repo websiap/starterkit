@@ -1,5 +1,5 @@
 // Images in R2 (binding FILES), from the Worker's routes: upload checks, storage under a random key, and serving.
-// Copied from usecase/event's media.ts. The browser shrinks images before upload (admin/image.ts), so the limit is
+// Copied from usecase/event's media.ts. The browser shrinks images before upload (image.ts), so the limit is
 // small. Removing images nothing uses comes with the records that use them (products, Phase 2).
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
@@ -24,6 +24,11 @@ export async function storeImage(c: Context<Env>): Promise<{ key: string } | { e
   const form = await c.req.formData().catch(() => null)
   const file = form?.get('file')
   if (!(file instanceof File)) return { error: c.json({ error: 'Kirim gambar pada field file.' }, 415) }
+  return storeImageFile(c, file)
+}
+
+/** Stores one uploaded image file: checked by size and by its first bytes. */
+export async function storeImageFile(c: Context<Env>, file: File): Promise<{ key: string } | { error: Response }> {
   if (file.size > MAX_IMAGE_BYTES) return { error: c.json({ error: 'Gambar lebih besar dari 2 MB.' }, 413) }
   const bytes = new Uint8Array(await file.arrayBuffer())
   const kind = sniff(bytes)

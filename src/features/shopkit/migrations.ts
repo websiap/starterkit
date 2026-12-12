@@ -269,4 +269,27 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX shopkit_order_events_order ON shopkit_order_events(order_id, at);`,
   },
+  {
+    // Buyers' payment reports (Konfirmasi Pembayaran), with a copy of the account they paid to; staff accept or
+    // reject them. Refund requests keep the buyer's reason on the order.
+    name: 'shopkit_0008_order_payments',
+    sql: `CREATE TABLE shopkit_order_payments (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    transfer_date TEXT NOT NULL,
+    account_id INTEGER,
+    to_bank TEXT NOT NULL,
+    to_name TEXT NOT NULL,
+    to_number TEXT NOT NULL,
+    from_bank TEXT NOT NULL,
+    from_name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    proof TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'rejected')),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_order_payments_order ON shopkit_order_payments(order_id, created_at);
+  CREATE INDEX shopkit_order_payments_proof ON shopkit_order_payments(proof);
+  ALTER TABLE shopkit_orders ADD COLUMN refund_reason TEXT;`,
+  },
 ]

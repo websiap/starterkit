@@ -53,8 +53,37 @@ export type StoreInvoice = {
   paymentMethod: PaymentMethod
   items: StoreInvoiceItem[]
   subtotal: number; discount: number; shippingCost: number | null; uniqueCode: number; total: number | null; grams: number
-  accounts: { bank: string; name: string; number: string }[]; instructions: string; codNote: string
+  accounts: { id: number; bank: string; name: string; number: string }[]; instructions: string; codNote: string
+  /** The buyer's latest payment report. */
+  payment: PaymentReportView | null
+  refundReason: string | null
+  /** What the buyer may do now. */
+  can: { report: boolean; cancel: boolean; refund: boolean }
 }
+
+export type PaymentReport = { transferDate: string; accountId: number; fromBank: string; fromName: string; amount: number }
+export type PaymentReportView = { transferDate: string; toBank: string; toName: string; toNumber: string; fromBank: string; fromName: string; amount: number; proof: string | null; status: 'pending' | 'accepted' | 'rejected' }
+
+/** Checks a Konfirmasi Pembayaran form (multipart text fields). The account is checked against the store's. */
+export function parsePaymentReport(fields: Record<string, unknown>, now = Date.now()): { value: PaymentReport } | FieldErrors {
+  const errors: Record<string, string> = {}
+  const transferDate = text(fields.transferDate)
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(transferDate) ? Date.parse(`${transferDate}T00:00:00Z`) : NaN
+  // A day ahead of UTC covers every Indonesian time zone.
+  if (!Number.isFinite(day) || day > now + 86_400_000 || day < now - 366 * 86_400_000) errors.transferDate = 'Isi tanggal transfer yang benar.'
+  const accountId = Number(text(fields.accountId))
+  if (!Number.isInteger(accountId) || accountId < 1) errors.accountId = 'Pilih rekening tujuan.'
+  const fromBank = text(fields.fromBank)
+  if (!fromBank || fromBank.length > 40) errors.fromBank = 'Isi bank asal.'
+  const fromName = text(fields.fromName)
+  if (!fromName || fromName.length > 80) errors.fromName = 'Isi nama pemilik rekening.'
+  const amount = Number(text(fields.amount).replace(/[.\s]/g, ''))
+  if (!Number.isInteger(amount) || amount < 1 || amount > 10_000_000_000) errors.amount = 'Isi jumlah yang ditransfer.'
+  if (Object.keys(errors).length) return { errors }
+  return { value: { transferDate, accountId, fromBank, fromName, amount } }
+}
+
+export const REFUND_REASON_MAX = 500
 
 export const BUYER_LIMITS = { email: 120, name: 80, phone: 20, address: 300, note: 300 } as const
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)

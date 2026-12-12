@@ -4,7 +4,7 @@ import * as catalogs from './catalogs'
 import * as couriers from './couriers'
 import * as payments from './payments'
 import * as orders from './orders'
-import type { CheckoutInput } from './order'
+import type { CheckoutInput, PaymentReport } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
 import type { ProductInput } from './contract'
@@ -55,6 +55,11 @@ const plugin = definePlugin({
     shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null) => orders.checkoutPreview(sql, lines, district)),
     shopkitCreateOrder: write(({ storage }: RpcContext, input: CheckoutInput, clientKey: string) => orders.createOrder(storage, input, clientKey)),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
+    shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
+    shopkitReportPayment: write(({ storage }: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => orders.reportPayment(storage, number, secret, input, proof, clientKey)),
+    shopkitCancelOrder: write(({ storage }: RpcContext, number: string, secret: string, clientKey: string) => orders.cancelOrder(storage, number, secret, clientKey)),
+    shopkitRequestRefund: write(({ storage }: RpcContext, number: string, secret: string, reason: string, clientKey: string) => orders.requestRefund(storage, number, secret, reason, clientKey)),
+    shopkitFindOrderLink: write(({ storage }: RpcContext, number: string, contact: string, clientKey: string) => orders.findOrderLink(storage, number, contact, clientKey)),
     shopkitPaymentSettings: read(({ sql }: RpcContext) => payments.paymentSettings(sql)),
     shopkitSavePaymentSettings: write(({ storage }: RpcContext, actorId: number, input: PaymentSettings) => payments.savePaymentSettings(storage, actorId, input)),
     shopkitListCouriers: read(({ sql }: RpcContext) => couriers.listCouriers(sql)),

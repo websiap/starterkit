@@ -13,3 +13,7 @@ export function idParam(c: Context<Env>, name = 'id'): number | null {
 export const productMissing = (c: Context<Env>) => c.json({ error: 'Produk tidak ditemukan.' }, 404)
 export const notFound = (c: Context<Env>, what: string) => c.json({ error: `${what} tidak ditemukan.` }, 404)
 export const invalidRequest = (c: Context<Env>) => c.json({ error: 'Permintaan tidak valid.' }, 400)
+
+/** The answer of a buyer's action on an order (report, cancel, refund). */
+export const buyerAnswer = (c: Context<Env>, result: { ok: true } | { status: 404 | 409 | 429; error: string } | { errors: Record<string, string> }) =>
+  'ok' in result ? c.json({ ok: true }) : 'errors' in result ? c.json(result, 422) : c.json({ error: result.error }, result.status)

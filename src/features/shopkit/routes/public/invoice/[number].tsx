@@ -3,7 +3,8 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { rupiah, whatsappLink } from '@/features/shopkit/format'
 import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type StoreInvoice } from '@/features/shopkit/order'
-import { mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
+import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
+import type { InvoiceIsland } from '@/features/shopkit/site/InvoiceActions'
 
 const TONE: Partial<Record<StoreInvoice['paymentStatus'], string>> = {
   unpaid: 'bg-amber-100 text-amber-900', awaiting_shipping_cost: 'bg-amber-100 text-amber-900', confirmable: 'bg-sky-100 text-sky-900',
@@ -12,7 +13,7 @@ const TONE: Partial<Record<StoreInvoice['paymentStatus'], string>> = {
 
 /**
  * The invoice page, for whoever holds the order's link (`?s=` secret): status, what to pay and where, items, and the
- * address. Konfirmasi Pembayaran, Batalkan Pesanan, and Minta Refund join in the next step.
+ * address. The island adds Konfirmasi Pembayaran, Batalkan Pesanan, and Minta Refund when the order allows them.
  */
 export const GET: Handler<Env> = async (c) => {
   const number = c.req.param('number') ?? ''
@@ -23,6 +24,9 @@ export const GET: Handler<Env> = async (c) => {
   const status = BUYER_PAYMENT_LABELS[invoice.paymentStatus] ?? PAYMENT_STATUS_LABELS[invoice.paymentStatus]
   const waiting = invoice.paymentStatus === 'unpaid'
   const whatsapp = whatsappLink(general.storePhone, `Halo, saya mau tanya pesanan #${invoice.number}.`)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: general.timezone }).format(Date.now())
+  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, today }
+  const report = invoice.payment
   const copy = (value: string, label = 'Salin') => <button type="button" data-copy={value} class="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">{label}</button>
 
   return storePage(c, { title: `Invoice #${invoice.number}`, path: `/invoice/${number}`, noindex: true }, <div class="mx-auto max-w-3xl space-y-5">
@@ -56,6 +60,21 @@ export const GET: Handler<Env> = async (c) => {
       </li>)}</ul>
       {invoice.instructions && <p class="whitespace-pre-line text-sm text-muted-foreground">{invoice.instructions}</p>}
     </section>}
+
+    {invoice.paymentStatus === 'confirmable' && report && <section class="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-5 text-sky-950">
+      <h2 class="font-semibold">Konfirmasi pembayaran terkirim</h2>
+      <p class="text-sm">Toko sedang mengecek transfer {rupiah(report.amount)} dari {report.fromBank} a.n. {report.fromName} ke {report.toBank} {report.toNumber} ({report.transferDate}). Status pesanan berubah setelah pembayaran dikonfirmasi.</p>
+      {report.proof && <a href={mediaUrl(report.proof)} target="_blank" rel="noopener" class="inline-block text-sm underline">Lihat bukti transfer</a>}
+    </section>}
+
+    {invoice.paymentStatus === 'refund_requested' && <section class="space-y-1 rounded-xl border bg-card p-5">
+      <h2 class="font-semibold">Refund diminta</h2>
+      <p class="text-sm text-muted-foreground">Alasan: {invoice.refundReason}. Toko akan menghubungimu.</p>
+    </section>}
+
+    {invoice.paymentStatus === 'cancelled' && <section class="rounded-xl border bg-muted/50 p-5 text-sm">Pesanan ini sudah dibatalkan.</section>}
+
+    {(invoice.can.report || invoice.can.cancel || invoice.can.refund) && <Island page="invoice"><span /></Island>}
 
     {invoice.paymentStatus === 'cod' && <section class="rounded-xl border bg-card p-5">
       <h2 class="font-semibold">Bayar di Tempat</h2>
@@ -96,5 +115,5 @@ export const GET: Handler<Env> = async (c) => {
     </section>
 
     <p class="text-sm text-muted-foreground">Simpan tautan halaman ini untuk melihat status pesanan.{whatsapp && <> Ada pertanyaan? <a href={whatsapp} target="_blank" rel="noopener" class="text-primary underline">Hubungi toko lewat WhatsApp</a>.</>}</p>
-  </div>)
+  </div>, { data: { invoice: island } })
 }

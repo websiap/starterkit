@@ -3,11 +3,13 @@ import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { PRODUCT_LIMITS } from '@/features/shopkit/contract'
+import { compressImage } from '@/features/shopkit/image'
 import { Button } from '@/ui/components/button'
 
 async function upload(file: File): Promise<string> {
+  const blob = await compressImage(file)
   const form = new FormData()
-  form.append('file', file)
+  form.append('file', blob, blob.type === 'image/webp' ? 'image.webp' : 'image.jpg')
   const response = await fetch('/api/admin/shopkit/media', { method: 'POST', body: form })
   const data = await response.json().catch(() => ({})) as { key?: string; error?: string }
   if (!response.ok || !data.key) throw new Error(data.error ?? 'Gagal mengunggah gambar.')

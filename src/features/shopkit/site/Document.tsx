@@ -80,7 +80,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
           </div>
           <div class="space-y-1 sm:text-right">
             {whatsapp && <p><a href={whatsapp} target="_blank" rel="noopener" class="hover:text-foreground">WhatsApp {general.storePhone}</a></p>}
-            <p><a href="/produk" class="hover:text-foreground">Semua produk</a></p>
+            <p><a href="/produk" class="hover:text-foreground">Semua produk</a> · <a href="/konfirmasi" class="hover:text-foreground">Konfirmasi Pembayaran</a></p>
             <p>© {new Date().getFullYear()} {store}</p>
           </div>
         </div>

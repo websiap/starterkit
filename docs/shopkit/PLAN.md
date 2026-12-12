@@ -77,7 +77,7 @@ Rules for every step:
 - [x] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
 - [x] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
       with the race test (acceptance 7).
-- [ ] Invoice page (read-only part done with checkout), Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan;
+- [x] Invoice page (read-only part done with checkout), Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan;
       `/konfirmasi` page.
 - [ ] `/checkout/new?p[0][id]=…` compatibility (`/product/:slug` redirect is done).
 
@@ -195,3 +195,14 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `POST /api/shopkit/checkout`, `GET /api/shopkit/invoice/:number?s=`, `GET /api/shopkit/regions?q=` (local copy, no
   rate limit: it only reads). Pages: `/checkout` (island `site/CheckoutPage.tsx`, buyer data kept in localStorage
   `shopkit.buyer`) and a read-only `/invoice/:number?s=` (amount and account copy buttons via `data-copy`).
+- 2026-12-13: Phase 4 step 5. Migration `shopkit_0008_order_payments` (buyer reports with a copy of the account paid
+  to, `status` pending/accepted/rejected for staff in Phase 5; `orders.refund_reason`). Invoice actions in
+  `orders.ts`: `reportPayment` (unpaid transfer orders → `confirmable`; reduces stock when "Kurangi stok ketika" is
+  Konfirmasi Pembayaran oleh Pembeli), `cancelOrder` (unpaid, Menunggu Ongkir, or COD not yet shipped → `cancelled`,
+  stock back with reason `restore` when it was taken), `requestRefund` (paid → `refund_requested` with a reason),
+  `findOrderLink` for `/konfirmasi` (number + email or phone, 62/0 prefixes match). Stock moves for orders go through
+  one `moveOrderStock` (checkout uses it too). Limits per visitor per 15 minutes, counting every attempt that reaches
+  the store: 8 reports, 8 lookups, 20 cancels/refunds. The proof image is multipart on the report route and stored
+  only when the link can take a report; a failed report deletes it; proofs count as used media. Proof links are
+  public but unguessable (`/media/m-<random>`). `image.ts` (`compressImage`, copied from usecase/event) now shrinks
+  product images in admin too (they were uploaded raw before). Footer links to `/konfirmasi`.

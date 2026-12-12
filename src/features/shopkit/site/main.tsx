@@ -8,6 +8,7 @@ import type { StoreProduct } from '../picker'
 import { onCartCount } from './cart'
 import { CartPage } from './CartPage'
 import { CheckoutPage } from './CheckoutPage'
+import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
 import { ProductBuy } from './ProductBuy'
 
 onCartCount((count) => {
@@ -37,11 +38,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
 
 const root = document.getElementById('shopkit-root')
 if (root) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct }
+  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
     checkout: () => <CheckoutPage />,
+    invoice: () => <InvoiceActions data={data.invoice!} />,
+    lookup: () => <LookupForm />,
   }
   createRoot(root).render(<>
     {screens[root.dataset.page ?? '']?.()}

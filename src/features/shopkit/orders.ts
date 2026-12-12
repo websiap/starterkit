@@ -7,7 +7,7 @@ import { priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
 import { quoteShipping } from './couriers'
 import { nextInvoiceNumber } from './general'
-import type { CheckoutInput, CheckoutPreview, OrderCreated, PaymentStatus, StoreInvoice } from './order'
+import { REFUND_REASON_MAX, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { applyUniqueCode, pickUniqueCode, type UniqueCodeMode } from './payment'
 import { listBankAccounts } from './payments'
 import { matches, priceFor } from './pricing'
@@ -114,12 +114,8 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
       rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty)
-      if (reduce && product.trackStock && rule?.id !== undefined) {
-        const { stock } = sql.exec<{ stock: number }>('UPDATE shopkit_stock_rules SET stock = stock - ? WHERE id = ? RETURNING stock', line.qty, rule.id).one()
-        writeHistory(sql, { productId: product.id, ruleId: rule.id, productName: product.name, rule: line.variant || '*', change: -line.qty, final: stock, reason: 'checkout', ref: number, actorId: null })
-      }
     })
-    if (reduce) for (const code of new Set(cart.lines.map((l) => l.code))) refreshStockTotal(sql, find(code)!.id)
+    if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)
     return { created: { number, secret, url: `/invoice/${encodeURIComponent(number)}?s=${secret}` } }
   })
@@ -130,6 +126,7 @@ type OrderRow = {
   email: string; name: string; phone: string; address: string; region_label: string; postal_code: string; dropship_name: string | null; dropship_phone: string | null
   note: string; shipping_name: string; shipping_estimate: string; pickup: number; payment_method: StoreInvoice['paymentMethod']
   subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; grams: number
+  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null
 }
 
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
@@ -148,8 +145,118 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: row.payment_method,
     items: items.map((i) => ({ name: i.name, variant: i.variant, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty })),
     subtotal: row.subtotal, discount: row.discount, shippingCost: row.shipping_cost, uniqueCode: row.unique_code, total: row.total, grams: row.grams,
-    accounts: transfer ? listBankAccounts(sql).map(({ bank, name, number }) => ({ bank, name, number })) : [],
+    accounts: transfer ? listBankAccounts(sql).map(({ id, bank, name, number }) => ({ id: id!, bank, name, number })) : [],
     instructions: transfer ? getSetting(sql, 'shopkit.transferInstructions') : '',
     codNote: transfer ? '' : getSetting(sql, 'shopkit.codNote'),
+    payment: sql.exec<PaymentReportView>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber, from_bank AS fromBank,
+      from_name AS fromName, amount, proof, status FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`, row.id).toArray()[0] ?? null,
+    refundReason: row.refund_reason,
+    can: { report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
   }
+}
+
+const cancellable = (row: Pick<OrderRow, 'payment_status' | 'shipping_status'>) =>
+  row.payment_status === 'unpaid' || row.payment_status === 'awaiting_shipping_cost' || (row.payment_status === 'cod' && row.shipping_status === 'unshipped')
+
+/**
+ * Moves an order's items in or out of stock (`direction` -1 takes, +1 gives back), with a stock history line per
+ * item. Items whose stock rule is gone or whose product no longer tracks stock are skipped.
+ */
+function moveOrderStock(sql: SqlStorage, orderId: number, number: string, direction: -1 | 1, reason: string) {
+  const items = sql.exec<{ product_id: number; stock_rule_id: number; qty: number; variant: string; name: string }>(`SELECT i.product_id, i.stock_rule_id, i.qty, i.variant, i.name
+    FROM shopkit_order_items i JOIN shopkit_products p ON p.id = i.product_id AND p.track_stock = 1 WHERE i.order_id = ? AND i.stock_rule_id IS NOT NULL ORDER BY i.position`, orderId).toArray()
+  for (const item of items) {
+    const row = sql.exec<{ stock: number }>('UPDATE shopkit_stock_rules SET stock = stock + ? WHERE id = ? AND product_id = ? RETURNING stock', direction * item.qty, item.stock_rule_id, item.product_id).toArray()[0]
+    if (!row) continue
+    writeHistory(sql, { productId: item.product_id, ruleId: item.stock_rule_id, productName: item.name, rule: item.variant || '*', change: direction * item.qty, final: row.stock, reason, ref: number, actorId: null })
+  }
+  for (const id of new Set(items.map((i) => i.product_id))) refreshStockTotal(sql, id)
+}
+
+/** Answers of the buyer's actions, as HTTP statuses for the routes. */
+export type BuyerActionResult = { ok: true } | { status: 404 | 409 | 429; error: string } | FieldErrors
+
+/** Payment reports per visitor in 15 minutes, counted whether or not they succeed (a wrong link is a guess). */
+export const REPORT_LIMIT = 8
+/** Order lookups (`/konfirmasi`) per visitor in 15 minutes. */
+export const LOOKUP_LIMIT = 8
+const ACTION_LIMIT = 20
+const TOO_MANY = { status: 429 as const, error: 'Terlalu banyak percobaan. Coba lagi nanti.' }
+const MISSING = { status: 404 as const, error: 'Pesanan tidak ditemukan.' }
+
+const orderFor = (sql: SqlStorage, number: string, secret: string) => {
+  const row = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+  return row && secret && row.secret === secret ? row : null
+}
+const event = (sql: SqlStorage, orderId: number, type: string, detail = '') =>
+  sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, at) VALUES (?, ?, ?, ?)', orderId, type, detail, Date.now())
+
+/** Whether a report for this link would be taken: checked before storing its proof image. */
+export function canReportPayment(sql: SqlStorage, number: string, secret: string): boolean {
+  const row = orderFor(sql, number, secret)
+  return !!row && row.payment_method === 'transfer' && row.payment_status === 'unpaid'
+}
+
+export function reportPayment(storage: Storage, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string): BuyerActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): BuyerActionResult => {
+    if (reserveAttemptKeys(sql, [[`shopkit-report:${clientKey}`, REPORT_LIMIT]])) return TOO_MANY
+    const row = orderFor(sql, number, secret)
+    if (!row) return MISSING
+    if (row.payment_method !== 'transfer' || row.payment_status !== 'unpaid') return { status: 409, error: 'Pesanan ini tidak menunggu konfirmasi pembayaran.' }
+    const account = listBankAccounts(sql).find((a) => a.id === input.accountId)
+    if (!account) return { errors: { accountId: 'Pilih rekening tujuan.' } }
+    const now = Date.now()
+    sql.exec(`INSERT INTO shopkit_order_payments (order_id, transfer_date, account_id, to_bank, to_name, to_number, from_bank, from_name, amount, proof, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, input.transferDate, account.id, account.bank, account.name, account.number, input.fromBank, input.fromName, input.amount, proof, now)
+    const reduce = row.stock_status === 'not_reduced' && getSetting(sql, 'shopkit.reduceStockOn') === 'buyer_confirm'
+    sql.exec(`UPDATE shopkit_orders SET payment_status = 'confirmable', stock_status = ?, updated_at = ? WHERE id = ?`, reduce ? 'reduced' : row.stock_status, now, row.id)
+    if (reduce) moveOrderStock(sql, row.id, row.number, -1, 'checkout')
+    event(sql, row.id, 'payment_reported', `${input.fromBank} a.n. ${input.fromName}, ${input.amount}`)
+    return { ok: true }
+  })
+}
+
+export function cancelOrder(storage: Storage, number: string, secret: string, clientKey: string): BuyerActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): BuyerActionResult => {
+    if (reserveAttemptKeys(sql, [[`shopkit-action:${clientKey}`, ACTION_LIMIT]])) return TOO_MANY
+    const row = orderFor(sql, number, secret)
+    if (!row) return MISSING
+    if (!cancellable(row)) return { status: 409, error: 'Pesanan ini tidak bisa dibatalkan lagi.' }
+    sql.exec(`UPDATE shopkit_orders SET payment_status = 'cancelled', stock_status = 'not_reduced', updated_at = ? WHERE id = ?`, Date.now(), row.id)
+    if (row.stock_status === 'reduced') moveOrderStock(sql, row.id, row.number, 1, 'restore')
+    event(sql, row.id, 'cancelled', 'Dibatalkan pembeli')
+    return { ok: true }
+  })
+}
+
+export function requestRefund(storage: Storage, number: string, secret: string, reason: string, clientKey: string): BuyerActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): BuyerActionResult => {
+    if (reserveAttemptKeys(sql, [[`shopkit-action:${clientKey}`, ACTION_LIMIT]])) return TOO_MANY
+    const row = orderFor(sql, number, secret)
+    if (!row) return MISSING
+    if (row.payment_status !== 'paid') return { status: 409, error: 'Refund hanya bisa diminta untuk pesanan yang sudah dibayar.' }
+    const text = reason.trim()
+    if (text.length < 5 || text.length > REFUND_REASON_MAX) return { errors: { reason: `Tulis alasan refund (5 sampai ${REFUND_REASON_MAX} karakter).` } }
+    sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, updated_at = ? WHERE id = ?`, text, Date.now(), row.id)
+    event(sql, row.id, 'refund_requested', text)
+    return { ok: true }
+  })
+}
+
+const phoneKey = (phone: string) => { const digits = phone.replace(/\D/g, ''); return digits.startsWith('62') ? `0${digits.slice(2)}` : digits }
+
+/** `/konfirmasi`: the invoice link for an order number and its email or phone. Every lookup counts. */
+export function findOrderLink(storage: Storage, number: string, contact: string, clientKey: string): { url: string } | { status: 404 | 429; error: string } {
+  const { sql } = storage
+  return storage.transactionSync(() => {
+    if (reserveAttemptKeys(sql, [[`shopkit-lookup:${clientKey}`, LOOKUP_LIMIT]])) return TOO_MANY
+    const row = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE number = ?', number.trim().replace(/^#/, '')).toArray()[0]
+    const value = contact.trim()
+    const match = row && (value.includes('@') ? row.email === value.toLowerCase() : phoneKey(value).length >= 9 && phoneKey(value) === phoneKey(row.phone))
+    if (!row || !match) return { status: 404 as const, error: 'Pesanan tidak ditemukan. Periksa nomor pesanan dan email atau telepon.' }
+    return { url: `/invoice/${encodeURIComponent(row.number)}?s=${row.secret}` }
+  })
 }
