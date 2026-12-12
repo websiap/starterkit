@@ -14,11 +14,10 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-`wilayah/v0.3.0` (`96dc6f4`: data changelog and `wilayah:update`, no "Masuk" link, village export per provinsi,
-public MCP at `/api/v1/mcp`) is released and in the catalog. The user upgrades https://wilayah.websiap.my.id/ from
-the installer's Perbarui tab (manifest of about 11,570 files goes through the large-JSON relay); then check
-`/api/version` says 0.3.0, `/perubahan`, `/api/v1/changes.json`, `/api/v1/export/villages/35.json` (CORS and
-caching headers), the MCP endpoint with curl (initialize, tools/list, a search), and then a real client (Claude).
+Nothing in progress. https://wilayah.websiap.my.id/ runs 0.3.0, checked (PLAN Log). Open: try the MCP server from a
+real client (Claude custom connector or `claude mcp add --transport http wilayah
+https://wilayah.websiap.my.id/api/v1/mcp`); PLAN "Later" (cahyadsn's `pulau`/`luas`/`penduduk` data); run
+`bun run wilayah:update --check` now and then for new source data.
 
 ## Good to know
 

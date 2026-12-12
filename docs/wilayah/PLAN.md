@@ -113,7 +113,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
       with tests; `changes.json` and `changes/{version}.json`; first entry for `20260213-2cd4808e`.
 - [x] `/perubahan`, `/perubahan/{version}`, links from home and footer, `changes.json` on `/dokumentasi`; page tests.
 - [x] Released `wilayah/v0.3.0` on `96dc6f4` (user, 2026-12-13), with phases 8 and 9.
-- [ ] Upgrade the install (the user, from the installer) and check there.
+- [x] Upgraded https://wilayah.websiap.my.id/ to 0.3.0 (user, 2026-12-13) and checked there (Log).
 
 ### 8. Village-level export (user, 2026-12-13: per provinsi)
 - [x] `export/villages/{province}.json` in `generate.ts` (38 files); tests in `generate.test.ts`, `full-data.test.ts`
@@ -211,3 +211,9 @@ Prove the hosting before building on it; each item is a test or a recorded check
   under `/api` whose Origin is not the site's, and MCP clients send none; the plugin's `serverApi` prefix skips that
   check. Checked with curl against `vite dev` on the real data (initialize, `wilayah.search` "jogjakarta" →
   corrected "yogyakarta"); the MCP Inspector CLI (npx) was not run (blocked by the session's permissions).
+- 2026-12-13: Upgrade of the install to 0.3.0 through the installer (11,573 files). Checked there: `/api/version` 0.3.0
+  at `96dc6f4`; `changes.json` with the first entry; `/perubahan` and its version page 200, an unknown version 404;
+  `export/villages/35.json` 320 KB, 8,494 desa, CORS `*` and the `_headers` caching; no "Masuk" link; pages and
+  endpoints 200. MCP over curl: initialize (2025-11-25, server "wilayah"), four tools listed, `wilayah.search`
+  "soerabaja" → corrected "surabaya", `wilayah.postalCode` 60221, GET 405, preflight 204. Not yet tried from a
+  real AI client.
