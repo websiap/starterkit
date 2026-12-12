@@ -105,7 +105,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
       `endpoints.test.ts`, `pages.test.ts`.
 - [x] `/cari` and `/dokumentasi` explain it; bench cases for typos in `scripts/wilayah/bench.ts`.
 - [x] Released `wilayah/v0.2.0` on `b57941f` (user, 2026-12-12); the Release workflow uploaded it to the catalog.
-- [ ] Upgrade the install at https://wilayah.websiap.my.id/ (the user, from the installer) and check a typo there.
+- [x] Upgraded https://wilayah.websiap.my.id/ to 0.2.0 (user, 2026-12-12) and checked there.
 
 ### Later (pick with the user)
 - Village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
@@ -174,3 +174,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
   letter-count test before it (an edit changes the count by at most one) brought it to about 1 ms. (4) Real-data
   probes: surabya, surbaya, bandug, bekasih, jakrta selatan, semarnag, malng, denpasr, palembnag, sidoarja,
   probolingo, banyuwagi, soerabaja, djakarta, tjirebon, jogjakarta all land on the right region first.
+- 2026-12-12: Upgrade of the install to 0.2.0 through the installer (11,512 files, manifest 991 KiB, through the
+  large-JSON relay path). Checked there: `/api/version` says 0.2.0 at `b57941f`; "soerabaja" → corrected "surabaya",
+  Kota Surabaya first; "karang pilnag" → "karang pilang"; "karang pilang" has no `corrected`; `/cari?q=jogjakarta`
+  shows Kota Yogyakarta; the dictionary files carry the `_headers` CORS and caching; pages and other endpoints 200.
