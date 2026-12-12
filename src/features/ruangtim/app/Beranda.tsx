@@ -117,7 +117,8 @@ function SetupChecklist({ me }: { me: Me }) {
       {step === 'company' && <CompanyForm me={me} onDone={() => setStep('app')} />}
       {step === 'app' && <AppIdentity onDone={() => { if (!hasLogo) void save({ tipSeen: 'setup-logo' }).catch(() => {}); setStep(hasRooms ? null : 'styles') }} />}
       {step === 'styles' && <WorkStylesForm onDone={() => setStep(null)} />}
-      {step === null && me.company.people === 1 && !hasRooms && <SampleOffer me={me} />}
+      {/* Any step: trying with sample data first is the alternative to setting up for real. */}
+      {me.company.people === 1 && !hasRooms && <SampleOffer me={me} />}
       {step === null && <div className="flex flex-wrap gap-2">
         <Button onClick={() => setInviting(true)}><UserPlus />Undang tim</Button>
         {!hasRooms && <Button variant="outline" onClick={() => setStep('styles')}><LayoutGrid />Pilih cara kerja tim</Button>}

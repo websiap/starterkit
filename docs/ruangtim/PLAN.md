@@ -158,7 +158,8 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation e
       (`sample.ts`), sample people who cannot sign in, invitations held while it is there
 - [x] "Data contoh" badge, Beranda banner, "Hapus data contoh" (type HAPUS) that empties the workspace
 - [x] `bun run seed:demo` uses the same route (demo password only in `bun run dev`)
-- [ ] Browser pass on an empty local workspace
+- [x] Browser pass on an empty local workspace (2026-12-13): offer at every setup step, seed, badge, banner, Laporan,
+      held invitation, removal with HAPUS
 
 ## Open questions
 
