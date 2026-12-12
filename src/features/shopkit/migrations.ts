@@ -112,4 +112,24 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX shopkit_stock_history_product ON shopkit_stock_history(product_id, id);`,
   },
+  {
+    // Katalog: hand-picked products (shopkit_catalog_products, in order) or conditions (JSON, see catalog.ts).
+    name: 'shopkit_0003_catalogs',
+    sql: `CREATE TABLE shopkit_catalogs (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    slug TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('manual', 'auto')),
+    match TEXT NOT NULL DEFAULT 'all' CHECK(match IN ('all', 'any')),
+    conditions TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE shopkit_catalog_products (
+    catalog_id INTEGER NOT NULL REFERENCES shopkit_catalogs(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES shopkit_products(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (catalog_id, product_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX shopkit_catalog_products_product ON shopkit_catalog_products(product_id);`,
+  },
 ]

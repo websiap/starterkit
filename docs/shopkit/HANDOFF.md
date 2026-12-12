@@ -5,15 +5,17 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-shopkit` on `usecase/shopkit`. Commits are local; nothing is
 pushed.
 
-Phases 0 and 1 of [PLAN.md](PLAN.md) are done, and Phase 2 except Katalog: products with variation groups and ordered
+Phases 0 and 1 of [PLAN.md](PLAN.md) are done, and Phase 2: products with variation groups and ordered
 price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migration `shopkit_0002_products`), admin
 pages `/admin/product/list`, `/admin/product/new`, `/admin/product/edit/:code`, `/admin/product/category/list`,
-`/admin/inventory` (Kelola Stok), `/admin/product/stock/all/all` (Riwayat Stok); images nothing uses are deleted from
-R2 on save and delete. `check` and `test` are green (621 passed, 7 skipped).
+`/admin/inventory` (Kelola Stok), `/admin/product/stock/all/all` (Riwayat Stok), Katalog at
+`/admin/product/catalog/list` (manual or by conditions, `catalog.ts`, `catalogs.ts`, migration `shopkit_0003_catalogs`); images nothing uses are deleted from
+R2 on save and delete. `check` and `test` are green (628 passed, 7 skipped).
 
 ## Next
 
-Phase 2's last step, Katalog (manual and by condition), then Phase 3 (regions and shipping).
+Phase 3 (regions and shipping), starting with choosing the Indonesian region dataset and its license; ask the user
+before bundling one.
 
 ## Decisions from the user (2026-12-12)
 
@@ -31,6 +33,6 @@ delivery yet), every staff admin has full access.
   Reusable: R2 media (`usecase/event` `src/features/event/media.ts`, `app/image.ts` for browser resize), Duitku
   (`usecase/event`, `usecase/infaqlink`, `usecase/donations`), QRIS matching (`usecase/qris-bridge`), email (`mail`
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
-- Local data has one product "Kaos Polos Katun" (P-30JdI, 2×2 variations) and category "Atasan".
+- Local data has one product "Kaos Polos Katun" (P-30JdI, 2×2 variations) category "Atasan", and two catalogs.
 - Tailwind in dev does not see classes from files created while the server runs: restart the dev server.
 - zsh: in `git show "${B}:path"` keep the braces; `$B:s...` is read as a zsh modifier.

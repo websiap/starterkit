@@ -1,4 +1,6 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { CatalogInput } from './catalog'
+import * as catalogs from './catalogs'
 import type { ProductInput } from './contract'
 import * as general from './general'
 import { migrations } from './migrations'
@@ -25,6 +27,11 @@ const plugin = definePlugin({
 
     shopkitListInventory: read(({ sql }: RpcContext, search: string) => products.listInventory(sql, search)),
     shopkitAdjustStock: write(({ storage }: RpcContext, actorId: number, id: number, mode: 'add' | 'set', qty: number) => products.adjustStock(storage, actorId, id, mode, qty)),
+    shopkitListCatalogs: read(({ sql }: RpcContext) => catalogs.listCatalogs(sql)),
+    shopkitGetCatalog: read(({ sql }: RpcContext, id: number) => catalogs.getCatalog(sql, id)),
+    shopkitPreviewCatalog: read(({ sql }: RpcContext, input: CatalogInput) => catalogs.previewCatalog(sql, input)),
+    shopkitSaveCatalog: write(({ storage }: RpcContext, input: CatalogInput, id?: number) => catalogs.saveCatalog(storage, input, id)),
+    shopkitDeleteCatalog: write(({ sql }: RpcContext, id: number) => catalogs.deleteCatalog(sql, id)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
   },
 })

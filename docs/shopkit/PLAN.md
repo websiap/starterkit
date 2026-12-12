@@ -62,7 +62,7 @@ Rules for every step:
 - [ ] Archive instead of delete once orders exist (Phase 4); Markdown description rendering (copy `usecase/lms`
       `markdown.ts`, add `markdown-it`) with the storefront product page.
 - [x] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
-- [ ] Katalog (manual and by condition).
+- [x] Katalog (manual and by condition).
 
 ### 3. Regions and shipping
 - [ ] Choose the region dataset (license), bundle it, load it into `regions`/`postal_codes`; search with tests.
@@ -135,3 +135,7 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   migrations moved to `migrations.ts`. Stock rules keep ids across edits and every change writes `shopkit_stock_history`
   (history survives product deletion). Products are addressed by public code `P-xxxxx`. Reseller price rules wait for
   reseller groups (Phase 6). New Tailwind classes in new files need a dev-server restart to appear.
+- 2026-12-12: Katalog done; Phase 2 complete. Conditions are matched in code (`catalog.ts` `catalogMatches`, price =
+  lowest price), not SQL; `catalogs.ts` `catalogProductIds` is what discounts and the storefront will call. A manual
+  catalog keeps its order; a condition catalog lists newest first. The catalog preview uses plain `fetch`: a `request`
+  POST invalidates every query and would refetch the preview forever.
