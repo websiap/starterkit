@@ -90,7 +90,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] README section for the project (a shared file).
 - [x] `src/project/installer.json` (user, 2026-12-12: list it in the catalog); `release.json` in a test build
       carries the title and description.
-- [ ] Installer support, on `usecase/installer` (waits for the user's go-ahead): the `ratelimits` binding (refused
+- [x] Installer support, on `usecase/installer` (user, 2026-12-12: go ahead; commit there, not pushed): the `ratelimits` binding (refused
       today as unsupported) and `client/_headers` sent as `assets.config._headers` instead of uploaded as a file
       (today the static API would lose CORS and `Cache-Control`). Wrangler's own shape, from its source:
       `{ type: 'ratelimit', name, namespace_id, simple }` and `metadata.assets.config._headers = <file text>`.
@@ -147,3 +147,6 @@ Prove the hosting before building on it; each item is a test or a recorded check
   release with `ratelimits` and uploads `client/_headers` as a plain file, so `_headers` rules would not apply on an
   installed Worker. `bun run deploy` (Wrangler) handles both. A release zip built from this branch has
   `client/_headers` and `ratelimits` in `worker/wrangler.json`.
+- 2026-12-12: Installer support done on `usecase/installer` (local commit): `ratelimits` bound, `_headers` and
+  `_redirects` sent in `assets.config` and no longer uploaded. This branch's release zip passes the installer's
+  `readBundle`, `scriptMetadata`, and `manifestOf` (11,151 files). Not yet tried on a real account.
