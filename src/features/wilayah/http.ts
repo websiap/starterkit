@@ -29,14 +29,18 @@ function hashOf(text: string) {
   return hash.toString(16).padStart(8, '0')
 }
 
+/** Whether this client (by IP) went over the limit; counts this request. Shared by the endpoints and /cari. */
+export async function overLimit(c: Context<Env>) {
+  const { success } = await c.env.WILAYAH_LIMIT.limit({ key: c.req.header('CF-Connecting-IP') ?? 'unknown' })
+  return !success
+}
+
 /**
  * Answers a GET with `compute`'s value (null → 404). Limits the client first; then a matching `If-None-Match` is a
  * 304 and a cached answer is served as is. Only 200 and 404 are cached; a missing data build is a 503.
  */
 export async function serve(c: Context<Env>, compute: (read: Read) => Promise<unknown | null>): Promise<Response> {
-  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown'
-  const { success } = await c.env.WILAYAH_LIMIT.limit({ key: ip })
-  if (!success) return error(c, 429, 'Terlalu banyak permintaan. Coba lagi sebentar.', { 'Retry-After': String(RETRY_AFTER) })
+  if (await overLimit(c)) return error(c, 429, 'Terlalu banyak permintaan. Coba lagi sebentar.', { 'Retry-After': String(RETRY_AFTER) })
 
   const origin = new URL(c.req.url).origin
   const version = (await readJson<{ version: string }>(c.env, origin, 'version.json'))?.version

@@ -28,18 +28,27 @@ async function fromAssets(env: Cloudflare.Env, origin: string, path: string): Pr
   return response.text()
 }
 
+const identity = (text: string) => text
+
+/** One file under public/api/v1 as text, or null when there is no such file. */
+export const readText = (env: Cloudflare.Env, origin: string, path: string) => remember(env, origin, path, identity)
+
 /** One file under public/api/v1, parsed, or null when there is no such file. */
-export async function readJson<T>(env: Cloudflare.Env, origin: string, path: string): Promise<T | null> {
-  if (memory.has(path)) {
-    const value = memory.get(path)
-    memory.delete(path)
-    memory.set(path, value)
+export const readJson = <T>(env: Cloudflare.Env, origin: string, path: string) =>
+  remember<T>(env, origin, path, text => JSON.parse(text) as T)
+
+async function remember<T>(env: Cloudflare.Env, origin: string, path: string, parse: (text: string) => T): Promise<T | null> {
+  const key = `${parse === identity ? 'text' : 'json'}:${path}`
+  if (memory.has(key)) {
+    const value = memory.get(key)
+    memory.delete(key)
+    memory.set(key, value)
     return value as T
   }
   const text = override ? await override(path) : await fromAssets(env, origin, path)
   if (text === null) return null
-  const value = JSON.parse(text) as T
-  memory.set(path, value)
+  const value = parse(text)
+  memory.set(key, value)
   while (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value!)
   return value
 }

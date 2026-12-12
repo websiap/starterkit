@@ -5,20 +5,23 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`, no
 upstream set). Commits are local; nothing is pushed.
 
-Phases 0–3 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
+Phases 0–4 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
 (`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`) with ETag/304, Cache API, CORS, and a
-120/min per-IP limit (`WILAYAH_LIMIT`). `check` and `test` are green (69 files, 656 passed, 1 skipped).
+120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
+`/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled. `check` and `test`
+are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phase 4, step 1: `src/project/config.ts` disables `home` and `notes`; the plugin serves `/`, `/app` (→ `/admin`),
-and `/admin` with the data version and counts. Then `/cari`, `/dokumentasi`, `/atribusi`, `/atribusi.txt`.
+Phase 5 (wrap-up): a README section for the project, `src/project/installer.json` only if the user wants a catalog
+release (check first that the web installer sends `public/_headers`), and a note for shopkit's session with the
+export URL and shape. Ask the user before pushing, deploying, or releasing.
 
 ## Good to know
 
 - Dev server for this worktree: `bun run dev --port 5178 --strictPort` (5173–5176 are used by other worktrees).
-  Local account `admin` / `Password123!@#`, created on `/setup` when local data is new.
+  Local account `admin` / `Password123!@#` exists in this worktree's local data (created 2026-12-12).
 - Never hand-edit `public/api/v1/`: change the generator, run `bun run wilayah:data && bun run wilayah:build`, commit.
   `full-data.test.ts` regenerates and compares when `data/wilayah/` exists; without it (CI) that test skips.
 - After a change to search, run `bun scripts/wilayah/bench.ts`; the worst warm case is about 6 ms (Free: 10 ms CPU).
@@ -26,6 +29,8 @@ and `/admin` with the data version and counts. Then `/cari`, `/dokumentasi`, `/a
   `bun run build && bunx vite preview --port 5178 --strictPort`. On preview, `OPTIONS` is answered by Vite itself.
 - The Vitest pool has no asset layer and no `env.ASSETS`: tests call `useFileReader` (`files.ts`) with files from
   `generate(input())` (`fixture.ts`), and reset it after each test.
+- Browser checks: chrome-devtools-axi with `CHROME_DEVTOOLS_AXI_SESSION=wilayah`; see PLAN Log, Phase 4, for the
+  360 px workaround.
 - Starter quirk: `/api` responses get `Cache-Control: no-store` on the context; set headers with `c.header` to win.
 - `scripts/release.ts` on `main` runs `vite build` directly and `bun run deploy` runs `bun run build`; neither runs a
   project script first, which is why the generated files are committed. The release zip is 6.2 MB.

@@ -80,9 +80,11 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Checked with the real files on `vite dev` and on `vite preview` (headers, 304, 404 cached).
 
 ### 4. Pages
-- [ ] `src/project/config.ts`: disable `home` and `notes`; `/app` → `/admin`; `/admin` with version and counts.
-- [ ] `/` and `/cari`, `/dokumentasi` with examples from the real files and "Coba" forms, `/atribusi`,
-      `/atribusi.txt`, footer credit, `LICENSE-DATA.txt`; 360 px check in the browser (acceptance 9).
+- [x] `src/project/config.ts`: disable `home` and `notes`; `/app` → `/admin`; `/admin` with version and counts.
+- [x] `/` and `/cari`, `/dokumentasi` with examples from the real files and "Coba" forms (`/coba`), `/atribusi`,
+      `/atribusi.txt`, footer credit (`src/project/public.tsx`), `src/project/public.css`; `pages.test.ts`
+      (acceptance 9).
+- [x] Browser check: no horizontal overflow at 360 px on every public page; screenshots at 500 px and desktop.
 
 ### 5. Wrap-up
 - [ ] README section for the project (a shared file), `src/project/installer.json` if the user wants a catalog
@@ -128,3 +130,9 @@ Prove the hosting before building on it; each item is a test or a recorded check
   for plain names brought it to about 6 ms, cold about 10 ms including file reads. (6) "bandung" listed kecamatan
   Bandung before Kota/Kabupaten Bandung; opening level words no longer count against an exact match.
 
+
+- 2026-12-12: Phase 4 done. Found on the way: (1) JSX drops the space at a line break next to an element
+  (`kabupaten/kota,\n<code>` renders without a space); the docs page uses `{' '}` there. (2) With `home` and `notes`
+  disabled, the MCP tests that use notes and `site-layout.test.ts` (a project `Layout`) skip by design: 639 passed,
+  9 skipped. (3) chrome-devtools-axi: the window does not go below 500 px, and screenshots fail after
+  `emulate --viewport`; check 360 px overflow with emulation and `eval`, take screenshots without it.

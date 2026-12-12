@@ -260,18 +260,26 @@ approval). Going back is a Cloudflare rollback to the previous Worker version, o
 ## Pages
 
 The plugin serves `/` (so `home` is disabled) and the docs; `notes` is disabled. Public pages are Hono JSX without
-client JavaScript, in Indonesian, in the starter's public layout:
+client JavaScript, in Indonesian. `src/project/public.tsx` replaces the starter's frame: its header plus links to
+`/cari` and `/dokumentasi`, and a footer crediting the data ("Data wilayah dan kode pos © 2017-2025 Cahya DSN,
+berlisensi MIT", linking to `/atribusi`) on every public page, the 404 page included. `src/project/head.tsx` adds
+`src/project/public.css` to public pages only.
 
-- `/`: what the API is, a search box (a plain `GET` form to `/cari`, results rendered on the server from the search
-  endpoint's code), the data version and counts, links to the docs and attribution.
-- `/dokumentasi`: each file and endpoint with its parameters, a `curl` and a `fetch` example and an example response
-  taken from the real files, and a "Coba" form per endpoint (a plain `GET` form opening the JSON in a new tab). Also
-  caching and ETag, the rate limit, errors, the wilayah.id-compatible base URL, and the note that `_index/` is
-  internal.
-- `/atribusi`: the sources, the Kepmendagri reference, the full MIT notices of both repositories, the data version.
-  Also `/atribusi.txt` as plain text.
-- `/app` sends to `/admin`; `/admin` shows the data version and counts (from `version.json`) next to the starter's
-  admin pages. No data management in the admin.
+- `/`: what the API is, a search box (a plain `GET` form to `/cari`), the counts, a `curl` line, links to the docs
+  and attribution, and the source line from `version.json`.
+- `/cari?q=`: the search endpoint's code rendered as a list (up to 50), each result linking to its
+  `/api/v1/regions/{code}`. Same query rules and the same per-IP limit as the endpoint (`overLimit` in `http.ts`);
+  a refused query answers `400` with the reason.
+- `/dokumentasi`: each file and endpoint with its parameters, a `curl` and a `fetch` example with the request's own
+  base URL, and an example response read from the deployed files (lists cut to two items). Also caching and ETag,
+  the rate limit, errors, wilayah.id compatibility, and the note that `_index/` is internal.
+- "Coba": a plain `GET` form per endpoint to `/coba?jenis=…&kode=…` (or `q=` for search), which checks the code's
+  shape and redirects (`302`) to the API URL in a new tab; a GET form cannot put a value into a path.
+- `/atribusi`: the sources pinned to their commits, the decree, the data version, and `LICENSE-DATA.txt` (both MIT
+  notices) in full. `/atribusi.txt` serves that file as plain text.
+- `/app` sends an admin to `/admin` (another account sees a short note); `/admin` ("Data wilayah") shows the counts,
+  the version, and the sources' dates and commits from `version.json`, and how data is updated (build and deploy).
+  No data management in the admin.
 
 ## Security and privacy
 
