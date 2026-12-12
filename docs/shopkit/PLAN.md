@@ -43,20 +43,21 @@ Rules for every step:
 - [ ] Baseline `bun run check && bun run test` green; first commit.
 
 ### 1. Foundations
-- [ ] `src/project/config.ts`: disable `home` and `notes`; nav order and labels per SPEC (Berdu's menu).
-- [ ] Plugin skeleton `src/features/shopkit/` (`plugin.ts`, `contract.ts`, `server.ts`, `client.ts`), `/` placeholder
+- [x] `src/project/config.ts`: disable `home` and `notes`; nav order and labels per SPEC (Berdu's menu).
+- [x] Plugin skeleton `src/features/shopkit/` (`plugin.ts`, `contract.ts`, `server.ts`, `client.ts`), `/` placeholder
       storefront, `/app` → `/admin`, `/admin` Home placeholder; verify that `/admin/settings/general` coexists with
       the starter's `/admin/settings`.
-- [ ] Settings General (`settings.ts`): store name, time zone, address (region later), product defaults, Kurangi stok
+- [x] Settings General (`settings.ts`): store name, time zone, address (region later), product defaults, Kurangi stok
       ketika, expiry and warning, invoice prefix/format/start, unpaid reminder. Page `/admin/settings/general`.
-- [ ] Order number generator (pure, all 8 formats, time-zone aware) with tests; counters table in `shopkit_0001`.
-- [ ] R2 binding `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`; media upload route copied from
+- [x] Order number generator (pure, all 8 formats, time-zone aware) with tests; counters table in `shopkit_0001`.
+- [x] R2 binding `FILES` in `wrangler.jsonc` and `src/project/env.d.ts`; media upload route copied from
       `usecase/event` with its tests.
 
 ### 2. Products
 - [ ] `pricing.ts`: rule resolution for price (with reseller group and min qty), stock, weight; combination listing
       and uncovered-combination warnings. Unit tests first (SPEC acceptance 1).
 - [ ] Migration `shopkit_0002_products`: products, images, groups, options, rules, stock history, categories.
+- [ ] Remove images nothing uses (`removeUnused` from `usecase/event`), now that products reference them.
 - [ ] Admin: product list, form (General, Variasi, Harga, Stok, Berat), duplicate, delete (archive when ordered).
 - [ ] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
 - [ ] Katalog (manual and by condition).
@@ -122,3 +123,8 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
 ## Log
 
 - 2026-12-12: Berdu trial explored (admin, buyer flow, apps, import samples, API docs). Project named `shopkit`.
+- 2026-12-12: Phase 1 done. Store settings are hidden `shopkit.*` settings edited on `/admin/settings/general` (pattern of
+  the `brand` plugin); Nama Toko is `site.title`. Server code for settings and counters is in `general.ts` (no single
+  `server.ts`). `/app` sends admins to `/admin` (members see a no-access note; a project filter lands admins on
+  `/admin` after login). Sub-pages of a menu are tabs (`admin/SectionNav.tsx`). The upload route exists; deleting
+  unused images waits for products (Phase 2).

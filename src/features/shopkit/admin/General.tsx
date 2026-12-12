@@ -1,0 +1,164 @@
+/** @jsxImportSource react */
+// Pengaturan > General, laid out as in Berdu: the store on the left, product and order rules in the right column.
+import { useMemo, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Checkbox } from '@/ui/components/checkbox'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Textarea } from '@/ui/components/textarea'
+import { PageHeader } from '@/ui/page'
+import { request, RequestError, useUnsaved } from '@/ui/shared'
+import { updatePublicSettings } from '@/ui/site'
+import {
+  EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER,
+  type GeneralSettings, type InvoiceFormat,
+} from '../contract'
+import { formatInvoice, localDate } from '../invoice'
+import { SectionNav, SETTINGS_LINKS } from './SectionNav'
+
+const API = '/api/admin/shopkit/general'
+
+export default function GeneralRoute() {
+  // The form reads `data` once, so never show a cached copy a refetch could not update.
+  const { data, error } = useQuery<GeneralSettings>({ queryKey: [API], gcTime: 0, refetchOnWindowFocus: false })
+  return <div className="space-y-6">
+    <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
+    {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
+      : data ? <GeneralForm initial={data} /> : <p role="status">Memuat pengaturan…</p>}
+  </div>
+}
+
+type Option = { value: string; label: string }
+
+function Field({ id, label, error, hint, children, className }: { id: string; label: string; error?: string; hint?: string; children: ReactNode; className?: string }) {
+  return <div className={className ?? 'space-y-1.5'}>
+    <Label htmlFor={id}>{label}</Label>
+    {children}
+    {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
+    {error && <p id={`${id}-error`} className="text-xs text-destructive">{error}</p>}
+  </div>
+}
+
+function Select({ id, value, options, onChange, invalid }: { id: string; value: string; options: Option[]; onChange: (value: string) => void; invalid?: boolean }) {
+  return <select id={id} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
+    value={value} onChange={(event) => onChange(event.target.value)}>
+    {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select>
+}
+
+function Side({ title, children }: { title: string; children: ReactNode }) {
+  return <Card className="gap-4 py-4">
+    <CardHeader className="px-4"><CardTitle className="text-sm">{title}</CardTitle></CardHeader>
+    <CardContent className="space-y-3 px-4">{children}</CardContent>
+  </Card>
+}
+
+function GeneralForm({ initial }: { initial: GeneralSettings }) {
+  const [form, setForm] = useState(initial)
+  const [baseline, setBaseline] = useState(initial)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
+  useUnsaved(dirty, busy)
+
+  const set = <K extends keyof GeneralSettings>(key: K) => (value: GeneralSettings[K]) => setForm((current) => ({ ...current, [key]: value }))
+  const text = (key: 'storeName' | 'storeAddress' | 'storePostalCode' | 'storePhone' | 'invoicePrefix') =>
+    ({ id: key, value: form[key], onChange: (event: { target: { value: string } }) => set(key)(event.target.value), 'aria-invalid': errors[key] ? true : undefined })
+
+  const preview = useMemo(() => {
+    const start = Number.isInteger(form.invoiceStart) && form.invoiceStart > 0 ? form.invoiceStart : 1
+    return formatInvoice(form.invoiceFormat, form.invoicePrefix, localDate(Date.now(), form.timezone), start)
+  }, [form.invoiceFormat, form.invoicePrefix, form.invoiceStart, form.timezone])
+
+  async function save() {
+    if (busy) return
+    setBusy(true); setErrors({})
+    try {
+      const saved = await request<GeneralSettings>(API, 'PUT', form)
+      setForm(saved); setBaseline(saved)
+      updatePublicSettings({ 'site.title': saved.storeName })
+      toast.success('Pengaturan tersimpan.')
+    } catch (error) {
+      const fields = error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined
+      if (fields) setErrors(fields)
+      toast.error(fields ? 'Periksa isian yang ditandai.' : error instanceof Error ? error.message : 'Gagal menyimpan pengaturan.')
+    } finally { setBusy(false) }
+  }
+
+  return <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void save() }}>
+    <PageHeader title="General" description="Identitas toko dan aturan dasar produk serta order."
+      actions={<>
+        {dirty && <span className="text-xs text-amber-700" role="status">Ada perubahan belum disimpan</span>}
+        <Button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+      </>} />
+    {errors.form && <Alert variant="destructive" role="alert"><AlertDescription>{errors.form}</AlertDescription></Alert>}
+    <fieldset disabled={busy} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-6">
+        <Card><CardContent className="space-y-4">
+          <Field id="storeName" label="Nama Toko" error={errors.storeName}><Input {...text('storeName')} required maxLength={80} /></Field>
+          <Field id="timezone" label="Zona Waktu" error={errors.timezone}>
+            <Select id="timezone" value={form.timezone} options={TIMEZONES} onChange={set('timezone')} invalid={!!errors.timezone} />
+          </Field>
+        </CardContent></Card>
+        <Card>
+          <CardHeader><CardTitle>Alamat</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">Dipakai sebagai alamat asal pengiriman dan tampil di invoice. Pencarian kecamatan menyusul bersama pengaturan ongkir.</p>
+            <Field id="storeAddress" label="Alamat" error={errors.storeAddress}><Textarea {...text('storeAddress')} maxLength={500} placeholder="Jl. Contoh No. 1, Kecamatan, Kota, Provinsi" /></Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="storePostalCode" label="Kode Pos" error={errors.storePostalCode}><Input {...text('storePostalCode')} inputMode="numeric" maxLength={5} placeholder="12345" /></Field>
+              <Field id="storePhone" label="Telepon" error={errors.storePhone}><Input {...text('storePhone')} inputMode="tel" maxLength={30} placeholder="+62811…" /></Field>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+      <div className="space-y-4">
+        <Side title="Pengaturan Produk">
+          <div className="flex items-start gap-2">
+            <Checkbox id="allowBackorder" checked={form.allowBackorder} onCheckedChange={(checked) => set('allowBackorder')(checked === true)} />
+            <Label htmlFor="allowBackorder" className="font-normal leading-snug">Tetap bisa dibeli walau stok habis (Default)</Label>
+          </div>
+          <Field id="outOfStock" label="Setelah stok habis" error={errors.outOfStock}>
+            <Select id="outOfStock" value={form.outOfStock} options={OUT_OF_STOCK} onChange={set('outOfStock')} />
+          </Field>
+        </Side>
+        <Side title="Manajemen Order">
+          <Field id="reduceStockOn" label="Kurangi stok ketika" error={errors.reduceStockOn}>
+            <Select id="reduceStockOn" value={form.reduceStockOn} options={REDUCE_STOCK_ON} onChange={set('reduceStockOn')} />
+          </Field>
+          <div className="space-y-3">
+            <Field id="expireAfter" label="Expired Setelah" error={errors.expireAfter} hint="Order belum dibayar.">
+              <Select id="expireAfter" value={form.expireAfter} options={EXPIRE_AFTER} onChange={set('expireAfter')} />
+            </Field>
+            <Field id="expiryWarning" label="Peringatan Expired" error={errors.expiryWarning}>
+              <Select id="expiryWarning" value={form.expiryWarning} options={EXPIRY_WARNING} onChange={set('expiryWarning')} invalid={!!errors.expiryWarning} />
+            </Field>
+          </div>
+        </Side>
+        <Side title="Nomor Invoice">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
+            <Field id="invoicePrefix" label="Prefix" error={errors.invoicePrefix}><Input {...text('invoicePrefix')} maxLength={10} placeholder="TOKO_" /></Field>
+            <Field id="invoiceFormat" label="Format" error={errors.invoiceFormat}>
+              <Select id="invoiceFormat" value={form.invoiceFormat} options={INVOICE_FORMAT_OPTIONS} onChange={(value) => set('invoiceFormat')(value as InvoiceFormat)} />
+            </Field>
+          </div>
+          <Field id="invoiceStart" label="Nomor mulai" error={errors.invoiceStart}>
+            <Input id="invoiceStart" type="number" min={1} step={1} value={Number.isFinite(form.invoiceStart) ? form.invoiceStart : ''}
+              aria-invalid={errors.invoiceStart ? true : undefined} onChange={(event) => set('invoiceStart')(event.target.valueAsNumber)} />
+          </Field>
+          <p className="text-xs text-muted-foreground">Contoh nomor order: <span className="font-mono text-foreground">#{preview}</span></p>
+        </Side>
+        <Side title="Order Belum Dibayar">
+          <Field id="unpaidReminder" label="Kirim Pengingat (1)" error={errors.unpaidReminder} hint="Email ke pembeli setelah order dibuat.">
+            <Select id="unpaidReminder" value={form.unpaidReminder} options={UNPAID_REMINDER} onChange={set('unpaidReminder')} />
+          </Field>
+        </Side>
+      </div>
+    </fieldset>
+  </form>
+}

@@ -1,0 +1,21 @@
+/** @jsxImportSource react */
+import { NavLink } from 'react-router-dom'
+import { cn } from '@/ui/utils'
+
+export type SectionLink = { to: string; label: string }
+
+/** The pages of one menu, as tabs under the header (Berdu's second column). */
+export function SectionNav({ links, label }: { links: SectionLink[]; label: string }) {
+  return <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b">
+    {links.map((link) => <NavLink key={link.to} to={link.to} end className={({ isActive }) => cn(
+      'whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors',
+      isActive ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+    )}>{link.label}</NavLink>)}
+  </nav>
+}
+
+/** Pengaturan's pages. Pembayaran and Pengiriman join in Phases 3 and 4. */
+export const SETTINGS_LINKS: SectionLink[] = [
+  { to: '/admin/settings/general', label: 'General' },
+  { to: '/admin/users', label: 'Staf' },
+]

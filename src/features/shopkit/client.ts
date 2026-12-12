@@ -1,0 +1,11 @@
+import { Home, Settings } from 'lucide-react'
+import { defineClient } from '@/ui/pages'
+
+// The sidebar follows Berdu's menu order. Entries join as their pages are built (PLAN.md); sub-pages of a menu are
+// tabs on its pages (SectionNav), like Berdu's second column.
+export default defineClient({
+  nav: [
+    { area: 'admin', path: '/admin', label: 'Home', icon: Home, order: 0 },
+    { area: 'admin', path: '/admin/settings/general', label: 'Pengaturan', icon: Settings, order: 70 },
+  ],
+})

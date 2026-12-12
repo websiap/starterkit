@@ -1,0 +1,39 @@
+// Store settings. All are edited on Shopkit's own pages (Pengaturan > General, like Berdu), not on the starter's
+// settings page, so all are hidden there. Pure: the admin bundle and the Durable Object both import this file.
+import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
+
+const section = 'shopkit'
+
+const declaration = defineSettings({
+  sections: [{ id: section, title: 'Toko', order: 50 }],
+  settings: {
+    'shopkit.timezone': { section, type: 'select', label: 'Zona Waktu', default: 'Asia/Jakarta', options: TIMEZONES, hidden: true },
+    'shopkit.storeAddress': { section, type: 'textarea', label: 'Alamat', default: '', maxLength: 500, hidden: true },
+    'shopkit.storePostalCode': {
+      section, type: 'text', label: 'Kode Pos', default: '', maxLength: 5, hidden: true,
+      validate: (value) => (value && !/^\d{5}$/.test(value) ? 'Kode pos terdiri dari 5 angka.' : null),
+    },
+    'shopkit.storePhone': {
+      section, type: 'text', label: 'Telepon', default: '', maxLength: 30, hidden: true,
+      validate: (value) => (/^[0-9+()\- ]*$/.test(value) ? null : 'Telepon hanya berisi angka, spasi, +, -, dan tanda kurung.'),
+    },
+    'shopkit.allowBackorder': { section, type: 'boolean', label: 'Tetap bisa dibeli walau stok habis (Default)', default: true, hidden: true },
+    'shopkit.outOfStock': { section, type: 'select', label: 'Setelah stok habis', default: 'keep', options: OUT_OF_STOCK, hidden: true },
+    'shopkit.reduceStockOn': { section, type: 'select', label: 'Kurangi stok ketika', default: 'checkout', options: REDUCE_STOCK_ON, hidden: true },
+    'shopkit.expireAfter': { section, type: 'select', label: 'Expired Setelah', default: '20160', options: EXPIRE_AFTER, hidden: true },
+    'shopkit.expiryWarning': { section, type: 'select', label: 'Peringatan Expired', default: '10080', options: EXPIRY_WARNING, hidden: true },
+    'shopkit.invoicePrefix': {
+      section, type: 'text', label: 'Prefix', default: '', maxLength: 10, hidden: true,
+      validate: (value) => (/^[A-Za-z0-9_-]*$/.test(value) ? null : 'Prefix hanya berisi huruf, angka, - dan _.'),
+    },
+    'shopkit.invoiceFormat': { section, type: 'select', label: 'Format', default: 'YYMMDD000001', options: INVOICE_FORMAT_OPTIONS, hidden: true },
+    'shopkit.invoiceStart': { section, type: 'number', label: 'Nomor mulai', default: 1, min: 1, max: 999_999_999, integer: true, hidden: true },
+    'shopkit.unpaidReminder': { section, type: 'select', label: 'Kirim Pengingat (1)', default: 'never', options: UNPAID_REMINDER, hidden: true },
+  },
+})
+export default declaration
+
+declare module '@/features/settings/define' {
+  interface SettingValues extends ValuesOf<typeof declaration> {}
+}
