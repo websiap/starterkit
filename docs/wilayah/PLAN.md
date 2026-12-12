@@ -27,7 +27,8 @@ Rules for every step:
   with `cors: true` (as `usecase/sheetapi`), reading the static files through `env.ASSETS`.
 - **One plugin** `wilayah`; `home` and `notes` disabled; the plugin serves `/`, the docs pages, `/app` (→ `/admin`),
   and `/admin`.
-- **Rate limit** = Workers Rate Limiting binding as `usecase/installer`'s `relay.ts` (pending open question 4).
+- **Generated files committed**; English paths and keys; custom subdomain (Cache API layer used) (user, 2026-12-12).
+- **Rate limit** = Workers Rate Limiting binding as `usecase/installer`'s `relay.ts` (120 requests per minute per IP).
 
 ## Steps
 
@@ -37,18 +38,21 @@ Rules for every step:
 - [x] Baseline `bun run check` and `bun run test` green (63 files, 608 passed, 1 skipped).
 - [x] Source files checked (counts in SPEC, "Source data"); reuse survey; Free plan limits read.
 - [x] SPEC.md, PLAN.md, HANDOFF.md, AGENTS.project.md written; rewritten for the static approach.
-- [ ] User answers the open questions in SPEC.md.
+- [x] User answered the open questions (2026-12-12): all proposals accepted, custom subdomain, typo tolerance later.
 
 ### 1. Spike: static files on this starter
-Prove the hosting before building on it; each item is a test or a recorded check.
-- [ ] A hand-written sample `public/api/v1/provinces.json` and `public/_headers`: served by `vite dev`, by
-      `vite preview` with the `_headers` CORS and `Cache-Control` and an `ETag`/`304`, and copied by `vite build`
-      into the client output. Does the starter's Worker (404 handler, SPA routes) ever see a path that has a file?
-- [ ] `assets.binding: "ASSETS"` in `wrangler.jsonc`: `env.ASSETS.fetch` works in `vite dev`, `vite preview`, and the
-      Vitest pool (if not in Vitest, the endpoints take a file loader so tests inject one).
-- [ ] A missing file under `/api/v1/` reaches the plugin's `serverApi` and answers `404` JSON with CORS.
-- [ ] `scripts/release.ts` (dry build) includes `public/api/v1/` in the zip; record its size against the installer.
-- [ ] Remove the sample; record findings in the Log.
+Prove the hosting before building on it; each item is a test or a recorded check (findings in the Log).
+- [x] A sample `public/api/v1/provinces.json` and `public/_headers`: served by `vite dev` (without `_headers`), by
+      `vite preview` with the `_headers` CORS and `Cache-Control`, a quoted `ETag` and `304`, and copied by
+      `vite build` into `dist/client/`. A path with a file never reaches the Worker; `/`, `/app`, `/admin`,
+      `/api/version` behave as before.
+- [x] `"assets": { "binding": "ASSETS" }` in `wrangler.jsonc`, typed in `src/project/env.d.ts`: `env.ASSETS.fetch`
+      works in `vite dev` and `vite preview`, not in the Vitest pool, so the endpoints take a file reader and tests
+      inject one built by the generator.
+- [x] Plugin `wilayah` with `serverApi` `/api/v1` (`cors: true`): a missing file answers `404` JSON with CORS, a
+      preflight `204` with CORS, without a session (`src/features/wilayah/api.test.ts`).
+- [x] `scripts/release.ts` puts `client/_headers` and `client/api/v1/` in the zip (Worker 260 KiB compressed).
+- [x] Sample removed; `public/_headers` and the binding kept.
 
 ### 2. Build
 - [ ] `scripts/wilayah-sources.json` (pinned commits), `bun run wilayah:data` downloading into gitignored
@@ -58,7 +62,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [ ] `generate.ts`: validation and every file of SPEC "Files" as a pure map path → JSON; tests for shapes, `meta`,
       determinism, the file-count guard (acceptance 1, 3, 5, 7).
 - [ ] `bun run wilayah:build`: writes `public/api/v1/`, removes stale files, prints counts and the diff against the
-      previous build. Generate the real files and commit them (per open question 1).
+      previous build. Generate the real files and commit them.
 
 ### 3. Worker endpoints
 - [ ] Plugin skeleton `src/features/wilayah/` (`plugin.ts` with `serverApi`, `contract.ts`, `client.ts`), file reader
@@ -79,7 +83,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
       release, HANDOFF note for shopkit Phase 3 (export URL and shape).
 
 ### Later (pick with the user)
-- Typo-tolerant search; village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
+- Typo-tolerant search (user, 2026-12-12: noted, not now); village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
   (`wilayah.search`); a public changelog of data versions.
 
 ## Log
@@ -94,3 +98,12 @@ Prove the hosting before building on it; each item is a test or a recorded check
   each), `_headers` supported (100 rules, not applied to Worker responses), a path without a file goes to the
   Worker. Measured: 2,830 three-letter search shards (largest 85 KB), 471 postal shards, `names.json` 200 KB; about
   11,140 files in all.
+- 2026-12-12: Phase 1 spike done. Findings: (1) `vite dev` serves `public/` itself with `Cache-Control: no-cache`
+  and a weak ETag and ignores `_headers`; `vite preview` (miniflare) applies `_headers` (also with `#` comments) and
+  answers `If-None-Match` with `304`. (2) `OPTIONS` on preview is answered by Vite's own CORS middleware, so the
+  Worker's preflight is tested in Vitest instead; `POST` to a static file gets `405` from the asset layer. (3) The
+  Vitest pool calls the Worker directly, without the asset layer and without `env.ASSETS`: endpoint tests inject a
+  file reader. (4) The web installer (`usecase/installer` `deploy/assets.ts`) uploads assets in Cloudflare's buckets,
+  so 11,000 files are few requests, but nothing there mentions `_headers`; `wrangler deploy` (our `bun run deploy`)
+  sends it. Check the installer before a catalog release (Phase 5).
+

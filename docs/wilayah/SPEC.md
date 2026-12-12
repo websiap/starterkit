@@ -156,7 +156,8 @@ is not an asset, so the request goes to the Worker, which answers `404` JSON wit
 
 Three endpoints compute an answer from the static files. They live in the plugin `wilayah` as `serverApi`
 `/api/v1` with `cors: true` (the pattern of `usecase/sheetapi`): no session, CORS `*`, `OPTIONS` answered. They read
-files with `env.ASSETS.fetch` (binding `ASSETS` in `wrangler.jsonc`) and keep parsed files in isolate memory (a
+files with `env.ASSETS.fetch` (binding `ASSETS` in `wrangler.jsonc`) through a small file reader, replaced in tests
+because the Vitest pool has no asset layer, and keep parsed files in isolate memory (a
 bounded LRU, a few MB). Each answer carries `Cache-Control: public, max-age=3600`, an `ETag` of the data version and
 the URL, `304` on a matching `If-None-Match`, and goes through the Cache API keyed by URL and data version when it
 works. Errors are Indonesian in `{ "error": "…" }`: a bad code or query shape `400`, an unknown code `404`.
@@ -179,7 +180,7 @@ least three letters. The endpoint loads the shard of each query word (at most fo
 has a word starting with one of the query words, and keeps those where every query word starts a word of the full
 path (own name and parents, from `names.json`). Ranking: all words in the own name first, then an exact name match,
 then a higher level (provinsi before desa), then a shorter path, then the code. `level` filters; `limit` is 1–50,
-default 10. No typo tolerance in the first version (open question 2).
+default 10. No typo tolerance in the first version (decided; noted under PLAN "Later").
 
 ### Detail
 
@@ -217,7 +218,7 @@ permintaan. Coba lagi sebentar." }`.
 - `usecase/installer` uses the Workers Rate Limiting binding (`ratelimits` in `wrangler.jsonc`, `RELAY_LIMIT.limit({ key })`
   in `src/features/installer/relay.ts`). Copied here as `WILAYAH_LIMIT`. It is approximate and per location, enough
   to stop one client from spending the daily Worker quota.
-- If the binding does not work on Free (open question 4), the fallback is `RateWindows` from `main`'s
+- If the binding does not work on Free, the fallback is `RateWindows` from `main`'s
   `mcp/limits.ts`, held in the isolate's memory.
 
 ## Build and data updates
@@ -236,7 +237,7 @@ permintaan. Coba lagi sebentar." }`.
 Parsing and generating are pure functions in `src/features/wilayah/` (`parse.ts`, `generate.ts`), tested in Vitest;
 the script only reads and writes files.
 
-The generated files are committed (open question 1): deploys, `vite build`, the release workflow of `main`
+The generated files are committed (decided 2026-12-12): deploys, `vite build`, the release workflow of `main`
 (`scripts/release.ts` runs `vite build` directly, before any project script), and `vite dev` all see them without a
 new hook on `main`, and a data update shows up in review as a diff of the regions that changed. A data update is
 then: change the pinned commits, `wilayah:data`, `wilayah:build`, review the summary, commit, deploy (with the user's
@@ -295,15 +296,11 @@ checked in CI either way):
 8. More than the limit from one IP in a minute answers `429` (binding mocked in tests).
 9. `/`, `/cari`, `/dokumentasi`, `/atribusi` render without a session, show the copyright notices, and fit 360 px.
 
-## Open questions
+## Decisions on the open questions (user, 2026-12-12)
 
-1. **Commit the generated files** (about 11,140 files, roughly 12 MB) as proposed, so deploy and the release workflow
-   need no change on `main`? The alternative is a build hook on `main` that runs a project script before `vite build`
-   (a starter change, done there first).
-2. **Search.** Word-prefix matching from three letters enough for the first version, or typo tolerance too?
-3. **Paths and keys.** English like wilayah.id (proposed: it makes the list files double as the compatible API), or
-   Indonesian?
-4. **Rate limit** on the three Worker endpoints: the Rate Limiting binding at 120 requests per minute per IP, with
-   the in-memory fallback only if the binding fails on Free?
-5. **Domain.** Will it run on a custom domain? The Cache API (an optional layer for the Worker endpoints) may not
-   work on `*.workers.dev`.
+1. The generated files are committed; no build hook on `main`.
+2. Search is word-prefix matching from three letters. Typo tolerance is noted for later (PLAN, "Later").
+3. Paths and keys are English, as wilayah.id.
+4. Rate limit: the Rate Limiting binding at 120 requests per minute per IP on the Worker endpoints, with the
+   in-memory fallback only if the binding fails on Free.
+5. It runs on a custom subdomain, so the Cache API layer is used.

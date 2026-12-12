@@ -3,6 +3,7 @@
   "name": "wilayah",
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
+  "assets": { "binding": "ASSETS" },
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "WilayahDb" }]

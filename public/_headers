@@ -1,0 +1,6 @@
+# Headers of the static region files (docs/wilayah/SPEC.md, "Headers of static files"). Not applied to Worker
+# responses; `vite dev` ignores this file, `vite preview` and Cloudflare apply it.
+/api/v1/*
+  Access-Control-Allow-Origin: *
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
