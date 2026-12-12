@@ -1,4 +1,4 @@
-import { Clock, Images, Volume2, Landmark, MonitorPlay, Presentation, Timer, Tv } from 'lucide-react'
+import { CalendarHeart, Clock, Images, Volume2, Landmark, MonitorPlay, Presentation, Timer, Tv } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
@@ -8,6 +8,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/mizwala/layar', label: 'Layar', icon: Tv, order: 21, group: 'Utama' },
     { area: 'admin', path: '/admin/mizwala/slide', label: 'Slide', icon: Presentation, order: 30, group: 'Isi layar' },
     { area: 'admin', path: '/admin/mizwala/info', label: 'Info masjid', icon: Landmark, order: 31, group: 'Isi layar' },
+    { area: 'admin', path: '/admin/mizwala/musiman', label: 'Ramadhan & qurban', icon: CalendarHeart, order: 33, group: 'Isi layar' },
     { area: 'admin', path: '/admin/mizwala/media', label: 'Media', icon: Images, order: 32, group: 'Isi layar' },
     { area: 'admin', path: '/admin/mizwala/waktu', label: 'Waktu sholat', icon: Clock, order: 40, group: 'Sholat' },
     { area: 'admin', path: '/admin/mizwala/fase', label: 'Fase ibadah', icon: Timer, order: 41, group: 'Sholat' },

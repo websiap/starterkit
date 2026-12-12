@@ -2,7 +2,8 @@
 // settings, or the admin form's values for its preview. Pure; anything missing or malformed falls back to the default.
 import { METHODS, type MethodId } from './methods'
 import { DEFAULT_PHASES, type PhaseSettings } from './phases'
-import { DEFAULT_OPTIONS, type Obligatory, type Place, type TimesOptions } from './prayer'
+import { DEFAULT_OPTIONS, parseHhmm, type Obligatory, type Place, type TimesOptions } from './prayer'
+import type { SleepSettings } from './sleep'
 
 export type PrayerConfig = {
   place: Place
@@ -52,10 +53,13 @@ export type DisplayConfig = {
   iqomahMessage: string
   beep: boolean
   fridaySlide: boolean
+  sleep: SleepSettings
+  qurbanContact: string
 }
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => allowed.includes(value as T) ? value as T : fallback
 const int = (value: unknown, fallback: number, min: number, max: number) => Math.round(num(value, fallback, min, max))
+const minutes = (value: unknown, fallback: number) => (typeof value === 'string' ? parseHhmm(value) : null) ?? fallback
 
 export function displayConfig(values: Record<string, unknown> | undefined): DisplayConfig {
   const v = values ?? {}
@@ -78,10 +82,18 @@ export function displayConfig(values: Record<string, unknown> | undefined): Disp
       sholatMin: int(v['mizwala.sholatMin'], d.sholatMin, 1, 30),
       khutbahMin: int(v['mizwala.khutbahMin'], d.khutbahMin, 10, 60),
       syuruqMin: int(v['mizwala.syuruqMin'], d.syuruqMin, 0, 30),
+      tarawihMin: int(v['mizwala.tarawihMin'], d.tarawihMin, 0, 180),
     },
     sholatScreen: pick(v['mizwala.sholatScreen'], ['clock', 'black', 'calm'], 'clock'),
     iqomahMessage: typeof v['mizwala.iqomahMessage'] === 'string' ? v['mizwala.iqomahMessage'] : 'Luruskan dan rapatkan shaf',
     beep: v['mizwala.beep'] === true,
     fridaySlide: v['mizwala.fridaySlide'] !== false,
+    sleep: {
+      on: v['mizwala.sleepOn'] === true,
+      fromMin: minutes(v['mizwala.sleepFrom'], 22 * 60),
+      untilMin: minutes(v['mizwala.sleepUntil'], 3 * 60),
+      wakeMin: int(v['mizwala.sleepWakeMin'], 20, 5, 120),
+    },
+    qurbanContact: typeof v['mizwala.qurbanContact'] === 'string' ? v['mizwala.qurbanContact'] : '',
   }
 }

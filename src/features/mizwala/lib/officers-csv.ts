@@ -2,9 +2,11 @@
 // (`lib/schedule-csv.ts`): comma or semicolon, a header row, Indonesian messages per line, all or nothing.
 import { OFFICER_PRAYERS, WEEKDAYS, type DailyOfficer, type FridayOfficers, type OfficerPrayer } from './info'
 import { parseDate, records } from './schedule-csv'
+import { RAMADHAN_NIGHTS, TAKJIL_MAX, type RamadhanNames } from './seasonal'
 
 export const DAILY_COLUMNS = ['hari', 'sholat', 'imam', 'muadzin'] as const
 export const FRIDAY_COLUMNS = ['tanggal', 'khatib', 'imam', 'muadzin'] as const
+export const RAMADHAN_COLUMNS = ['malam', 'imam', 'bilal', 'kultum', 'takjil'] as const
 export const OFFICERS_MAX_ROWS = 500
 export const OFFICER_NAME_MAX = 60
 const MAX_ERRORS = 20
@@ -62,6 +64,26 @@ export function parseFridayCsv(text: string): { rows: FridayOfficers[]; errors: 
     if (!get('khatib') && !get('imam') && !get('muadzin')) { errors.push(`Baris ${line}: isi minimal satu nama.`); return }
     if (tooLong(get('khatib'), get('imam'), get('muadzin'))) { errors.push(`Baris ${line}: nama paling panjang ${OFFICER_NAME_MAX} karakter.`); return }
     rows.push({ date, khatib: get('khatib'), imam: get('imam'), muadzin: get('muadzin') })
+  })
+  return errors.length ? { rows: [], errors } : { rows, errors }
+}
+
+/** `malam,imam,bilal,kultum,takjil`: names per night number; the nights must be made first (30-night generator). */
+export function parseRamadhanCsv(text: string, nights: number[]): { rows: RamadhanNames[]; errors: string[] } {
+  const parsed = table(text, RAMADHAN_COLUMNS)
+  if (typeof parsed === 'string') return { rows: [], errors: [parsed] }
+  const rows: RamadhanNames[] = [], errors: string[] = [], seen = new Set<number>()
+  parsed.body.forEach((cells, i) => {
+    if (errors.length >= MAX_ERRORS) return
+    const line = i + 2, get = (column: typeof RAMADHAN_COLUMNS[number]) => parsed.cell(cells, column)
+    const night = /^\d{1,2}$/.test(get('malam')) ? Number(get('malam')) : 0
+    if (night < 1 || night > RAMADHAN_NIGHTS) { errors.push(`Baris ${line}: malam "${get('malam')}" harus angka 1–${RAMADHAN_NIGHTS}.`); return }
+    if (!nights.includes(night)) { errors.push(`Baris ${line}: malam ke-${night} belum dibuat. Buat 30 malam dulu.`); return }
+    if (seen.has(night)) { errors.push(`Baris ${line}: malam ke-${night} muncul lebih dari sekali.`); return }
+    seen.add(night)
+    if ([get('imam'), get('bilal'), get('kultum')].some(name => name.length > OFFICER_NAME_MAX)) { errors.push(`Baris ${line}: nama paling panjang ${OFFICER_NAME_MAX} karakter.`); return }
+    if (get('takjil').length > TAKJIL_MAX) { errors.push(`Baris ${line}: takjil paling panjang ${TAKJIL_MAX} karakter.`); return }
+    rows.push({ night, imam: get('imam'), bilal: get('bilal'), kultum: get('kultum'), takjil: get('takjil') })
   })
   return errors.length ? { rows: [], errors } : { rows, errors }
 }

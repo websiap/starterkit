@@ -7,6 +7,7 @@ import { OFFICER_PRAYERS, type BookSummary, type DailyOfficer, type FridayOffice
 import { OFFICER_NAME_MAX } from './lib/officers-csv'
 import { AUDIO_ITEMS_MAX, AUDIO_MODES, AUDIO_NAME_MAX, AUDIO_OFFSET_MAX, type AdzanAudio, type AudioMode, type AudioSchedule, type ScreenAudio } from './lib/audio'
 import { SLIDE_TYPES, youtubeId, type ScreenSlide, type SlideSchedule, type SlideType } from './lib/slides'
+import { QURBAN_KINDS, QURBAN_LABEL_MAX, RAMADHAN_NIGHTS, TAKJIL_MAX, type QurbanAnimal, type QurbanKind, type RamadhanNames, type RamadhanNight } from './lib/seasonal'
 
 export type AgendaItem = { id: number; date: string; name: string }
 export type Calendar = { monthStarts: MonthStart[]; agenda: AgendaItem[] }
@@ -168,7 +169,7 @@ export function parseSlide(body: unknown): SlideInput | string {
   if ((s.start != null || s.end != null) && !(hhmm(s.start) && hhmm(s.end) && s.start !== s.end)) return 'Isi jam mulai dan jam selesai (JJ:MM), keduanya berbeda.'
   const schedule: SlideSchedule = { from: (s.from as string) ?? null, until: (s.until as string) ?? null, days: [...new Set(days as number[])].sort(), start: (s.start as string) ?? null, end: (s.end as string) ?? null }
   return {
-    type, mediaId: type === 'image' || type === 'video' ? mediaId : null, ref: type === 'finance' ? ref : null, title, body: bodyText, url: type === 'youtube' || type === 'web' ? url : '',
+    type, mediaId: type === 'image' || type === 'video' ? mediaId : null, ref: type === 'finance' || type === 'ramadhan' ? ref : null, title, body: bodyText, url: type === 'youtube' || type === 'web' ? url : '',
     durationS: duration as number | null, exclusive: b.exclusive === true, fullscreen: b.fullscreen === true, enabled: b.enabled !== false, schedule,
   }
 }
@@ -305,4 +306,58 @@ export function parseAdzan(body: unknown): AdzanAudio | null {
   const input = record(body)
   const ok = (value: unknown) => value === null || (typeof value === 'string' && MEDIA_ID.test(value))
   return input && ok(input.subuh) && ok(input.other) ? { subuh: input.subuh as string | null, other: input.other as string | null } : null
+}
+
+// Ramadhan and qurban (phase 8).
+
+export type Ramadhan = { nights: RamadhanNight[] }
+export type QurbanList = { animals: QurbanAnimal[] }
+export type QurbanInput = Omit<QurbanAnimal, 'id'>
+
+const names = (r: Record<string, unknown> | null) => {
+  const imam = name(r?.imam), bilal = name(r?.bilal), kultum = name(r?.kultum)
+  const takjil = typeof r?.takjil === 'string' && r.takjil.trim().length <= TAKJIL_MAX ? r.takjil.trim() : null
+  return imam === null || bilal === null || kultum === null || takjil === null ? null : { imam, bilal, kultum, takjil }
+}
+
+/** `{ nights: [{ night, imam, bilal, kultum, takjil }] }`: the names of the Ramadhan table (dates are set by the generator). */
+export function parseRamadhanNames(body: unknown): RamadhanNames[] | string {
+  const rows = record(body)?.nights
+  if (!Array.isArray(rows) || rows.length > RAMADHAN_NIGHTS) return 'Permintaan tidak valid.'
+  const out: RamadhanNames[] = []
+  for (const row of rows) {
+    const r = record(row)
+    const clean = names(r)
+    if (!r || !intIn(r.night, 1, RAMADHAN_NIGHTS) || out.some(o => o.night === r.night)) return 'Permintaan tidak valid.'
+    if (!clean) return `Nama paling panjang ${OFFICER_NAME_MAX} karakter, takjil ${TAKJIL_MAX}.`
+    out.push({ night: r.night as number, ...clean })
+  }
+  return out
+}
+
+/** `{ start }`: the evening of the first tarawih (the day before 1 Ramadhan). */
+export function parseRamadhanStart(body: unknown): string | null {
+  const start = record(body)?.start
+  return isoDay(start) ? start as string : null
+}
+
+/** An animal from the Qurban tab: its kind, a label, and one share per seat (an empty name is an open seat). */
+export function parseQurban(body: unknown): QurbanInput | string {
+  const r = record(body)
+  if (!r || !(typeof r.kind === 'string' && r.kind in QURBAN_KINDS)) return 'Pilih jenis hewan.'
+  const kind = r.kind as QurbanKind
+  const label = typeof r.label === 'string' ? r.label.trim().replace(/\s+/g, ' ') : ''
+  if (!label || label.length > QURBAN_LABEL_MAX) return `Isi nama hewan (paling panjang ${QURBAN_LABEL_MAX} karakter), misalnya "Sapi 1".`
+  const shares = Array.isArray(r.shares) ? r.shares : []
+  const seats = QURBAN_KINDS[kind].seats
+  if (shares.length > seats) return `${QURBAN_KINDS[kind].short} paling banyak ${seats} peserta.`
+  const out = []
+  for (const share of shares) {
+    const s = record(share)
+    const shareName = name(s?.name)
+    if (shareName === null) return `Nama peserta paling panjang ${OFFICER_NAME_MAX} karakter.`
+    out.push({ name: shareName, paid: shareName !== '' && s!.paid === true })
+  }
+  while (out.length < seats) out.push({ name: '', paid: false })
+  return { kind, label, shares: out }
 }

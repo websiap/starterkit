@@ -28,9 +28,10 @@ function scheduleText(slide: SlideRow) {
   const parts = [s.from || s.until ? `${s.from ?? '…'} s.d. ${s.until ?? '…'}` : '', s.days.length ? s.days.map(d => DAYS[d]).join(', ') : '', s.start ? `${s.start}–${s.end}` : '']
   return parts.filter(Boolean).join(' · ') || 'Setiap saat'
 }
-const INFO_TEXT: Partial<Record<SlideType, string>> = { quote: 'Kutipan bergantian', kajian: 'Empat kajian terdekat', officers: 'Imam dan muadzin hari ini', friday: 'Jumat terdekat' }
+const INFO_TEXT: Partial<Record<SlideType, string>> = { quote: 'Kutipan bergantian', kajian: 'Empat kajian terdekat', officers: 'Imam dan muadzin hari ini', friday: 'Jumat terdekat', ramadhan: 'Petugas tarawih malam ini', qurban: 'Peserta dan slot tersedia' }
 const describe = (slide: SlideRow, books: Books['books']) => slide.type === 'image' || slide.type === 'video' ? slide.mediaName ?? '(media terhapus)'
   : slide.type === 'text' ? slide.title || slide.body : slide.type === 'finance' ? books.find(b => b.id === slide.ref)?.name ?? 'Buku kas'
+  : slide.type === 'ramadhan' && slide.ref ? `${INFO_TEXT.ramadhan} · ${books.find(b => b.id === slide.ref)?.name ?? 'buku infaq'}`
   : INFO_TEXT[slide.type] ?? slide.url
 
 function SlideForm({ initial, editingId, media, books, onDone }: { initial: SlideInput; editingId: number | null; media: MediaList | undefined; books: Books['books']; onDone: () => void }) {
@@ -73,6 +74,13 @@ function SlideForm({ initial, editingId, media, books, onDone }: { initial: Slid
     {form.type === 'finance' && <div className="space-y-2"><Label htmlFor="slide-book">Buku kas</Label>
       {books.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada buku kas. Buat dulu di <Link className="underline" to="/admin/mizwala/info?tab=kas">Info masjid → Kas</Link>.</p> :
         <select id="slide-book" className={selectClass} value={form.ref ?? ''} onChange={event => set({ ref: Number(event.target.value) })}>{books.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</div>}
+
+    {form.type === 'ramadhan' && <div className="space-y-2"><Label htmlFor="slide-infaq">Buku infaq Ramadhan (boleh kosong)</Label>
+      <select id="slide-infaq" className={selectClass} value={form.ref ?? ''} onChange={event => set({ ref: event.target.value ? Number(event.target.value) : null })}>
+        <option value="">Tanpa buku infaq</option>{books.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+      <p className="text-sm text-muted-foreground">Petugas malam ini dari <Link className="underline" to="/admin/mizwala/musiman">Ramadhan &amp; qurban</Link>; buku infaq dibuat di <Link className="underline" to="/admin/mizwala/info?tab=kas">Info masjid → Kas</Link>.</p></div>}
+
+    {form.type === 'qurban' && <p className="text-sm text-muted-foreground">Isinya diambil dari <Link className="underline" to="/admin/mizwala/musiman?tab=qurban">Ramadhan &amp; qurban</Link>. Bila belum ada hewan, slide dilewati.</p>}
 
     {(form.type === 'quote' || form.type === 'kajian' || form.type === 'officers' || form.type === 'friday') && <p className="text-sm text-muted-foreground">
       Isinya diambil dari <Link className="underline" to={`/admin/mizwala/info?tab=${{ quote: 'kutipan', kajian: 'kajian', officers: 'petugas', friday: 'petugas' }[form.type]}`}>Info masjid</Link>. Bila datanya kosong, slide dilewati.</p>}

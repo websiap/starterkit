@@ -17,6 +17,8 @@ const declaration = defineSettings({
     { id: 'tampilan', title: 'Tampilan TV', description: 'Tata letak, warna, dan ukuran huruf layar TV.', order: 21 },
     { id: 'media', title: 'Media', description: 'Gambar, video, dan audio untuk slide.', order: 23 },
     { id: 'fase', title: 'Fase ibadah', description: 'Layar berganti sendiri menjelang adzan, saat adzan, menjelang iqomah, dan saat sholat.', order: 22, toggle: 'mizwala.phasesOn' },
+    { id: 'tidur', title: 'Jadwal tidur layar', description: 'Pada jam tertentu layar menjadi gelap dengan jam kecil, supaya panel TV awet. Layar bangun sendiri menjelang tiap waktu sholat. TV tidak dimatikan.', order: 24, toggle: 'mizwala.sleepOn' },
+    { id: 'musiman', title: 'Ramadhan dan qurban', description: 'Layar tarawih dan kontak panitia qurban.', order: 25 },
   ],
   settings: {
     'mizwala.address': {
@@ -83,6 +85,14 @@ const declaration = defineSettings({
     },
     'mizwala.iqomahMessage': {
       section: 'fase', type: 'text', label: 'Pesan menjelang iqomah', default: 'Luruskan dan rapatkan shaf', maxLength: 80, public: true,
+    },
+    'mizwala.sleepOn': { section: 'tidur', type: 'boolean', label: 'Aktifkan jadwal tidur', default: false, public: true },
+    'mizwala.sleepFrom': { section: 'tidur', type: 'time', label: 'Tidur mulai', default: '22:00', public: true },
+    'mizwala.sleepUntil': { section: 'tidur', type: 'time', label: 'Tidur sampai', description: 'Boleh melewati tengah malam (22:00 sampai 03:00).', default: '03:00', public: true },
+    'mizwala.sleepWakeMin': count('tidur', 'Bangun sebelum waktu sholat (menit)', 20, 5, 120, 'Layar tetap menyala sampai fase ibadah selesai, paling sedikit 30 menit setelah waktu sholat.'),
+    'mizwala.tarawihMin': count('musiman', 'Layar gelap saat tarawih (menit)', 60, 0, 180, 'Malam bulan Ramadhan, setelah sholat Isya. 0 = tidak ada.'),
+    'mizwala.qurbanContact': {
+      section: 'musiman', type: 'text', label: 'Kontak panitia qurban', description: 'Tampil di slide qurban bila masih ada slot tersedia. Contoh: Pak Budi 0812-3456-7890.', default: '', maxLength: 80, public: true,
     },
     'mizwala.beep': { section: 'fase', type: 'boolean', label: 'Bunyi beep', description: 'Saat hitung mundur adzan mulai dan saat iqomah. Aktifkan juga izin suara otomatis di aplikasi kiosk TV.', default: false, public: true },
   },

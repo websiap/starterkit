@@ -11,7 +11,7 @@ import type { ScreenInfo } from '../lib/info'
 import { useQuery } from '@tanstack/react-query'
 
 const selectClass = 'h-9 rounded-md border border-input bg-background px-3 text-sm'
-const PHASES: (PhaseId | 'normal')[] = ['normal', 'menjelang', 'adzan', 'iqomah', 'sholat', 'khutbah', 'syuruq']
+const PHASES: (PhaseId | 'normal')[] = ['normal', 'menjelang', 'adzan', 'iqomah', 'sholat', 'khutbah', 'syuruq', 'tarawih']
 
 export default function TvPreview({ settings, ticker, slides, initialPhase = 'normal', description = 'Berubah seketika saat isian diubah, sebelum disimpan.' }: { settings: Record<string, unknown> | null; ticker: TickerItem[]; slides?: ScreenSlide[]; initialPhase?: PhaseId; description?: string }) {
   const frame = useRef<HTMLIFrameElement>(null)

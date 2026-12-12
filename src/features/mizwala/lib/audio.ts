@@ -34,7 +34,7 @@ export const ADZAN_TAIL_S = 10
 export const LATE_START_S = 5
 
 /** Phases in which no playlist plays: the adzan has its own file, and the rest is the congregation's quiet. */
-export const SILENT_PHASES: readonly PhaseId[] = ['adzan', 'iqomah', 'khutbah', 'sholat']
+export const SILENT_PHASES: readonly PhaseId[] = ['adzan', 'iqomah', 'khutbah', 'sholat', 'tarawih']
 
 export const adzanFile = (adzan: AdzanAudio, prayer: Obligatory) => prayer === 'subuh' ? adzan.subuh : adzan.other
 

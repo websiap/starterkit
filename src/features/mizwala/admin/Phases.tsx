@@ -11,7 +11,7 @@ import type { TickerRow } from '../contract'
 import SectionForm from './SectionForm'
 import TvPreview from './TvPreview'
 
-const TESTABLE: PhaseId[] = ['menjelang', 'adzan', 'iqomah', 'sholat', 'khutbah']
+const TESTABLE: PhaseId[] = ['menjelang', 'adzan', 'iqomah', 'sholat', 'khutbah', 'tarawih']
 
 export default function PhasesPage() {
   const [busy, setBusy] = useState(false)

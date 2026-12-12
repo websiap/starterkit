@@ -2,6 +2,7 @@
 // snapshot carries them, and the pure rules that pick what a slide or a running-text shortcode shows now.
 import type { SlideType } from './slides'
 import type { Shortcode } from './ticker'
+import { nightFor, type QurbanAnimal, type RamadhanNight } from './seasonal'
 
 export const OFFICER_PRAYERS = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya'] as const
 export type OfficerPrayer = typeof OFFICER_PRAYERS[number]
@@ -16,8 +17,12 @@ export type BookLine = { id: number; date: string; kind: 'in' | 'out'; amount: n
 export type BookSummary = { id: number; name: string; opening: number; income: number; expense: number; balance: number; lines: BookLine[] }
 export type Kajian = { id: number; title: string; speaker: string; date: string; time: string; place: string; mediaId: string | null }
 export type Quote = { id: number; text: string; source: string; enabled: boolean }
-export type ScreenInfo = { officers: DailyOfficer[]; friday: FridayOfficers[]; books: BookSummary[]; kajian: Kajian[]; quotes: { text: string; source: string }[] }
-export const EMPTY_INFO: ScreenInfo = { officers: [], friday: [], books: [], kajian: [], quotes: [] }
+/** `nights` and `qurban` (phase 8) are missing in snapshots stored by older builds: read with `{ ...EMPTY_INFO, ...info }`. */
+export type ScreenInfo = {
+  officers: DailyOfficer[]; friday: FridayOfficers[]; books: BookSummary[]; kajian: Kajian[]; quotes: { text: string; source: string }[]
+  nights: RamadhanNight[]; qurban: QurbanAnimal[]
+}
+export const EMPTY_INFO: ScreenInfo = { officers: [], friday: [], books: [], kajian: [], quotes: [], nights: [], qurban: [] }
 
 /** "Rp 1.250.000", "-Rp 50.000". */
 export function rupiah(amount: number): string {
@@ -62,6 +67,8 @@ export function slideHasContent(slide: { type: SlideType; ref: number | null }, 
     case 'kajian': return upcomingKajian(info.kajian, date).length > 0
     case 'officers': return officersOn(info.officers, weekday).length > 0
     case 'friday': return upcomingFriday(info.friday, date) !== null
+    case 'ramadhan': return nightFor(info.nights, date) !== null || info.books.some(book => book.id === slide.ref)
+    case 'qurban': return info.qurban.length > 0
     default: return true
   }
 }

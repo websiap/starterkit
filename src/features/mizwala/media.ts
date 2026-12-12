@@ -82,7 +82,7 @@ export function listSlides(sql: SqlStorage): { slides: SlideRow[] } {
 }
 
 function mediaProblem(sql: SqlStorage, input: SlideInput): Failure | null {
-  if (input.type === 'finance' && !sql.exec('SELECT 1 FROM mizwala_books WHERE id = ?', input.ref).toArray().length) return { error: 'Buku kas tidak ditemukan.', status: 400 }
+  if ((input.type === 'finance' || (input.type === 'ramadhan' && input.ref)) && !sql.exec('SELECT 1 FROM mizwala_books WHERE id = ?', input.ref).toArray().length) return { error: 'Buku kas tidak ditemukan.', status: 400 }
   if (!input.mediaId) return null
   const media = sql.exec<{ kind: MediaKind; ready: number }>('SELECT kind, ready FROM mizwala_media WHERE id = ?', input.mediaId).toArray()[0]
   if (!media || !media.ready) return { error: 'Media tidak ditemukan atau belum selesai diunggah.', status: 400 }

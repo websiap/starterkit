@@ -2,16 +2,16 @@
 
 ## Status
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.1.0`** (commit `5a86e697a`, in the installer catalog). Phase 7 (audio) is committed locally on top, **not pushed**.
-- Phases 2–7 are done and checked in a browser (PLAN.md); phase 9's self-update and installer listing too. **The real-TV check is still open** (phase 1 gate, and phase 7's autoplay and offline audio).
-- The user sometimes runs `dev` on port 5176 in this worktree (it was running in the phase 7 session and the agent used it; never start `preview` here at the same time).
-- Local data has a screen named "Utama" that the user paired (not the agent) and three of the user's images, one used by a slide: leave them. The agent's browser profile is **not** paired with 5176 (phase 7 paired a temporary "Uji audio" screen and removed it).
+- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.1.0`** (commit `5a86e697a`, in the installer catalog). Phase 7 (audio) and phase 8 (Ramadhan, qurban, sleep) are committed locally on top, **not pushed**.
+- Phases 2–8 are done and checked in a browser (PLAN.md); phase 9's self-update and installer listing too. **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
+- The user sometimes runs `dev` on port 5176 in this worktree; in the phase 8 session it was not running and the agent started and stopped its own there (never start `preview` here at the same time).
+- Local data has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
 
 ## Next
 
-0. Ask the user what comes next: phase 8 (Ramadhan, qurban, sleep), the rest of phase 9 (Backup help about R2 media, Bantuan page, full check), or the real-TV test. A release of phase 7 (`mizwala/v0.2.0`) needs the push and the tag, both only on request.
+0. Ask the user what comes next: the rest of phase 9 (Backup help about R2 media, Bantuan page, full check), the real-TV test, or phase 10 (APK). A release of phases 7–8 (`mizwala/v0.2.0`) needs the push and the tag, both only on request.
 1. Real TV: get it to the app over HTTPS (service workers need a secure origin): a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's account (`bun run deploy` creates the R2 bucket). Never without asking.
-2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline.
+2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline; sleep for the current hour then waking before a prayer; Uji di TV → Tarawih.
 3. Record the results in PLAN.md's Log and answer spec questions 1 and 2.
 
 ## Good to know
@@ -26,4 +26,5 @@
 - Pairing by hand: open `/tv`, then `/admin/mizwala/layar` (admin / Password123!@#) and type the code. Revoke and remove test screens afterwards.
 - Patterns to copy (never import across branches): `usecase/bimbel` (kiosk pairing), `usecase/catatbareng` (service worker, offline), `usecase/infaqlink` and `usecase/ruangtim` (WebSocket hooks), `usecase/absensi` (R2 binding and tests), `usecase/cms` (media library). Rate limiting: `reserveAttemptKeys` in `src/features/auth/server.ts`.
 - Audio in a desktop browser: Chrome refuses autoplay until the page had a click, so the TV shows the red "Suara diblokir" notice; click the page once. To see what plays, patch `HTMLMediaElement.prototype.play` in `page.evaluate` to keep the element in `window.__audio`. Test M4A files: make a WAV with Python and convert with `afconvert -f m4af -d aac` (macOS reports them as `audio/x-m4a`, now accepted).
+- chrome-devtools-axi: `fillform` with several fields left React inputs empty once; `fill` one field at a time (fresh uid from `snapshot` each time) worked. To see one slide type without waiting for the user's slides, open `/tv?preview` in its own tab and `window.postMessage({ type: 'mizwala-preview', settings, slides: [one], info, phase }, location.origin)` from that tab.
 - ego-browser waits can be slow (a click call took ~12 s once): sample state in a loop with timestamps before concluding a timer misfired.

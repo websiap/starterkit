@@ -4,7 +4,9 @@ import * as screens from './screens'
 import * as media from './media'
 import * as info from './info'
 import * as audio from './audio'
-import type { AudioScheduleInput, BookInput, KajianInput, LineInput, QuoteInput, SlideInput } from './contract'
+import * as seasonal from './seasonal'
+import type { AudioScheduleInput, BookInput, KajianInput, LineInput, QuoteInput, QurbanInput, SlideInput } from './contract'
+import type { RamadhanNames } from './lib/seasonal'
 import type { DailyOfficer, FridayOfficers } from './lib/info'
 import type { AdzanAudio } from './lib/audio'
 import type { MediaKind } from './lib/media'
@@ -202,6 +204,46 @@ const plugin = definePlugin({
     media_id TEXT NOT NULL
   );`,
     },
+    {
+      // Ramadhan nights and qurban animals, and slides of two more types: the slides table is rebuilt again (see 0005).
+      name: 'mizwala_0007_seasonal',
+      sql: `CREATE TABLE mizwala_ramadhan_nights (
+    night INTEGER PRIMARY KEY CHECK(night BETWEEN 1 AND 30),
+    date TEXT NOT NULL UNIQUE,
+    imam TEXT NOT NULL DEFAULT '' CHECK(length(imam) <= 60),
+    bilal TEXT NOT NULL DEFAULT '' CHECK(length(bilal) <= 60),
+    kultum TEXT NOT NULL DEFAULT '' CHECK(length(kultum) <= 60),
+    takjil TEXT NOT NULL DEFAULT '' CHECK(length(takjil) <= 120)
+  );
+  CREATE TABLE mizwala_qurban (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('group', 'cow', 'goat')),
+    label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 40),
+    shares TEXT NOT NULL DEFAULT '[]',
+    position INTEGER NOT NULL
+  );
+  CREATE TABLE mizwala_slides_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('image', 'video', 'text', 'youtube', 'web', 'quote', 'finance', 'kajian', 'officers', 'friday', 'ramadhan', 'qurban')),
+    media_id TEXT REFERENCES mizwala_media(id),
+    ref INTEGER,
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    duration_s INTEGER,
+    exclusive INTEGER NOT NULL DEFAULT 0,
+    fullscreen INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    schedule TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  INSERT INTO mizwala_slides_new (id, position, type, media_id, ref, title, body, url, duration_s, exclusive, fullscreen, enabled, schedule, created_at)
+    SELECT id, position, type, media_id, ref, title, body, url, duration_s, exclusive, fullscreen, enabled, schedule, created_at FROM mizwala_slides;
+  DROP TABLE mizwala_slides;
+  ALTER TABLE mizwala_slides_new RENAME TO mizwala_slides;
+  CREATE INDEX mizwala_slides_media ON mizwala_slides(media_id);`,
+    },
   ],
   rowlessTables: ['mizwala_pairings'],
   rpc: {
@@ -264,6 +306,15 @@ const plugin = definePlugin({
     mizwalaUpdateAudioSchedule: write(({ sql }: RpcContext, id: number, input: AudioScheduleInput) => audio.updateSchedule(sql, id, input)),
     mizwalaDeleteAudioSchedule: write(({ sql }: RpcContext, id: number) => audio.deleteSchedule(sql, id)),
     mizwalaSetAdzan: write(({ sql }: RpcContext, input: AdzanAudio) => audio.setAdzan(sql, input)),
+    mizwalaRamadhan: read(({ sql }: RpcContext) => seasonal.ramadhan(sql)),
+    mizwalaGenerateRamadhan: write(({ sql }: RpcContext, start: string) => seasonal.generateRamadhan(sql, start)),
+    mizwalaSaveRamadhan: write(({ sql }: RpcContext, rows: RamadhanNames[]) => seasonal.saveRamadhanNames(sql, rows)),
+    mizwalaImportRamadhan: write(({ sql }: RpcContext, csv: string) => seasonal.importRamadhan(sql, csv)),
+    mizwalaClearRamadhan: write(({ sql }: RpcContext) => seasonal.clearRamadhan(sql)),
+    mizwalaQurban: read(({ sql }: RpcContext) => seasonal.qurban(sql)),
+    mizwalaAddQurban: write(({ sql }: RpcContext, input: QurbanInput) => seasonal.addQurban(sql, input)),
+    mizwalaUpdateQurban: write(({ sql }: RpcContext, id: number, input: QurbanInput) => seasonal.updateQurban(sql, id, input)),
+    mizwalaDeleteQurban: write(({ sql }: RpcContext, id: number) => seasonal.deleteQurban(sql, id)),
     mizwalaStopAudio: read(({ state }: RpcContext) => screens.stopAudio(state)),
     mizwalaTestPhase: read(({ state }: RpcContext, phase: string | null) => screens.sendTest(state, phase)),
   },

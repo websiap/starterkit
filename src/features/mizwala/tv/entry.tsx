@@ -19,6 +19,8 @@ import { phaseAt, type PhaseId, type PhaseState } from '../lib/phases'
 import { fillTicker, type TickerItem } from '../lib/ticker'
 import { EMPTY_INFO, fridaySlideDue, longDate, OFFICER_PRAYERS, officersOn, PRAYER_NAMES, quoteAt, rupiah, slideHasContent, tickerValues, upcomingFriday, upcomingKajian, type OfficerPrayer, type ScreenInfo } from '../lib/info'
 import { activeSlides, youtubeId, type ScreenSlide } from '../lib/slides'
+import { nightFor, openSeats, QURBAN_KINDS, qurbanPage, tarawihTonight } from '../lib/seasonal'
+import { driftPosition, sleeping } from '../lib/sleep'
 import { adzanFile, adzanSeconds, audioAt, EMPTY_AUDIO, SILENT_PHASES, type AudioCue } from '../lib/audio'
 import { useAudioPlayer } from './audio-player'
 import { Qr } from './Qr'
@@ -248,6 +250,7 @@ function PhaseScreen({ phase, label, clock, display }: { phase: PhaseState; labe
     case 'menjelang': return <div className="tv-phase"><small>Menjelang adzan</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div><div className="clock">{clock}</div></div>
     case 'adzan': return <div className="tv-phase"><small>Waktunya adzan</small><h1>{label}</h1><p>Mari hentikan aktivitas dan jawab panggilan adzan.</p><div className="clock">{clock}</div></div>
     case 'iqomah': return <div className="tv-phase"><small>Menjelang iqomah</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div>{display.iqomahMessage && <p>{display.iqomahMessage}</p>}</div>
+    case 'tarawih': return <div className="tv-phase dark"><h1>Sholat tarawih</h1><div className="clock">{clock}</div></div>
     case 'khutbah': return <div className="tv-phase dark"><h1>Khutbah Jumat sedang berlangsung</h1><p>Mohon tidak berbicara dan matikan nada dering.</p><div className="clock">{clock}</div></div>
     case 'sholat':
       if (display.sholatScreen === 'black') return <div className="tv-phase dark" />
@@ -257,7 +260,7 @@ function PhaseScreen({ phase, label, clock, display }: { phase: PhaseState; labe
   }
 }
 
-type InfoContext = { info: ScreenInfo; date: string; weekday: number }
+type InfoContext = { info: ScreenInfo; date: string; weekday: number; qurbanContact: string }
 const AUTO_FRIDAY: ScreenSlide = { id: -1, type: 'friday', mediaId: null, ref: null, title: '', body: '', url: '', durationS: 15, exclusive: false, fullscreen: false, schedule: { from: null, until: null, days: [], start: null, end: null } }
 const shortDate = (iso: string) => longDate(iso, false).replace(/ \d{4}$/, '')
 const Li = ({ k, v, className }: { k: React.ReactNode; v: React.ReactNode; className?: string }) => <div className={`tv-li ${className ?? ''}`}><span>{k}</span><b>{v}</b></div>
@@ -304,6 +307,28 @@ function InfoSlide({ slide, ctx }: { slide: ScreenSlide; ctx: InfoContext }) {
       return <div className="tv-info"><div className="sub">{row.date === date ? 'Hari ini' : longDate(row.date)}</div><h2>Petugas sholat Jumat</h2><div className="tv-list">
         {row.khatib && <Li k="Khatib" v={row.khatib} />}{row.imam && <Li k="Imam" v={row.imam} />}{row.muadzin && <Li k="Muadzin" v={row.muadzin} />}
       </div></div>
+    }
+    case 'ramadhan': {
+      const night = nightFor(info.nights, date)
+      const book = info.books.find(b => b.id === slide.ref)
+      const names = night ? [['Imam', night.imam], ['Bilal', night.bilal], ['Kultum', night.kultum], ['Takjil', night.takjil]].filter(([, v]) => v) : []
+      return <div className="tv-info">
+        {night && <><div className="sub">{night.date === date ? 'Malam ini' : longDate(night.date)} · malam ke-{night.night}</div><h2>Tarawih Ramadhan</h2>
+          {names.length > 0 && <div className="tv-list">{names.map(([k, v]) => <Li key={k} k={k} v={v} />)}</div>}</>}
+        {book && <div className="tv-list"><Li k={book.name} v="" /><Li k="Terkumpul" v={rupiah(book.income)} /><Li className="total" k="Saldo" v={rupiah(book.balance)} /></div>}
+      </div>
+    }
+    case 'qurban': {
+      const animals = qurbanPage(info.qurban, Math.floor(Date.now() / ((slide.durationS ?? 10) * 1000)))
+      const open = info.qurban.reduce((sum, animal) => sum + openSeats(animal), 0)
+      return <div className="tv-info"><h2>Peserta qurban</h2><div className="tv-list">{animals.map(animal => {
+        const named = animal.shares.filter(share => share.name)
+        const free = openSeats(animal)
+        return <Li key={animal.id} k={<>{animal.label}<small>{QURBAN_KINDS[animal.kind].short}</small></>} v={<>
+          {named.map(share => `${share.name}${share.paid ? ' ✓' : ''}`).join(', ')}{free > 0 && <span className="in">{named.length ? ' · ' : ''}{animal.shares.length > 1 ? `${free} slot tersedia` : 'tersedia'}</span>}</>} />
+      })}</div>
+        {open > 0 && <div className="sub">Masih tersedia {open} slot{ctx.qurbanContact && <> · hubungi {ctx.qurbanContact}</>}</div>}
+      </div>
     }
     default: return null
   }
@@ -407,14 +432,17 @@ function App() {
   const next = nextPrayer(times, tomorrow, seconds)
   const nextObligatory = next.key as Obligatory
   const audio = content?.audio ?? EMPTY_AUDIO
+  const info = useMemo(() => ({ ...EMPTY_INFO, ...content?.info }), [content])
+  // Tarawih: tonight is listed in the Ramadhan table, or tomorrow is in Ramadhan by the Hijri calendar.
+  const tarawih = tarawihTonight(info.nights, todayIso, hijriDate(addDays(today, 1), config.hijriCorrection, content?.monthStarts).month)
   const durations = useMemo(() => Object.fromEntries((content?.media ?? []).flatMap(item => item.durationS ? [[item.id, item.durationS]] : [])) as Record<string, number>, [content])
   const phases = useMemo(() => ({ ...display.phases, adzanSec: adzanSeconds(audio.adzan, durations) }), [display, audio, durations])
   const phase: PhaseState = test
     ? { id: test.phase, prayer: nextObligatory, endsIn: PREVIEW ? 300 - (Math.floor((deviceMs - test.startedMs) / 1000) % 300) : Math.max(0, TEST_SECONDS - Math.floor((deviceMs - test.startedMs) / 1000)) }
-    : phaseAt(times, seconds, friday, phases)
+    : phaseAt(times, seconds, friday, phases, tarawih)
   const weekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay()
-  const info = content?.info ?? EMPTY_INFO
   const minute = Math.floor(seconds / 60)
+  const asleep = !PREVIEW && !test && sleeping(display.sleep, minute, times, phase.id)
   // The officers shown by {imam} and {muadzin}: of the prayer under way, else of the coming one today.
   const inPrayer = phase.id !== 'normal' && phase.id !== 'syuruq' && OFFICER_PRAYERS.includes(phase.prayer as OfficerPrayer)
   const officerPrayer = inPrayer ? phase.prayer as OfficerPrayer : OFFICER_PRAYERS.find(key => times[key] * 60 > seconds) ?? null
@@ -476,6 +504,11 @@ function App() {
     </div></div>
   }
 
+  if (asleep) {
+    const at = driftPosition(minuteKey)
+    return <div className={rootClass} style={rootStyle}><div className="tv-sleep"><div className="clock" style={{ left: `${at.left}%`, top: `${at.top}%` }}>{hhmm(Math.floor(seconds / 60))}</div></div></div>
+  }
+
   const name = siteTitle(settings)
   const address = typeof settings['mizwala.address'] === 'string' ? settings['mizwala.address'] : ''
   const brand = brandOf(settings)
@@ -502,7 +535,7 @@ function App() {
         </div>)}
       </div>
       <main className="tv-stage">
-        <Stage slides={slides} onCurrent={setShownSlide} ctx={{ info, date: todayIso, weekday }} fallback={<>
+        <Stage slides={slides} onCurrent={setShownSlide} ctx={{ info, date: todayIso, weekday, qurbanContact: display.qurbanContact }} fallback={<>
           <img className="tv-slide tv-art" src={slideUrl} alt="" />
           {phase.id !== 'syuruq' && <div className="tv-caption"><small>{agenda.length ? 'Agenda hari ini' : 'Selamat datang'}</small><strong>{agenda.length ? agenda.join(' · ') : name}</strong></div>}
         </>} />

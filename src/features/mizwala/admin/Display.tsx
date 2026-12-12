@@ -76,7 +76,7 @@ export default function DisplayPage() {
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Tampilan layar</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Atur tampilan layar TV. Nama dan alamat masjid ada di <Link className="underline" to="/admin/settings">Pengaturan umum</Link>, logo di <Link className="underline" to="/admin/brand">Logo &amp; aplikasi</Link>.</p></div>
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,42%)]">
-      <div className="space-y-6"><SectionForm sectionId="tampilan" onValues={setValues} /><TickerCard /></div>
+      <div className="space-y-6"><SectionForm sectionId="tampilan" onValues={setValues} /><TickerCard /><SectionForm sectionId="tidur" /></div>
       <TvPreview settings={values} ticker={ticker} />
     </div>
   </div>

@@ -107,7 +107,7 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 | `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version` (orientation comes with the display phase) |
 | `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
 | `mizwala_media` | `id` (random, public), `kind` (image, video, audio), `name`, `mime`, `size`, `r2_key` (random, never shown), `upload_id` while unfinished, `ready`, `created_at`, `duration_s` (audio and video, measured at upload) |
-| `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; more in phases 6 and 8), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window), `ref` (the book of a finance slide) |
+| `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; quote, finance, kajian, officers, friday; ramadhan, qurban), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window), `ref` (the book of a finance slide, or the optional infaq book of a Ramadhan slide) |
 | `mizwala_ticker` | `id`, `position`, `label` (≤ 40), `text` (1–300), `enabled` |
 | `mizwala_officers_daily` | `weekday`, `prayer` (key), `imam`, `muadzin` |
 | `mizwala_officers_friday` | `date`, `khatib`, `imam`, `muadzin` |
@@ -118,7 +118,8 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 | `mizwala_month_starts`, `mizwala_agenda` | declared Hijri month starts; the mosque's agenda days |
 | `mizwala_audio_schedules`, `mizwala_audio_items` | playlists (`name`, `mode` before/after/fixed, `prayers` JSON, `at_min`, `offset_min`, `days` JSON, `catch_up`, `enabled`) and their files in order (`schedule_id`, `position`, `media_id`) |
 | `mizwala_adzan` | `slot` (subuh, other) → `media_id` |
-| `mizwala_ramadhan_nights`, `mizwala_qurban` | phase 8 |
+| `mizwala_ramadhan_nights` | `night` (1–30), `date` (the evening of its tarawih), `imam`, `bilal`, `kultum`, `takjil` |
+| `mizwala_qurban` | `kind` (group of 7, cow, goat), `label`, `shares` (JSON `{ name, paid }` per seat; an empty name is an open seat), `position` |
 
 Settings an administrator changes (mosque name = `site.title`, relabelled in `src/project/settings.overrides.ts`; address; coordinates, time zone, method, corrections, Hijri corrections, phase durations, theme, sleep schedule, media budget) go in `src/features/mizwala/settings.ts`, read through the starter's settings engine. They reach screens through the snapshot like everything else.
 

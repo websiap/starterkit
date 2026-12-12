@@ -3,6 +3,7 @@
 import type { BookInput, Books, KajianInput, LineInput, OfficerImport, Officers, QuoteInput } from './contract'
 import type { BookLine, BookSummary, DailyOfficer, FridayOfficers, Kajian, Quote, ScreenInfo } from './lib/info'
 import { parseDailyCsv, parseFridayCsv } from './lib/officers-csv'
+import { screenSeasonal } from './seasonal'
 
 type Failure = { error: string; status: 400 | 409 }
 const SCREEN_LINES = 8 // lines per book on a finance slide
@@ -87,7 +88,7 @@ export function updateBook(sql: SqlStorage, id: number, input: BookInput): BookS
 /** Deletes a book and its lines; refused while a slide shows it. */
 export function deleteBook(sql: SqlStorage, id: number): Books | Failure | null {
   if (!sql.exec('SELECT 1 FROM mizwala_books WHERE id = ?', id).toArray().length) return null
-  const used = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM mizwala_slides WHERE type = 'finance' AND ref = ?`, id).one().n
+  const used = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM mizwala_slides WHERE type IN ('finance', 'ramadhan') AND ref = ?`, id).one().n
   if (used) return { error: `Buku ini ditampilkan di ${used} slide. Hapus slidenya dulu.`, status: 409 }
   sql.exec('DELETE FROM mizwala_book_lines WHERE book_id = ?', id)
   sql.exec('DELETE FROM mizwala_books WHERE id = ?', id)
@@ -166,5 +167,6 @@ export function screenInfo(sql: SqlStorage): ScreenInfo {
     books: books(sql, SCREEN_LINES).books,
     kajian: kajian(sql).kajian.slice(0, SCREEN_ROWS).reverse(),
     quotes: quotes(sql).quotes.filter(q => q.enabled).map(({ text, source }) => ({ text, source })),
+    ...screenSeasonal(sql),
   }
 }

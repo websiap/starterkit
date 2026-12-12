@@ -92,9 +92,14 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Check on the real TV: tarhim ends just before adzan, offline, autoplay allowed in the kiosk app.
 
 ### 8. Ramadhan, qurban, sleep
-- [ ] Migration `mizwala_0007_seasonal`: Ramadhan nights (30-day generator, CSV), Ramadhan infaq book, tarawih dark screen; qurban groups and slots.
-- [ ] Sleep schedule: dark screen with small clock, wake before each prayer.
-- [ ] Their slides and admin pages; tests.
+- [x] Migration `mizwala_0007_seasonal`: `mizwala_ramadhan_nights` (night 1–30, the evening's date, imam, bilal, kultum, takjil), `mizwala_qurban` (kind group/cow/goat, label, shares as JSON `{ name, paid }`); slides table rebuilt for the types `ramadhan` and `qurban`. The Ramadhan infaq book is an ordinary cash book chosen on the Ramadhan slide (`ref`), so no table of its own.
+- [x] **Ramadhan & qurban** page (group Isi layar), tabs Ramadhan and Qurban, and the section `musiman` (tarawih screen minutes, committee contact). Ramadhan: 30-night generator from the first evening (estimate from the TV's Hijri calendar, declared starts included); generating again keeps each night number's names (a start moved by the isbat); names table; CSV `malam,imam,bilal,kultum,takjil`, all or nothing. Qurban: add an animal (default label "Sapi patungan 3"), seven or one seat, names and "Lunas", an empty name is an open seat.
+- [x] Slides **Ramadhan** (tonight's night, else the coming one; the infaq book's collected total and balance when chosen) and **Qurban** (six animals a page, turning with the slide duration; open seats and the contact). Skipped when empty.
+- [x] Tarawih: phase `tarawih` (dark, "Sholat tarawih", small clock) for `mizwala.tarawihMin` (default 60, 0 = off) after Isya's sholat, on an evening listed in the Ramadhan table or before a Ramadhan day by the Hijri calendar. Playlists are silent in it; "Uji di TV" and the preview offer it.
+- [x] Sleep: section `tidur` on Tampilan (off by default; 22:00–03:00, wake 20 minutes before each prayer). Pure `lib/sleep.ts`: asleep in the window except from N minutes before each prayer to 30 minutes after it, and in any worship phase or tarawih; a test on the TV wakes it. The dark screen has only a small clock that moves every minute; slides and video stop. Audio playlists are not muted by sleep (they are scheduled on purpose).
+- [x] Tests: nights (generator, moved start, tonight/next, tarawih evening), CSV, qurban parsing and pages, slides skipped when empty, tarawih phase, sleep windows (across midnight, wake, phases, off), admin API (make, save, import, clear; qurban; Ramadhan slide with its book, which cannot then be deleted), snapshot `info.nights` and `info.qurban`.
+- [x] Browser check on `dev` (5176, started by the agent; the user's was not running): 30 nights made from the form (estimate 7 February 2027), names saved, a shared cow with two participants (one paid) and a goat; a Ramadhan slide added from the Slide form; both slides drawn in `/tv?preview`; tarawih phase in the preview; a temporary paired screen went to the sleep screen within seconds of turning sleep on for the current hour and woke when it was reset. Test data, slides, settings, and the screen removed.
+- [ ] Check on the real TV: sleep screen and waking before a prayer; tarawih screen.
 
 ### 9. Release readiness
 - [x] TV picks up a new build by itself (`tv/update.ts`): it compares its entry script with the one `/tv` serves, after each socket reconnect (a deploy closes sockets) and every 30 minutes, and reloads when online in the normal phase, at most once per build per 15 minutes (no loop when a slow network returns the cached page). The snapshot request reports `tv-4+<build hash>`, shown on Layar. Checked on two builds in a separate worktree with its own data: the paired TV moved from build A to B 16 s after the server came back, online, up to date.
@@ -110,6 +115,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-13: Phase 8. A night's date is the evening of its tarawih (night 1 = the evening before 1 Ramadhan), so the TV can tell a tarawih evening from the table alone; the Hijri calendar covers a year whose table was not made. Regenerating keys names by night number, since an isbat moves every date by a day but not who serves which night. Sleep keeps the screen awake from N minutes before each prayer to 30 minutes after (or the end of the phases), rather than only during phases, so a mosque with phases off still sees the prayer time. The qurban paid flag is shown on the TV as ✓.
 
 - 2026-12-13: Phase 7. Durations are measured by the admin's browser and stored, because scheduling "end just before adzan" needs them and the TV must not wait for metadata to compute a timetable. Two adzan slots (Subuh and the rest) instead of one per prayer: Subuh's words differ, the others are the same call. The test upload showed that macOS gives M4A files the type `audio/x-m4a`, which the server refused: aliases and extensions now map to the known types (`canonicalMime`), on both sides.
 

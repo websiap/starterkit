@@ -1,13 +1,13 @@
 // Which slides a screen shows now (docs/mizwala/SPEC.md, "Content"). Pure: from the slides of the snapshot, the
 // mosque's date, weekday, and minute, and whether the screen is online. A slide that needs the internet (YouTube, a
 // web page) is skipped offline. When an exclusive slide is due, only exclusive slides show.
-export type SlideType = 'image' | 'video' | 'text' | 'youtube' | 'web' | 'quote' | 'finance' | 'kajian' | 'officers' | 'friday'
+export type SlideType = 'image' | 'video' | 'text' | 'youtube' | 'web' | 'quote' | 'finance' | 'kajian' | 'officers' | 'friday' | 'ramadhan' | 'qurban'
 export type SlideSchedule = { from: string | null; until: string | null; days: number[]; start: string | null; end: string | null }
 export type ScreenSlide = {
   id: number
   type: SlideType
   mediaId: string | null
-  ref: number | null // the cash book of a finance slide
+  ref: number | null // the cash book of a finance slide, or the infaq book of a Ramadhan slide (optional)
   title: string
   body: string
   url: string
@@ -28,6 +28,8 @@ export const SLIDE_TYPES: Record<SlideType, { label: string; online: boolean }> 
   kajian: { label: 'Jadwal kajian', online: false },
   officers: { label: 'Petugas sholat hari ini', online: false },
   friday: { label: 'Petugas Jumat', online: false },
+  ramadhan: { label: 'Ramadhan (petugas malam ini, infaq)', online: false },
+  qurban: { label: 'Qurban', online: false },
 }
 export const ALWAYS: SlideSchedule = { from: null, until: null, days: [], start: null, end: null }
 export const DEFAULT_DURATION_S = 10

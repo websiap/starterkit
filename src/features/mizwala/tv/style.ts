@@ -88,6 +88,9 @@ ${palettes}
 .tv-phase .clock{font-size:${u(2.6)};color:var(--muted);font-variant-numeric:tabular-nums}
 .tv-phase.dark{background:#000;color:#555}.tv-phase.dark .clock{color:#3a3a3a;font-size:${u(3)}}
 .tv-phase.dark h1{color:#4a4a4a;font-size:${u(3.4)}}
+.tv-sleep{position:fixed;inset:0;background:#000;cursor:none}
+.tv-sleep .clock{position:absolute;transform:translate(-50%,-50%);font-size:${u(2.4)};color:#2e2e2e;font-variant-numeric:tabular-nums}
+.tv-li small{display:block;font-size:.75em;color:var(--muted);font-weight:400}
 .tv-test{position:fixed;top:${u(1.2)};left:50%;transform:translateX(-50%);background:#B3261E;color:#fff;font-size:${u(1.3)};padding:${u(0.4)} ${u(1.2)};border-radius:99em}
 .tv-sound{position:fixed;bottom:${u(4.5)};left:50%;transform:translateX(-50%);max-width:80vw;text-align:center;background:#B3261E;color:#fff;font-size:${u(1.1)};padding:${u(0.4)} ${u(1.2)};border-radius:${u(0.6)}}
 
