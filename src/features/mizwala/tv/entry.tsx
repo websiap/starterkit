@@ -21,6 +21,7 @@ import { EMPTY_INFO, fridaySlideDue, longDate, OFFICER_PRAYERS, officersOn, PRAY
 import { activeSlides, youtubeId, type ScreenSlide } from '../lib/slides'
 import { Qr } from './Qr'
 import { cacheMedia, mediaUrl, pruneMedia } from './media-cache'
+import { newerEntry, reloadFor } from './update'
 import { fetchScreenState, fetchSnapshot, loadSnapshot, requestCode, saveSnapshot, type Stored } from './sync'
 import { TV_CSS } from './style'
 import slideUrl from './slide.svg'
@@ -86,6 +87,7 @@ function useScreen() {
   const [pending, setPending] = useState<Pending | null>(null)
   const [online, setOnline] = useState(false)
   const [test, setTest] = useState<{ phase: PhaseId; startedMs: number } | null>(null)
+  const [update, setUpdate] = useState<string | null>(null) // a newer build's entry, reloaded to when the screen is idle
   const storedRef = useRef(stored)
 
   const sync = useCallback(async () => {
@@ -154,7 +156,7 @@ function useScreen() {
     const open = () => {
       clearInterval(ping)
       socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/tv/live`)
-      socket.onopen = () => { delay = 5_000; void sync() }
+      socket.onopen = () => { delay = 5_000; void sync(); void newerEntry().then(entry => { if (entry) setUpdate(entry) }) } // a deploy closes sockets, so the reconnect checks the build
       socket.onmessage = (event) => {
         if (event.data === 'changed') { void sync(); return }
         try {
@@ -184,7 +186,14 @@ function useScreen() {
     return () => clearTimeout(timer)
   }, [test])
 
-  return { stored, paired, pending, online, test }
+  // Also check every 30 minutes, for a deploy the socket did not notice.
+  useEffect(() => {
+    if (PREVIEW) return
+    const timer = setInterval(() => void newerEntry().then(entry => { if (entry) setUpdate(entry) }), 30 * 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  return { stored, paired, pending, online, test, update }
 }
 
 type PreviewMessage = { type: 'mizwala-preview'; settings: Record<string, unknown>; ticker: TickerItem[]; slides?: ScreenSlide[]; info?: ScreenInfo; phase: PhaseId | null }
@@ -417,6 +426,10 @@ function App() {
     lastPhase.current = phase.id
     if (display.beep && !PREVIEW && reading.trusted && ((phase.id === 'menjelang' && previous !== 'menjelang') || (phase.id === 'sholat' && previous === 'iqomah'))) beep()
   }, [phase.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A newer build is waiting: reload while nothing time-critical shows (online, normal phase, no test).
+  const idle = !PREVIEW && screen.online && phase.id === 'normal' && !test
+  useEffect(() => { if (screen.update && idle) reloadFor(screen.update) }, [screen.update, idle])
 
   const rootClass = `tv-root p-${display.palette}`
   const rootStyle = { ['--u' as string]: `${display.textScale / 100}vmax` }

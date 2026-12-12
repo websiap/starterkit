@@ -2,6 +2,7 @@
 // value so switching versions is atomic, and the requests for pairing and the snapshot. The secret is an httpOnly
 // cookie the browser sends by itself; script never sees it.
 import type { ScreenState, Snapshot } from '../contract'
+import { buildTag, runningEntry } from './update'
 
 export const APP_VERSION = 'tv-3'
 const SNAPSHOT_KEY = 'mizwala.snapshot'
@@ -40,7 +41,8 @@ export type SyncResult = { kind: 'same' } | { kind: 'new'; stored: Stored } | { 
 
 /** Asks for the snapshot with the version it shows. Throws when offline or the server fails (keep what is shown). */
 export async function fetchSnapshot(current: Stored | null): Promise<SyncResult> {
-  const headers: Record<string, string> = { 'X-Mizwala-App': APP_VERSION }
+  const build = buildTag(runningEntry())
+  const headers: Record<string, string> = { 'X-Mizwala-App': build ? `${APP_VERSION}+${build}` : APP_VERSION }
   if (current) { headers['If-None-Match'] = current.etag; headers['X-Mizwala-Applied'] = current.etag }
   const free = await freeStorage()
   if (free !== null) headers['X-Mizwala-Storage'] = String(free)
