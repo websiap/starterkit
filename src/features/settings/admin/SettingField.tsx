@@ -21,7 +21,7 @@ type FieldShellProps = {
   definition: SettingDefinition
   error?: string
   meta?: string | null
-  /** Shown as "Reset ke default" when set. */
+  /** Shown as "Kembalikan ke bawaan" when set. */
   onReset?: () => void
   /** The control sits to the right of the label (switches). */
   inline?: boolean
@@ -40,7 +40,7 @@ function FieldShell({ id, definition, error, meta, onReset, inline, children }: 
     {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
       {meta && <span>Diubah {meta}</span>}
-      {onReset && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onReset}>Reset ke default</Button>}
+      {onReset && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onReset}>Kembalikan ke bawaan</Button>}
     </div>
   </div>
 }
