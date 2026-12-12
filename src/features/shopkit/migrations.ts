@@ -197,4 +197,76 @@ export const migrations: Migration[] = [
     number TEXT NOT NULL
   );`,
   },
+  {
+    // Orders with snapshots of the buyer, address, items, and shipping; statuses use Berdu's codes (order.ts).
+    // `total` and `shipping_cost` stay null while a "Dihitung oleh Staf" order waits for its rate.
+    name: 'shopkit_0007_orders',
+    sql: `CREATE TABLE shopkit_orders (
+    id INTEGER PRIMARY KEY,
+    number TEXT NOT NULL UNIQUE,
+    secret TEXT NOT NULL,
+    customer_id INTEGER,
+    source TEXT NOT NULL DEFAULT 'store',
+    email TEXT NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    district TEXT NOT NULL,
+    region_label TEXT NOT NULL,
+    address TEXT NOT NULL,
+    postal_code TEXT NOT NULL DEFAULT '',
+    dropship_name TEXT,
+    dropship_phone TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    newsletter INTEGER NOT NULL DEFAULT 0,
+    courier_id INTEGER,
+    pickup INTEGER NOT NULL DEFAULT 0,
+    shipping_name TEXT NOT NULL,
+    shipping_estimate TEXT NOT NULL DEFAULT '',
+    shipping_cost INTEGER,
+    grams INTEGER NOT NULL,
+    payment_method TEXT NOT NULL CHECK(payment_method IN ('transfer', 'cod')),
+    unique_code INTEGER NOT NULL DEFAULT 0,
+    subtotal INTEGER NOT NULL,
+    discount INTEGER NOT NULL DEFAULT 0,
+    total INTEGER,
+    payment_status TEXT NOT NULL,
+    shipping_status TEXT NOT NULL,
+    stock_status TEXT NOT NULL CHECK(stock_status IN ('reduced', 'not_reduced')),
+    staff_note TEXT NOT NULL DEFAULT '',
+    expires_at INTEGER,
+    paid_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_orders_payment ON shopkit_orders(payment_status, unique_code);
+  CREATE INDEX shopkit_orders_created ON shopkit_orders(created_at);
+  CREATE TABLE shopkit_order_items (
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    product_id INTEGER REFERENCES shopkit_products(id) ON DELETE SET NULL,
+    product_code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    variant TEXT NOT NULL DEFAULT '',
+    combo TEXT NOT NULL DEFAULT '[]',
+    sku TEXT NOT NULL DEFAULT '',
+    stock_rule_id INTEGER,
+    image TEXT,
+    price INTEGER NOT NULL,
+    compare_at INTEGER,
+    cost INTEGER,
+    grams INTEGER NOT NULL,
+    qty INTEGER NOT NULL CHECK(qty > 0),
+    PRIMARY KEY (order_id, position)
+  ) WITHOUT ROWID;
+  CREATE INDEX shopkit_order_items_product ON shopkit_order_items(product_id);
+  CREATE TABLE shopkit_order_events (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_order_events_order ON shopkit_order_events(order_id, at);`,
+  },
 ]

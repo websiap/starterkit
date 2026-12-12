@@ -1,0 +1,100 @@
+import type { Handler } from 'hono'
+import type { Env } from '@/server/types'
+import { database } from '@/server/db'
+import { rupiah, whatsappLink } from '@/features/shopkit/format'
+import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type StoreInvoice } from '@/features/shopkit/order'
+import { mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
+
+const TONE: Partial<Record<StoreInvoice['paymentStatus'], string>> = {
+  unpaid: 'bg-amber-100 text-amber-900', awaiting_shipping_cost: 'bg-amber-100 text-amber-900', confirmable: 'bg-sky-100 text-sky-900',
+  paid: 'bg-emerald-100 text-emerald-900', cod: 'bg-emerald-100 text-emerald-900',
+}
+
+/**
+ * The invoice page, for whoever holds the order's link (`?s=` secret): status, what to pay and where, items, and the
+ * address. Konfirmasi Pembayaran, Batalkan Pesanan, and Minta Refund join in the next step.
+ */
+export const GET: Handler<Env> = async (c) => {
+  const number = c.req.param('number') ?? ''
+  const db = database(c.env)
+  const [invoice, general] = await Promise.all([db.shopkitStoreInvoice(number, c.req.query('s') ?? ''), db.shopkitGeneral()])
+  if (!invoice) return storeNotFound(c, `/invoice/${number}`, 'Pesanan tidak ditemukan', 'Periksa lagi tautan invoice dari email atau halaman checkout.')
+  const when = (ms: number) => new Intl.DateTimeFormat('id-ID', { timeZone: general.timezone, dateStyle: 'long', timeStyle: 'short' }).format(ms)
+  const status = BUYER_PAYMENT_LABELS[invoice.paymentStatus] ?? PAYMENT_STATUS_LABELS[invoice.paymentStatus]
+  const waiting = invoice.paymentStatus === 'unpaid'
+  const whatsapp = whatsappLink(general.storePhone, `Halo, saya mau tanya pesanan #${invoice.number}.`)
+  const copy = (value: string, label = 'Salin') => <button type="button" data-copy={value} class="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">{label}</button>
+
+  return storePage(c, { title: `Invoice #${invoice.number}`, path: `/invoice/${number}`, noindex: true }, <div class="mx-auto max-w-3xl space-y-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="text-sm text-muted-foreground">Invoice</p>
+        <h1 class="text-2xl font-semibold tracking-tight">#{invoice.number}</h1>
+        <p class="text-sm text-muted-foreground">{when(invoice.createdAt)}</p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs font-medium">
+        <span class={`rounded-full px-2.5 py-1 ${TONE[invoice.paymentStatus] ?? 'bg-muted'}`}>{status}</span>
+        <span class="rounded-full bg-muted px-2.5 py-1">{invoice.pickup ? 'Ambil di Toko' : SHIPPING_STATUS_LABELS[invoice.shippingStatus]}</span>
+      </div>
+    </div>
+
+    {invoice.paymentStatus === 'awaiting_shipping_cost' && <section class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
+      <h2 class="font-semibold">Menunggu ongkos kirim</h2>
+      <p class="mt-1 text-sm">Staf toko sedang menghitung ongkos kirim. Setelah itu total pembayaran dan rekening tujuan tampil di halaman ini.</p>
+    </section>}
+
+    {waiting && invoice.total !== null && <section class="space-y-4 rounded-xl border bg-card p-5">
+      <div class="space-y-1">
+        <p class="text-sm text-muted-foreground">Total yang harus ditransfer</p>
+        <div class="flex flex-wrap items-center gap-3"><p class="text-3xl font-semibold tabular-nums">{rupiah(invoice.total)}</p>{copy(String(invoice.total), 'Salin jumlah')}</div>
+        {invoice.uniqueCode !== 0 && <p class="text-sm text-muted-foreground">Transfer tepat sampai 3 digit terakhir ({invoice.uniqueCode > 0 ? '+' : '−'}{Math.abs(invoice.uniqueCode)} kode unik) supaya pembayaranmu cepat dicek.</p>}
+        {invoice.expiresAt && <p class="text-sm font-medium text-amber-700">Bayar sebelum {when(invoice.expiresAt)}</p>}
+      </div>
+      <ul class="divide-y rounded-lg border">{invoice.accounts.map((account) => <li class="flex flex-wrap items-center justify-between gap-2 p-3">
+        <div><p class="text-sm font-semibold">{account.bank}</p><p class="font-mono text-base tracking-wide">{account.number}</p><p class="text-xs text-muted-foreground">a.n. {account.name}</p></div>
+        {copy(account.number.replace(/\D/g, ''), 'Salin nomor')}
+      </li>)}</ul>
+      {invoice.instructions && <p class="whitespace-pre-line text-sm text-muted-foreground">{invoice.instructions}</p>}
+    </section>}
+
+    {invoice.paymentStatus === 'cod' && <section class="rounded-xl border bg-card p-5">
+      <h2 class="font-semibold">Bayar di Tempat</h2>
+      <p class="mt-1 text-sm text-muted-foreground">Siapkan {rupiah(invoice.total ?? 0)} saat {invoice.pickup ? 'mengambil pesanan di toko' : 'pesanan sampai'}.{invoice.codNote && ` ${invoice.codNote}`}</p>
+    </section>}
+
+    <section class="rounded-xl border bg-card">
+      <h2 class="border-b p-4 font-semibold">Pesanan</h2>
+      <ul class="divide-y">{invoice.items.map((item) => <li class="flex gap-3 p-4 text-sm">
+        <span class="size-14 shrink-0 overflow-hidden rounded-md border bg-muted">{item.image && <img src={mediaUrl(item.image)} alt="" class="size-full object-cover" />}</span>
+        <div class="min-w-0 flex-1">
+          {item.slug ? <a href={`/produk/${item.slug}`} class="font-medium hover:underline">{item.name}</a> : <p class="font-medium">{item.name}</p>}
+          <p class="text-xs text-muted-foreground">{[item.variant, `${item.qty} × ${rupiah(item.price)}`].filter(Boolean).join(' · ')}</p>
+        </div>
+        <p class="tabular-nums">{rupiah(item.subtotal)}</p>
+      </li>)}</ul>
+      <dl class="space-y-1.5 border-t p-4 text-sm">
+        <div class="flex justify-between"><dt class="text-muted-foreground">Subtotal</dt><dd class="tabular-nums">{rupiah(invoice.subtotal)}</dd></div>
+        {invoice.discount > 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Diskon</dt><dd class="tabular-nums">−{rupiah(invoice.discount)}</dd></div>}
+        <div class="flex justify-between"><dt class="text-muted-foreground">Ongkos kirim ({invoice.shippingName})</dt><dd class="tabular-nums">{invoice.shippingCost === null ? 'Menunggu' : invoice.shippingCost === 0 ? 'Gratis' : rupiah(invoice.shippingCost)}</dd></div>
+        {invoice.uniqueCode !== 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Kode unik</dt><dd class="tabular-nums">{invoice.uniqueCode > 0 ? '' : '−'}{rupiah(Math.abs(invoice.uniqueCode))}</dd></div>}
+        <div class="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd class="tabular-nums">{invoice.total === null ? 'Menunggu ongkir' : rupiah(invoice.total)}</dd></div>
+      </dl>
+    </section>
+
+    <section class="grid gap-4 sm:grid-cols-2">
+      <div class="rounded-xl border bg-card p-4 text-sm">
+        <h2 class="mb-2 font-semibold">{invoice.pickup ? 'Pemesan' : 'Dikirim ke'}</h2>
+        <p class="font-medium">{invoice.name}</p><p>{invoice.phone}</p>
+        {!invoice.pickup && <p class="mt-1 text-muted-foreground">{invoice.address}<br />{invoice.regionLabel}{invoice.postalCode && ` ${invoice.postalCode}`}</p>}
+        {invoice.dropshipper && <p class="mt-2 text-xs text-muted-foreground">Dropshipper: {invoice.dropshipper.name} ({invoice.dropshipper.phone})</p>}
+      </div>
+      <div class="rounded-xl border bg-card p-4 text-sm">
+        <h2 class="mb-2 font-semibold">Pengiriman</h2>
+        <p>{invoice.shippingName}{invoice.shippingEstimate && <span class="text-muted-foreground"> · {invoice.shippingEstimate}</span>}</p>
+        {invoice.note && <p class="mt-2 text-muted-foreground">Catatan: {invoice.note}</p>}
+      </div>
+    </section>
+
+    <p class="text-sm text-muted-foreground">Simpan tautan halaman ini untuk melihat status pesanan.{whatsapp && <> Ada pertanyaan? <a href={whatsapp} target="_blank" rel="noopener" class="text-primary underline">Hubungi toko lewat WhatsApp</a>.</>}</p>
+  </div>)
+}

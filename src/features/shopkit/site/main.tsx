@@ -7,6 +7,7 @@ import { Toaster } from 'sonner'
 import type { StoreProduct } from '../picker'
 import { onCartCount } from './cart'
 import { CartPage } from './CartPage'
+import { CheckoutPage } from './CheckoutPage'
 import { ProductBuy } from './ProductBuy'
 
 onCartCount((count) => {
@@ -24,12 +25,23 @@ for (const thumb of document.querySelectorAll<HTMLButtonElement>('[data-thumb]')
   })
 }
 
+// Copy buttons (`data-copy`): the invoice's amount and account numbers.
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(button.dataset.copy!)
+    const label = button.textContent
+    button.textContent = 'Tersalin'
+    setTimeout(() => { button.textContent = label }, 1500)
+  })
+}
+
 const root = document.getElementById('shopkit-root')
 if (root) {
   const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
+    checkout: () => <CheckoutPage />,
   }
   createRoot(root).render(<>
     {screens[root.dataset.page ?? '']?.()}

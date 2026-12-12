@@ -1,0 +1,226 @@
+/** @jsxImportSource react */
+// `/checkout`: Data Pembeli → Pengiriman → Pembayaran on one page, with the order summary beside it. The server
+// prices everything again when the order is made; this page shows what it will charge.
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Check, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/ui/components/button'
+import { Checkbox } from '@/ui/components/checkbox'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Textarea } from '@/ui/components/textarea'
+import { cn } from '@/ui/utils'
+import type { PricedCart } from '../cart-pricing'
+import { formatNumber, rupiah } from '../format'
+import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated, type PaymentMethod } from '../order'
+import type { District } from '../region-data'
+import type { ShippingOption } from '../shipping'
+import { readCart, writeCart } from './cart'
+import { DistrictSearch } from './DistrictSearch'
+
+type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
+const BUYER_KEY = 'shopkit.buyer'
+const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3 }
+const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : `courier:${o.courierId}`)
+
+function savedBuyer(): Form {
+  const empty: Form = { email: '', name: '', phone: '', district: null, address: '', postalCode: '', dropship: false, dropName: '', dropPhone: '', note: '', newsletter: false }
+  try { return { ...empty, ...JSON.parse(localStorage.getItem(BUYER_KEY) ?? '{}') as Partial<Form>, note: '' } } catch { return empty }
+}
+
+export function CheckoutPage() {
+  const [lines] = useState(() => readCart())
+  const [form, setForm] = useState<Form>(savedBuyer)
+  const [preview, setPreview] = useState<CheckoutPreview | null>(null)
+  const [step, setStep] = useState<1 | 2 | 3>(1)
+  const [shipping, setShipping] = useState('')
+  const [payment, setPayment] = useState<PaymentMethod | ''>('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => { setForm((f) => ({ ...f, [key]: value })); setErrors(({ [key]: _, ...rest }) => rest) }
+
+  const load = useCallback(async (district: string | null) => {
+    try {
+      const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district }) })
+      if (!response.ok) throw new Error()
+      const next = await response.json() as CheckoutPreview
+      setPreview(next)
+      setLoadError('')
+      setShipping((current) => (next.options.some((o) => optionKey(o) === current) ? current : next.options.length === 1 ? optionKey(next.options[0]!) : ''))
+      setPayment((current) => (current && next.payments[current] ? current : next.payments.transfer && !next.payments.cod ? 'transfer' : !next.payments.transfer && next.payments.cod ? 'cod' : current))
+    } catch { setLoadError('Gagal memuat checkout. Periksa koneksi, lalu muat ulang halaman.') }
+  }, [lines])
+  useEffect(() => { void load(form.district?.code ?? null) }, [form.district?.code, load])
+
+  if (lines.length === 0) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
+    <p className="text-lg font-medium">Keranjang masih kosong</p>
+    <Button asChild><a href="/produk">Lihat produk</a></Button>
+  </div>
+  if (!preview) return loadError ? <p role="alert" className="py-10 text-center text-destructive">{loadError}</p>
+    : <p role="status" className="flex items-center justify-center gap-2 py-16 text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memuat checkout…</p>
+  if (!preview.cart.ready) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
+    <p className="text-lg font-medium">Ada produk di keranjang yang perlu diperiksa</p>
+    <p className="text-sm text-muted-foreground">Stok atau harganya berubah. Periksa keranjang, lalu lanjutkan checkout.</p>
+    <Button asChild><a href="/keranjang">Buka keranjang</a></Button>
+  </div>
+
+  const option = preview.options.find((o) => optionKey(o) === shipping)
+  const total = preview.cart.subtotal + (option?.cost ?? 0)
+
+  function checkBuyer(): boolean {
+    const e: Record<string, string> = {}
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = 'Isi email yang benar.'
+    if (!form.name.trim()) e.name = 'Isi nama penerima.'
+    if (form.phone.replace(/\D/g, '').length < 9) e.phone = 'Isi nomor telepon/WhatsApp yang benar.'
+    if (!form.district) e.district = 'Pilih kecamatan dari daftar.'
+    if (form.address.trim().length < 5) e.address = 'Isi alamat lengkap (nama jalan, nomor rumah, RT/RW).'
+    if (form.dropship && (!form.dropName.trim() || form.dropPhone.replace(/\D/g, '').length < 9)) e.dropshipper = 'Isi nama dan nomor telepon dropshipper.'
+    setErrors(e)
+    return Object.keys(e).length === 0
+  }
+
+  async function submit() {
+    if (!checkBuyer()) { setStep(1); return }
+    if (!option) { setErrors({ shipping: 'Pilih metode pengiriman.' }); setStep(2); return }
+    if (!payment) { setErrors({ payment: 'Pilih metode pembayaran.' }); setStep(3); return }
+    setBusy(true)
+    try {
+      const { note, newsletter, dropship, dropName, dropPhone, ...buyer } = form
+      localStorage.setItem(BUYER_KEY, JSON.stringify({ ...buyer, dropship, dropName, dropPhone, newsletter }))
+      const response = await fetch('/api/shopkit/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        ...buyer, district: form.district!.code, note, newsletter, dropshipper: dropship ? { name: dropName, phone: dropPhone } : null,
+        lines, shipping, payment, expectedTotal: total,
+      }) })
+      const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
+      if (response.status === 201 && body.url) { writeCart([]); window.location.href = body.url; return }
+      if (body.errors) {
+        setErrors(body.errors)
+        setStep(Math.min(...Object.keys(body.errors).map((k) => STEP_OF[k] ?? 1)) as 1 | 2 | 3)
+        toast.error('Periksa isian yang ditandai.')
+      } else {
+        toast.error(body.error ?? 'Gagal membuat pesanan. Coba lagi.')
+        if (response.status === 409) await load(form.district?.code ?? null)
+      }
+    } catch { toast.error('Gagal membuat pesanan. Periksa koneksi, lalu coba lagi.') } finally { setBusy(false) }
+  }
+
+  const summary = <Summary cart={preview.cart} option={option} total={total} uniqueCode={payment !== 'cod' && preview.payments.uniqueCode !== 'off'} />
+  return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <details className="rounded-xl border bg-card lg:hidden">
+      <summary className="flex cursor-pointer items-center justify-between p-4 text-sm font-medium">Ringkasan pesanan<span className="tabular-nums">{rupiah(total)}</span></summary>
+      <div className="border-t p-4">{summary}</div>
+    </details>
+    <div className="space-y-4">
+      <Step n={1} title="Data Pembeli" step={step} done={step > 1} onEdit={() => setStep(1)}
+        brief={<>{form.name} · {form.phone}<br />{form.address}, {form.district?.label}{form.postalCode && ` ${form.postalCode}`}</>}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <F id="email" label="Email" error={errors.email} className="sm:col-span-2" hint="Invoice dan status pesanan dikirim ke email ini.">
+            <Input id="email" type="email" autoComplete="email" maxLength={BUYER_LIMITS.email} value={form.email} onChange={(e) => set('email', e.target.value)} aria-invalid={!!errors.email || undefined} />
+          </F>
+          <F id="name" label="Nama penerima" error={errors.name}><Input id="name" autoComplete="name" maxLength={BUYER_LIMITS.name} value={form.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!errors.name || undefined} /></F>
+          <F id="phone" label="Telepon (WhatsApp)" error={errors.phone}><Input id="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={BUYER_LIMITS.phone} value={form.phone} onChange={(e) => set('phone', e.target.value)} aria-invalid={!!errors.phone || undefined} /></F>
+          <F id="district" label="Kecamatan, Kota, Provinsi" error={errors.district} className="sm:col-span-2">
+            <DistrictSearch id="district" value={form.district} invalid={!!errors.district} onChange={(district) => { set('district', district); set('postalCode', district?.postalCodes.length === 1 ? district.postalCodes[0]! : '') }} />
+          </F>
+          <F id="address" label="Alamat" error={errors.address} className="sm:col-span-2">
+            <Textarea id="address" rows={2} autoComplete="street-address" maxLength={BUYER_LIMITS.address} placeholder="Nama jalan, nomor rumah, RT/RW, patokan" value={form.address} onChange={(e) => set('address', e.target.value)} aria-invalid={!!errors.address || undefined} />
+          </F>
+          <F id="postalCode" label="Kode Pos" error={errors.postalCode}>
+            <select id="postalCode" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs" value={form.postalCode} onChange={(e) => set('postalCode', e.target.value)} disabled={!form.district}>
+              <option value="">Tidak tahu</option>
+              {form.district?.postalCodes.map((code) => <option key={code} value={code}>{code}</option>)}
+            </select>
+          </F>
+          <div className="space-y-3 sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.dropship} onCheckedChange={(on) => set('dropship', on === true)} />Kirim sebagai dropshipper</label>
+            {form.dropship && <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
+              <F id="dropName" label="Nama pengirim"><Input id="dropName" maxLength={BUYER_LIMITS.name} value={form.dropName} onChange={(e) => set('dropName', e.target.value)} /></F>
+              <F id="dropPhone" label="Telepon pengirim"><Input id="dropPhone" type="tel" maxLength={BUYER_LIMITS.phone} value={form.dropPhone} onChange={(e) => set('dropPhone', e.target.value)} /></F>
+              {errors.dropshipper && <p className="text-sm text-destructive sm:col-span-2" role="alert">{errors.dropshipper}</p>}
+            </div>}
+          </div>
+          <F id="note" label="Catatan (opsional)" error={errors.note} className="sm:col-span-2">
+            <Textarea id="note" rows={2} maxLength={BUYER_LIMITS.note} value={form.note} onChange={(e) => set('note', e.target.value)} />
+          </F>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.newsletter} onCheckedChange={(on) => set('newsletter', on === true)} />Kabari saya promo dan produk baru lewat email</label>
+        </div>
+        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) setStep(2) }}>Lanjut ke Pengiriman</Button>
+      </Step>
+
+      <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>
+        {preview.options.length === 0
+          ? <p className="text-sm text-muted-foreground">Belum ada pengiriman ke kecamatan ini. Hubungi toko untuk bantuan.</p>
+          : <div role="radiogroup" aria-label="Metode pengiriman" className="space-y-2">{preview.options.map((o) => <Choice key={optionKey(o)} checked={shipping === optionKey(o)} onSelect={() => { setShipping(optionKey(o)); setErrors(({ shipping: _, ...r }) => r) }}
+            title={o.name} note={[o.estimate, o.note].filter(Boolean).join(' · ')} image={o.image}
+            right={o.cost === null ? <span className="text-xs text-muted-foreground">Dihitung oleh staf</span> : o.cost === 0 ? 'Gratis' : rupiah(o.cost)} />)}</div>}
+        {option?.cost === null && <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">Ongkos kirim dihitung oleh staf setelah pesanan dibuat. Kamu akan dikabari total yang harus dibayar.</p>}
+        {errors.shipping && <p className="mt-2 text-sm text-destructive" role="alert">{errors.shipping}</p>}
+        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" disabled={!option} onClick={() => setStep(3)}>Lanjut ke Pembayaran</Button>
+      </Step>
+
+      <Step n={3} title="Pembayaran" step={step} done={false} onEdit={() => setStep(3)} brief="">
+        <div role="radiogroup" aria-label="Metode pembayaran" className="space-y-2">
+          {preview.payments.transfer && <Choice checked={payment === 'transfer'} onSelect={() => setPayment('transfer')} title="Transfer Bank" note="Rekening tujuan tampil di halaman invoice setelah pesanan dibuat." />}
+          {preview.payments.cod && <Choice checked={payment === 'cod'} onSelect={() => setPayment('cod')} title="Bayar di Tempat" note={preview.payments.codNote} />}
+          {!preview.payments.transfer && !preview.payments.cod && <p className="text-sm text-muted-foreground">Toko belum menyiapkan metode pembayaran.</p>}
+        </div>
+        {errors.payment && <p className="mt-2 text-sm text-destructive" role="alert">{errors.payment}</p>}
+        <Button type="button" size="lg" className="mt-5 h-12 w-full" disabled={busy || !payment} onClick={() => void submit()}>
+          {busy ? <><Loader2 className="animate-spin" />Membuat pesanan…</> : `Buat Pesanan · ${rupiah(total)}`}
+        </Button>
+      </Step>
+    </div>
+    <aside className="hidden lg:sticky lg:top-24 lg:block lg:self-start"><div className="rounded-xl border bg-card p-5">{summary}</div></aside>
+  </div>
+}
+
+function Step({ n, title, step, done, onEdit, brief, children }: { n: 1 | 2 | 3; title: string; step: number; done: boolean; onEdit: () => void; brief: ReactNode; children: ReactNode }) {
+  const open = step === n
+  return <section className={cn('rounded-xl border bg-card', open && 'ring-1 ring-primary/30')} aria-labelledby={`step-${n}`}>
+    <header className="flex items-center gap-3 p-4">
+      <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold', done ? 'bg-primary text-primary-foreground' : open ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>{done ? <Check className="size-4" /> : n}</span>
+      <h2 id={`step-${n}`} className={cn('flex-1 font-semibold', !open && !done && 'text-muted-foreground')}>{title}</h2>
+      {done && <Button type="button" variant="ghost" size="sm" onClick={onEdit}>Ubah</Button>}
+    </header>
+    {done && !open && brief && <p className="-mt-2 px-4 pb-4 pl-14 text-sm text-muted-foreground">{brief}</p>}
+    {open && <div className="border-t p-4 sm:p-5">{children}</div>}
+  </section>
+}
+
+function F({ id, label, error, hint, className, children }: { id: string; label: string; error?: string; hint?: string; className?: string; children: ReactNode }) {
+  return <div className={cn('space-y-1.5', className)}>
+    <Label htmlFor={id}>{label}</Label>{children}
+    {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+  </div>
+}
+
+function Choice({ checked, onSelect, title, note, right, image }: { checked: boolean; onSelect: () => void; title: string; note?: string; right?: ReactNode; image?: string | null }) {
+  return <button type="button" role="radio" aria-checked={checked} onClick={onSelect}
+    className={cn('flex w-full items-center gap-3 rounded-lg border p-3 text-left transition', checked ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:border-foreground/30')}>
+    <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', checked && 'border-primary')}>{checked && <span className="size-2 rounded-full bg-primary" />}</span>
+    {image && <img src={`/media/${image}`} alt="" className="size-8 rounded object-cover" />}
+    <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{title}</span>{note && <span className="block text-xs text-muted-foreground">{note}</span>}</span>
+    {right && <span className="shrink-0 text-sm font-medium tabular-nums">{right}</span>}
+  </button>
+}
+
+function Summary({ cart, option, total, uniqueCode }: { cart: PricedCart; option: ShippingOption | undefined; total: number; uniqueCode: boolean }) {
+  return <div className="space-y-4">
+    <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
+    <ul className="space-y-3">{cart.lines.map((line) => <li key={`${line.code}:${line.combo.join()}`} className="flex gap-3 text-sm">
+      <span className="size-12 shrink-0 overflow-hidden rounded-md border bg-muted">{line.image && <img src={`/media/${line.image}`} alt="" className="size-full object-cover" />}</span>
+      <span className="min-w-0 flex-1"><span className="line-clamp-2">{line.name}</span>
+        <span className="block text-xs text-muted-foreground">{[line.variant, `${line.qty} × ${rupiah(line.price)}`].filter(Boolean).join(' · ')}</span></span>
+      <span className="tabular-nums">{rupiah(line.subtotal)}</span>
+    </li>)}</ul>
+    <a href="/keranjang" className="inline-block text-xs text-primary hover:underline">Ubah keranjang</a>
+    <dl className="space-y-1.5 border-t pt-3 text-sm">
+      <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal ({cart.count} item)</dt><dd className="tabular-nums">{rupiah(cart.subtotal)}</dd></div>
+      <div className="flex justify-between"><dt className="text-muted-foreground">Ongkos kirim <span className="text-xs">({formatNumber(Math.round(cart.grams / 10) / 100)} kg)</span></dt>
+        <dd className="tabular-nums">{!option ? '–' : option.cost === null ? 'Dihitung staf' : option.cost === 0 ? 'Gratis' : rupiah(option.cost)}</dd></div>
+      <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>
+    </dl>
+    {uniqueCode && <p className="text-xs text-muted-foreground">Kode unik ditambahkan pada total transfer di halaman invoice.</p>}
+  </div>
+}

@@ -97,12 +97,12 @@ export function listProducts(sql: SqlStorage, search: string): ListPage<ProductS
   return listPage<ProductSummary>(sql, PRODUCT_ROWS, '*', PRODUCT_LIST, parseListQuery(new URLSearchParams(search), PRODUCT_LIST))
 }
 
-function writeHistory(sql: SqlStorage, entry: { productId: number; ruleId: number; productName: string; rule: string; change: number; final: number; reason: string; ref?: string | null; actorId: number | null }) {
+export function writeHistory(sql: SqlStorage, entry: { productId: number; ruleId: number; productName: string; rule: string; change: number; final: number; reason: string; ref?: string | null; actorId: number | null }) {
   sql.exec(`INSERT INTO shopkit_stock_history (product_id, stock_rule_id, product_name, rule, change, final, reason, ref, actor_id, at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, entry.productId, entry.ruleId, entry.productName, entry.rule, entry.change, entry.final, entry.reason, entry.ref ?? null, entry.actorId, Date.now())
 }
 
-function refreshStockTotal(sql: SqlStorage, productId: number) {
+export function refreshStockTotal(sql: SqlStorage, productId: number) {
   sql.exec(`UPDATE shopkit_products SET stock_total = CASE WHEN track_stock = 1
     THEN (SELECT coalesce(sum(stock), 0) FROM shopkit_stock_rules WHERE product_id = ?) ELSE 0 END WHERE id = ?`, productId, productId)
 }

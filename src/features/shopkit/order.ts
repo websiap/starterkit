@@ -1,0 +1,96 @@
+// Checkout input, the order a buyer sees, and order status labels. Pure: shared by the checkout island, the routes,
+// and the Durable Object.
+import type { CartInputLine, PricedCart } from './cart-pricing'
+import { parseCartLines } from './cart-pricing'
+import type { FieldErrors } from './contract'
+import type { UniqueCodeMode } from './payment'
+import type { ShippingOption } from './shipping'
+
+export type PaymentMethod = 'transfer' | 'cod'
+export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'failed' | 'paid' | 'rejected' | 'cancelled' | 'expired'
+  | 'refund_requested' | 'refunded' | 'refund_rejected' | 'awaiting_shipping_cost'
+export type ShippingStatus = 'unshipped' | 'packed' | 'partial' | 'shipped' | 'delivered' | 'none' | 'return_sent' | 'return_received'
+
+/** Labels exactly as Berdu shows them to buyers. */
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  unpaid: 'Belum Dibayar', confirmable: 'Bisa Dikonfirmasi', processing: 'Sedang Diproses', cod: 'Bayar di Tempat', failed: 'Gagal', paid: 'Terbayar',
+  rejected: 'Ditolak', cancelled: 'Dibatalkan', expired: 'Expired', refund_requested: 'Minta Refund', refunded: 'Telah direfund', refund_rejected: 'Refund Ditolak',
+  awaiting_shipping_cost: 'Menunggu Ongkir',
+}
+export const SHIPPING_STATUS_LABELS: Record<ShippingStatus, string> = {
+  unshipped: 'Belum Dikirim', packed: 'Sudah Dipacking', partial: 'Terkirim Sebagian', shipped: 'Semua Terkirim', delivered: 'Semua Sampai',
+  none: 'Tidak Perlu', return_sent: 'Retur Dikirim', return_received: 'Retur Diterima',
+}
+/** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */
+export const BUYER_PAYMENT_LABELS: Partial<Record<PaymentStatus, string>> = { confirmable: 'Menunggu Konfirmasi' }
+
+export type Buyer = {
+  email: string; name: string; phone: string
+  district: string; address: string; postalCode: string
+  dropshipper: { name: string; phone: string } | null
+  note: string; newsletter: boolean
+}
+
+/** `shipping`: `courier:<id>` or `pickup`. `expectedTotal`: subtotal plus shipping the buyer saw, before kode unik. */
+export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number }
+
+export type CheckoutPreview = {
+  cart: PricedCart
+  /** Empty without a valid kecamatan. */
+  options: ShippingOption[]
+  payments: { transfer: boolean; cod: boolean; codNote: string; uniqueCode: UniqueCodeMode }
+}
+
+export type OrderCreated = { number: string; secret: string; url: string }
+
+export type StoreInvoiceItem = { name: string; variant: string; image: string | null; slug: string | null; qty: number; price: number; subtotal: number }
+export type StoreInvoice = {
+  number: string; createdAt: number; expiresAt: number | null
+  paymentStatus: PaymentStatus; shippingStatus: ShippingStatus
+  email: string; name: string; phone: string; address: string; regionLabel: string; postalCode: string
+  dropshipper: { name: string; phone: string } | null; note: string
+  shippingName: string; shippingEstimate: string; pickup: boolean
+  paymentMethod: PaymentMethod
+  items: StoreInvoiceItem[]
+  subtotal: number; discount: number; shippingCost: number | null; uniqueCode: number; total: number | null; grams: number
+  accounts: { bank: string; name: string; number: string }[]; instructions: string; codNote: string
+}
+
+export const BUYER_LIMITS = { email: 120, name: 80, phone: 20, address: 300, note: 300 } as const
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+export const validPhone = (phone: string) => /^\+?[\d\s-]+$/.test(phone) && phone.replace(/\D/g, '').length >= 9 && phone.replace(/\D/g, '').length <= 15
+
+/** Checks the form's shape. The kecamatan, postal code, courier, and method are checked against the store's data. */
+export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldErrors | null {
+  if (!isRecord(value)) return null
+  const lines = parseCartLines(value)
+  if (!lines || !Number.isInteger(value.expectedTotal)) return null
+  const L = BUYER_LIMITS
+  const errors: Record<string, string> = {}
+  const email = text(value.email).toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > L.email) errors.email = 'Isi email yang benar.'
+  const name = text(value.name)
+  if (!name || name.length > L.name) errors.name = 'Isi nama penerima.'
+  const phone = text(value.phone)
+  if (!validPhone(phone)) errors.phone = 'Isi nomor telepon/WhatsApp yang benar.'
+  const district = text(value.district)
+  if (!/^\d{2}\.\d{2}\.\d{2}$/.test(district)) errors.district = 'Pilih kecamatan dari daftar.'
+  const address = text(value.address)
+  if (address.length < 5 || address.length > L.address) errors.address = 'Isi alamat lengkap (nama jalan, nomor rumah, RT/RW).'
+  const postalCode = text(value.postalCode)
+  if (postalCode && !/^\d{5}$/.test(postalCode)) errors.postalCode = 'Pilih kode pos dari daftar.'
+  const note = text(value.note)
+  if (note.length > L.note) errors.note = `Catatan maks. ${L.note} karakter.`
+  let dropshipper: Buyer['dropshipper'] = null
+  if (isRecord(value.dropshipper)) {
+    dropshipper = { name: text(value.dropshipper.name), phone: text(value.dropshipper.phone) }
+    if (!dropshipper.name || dropshipper.name.length > L.name || !validPhone(dropshipper.phone)) errors.dropshipper = 'Isi nama dan nomor telepon dropshipper.'
+  }
+  const shipping = text(value.shipping)
+  if (!/^(courier:\d+|pickup)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
+  const payment = value.payment === 'transfer' || value.payment === 'cod' ? value.payment : null
+  if (!payment) errors.payment = 'Pilih metode pembayaran.'
+  if (Object.keys(errors).length) return { errors }
+  return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number } }
+}

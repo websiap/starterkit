@@ -3,6 +3,8 @@ import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
 import * as payments from './payments'
+import * as orders from './orders'
+import type { CheckoutInput } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
 import type { ProductInput } from './contract'
@@ -50,6 +52,9 @@ const plugin = definePlugin({
     shopkitStoreCart: read(({ sql }: RpcContext, lines: CartInputLine[]) => store.storeCart(sql, lines)),
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string) => store.storeProduct(sql, slug)),
+    shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null) => orders.checkoutPreview(sql, lines, district)),
+    shopkitCreateOrder: write(({ storage }: RpcContext, input: CheckoutInput, clientKey: string) => orders.createOrder(storage, input, clientKey)),
+    shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitPaymentSettings: read(({ sql }: RpcContext) => payments.paymentSettings(sql)),
     shopkitSavePaymentSettings: write(({ storage }: RpcContext, actorId: number, input: PaymentSettings) => payments.savePaymentSettings(storage, actorId, input)),
     shopkitListCouriers: read(({ sql }: RpcContext) => couriers.listCouriers(sql)),

@@ -18,15 +18,15 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 (`/`, `/produk`, `/kategori/:slug`, `/katalog/:slug`, `/produk/:slug`) with the variation picker island
 (`site/`, `storefront.ts`, `picker.ts`), and step 2: the cart page `/keranjang` priced by `POST /api/shopkit/cart`
 (`cart-pricing.ts`), and step 3: Pengaturan > Pembayaran at `/admin/settings/payment` (`payment.ts`, `payments.ts`).
-`check` and `test` are green (661 passed, 7 skipped).
+Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
+and a read-only invoice page. `check` and `test` are green (666 passed, 7 skipped).
 
 ## Next
 
-Phase 4 step 4: checkout `/checkout` (Data Pembeli → Pengiriman → Pembayaran, SPEC "Checkout"). The order is created in
-one synchronous write: re-price with `cart-pricing.ts` `priceCart`, quote with `couriers.ts` `quoteShipping`, take a
-kode unik with `payment.ts` `pickUniqueCode` among unpaid orders, number with `invoice.ts`, reduce stock per
-"Kurangi stok ketika". Needs the orders migration, a public rate-limited region search, and the race test
-(acceptance 7). Then the invoice page and Konfirmasi Pembayaran (step 5).
+Phase 4 step 5: on the invoice page (`routes/public/invoice/[number].tsx`, today read-only), Konfirmasi Pembayaran
+(tanggal, rekening tujuan, bank asal, nama pemilik, jumlah, optional proof image → `confirmable`), Batalkan Pesanan
+while unpaid (stock back if reduced), Minta Refund after payment; and `/konfirmasi` (order number + email or phone).
+Rate-limit those public writes like checkout. Then `/checkout/new?p[0][id]=…` (Berdu checkout links).
 
 ## Decisions from the user (2026-12-12)
 
@@ -55,6 +55,7 @@ copy, and orders store full region names so code changes cannot break them.
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).
 - Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
   courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on;
+  order TB-261213000001 (Kaos L/Putih + 2 Topi, Kurir Toko, transfer, kode unik 130);
   payment: BCA and Mandiri accounts, kode unik add up to 500, Bayar di Tempat on;
   dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version

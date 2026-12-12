@@ -75,10 +75,11 @@ Rules for every step:
 - [x] Layout, home sections, product list/category/catalog, product page (variation picker, prices from rules).
 - [x] Cart (browser) and server re-pricing endpoint.
 - [x] Bank transfer settings (accounts, instruksi, kode unik); Bayar di Tempat.
-- [ ] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
+- [x] Checkout (3 steps, region search, rates, dropshipper); order creation in one write (stock, kode unik, number)
       with the race test (acceptance 7).
-- [ ] Invoice page, Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan; `/konfirmasi` page.
-- [ ] `/checkout/new?p[0][id]=…` and `/product/:slug` compatibility.
+- [ ] Invoice page (read-only part done with checkout), Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan;
+      `/konfirmasi` page.
+- [ ] `/checkout/new?p[0][id]=…` compatibility (`/product/:slug` redirect is done).
 
 ### 5. Order management
 - [ ] Order list with tabs, search, filters; detail with timeline and Laba.
@@ -182,3 +183,15 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   account. `payment.ts` has the pure `pickUniqueCode` (random start, walks up past codes unpaid orders hold) and
   `applyUniqueCode` (subtracting never goes below 1 rupiah) for the order write. Home's checklist now checks
   products and payment.
+- 2026-12-13: Phase 4 step 4. Migration `shopkit_0007_orders` (orders with buyer/address/shipping snapshots and Berdu
+  status codes, `order_items` with name/variant/sku/cost/stock rule snapshots, `order_events`). `orders.ts`
+  `createOrder` runs in one `transactionSync`: checks kecamatan, postal code, courier option (`quoteShipping` on
+  the cart's grams), payment method; re-prices with `priceCart` (any line problem → 409 "stok habis atau berubah");
+  compares `expectedTotal` (subtotal + shipping the buyer saw) → 409 on change; then counts the visitor's attempt
+  (`reserveAttemptKeys`, 10 orders per 15 minutes per IP, failures not counted); numbers it, picks a kode unik
+  among unpaid/confirmable/awaiting orders, reduces stock when "Kurangi stok ketika" is Checkout (history reason
+  `checkout`, ref = number), sets `expires_at` from "Expired Setelah". "Dihitung oleh Staf" → `awaiting_shipping_cost`
+  with null cost and total; Bayar di Tempat → `cod`, no kode unik. Public routes: `POST /api/shopkit/checkout/preview`,
+  `POST /api/shopkit/checkout`, `GET /api/shopkit/invoice/:number?s=`, `GET /api/shopkit/regions?q=` (local copy, no
+  rate limit: it only reads). Pages: `/checkout` (island `site/CheckoutPage.tsx`, buyer data kept in localStorage
+  `shopkit.buyer`) and a read-only `/invoice/:number?s=` (amount and account copy buttons via `data-copy`).
