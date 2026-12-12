@@ -3,7 +3,7 @@
 ## Status
 
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
-tracking `origin/usecase/wilayah`). Pushed and released (`wilayah/v0.1.0`) on 2026-12-12; installed at https://wilayah.websiap.my.id/.
+tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
 Phases 0–5 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,503,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
@@ -14,9 +14,9 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phase 6 (typo-tolerant search) is done and committed locally, not pushed: `search` corrects words when nothing is
-found and answers with `corrected` (SPEC, "Search"). Next: push, tag `wilayah/v0.2.0`, and upgrade the install at
-https://wilayah.websiap.my.id/ from the installer; each step needs the user's go-ahead.
+`wilayah/v0.2.0` (`b57941f`, typo-tolerant search) is released and in the catalog. The user upgrades
+https://wilayah.websiap.my.id/ from the installer's Perbarui tab; then check `/api/v1/version.json` still answers,
+`/api/v1/search?q=soerabaja` answers with `"corrected": "surabaya"`, and `/cari?q=jogjakarta` shows Kota Yogyakarta.
 
 ## Good to know
 

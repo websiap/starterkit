@@ -104,7 +104,8 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] `correct` and `search` with `corrected` in `lookup.ts`; old spellings; tests in `lookup.test.ts`,
       `endpoints.test.ts`, `pages.test.ts`.
 - [x] `/cari` and `/dokumentasi` explain it; bench cases for typos in `scripts/wilayah/bench.ts`.
-- [ ] Release `wilayah/v0.2.0` and upgrade the install at https://wilayah.websiap.my.id/ (ask first).
+- [x] Released `wilayah/v0.2.0` on `b57941f` (user, 2026-12-12); the Release workflow uploaded it to the catalog.
+- [ ] Upgrade the install at https://wilayah.websiap.my.id/ (the user, from the installer) and check a typo there.
 
 ### Later (pick with the user)
 - Village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
