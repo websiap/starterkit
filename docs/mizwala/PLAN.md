@@ -25,11 +25,12 @@ Rules for every step:
 
 ### 1. Feasibility on the real TV (gate)
 Goal: prove the offline display on the user's device before building the rest. Throwaway-light, but kept if it holds.
-- [ ] Plugin skeleton `mizwala` (no tables yet); disable `notes` in `src/project/config.ts`.
-- [ ] `/tv` as a `spaPage()` with its own entry: clock, today's prayer times from fixed coordinates (`adhan`, KEMENAG parameters), next-prayer countdown, one bundled image slide.
-- [ ] `public/tv-sw.js` after `usecase/catatbareng`'s `public/sw.js`: caches the `/tv` shell and hashed assets; registered from the TV entry with `navigator.storage.persist()`.
-- [ ] Clock guard: offset from the server's `Date` header, `lastGood` in storage, the "Jam perangkat belum benar" screen.
-- [ ] Unit tests: prayer times against a fixed table (Jakarta, Makassar, Jayapura; two dates each), clock-guard decisions.
+- [x] Plugin skeleton `mizwala` (no tables yet); disable `notes` in `src/project/config.ts`.
+- [x] `/tv` as a `spaPage()` with its own entry: clock, today's prayer times from fixed coordinates (`adhan`, KEMENAG parameters), next-prayer countdown, one bundled image slide.
+- [x] `public/tv-sw.js` after `usecase/catatbareng`'s `public/sw.js`: caches the `/tv` shell and hashed assets; registered from the TV entry with `navigator.storage.persist()`.
+- [x] Clock guard: offset from `GET /api/tv/time` (public, no-store; not the `Date` header), `lastGood` in `localStorage`, the "Jam perangkat belum benar" screen.
+- [x] Unit tests: prayer times (regression values for Jakarta, Makassar, Jayapura, plus order, ihtiyat, time zone, next prayer), clock-guard decisions, `/tv` and `/api/tv/time` routes. Comparison with an official Kemenag table waits for one from the user (phase 2).
+- [x] Checked in a browser on `vite preview` (port 4317): online render and service-worker cache (`/tv` + hashed JS); server stopped and page reloaded: still renders from cache, status "Offline · konten tersimpan"; `lastGood` set ahead: warning screen shown.
 - [ ] On the real TV with Fully Kiosk Browser over a tunnel or preview deploy (ask first): load online; WiFi off and reload; power cut with WiFi off; autostart; audio autoplay of a test beep. Record results in the Log and answer the spec's open questions 1 and 2.
 - [ ] Decide with the user: go on as specified, or change the plan (another device, RTC advice, APK earlier).
 
@@ -94,5 +95,7 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-12: Phase 1 code done. Server time comes from `/api/tv/time` (explicit, testable) rather than the `Date` header. The slide SVG is small enough that Vite inlines it into the JS, so it is cached with the entry. `navigator.storage.persist()` returned false in desktop Chrome (normal for a site that is not installed); check it on the TV. Offline only works on a build (`preview` or deploy): `dev` serves unhashed `/src` modules the worker does not keep.
 
 - 2026-12-12: Branch created. One instance per mosque (no SaaS); TV offline-first, internet only for setup and content sync. Snapshot version is the SHA-256 of the snapshot (ETag), not a stored counter, because `afterWrite` sees every plugin write including settings.

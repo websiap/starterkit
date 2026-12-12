@@ -3,4 +3,5 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'Mizwala',
+  disabled: ['notes'],
 } satisfies ProjectConfig

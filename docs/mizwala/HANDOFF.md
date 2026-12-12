@@ -2,16 +2,18 @@
 
 ## Status
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, branched from `origin/main` at `195c1d196`.
-- Done: `bun run init-project mizwala --app-name Mizwala` (Worker `mizwala`, class `MizwalaDb`); SPEC.md, PLAN.md, this file, `AGENTS.project.md`. Committed locally, **not pushed** (waiting for the user).
-- No code yet. The spec is a draft waiting for the user's review.
+- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala` (from `origin/main` at `195c1d196`). Local commits only, **not pushed**.
+- Phase 1 code is done and checked in a desktop browser (see PLAN.md, phase 1). `bun run check`, `bun run test` (600 passed, 7 skipped: `notes` is disabled) and `init-project --check` pass.
+- **Not done: the check on the user's real TV** (Fully Kiosk Browser). It is the gate before phase 2.
 
 ## Next
 
-PLAN.md phase 0 (spec review, open questions 3 and 4), then phase 1: the feasibility check on the user's real TV. Phase 1 is a gate: do not build phases 2+ before its results are in the Log.
+1. Get the TV to the app over HTTPS (service workers need a secure origin; `localhost` only counts on the same machine). Options to ask the user about: a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's Cloudflare account. Never without asking.
+2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; audio autoplay (not built yet: add a test beep if the user wants it checked now).
+3. Record the results in PLAN.md's Log, answer spec questions 1 and 2, decide with the user whether phase 2 starts as planned.
 
 ## Good to know
 
-- Patterns to copy (never import across branches): offline service worker from `usecase/catatbareng` (`public/sw.js`, `src/features/catatbareng/offline.ts`); WebSocket hooks from `usecase/infaqlink` and `usecase/ruangtim`; R2 binding and tests from `usecase/absensi`; R2 media library from `usecase/cms` (`src/features/cms/media/`).
-- Rate limiting: `reserveAttemptKeys` in `src/features/auth/server.ts`.
-- The real-TV checks need the TV to reach the dev server over HTTPS (service workers need a secure origin): a tunnel or a preview deploy. Ask the user before either.
+- Offline needs a build: use `bun run build && bunx vite preview --port 4317 --strictPort` in this worktree (port 4317 so it does not clash with other worktrees' servers). `dev` does not exercise the service worker.
+- To test a reset clock in a browser: set `localStorage['mizwala.clock']` to `{"offsetMs":0,"lastGoodMs":<a time a year ahead>}` and reload.
+- Patterns to copy (never import across branches): `usecase/catatbareng` (service worker, offline), `usecase/infaqlink` and `usecase/ruangtim` (WebSocket hooks), `usecase/absensi` (R2 binding and tests), `usecase/cms` (media library). Rate limiting: `reserveAttemptKeys` in `src/features/auth/server.ts`.
