@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Release } from './contract'
 import { assetHash, base64, manifestOf, uploadAssets } from './deploy/assets'
 import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
@@ -42,7 +42,7 @@ const VECTOR_RELEASE: Release = {
 }
 const VECTOR_WRANGLER: WranglerJson = { ...WRANGLER, ai: { binding: 'AI' }, vectorize: [{ binding: 'VECTORS', index_name: 'feedback-help' }] }
 
-function releaseZip(wrangler: WranglerJson = WRANGLER, release: Release = RELEASE) {
+function releaseZip(wrangler: WranglerJson = WRANGLER, release: Release = RELEASE, extraClient: Zippable = {}) {
   return zipSync({
     'release.json': strToU8(JSON.stringify(release)),
     worker: {
@@ -54,6 +54,7 @@ function releaseZip(wrangler: WranglerJson = WRANGLER, release: Release = RELEAS
       '.assetsignore': strToU8('wrangler.json\n.dev.vars\n'),
       'favicon.ico': new Uint8Array([0, 1, 2]),
       assets: { 'app-1.js': strToU8('console.log(1)'), 'style-1.css': strToU8('body{}'), 'logo.svg': strToU8('<svg/>') },
+      ...extraClient,
     },
     '.dev.vars.example': strToU8('AUTH_PEPPER=\n'),
   })
@@ -206,6 +207,18 @@ describe('release bundle', () => {
     expect([...bundle.client.keys()].sort()).toEqual(['assets/app-1.js', 'assets/logo.svg', 'assets/style-1.css', 'favicon.ico'])
   })
 
+  it('keeps _headers and _redirects at the root of the assets apart, as rules, like Wrangler', () => {
+    const headers = '/api/*\n  Access-Control-Allow-Origin: *\n'
+    const bundle = readBundle(releaseZip(WRANGLER, RELEASE, {
+      '_headers': strToU8(headers), '_redirects': strToU8('/old /new 301\n'), docs: { '_headers': strToU8('not a rule file') },
+    }))
+    expect(bundle.assetRules).toEqual({ _headers: headers, _redirects: '/old /new 301\n' })
+    expect([...bundle.client.keys()]).not.toContain('_headers')
+    expect([...bundle.client.keys()]).not.toContain('_redirects')
+    expect([...bundle.client.keys()]).toContain('docs/_headers') // only the root files are rules
+    expect(readBundle(releaseZip()).assetRules).toEqual({})
+  })
+
   it('refuses something that is not a release zip', () => {
     expect(() => readBundle(new Uint8Array([1, 2, 3]))).toThrow(/rusak/)
     expect(() => readBundle(zipSync({ 'release.json': strToU8('{}') }))).toThrow(/tidak lengkap/)
@@ -271,6 +284,26 @@ describe('script metadata', () => {
     expect(unsupportedBindings({ ...WRANGLER, kv_namespaces: [{ binding: 'KV', id: 'x' }], browser: { binding: 'B' }, queues: { producers: [{}] } }))
       .toEqual(['kv_namespaces', 'browser', 'queues'])
     expect(unsupportedBindings({ ...WRANGLER, ai: { remote: true } })).toEqual(['ai']) // an ai entry without a binding name
+  })
+
+  it('sends the _headers and _redirects rules with the assets, next to the routing options', () => {
+    const wrangler = { ...WRANGLER, assets: { directory: '../client', binding: 'ASSETS', not_found_handling: 'none' } }
+    const bundle = readBundle(releaseZip(wrangler, RELEASE, { '_headers': strToU8('/a\n  X-A: 1\n'), '_redirects': strToU8('/b /c\n') }))
+    expect(scriptMetadata(bundle, { workerName: 'warung', secrets: {}, assetsJwt: 'jwt' }).assets).toEqual({
+      jwt: 'jwt', config: { not_found_handling: 'none', _headers: '/a\n  X-A: 1\n', _redirects: '/b /c\n' },
+    })
+  })
+
+  it('binds a Rate Limiting namespace as wrangler.json declares it, and refuses one it cannot read', () => {
+    const limit = { name: 'API_LIMIT', namespace_id: '2101', simple: { limit: 120, period: 60 } }
+    const wrangler = { ...WRANGLER, ratelimits: [limit] }
+    expect(unsupportedBindings(wrangler)).toEqual([])
+    expect(scriptMetadata(readBundle(releaseZip(wrangler)), { workerName: 'warung', secrets: {} }).bindings)
+      .toContainEqual({ type: 'ratelimit', name: 'API_LIMIT', namespace_id: '2101', simple: { limit: 120, period: 60 } })
+    for (const wrong of [{ ...limit, namespace_id: 'abc' }, { ...limit, simple: { limit: 0, period: 60 } }, { ...limit, simple: { limit: 5, period: 30 } }, { simple: limit.simple }]) {
+      expect(() => scriptMetadata(readBundle(releaseZip({ ...WRANGLER, ratelimits: [wrong] })), { workerName: 'warung', secrets: {} }), JSON.stringify(wrong))
+        .toThrow(/Rate Limiting/)
+    }
   })
 
   it('binds Workers AI and each Vectorize index under a name per installation', () => {

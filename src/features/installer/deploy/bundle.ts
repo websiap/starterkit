@@ -32,9 +32,18 @@ export type Bundle = {
   wrangler: WranglerJson
   /** worker/ files by path below it (index.js, ...), without wrangler.json and source maps. */
   worker: Map<string, Uint8Array>
-  /** client/ files by path below it, without .assetsignore and what it lists. */
+  /** client/ files by path below it, without .assetsignore and what it lists, and without the rule files below. */
   client: Map<string, Uint8Array>
+  /**
+   * The text of `client/_headers` and `client/_redirects`. Like Wrangler, the installer does not upload them as assets
+   * but sends them with the script (`assets.config`), so Cloudflare applies them to the static files.
+   */
+  assetRules: AssetRules
 }
+
+/** Files at the root of the assets that hold rules for them, not content (Wrangler's names). */
+export const ASSET_RULE_FILES = ['_headers', '_redirects'] as const
+export type AssetRules = Partial<Record<(typeof ASSET_RULE_FILES)[number], string>>
 
 /** SHA-256 of `bytes`, lowercase hex. */
 export async function sha256Hex(bytes: Uint8Array) {
@@ -77,6 +86,7 @@ export function readBundle(zip: Uint8Array): Bundle {
   const ignored = assetsIgnore(text('client/.assetsignore') ?? '')
   const worker = new Map<string, Uint8Array>()
   const client = new Map<string, Uint8Array>()
+  const assetRules: AssetRules = {}
   for (const [path, bytes] of Object.entries(files)) {
     if (path.endsWith('/')) continue
     if (path.startsWith('worker/')) {
@@ -84,9 +94,11 @@ export function readBundle(zip: Uint8Array): Bundle {
       if (rest !== 'wrangler.json' && !rest.endsWith('.map')) worker.set(rest, bytes)
     } else if (path.startsWith('client/')) {
       const rest = path.slice('client/'.length)
-      if (!ignored(rest)) client.set(rest, bytes)
+      const rule = ASSET_RULE_FILES.find(name => name === rest)
+      if (rule) assetRules[rule] = decoder.decode(bytes)
+      else if (!ignored(rest)) client.set(rest, bytes)
     }
   }
   if (!worker.has(wrangler.main)) throw new Error(`Berkas rilis tidak berisi modul utama Worker (${wrangler.main}).`)
-  return { release, wrangler, worker, client }
+  return { release, wrangler, worker, client, assetRules }
 }

@@ -73,9 +73,27 @@ export const aiBinding = (wrangler: WranglerJson): string | null => {
 
 // Binding kinds a generated wrangler.json may list that the installer cannot create yet.
 const UNSUPPORTED_LISTS = ['kv_namespaces', 'd1_databases', 'services', 'analytics_engine_datasets', 'dispatch_namespaces', 'mtls_certificates',
-  'pipelines', 'hyperdrive', 'send_email', 'workflows', 'ratelimits', 'secrets_store_secrets', 'worker_loaders', 'ai_search_namespaces',
+  'pipelines', 'hyperdrive', 'send_email', 'workflows', 'secrets_store_secrets', 'worker_loaders', 'ai_search_namespaces',
   'ai_search', 'agent_memory', 'k2', 'artifacts', 'flagship', 'vpc_services', 'vpc_networks', 'containers', 'tail_consumers']
 const UNSUPPORTED_OBJECTS = ['browser', 'images', 'version_metadata', 'media']
+
+type RateLimit = { name: string; namespace_id: string; simple: { limit: number; period: 10 | 60 } }
+
+/**
+ * The Rate Limiting bindings of wrangler.json, as Wrangler sends them. Nothing to create: the namespace is a number the
+ * project picks, and a Worker counts in it per key. Two Workers of one account bound to the same namespace share the
+ * counts. Throws when one is not in the shape Cloudflare takes (a positive integer id, a period of 10 or 60 seconds).
+ */
+export function rateLimits(wrangler: WranglerJson): RateLimit[] {
+  const list = (wrangler.ratelimits ?? []) as Partial<RateLimit>[]
+  return list.map(entry => {
+    const valid = typeof entry?.name === 'string' && entry.name.length > 0 && typeof entry.namespace_id === 'string'
+      && /^[1-9]\d*$/.test(entry.namespace_id) && Number.isInteger(entry.simple?.limit) && entry.simple!.limit > 0
+      && (entry.simple?.period === 10 || entry.simple?.period === 60)
+    if (!valid) throw new Error(`Rilis ini memakai binding Rate Limiting ${String(entry?.name)} dengan bentuk yang tidak dikenal (namespace_id angka, simple.limit, simple.period 10 atau 60).`)
+    return { name: entry.name!, namespace_id: entry.namespace_id!, simple: { limit: entry.simple!.limit, period: entry.simple!.period } }
+  })
+}
 
 /** Binding kinds in `wrangler` the installer cannot set up. Empty when it can install the release. */
 export function unsupportedBindings(wrangler: WranglerJson): string[] {
@@ -126,14 +144,19 @@ export function scriptMetadata(bundle: Bundle, options: ScriptOptions) {
     ...r2Buckets(bundle, options.workerName).map(bucket => ({ type: 'r2_bucket', name: bucket.binding, bucket_name: bucket.name })),
     ...vectorizeIndexes(bundle, options.workerName).map(index => ({ type: 'vectorize', name: index.binding, index_name: index.name })),
     ...(aiBinding(wrangler) ? [{ type: 'ai', name: aiBinding(wrangler) }] : []),
+    ...rateLimits(wrangler).map(limit => ({ type: 'ratelimit', ...limit })),
     ...Object.entries(wrangler.vars ?? {}).map(([name, value]) =>
       typeof value === 'string' ? { type: 'plain_text', name, text: value } : { type: 'json', name, json: value }),
     ...Object.entries(options.secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),
   ]
   if (wrangler.assets?.binding) bindings.push({ type: 'assets', name: wrangler.assets.binding })
   const migrations = migrationsAfter(wrangler.migrations, options.migrationTag)
-  const assetsConfig = Object.fromEntries((['html_handling', 'not_found_handling', 'run_worker_first'] as const)
-    .flatMap(key => wrangler.assets?.[key] === undefined ? [] : [[key, wrangler.assets[key]]]))
+  const assetsConfig = {
+    ...Object.fromEntries((['html_handling', 'not_found_handling', 'run_worker_first'] as const)
+      .flatMap(key => wrangler.assets?.[key] === undefined ? [] : [[key, wrangler.assets[key]]])),
+    // `_headers` and `_redirects` from the assets' root, as Wrangler sends them.
+    ...bundle.assetRules,
+  }
   return {
     main_module: wrangler.main,
     compatibility_date: wrangler.compatibility_date,
