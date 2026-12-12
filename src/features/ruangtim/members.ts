@@ -3,6 +3,7 @@
 // (access.ts `starterRole`) and is written only here, in the same transaction. Runs inside the Durable Object.
 import { mailEnabled } from '@/features/mail/server'
 import { hashPassword } from '@/features/auth/server'
+import { isSampleMode, isSamplePerson } from './sample'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ListPage } from '@/features/list/contract'
 import { can, canChangeRole, canManagePerson, starterRole, type CompanyRole } from './access'
@@ -15,6 +16,8 @@ import { temporaryPassword } from './tokens'
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 const NOW_ISO = () => new Date().toISOString()
+/** Sample people (sample.ts) cannot sign in or take over the workspace. */
+const SAMPLE_PERSON: Failure = { error: 'Ini orang contoh: tidak bisa masuk atau menjadi Super User.', status: 409 }
 const forbidden: Failure = { error: 'Kamu tidak punya akses untuk ini.', status: 403 }
 const personNotFound: Failure = { error: 'Orang tidak ditemukan.', status: 404 }
 
@@ -75,6 +78,7 @@ export function me(storage: Storage, userId: number, appName: string): Me | Fail
       company: {
         name: company?.name ?? appName, timeZone: timeZoneOf(storage.sql), configured: !!company,
         people: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_members').one().n, mail: mailEnabled(storage.sql),
+        sample: isSampleMode(storage.sql),
       },
       rooms,
     }
@@ -245,6 +249,7 @@ export async function resetPassword(storage: Storage, pepper: string, userId: nu
     const target = targetOf(storage.sql, targetId)
     if (!target) return personNotFound
     if (!canManagePerson(person, target)) return { error: 'Kata sandi orang ini tidak bisa kamu atur ulang.', status: 403 }
+    if (isSamplePerson(storage.sql, targetId)) return SAMPLE_PERSON
     return null
   }
   const refused = check()
@@ -269,6 +274,7 @@ export function transferOwner(storage: Storage, userId: number, targetId: number
     const target = targetOf(storage.sql, targetId)
     if (!target || target.active !== 1) return personNotFound
     if (target.id === person.id) return { error: 'Pilih orang lain.', status: 400 }
+    if (isSamplePerson(storage.sql, targetId)) return SAMPLE_PERSON
     // The partial unique index allows one owner at a time: step down first.
     storage.sql.exec("UPDATE rt_members SET role = 'admin' WHERE user_id = ?", person.id)
     storage.sql.exec("UPDATE rt_members SET role = 'owner' WHERE user_id = ?", target.id)

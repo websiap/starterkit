@@ -36,6 +36,7 @@ import { refreshMe, useMe, usePrefs } from './me'
 import { act, useMyWork } from './tasks'
 import { eventHref, timeRange } from './schedule'
 import { Loading } from './page'
+import { SampleBanner, SampleOffer } from './SampleMark'
 
 function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
   const client = useQueryClient()
@@ -116,6 +117,7 @@ function SetupChecklist({ me }: { me: Me }) {
       {step === 'company' && <CompanyForm me={me} onDone={() => setStep('app')} />}
       {step === 'app' && <AppIdentity onDone={() => { if (!hasLogo) void save({ tipSeen: 'setup-logo' }).catch(() => {}); setStep(hasRooms ? null : 'styles') }} />}
       {step === 'styles' && <WorkStylesForm onDone={() => setStep(null)} />}
+      {step === null && me.company.people === 1 && !hasRooms && <SampleOffer me={me} />}
       {step === null && <div className="flex flex-wrap gap-2">
         <Button onClick={() => setInviting(true)}><UserPlus />Undang tim</Button>
         {!hasRooms && <Button variant="outline" onClick={() => setStep('styles')}><LayoutGrid />Pilih cara kerja tim</Button>}
@@ -355,7 +357,8 @@ export default function Beranda() {
   const [planOpen, setPlanOpen] = useState(false)
   if (!me) return null
   const firstName = me.fullName.split(' ')[0]
-  const showSetup = can(me.role, 'company.settings') && !me.prefs.setupDismissed
+  // While sample data is there the banner stands in for the setup steps (inviting waits until it is removed).
+  const showSetup = can(me.role, 'company.settings') && !me.prefs.setupDismissed && !me.company.sample
   const leader = can(me.role, 'report.others')
   const rhythm = leader ? rhythmOf(Date.now(), me.company.timeZone) : null
   const showPlan = rhythm === 'plan' || planOpen
@@ -364,6 +367,7 @@ export default function Beranda() {
       <h1 className="text-2xl font-semibold tracking-tight">{greeting(me.company.timeZone)}, {firstName}</h1>
       <p className="text-sm text-muted-foreground">{new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: me.company.timeZone }).format(Date.now())}</p>
     </div>
+    <SampleBanner me={me} />
     {showSetup && <SetupChecklist me={me} />}
     {rhythm === 'review' && <ReviewCard />}
     {showPlan && <WeekPlanCard me={me} onClose={rhythm === 'plan' ? undefined : () => setPlanOpen(false)} />}

@@ -28,6 +28,7 @@ import { roomHref } from './RoomWorkspace'
 import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
 import { AppLink, AppNavLink } from './nav'
+import { SampleBadge } from './SampleMark'
 
 type Item = { to: string; label: string; icon: ComponentType; end?: boolean; badge?: number }
 
@@ -210,6 +211,7 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
       <kbd className="ml-auto hidden rounded border bg-background px-1.5 font-sans text-[11px] md:inline">⌘K</kbd>
     </button>
     <div className="flex items-center gap-1 md:ml-auto">
+      <SampleBadge me={me} />
       <LiveDot />
       <NotificationBell />
       {!isMobile && <CreateMenu me={me} onCreate={onCreate} trigger={<Button size="sm"><Plus />Buat</Button>} />}

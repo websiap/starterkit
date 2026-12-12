@@ -3,7 +3,7 @@
 // plugin adds the email column and serves Anggota instead of the starter's users page (`replace`).
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { APP_NAME } from '@/app.config'
-import { sessionHash } from '@/features/auth/server'
+import { hashPassword, sessionHash } from '@/features/auth/server'
 import type { OverrideRole } from './access'
 import type { CompanyInput, InvitationInput, MemberChange, PrefsChange, ProfileInput } from './contract'
 import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerInput, CommentInput, FileTarget, ItemChange, LabelInput, ListChange, ListInput, RoomChange, RoomInput, TemplateId, WorkStyle } from './contract-tasks'
@@ -37,6 +37,7 @@ import * as recurring from './recurring'
 import * as reportData from './report-data'
 import * as reminders from './reminders'
 import * as rooms from './rooms'
+import * as sample from './sample'
 import * as scheduler from './scheduler'
 import * as search from './search'
 import { SEARCH_MIGRATION, type SearchKind } from './search-schema'
@@ -46,6 +47,9 @@ const LIVE_PATH = '/api/ruangtim/live'
 
 /** Writes that may change a card's or checklist item's dates, list, or room: the due-date reminder job looks again. */
 const DATED_WRITES = /^ruangtim(?!Mark).*(Card|Item|Checklist|List|Room|WorkStyles|Template)/
+
+/** The password of every account `bun run seed:demo` makes (development only). */
+const DEMO_PASSWORD = 'Demo-2026!'
 
 const ALL_FEATURES = '["summary","tasks","chat","posts","events","checkins","docs"]'
 
@@ -550,6 +554,8 @@ const plugin = definePlugin({
   ) WITHOUT ROWID;
   CREATE INDEX rt_item_access_user ON rt_item_access(user_id);`,
     },
+    // Sample data (SPEC "Data contoh"): the fictional colleagues, removed with it.
+    { name: 'ruangtim_0007_sample', sql: 'ALTER TABLE rt_members ADD COLUMN sample INTEGER NOT NULL DEFAULT 0;' },
   ],
   rowlessTables: ['rt_jobs'],
   rpc: {
@@ -569,6 +575,10 @@ const plugin = definePlugin({
     ruangtimAddRoomMembers: write(({ storage }: RpcContext, userId: number, roomId: number, userIds: number[], role: OverrideRole | null) => rooms.addRoomMembers(storage, userId, roomId, userIds, role)),
     ruangtimChangeRoomMember: write(({ storage }: RpcContext, userId: number, roomId: number, targetId: number, role: OverrideRole | null) => rooms.changeRoomMember(storage, userId, roomId, targetId, role)),
     ruangtimRemoveRoomMember: write(({ storage }: RpcContext, userId: number, roomId: number, targetId: number) => rooms.removeRoomMember(storage, userId, roomId, targetId)),
+    // `demo` (only honoured by the route in `bun run dev`): the people get the demo password of seed/demo.mjs.
+    ruangtimSeedSample: write(async ({ storage, env }: RpcContext, userId: number, demo = false) => sample.seedSample(storage, userId,
+      demo ? { passwordHash: await hashPassword(DEMO_PASSWORD, env.AUTH_PEPPER), domain: 'karyabangun.test' } : {})),
+    ruangtimResetSample: write(({ storage }: RpcContext, userId: number, confirm: unknown) => sample.resetSample(storage, userId, confirm)),
     ruangtimApplyWorkStyles: write(({ storage }: RpcContext, userId: number, styles: WorkStyle[]) => rooms.applyWorkStyles(storage, userId, styles)),
 
     // Boards, lists, labels

@@ -98,7 +98,8 @@ export type Me = {
   prefs: Prefs
   /** `people`: accounts in the company, deactivated ones included. */
   /** `mail`: an SMTP server is set up (Pengaturan > Email), so invitations can also go by email. */
-  company: { name: string; timeZone: string; configured: boolean; people: number; mail: boolean }
+  /** `sample`: the workspace holds sample data (sample.ts) until the owner removes it. */
+  company: { name: string; timeZone: string; configured: boolean; people: number; mail: boolean; sample: boolean }
   rooms: RoomSummary[]
 }
 

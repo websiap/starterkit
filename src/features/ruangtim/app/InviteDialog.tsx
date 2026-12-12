@@ -93,6 +93,16 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   const [result, setResult] = useState<CreateInvitationsResult | null>(null)
   const choosable = me.rooms.filter(room => room.kind !== 'hq' && !room.archived && (room.member || me.role === 'owner' || me.role === 'admin'))
   const lines = text.split('\n').filter(line => line.trim()).length
+  // Real people never join sample data (sample.ts): removing it would remove them too.
+  if (me.company.sample) return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Undang tim</DialogTitle>
+        <DialogDescription>Ruang kerja ini masih berisi data contoh. Hapus data contoh dulu (tanda "Data contoh" di bar atas), lalu undang tim ke ruang kerja yang bersih.</DialogDescription>
+      </DialogHeader>
+      <DialogFooter><Button onClick={() => onOpenChange(false)}>Mengerti</Button></DialogFooter>
+    </DialogContent>
+  </Dialog>
 
   function close(next: boolean) {
     if (busy) return

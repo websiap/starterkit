@@ -12,6 +12,7 @@ import { changed } from './realtime'
 import { timeZoneOf } from './members'
 import { hqId, joinRoom } from './rooms'
 import { newToken, tokenHash } from './tokens'
+import { isSampleMode } from './sample'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -21,6 +22,8 @@ type InvitationRow = {
 }
 
 const DAY = 24 * 60 * 60 * 1000
+/** Answer to inviting while sample data is there. */
+const SAMPLE_HOLD: Failure = { error: 'Hapus data contoh dulu sebelum mengundang tim.', status: 409 }
 const forbidden: Failure = { error: 'Kamu tidak punya akses untuk mengundang orang.', status: 403 }
 const notFound: Failure = { error: 'Undangan tidak ditemukan.', status: 404 }
 
@@ -106,6 +109,8 @@ export async function createInvitations(storage: Storage, userId: number, origin
     if (!can(person.role, 'company.invite')) return forbidden
     if (!invitableRoles(person.role).includes(input.role)) return { error: 'Kamu tidak bisa mengundang dengan peran ini.', status: 403 }
     if (input.roomIds.some(id => !mayAddTo(storage.sql, person, id))) return { error: 'Ada ruang yang tidak bisa kamu tambahi anggota.', status: 403 }
+    // Real people never join sample data: removing it would remove them too.
+    if (isSampleMode(storage.sql)) return SAMPLE_HOLD
     const now = Date.now()
     const expiresAt = now + inviteDays(storage.sql) * DAY
     const result: CreateInvitationsResult = { created: [], skipped: [] }

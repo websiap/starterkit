@@ -152,6 +152,14 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation e
 - [x] After main PR #14 (`address`, `siteLink`) merges: `bun run sync-main`, then `address: 'kamu'` and
       `siteLink: false` in `src/project/config.ts`
 
+## Sample data (2026-12-12)
+
+- [x] "Isi data contoh" for the owner of an empty workspace: the demo company made in one Durable Object write
+      (`sample.ts`), sample people who cannot sign in, invitations held while it is there
+- [x] "Data contoh" badge, Beranda banner, "Hapus data contoh" (type HAPUS) that empties the workspace
+- [x] `bun run seed:demo` uses the same route (demo password only in `bun run dev`)
+- [ ] Browser pass on an empty local workspace
+
 ## Open questions
 
 - Should Administrators be able to read direct messages for compliance? Answered 2026-11-19: no, they stay private.

@@ -5,6 +5,10 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
+- **Sample data (2026-12-12)** is committed on `usecase/ruangtim`, not pushed:
+  "Isi data contoh" on Beranda for the owner of an empty workspace, "Hapus data contoh" from the top-bar badge (SPEC
+  "Data contoh", `sample.ts`, `sample.test.ts`). Tests pass; the browser pass on an empty local workspace is still to
+  do (the current `.wrangler/state` is not empty, and moving it aside needs the user's OK).
 - **UI pass (2026-12-12)** is done and pushed (PLAN.md, "UI pass"): the review against Linear and its fixes. Main
   PRs #14 (starter options `address` and `siteLink`) and #15 (the MCP consent test follows `address`) are merged and
   synced; this project sets `address: 'kamu'` and `siteLink: false`. `bun run check`, `bun run test` (699 passed),
@@ -44,13 +48,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   `/Users/fadlee/Projects/websiap-starterkit` (on `main`).
 - `usecase/ruangtim` is pushed and tracks `origin/usecase/ruangtim`.
 - **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
-  http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
-  in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), rooms, cards in every stage,
-  chats, announcements, documents, files, and (phase 3) six events (weekly, monthly-count, all-day, secret, one
-  today), three check-ins, and two recurring cards. The design team's check-in is set two minutes ahead: the seeder
-  waits for the dev server's alarm to open its first round, then posts two answers, a comment, and a cheer. It
-  refuses a database that has accounts: stop the server, move `.wrangler/state` aside, start, seed. Phase 4 turns it
-  into the month of history the reports need.
+  http://localhost:5173) registers Rina on an EMPTY dev database, names the company, and posts the sample-data route
+  with `demo: true`: in `bun run dev` the nine colleagues (`<name>@karyabangun.test`) get the password `Demo-2026!`.
+  The content lives in `sample.ts` (no files, no open invitation, check-ins at fixed times).
 - The current `.wrangler/state` holds a fresh phase-4 demo (seeded 2026-11-19 10:01 WIB, migration 0006 applied).
   Earlier ones: `.wrangler/state-demo-fase4-awal` (the first phase-4 demo, used while building), `.wrangler/state-demo-fase3`. Older local databases were kept: `.wrangler/state-fase1`
   (phase 1 case study), `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`), and

@@ -213,6 +213,28 @@ up in the right place. Cicle's weak points seen during the exploration (deep nav
 
 Every step after the first can be skipped and finished later from the checklist.
 
+### Data contoh (sample data)
+
+Added 2026-12-12. The owner of an empty workspace (only the owner, HQ, no card, no open invitation) may first try the
+app with a fictional company, from a row in the setup checklist ("Belum yakin? Coba dulu dengan data contoh").
+
+- Content: "CV Karya Bangun Nusantara", nine colleagues in every role, five rooms (one archived), cards in every stage
+  with a month of history (Laporan and Aktivitas have numbers), chats and direct messages, announcements, documents,
+  events, check-ins with three weeks of answers, recurring cards. The real owner plays the owner. No files.
+- Made in one write inside the Durable Object (`sample.ts`): each step goes through the same parser and server
+  function as its API route, as the person who would do it. About 2,100 rows, so no quota warning.
+- Sample colleagues (`rt_members.sample = 1`) cannot sign in (their password hash never matches), get no email, and
+  cannot become Super User or have their password reset.
+- While it is there: a "Data contoh" badge in the top bar of every page, a banner on Beranda for the owner, the setup
+  checklist hidden, and invitations held (409 "Hapus data contoh dulu sebelum mengundang tim."). Real people never
+  join sample data.
+- "Hapus data contoh" (owner only, type `HAPUS`) empties the workspace: every sample person, room but HQ, card, chat,
+  announcement, event, check-in, document, file (R2 too), activity, and notification, including what the owner made
+  while trying. The owner's account, company profile, logo, HQ with its chat, and the company-wide jobs stay. A test
+  makes every new `rt_` table be listed as cleared or kept.
+- `bun run seed:demo` makes the same company through the same route; in `bun run dev` only, the colleagues get the
+  demo password so every role can be tried.
+
 ### Joining by invitation
 
 ```
