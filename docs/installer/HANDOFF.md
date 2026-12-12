@@ -6,11 +6,12 @@
 - Next: try `/app/akun` in the browser (make a vault, open it on a second profile, change the passphrase, delete it; a token remembered in localStorage before the vault moving in), then read usage on a real account and compare the figures with the Cloudflare dashboard (Durable Objects GB-seconds especially, see the plan).
 - Before deploying: allow `vectorize.write` **and** `account-analytics.read` on the OAuth client, or every OAuth sign-in fails with `invalid_scope` (DEPLOY.md, section 3). Workers AI and Vectorize support (below) is pushed but not deployed either.
 
-## Rate Limiting and asset rules (pushed, not deployed)
+## Rate Limiting, asset rules, large manifests (the last committed locally, not pushed)
 
 - Asked for by `usecase/wilayah` (2026-12-12), which binds `ratelimits` and ships `public/_headers` (CORS and caching of its static API); the installer refused the first and uploaded the second as a plain file.
 - `rateLimits` in `deploy/script.ts`: each `ratelimits` entry becomes `{ type: 'ratelimit', name, namespace_id, simple: { limit, period } }`, Wrangler's own shape (read in Wrangler's source, `wrangler-dist/cli.js`). Nothing to create. A shape Cloudflare would refuse (an id that is not a positive integer, a period other than 10 or 60) stops the install with an Indonesian message. Two Workers in one account bound to the same namespace share their counts.
 - `readBundle` keeps `client/_headers` and `client/_redirects` (the root only, like Wrangler's ignore list) out of `client` and in `assetRules`; `scriptMetadata` sends them as `assets.config._headers` / `_redirects` (Wrangler's metadata fields), next to `html_handling` and the rest.
+- Large asset manifests: the first real install of `wilayah/v0.1.0` (11,151 files) failed at "Memulai unggah aset" with 413: its upload session manifest is 960 KiB and `/api/relay` takes at most 512 KB of JSON (the starter's limit on `main`). `relayClient` now sends a JSON body over 400 KB as the one `json` part of a form to `/api/relay/upload` with `X-Relay-Body: json`; that route forwards it as `application/json` under the JSON rules (`relay.test.ts`). The asset buckets that follow are one relay call each (as in Wrangler), within `RELAY_LIMIT` (300/min) unless Cloudflare answers hundreds of buckets; a 429 there resumes on "Coba lagi".
 - Checked: `deploy.test.ts` (three new tests), `bun run check`, `bun run test`; and the real `wilayah` release zip through `readBundle`, `scriptMetadata`, and `manifestOf` (11,151 files, `/_headers` not among them, the rule text in `assets.config`). Not yet tried on a real account: see below.
 
 ## Workers AI and Vectorize (pushed, not deployed)

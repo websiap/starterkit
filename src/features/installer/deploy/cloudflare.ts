@@ -38,17 +38,31 @@ export function describe(response: CfResult) {
   return `HTTP ${response.status}`
 }
 
+/** JSON bodies longer than this go through /api/relay/upload: /api/relay takes at most 512 KB (src/index.tsx on main). */
+const LARGE_JSON = 400 * 1024
+
 /** Calls through this site's relay with `token` (OAuth access token or API token). */
 export function relayClient(token: string, fetcher: typeof fetch = (...args) => fetch(...args)): Cf {
   return async call => {
     const authorization = `Bearer ${call.token ?? token}`
-    const response = call.form
-      ? await fetcher('/api/relay/upload', { method: 'POST', headers: { Authorization: authorization, 'X-Relay-Method': call.method, 'X-Relay-Path': call.path }, body: call.form })
-      : await fetcher('/api/relay', {
+    const upload = (form: FormData, extra: Record<string, string> = {}) => fetcher('/api/relay/upload', {
+      method: 'POST', headers: { Authorization: authorization, 'X-Relay-Method': call.method, 'X-Relay-Path': call.path, ...extra }, body: form,
+    })
+    const json = call.json === undefined ? undefined : JSON.stringify(call.json)
+    let response: Response
+    if (call.form) response = await upload(call.form)
+    else if (json !== undefined && json.length > LARGE_JSON) {
+      // Over /api/relay's 512 KB limit (an assets manifest of many files): one `json` part through the upload route.
+      const form = new FormData()
+      form.append('json', new Blob([json], { type: 'application/json' }))
+      response = await upload(form, { 'X-Relay-Body': 'json' })
+    } else {
+      response = await fetcher('/api/relay', {
         method: 'POST',
         headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method: call.method, path: call.path, ...(call.json === undefined ? {} : { body: call.json }) }),
+        body: `{"method":${JSON.stringify(call.method)},"path":${JSON.stringify(call.path)}${json === undefined ? '' : `,"body":${json}`}}`,
       })
+    }
     const body = await response.json().catch(() => ({})) as Partial<CfResult> & { error?: unknown }
     // The site's own refusals (no session, password change first) answer `{ error }`, not Cloudflare's envelope.
     const errors = Array.isArray(body.errors) ? body.errors : typeof body.error === 'string' ? [{ code: response.status, message: body.error }] : []

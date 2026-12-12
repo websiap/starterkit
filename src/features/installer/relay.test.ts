@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { bootstrapAdmin, call as rawCall, ORIGIN } from '../../../tests/helpers'
 import { allowed, CLOUDFLARE_API } from './relay'
+import { relayClient } from './deploy/cloudflare'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
 const TOKEN = 'Bearer test-token-abcdefghijklmnop'
@@ -149,6 +150,47 @@ describe('POST /api/relay/upload', () => {
     expect(calls[0]).toMatchObject({ method: 'PUT', url: `${CLOUDFLARE_API}/accounts/${ACCOUNT}/workers/scripts/resto` })
     expect(calls[0]!.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
     expect(calls[0]!.body).toContain('{"main_module":"index.js"}')
+  })
+
+  it('forwards a JSON body too large for /api/relay, sent as one multipart part, as JSON', async () => {
+    const calls = upstream({ success: true, result: { jwt: 'j', buckets: [] } })
+    const manifest = Object.fromEntries(Array.from({ length: 12_000 }, (_, i) => [`/api/v1/villages/${i}.json`, { hash: 'a'.repeat(32), size: i }]))
+    const json = JSON.stringify({ manifest })
+    expect(json.length).toBeGreaterThan(512 * 1024) // over the JSON route's limit
+    const form = new FormData()
+    form.append('json', new Blob([json], { type: 'application/json' }))
+    const path = `/accounts/${ACCOUNT}/workers/scripts/wilayah/assets-upload-session`
+    const send = (relayPath: string, body: FormData) => (async () => (await import('cloudflare:workers')).exports.default.fetch(new Request(`${ORIGIN}/api/relay/upload`, {
+      method: 'POST', body,
+      headers: { Origin: ORIGIN, Cookie: session, Authorization: TOKEN, 'X-Relay-Method': 'POST', 'X-Relay-Path': relayPath, 'X-Relay-Body': 'json' },
+    })))()
+    expect((await send(path, form)).status).toBe(200)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ method: 'POST', url: `${CLOUDFLARE_API}${path}`, body: json })
+    expect(calls[0]!.headers.get('content-type')).toBe('application/json')
+
+    // Only calls the list allows as JSON, and only with the one part.
+    expect((await send(`/accounts/${ACCOUNT}/workers/scripts/wilayah`, form)).status).toBe(403) // a script upload is multipart
+    expect((await send(path, new FormData())).status).toBe(400)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('sends a large JSON body from the page through the upload route, and a small one as before', async () => {
+    const sent: { url: string; headers: Headers; body: BodyInit | null | undefined }[] = []
+    const fetcher = (async (url: string, init: RequestInit) => {
+      sent.push({ url, headers: new Headers(init.headers), body: init.body })
+      return new Response(JSON.stringify({ success: true, result: { ok: 1 } }), { status: 200 })
+    }) as typeof fetch
+    const cf = relayClient('test-token-abcdefghijklmnop', fetcher)
+    const big = { manifest: Object.fromEntries(Array.from({ length: 6_000 }, (_, i) => [`/f/${i}.json`, { hash: 'b'.repeat(32), size: i }])) }
+    const path = `/accounts/${ACCOUNT}/workers/scripts/wilayah/assets-upload-session`
+    expect((await cf({ method: 'POST', path, json: big })).result).toEqual({ ok: 1 })
+    expect(sent[0]!.url).toBe('/api/relay/upload')
+    expect(sent[0]!.headers.get('X-Relay-Body')).toBe('json')
+    expect(sent[0]!.headers.get('X-Relay-Path')).toBe(path)
+    expect(await ((sent[0]!.body as FormData).get('json') as Blob).text()).toBe(JSON.stringify(big))
+    await cf({ method: 'POST', path, json: { manifest: {} } })
+    expect(sent[1]!.url).toBe('/api/relay')
   })
 
   it('refuses a JSON call sent as an upload', async () => {
