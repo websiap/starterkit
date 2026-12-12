@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useOutletContext } from 'react-router-dom'
 import { ChevronRight, Download, Info, ShieldAlert } from 'lucide-react'
+import { you } from '@/app.config'
 import type { BackupInfo, BackupMode } from '@/features/backup/contract'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -67,7 +68,7 @@ export default function Backup() {
   return <div className="max-w-3xl space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Backup database</h1>
-      <p className="text-sm text-muted-foreground">Unduh seluruh isi database sebagai satu file <code>.sql</code>. Buka dengan <code>sqlite3</code> atau DB Browser for SQLite, atau pakai untuk memindahkan data ke lingkungan lain.</p>
+      <p className="text-sm text-muted-foreground">Unduh seluruh data sebagai satu file, untuk disimpan atau dipindahkan ke server lain.</p>
     </div>
 
     {/* Static notes, not live alerts: role="note" so screen readers do not announce them on load. */}
@@ -76,15 +77,18 @@ export default function Backup() {
       <AlertTitle>File ini berisi data sensitif</AlertTitle>
       <AlertDescription>
         {/* One paragraph: AlertDescription is a grid, so loose text and <code> would stack as separate rows. */}
-        <p>Hash kata sandi semua pengguna dan pengaturan rahasia (terenkripsi) ikut tersimpan. Simpan file di tempat yang aman.
-        Isinya hanya bisa dipakai bersama <code>AUTH_PEPPER</code> dan <code>SETTINGS_KEY</code> yang sama dengan server ini.</p>
+        <p>Kata sandi semua pengguna (dalam bentuk acak) dan pengaturan rahasia ikut tersimpan. Simpan file di tempat yang aman.</p>
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer select-none">Detail teknis</summary>
+          <p className="mt-1">File <code>.sql</code> bisa dibuka dengan <code>sqlite3</code> atau DB Browser for SQLite. Hash kata sandi dan pengaturan rahasia hanya bisa dipakai bersama <code>AUTH_PEPPER</code> dan <code>SETTINGS_KEY</code> yang sama dengan server ini.</p>
+        </details>
       </AlertDescription>
     </Alert>
 
     <Card>
       <CardHeader>
         <CardTitle>Unduh backup</CardTitle>
-        <CardDescription>Masukkan kata sandi Anda untuk memulai. Selama backup dibuat, penyimpanan data lain ditahan sebentar.</CardDescription>
+        <CardDescription>Masukkan kata sandi{you(' Anda', 'mu')} untuk memulai. Selama backup dibuat, penyimpanan data lain ditahan sebentar.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {loadError && <Alert variant="destructive" role="alert"><AlertDescription>{loadError.message}</AlertDescription></Alert>}
@@ -124,7 +128,7 @@ export default function Backup() {
             </label>)}
           </fieldset>
           <div className="space-y-2">
-            <Label htmlFor="backup-password">Kata sandi Anda</Label>
+            <Label htmlFor="backup-password">Kata sandi{you(' Anda', 'mu')}</Label>
             <PasswordInput id="backup-password" name="password" autoComplete="current-password" required maxLength={128}
               value={password} onChange={(event) => { setPassword(event.target.value); setError('') }}
               aria-invalid={error ? true : undefined} aria-describedby={error ? 'backup-error' : undefined} />
