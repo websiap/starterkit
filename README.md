@@ -111,6 +111,7 @@ src/
     home/                    The public home, /app home, and /admin dashboard; a project may disable it
     notes/                   The example feature; a project may disable it
     brand/                   Logo, icon, and installable app (see Logo and app); a project may disable it
+    mail/                    Outgoing email over the project's SMTP server, with an outbox (see Email (SMTP)); a project may disable it
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
@@ -400,6 +401,7 @@ Pass `this.env` from the `Db` method into your feature function, as `register` g
 - **Write-only.** No route, listing, or form ever receives the value, only whether it is set. A secret cannot be `public` (a type error).
 - **Encrypted** in the database with AES-256-GCM. The key is the Worker secret `SETTINGS_KEY` (64 hex characters; `bun run dev` and `bun run deploy` create it). If it is lost, the saved secrets become unreadable: enter them again in `/admin/settings`. If it is missing or malformed, saving a secret is refused and `getSecret` throws; other settings keep working.
 - **`env`**: when that environment variable is set, it wins and the form shows the secret as "Diatur lewat environment" and locked.
+- **`clearOn`**: keys of the settings the secret belongs to (`'mail.password'` has `clearOn: ['mail.host', 'mail.username']`). A save that changes one of their values (a reset to the default counts) without setting the secret too deletes the saved secret, so it never goes to a server it was not meant for. The form says so before saving.
 
 ### Project overrides
 
@@ -468,6 +470,30 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
 - `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`: the class's own by hand, each plugin's from its `read`/`write` wrappers. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
 - Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
+
+## Email (SMTP)
+
+The `mail` plugin sends email through the project's own SMTP server, set by an admin in `/admin/settings` > Email (SMTP): host, port, TLS or STARTTLS, user, password (a [secret](#secrets), deleted when the host or user changes), sender address and name. "Kirim email tes" sends one message with the saved settings and shows the server's answer. Mail is off until it is turned on and the host, sender, and password are saved.
+
+Send mail from a feature through the outbox (`features/mail/server.ts`):
+
+```ts
+import { enqueueMail, mailEnabled } from '@/features/mail/server'
+
+// In server.ts, inside the transaction that writes the data the mail is about:
+if (mailEnabled(sql)) enqueueMail(sql, { to, subject, text, html, ref: `myfeature:invite:${id}` })
+```
+
+```ts
+// In the route, after the write: deliver without making the answer wait.
+c.executionCtx.waitUntil(database(c.env).mailDeliver())
+```
+
+- **Together or not at all.** `enqueueMail` writes a row to `mail_outbox` in the caller's transaction, so the data and its mail are saved together. `mailDeliver` claims due mail under the backup lock, talks to the server outside it, and records the result under the lock again.
+- **Retries.** A temporary failure (4xx, no connection, sign-in refused) is tried again after 1 min, 5 min, 30 min, 2 h, and 6 h, then marked failed; a 5xx refusal of a message fails it at once. Settings that are incomplete or a password that cannot be read leave mail waiting, without counting a try. `mailStatus(sql, ref)` gives the latest status for a UI.
+- **No alarm of its own**: a project has at most one `alarm` hook. Retries happen at the next `mailDeliver`; a project that has an alarm calls `deliverDue(ctx)` from it and schedules itself at `nextMailDue(sql)` too.
+- **Not in backups** (`rowlessTables`): bodies can hold one-time links. A restore drops unsent mail. Sent and failed mail keeps only its metadata, for 30 days.
+- **The server**: Cloudflare blocks port 25, so use 465 (TLS) or 587 (STARTTLS). Connections come from Cloudflare's addresses, which change: the server must accept them with AUTH, not an IP allowlist, and present a valid TLS certificate. SPF, DKIM, and DMARC for the sender's domain are set on the mail server's side.
 
 ## MCP (AI apps)
 
