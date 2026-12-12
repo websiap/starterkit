@@ -120,8 +120,14 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] `/dokumentasi` entry with a "Coba" form (`/coba?jenis=export-villages`); SPEC "Files" and "Examples".
 - [ ] Release together with phase 7 (user, 2026-12-13: "nanti dulu rilisnya").
 
+### 9. Public MCP (user, 2026-12-13: without login)
+- [x] `mcp.ts` (four read-only tools over `lookup.ts`) and `POST /api/v1/mcp` under the `serverApi` prefix.
+- [x] `mcp.test.ts` through the Worker (no Origin, no account; tools, errors, limits, rate limit); bench cases.
+- [x] `/dokumentasi` section "MCP untuk aplikasi AI"; SPEC "MCP".
+- [ ] After release: add the server to a real client (Claude) against https://wilayah.websiap.my.id/api/v1/mcp.
+
 ### Later (pick with the user)
-- cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools (`wilayah.search`).
+- cahyadsn's `pulau`/`luas`/`penduduk` data.
 
 ## Log
 
@@ -199,3 +205,8 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - 2026-12-13: Phase 8 (village export per provinsi). Sizes on real data: 3.2 MB in all, from 11 KB (31, DKI Jakarta)
   to 322 KB (33, Jawa Tengah; 66 KB gzipped). Public assets now 11,545 files, under the 19,000 the build allows.
   Also dropped the "Masuk" link from the public header (user: not needed; visitors have no account).
+- 2026-12-13: Phase 9 (public MCP). The starter's MCP is OAuth-only and excludes anonymous MCP by design; the user
+  chose a separate public endpoint in the plugin. A public `access` route would not do: the starter refuses a POST
+  under `/api` whose Origin is not the site's, and MCP clients send none; the plugin's `serverApi` prefix skips that
+  check. Checked with curl against `vite dev` on the real data (initialize, `wilayah.search` "jogjakarta" →
+  corrected "yogyakarta"); the MCP Inspector CLI (npx) was not run (blocked by the session's permissions).

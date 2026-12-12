@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseSearchQuery, type SearchQuery } from '../../src/features/wilayah/contract'
 import { postalLookup, search } from '../../src/features/wilayah/lookup'
+import { answerMcp } from '../../src/features/wilayah/mcp'
 
 const root = join(import.meta.dirname, '..', '..', 'public', 'api', 'v1')
 let memory = new Map<string, unknown>()
@@ -34,3 +35,23 @@ for (const q of ['karang pilang', 'bandung', 'sumber rejo', 'barat tanjung panta
 }
 memory = new Map()
 console.log(`postal 97791 (9 kecamatan)          cold ${(await time(() => postalLookup(read, '97791'))).toFixed(1)} ms`)
+
+// MCP: one request builds a server and a transport (SDK) and validates the arguments before the lookup runs.
+const mcp = (method: string, params?: unknown) => {
+  const body = { jsonrpc: '2.0', id: 1, method, params }
+  const request = new Request('https://wilayah.example/api/v1/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' },
+    body: JSON.stringify(body),
+  })
+  return answerMcp(request, body, read).then(response => response.text())
+}
+await time(() => mcp('tools/list'), 5)
+for (const [label, method, params] of [
+  ['tools/list', 'tools/list', undefined],
+  ['wilayah.region 35.78.01', 'tools/call', { name: 'wilayah.region', arguments: { code: '35.78.01' } }],
+  ['wilayah.search karang pilang', 'tools/call', { name: 'wilayah.search', arguments: { query: 'karang pilang' } }],
+  ['wilayah.search heaviest', 'tools/call', { name: 'wilayah.search', arguments: { query: 'barat tanjung pantai karya', limit: 50 } }],
+] as const) {
+  console.log(`mcp ${label.padEnd(44)} warm ${(await time(() => mcp(method, params), 20)).toFixed(2)} ms`)
+}

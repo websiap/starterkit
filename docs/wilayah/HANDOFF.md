@@ -5,19 +5,20 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
 tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
-Phases 0–8 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,543,
-version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
-(`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`) with ETag/304, Cache API, CORS, and a
+Phases 0–9 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,543,
+version `20260213-2cd4808e`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
+(`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`, and the public MCP `POST /api/v1/mcp`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
 `/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled. `check` and `test`
 are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phases 7 (data update routine and changelog) and 8 (village export per provinsi) are done and committed locally, not
-pushed; the "Masuk" link is gone from the public header. The user put the release off ("nanti dulu rilisnya").
-When they say go: push, tag `wilayah/v0.3.0`, upgrade https://wilayah.websiap.my.id/ from the installer, then check
-`/perubahan`, `/api/v1/changes.json`, and `/api/v1/export/villages/35.json` there.
+Phases 7 (data update routine and changelog), 8 (village export per provinsi), and 9 (public MCP at
+`/api/v1/mcp`) are done and committed locally, not pushed; the "Masuk" link is gone from the public header. The user
+put the release off ("nanti dulu rilisnya"). When they say go: push, tag `wilayah/v0.3.0`, upgrade
+https://wilayah.websiap.my.id/ from the installer, then check `/perubahan`, `/api/v1/changes.json`,
+`/api/v1/export/villages/35.json`, and the MCP endpoint there (curl, then a real client such as Claude).
 
 ## Good to know
 

@@ -271,6 +271,42 @@ client looping on the API, not a spread-out burst; a strict limit would need a D
 - If the binding does not work on Free, the fallback is `RateWindows` from `main`'s
   `mcp/limits.ts`, held in the isolate's memory.
 
+## MCP
+
+Added 2026-12-13 (user: a public MCP without login, over the starter's own MCP, which serves signed-in accounts
+only and leaves anonymous MCP out on purpose, docs/mcp/SPEC.md 2.3; this site has no accounts for visitors).
+
+`POST /api/v1/mcp` (`routes/api/v1/mcp.ts`, tools in `mcp.ts`): a stateless MCP server for AI apps, read-only, no
+account. It sits under the plugin's `serverApi` prefix, so the starter's session and same-Origin checks skip it (AI
+apps call from their servers, with no Origin) and CORS is `*`, as for the other endpoints. It follows the starter's
+`features/mcp/transport.ts`: the official SDK (`@modelcontextprotocol/server`, already a dependency), one server and
+one `WebStandardStreamableHTTPServerTransport` per request (`sessionIdGenerator: undefined`, JSON responses), raw
+JSON Schema through `fromJsonSchema`, revision 2025-11-25.
+
+| Tool | Arguments | Answer |
+|---|---|---|
+| `wilayah.search` | `query` (3–100), `levels?` (array of levels), `limit?` (1–50) | As `/search`, typo correction included |
+| `wilayah.region` | `code` | As `/regions/{code}` |
+| `wilayah.children` | `code?` (none: provinsi) | `{ parents, data }` of the list file below the code (a desa has none) |
+| `wilayah.postalCode` | `postal_code` | As `/postal-codes/{code}` |
+
+- Arguments go through the same parser as HTTP (`parseSearchQuery`) and the shapes of `contract.ts` (`CODE`,
+  `POSTAL_CODE`); unknown fields are refused by the SDK's validator. A refused value, an unknown code, and missing
+  data are tool errors (`isError`) with the same Indonesian messages as the endpoints.
+- Results are `structuredContent` plus the same JSON as text. Annotations: read-only, idempotent, closed world.
+- The server's `instructions` explain the code shapes and credit the data (Cahya DSN, MIT).
+- Per request: the rate limit (`WILAYAH_LIMIT`, the same 120 a minute per IP as the endpoints; every message counts),
+  at most 16 KiB, one message (a batch is `400`), `Cache-Control: no-store`. `GET` and `DELETE` answer `405` (no
+  event stream, no session). Answers are not put in the Cache API.
+- Cost (`scripts/wilayah/bench.ts`, Bun, warm): `tools/list` 0.1 ms, `wilayah.region` 0.2 ms; a search costs what the
+  search costs (the heaviest about 8 ms), the SDK adds about 0.3 ms.
+- Known limit: the starter's CORS preflight for `serverApi` allows `Content-Type`, `Authorization`, and
+  `X-Private-Api-Key` only, so a browser-based MCP client that sends `MCP-Protocol-Version` fails preflight. Clients
+  that run on a server (Claude, ChatGPT, Claude Code) are not affected. Widening it is a change on `main`, made only
+  if a real client needs it.
+- `/dokumentasi` lists the tools and shows the Claude Code command (`claude mcp add --transport http wilayah
+  {base}/mcp`).
+
 ## Build and data updates
 
 `bun run wilayah:data` downloads the two source files at the pinned commits and SHA-256 hashes (`scripts/wilayah/sources.json`), with the two `LICENSE` files, into

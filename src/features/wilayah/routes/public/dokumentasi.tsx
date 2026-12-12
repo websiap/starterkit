@@ -6,6 +6,7 @@ import { PublicLayout } from '@/public/layout'
 import { parseSearchQuery, type SearchQuery } from '../../contract'
 import { readerOf } from '../../files'
 import { postalLookup, regionDetail, search } from '../../lookup'
+import { TOOLS } from '../../mcp'
 import { exampleJson, NoData, siteOf } from '../../public/parts'
 
 type Endpoint = {
@@ -105,6 +106,7 @@ export async function GET(c: Context<Env>) {
           dipanggil dari domain mana pun (CORS <code>*</code>). Data: {version.source}, versi <code>{version.version}</code>.</p>
         <nav class="toc" aria-label="Daftar isi"><ul>
           {[...files, ...endpoints].map(endpoint => <li><a href={`#${endpoint.id}`}>{endpoint.title}</a></li>)}
+          <li><a href="#mcp">MCP untuk aplikasi AI</a></li>
           <li><a href="#aturan">Cache, batas, dan galat</a></li>
           <li><a href="#wilayah-id">Kompatibel dengan wilayah.id</a></li>
         </ul></nav>
@@ -124,11 +126,22 @@ export async function GET(c: Context<Env>) {
         <p>Tiga endpoint ini dihitung di server dari file yang sama.</p>
         {endpoints.map(section)}
 
+        <h2 id="mcp">MCP untuk aplikasi AI</h2>
+        <p>Aplikasi AI yang mendukung MCP (Model Context Protocol) lewat HTTP bisa memakai data ini langsung, tanpa akun.
+          Alamat server MCP: <code>{base}/mcp</code>. Semua tool hanya membaca.</p>
+        <ul>
+          {TOOLS.map(tool => <li><code>{tool.name}</code>: {tool.description}</li>)}
+        </ul>
+        <p>Claude Code:</p>
+        <pre class="code"><code>{`claude mcp add --transport http wilayah ${base}/mcp`}</code></pre>
+        <p>Claude di web atau desktop: tambahkan konektor kustom dengan alamat di atas. Aplikasi lain: daftarkan sebagai
+          server MCP "Streamable HTTP" tanpa autentikasi. Batas permintaannya sama dengan endpoint di atas.</p>
+
         <h2 id="aturan">Cache, batas, dan galat</h2>
         <ul>
           <li>Setiap jawaban membawa <code>ETag</code>; kirim kembali di <code>If-None-Match</code> untuk mendapat
             {' '}<code>304</code> tanpa isi bila tidak berubah. <code>Cache-Control</code>: satu jam.</li>
-          <li>File statis tidak dibatasi. Pencarian, detail, dan kode pos dibatasi 120 permintaan per menit per alamat IP;
+          <li>File statis tidak dibatasi. Pencarian, detail, kode pos, dan MCP dibatasi 120 permintaan per menit per alamat IP;
             lebih dari itu dijawab <code>429</code> dengan <code>Retry-After</code>.</li>
           <li>Galat berupa <code>{'{ "error": "…" }'}</code>: <code>400</code> untuk kode atau parameter yang salah bentuk,
             {' '}<code>404</code> untuk kode yang tidak ada, <code>503</code> bila data belum tersedia.</li>

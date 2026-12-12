@@ -76,6 +76,9 @@ describe('public pages', () => {
     expect(page).toContain('429')
     expect(page).toContain('action="/coba"')
     expect(page).toContain('salah ketik')
+    expect(page).toContain('http://example.com/api/v1/mcp')
+    expect(page).toContain('claude mcp add --transport http wilayah http://example.com/api/v1/mcp')
+    expect(page).toContain('<code>wilayah.search</code>')
     expect(page).toContain('corrected')
   })
 

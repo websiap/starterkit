@@ -9,8 +9,9 @@ Read with `AGENTS.md`. Reading order: `docs/wilayah/HANDOFF.md`, `docs/wilayah/S
   output with the change. Keep the file count under 19,000 (Free allows 20,000 per version).
 - Terms: provinsi `province`, kabupaten/kota `regency`, kecamatan `district`, desa/kelurahan `village` (as
   wilayah.id). The level comes from the code's shape (`35`, `35.78`, `35.78.01`, `35.78.01.1001`).
-- Worker code is one plugin, `src/features/wilayah/` (`serverApi` `/api/v1`, CORS `*`, GET only): search, detail, and
-  postal lookup, reading the static files. Static files get their headers from `public/_headers`, which does not
+- Worker code is one plugin, `src/features/wilayah/` (`serverApi` `/api/v1`, CORS `*`): search, detail, and postal
+  lookup (GET), and the public MCP server (`POST /api/v1/mcp`, `mcp.ts`, read-only tools over the same lookups; not
+  the starter's OAuth `/mcp`), reading the static files. Static files get their headers from `public/_headers`, which does not
   apply to Worker responses.
 - Other projects depend on the list, export, and version shapes (`usecase/shopkit`, `usecase/donations`); `_index/`
   is internal. Change a public shape only under a new version path, and say so in HANDOFF.
