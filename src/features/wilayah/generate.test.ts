@@ -100,6 +100,16 @@ describe('generate', () => {
     })
   })
 
+  it('writes the word dictionary for typo correction, by first letter and length, with how many regions use each word', () => {
+    // Karang Pilang (kecamatan and desa) and Kota Surabaya; every word of every name, normalized.
+    expect(json(files, '_index/words/k6.json')).toEqual([['karang', 2]])
+    expect(json(files, '_index/words/p6.json')).toEqual([['pilang', 2]])
+    expect(json(files, '_index/words/s8.json')).toEqual([['surabaya', 1]])
+    expect(json(files, '_index/words/k7.json')).toEqual([['kebraon', 1], ['kedurus', 1]])
+    expect(json(files, '_index/words/b3.json')).toEqual([['bau', 1]])
+    expect(files.has('_index/words/t2.json')).toBe(true) // "Tu": short words are kept, though never corrected
+  })
+
   it('credits both sources with their license texts', () => {
     const notice = files.get('LICENSE-DATA.txt')!
     expect(notice).toContain('Copyright (c) 2017-2025 Cahya DSN')

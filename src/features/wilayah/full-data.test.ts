@@ -63,7 +63,7 @@ describe.skipIf(!haveSources)('regenerating from data/wilayah/', () => {
       },
       licenses: { wilayah: source('wilayah.LICENSE'), wilayah_kodepos: source('wilayah_kodepos.LICENSE') },
     })
-    expect(files.size).toBe(11142)
+    expect(files.size).toBe(11503) // 11,142 plus 361 typo dictionary files
     for (const path of Object.keys(committed)) {
       const relative = path.slice('/public/api/v1/'.length)
       expect(files.get(relative), relative).toBe(committed[path])

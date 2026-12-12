@@ -55,7 +55,10 @@ export async function GET(c: Context<Env>) {
         (<code>pilang surabaya</code> menemukan Karang Pilang di Kota Surabaya), minimal 3 huruf. <code>level</code>:
         {' '}<code>province</code>, <code>regency</code>, <code>district</code>, <code>village</code>, boleh beberapa dipisah
         koma. <code>limit</code>: 1–50, bawaan 10. Hasil yang namanya memuat semua kata didahulukan, lalu tingkat yang
-        lebih tinggi.</>,
+        lebih tinggi. Bila tidak ada yang cocok, kata yang salah ketik (minimal 4 huruf, huruf pertama benar, satu huruf
+        salah, atau dua untuk kata 7 huruf ke atas) dan ejaan lama (<code>oe</code>, <code>dj</code>, <code>tj</code>)
+        dibetulkan lalu dicari ulang; jawabannya membawa <code>corrected</code>, kata kunci yang dipakai
+        (<code>surabya</code> → <code>"corrected": "surabaya"</code>).</>,
       form: { jenis: 'search', name: 'q', label: 'Kata kunci', value: 'karang pilang' } },
     { id: 'regions', title: 'Detail satu kode', path: '/regions/{kode}', example: '/regions/35.78.01', response: detail,
       about: <>Nama, tingkat, induk, jalur lengkap, dan <code>postal_codes</code> (untuk kecamatan dan desa) dari kode di

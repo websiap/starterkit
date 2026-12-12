@@ -5,7 +5,7 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
 tracking `origin/usecase/wilayah`). Pushed and released (`wilayah/v0.1.0`) on 2026-12-12; installed at https://wilayah.websiap.my.id/.
 
-Phases 0–5 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,142,
+Phases 0–5 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,503,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and three Worker endpoints in the plugin `wilayah`
 (`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
@@ -14,9 +14,9 @@ are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Nothing in progress. v0.1.0 runs at https://wilayah.websiap.my.id/ (installed from the catalog, checked: PLAN Log).
-Open choices for the user: typo-tolerant search and the rest of PLAN "Later"; a strict rate limit (a Durable
-Object) only if the approximate binding proves too loose; telling shopkit's session the export URL.
+Phase 6 (typo-tolerant search) is done and committed locally, not pushed: `search` corrects words when nothing is
+found and answers with `corrected` (SPEC, "Search"). Next: push, tag `wilayah/v0.2.0`, and upgrade the install at
+https://wilayah.websiap.my.id/ from the installer; each step needs the user's go-ahead.
 
 ## Good to know
 

@@ -43,6 +43,12 @@ describe('public pages', () => {
     expect(await html('/cari?q=zzzzz')).toContain('Tidak ada wilayah yang cocok')
   })
 
+  it('search page: says which words it searched when it corrected a typo', async () => {
+    const page = await html('/cari?q=karang+pilnag')
+    expect(page).toContain('Menampilkan hasil untuk «karang pilang»')
+    expect(page).toContain('Karang Pilang, Kota Surabaya, Jawa Timur')
+  })
+
   it('docs: every endpoint with examples from the real files, the base URL, and the rules', async () => {
     const page = await html('/dokumentasi')
     for (const path of ['/api/v1/version.json', '/api/v1/provinces.json', '/api/v1/regencies/', '/api/v1/districts/',
@@ -55,6 +61,8 @@ describe('public pages', () => {
     expect(page).toContain('_index')
     expect(page).toContain('429')
     expect(page).toContain('action="/coba"')
+    expect(page).toContain('salah ketik')
+    expect(page).toContain('corrected')
   })
 
   it('attribution: both sources, their notices, and the decree; also as plain text', async () => {

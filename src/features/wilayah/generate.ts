@@ -1,7 +1,7 @@
 // Turns the parsed source files into every file of the static API (docs/wilayah/SPEC.md, "Files"): a map from a path
 // under public/api/v1 to its content. Pure and deterministic (input order does not matter, no clock), so a rebuild
 // from the same sources gives byte-identical files. Refuses inconsistent data with every problem it found.
-import { CODE, POSTAL_CODE, ancestorsOf, levelOf, parentOf, shardOf, wordsOf, type Level } from './contract'
+import { CODE, POSTAL_CODE, ancestorsOf, levelOf, parentOf, shardOf, wordsKey, wordsOf, type Level } from './contract'
 import type { SourceFile } from './parse'
 
 export type GenerateInput = {
@@ -126,6 +126,19 @@ export function generate(input: GenerateInput): Generated {
     }
   }
   for (const key of [...shards.keys()].sort()) put(`_index/search/${key}.json`, shards.get(key))
+  // The typo dictionary (SPEC, "Search"): every word of every name with the number of regions using it, in one file
+  // per first letter and length, so a correction reads only the few files near the typed word.
+  const wordCounts = new Map<string, number>()
+  for (const code of codes) for (const word of new Set(wordsOf(names.get(code)!))) wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1)
+  const dictionary = new Map<string, [string, number][]>()
+  for (const [word, count] of wordCounts) {
+    const key = wordsKey(word)
+    if (!dictionary.has(key)) dictionary.set(key, [])
+    dictionary.get(key)!.push([word, count])
+  }
+  for (const key of [...dictionary.keys()].sort()) {
+    put(`_index/words/${key}.json`, dictionary.get(key)!.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  }
   const byPostal = new Map<string, string[]>()
   for (const code of codes) {
     const postal = postalOf.get(code)

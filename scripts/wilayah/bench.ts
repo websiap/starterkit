@@ -23,11 +23,14 @@ const time = async (run: () => Promise<unknown>, times = 1) => {
 
 await time(() => search(read, query('warm up the JIT')), 5)
 // The heaviest query reads the four largest shards (bar, tan, pan, kar).
-for (const q of ['karang pilang', 'bandung', 'sumber rejo', 'barat tanjung pantai karya']) {
+// Typos: nothing found first, then each word corrected against the dictionary and the search run again. The last one
+// has four long misspelled words starting with common letters.
+for (const q of ['karang pilang', 'bandung', 'sumber rejo', 'barat tanjung pantai karya',
+  'karang pilnag', 'soerabaja', 'sumbre rjeo', 'brata tanjnug pnatai kraya', 'sukamakmurr sindanglayaa sukamajuu sumberjayaa']) {
   memory = new Map()
   const cold = await time(() => search(read, query(q)))
   const warm = await time(() => search(read, query(q)), 20)
-  console.log(`search ${q.padEnd(28)} cold ${cold.toFixed(1)} ms, warm ${warm.toFixed(2)} ms`)
+  console.log(`search ${q.padEnd(48)} cold ${cold.toFixed(1)} ms, warm ${warm.toFixed(2)} ms`)
 }
 memory = new Map()
 console.log(`postal 97791 (9 kecamatan)          cold ${(await time(() => postalLookup(read, '97791'))).toFixed(1)} ms`)

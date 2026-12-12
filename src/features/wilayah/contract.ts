@@ -32,6 +32,9 @@ export const wordsOf = (text: string): string[] =>
   (/^[\x00-\x7f]*$/.test(text) ? text : text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).toLowerCase()
     .replace(/['\u2019`.]/g, '').split(/[^a-z0-9]+/).filter(Boolean)
 
+/** The typo dictionary file of one word (`_index/words/{key}.json`): its first letter and its length. */
+export const wordsKey = (word: string) => `${word[0]}${word.length}`
+
 /** The search shard of one word: its first three letters, or the whole word when shorter. */
 export const shardOf = (word: string): string => word.slice(0, 3)
 

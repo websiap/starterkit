@@ -94,8 +94,9 @@ wilayah.id (`code`, `name`); each list item is `{ code, name }` plus fields of i
 | `_index/names.json` | Every code above desa level → name (7,837 entries, 188 KB), to build paths | 1 |
 | `_index/search/{key}.json` | Search shards `[[code, name], …]`: regions whose own name has a word starting with those three letters, or, for a word shorter than three letters, that whole word (`tu`). The largest, `bar`, is 87 KB | 2,829 |
 | `_index/postal/{602}.json` | Postal code → desa codes, by the first three digits (471 shards) | 471 |
+| `_index/words/{s8}.json` | Typo dictionary: every word of every name with how many regions use it, `[[word, count], …]`, one file per first letter and length (48,206 words; the largest, `s8`, is 15 KB) | 361 |
 | `LICENSE-DATA.txt` | The sources, their commits, and both MIT license texts | 1 |
-| | **Total (built 2026-12-12)** | **11,142 files, 13.3 MB** |
+| | **Total (built 2026-12-12, with the typo dictionary)** | **11,503 files, 14.0 MB** |
 
 `_index/` is internal: its layout may change between versions, and the docs say so. Every list file carries a
 `meta` object: the data version and the parents of the listed level, so a client gets a code's full path from the one
@@ -192,7 +193,26 @@ before it is split into words, which keeps the heaviest query (four large shards
 `scripts/wilayah/bench.ts`. Ranking: all words in the own name first, then an exact name match, where a name's
 opening level words do not count (`Kota Bandung` and `Kabupaten Bandung` match `bandung` exactly), then a higher
 level (provinsi before desa), then a shorter path, then the code. A missing `version.json` or `names.json` is `503`. `level` filters; `limit` is 1–50,
-default 10. No typo tolerance in the first version (decided; noted under PLAN "Later").
+default 10.
+
+Typos (user, 2026-12-12: build it). Only when the words find nothing, `correct` in `lookup.ts` looks at each query
+word and the search runs once more with the corrections; the answer then carries `"corrected": "<words searched>"`
+(`query` stays what was typed), and `/cari` says "Menampilkan hasil untuk «…»". For each word:
+
+- A known word stays: one in the dictionary, or one that starts a word of some name (`pilan`). Checked before any
+  spelling rule, since `nj` in `tanjung` is current spelling.
+- Old spellings are rewritten in one pass: `dj`→`j`, `tj`→`c`, `nj`→`ny`, `sj`→`sy`, `ch`→`kh`, `oe`→`u`, `j`→`y`
+  (`soerabaja` → `surabaya`, `jogjakarta` → `yogyakarta`, `djakarta` → `jakarta`).
+- The correction is the dictionary word with the same first letter (of the typed or the rewritten form) at the
+  smallest Damerau-Levenshtein distance (an adjacent swap is one edit): at most 1 edit for 4–6 letters, 2 from 7, none
+  under 4 (too many guesses). Ties: the typed form before the rewritten one, then the word more regions use. It reads
+  the dictionary files of that first letter and the lengths in reach (at most ten small files per word), and skips a
+  candidate whose letters differ by more than the allowed edits before computing the distance.
+- Nothing within reach: the word stays, and the answer is empty with no `corrected`.
+
+Not covered: a wrong first letter (`wurabaya`), short words (`kebayoran bru`), and a typo that still finds something
+(`makasar` finds kecamatan Makasar, not Makassar). Cost in `scripts/wilayah/bench.ts` (Bun, 2026-12-12): four
+misspelled long words about 3 ms warm; the heaviest query is unchanged at about 6 ms warm, 10 ms cold.
 
 ### Detail
 

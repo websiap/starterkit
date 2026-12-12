@@ -99,8 +99,15 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Installed from the catalog at https://wilayah.websiap.my.id/ (user, 2026-12-12) and checked there.
 - [x] Note for shopkit's session: the export URL and shape (HANDOFF, "Good to know"; SPEC, "Files").
 
+### 6. Typo-tolerant search (user, 2026-12-12: go)
+- [x] Dictionary `_index/words/{letter}{length}.json` in `generate.ts` (361 files); `full-data.test.ts` counts 11,503.
+- [x] `correct` and `search` with `corrected` in `lookup.ts`; old spellings; tests in `lookup.test.ts`,
+      `endpoints.test.ts`, `pages.test.ts`.
+- [x] `/cari` and `/dokumentasi` explain it; bench cases for typos in `scripts/wilayah/bench.ts`.
+- [ ] Release `wilayah/v0.2.0` and upgrade the install at https://wilayah.websiap.my.id/ (ask first).
+
 ### Later (pick with the user)
-- Typo-tolerant search (user, 2026-12-12: noted, not now); village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
+- Village-level export; cahyadsn's `pulau`/`luas`/`penduduk` data; MCP tools
   (`wilayah.search`); a public changelog of data versions.
 
 ## Log
@@ -159,3 +166,10 @@ Prove the hosting before building on it; each item is a test or a recorded check
   ("bandung": Kota, then Kabupaten Bandung), detail, postal lookup (97791), every page, 404 for an unknown code,
   ETag and 304. Rate limit: 200 sequential requests on one connection gave 120 × 200 then 80 × 429, but 380
   requests in parallel over many connections all passed (the binding is approximate, per instance; SPEC).
+- 2026-12-12: Phase 6 (typos). Found on the way: (1) an `nj`→`ny` rule turned the known word "tanjung" into
+  "tanyung", a real word too, and ran every query with "tanjung" twice when it found nothing; known words now stay
+  before any rule, and the typed form wins a tie ("tanjnug" → "tanjung"). (2) Rules run in one pass, or `dj`→`j`
+  then `j`→`y` turns "djakarta" into "yakarta". (3) The distance over thousands of words cost up to 4 ms a word; a
+  letter-count test before it (an edit changes the count by at most one) brought it to about 1 ms. (4) Real-data
+  probes: surabya, surbaya, bandug, bekasih, jakrta selatan, semarnag, malng, denpasr, palembnag, sidoarja,
+  probolingo, banyuwagi, soerabaja, djakarta, tjirebon, jogjakarta all land on the right region first.

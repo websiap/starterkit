@@ -26,6 +26,16 @@ describe('search', () => {
     ])
   })
 
+  it('corrects a typo when nothing is found, and says what it searched', async () => {
+    const response = await get('/api/v1/search?q=karang+pilnag')
+    expect(response.status).toBe(200)
+    const body = await response.json() as { query: string; corrected?: string; data: { code: string }[] }
+    expect(body.query).toBe('karang pilnag')
+    expect(body.corrected).toBe('karang pilang')
+    expect(body.data[0]!.code).toBe('35.78.01')
+    expect('corrected' in (await (await get('/api/v1/search?q=karang+pilang')).json() as object)).toBe(false)
+  })
+
   it('filters by level and limits the count', async () => {
     const districts = await (await get('/api/v1/search?q=karang&level=district')).json() as { data: { level: string }[] }
     expect(districts.data.map(hit => hit.level)).toEqual(['district'])
