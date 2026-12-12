@@ -22,7 +22,7 @@ import { undoToast } from '../feedback'
 import { addDays, dayKey, fromInputValue, toInputValue, weekday } from '../format'
 import { act, patchBoard } from '../tasks'
 import { Avatars, CardMeta, CardTile, DueBadge, LabelChip, type People } from './CardTile'
-import { LIST_TYPE_ICONS, ListMenu, QuickAdd } from './BoardTools'
+import { ListMenu, QuickAdd, StatusIcon, stageOf } from './BoardTools'
 
 export type ViewProps = {
   roomId: number
@@ -178,12 +178,11 @@ export function KanbanView({ roomId, board, cards, meId, role, people, labels, t
     <div className="-mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
       <SortableContext items={order.map(listDnd)} strategy={horizontalListSortingStrategy}>
         {order.map(listId => listsById.get(listId)).filter((list): list is BoardList => !!list).map(list => {
-          const Icon = LIST_TYPE_ICONS[list.completeType]
           const ids = columns[list.id] ?? []
           return <Column key={list.id} list={list} cardIds={ids.map(cardDnd)} disabled={!manageLists}
             header={handle => <header className="flex items-center gap-1.5 px-3 pt-2.5 pb-2">
               {handle}
-              <Icon className={cn('size-4', list.completeType === 'done' ? 'text-success' : list.completeType === 'blocked' ? 'text-muted-foreground' : 'text-primary')} aria-label={list.completeType} />
+              <StatusIcon stage={stageOf(list, board.lists)} />
               <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{list.name}</h3>
               <span className="text-xs text-muted-foreground">{ids.length}</span>
               {manageLists && <ListMenu list={list} cardCount={board.cards.filter(card => card.listId === list.id).length} />}
@@ -212,9 +211,8 @@ export function StatusMenu({ board, card, roomId, trigger }: { board: Board; car
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuLabel>Pindah ke</DropdownMenuLabel>
       {board.lists.map(list => {
-        const Icon = LIST_TYPE_ICONS[list.completeType]
         return <DropdownMenuItem key={list.id} disabled={list.id === card.listId} onSelect={() => void moveCard(roomId, board, card.id, list.id, board.cards.filter(c => c.listId === list.id && c.id !== card.id).length)}>
-          <Icon />{list.name}
+          <StatusIcon stage={stageOf(list, board.lists)} />{list.name}
         </DropdownMenuItem>
       })}
     </DropdownMenuContent>
@@ -224,11 +222,10 @@ export function StatusMenu({ board, card, roomId, trigger }: { board: Board; car
 export function ListView({ roomId, board, cards, meId, role, people, labels, timeZone, selected, onOpen, readOnly }: ViewProps) {
   const manageLists = !readOnly && can(role, 'list.manage')
   return <div className="space-y-6">{board.lists.map(list => {
-    const Icon = LIST_TYPE_ICONS[list.completeType]
     const inList = cards.filter(card => card.listId === list.id)
     return <section key={list.id} aria-label={list.name} className="space-y-1">
       <header className="flex items-center gap-2 border-b pb-1.5">
-        <Icon className="size-4 text-muted-foreground" />
+        <StatusIcon stage={stageOf(list, board.lists)} />
         <h3 className="flex-1 text-sm font-semibold">{list.name} <span className="font-normal text-muted-foreground">({inList.length})</span></h3>
         {manageLists && <ListMenu list={list} cardCount={board.cards.filter(card => card.listId === list.id).length} />}
       </header>

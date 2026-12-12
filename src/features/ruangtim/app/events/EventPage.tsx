@@ -56,7 +56,7 @@ function Event({ eventId, at, room, me }: { eventId: number; at: number | null; 
   const change = (body: Record<string, unknown>, message: string) => void act(eventPath(event.id), 'PATCH', body, message)
   const people = room.members.map(member => ({ id: member.id, fullName: member.fullName }))
   const choices = occurrence && !event.upcoming.some(item => item.start === occurrence.start) ? [occurrence, ...event.upcoming] : event.upcoming
-  return <article className="mx-auto max-w-3xl space-y-6">
+  return <article className="max-w-3xl space-y-6">
     <div className="space-y-3">
       <Link to={`/app/ruang/${room.id}/jadwal`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />Jadwal ruang</Link>
       <div className="flex items-start gap-3">

@@ -15,7 +15,7 @@ describe('rooms', () => {
     const id = await room(people.manager, 'Proyek Bu Sari', [people.member], 'client')
     const board = await api<Board>(people.member, `/api/ruangtim/rooms/${id}/board`)
     expect(board.status).toBe(200)
-    expect(board.body.lists.map(list => list.name)).toEqual(['To Do', 'Desain & konsep', 'Anggaran & approval', 'Pengadaan', 'Pelaksanaan lapangan', 'Verifikasi & serah terima', 'Selesai'])
+    expect(board.body.lists.map(list => list.name)).toEqual(['Antrean', 'Desain & konsep', 'Anggaran & approval', 'Pengadaan', 'Pelaksanaan lapangan', 'Verifikasi & serah terima', 'Selesai'])
     expect(board.body.lists.at(-1)!.completeType).toBe('done')
 
     for (const who of [people.contributor, people.member]) {
@@ -99,15 +99,18 @@ describe('owner setup', () => {
     expect(made.status).toBe(201)
     expect(made.body.roomIds).toHaveLength(2)
     const board = (await api<Board>(people.owner, `/api/ruangtim/rooms/${made.body.roomIds[0]}/board`)).body
-    expect(board.lists.map(list => list.name)).toEqual(['To Do', 'Dikerjakan', 'Selesai', 'Batal'])
+    expect(board.lists.map(list => list.name)).toEqual(['Antrean', 'Dikerjakan', 'Selesai', 'Batal'])
     expect(board.cards).toHaveLength(2)
     expect(board.labels).toEqual([expect.objectContaining({ name: 'Contoh' })])
     expect(board.cards.every(card => card.dueAt! > Date.now() && card.members[0] === people.owner.id)).toBe(true)
+    // Due at 17.00 company time, not at the minute the rooms were made.
+    const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' })
+    expect(board.cards.map(card => hour.format(card.dueAt!))).toEqual(['17:00', '17:00'])
     // Running it again skips rooms that exist.
     expect((await api<{ roomIds: number[] }>(people.owner, '/api/admin/ruangtim/work-styles', 'POST', { styles: ['divisions'] })).body.roomIds).toEqual([])
     expect((await api(people.owner, '/api/admin/ruangtim/work-styles', 'POST', { styles: [] })).status).toBe(400)
     const donor = (await api<{ roomIds: number[] }>(people.owner, '/api/admin/ruangtim/work-styles', 'POST', { styles: ['programs'] })).body.roomIds[0]
     expect((await api<Board>(people.owner, `/api/ruangtim/rooms/${donor}/board`)).body.lists.map(list => list.name))
-      .toEqual(['To Do', 'Desain program', 'Anggaran & approval donor', 'Pengadaan logistik', 'Implementasi lapangan', 'Laporan & pertanggungjawaban', 'Selesai'])
+      .toEqual(['Antrean', 'Desain program', 'Anggaran & approval donor', 'Pengadaan logistik', 'Implementasi lapangan', 'Laporan & pertanggungjawaban', 'Selesai'])
   })
 })

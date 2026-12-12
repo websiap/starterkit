@@ -6,7 +6,6 @@ import { Link } from 'react-router-dom'
 import { Lock, Megaphone, MessageSquare, Plus, Users } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { EmptyState } from '@/ui/page'
 import { cn } from '@/ui/utils'
 import { can } from '../../access'
@@ -15,6 +14,7 @@ import type { PostSummary } from '../../contract-comm'
 import { usePosts } from '../comm'
 import { dateFormat, relativeTime } from '../format'
 import { RoomWorkspace } from '../RoomWorkspace'
+import { ArchiveToggle, Loading, Toolbar } from '../page'
 
 const PostDialog = lazy(() => import('./PostDialog'))
 
@@ -51,16 +51,11 @@ function Posts({ room, me }: { room: Room; me: Me }) {
   const mayCreate = !room.archived && can(room.myRole, 'item.create')
   const create = mayCreate ? <Button onClick={() => setCreating(true)}><Plus />Buat pengumuman</Button> : null
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Tabs value={archived ? 'arsip' : 'aktif'} onValueChange={value => setArchived(value === 'arsip')}>
-        <TabsList><TabsTrigger value="aktif">Pengumuman</TabsTrigger><TabsTrigger value="arsip">Arsip</TabsTrigger></TabsList>
-      </Tabs>
-      {create}
-    </div>
-    {!posts ? <div className="h-32" role="status" aria-label="Memuat" />
+    <Toolbar action={create}><ArchiveToggle on={archived} onChange={setArchived} /></Toolbar>
+    {!posts ? <Loading />
       : !posts.length ? <EmptyState icon={Megaphone} title={archived ? 'Belum ada yang diarsipkan' : 'Belum ada pengumuman'}
         description={archived ? undefined : 'Contoh: "Libur 25 Desember, kantor tutup" atau "Isu vendor A, selesaikan sebelum 28 Nov". Penerima menandai sudah membaca.'}
-        action={archived ? undefined : create} />
+        />
       : <ul className="divide-y rounded-lg border">{posts.map(post => <PostRow key={post.id} post={post} timeZone={me.company.timeZone} />)}</ul>}
     {creating && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={setCreating} roomId={room.id} /></Suspense>}
   </div>

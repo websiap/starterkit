@@ -106,7 +106,7 @@ export function personReport(storage: Storage, userId: number, targetId: number 
 export function teamReport(storage: Storage, userId: number, query: ReportQuery, now = Date.now()): TeamReport | Failure {
   return asPerson(storage, userId, viewer => {
     const sql = storage.sql
-    if (!can(viewer.role, 'report.others')) return { error: 'Anda tidak punya akses untuk ini.', status: 403 }
+    if (!can(viewer.role, 'report.others')) return { error: 'Kamu tidak punya akses untuk ini.', status: 403 }
     const failure = roomFilter(sql, viewer, query.roomId)
     if (failure) return failure
     const period = periodOf(query.from, query.to, timeZoneOf(sql), now)

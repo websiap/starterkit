@@ -29,9 +29,10 @@ function People({ room, me }: { room: Room; me: Me }) {
 
 function Chat({ room, me }: { room: Room; me: Me }) {
   if (!room.conversationId || !room.features.includes('chat')) return <EmptyState icon={MessageSquare} title="Chat Grup tidak aktif di ruang ini" description="Pengelola ruang bisa menyalakannya di Pengaturan ruang." />
-  return <div className="flex h-[calc(100dvh-15rem)] min-h-[420px] overflow-hidden rounded-lg border bg-background md:h-[calc(100dvh-17rem)]">
-    <div className="min-w-0 flex-1"><ChatView conversationId={room.conversationId} me={me} title={<p className="truncate font-medium">Chat Grup · {room.name}</p>} /></div>
-    <People room={room} me={me} />
+  // Sized so the composer stays on screen under the top bar, the room header, and (phones) the bottom navigation.
+  return <div className="flex h-[calc(100dvh-17rem)] min-h-80 overflow-hidden rounded-lg border bg-background md:h-[calc(100dvh-15rem)]">
+    <div className="min-w-0 flex-1"><ChatView conversationId={room.conversationId} me={me} title={<p className="truncate text-sm text-muted-foreground">{room.members.length} anggota</p>} /></div>
+    {room.members.length > 1 && <People room={room} me={me} />}
   </div>
 }
 

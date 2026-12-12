@@ -2,7 +2,7 @@
 // What sits around the board: the filter dialog, the archive pages, a list's menu, "+ List", and "+ Buat tugas".
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, Ban, CheckCircle2, Circle, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { Archive, Circle, CircleCheck, CircleX, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -72,7 +72,7 @@ export function FilterDialog({ open, onOpenChange, value, onApply, labels, peopl
         </fieldset>
       </div>
       <DialogFooter className="gap-2">
-        <Button variant="outline" onClick={() => { onApply(NO_FILTER); onOpenChange(false) }}>Reset</Button>
+        <Button variant="outline" onClick={() => { onApply(NO_FILTER); onOpenChange(false) }}>Hapus filter</Button>
         <Button onClick={() => { onApply(draft); onOpenChange(false) }}>Terapkan</Button>
       </DialogFooter>
     </DialogContent>
@@ -124,7 +124,29 @@ export function ArchiveDialog({ roomId, kind, open, onOpenChange, canRestoreList
 
 // ---- Lists ----
 
-export const LIST_TYPE_ICONS: Record<ListType, typeof Circle> = { todo: Circle, done: CheckCircle2, blocked: Ban }
+/** Where a card stands: not started (the board's first open list), in progress (a later open list), done, or cancelled. */
+export type Stage = 'todo' | 'doing' | 'done' | 'blocked'
+
+type ListLike = { id: number; completeType: ListType }
+
+/** The stage a list stands for, by its type and, for an open list, whether it is the board's first open list. */
+export function stageOf(list: ListLike, lists: ListLike[]): Stage {
+  if (list.completeType !== 'todo') return list.completeType
+  return lists.find(other => other.completeType === 'todo')?.id === list.id ? 'todo' : 'doing'
+}
+
+export const STAGE_LABELS: Record<Stage, string> = { todo: 'Belum mulai', doing: 'Sedang dikerjakan', done: 'Selesai', blocked: 'Batal' }
+
+/** One icon per stage, so the stage reads at a glance: empty, half, checked, crossed. */
+export function StatusIcon({ stage, className }: { stage: Stage; className?: string }) {
+  const label = STAGE_LABELS[stage]
+  if (stage === 'done') return <CircleCheck className={cn('size-4 shrink-0 text-success', className)} aria-label={label} />
+  if (stage === 'blocked') return <CircleX className={cn('size-4 shrink-0 text-muted-foreground', className)} aria-label={label} />
+  if (stage === 'todo') return <Circle className={cn('size-4 shrink-0 text-muted-foreground', className)} aria-label={label} />
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" role="img" aria-label={label} className={cn('size-4 shrink-0 text-amber-500', className)}>
+    <circle cx="12" cy="12" r="10" /><path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor" stroke="none" />
+  </svg>
+}
 
 /** Asks for a new name (lists, checklists, items, files). */
 export function NameDialog({ title, value, open, onOpenChange, onSave, maxLength }: { title: string; value: string; open: boolean; onOpenChange: (open: boolean) => void; onSave: (name: string) => void; maxLength: number }) {
@@ -194,7 +216,7 @@ export function NewList({ roomId, className }: { roomId: number; className?: str
     if (await act(`${roomKey(roomId)}/lists`, 'POST', { name, completeType: type })) { setName(''); setType('todo'); setOpen(false) }
   }
   return <>
-    <Button variant="outline" size="sm" className={className} onClick={() => setOpen(true)}><Plus />List</Button>
+    <Button variant="outline" size="sm" className={className} onClick={() => setOpen(true)}><Plus />Tambah list</Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>List baru</DialogTitle><DialogDescription>Ditambahkan di ujung kanan papan.</DialogDescription></DialogHeader>

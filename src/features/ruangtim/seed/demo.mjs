@@ -412,13 +412,13 @@ async function main() {
     comments: [['budi', 'Lantai ternyata dua lapis keramik, butuh 1 hari tambahan.'], ['mira', 'Oke, saya kabari Bu Sari. Tolong foto kondisinya.', true]],
   })
   await card(sari, {
-    name: 'Tarik jalur listrik baru untuk kompor induksi', by: 'mira', members: ['budi'], list: 'To Do', labels: ['Listrik', 'Dapur'], due: [6],
+    name: 'Tarik jalur listrik baru untuk kompor induksi', by: 'mira', members: ['budi'], list: 'Antrean', labels: ['Listrik', 'Dapur'], due: [6],
     note: ['Kompor induksi 2 tungku butuh jalur sendiri 20 A. Koordinasi dengan @{Yusuf Hidayat} untuk MCB.'],
   })
-  await card(sari, { name: 'Cat ulang ruang keluarga', by: 'mira', members: ['yusuf'], list: 'To Do', labels: ['Ruang keluarga'], due: [14], workload: [2, 'day'] })
-  await card(sari, { name: 'Pasang lampu gantung ruang makan', by: 'sinta', list: 'To Do', due: [18] })
+  await card(sari, { name: 'Cat ulang ruang keluarga', by: 'mira', members: ['yusuf'], list: 'Antrean', labels: ['Ruang keluarga'], due: [14], workload: [2, 'day'] })
+  await card(sari, { name: 'Pasang lampu gantung ruang makan', by: 'sinta', list: 'Antrean', due: [18] })
   await card(sari, {
-    name: 'Serah terima & dokumentasi akhir', by: 'mira', members: ['mira'], list: 'To Do', labels: ['Klien'], due: [32, 10],
+    name: 'Serah terima & dokumentasi akhir', by: 'mira', members: ['mira'], list: 'Antrean', labels: ['Klien'], due: [32, 10],
     checklists: [['Serah terima', [['Cek kebersihan', 'budi'], ['Foto after', 'sinta'], ['BAST ditandatangani', 'mira']]]],
   })
 
@@ -438,15 +438,15 @@ async function main() {
   })
   await card(sinar, { name: 'Pengadaan meja kerja 32 unit', by: 'fajar', members: ['lestari'], list: 'Pengadaan', labels: ['Furnitur'], due: [9], workload: [32, 'point'] })
   await card(sinar, { name: 'Render 3D area lobby', by: 'dewi', members: ['dewi'], list: 'Desain & konsep', labels: ['Klien'], due: [0, 17] })
-  await card(sinar, { name: 'Pasang karpet tile ruang kerja', by: 'fajar', list: 'To Do', due: [20] })
+  await card(sinar, { name: 'Pasang karpet tile ruang kerja', by: 'fajar', list: 'Antrean', due: [20] })
   await card(sinar, {
-    name: 'Negosiasi denda keterlambatan', by: 'fajar', members: ['fajar'], list: 'To Do', labels: ['Klien'], due: [4], secret: true,
+    name: 'Negosiasi denda keterlambatan', by: 'fajar', members: ['fajar'], list: 'Antrean', labels: ['Klien'], due: [4], secret: true,
     note: ['Hanya untuk Fajar dan Pengelolaan: klien menyinggung klausul denda 0,1%/hari di kontrak.'],
   })
 
   // ---- Tim Desain ----
   await card(desain, { name: 'Moodboard kafe baru di Kemang', by: 'mira', members: ['lestari'], list: 'Dikerjakan', labels: ['Moodboard'], due: [1] })
-  await card(desain, { name: 'Revisi render kamar tidur Bu Sari', by: 'sinta', members: ['sinta'], list: 'To Do', labels: ['Revisi', 'Render 3D'], due: [5] })
+  await card(desain, { name: 'Revisi render kamar tidur Bu Sari', by: 'sinta', members: ['sinta'], list: 'Antrean', labels: ['Revisi', 'Render 3D'], due: [5] })
   await card(desain, {
     name: 'Template gambar kerja standar', by: 'mira', members: ['sinta', 'dewi'], list: 'Dikerjakan', labels: ['Gambar kerja'], due: [10],
     checklists: [['Isi template', [['Kop & legenda', 'dewi', true], ['Detail kitchen set', 'sinta', false], ['Detail plafon', 'dewi', false]]]],

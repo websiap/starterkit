@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // The frame of every room page (SPEC "Room workspace"): the header (favorite star, kind, members with "Tambah anggota",
 // Akses, Pengaturan) and one tab per enabled feature. Pages render their feature inside it.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, NavLink, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom'
 import { Archive, CalendarDays, Check, CircleCheckBig, FileText, LayoutDashboard, Megaphone, MessageSquare, MessagesSquare, Search, Settings, ShieldCheck, Star, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -53,7 +53,7 @@ const ACCESS_LINES: [Action, string][] = [
 
 function AccessPanel({ room }: { room: Room }) {
   return <Popover>
-    <PopoverTrigger asChild><Button variant="outline" size="sm"><ShieldCheck />Akses</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button variant="ghost" size="sm" aria-label="Akses" title="Akses"><ShieldCheck /><span className="hidden lg:inline">Akses</span></Button></PopoverTrigger>
     <PopoverContent align="end" className="w-80 space-y-3">
       <div>
         <p className="text-sm font-medium">Peranmu di ruang ini: {ROLE_LABELS[room.myRole]}</p>
@@ -141,6 +141,10 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
   const save = usePrefs()
   const unread = useUnread()
   const [adding, setAdding] = useState(false)
+  const { pathname } = useLocation()
+  const tabs = useRef<HTMLElement>(null)
+  // Phones show a few tabs at a time: keep the current one in view.
+  useEffect(() => { tabs.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [pathname, room?.id])
   // Remember the room for "Terakhir dibuka" in the sidebar.
   useEffect(() => { if (room) void save({ opened: room.id }).catch(() => {}) }, [room?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -153,14 +157,8 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
   }
   const base = `/app/ruang/${room.id}`
   const manage = can(room.myRole, 'room.manage')
-  return <div className={cn('space-y-4', !wide && 'mx-auto max-w-5xl')}>
-    <Tip id="welcome" title={`Selamat datang di ${me.company.name}!`} action="Mengerti">
-      <ol className="list-decimal space-y-1 pl-5">
-        <li>Kerjakan di Tugas, bukan di chat: semua orang tahu siapa mengerjakan apa.</li>
-        <li>Tanya di komentar tempat pekerjaannya, supaya jawabannya tidak tenggelam.</li>
-        <li>Beri 👍 sebagai tanda sudah membaca.</li>
-      </ol>
-    </Tip>
+  const summary = pathname === base || pathname === `${base}/`
+  return <div className="space-y-4">
     {room.archived && <Alert>
       <Archive className="size-4" />
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -168,29 +166,32 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
         {manage && <Button size="sm" variant="outline" onClick={() => void act(roomKey(room.id), 'PATCH', { archived: false }, 'Ruang dipulihkan.')}>Pulihkan ruang</Button>}
       </AlertDescription>
     </Alert>}
-    <header className="flex flex-wrap items-start gap-3">
-      <RoomTile room={room} className="hidden sm:flex" />
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <h1 className="truncate text-xl font-semibold tracking-tight md:text-2xl">{room.name}</h1>
-          <Button variant="ghost" size="icon" className="size-8" aria-pressed={favorite} aria-label={favorite ? 'Hapus dari favorit' : 'Jadikan favorit'} onClick={() => void toggleFavorite()}>
-            <Star className={favorite ? 'fill-amber-500 text-amber-500' : ''} />
-          </Button>
-          <Badge variant="secondary">{ROOM_KIND_LABELS[room.kind]}</Badge>
+    <header className="flex items-center gap-2">
+      <RoomTile room={room} className="size-7 rounded-md text-xs" />
+      <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight">{room.name}</h1>
+      <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-pressed={favorite} aria-label={favorite ? 'Hapus dari favorit' : 'Jadikan favorit'} onClick={() => void toggleFavorite()}>
+        <Star className={favorite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
+      </Button>
+      <Badge variant="secondary" className="hidden shrink-0 sm:inline-flex">{ROOM_KIND_LABELS[room.kind]}</Badge>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="mr-1 hidden -space-x-2 sm:flex" aria-label={`${room.members.length} anggota`}>
+          {room.members.slice(0, 5).map(member => <PersonAvatar key={member.id} id={member.id} name={member.fullName} className="size-6 text-[10px] ring-2 ring-background" />)}
+          {room.members.length > 5 && <span className="flex size-6 items-center justify-center rounded-full bg-muted text-[10px] font-medium ring-2 ring-background">+{room.members.length - 5}</span>}
         </div>
-        {room.description && <p className="line-clamp-2 text-sm text-muted-foreground">{room.description}</p>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex -space-x-2" aria-label={`${room.members.length} anggota`}>
-          {room.members.slice(0, 5).map(member => <PersonAvatar key={member.id} id={member.id} name={member.fullName} className="size-7 ring-2 ring-background" />)}
-          {room.members.length > 5 && <span className="flex size-7 items-center justify-center rounded-full bg-muted text-[11px] font-medium ring-2 ring-background">+{room.members.length - 5}</span>}
-        </div>
-        {can(room.myRole, 'room.members') && !room.archived && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><UserPlus />Tambah anggota</Button>}
+        {can(room.myRole, 'room.members') && !room.archived && <Button variant="ghost" size="sm" aria-label="Tambah anggota" title="Tambah anggota" onClick={() => setAdding(true)}><UserPlus /><span className="hidden lg:inline">Tambah anggota</span></Button>}
         <AccessPanel room={room} />
-        {manage && <Button asChild variant="ghost" size="icon" className="size-8"><Link to={`${base}/pengaturan`} aria-label="Pengaturan ruang"><Settings /></Link></Button>}
+        {manage && <Button asChild variant="ghost" size="icon" className="size-8"><Link to={`${base}/pengaturan`} aria-label="Pengaturan ruang" title="Pengaturan ruang"><Settings /></Link></Button>}
       </div>
     </header>
-    <nav aria-label="Fitur ruang" className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
+    {summary && room.description && <p className="-mt-2 text-sm text-muted-foreground">{room.description}</p>}
+    {summary && <Tip id="welcome" title={`Selamat datang di ${me.company.name}`} action="Mengerti">
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>Kerjakan di Tugas, bukan di chat: semua orang tahu siapa mengerjakan apa.</li>
+        <li>Tanya di komentar tempat pekerjaannya, supaya jawabannya tidak tenggelam.</li>
+        <li>Beri tanda jempol sebagai tanda sudah membaca.</li>
+      </ol>
+    </Tip>}
+    <nav ref={tabs} aria-label="Fitur ruang" className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 [scrollbar-width:none] md:mx-0 md:px-0">
       {room.features.map(feature => {
         const Icon = FEATURE_ICONS[feature]
         return <NavLink key={feature} to={`${base}${FEATURE_PATHS[feature]}`} end={feature === 'summary'}

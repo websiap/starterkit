@@ -3,7 +3,6 @@
 // monthly; until a day or a number of times), reminder, participants (the room by default), a meeting link or place,
 // notes, and the secret switch. Loaded lazily with the editor.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -24,6 +23,8 @@ import { roomsFor } from '../QuickCreate'
 import { RichEditor } from '../RichText'
 import { act, useRoom } from '../tasks'
 import { eventHref } from '../schedule'
+import { useAppNavigate } from '../nav'
+import { DatePicker } from '../DatePicker'
 
 type Freq = EventRepeat['freq']
 type Ends = 'never' | 'until' | 'count'
@@ -38,7 +39,7 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
   /** A day picked on the calendar (`YYYY-MM-DD`). */
   day?: string
 }) {
-  const navigate = useNavigate()
+  const navigate = useAppNavigate()
   const timeZone = me.company.timeZone
   const rooms = roomsFor(me)
   const initialRoom = event?.roomId ?? (preferredRoom && rooms.some(room => room.id === preferredRoom) ? preferredRoom : rooms[0]?.id ?? 0)
@@ -164,18 +165,17 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
             <Switch id="event-allday" checked={allDay} onCheckedChange={toggleAllDay} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label htmlFor="event-start">Mulai</Label>
-              <Input id="event-start" type={allDay ? 'date' : 'datetime-local'} value={start} required onChange={change => {
-                const value = change.target.value
+            <div className="space-y-1.5"><Label>Mulai</Label>
+              <div><DatePicker value={start} withTime={!allDay} clearable={false} timeZone={timeZone} label="Mulai" onChange={value => {
                 // Keep the length when the start moves.
                 const before = timing()
                 setStart(value)
                 if (before && !allDay) { const moved = fromInputValue(value, timeZone); if (moved !== null) setEnd(toInputValue(moved + (before.endsAt - before.startsAt), timeZone)) }
                 if (allDay && end < value) setEnd(value)
-              }} />
+              }} /></div>
             </div>
-            <div className="space-y-1.5"><Label htmlFor="event-end">Selesai</Label>
-              <Input id="event-end" type={allDay ? 'date' : 'datetime-local'} value={end} min={allDay ? start : undefined} onChange={change => setEnd(change.target.value)} />
+            <div className="space-y-1.5"><Label>Selesai</Label>
+              <div><DatePicker value={end} withTime={!allDay} clearable={false} timeZone={timeZone} label="Selesai" min={allDay ? start : start.slice(0, 10)} onChange={setEnd} /></div>
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -204,7 +204,7 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
           {freq === 'weekly' && <div className="space-y-1.5"><Label>Pada hari</Label>
             <DayToggles idPrefix="event-day" value={days.length ? days : startDay ? [weekday(startDay)] : []} onChange={setDays} />
           </div>}
-          {freq !== 'none' && ends === 'until' && <div className="space-y-1.5"><Label htmlFor="event-until">Sampai tanggal</Label><Input id="event-until" type="date" value={until} min={startDay} onChange={change => setUntil(change.target.value)} /></div>}
+          {freq !== 'none' && ends === 'until' && <div className="space-y-1.5"><Label>Sampai tanggal</Label><div><DatePicker value={until} min={startDay} clearable={false} timeZone={timeZone} label="Sampai tanggal" onChange={setUntil} /></div></div>}
           {freq !== 'none' && ends === 'count' && <div className="space-y-1.5"><Label htmlFor="event-count">Jumlah kali</Label><Input id="event-count" type="number" min={1} max={SCHEDULE_LIMITS.repeatCount} value={count} onChange={change => setCount(change.target.value)} /></div>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

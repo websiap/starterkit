@@ -2,7 +2,6 @@
 // Notifications (SPEC "Notifications"): the bell in the top bar (Semua / Belum dibaca, "Tandai semua dibaca") and the
 // page /app/notifikasi. The count comes from the socket; opening a line marks it read.
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
 import { AlarmClock, AtSign, Bell, CalendarClock, CalendarPlus, CheckCheck, CircleCheckBig, Mail, Megaphone, MessageCircleQuestion, MessageSquare, PartyPopper, Reply, Users } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/popover'
@@ -16,6 +15,7 @@ import { relativeTime } from './format'
 import { useLiveUnread } from './live'
 import { act } from './tasks'
 import { queryClient } from '@/ui/shared'
+import { AppLink as Link, useAppNavigate } from './nav'
 
 export const NOTIFICATION_ICONS: Record<NotificationKind, typeof Bell> = {
   assigned: CircleCheckBig, mention: AtSign, comment: MessageSquare, reply: Reply, cheer: PartyPopper, direct: Mail, post: Megaphone, room: Users,
@@ -28,7 +28,7 @@ const markRead = (ids: number[]) => {
 }
 
 function Line({ item, onOpen }: { item: Notification; onOpen?: () => void }) {
-  const navigate = useNavigate()
+  const navigate = useAppNavigate()
   const Icon = NOTIFICATION_ICONS[item.kind]
   return <li>
     <button type="button" className={cn('flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-accent/60', !item.read && 'bg-primary/5')}
@@ -81,7 +81,7 @@ export function NotificationBell() {
 export default function NotificationsPage() {
   const [unreadOnly, setUnreadOnly] = useState(false)
   const { data } = useNotifications()
-  return <div className="mx-auto max-w-2xl space-y-4">
+  return <div className="max-w-3xl space-y-6">
     <PageHeader title="Notifikasi" description="Yang terjadi pada tugas, pesan, dan pengumumanmu. Atur jenisnya di Saya."
       actions={<Button variant="outline" disabled={!data?.unread} onClick={() => void act(`${NOTIFICATIONS}/read`, 'POST', { all: true })}><CheckCheck />Tandai semua dibaca</Button>} />
     <Tabs value={unreadOnly ? 'unread' : 'all'} onValueChange={value => setUnreadOnly(value === 'unread')}>

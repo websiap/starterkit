@@ -16,6 +16,7 @@ import { fromInputValue } from '../format'
 import { PeoplePicker } from '../pickers'
 import { roomsFor } from '../QuickCreate'
 import { act, useBoard, useRoom } from '../tasks'
+import { DatePicker } from '../DatePicker'
 
 export function MakeTaskDialog({ message, me, defaultRoomId, onClose }: { message: Message | null; me: Me; defaultRoomId: number | null; onClose: () => void }) {
   const navigate = useNavigate()
@@ -78,7 +79,7 @@ export function MakeTaskDialog({ message, me, defaultRoomId, onClose }: { messag
             </Select>
           </div>
           <div className="space-y-1.5"><Label htmlFor="mt-due">Tenggat <span className="font-normal text-muted-foreground">(boleh kosong)</span></Label>
-            <Input id="mt-due" type="datetime-local" value={due} onChange={event => setDue(event.target.value)} />
+            <div><DatePicker value={due} onChange={setDue} withTime timeZone={me.company.timeZone} label="Tenggat" placeholder="Tanpa tenggat" /></div>
           </div>
           <div className="space-y-1.5"><Label>Anggota</Label>
             <div className="flex h-9 items-center gap-2">

@@ -6,7 +6,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, AtSign, BarChart3, Building2, CalendarClock, CalendarDays, CalendarPlus, CalendarRange, CheckCheck, CheckCircle2, Circle, CircleCheckBig, ImageUp, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, PartyPopper, Plus, Reply, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, AtSign, BarChart3, Building2, CalendarClock, CalendarDays, CalendarPlus, CalendarRange, CheckCheck, CheckCircle2, Circle, ImageUp, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, Plus, Reply, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -35,6 +35,7 @@ import { rhythmOf } from './rhythm'
 import { refreshMe, useMe, usePrefs } from './me'
 import { act, useMyWork } from './tasks'
 import { eventHref, timeRange } from './schedule'
+import { Loading } from './page'
 
 function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
   const client = useQueryClient()
@@ -95,10 +96,12 @@ function SetupChecklist({ me }: { me: Me }) {
   const hasRooms = me.rooms.some(room => room.kind !== 'hq')
   const [step, setStep] = useState<'company' | 'app' | 'styles' | null>(!me.company.configured ? 'company' : !hasRooms ? 'styles' : null)
   const hasLogo = (getPublicSettings()['ruangtim.logo'] ?? 0) !== 0
+  // "Nanti saja" on the logo step counts as done (kept with the seen tips, so it needs no setting of its own).
+  const logoSkipped = me.prefs.tipsSeen.includes('setup-logo')
   const [inviting, setInviting] = useState(false)
   const steps = [
     { done: me.company.configured, label: 'Isi nama perusahaan dan zona waktu' },
-    { done: hasLogo, label: 'Pasang logo untuk ikon aplikasi (boleh dilewati)' },
+    { done: hasLogo || logoSkipped, label: hasLogo || !logoSkipped ? 'Pasang logo untuk ikon aplikasi (boleh dilewati)' : 'Logo dilewati: bisa dipasang nanti di Logo & aplikasi' },
     { done: hasRooms, label: 'Pilih cara kerja tim' },
     { done: me.company.people > 1, label: 'Undang tim' },
   ]
@@ -108,10 +111,10 @@ function SetupChecklist({ me }: { me: Me }) {
     <CardContent className="space-y-4">
       <ol className="space-y-2">{steps.map(item => <li key={item.label} className="flex items-center gap-2 text-sm">
         {item.done ? <CheckCircle2 className="size-4 text-success" /> : <Circle className="size-4 text-muted-foreground" />}
-        <span className={item.done ? 'text-muted-foreground line-through' : ''}>{item.label}</span>
+        <span className={item.done ? 'text-muted-foreground' : ''}>{item.label}</span>
       </li>)}</ol>
       {step === 'company' && <CompanyForm me={me} onDone={() => setStep('app')} />}
-      {step === 'app' && <AppIdentity onDone={() => setStep(hasRooms ? null : 'styles')} />}
+      {step === 'app' && <AppIdentity onDone={() => { if (!hasLogo) void save({ tipSeen: 'setup-logo' }).catch(() => {}); setStep(hasRooms ? null : 'styles') }} />}
       {step === 'styles' && <WorkStylesForm onDone={() => setStep(null)} />}
       {step === null && <div className="flex flex-wrap gap-2">
         <Button onClick={() => setInviting(true)}><UserPlus />Undang tim</Button>
@@ -312,25 +315,26 @@ function ReviewCard() {
 function Attention({ me }: { me: Me }) {
   const { data: work } = useMyWork()
   const { data: feed } = useHome()
-  if (!work || !feed) return <div className="h-24" role="status" aria-label="Memuat" />
+  if (!work || !feed) return <Loading className="h-40" />
   const tasks = taskLines(work, me.company.timeZone)
   const count = (feed.teamOverdue.length ? 1 : 0) + tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length + feed.rounds.length + feed.events.length + feed.invites.length
   if (!count) {
     const next = work.cards.filter(card => card.dueAt !== null).slice(0, 3)
-    return <div className="space-y-4">
-      <EmptyState icon={PartyPopper} title="Semua beres 🎉" description={next.length ? 'Tidak ada yang menunggumu. Berikutnya:' : 'Tidak ada yang menunggumu saat ini.'} />
-      {next.length > 0 && <ul className="divide-y rounded-lg border">{next.map(card => <li key={card.id}>
+    return <div className="space-y-6">
+      <EmptyState icon={CheckCheck} title="Tidak ada yang menunggumu" description="Tugas terlambat, sebutan, pengumuman, dan jadwal hari ini muncul di sini." />
+      {next.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-muted-foreground">Berikutnya</h2><ul className="divide-y rounded-lg border">{next.map(card => <li key={card.id}>
         <Link to={`/app/ruang/${card.roomId}/tugas?kartu=${card.id}`} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-accent/50">
           <span className="min-w-0 flex-1 truncate">{card.name} <span className="text-muted-foreground">· {card.roomName}</span></span>
           <DueBadge dueAt={card.dueAt} open timeZone={me.company.timeZone} />
         </Link>
-      </li>)}</ul>}
+      </li>)}</ul></section>}
     </div>
   }
-  return <div className="space-y-2">
-    {(feed.mentions.length > 0 || feed.posts.length > 0 || feed.invites.length > 0) && <div className="flex justify-end">
-      <Button variant="ghost" size="sm" onClick={() => void act('/api/ruangtim/home/done', 'POST', undefined, 'Notifikasi dan pengumuman ditandai sudah dibaca.')}><CheckCheck />Tandai semua selesai</Button>
-    </div>}
+  return <section className="space-y-2">
+    <div className="flex min-h-8 items-center justify-between gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">Perlu perhatianmu</h2>
+      {(feed.mentions.length > 0 || feed.posts.length > 0 || feed.invites.length > 0) && <Button variant="ghost" size="sm" onClick={() => void act('/api/ruangtim/home/done', 'POST', undefined, 'Notifikasi dan pengumuman ditandai sudah dibaca.')}><CheckCheck />Tandai semua selesai</Button>}
+    </div>
     <ul className="divide-y rounded-lg border">
       {feed.teamOverdue.length > 0 && <TeamOverdueRow cards={feed.teamOverdue} timeZone={me.company.timeZone} />}
       {tasks.overdue.map(line => <TaskRow key={line.key} line={line} />)}
@@ -342,7 +346,7 @@ function Attention({ me }: { me: Me }) {
       {feed.chats.map(chat => <ChatRow key={chat.id} chat={chat} />)}
       {feed.invites.map(invite => <InviteRow key={invite.notificationId} invite={invite} />)}
     </ul>
-  </div>
+  </section>
 }
 
 export default function Beranda() {
@@ -355,21 +359,18 @@ export default function Beranda() {
   const leader = can(me.role, 'report.others')
   const rhythm = leader ? rhythmOf(Date.now(), me.company.timeZone) : null
   const showPlan = rhythm === 'plan' || planOpen
-  return <div className="mx-auto max-w-3xl space-y-6">
+  return <div className="max-w-3xl space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">{greeting(me.company.timeZone)}, {firstName}</h1>
-      <p className="text-sm text-muted-foreground">Perlu perhatianmu</p>
+      <p className="text-sm text-muted-foreground">{new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: me.company.timeZone }).format(Date.now())}</p>
     </div>
     {showSetup && <SetupChecklist me={me} />}
     {rhythm === 'review' && <ReviewCard />}
     {showPlan && <WeekPlanCard me={me} onClose={rhythm === 'plan' ? undefined : () => setPlanOpen(false)} />}
     <Attention me={me} />
-    <div className="flex flex-wrap gap-2 text-sm">
-      <Button asChild variant="outline" size="sm"><Link to="/app/tugas-saya"><CircleCheckBig />Tugas saya</Link></Button>
-      <Button asChild variant="outline" size="sm"><Link to="/app/jadwal"><CalendarDays />Jadwal saya</Link></Button>
-      <Button asChild variant="outline" size="sm"><Link to="/app/ruang"><LayoutGrid />Semua ruang</Link></Button>
-      {leader && !showPlan && <Button variant="outline" size="sm" onClick={() => setPlanOpen(true)}><CalendarRange />Rencana minggu ini</Button>}
-      {leader && rhythm !== 'review' && <Button asChild variant="outline" size="sm"><Link to="/app/laporan?tampilan=tim&periode=minggu-ini"><BarChart3 />Laporan minggu ini</Link></Button>}
-    </div>
+    {leader && (!showPlan || rhythm !== 'review') && <div className="flex flex-wrap gap-2 text-sm">
+      {!showPlan && <Button variant="ghost" size="sm" onClick={() => setPlanOpen(true)}><CalendarRange />Rencana minggu ini</Button>}
+      {rhythm !== 'review' && <Button asChild variant="ghost" size="sm"><Link to="/app/laporan?tampilan=tim&periode=minggu-ini"><BarChart3 />Laporan minggu ini</Link></Button>}
+    </div>}
   </div>
 }

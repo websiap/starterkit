@@ -58,7 +58,7 @@ export function Tip({ id, title, children, action = 'Mengerti' }: { id: string; 
       <div className="space-y-2">
         <p className="font-medium">{title}</p>
         <div className="text-sm text-muted-foreground">{children}</div>
-        <Button size="sm" onClick={dismiss}>{action}</Button>
+        <Button size="sm" variant="outline" onClick={dismiss}>{action}</Button>
       </div>
     </div>
   </aside>

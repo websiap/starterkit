@@ -10,6 +10,9 @@ import { FEATURES, type Failure, type Feature, type Ok, type Room, type RoomKind
 import { WORK_STYLES, type RoomCard, type RoomChange, type RoomInput, type WorkStyle } from './contract-tasks'
 import { personOf, type Person } from './person'
 import { richFromText, plainText } from './richtext'
+import { addDays, dayKey } from './app/format'
+import { timeZoneOf } from './members'
+import { atLocal } from './recurrence'
 import { asPerson, forbidden, isFailure, roomScope, visibleCardSql, type Storage } from './scope'
 
 type RoomRow = {
@@ -234,7 +237,6 @@ export function removeRoomMember(storage: Storage, userId: number, roomId: numbe
 
 // ---- Owner setup: "Tim kamu kerja seperti apa?" ----
 
-const DAY = 86_400_000
 
 /**
  * Makes one room per chosen work style (skipping a name that exists) with the owner in it, and two example cards
@@ -256,6 +258,8 @@ export function applyWorkStyles(storage: Storage, userId: number, styles: WorkSt
       const board = sql.exec<{ id: number }>('SELECT id FROM rt_boards WHERE room_id = ?', first).one().id
       const list = sql.exec<{ id: number }>("SELECT id FROM rt_lists WHERE board_id = ? AND complete_type = 'todo' ORDER BY position LIMIT 1", board).toArray()[0]
       if (list) {
+        // Due at the end of a working day (17.00 company time), not at the minute the room was made.
+        const timeZone = timeZoneOf(sql)
         const label = sql.exec<{ id: number }>("INSERT INTO rt_labels (board_id, name, color, created_by, created_at) VALUES (?, 'Contoh', 'yellow', ?, ?) RETURNING id", board, person.id, at).one().id
         const examples = [
           ['Kenalkan Ruang Tim ke tim', 'Bagikan tautan undangan di grup WhatsApp, lalu minta semua orang menekan 👍 di pengumuman pertama.', 2],
@@ -265,7 +269,7 @@ export function applyWorkStyles(storage: Storage, userId: number, styles: WorkSt
           const description = richFromText(text)
           const id = insertCard(sql, {
             roomId: first, boardId: board, listId: list.id, listType: 'todo', name, index: null, createdBy: person.id,
-            dueAt: at + days * DAY, description: JSON.stringify(description), descriptionText: plainText(description),
+            dueAt: atLocal(addDays(dayKey(at, timeZone), days), '17:00', timeZone), description: JSON.stringify(description), descriptionText: plainText(description),
           }, at)
           setCardMembers(sql, id, [person.id], person.id, at)
           setCardLabels(sql, id, board, [label])

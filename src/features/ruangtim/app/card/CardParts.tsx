@@ -14,12 +14,13 @@ import type { RichDoc } from '../../richtext'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { NameDialog } from '../board/BoardTools'
 import { Avatars, LabelChip, type People } from '../board/CardTile'
-import { fileSize, fromInputValue, relativeTime, shortDue, toInputValue } from '../format'
+import { fileSize, relativeTime, shortDue } from '../format'
 import { PersonAvatar } from '../people'
 import { RichEditor, RichView, type Mentionable } from '../RichText'
 import { LABEL_COLOR_NAMES, LABEL_STYLES } from '../styles'
 import { act, fileUrl, roomKey, uploadFile } from '../tasks'
 import { PeoplePicker } from '../pickers'
+import { MomentPicker } from '../DatePicker'
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return <section className="space-y-2">
@@ -42,11 +43,11 @@ export function Cheers({ target, id, cheers, disabled = false, compact = false }
       <span>{cheer.content}</span><span className="text-muted-foreground">{cheer.count}</span>
     </button>)}
     {!disabled && <Popover>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm" className={cn('h-6 px-1.5 text-muted-foreground', compact && 'h-6')} aria-label="Beri cheers"><SmilePlus className="size-4" />{!cheers.length && !compact && <span className="text-xs">Cheers</span>}</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm" className={cn('h-6 px-1.5 text-muted-foreground', compact && 'h-6')} aria-label="Beri apresiasi"><SmilePlus className="size-4" />{!cheers.length && !compact && <span className="text-xs">Apresiasi</span>}</Button></PopoverTrigger>
       <PopoverContent className="w-auto p-2" align="start">
-        <div className="flex gap-1">{QUICK_CHEERS.map(emoji => <button key={emoji} type="button" className="rounded p-1 text-lg hover:bg-accent" onClick={() => toggle(emoji)} aria-label={`Cheers ${emoji}`}>{emoji}</button>)}</div>
+        <div className="flex gap-1">{QUICK_CHEERS.map(emoji => <button key={emoji} type="button" className="rounded p-1 text-lg hover:bg-accent" onClick={() => toggle(emoji)} aria-label={`Apresiasi ${emoji}`}>{emoji}</button>)}</div>
         <form className="mt-2 flex gap-1" onSubmit={event => { event.preventDefault(); const input = (event.currentTarget.elements.namedItem('cheer') as HTMLInputElement); if (input.value.trim()) { toggle(input.value.trim()); input.value = '' } }}>
-          <Input name="cheer" maxLength={16} placeholder="Mantap!" className="h-8 text-sm" aria-label="Cheers lain" />
+          <Input name="cheer" maxLength={16} placeholder="Mantap!" className="h-8 text-sm" aria-label="Apresiasi lain" />
           <Button size="sm" type="submit">Kirim</Button>
         </form>
       </PopoverContent>
@@ -92,10 +93,9 @@ export function LabelPicker({ roomId, labels, value, onChange, disabled }: { roo
   </div>
 }
 
-/** A start or due time as a datetime input, in the company's time zone. */
-export function TimeInput({ value, onChange, timeZone, label, disabled }: { value: number | null; onChange: (at: number | null) => void; timeZone: string; label: string; disabled?: boolean }) {
-  return <Input type="datetime-local" aria-label={label} disabled={disabled} className="h-8 w-auto text-sm" defaultValue={toInputValue(value, timeZone)} key={value ?? 'none'}
-    onBlur={event => { const next = fromInputValue(event.target.value, timeZone); if (next !== value) onChange(next) }} />
+/** A start or due time, in the company's time zone (`danger`: an overdue due date). */
+export function TimeInput({ value, onChange, timeZone, label, disabled, danger }: { value: number | null; onChange: (at: number | null) => void; timeZone: string; label: string; disabled?: boolean; danger?: boolean }) {
+  return <MomentPicker value={value} onChange={onChange} timeZone={timeZone} label={label} disabled={disabled} danger={danger} placeholder="Atur tanggal" />
 }
 
 // ---- Attachments ----

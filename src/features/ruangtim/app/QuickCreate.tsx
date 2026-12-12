@@ -4,7 +4,6 @@
 // quickparse.ts): what it finds shows as chips that can be dismissed, and explicit fields win over it.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AtSign, CalendarDays, Clock, Hash, X } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -20,6 +19,8 @@ import { Avatars } from './board/CardTile'
 import { dayKey, fromInputValue, toInputValue } from './format'
 import { usePrefs } from './me'
 import { act, useBoard, useRoom } from './tasks'
+import { useAppNavigate } from './nav'
+import { DatePicker } from './DatePicker'
 
 /** Rooms where I may add cards: not archived, and mine (Pengelolaan: all). */
 export const roomsFor = (me: Me) => me.rooms.filter(room => !room.archived && (room.member || can(me.role, 'room.seeAll')))
@@ -53,7 +54,7 @@ export function KindSwitch({ current, onSwitch }: { current: Kind; onSwitch: (ki
 }
 
 export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, memberIds, onSwitch }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; memberIds?: number[]; onSwitch?: (kind: Kind) => void }) {
-  const navigate = useNavigate()
+  const navigate = useAppNavigate()
   const save = usePrefs()
   const rooms = roomsFor(me)
   const last = me.prefs.lastCreate
@@ -135,7 +136,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
               </Select>
             </div>
             <div className="space-y-1.5"><Label htmlFor="qc-due">Tenggat <span className="font-normal text-muted-foreground">(boleh kosong)</span></Label>
-              <Input id="qc-due" type="datetime-local" value={due} onChange={event => setDue(event.target.value)} />
+              <div><DatePicker value={due} onChange={setDue} withTime timeZone={timeZone} label="Tenggat" placeholder="Tanpa tenggat" /></div>
             </div>
             <div className="space-y-1.5"><Label>Anggota</Label>
               <div className="flex h-9 items-center gap-2">

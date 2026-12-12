@@ -95,7 +95,7 @@ export default function Messages() {
       {active
         ? <ChatView key={active} conversationId={active} me={me} onBack={() => navigate('/app/pesan')} />
         : <EmptyState className="m-6 h-[calc(100%-3rem)] border-none" icon={Mail} title="Pilih percakapan" description="Pesan pribadi hanya terlihat oleh kalian berdua, tidak juga oleh Administrator."
-          action={<Button variant="outline" onClick={() => setStarting(true)}><PenSquare />Pesan baru</Button>} />}
+          />}
     </div>
     <NewChat open={starting} onOpenChange={setStarting} meId={me.id} />
   </div>

@@ -247,7 +247,7 @@ long-press / hover a message → ⋯ → Jadikan tugas
   │ Kirim RAB ke Bu Sari besok 17.00 @budi #RAB      │
   └──────────────────────────────────────────────────┘
   Jenis: Tugas · Pengumuman · Jadwal · Dokumen
-  Ruang: Proyek Bu Sari ▾ (last used)   List: To Do ▾   [Buat] (Enter)
+  Ruang: Proyek Bu Sari ▾ (last used)   List: Antrean ▾   [Buat] (Enter)
 ```
 
 Phase 1 ships the dialog with explicit fields. Phase 4 adds parsing of the free text (`quickparse.ts`, pure and
@@ -337,7 +337,7 @@ Tugas minggu ini (5) ▸        Ruang favorit ▸        Aktivitas tim ▸
 Tabs **Semua / HQ / Tim / Proyek / Arsip**, search, sort (A–Z, Z–A, terbaru dibuat, terlama dibuat, terakhir
 diperbarui), favorite star (per user). Each room card: name, kind, description, member avatars, open tasks count,
 unread chat dot. **Buat ruang** dialog: name, kind (Tim / Proyek), description, members to add, template (Kosong,
-To Do–Dikerjakan–Selesai–Batal, Alur persetujuan, Alur proyek klien; see "Board templates"); after creating, the room
+Antrean–Dikerjakan–Selesai–Batal, Alur persetujuan, Alur proyek klien; see "Board templates"); after creating, the room
 opens.
 
 ### Room workspace (`/app/ruang/:roomId/...`)
@@ -368,7 +368,7 @@ chat message, the latest announcement, the next event, the open check-in, the ne
 ```
  Filter (2) | Kanban ▾ | Arsip tugas | Arsip list                       [+ List]
  +----------------+ +----------------+ +----------------+ +----------------+
- | To Do        3 | | Dikerjakan   2 | | ✓ Selesai    5 | | ⊘ Batal      0 |
+ | Antrean      3 | | Dikerjakan   2 | | ✓ Selesai    5 | | ⊘ Batal      0 |
  |----------------| |----------------| |----------------| |----------------|
  | [Revisi] Denah | | RAB renovasi   | | Brief klien    | |                |
  |  📅 20 Nov  👤2 | |  📅 Terlambat  | |                | |                |
@@ -435,10 +435,10 @@ Chosen when a room is created; lists can be changed afterwards. Kinds in bracket
 | Template | Lists |
 |---|---|
 | Kosong | none |
-| Kerja harian (default) | To Do, Dikerjakan, Selesai [done], Batal [blocked] |
+| Kerja harian (default) | Antrean, Dikerjakan, Selesai [done], Batal [blocked] |
 | Alur persetujuan (cuti, anggaran, request konten) | Pengajuan, Review atasan, Review HR/Finance, Disetujui [done], Ditolak [blocked] |
-| Alur proyek klien | To Do, Desain & konsep, Anggaran & approval, Pengadaan, Pelaksanaan lapangan, Verifikasi & serah terima, Selesai [done] |
-| Program donor | To Do, Desain program, Anggaran & approval donor, Pengadaan logistik, Implementasi lapangan, Laporan & pertanggungjawaban, Selesai [done] |
+| Alur proyek klien | Antrean, Desain & konsep, Anggaran & approval, Pengadaan, Pelaksanaan lapangan, Verifikasi & serah terima, Selesai [done] |
+| Program donor | Antrean, Desain program, Anggaran & approval donor, Pengadaan logistik, Implementasi lapangan, Laporan & pertanggungjawaban, Selesai [done] |
 
 ### Chat Grup and Pesan pribadi
 

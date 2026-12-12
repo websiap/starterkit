@@ -61,7 +61,7 @@ function Row({ to, href, icon: Icon, label }: { to?: string; href?: string; icon
 export default function Saya() {
   const { data: me } = useMe()
   if (!me) return null
-  return <div className="mx-auto max-w-2xl space-y-6">
+  return <div className="max-w-3xl space-y-6">
     <PageHeader title="Saya" description={`${ROLE_LABELS[me.role]} di ${me.company.name}`} />
     <Card>
       <CardHeader className="flex-row items-center gap-3"><PersonAvatar id={me.id} name={me.fullName} className="size-12" /><div><CardTitle>{me.fullName}</CardTitle><p className="text-sm text-muted-foreground">{me.email}</p></div></CardHeader>

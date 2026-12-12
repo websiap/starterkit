@@ -15,7 +15,7 @@ import { temporaryPassword } from './tokens'
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 const NOW_ISO = () => new Date().toISOString()
-const forbidden: Failure = { error: 'Anda tidak punya akses untuk ini.', status: 403 }
+const forbidden: Failure = { error: 'Kamu tidak punya akses untuk ini.', status: 403 }
 const personNotFound: Failure = { error: 'Orang tidak ditemukan.', status: 404 }
 
 /** A readable default name from an email: "rina.sari@x.co" → "Rina Sari". */
@@ -203,12 +203,12 @@ export function changeMember(storage: Storage, userId: number, targetId: number,
     const target = targetOf(storage.sql, targetId)
     if (!target) return personNotFound
     if (change.role !== undefined && change.role !== target.role) {
-      if (!canChangeRole(person, target, change.role)) return { error: 'Peran orang ini tidak bisa Anda ubah.', status: 403 }
+      if (!canChangeRole(person, target, change.role)) return { error: 'Peran orang ini tidak bisa kamu ubah.', status: 403 }
       storage.sql.exec('UPDATE rt_members SET role = ? WHERE user_id = ?', change.role, targetId)
       storage.sql.exec('UPDATE users SET role = ? WHERE id = ?', starterRole(change.role), targetId)
     }
     if (change.active !== undefined && change.active !== (target.active === 1)) {
-      if (!canManagePerson(person, target)) return { error: 'Orang ini tidak bisa Anda nonaktifkan.', status: 403 }
+      if (!canManagePerson(person, target)) return { error: 'Orang ini tidak bisa kamu nonaktifkan.', status: 403 }
       storage.sql.exec('UPDATE users SET active = ? WHERE id = ?', change.active ? 1 : 0, targetId)
       if (!change.active) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', targetId)
     }
@@ -229,7 +229,7 @@ export function removeMember(storage: Storage, userId: number, targetId: number)
     if (!can(person.role, 'members.manage')) return forbidden
     const target = targetOf(storage.sql, targetId)
     if (!target) return personNotFound
-    if (!canManagePerson(person, target)) return { error: 'Orang ini tidak bisa Anda hapus.', status: 403 }
+    if (!canManagePerson(person, target)) return { error: 'Orang ini tidak bisa kamu hapus.', status: 403 }
     storage.sql.exec('DELETE FROM users WHERE id = ?', targetId)
     changed(storage.sql, { t: 'people' })
     return { success: true }
@@ -244,7 +244,7 @@ export async function resetPassword(storage: Storage, pepper: string, userId: nu
     if (!can(person.role, 'members.manage')) return forbidden
     const target = targetOf(storage.sql, targetId)
     if (!target) return personNotFound
-    if (!canManagePerson(person, target)) return { error: 'Kata sandi orang ini tidak bisa Anda atur ulang.', status: 403 }
+    if (!canManagePerson(person, target)) return { error: 'Kata sandi orang ini tidak bisa kamu atur ulang.', status: 403 }
     return null
   }
   const refused = check()

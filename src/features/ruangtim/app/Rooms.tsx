@@ -2,7 +2,7 @@
 // Semua ruang (SPEC "Ruang"): tabs Semua / HQ / Tim / Proyek / Arsip, search, sort, favorite stars, and "Buat ruang"
 // (name, kind, description, members, template); the new room opens at once.
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { LayoutGrid, Plus, Search, Star } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,6 +25,7 @@ import { useMe, usePrefs } from './me'
 import { PersonAvatar } from './people'
 import { roomHref, RoomTile } from './RoomWorkspace'
 import { act, usePeople } from './tasks'
+import { useAppNavigate } from './nav'
 
 type Filter = 'all' | RoomKind | 'archived'
 type Sort = 'az' | 'za' | 'newest' | 'oldest' | 'updated'
@@ -37,7 +38,7 @@ const SORTS: Record<Sort, { label: string; compare: (a: RoomCard, b: RoomCard) =
 }
 
 export function CreateRoomDialog({ me, open, onOpenChange }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const navigate = useNavigate()
+  const navigate = useAppNavigate()
   const { data: people = [] } = usePeople()
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'team' | 'project'>('project')

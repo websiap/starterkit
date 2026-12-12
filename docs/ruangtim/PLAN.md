@@ -140,6 +140,18 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation e
       0.1.0). A later tag follows the open API and Web Push
 - [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
 
+## UI pass (2026-12-12, benchmark Linear)
+
+- [x] One shell for `/app` and `/admin` (`client.layout`), one ⌘K (pages, create commands, search), `/` and `n` keys
+- [x] Shared look: page widths, `Toolbar`/`ArchiveToggle`/`Loading` (`app/page.tsx`), `EmptyState` everywhere,
+      status icons by stage, avatar dark tints, due chips colored only when urgent
+- [x] Room header in one row, active tab scrolled into view, chat fits a phone screen
+- [x] `DatePicker`/`MomentPicker` replace the browser's date inputs; template example cards due at 17.00
+- [x] Laporan statuses: "Sesuai jadwal", "Tanpa tenggat"; template list "To Do" → "Antrean"; copy uses "kamu"
+- [x] Beranda: "Perlu perhatianmu" heading, calm empty state, "Berikutnya", logo step can be skipped
+- [ ] After main PR #14 (`address`, `siteLink`) merges: `bun run sync-main`, then `address: 'kamu'` and
+      `siteLink: false` in `src/project/config.ts`
+
 ## Open questions
 
 - Should Administrators be able to read direct messages for compliance? Answered 2026-11-19: no, they stay private.

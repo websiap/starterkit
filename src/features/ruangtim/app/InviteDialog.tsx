@@ -62,7 +62,7 @@ export function IssuedLinks({ invitations, me }: { invitations: IssuedInvitation
             <p className="truncate text-xs text-muted-foreground">{invitation.fullName ? `${invitation.email} · ` : ''}{ROLE_LABELS[invitation.role]}</p>
           </div>
           <MailBadge mail={invitation.mail} />
-          <Button asChild size="sm"><a href={whatsappHref(message)} target="_blank" rel="noreferrer"><MessageCircle />Kirim lewat WhatsApp</a></Button>
+          <Button asChild size="sm" variant="outline"><a href={whatsappHref(message)} target="_blank" rel="noreferrer"><MessageCircle />WhatsApp</a></Button>
           <Button size="sm" variant="outline" aria-label={`Salin tautan untuk ${invitation.email}`}
             onClick={() => { void copy(message, 'Pesan undangan disalin.'); setCopied(invitation.id) }}>
             {copied === invitation.id ? <Check /> : <Copy />}Salin
@@ -128,7 +128,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
         <div className="space-y-2">
           <Label htmlFor="invite-text">Nama dan email</Label>
           <Textarea id="invite-text" value={text} onChange={event => setText(event.target.value)} rows={5} required autoFocus
-            placeholder={'Budi Santoso budi@contoh.co.id\nsari@contoh.co.id'} className="font-mono text-sm" />
+            placeholder={'Budi Santoso budi@contoh.co.id\nsari@contoh.co.id'} className="text-sm" />
           <p className={lines > LIMITS.invitationsAtOnce ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{lines} dari {LIMITS.invitationsAtOnce} orang</p>
         </div>
         <div className="space-y-2">

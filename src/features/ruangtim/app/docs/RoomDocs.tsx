@@ -9,7 +9,6 @@ import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
-import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState } from '@/ui/page'
 import { can } from '../../access'
@@ -23,6 +22,7 @@ import { fileSize, relativeTime } from '../format'
 import { RoomWorkspace } from '../RoomWorkspace'
 import { act, fileUrl, uploadFile } from '../tasks'
 import { NewDocDialog } from './NewDocDialog'
+import { ArchiveToggle, Loading, Toolbar } from '../page'
 
 type Kind = 'all' | DocEntry['type']
 type Sort = 'name' | 'recent'
@@ -112,15 +112,8 @@ function Docs({ room, me, folderId }: { room: Room; me: Me; folderId: number | n
   return <DropZone onFiles={files => void upload(files)} disabled={!mayCreate}>
     <div className="space-y-4">
       <input ref={input} type="file" multiple hidden onChange={event => { void upload([...(event.target.files ?? [])]); event.target.value = '' }} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {page ? <Breadcrumb room={room} page={page} /> : <span />}
-        <div className="flex items-center gap-2">
-          <Tabs value={archived ? 'arsip' : 'aktif'} onValueChange={value => setArchived(value === 'arsip')}><TabsList><TabsTrigger value="aktif">Isi</TabsTrigger><TabsTrigger value="arsip">Arsip</TabsTrigger></TabsList></Tabs>
-          {add}
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-48 flex-1">
+      <Toolbar action={add}>
+        <div className="relative w-full min-w-48 sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari di folder ini…" className="pl-8" aria-label="Cari" />
         </div>
@@ -132,11 +125,13 @@ function Docs({ room, me, folderId }: { room: Room; me: Me; folderId: number | n
           <SelectTrigger className="w-36" aria-label="Urutkan"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="name">Nama A–Z</SelectItem><SelectItem value="recent">Terbaru diubah</SelectItem></SelectContent>
         </Select>
-      </div>
-      {!page ? <div className="h-32" role="status" aria-label="Memuat" />
+        <ArchiveToggle on={archived} onChange={setArchived} />
+      </Toolbar>
+      {page?.folder && <Breadcrumb room={room} page={page} />}
+      {!page ? <Loading />
         : !entries.length ? <EmptyState icon={archived ? Archive : Folder} title={archived ? 'Arsip kosong' : query || kind !== 'all' ? 'Tidak ada yang cocok' : 'Folder ini masih kosong'}
           description={archived || query || kind !== 'all' ? undefined : 'Contoh: dokumen "SOP gudang", folder "Kontrak 2026", atau unggah PDF penawaran. Seret berkas ke sini untuk mengunggah.'}
-          action={archived || query || kind !== 'all' ? undefined : add} />
+          />
         : <ul className="divide-y rounded-lg border">{entries.map(entry => <EntryRow key={`${entry.type}-${entry.id}`} entry={entry} room={room} me={me} archived={archived} />)}</ul>}
     </div>
     <NewDocDialog me={me} open={creating === 'doc'} onOpenChange={open => { if (!open) setCreating(null) }} roomId={room.id} folderId={folderId} />

@@ -21,7 +21,7 @@ type InvitationRow = {
 }
 
 const DAY = 24 * 60 * 60 * 1000
-const forbidden: Failure = { error: 'Anda tidak punya akses untuk mengundang orang.', status: 403 }
+const forbidden: Failure = { error: 'Kamu tidak punya akses untuk mengundang orang.', status: 403 }
 const notFound: Failure = { error: 'Undangan tidak ditemukan.', status: 404 }
 
 const SELECT = `SELECT i.*, m.full_name AS inviter FROM rt_invitations i LEFT JOIN rt_members m ON m.user_id = i.invited_by`
@@ -68,13 +68,13 @@ function queueInvitationMail(sql: SqlStorage, invitation: IssuedInvitation) {
   const text = [
     invitation.fullName ? `Halo ${invitation.fullName},` : 'Halo,',
     '',
-    `${invitation.invitedBy} mengundang Anda ke ruang kerja ${company} sebagai ${ROLE_LABELS[invitation.role]}.`,
-    ...(rooms.length ? [`Anda juga langsung masuk ke ruang: ${rooms.join(', ')}.`] : []),
+    `${invitation.invitedBy} mengundangmu ke ruang kerja ${company} sebagai ${ROLE_LABELS[invitation.role]}.`,
+    ...(rooms.length ? [`Kamu juga langsung masuk ke ruang: ${rooms.join(', ')}.`] : []),
     '',
     `Buka tautan ini untuk bergabung (berlaku sampai ${until}):`,
     invitation.link,
     '',
-    `Tautan ini khusus untuk ${invitation.email}. Jika Anda tidak mengenal pengundangnya, abaikan email ini.`,
+    `Tautan ini khusus untuk ${invitation.email}. Jika kamu tidak mengenal pengundangnya, abaikan email ini.`,
   ].join('\n')
   enqueueMail(sql, { to: invitation.email, subject: `Undangan bergabung ke ${company}`, text, ref: mailRef(invitation.id) })
 }
@@ -104,8 +104,8 @@ export async function createInvitations(storage: Storage, userId: number, origin
     const person = personOf(storage.sql, userId)
     if ('error' in person) return person
     if (!can(person.role, 'company.invite')) return forbidden
-    if (!invitableRoles(person.role).includes(input.role)) return { error: 'Anda tidak bisa mengundang dengan peran ini.', status: 403 }
-    if (input.roomIds.some(id => !mayAddTo(storage.sql, person, id))) return { error: 'Ada ruang yang tidak bisa Anda tambahi anggota.', status: 403 }
+    if (!invitableRoles(person.role).includes(input.role)) return { error: 'Kamu tidak bisa mengundang dengan peran ini.', status: 403 }
+    if (input.roomIds.some(id => !mayAddTo(storage.sql, person, id))) return { error: 'Ada ruang yang tidak bisa kamu tambahi anggota.', status: 403 }
     const now = Date.now()
     const expiresAt = now + inviteDays(storage.sql) * DAY
     const result: CreateInvitationsResult = { created: [], skipped: [] }
@@ -212,7 +212,7 @@ export async function previewInvitation(storage: Storage, token: unknown, appNam
  */
 export async function acceptInvitation(storage: Storage, pepper: string, token: unknown, fullNameInput: unknown, password: unknown): Promise<{ email: string; roomId: number } | Failure> {
   const fullName = fullNameValue(fullNameInput)
-  if (!fullName) return { error: 'Isi nama lengkap Anda.', status: 400 }
+  if (!fullName) return { error: 'Isi nama lengkapmu.', status: 400 }
   if (!validPassword(password)) return { error: `Kata sandi harus ${PASSWORD_MIN}–128 karakter.`, status: 400 }
   const hash = await tokenHash(token)
   if (!hash) return notFound

@@ -49,7 +49,7 @@ function Post({ postId, room, me }: { postId: number; room: Room; me: Me }) {
   if (!post) return <div className="h-40" role="status" aria-label="Memuat" />
   const people = room.members.map(member => ({ id: member.id, fullName: member.fullName }))
   const change = (body: Record<string, unknown>, message: string) => void act(postKey(post.id), 'PATCH', body, message)
-  return <article className="mx-auto max-w-3xl space-y-6">
+  return <article className="max-w-3xl space-y-6">
     <div className="space-y-3">
       <Link to={`/app/ruang/${room.id}/pengumuman`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />Semua pengumuman</Link>
       <div className="flex items-start gap-3">

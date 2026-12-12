@@ -3,7 +3,7 @@
 // calendar), and the archived events. The view and the month are in the URL.
 import { lazy, Suspense, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Plus } from 'lucide-react'
+import { Archive, CalendarDays, Plus } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { EmptyState } from '@/ui/page'
@@ -13,6 +13,7 @@ import { addDays, dateFormat, dayKey, dayStart } from '../format'
 import { RoomWorkspace } from '../RoomWorkspace'
 import { eventHref, monthGrid, monthOf, rangeOfDays, useArchivedEvents, useEvents } from '../schedule'
 import { Agenda, MonthGrid, MonthNav } from './Calendar'
+import { ArchiveToggle, Loading, Toolbar } from '../page'
 
 const EventDialog = lazy(() => import('./EventDialog'))
 
@@ -40,23 +41,23 @@ function Events({ room, me }: { room: Room; me: Me }) {
   const create = mayCreate ? <Button onClick={() => setCreating({})}><Plus />Buat jadwal</Button> : null
 
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Tabs value={view} onValueChange={value => set({ view: value })}>
-        <TabsList><TabsTrigger value="bulan">Bulan</TabsTrigger><TabsTrigger value="agenda">Agenda</TabsTrigger><TabsTrigger value="arsip">Arsip</TabsTrigger></TabsList>
-      </Tabs>
-      {create}
-    </div>
+    <Toolbar action={create}>
+      {view !== 'arsip' && <Tabs value={view} onValueChange={value => set({ view: value })}>
+        <TabsList><TabsTrigger value="bulan">Bulan</TabsTrigger><TabsTrigger value="agenda">Agenda</TabsTrigger></TabsList>
+      </Tabs>}
+      <ArchiveToggle on={view === 'arsip'} onChange={on => set({ view: on ? 'arsip' : 'bulan' })} />
+    </Toolbar>
     {view === 'bulan' && <>
       <MonthNav month={month} today={today} onMonth={value => set({ bulan: value })} />
       {items ? <MonthGrid month={month} items={items} timeZone={timeZone} today={today} onDay={mayCreate ? day => setCreating({ day }) : undefined} />
-        : <div className="h-96" role="status" aria-label="Memuat" />}
+        : <Loading className="h-96" />}
     </>}
-    {view === 'agenda' && (!items ? <div className="h-32" role="status" aria-label="Memuat" />
+    {view === 'agenda' && (!items ? <Loading />
       : !items.length ? <EmptyState icon={CalendarDays} title="Belum ada jadwal"
-        description='Contoh: "Rapat mingguan" setiap Senin 10.00 dengan tautan Zoom, atau "Survei lokasi Bu Sari" Kamis depan. Peserta diingatkan sebelum mulai.' action={create} />
+        description='Contoh: "Rapat mingguan" setiap Senin 10.00 dengan tautan Zoom, atau "Survei lokasi Bu Sari" Kamis depan. Peserta diingatkan sebelum mulai.' />
       : <Agenda items={items} timeZone={timeZone} empty="" />)}
-    {view === 'arsip' && (!archived ? <div className="h-32" role="status" aria-label="Memuat" />
-      : !archived.length ? <p className="rounded-lg border px-3 py-6 text-center text-sm text-muted-foreground">Belum ada jadwal yang diarsipkan.</p>
+    {view === 'arsip' && (!archived ? <Loading />
+      : !archived.length ? <EmptyState icon={Archive} title="Belum ada jadwal yang diarsipkan" />
       : <ul className="divide-y rounded-lg border">{archived.map(event => <li key={event.id}>
         <Link to={eventHref(room.id, event.id)} className="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-accent/50">
           <span className="min-w-0 flex-1 truncate">{event.title}</span>

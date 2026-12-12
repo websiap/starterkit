@@ -3,7 +3,6 @@
 // or a date), recipients (everyone in the room by default), and the secret switch. Also "Jadikan pengumuman" from a
 // chat message. Loaded lazily with the editor.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -21,6 +20,8 @@ import { PeoplePicker } from '../pickers'
 import { roomsFor } from '../QuickCreate'
 import { RichEditor } from '../RichText'
 import { act, useRoom } from '../tasks'
+import { useAppNavigate } from '../nav'
+import { DatePicker } from '../DatePicker'
 
 type CloseKind = PostClose['kind']
 
@@ -34,7 +35,7 @@ export default function PostDialog({ me, open, onOpenChange, roomId: preferredRo
   /** "Jadikan pengumuman": the message it starts from. */
   source?: { messageId: number; text: string; author: string }
 }) {
-  const navigate = useNavigate()
+  const navigate = useAppNavigate()
   const rooms = roomsFor(me)
   const initialRoom = post?.roomId ?? (preferredRoom && rooms.some(room => room.id === preferredRoom) ? preferredRoom : rooms[0]?.id ?? 0)
   const [roomId, setRoomId] = useState(initialRoom)
@@ -133,7 +134,7 @@ export default function PostDialog({ me, open, onOpenChange, roomId: preferredRo
             </Select>
           </div>
           {closeKind === 'days' && <div className="space-y-1.5"><Label htmlFor="post-days">Setelah (hari)</Label><Input id="post-days" type="number" min={1} max={COMM_LIMITS.closeDays} value={days} onChange={event => setDays(event.target.value)} /></div>}
-          {closeKind === 'date' && <div className="space-y-1.5"><Label htmlFor="post-date">Tanggal selesai</Label><Input id="post-date" type="datetime-local" value={date} onChange={event => setDate(event.target.value)} /></div>}
+          {closeKind === 'date' && <div className="space-y-1.5"><Label>Tanggal selesai</Label><div><DatePicker value={date} onChange={setDate} withTime clearable={false} timeZone={me.company.timeZone} label="Tanggal selesai" /></div></div>}
         </div>
         <div className="space-y-2 rounded-lg border p-3">
           <div className="flex items-center justify-between gap-3">

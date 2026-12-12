@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
-// Search (SPEC "Search"): the top bar's box ("Cari apa saja…", `/` to focus) with the best few hits as you type, and
-// the results page (/app/cari) with filters by kind and room. Hits are only what the person may open (search.ts).
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+// Search (SPEC "Search"): the command palette finds the best few hits as you type (`search` in client.ts), and the
+// results page (/app/cari) lists them all with filters by kind and room. Hits are only what the person may open (search.ts).
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Search as SearchIcon } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -17,13 +16,6 @@ import { useMe } from './me'
 
 const searchKey = (q: string, kind: string | null, room: string | null, limit: number) =>
   `/api/ruangtim/search?${new URLSearchParams({ q, limit: String(limit), ...(kind ? { kind } : {}), ...(room ? { room } : {}) })}`
-
-/** Waits for typing to pause before searching. */
-function useDebounced<T>(value: T, ms = 200) {
-  const [current, setCurrent] = useState(value)
-  useEffect(() => { const timer = setTimeout(() => setCurrent(value), ms); return () => clearTimeout(timer) }, [value, ms])
-  return current
-}
 
 /** A snippet with the matched words highlighted (marks from the server, never HTML). */
 export function Snippet({ text, className }: { text: string; className?: string }) {
@@ -45,66 +37,6 @@ function HitLine({ hit, compact = false }: { hit: SearchHit; compact?: boolean }
   </span>
 }
 
-/** The top bar's search box. */
-export function SearchBox() {
-  const navigate = useNavigate()
-  const input = useRef<HTMLInputElement>(null)
-  const [text, setText] = useState('')
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
-  const q = useDebounced(text.trim())
-  const { data } = useQuery<SearchPage>({ queryKey: [searchKey(q, null, null, 8)], enabled: open && q.length >= 2, staleTime: 10_000 })
-  const hits = q.length >= 2 ? data?.hits ?? [] : []
-
-  // `/` focuses the box from anywhere but a text field.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || target.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (document.querySelector('[role="dialog"][data-state="open"]')) return
-      event.preventDefault()
-      input.current?.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  useEffect(() => setActive(0), [q])
-
-  function go(path: string) {
-    setOpen(false)
-    input.current?.blur()
-    navigate(path)
-  }
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    const hit = active > 0 ? hits[active - 1] : undefined
-    if (hit) go(hit.link)
-    else if (text.trim()) go(`/app/cari?q=${encodeURIComponent(text.trim())}`)
-  }
-
-  return <form role="search" onSubmit={submit} className="relative ml-auto w-full max-w-xs md:ml-2 md:max-w-sm">
-    <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-    <Input ref={input} type="search" value={text} placeholder="Cari apa saja…  /" aria-label="Cari" className="h-9 pl-8" autoComplete="off"
-      aria-expanded={open && hits.length > 0} aria-controls="search-box-results"
-      onChange={event => { setText(event.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
-      onBlur={() => setTimeout(() => setOpen(false), 150)}
-      onKeyDown={event => {
-        if (event.key === 'Escape') { setOpen(false); input.current?.blur() }
-        else if (event.key === 'ArrowDown') { event.preventDefault(); setActive(index => Math.min(index + 1, hits.length)) }
-        else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(index => Math.max(index - 1, 0)) }
-      }} />
-    {open && q.length >= 2 && <div id="search-box-results" className="absolute top-full right-0 left-0 z-30 mt-1 max-h-[70vh] overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg md:-right-24">
-      {data && !hits.length && <p className="px-3 py-4 text-center text-sm text-muted-foreground">Tidak ada hasil untuk “{q}”.</p>}
-      <ul>{hits.map((hit, index) => <li key={`${hit.kind}-${hit.id}`}>
-        <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => go(hit.link)}
-          className={cn('w-full rounded-md px-2 py-2 text-left hover:bg-accent', active === index + 1 && 'bg-accent')}><HitLine hit={hit} compact /></button>
-      </li>)}</ul>
-      {hits.length > 0 && <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => go(`/app/cari?q=${encodeURIComponent(q)}`)}
-        className="w-full rounded-md px-2 py-2 text-left text-sm text-primary hover:bg-accent">Semua hasil untuk “{q}” →</button>}
-    </div>}
-  </form>
-}
-
 const KINDS = Object.keys(SEARCH_KIND_LABELS) as SearchKind[]
 
 /** /app/cari: all hits, by kind and room. */
@@ -122,7 +54,7 @@ export default function SearchPage() {
     if (value) next.set(key, value); else next.delete(key)
     return next
   })
-  return <div className="mx-auto max-w-3xl space-y-5">
+  return <div className="max-w-3xl space-y-6">
     <PageHeader title="Cari" description="Tugas, komentar, pesan, pengumuman, dokumen, jadwal, jawaban, dan berkas yang boleh kamu lihat." />
     <form onSubmit={event => { event.preventDefault(); set('q', text.trim() || null) }} className="flex gap-2">
       <Input type="search" value={text} onChange={event => setText(event.target.value)} placeholder="Kata yang dicari" aria-label="Kata yang dicari" autoFocus className="h-10" />

@@ -13,7 +13,7 @@ export const REPORT_LIMITS = {
   cards: 1000,
 } as const
 
-export const STATUS_LABELS: Record<CardStatus, string> = { done: 'Selesai', late: 'Terlambat', doing: 'Dikerjakan', todo: 'Belum', blocked: 'Batal' }
+export const STATUS_LABELS: Record<CardStatus, string> = { done: 'Selesai', late: 'Terlambat', doing: 'Sesuai jadwal', todo: 'Tanpa tenggat', blocked: 'Batal' }
 
 export type ReportQuery = { from: string; to: string; roomId: number | null; unit: ChartUnit }
 

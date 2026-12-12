@@ -15,6 +15,7 @@ import { COPY_OPTIONS, type CardFrequency, type CardRule, type CopyOption, type 
 import { DayToggles } from '../events/DayToggles'
 import { dayKey, weekday } from '../format'
 import { act, cardKey } from '../tasks'
+import { DatePicker } from '../DatePicker'
 
 const COPY_LABELS: Record<CopyOption, string> = {
   labels: 'Label', members: 'Anggota', checklists: 'Ceklis', items: 'Item ceklis', itemMembers: 'Anggota item ceklis', attachments: 'Lampiran',
@@ -85,8 +86,8 @@ export function RepeatDialog({ card, board, me, open, onOpenChange }: { card: Ca
           <p className="text-xs text-muted-foreground">Bulan yang lebih pendek memakai hari terakhirnya.</p>
         </div>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label htmlFor="repeat-start">Mulai</Label><Input id="repeat-start" type="date" value={start} min={today} onChange={change => setStart(change.target.value)} required /></div>
-          <div className="space-y-1.5"><Label htmlFor="repeat-end">Berakhir <span className="font-normal text-muted-foreground">(boleh kosong)</span></Label><Input id="repeat-end" type="date" value={end} min={start} onChange={change => setEnd(change.target.value)} /></div>
+          <div className="space-y-1.5"><Label>Mulai</Label><div><DatePicker value={start} min={today} clearable={false} timeZone={me.company.timeZone} label="Mulai" onChange={setStart} /></div></div>
+          <div className="space-y-1.5"><Label>Berakhir <span className="font-normal text-muted-foreground">(boleh kosong)</span></Label><div><DatePicker value={end} min={start} timeZone={me.company.timeZone} label="Berakhir" placeholder="Tidak berakhir" onChange={setEnd} /></div></div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5"><Label htmlFor="repeat-list">Masuk ke list</Label>

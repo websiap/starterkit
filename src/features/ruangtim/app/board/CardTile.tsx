@@ -16,12 +16,12 @@ export function LabelChip({ label, className }: { label: Label; className?: stri
 const DUE_STYLES = {
   overdue: 'bg-destructive/10 text-destructive',
   today: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
-  soon: 'bg-muted text-foreground',
+  soon: 'text-foreground',
   later: 'text-muted-foreground',
   none: '',
 }
 
-/** The due date of a card, colored by urgency; a finished card shows it plainly. */
+/** The due date of a card: color only when it is late or due today; a finished card shows it plainly. */
 export function DueBadge({ dueAt, open, timeZone, className }: { dueAt: number | null; open: boolean; timeZone: string; className?: string }) {
   if (dueAt === null) return null
   const state = open ? dueState(dueAt, timeZone) : 'later'

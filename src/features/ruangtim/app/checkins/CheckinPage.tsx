@@ -125,7 +125,7 @@ function Checkin({ checkinId, room, me }: { checkinId: number; room: Room; me: M
   const change = (body: Record<string, unknown>, message: string) => void act(checkinKey(detail.id), 'PATCH', body, message)
   const rounds = [...detail.rounds, ...(more?.rounds ?? [])]
   const hasMore = more ? more.hasMore : detail.hasMore
-  return <article className="mx-auto max-w-3xl space-y-6">
+  return <article className="max-w-3xl space-y-6">
     <div className="space-y-3">
       <Link to={`/app/ruang/${room.id}/pertanyaan`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />Semua pertanyaan</Link>
       <div className="flex items-start gap-3">

@@ -24,8 +24,9 @@ export function myWork(storage: Storage, userId: number): MyWork | Failure {
     // Being a member of a card (or an item) implies seeing it, as long as I still see its room.
     const visibleRoom = `r.archived_at IS NULL AND (? IN (SELECT user_id FROM rt_room_members WHERE room_id = r.id) OR ? = 1)`
     const admin = person.role === 'owner' || person.role === 'admin' ? 1 : 0
-    const cards = storage.sql.exec<Parameters<typeof cardSummaryOf>[0] & { room_name: string; list_name: string; label_json: string }>(`SELECT ${CARD_SUMMARY_COLUMNS},
+    const cards = storage.sql.exec<Parameters<typeof cardSummaryOf>[0] & { room_name: string; list_name: string; label_json: string; started: number }>(`SELECT ${CARD_SUMMARY_COLUMNS},
         r.name AS room_name, l.name AS list_name,
+        EXISTS (SELECT 1 FROM rt_lists f WHERE f.board_id = l.board_id AND f.archived_at IS NULL AND f.complete_type = 'todo' AND f.position < l.position) AS started,
         (SELECT json_group_array(json_object('id', lb.id, 'name', lb.name, 'color', lb.color)) FROM rt_card_labels cl JOIN rt_labels lb ON lb.id = cl.label_id WHERE cl.card_id = c.id) AS label_json
       FROM rt_card_members me JOIN rt_cards c ON c.id = me.card_id JOIN rt_lists l ON l.id = c.list_id JOIN rt_rooms r ON r.id = c.room_id
       WHERE me.user_id = ? AND c.archived_at IS NULL AND l.archived_at IS NULL AND c.complete_type = 'todo' AND ${visibleRoom}
@@ -38,7 +39,7 @@ export function myWork(storage: Storage, userId: number): MyWork | Failure {
         AND (c.secret = 0 OR ? = 1 OR EXISTS (SELECT 1 FROM rt_card_members x WHERE x.card_id = c.id AND x.user_id = ?))
       ORDER BY i.due_at IS NULL, i.due_at, i.id LIMIT 500`, person.id, person.id, admin, admin, person.id).toArray()
     return {
-      cards: cards.map(row => ({ ...cardSummaryOf(row), roomName: row.room_name, listName: row.list_name, labelList: JSON.parse(row.label_json) as Label[] })),
+      cards: cards.map(row => ({ ...cardSummaryOf(row), roomName: row.room_name, listName: row.list_name, started: row.started === 1, labelList: JSON.parse(row.label_json) as Label[] })),
       items: items.map(row => ({ id: row.id, cardId: row.card_id, cardName: row.card_name, roomId: row.room_id, roomName: row.room_name, name: row.name, dueAt: row.due_at, startAt: row.start_at })),
     }
   })
@@ -191,7 +192,7 @@ export function teamOverdue(sql: SqlStorage, person: Person, now = Date.now()): 
 export function weekPlan(storage: Storage, userId: number, now = Date.now()): WeekPlan | Failure {
   return asPerson(storage, userId, person => {
     const sql = storage.sql
-    if (!can(person.role, 'report.others')) return { error: 'Anda tidak punya akses untuk ini.', status: 403 }
+    if (!can(person.role, 'report.others')) return { error: 'Kamu tidak punya akses untuk ini.', status: 403 }
     const timeZone = timeZoneOf(sql)
     const today = dayKey(now, timeZone)
     const from = addDays(today, -weekday(today))

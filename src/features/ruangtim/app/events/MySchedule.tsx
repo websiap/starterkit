@@ -9,7 +9,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
-import { PageHeader } from '@/ui/page'
+import { EmptyState, PageHeader } from '@/ui/page'
 import type { Me } from '../../contract'
 import { addDays, dateFormat, dayKey, dayStart } from '../format'
 import { useMe } from '../me'
@@ -63,7 +63,7 @@ function Schedule({ me }: { me: Me }) {
   const range = view === 'bulan' ? rangeOfDays(monthGrid(month), timeZone) : { from: dayStart(today, timeZone), to: dayStart(addDays(today, 30), timeZone) }
   const { data: items } = useEvents(null, range.from, range.to)
   const set = (changes: Record<string, string>) => setParams(current => { const next = new URLSearchParams(current); for (const [key, value] of Object.entries(changes)) next.set(key, value); return next }, { replace: true })
-  return <div className="mx-auto max-w-5xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Jadwal Saya" description="Acara yang kamu ikuti dari semua ruang." actions={<Button onClick={() => setCreating(true)}><Plus />Buat jadwal</Button>} />
     <Tabs value={view} onValueChange={value => set({ view: value })}>
       <TabsList><TabsTrigger value="agenda">30 hari ke depan</TabsTrigger><TabsTrigger value="bulan">Bulan</TabsTrigger></TabsList>
@@ -72,7 +72,7 @@ function Schedule({ me }: { me: Me }) {
     {!items ? <div className="h-40" role="status" aria-label="Memuat" />
       : view === 'bulan' ? <MonthGrid month={month} items={items} timeZone={timeZone} today={today} showRoom />
       : items.length ? <Agenda items={items} timeZone={timeZone} showRoom empty="" />
-      : <div className="flex flex-col items-center gap-2 rounded-lg border px-4 py-10 text-center"><CalendarDays className="size-8 text-muted-foreground" /><p className="font-medium">Tidak ada jadwal 30 hari ke depan</p><p className="text-sm text-muted-foreground">Jadwal yang mengundangmu muncul di sini.</p></div>}
+      : <EmptyState icon={CalendarDays} title="Tidak ada jadwal 30 hari ke depan" description="Jadwal yang mengundangmu muncul di sini." />}
     <CalendarFeed me={me} />
     {creating && <Suspense fallback={null}><EventDialog me={me} open onOpenChange={setCreating} /></Suspense>}
   </div>

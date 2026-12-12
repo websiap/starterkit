@@ -295,8 +295,9 @@ describe('files', () => {
 
 describe('Tugas Saya', () => {
   it('lists my open cards and checklist items across rooms, without cards I can no longer see', async () => {
-    const { people, todo, done } = await setup()
+    const { people, todo, doing, done } = await setup()
     const a = await card(people.manager, todo, 'Denah', { memberIds: [people.member.id], dueAt: Date.now() - 3_600_000 })
+    const started = await card(people.manager, doing, 'Survei', { memberIds: [people.contributor.id] })
     await card(people.manager, done, 'Selesai', { memberIds: [people.member.id] })
     await card(people.manager, todo, 'Bukan saya')
     const other = await card(people.manager, todo, 'RAB')
@@ -304,7 +305,9 @@ describe('Tugas Saya', () => {
     const item = (await api<{ id: number }>(people.manager, `/api/ruangtim/checklists/${checklist}/items`, 'POST', { name: 'Harga besi' })).body.id
     await api(people.manager, `/api/ruangtim/checklist-items/${item}`, 'PATCH', { memberIds: [people.member.id] })
     const work = (await api<MyWork>(people.member, '/api/ruangtim/tugas-saya')).body
-    expect(work.cards.map(c => [c.id, c.roomName, c.listName])).toEqual([[a, 'Renovasi', 'To Do']])
+    expect(work.cards.map(c => [c.id, c.roomName, c.listName, c.started])).toEqual([[a, 'Renovasi', 'Antrean', false]])
+    // A card in an open list after the board's first one is in progress.
+    expect((await api<MyWork>(people.contributor, '/api/ruangtim/tugas-saya')).body.cards.map(c => [c.id, c.started])).toEqual([[started, true]])
     expect(work.items.map(i => [i.name, i.cardName])).toEqual([['Harga besi', 'RAB']])
     const roomId = work.cards[0]!.roomId
     await api(people.member, `/api/ruangtim/rooms/${roomId}/members/${people.member.id}`, 'DELETE')

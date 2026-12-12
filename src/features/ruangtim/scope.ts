@@ -8,7 +8,7 @@ import { changed, forget, pendingMark } from './realtime'
 
 export type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
-export const forbidden: Failure = { error: 'Anda tidak punya akses untuk ini.', status: 403 }
+export const forbidden: Failure = { error: 'Kamu tidak punya akses untuk ini.', status: 403 }
 export const roomNotFound: Failure = { error: 'Ruang tidak ditemukan.', status: 404 }
 export const cardNotFound: Failure = { error: 'Tugas tidak ditemukan.', status: 404 }
 export const archivedRoom: Failure = { error: 'Ruang ini diarsipkan. Pulihkan dulu untuk mengubah isinya.', status: 409 }

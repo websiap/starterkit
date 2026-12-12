@@ -21,8 +21,8 @@ import { act, roomKey, useBoard } from './tasks'
 const CardSheet = lazy(() => import('./card/CardSheet'))
 
 const VIEWS = {
-  kanban: { label: 'Kanban', icon: Columns3, view: KanbanView },
-  list: { label: 'List', icon: LayoutList, view: ListView },
+  kanban: { label: 'Papan', icon: Columns3, view: KanbanView },
+  list: { label: 'Daftar', icon: LayoutList, view: ListView },
   tabel: { label: 'Tabel', icon: Table2, view: TableView },
   kalender: { label: 'Kalender', icon: CalendarDays, view: CalendarView },
 } as const
@@ -42,7 +42,7 @@ export function useCardParam() {
 }
 
 function EmptyBoard({ room, canManage }: { room: Room; canManage: boolean }) {
-  if (!canManage) return <EmptyState icon={Columns3} title="Belum ada list" description="Minta pengelola ruang ini membuat list, misalnya To Do, Dikerjakan, Selesai." />
+  if (!canManage) return <EmptyState icon={Columns3} title="Belum ada list" description="Minta pengelola ruang ini membuat list, misalnya Antrean, Dikerjakan, Selesai." />
   const choices = (Object.keys(TEMPLATES) as TemplateId[]).filter(id => id !== 'blank')
   return <div className="space-y-4">
     <div className="space-y-1"><h2 className="text-lg font-semibold">Mulai papan tugas</h2><p className="text-sm text-muted-foreground">Pilih alur yang paling mirip. List bisa diubah kapan saja.</p></div>
@@ -91,13 +91,13 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
       ? <EmptyBoard room={room} canManage={manageLists} />
       : <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant={count ? 'secondary' : 'outline'} size="sm" onClick={() => setFiltering(true)}><Filter />Filter{count ? ` (${count})` : ''}</Button>
           <Tabs value={view} onValueChange={setView}>
             <TabsList>{(Object.keys(VIEWS) as ViewId[]).map(id => {
               const Icon = VIEWS[id].icon
               return <TabsTrigger key={id} value={id} aria-label={VIEWS[id].label}><Icon /><span className="hidden sm:inline">{VIEWS[id].label}</span></TabsTrigger>
             })}</TabsList>
           </Tabs>
+          <Button variant={count ? 'secondary' : 'ghost'} size="sm" onClick={() => setFiltering(true)}><Filter /><span className="hidden sm:inline">Filter</span>{count ? ` (${count})` : ''}</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="sm"><Archive /><span className="hidden sm:inline">Arsip</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent>

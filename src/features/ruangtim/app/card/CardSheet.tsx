@@ -18,7 +18,7 @@ import type { Me } from '../../contract'
 import { WORKLOAD_LABELS, WORKLOAD_UNITS, type CardDetail, type WorkloadUnit } from '../../contract-tasks'
 import type { RichDoc } from '../../richtext'
 import { Avatars } from '../board/CardTile'
-import { LIST_TYPE_ICONS } from '../board/BoardTools'
+import { StatusIcon, stageOf } from '../board/BoardTools'
 import { StatusMenu } from '../board/BoardViews'
 import { SensitiveDialog, undoToast } from '../feedback'
 import { relativeTime } from '../format'
@@ -138,7 +138,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
   const canEdit = card.allowed.edit
   const leader = can(room?.myRole ?? 'member', 'item.edit')
   const list = board?.lists.find(l => l.id === card.listId)
-  const StatusIcon = LIST_TYPE_ICONS[card.completeType]
+  const stage = list && board ? stageOf(list, board.lists) : card.completeType
   const path = cardKey(card.id)
 
   async function archive() {
@@ -154,8 +154,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
       <Button variant="ghost" size="icon" className="size-8" aria-label="Tugas berikutnya (↓)" disabled={!neighbours?.next} onClick={() => neighbours?.next && onOpen(neighbours.next, card.roomId)}><ChevronDown /></Button>
       <div className="flex-1" />
       {board && card.allowed.move && !card.archived
-        ? <StatusMenu board={board} card={card} roomId={card.roomId} trigger={<Button size="sm" variant={card.completeType === 'done' ? 'secondary' : 'outline'}><StatusIcon />{card.listName}<ChevronDown className="opacity-60" /></Button>} />
-        : <Badge variant="outline"><StatusIcon className="size-3.5" />{card.listName}</Badge>}
+        ? <StatusMenu board={board} card={card} roomId={card.roomId} trigger={<Button size="sm" variant={card.completeType === 'done' ? 'secondary' : 'outline'}><StatusIcon stage={stage} />{card.listName}<ChevronDown className="opacity-60" /></Button>} />
+        : <Badge variant="outline"><StatusIcon stage={stage} className="size-3.5" />{card.listName}</Badge>}
       {(canEdit || !card.archived) && <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Aksi tugas"><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
@@ -188,7 +188,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
           </div>
         </Field>
         <Field label="Mulai"><TimeInput value={card.startAt} timeZone={me.company.timeZone} label="Tanggal mulai" disabled={!canEdit} onChange={at => void act(path, 'PATCH', { startAt: at })} /></Field>
-        <Field label="Tenggat"><TimeInput value={card.dueAt} timeZone={me.company.timeZone} label="Tenggat" disabled={!canEdit} onChange={at => void act(path, 'PATCH', { dueAt: at })} /></Field>
+        <Field label="Tenggat"><TimeInput value={card.dueAt} timeZone={me.company.timeZone} label="Tenggat" disabled={!canEdit} danger={card.completeType === 'todo' && card.dueAt !== null && card.dueAt < Date.now()} onChange={at => void act(path, 'PATCH', { dueAt: at })} /></Field>
         <Field label="Bobot kerja"><Workload card={card} canEdit={canEdit} /></Field>
         <Field label="Ulangi">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

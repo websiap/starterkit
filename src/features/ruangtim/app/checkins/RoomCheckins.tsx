@@ -3,10 +3,9 @@
 // round, and a dot when one waits for my answer. The empty state offers two real examples.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Lock, MessageCircleQuestion, Pause, Plus, Users } from 'lucide-react'
+import { Archive, Lock, MessageCircleQuestion, Pause, Plus, Users } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { EmptyState } from '@/ui/page'
 import { cn } from '@/ui/utils'
 import { can } from '../../access'
@@ -16,6 +15,7 @@ import { relativeTime } from '../format'
 import { RoomWorkspace } from '../RoomWorkspace'
 import { askedWhen, useCheckins } from '../schedule'
 import { CheckinDialog } from './CheckinDialog'
+import { ArchiveToggle, Loading, Toolbar } from '../page'
 
 const EXAMPLES = ['Apa yang kamu kerjakan hari ini?', 'Berapa penjualan minggu ini?']
 
@@ -45,14 +45,9 @@ function Checkins({ room, me }: { room: Room; me: Me }) {
   const mayCreate = !room.archived && can(room.myRole, 'item.create')
   const create = mayCreate ? <Button onClick={() => setCreating({})}><Plus />Buat pertanyaan</Button> : null
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Tabs value={archived ? 'arsip' : 'aktif'} onValueChange={value => setArchived(value === 'arsip')}>
-        <TabsList><TabsTrigger value="aktif">Pertanyaan</TabsTrigger><TabsTrigger value="arsip">Arsip</TabsTrigger></TabsList>
-      </Tabs>
-      {create}
-    </div>
-    {!checkins ? <div className="h-32" role="status" aria-label="Memuat" />
-      : !checkins.length ? (archived ? <p className="rounded-lg border px-3 py-6 text-center text-sm text-muted-foreground">Belum ada yang diarsipkan.</p>
+    <Toolbar action={create}><ArchiveToggle on={archived} onChange={setArchived} /></Toolbar>
+    {!checkins ? <Loading />
+      : !checkins.length ? (archived ? <EmptyState icon={Archive} title="Belum ada yang diarsipkan" />
         : <EmptyState icon={MessageCircleQuestion} title="Belum ada pertanyaan rutin"
           description="Pertanyaan yang ditanyakan otomatis, misalnya setiap hari kerja jam 9. Ganti laporan harian lewat WhatsApp dengan jawaban yang terkumpul rapi."
           action={mayCreate ? <div className="flex flex-wrap justify-center gap-2">{EXAMPLES.map(example => <Button key={example} variant="outline" onClick={() => setCreating({ question: example })}>“{example}”</Button>)}</div> : undefined} />)

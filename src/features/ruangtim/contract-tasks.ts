@@ -41,8 +41,8 @@ export const LIST_TYPE_LABELS: Record<ListType, string> = { todo: 'Biasa', done:
 export const TEMPLATES = {
   blank: { label: 'Kosong', description: 'Tanpa list; buat sendiri.', lists: [] },
   daily: {
-    label: 'Kerja harian', description: 'To Do → Dikerjakan → Selesai, plus Batal.',
-    lists: [['To Do', 'todo'], ['Dikerjakan', 'todo'], ['Selesai', 'done'], ['Batal', 'blocked']],
+    label: 'Kerja harian', description: 'Antrean → Dikerjakan → Selesai, plus Batal.',
+    lists: [['Antrean', 'todo'], ['Dikerjakan', 'todo'], ['Selesai', 'done'], ['Batal', 'blocked']],
   },
   approval: {
     label: 'Alur persetujuan', description: 'Cuti, anggaran, request konten.',
@@ -50,11 +50,11 @@ export const TEMPLATES = {
   },
   client: {
     label: 'Alur proyek klien', description: 'Dari desain sampai serah terima.',
-    lists: [['To Do', 'todo'], ['Desain & konsep', 'todo'], ['Anggaran & approval', 'todo'], ['Pengadaan', 'todo'], ['Pelaksanaan lapangan', 'todo'], ['Verifikasi & serah terima', 'todo'], ['Selesai', 'done']],
+    lists: [['Antrean', 'todo'], ['Desain & konsep', 'todo'], ['Anggaran & approval', 'todo'], ['Pengadaan', 'todo'], ['Pelaksanaan lapangan', 'todo'], ['Verifikasi & serah terima', 'todo'], ['Selesai', 'done']],
   },
   donor: {
     label: 'Program donor', description: 'Dari desain program sampai laporan ke donor.',
-    lists: [['To Do', 'todo'], ['Desain program', 'todo'], ['Anggaran & approval donor', 'todo'], ['Pengadaan logistik', 'todo'], ['Implementasi lapangan', 'todo'], ['Laporan & pertanggungjawaban', 'todo'], ['Selesai', 'done']],
+    lists: [['Antrean', 'todo'], ['Desain program', 'todo'], ['Anggaran & approval donor', 'todo'], ['Pengadaan logistik', 'todo'], ['Implementasi lapangan', 'todo'], ['Laporan & pertanggungjawaban', 'todo'], ['Selesai', 'done']],
   },
 } as const satisfies Record<string, { label: string; description: string; lists: readonly (readonly [string, ListType])[] }>
 export type TemplateId = keyof typeof TEMPLATES
@@ -208,7 +208,8 @@ export type MovePreview = { droppedLabels: string[]; droppedMembers: string[] }
 
 /** One of my open cards or checklist items (Tugas Saya, Beranda). */
 export type MyWork = {
-  cards: (CardSummary & { roomName: string; listName: string; labelList: Label[] })[]
+  /** `started`: the card sits in an open list after the board's first one ("Sedang dikerjakan"). */
+  cards: (CardSummary & { roomName: string; listName: string; started: boolean; labelList: Label[] })[]
   items: { id: number; cardId: number; cardName: string; roomId: number; roomName: string; name: string; dueAt: number | null; startAt: number | null }[]
 }
 

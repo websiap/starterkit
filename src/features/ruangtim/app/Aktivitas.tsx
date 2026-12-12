@@ -17,6 +17,7 @@ import { useMe } from './me'
 import { PersonAvatar } from './people'
 import { useCardParam } from './RoomTasks'
 import { PRESETS, PRESET_LABELS, presetRange, type Preset } from './reports/periods'
+import { DatePicker } from './DatePicker'
 
 const CardSheet = lazy(() => import('./card/CardSheet'))
 
@@ -69,6 +70,7 @@ function useFilters(me: Me) {
 }
 
 function FilterBar({ filters, set, options }: { filters: Filters; set: (changes: Record<string, string | null>) => void; options: ActivityOptions }) {
+  const timeZone = useMe().data?.company.timeZone ?? 'Asia/Jakarta'
   const setDay = (key: 'dari' | 'sampai', value: string) => {
     if (!value) return
     const from = key === 'dari' ? value : filters.from ?? value
@@ -81,9 +83,9 @@ function FilterBar({ filters, set, options }: { filters: Filters; set: (changes:
       <SelectContent><SelectItem value="semua">Semua waktu</SelectItem>{PRESETS.map(preset => <SelectItem key={preset} value={preset}>{PRESET_LABELS[preset]}</SelectItem>)}</SelectContent>
     </Select>
     {filters.preset === 'pilih' && <>
-      <Input type="date" className="h-9 w-40" aria-label="Dari tanggal" value={filters.from ?? ''} onChange={event => setDay('dari', event.target.value)} />
+      <DatePicker value={filters.from ?? ''} clearable={false} timeZone={timeZone} label="Dari tanggal" onChange={value => setDay("dari", value)} />
       <span className="text-sm text-muted-foreground">s.d.</span>
-      <Input type="date" className="h-9 w-40" aria-label="Sampai tanggal" value={filters.to ?? ''} onChange={event => setDay('sampai', event.target.value)} />
+      <DatePicker value={filters.to ?? ''} clearable={false} timeZone={timeZone} label="Sampai tanggal" onChange={value => setDay("sampai", value)} />
     </>}
     <Select value={filters.feature ?? 'all'} onValueChange={value => set({ fitur: value === 'all' ? null : value })}>
       <SelectTrigger className="h-9 w-44" aria-label="Fitur"><SelectValue /></SelectTrigger>
@@ -128,7 +130,7 @@ function Content({ me, options }: { me: Me; options: ActivityOptions }) {
     if (days.at(-1)?.[0] === key) days.at(-1)![1].push(line); else days.push([key, [line]])
   }
   return <div className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="max-w-3xl space-y-6">
       <PageHeader title="Aktivitas" description="Apa saja yang terjadi di ruang-ruangmu, terbaru di atas." />
       <FilterBar filters={filters} set={set} options={options} />
       {feed.error ? <EmptyState icon={Activity} title="Aktivitas tidak bisa dibuka" description={feed.error.message} />
@@ -151,7 +153,7 @@ function Content({ me, options }: { me: Me; options: ActivityOptions }) {
 export default function Aktivitas() {
   const { data: me } = useMe()
   const { data: options, error } = useQuery<ActivityOptions>({ queryKey: ['/api/ruangtim/activity/options'], staleTime: 60_000 })
-  if (error) return <div className="mx-auto max-w-3xl"><EmptyState icon={Activity} title="Aktivitas hanya untuk pemimpin" description="Halaman ini untuk Super User, Administrator, dan Manager." /></div>
+  if (error) return <div className="max-w-3xl"><EmptyState icon={Activity} title="Aktivitas hanya untuk pemimpin" description="Halaman ini untuk Super User, Administrator, dan Manager." /></div>
   if (!me || !options) return null
   return <Content me={me} options={options} />
 }

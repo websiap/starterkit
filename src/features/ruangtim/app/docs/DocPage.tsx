@@ -100,7 +100,7 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
   }
   const change = (patch: Record<string, unknown>, message: string) => void act(docKey(docId), 'PATCH', patch, message)
 
-  return <article className="mx-auto max-w-3xl space-y-6">
+  return <article className="max-w-3xl space-y-6">
     <nav aria-label="Lokasi dokumen" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
       <Link to={base} className="hover:text-foreground">Dokumen & File</Link>
       {doc.path.map(step => <span key={step.id} className="flex items-center gap-1"><ChevronRight className="size-3.5" /><Link to={`${base}/f/${step.id}`} className="hover:text-foreground">{step.name}</Link></span>)}

@@ -18,7 +18,7 @@ const on = (day: number, hour = 12) => dayStart(`2026-11-${String(day).padStart(
 
 let nextId = 1
 const card = (fields: Partial<ReportCard>): ReportCard => ({
-  id: nextId++, name: `Kartu ${nextId}`, roomId: 1, roomName: 'Ruang', listName: 'To Do', completeType: 'todo', completeSetAt: null,
+  id: nextId++, name: `Kartu ${nextId}`, roomId: 1, roomName: 'Ruang', listName: 'Antrean', completeType: 'todo', completeSetAt: null,
   dueAt: null, createdAt: on(1), firstMoveAt: null, ...fields,
 })
 const counts = (fields: Partial<Counts>): Counts => {
@@ -174,15 +174,15 @@ describe('report API', () => {
     const lists = await boardOf(people.manager, roomId)
     const now = Date.now()
     const m = people.member
-    const finished = await newCard(people.manager, lists['To Do']!, 'Selesai terlambat', [m.id], now - 3 * DAY)
+    const finished = await newCard(people.manager, lists['Antrean']!, 'Selesai terlambat', [m.id], now - 3 * DAY)
     await api(m, `/api/ruangtim/cards/${finished}/move`, 'POST', { listId: lists['Selesai'], index: null })
-    await newCard(people.manager, lists['To Do']!, 'Terlambat', [m.id], now - 5 * DAY)
-    await newCard(people.manager, lists['To Do']!, 'Dikerjakan', [m.id], now + 3 * DAY)
-    await newCard(people.manager, lists['To Do']!, 'Belum', [m.id])
-    const cancelled = await newCard(people.manager, lists['To Do']!, 'Batal', [m.id])
+    await newCard(people.manager, lists['Antrean']!, 'Terlambat', [m.id], now - 5 * DAY)
+    await newCard(people.manager, lists['Antrean']!, 'Dikerjakan', [m.id], now + 3 * DAY)
+    await newCard(people.manager, lists['Antrean']!, 'Belum', [m.id])
+    const cancelled = await newCard(people.manager, lists['Antrean']!, 'Batal', [m.id])
     await api(m, `/api/ruangtim/cards/${cancelled}/move`, 'POST', { listId: lists['Batal'], index: null })
-    await newCard(m, lists['To Do']!, 'Tanpa anggota, milik pembuat', [])
-    await newCard(people.manager, lists['To Do']!, 'Milik orang lain', [people.manager.id])
+    await newCard(m, lists['Antrean']!, 'Tanpa anggota, milik pembuat', [])
+    await newCard(people.manager, lists['Antrean']!, 'Milik orang lain', [people.manager.id])
 
     const mine = await report(m)
     expect(mine.status).toBe(200)
@@ -204,10 +204,10 @@ describe('report API', () => {
     const lists = await boardOf(people.manager, shared)
     const elsewhere = await room(people.admin, 'Direksi', [people.contributor])
     const elsewhereLists = await boardOf(people.admin, elsewhere)
-    await newCard(people.manager, lists['To Do']!, 'Di ruang bersama', [people.member.id])
-    const secret = await newCard(people.member, lists['To Do']!, 'Rahasia', [people.member.id])
+    await newCard(people.manager, lists['Antrean']!, 'Di ruang bersama', [people.member.id])
+    const secret = await newCard(people.member, lists['Antrean']!, 'Rahasia', [people.member.id])
     expect((await api(people.member, `/api/ruangtim/cards/${secret}`, 'PATCH', { secret: true })).status).toBe(200)
-    await newCard(people.admin, elsewhereLists['To Do']!, 'Di ruang direksi', [people.contributor.id])
+    await newCard(people.admin, elsewhereLists['Antrean']!, 'Di ruang direksi', [people.contributor.id])
 
     // Members: only themselves.
     expect((await report(people.member, `&person=${people.manager.id}`)).status).toBe(404)

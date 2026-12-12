@@ -4,7 +4,8 @@
 // Jadikan tugas, Jadikan pengumuman, Ubah, Hapus). Used by a room's Chat Grup tab and by Pesan.
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, CheckCheck, CircleCheckBig, Copy, Download, FileIcon, Megaphone, Mic, MoreHorizontal, Paperclip, Pencil, Reply, Send, SmilePlus, Square, Trash2, Type, X } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, CircleCheckBig, Copy, Download, FileIcon, Megaphone, MessageSquare, Mic, MoreHorizontal, Paperclip, Pencil, Reply, Send, SmilePlus, Square, Trash2, Type, X } from 'lucide-react'
+import { EmptyState } from '@/ui/page'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
@@ -86,8 +87,8 @@ function MessageMenu({ message, readOnly, actions }: { message: Message; readOnl
     <DropdownMenuContent align={message.mine ? 'end' : 'start'} className="w-52">
       {!readOnly && <DropdownMenuItem onSelect={() => actions.reply(message)}><Reply />Balas</DropdownMenuItem>}
       {!readOnly && <DropdownMenuSub>
-        <DropdownMenuSubTrigger><SmilePlus />Cheers</DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="flex gap-0.5 p-1">{QUICK_CHEERS.map(emoji => <DropdownMenuItem key={emoji} className="px-1.5 text-lg" onSelect={() => cheer(emoji)} aria-label={`Cheers ${emoji}`}>{emoji}</DropdownMenuItem>)}</DropdownMenuSubContent>
+        <DropdownMenuSubTrigger><SmilePlus />Apresiasi</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="flex gap-0.5 p-1">{QUICK_CHEERS.map(emoji => <DropdownMenuItem key={emoji} className="px-1.5 text-lg" onSelect={() => cheer(emoji)} aria-label={`Apresiasi ${emoji}`}>{emoji}</DropdownMenuItem>)}</DropdownMenuSubContent>
       </DropdownMenuSub>}
       {message.text && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(message.text).then(() => toast.success('Pesan disalin.')) }}><Copy />Salin</DropdownMenuItem>}
       {!readOnly && <>
@@ -386,7 +387,8 @@ export function ChatView({ conversationId, me, title, onBack, aside }: { convers
         if (element.scrollTop < 120) void loadOlder()
       }}>
       {more && <div className="flex justify-center py-2"><Button variant="ghost" size="sm" disabled={loadingOlder} onClick={() => void loadOlder()}>{loadingOlder ? 'Memuat…' : 'Muat pesan sebelumnya'}</Button></div>}
-      {!messages.length && <p className="py-10 text-center text-sm text-muted-foreground">{data.conversation.kind === 'direct' ? 'Mulai obrolan. Pesan ini hanya terlihat oleh kalian berdua.' : 'Belum ada pesan. Sapa timmu!'}</p>}
+      {!messages.length && <EmptyState className="my-6 border-none" icon={MessageSquare} title={data.conversation.kind === 'direct' ? 'Mulai obrolan' : 'Belum ada pesan'}
+        description={data.conversation.kind === 'direct' ? 'Pesan ini hanya terlihat oleh kalian berdua.' : 'Tulis pesan pertama untuk tim di ruang ini.'} />}
       {messages.map((message, index) => {
         const previous = messages[index - 1]
         const newDay = !previous || dayKey(previous.createdAt, timeZone) !== dayKey(message.createdAt, timeZone)

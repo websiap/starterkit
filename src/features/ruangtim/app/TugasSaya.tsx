@@ -15,6 +15,7 @@ import { addDays, dayKey, weekday } from './format'
 import { useMe } from './me'
 import { useCardParam } from './RoomTasks'
 import { useMyWork } from './tasks'
+import { StatusIcon } from './board/BoardTools'
 
 // The sheet carries the rich text editor: loaded when a card opens.
 const CardSheet = lazy(() => import('./card/CardSheet'))
@@ -39,7 +40,7 @@ function groupOf(dueAt: number | null, timeZone: string, now: number): Group {
 function RowView({ row, timeZone, onOpen }: { row: Row; timeZone: string; onOpen: (cardId: number) => void }) {
   return <li>
     <button type="button" onClick={() => onOpen(row.cardId)} className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left hover:bg-accent/50">
-      {row.kind === 'card' ? <CircleCheckBig className="mt-0.5 size-4 shrink-0 text-primary" /> : <ListChecks className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+      {row.kind === 'card' ? <StatusIcon stage={row.card.started ? 'doing' : 'todo'} className="mt-0.5" /> : <ListChecks className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
       <span className="min-w-0 flex-1 space-y-1">
         <span className="block text-sm font-medium break-words">{row.name}</span>
         <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -108,7 +109,7 @@ function Content({ me, work }: { me: Me; work: MyWork }) {
   </section>)}{rows.length === 0 && <p className="text-sm text-muted-foreground">Tidak ada yang cocok dengan filter.</p>}</div>
 
   return <div className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="space-y-6">
       <PageHeader title="Tugas Saya" description="Tugas dan item ceklis yang kamu ikuti, dari semua ruang." />
       <div className="flex flex-wrap items-center gap-2">
         <Tabs value={view} onValueChange={setView}><TabsList>

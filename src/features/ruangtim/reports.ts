@@ -30,7 +30,7 @@ export type ReportCard = {
   firstMoveAt: number | null
 }
 
-/** Selesai, Terlambat, Dikerjakan, Belum, Batal. */
+/** Selesai, Terlambat, Sesuai jadwal (open, due later), Tanpa tenggat (open, no due date), Batal. */
 export type CardStatus = 'done' | 'late' | 'doing' | 'todo' | 'blocked'
 
 /** The card's status in the period, or null when it does not count (made after the cut-off, finished before the start). */

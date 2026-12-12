@@ -5,6 +5,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
+- **UI pass (2026-12-12)**: the review against Linear and its fixes (PLAN.md, "UI pass") are committed on
+  `usecase/ruangtim`, not pushed. `bun run check`, `bun run test` (698 passed), and `init-project --check` pass;
+  checked in the browser on desktop and at 390px. Left to do: main PR #14 (starter option `address: 'kamu'` and
+  `siteLink`; checks green, merging is the user's call), then `bun run sync-main` and set both in
+  `src/project/config.ts`. Not yet checked: dark mode and the login page after the sync.
+- Shared UI pieces to reuse: `app/nav.tsx` (`AppLink`, `useAppNavigate`: links across `/app` and `/admin`, which are
+  separate bundles), `app/page.tsx` (`Toolbar`, `ArchiveToggle`, `Loading`, width rules in its header), `app/DatePicker.tsx`,
+  `StatusIcon`/`stageOf` in `board/BoardTools.tsx`. Create dialogs open from anywhere with a `ruangtim:create` event.
 - **Invitation email (2026-12-12)** is committed on `usecase/ruangtim`, not pushed yet. It uses the starter's `mail`
   plugin (main PR #13, merged; Actions merged `main` into this branch). Not yet tried in the browser on ruangtim.
   See "Phase 5: invitation email" below.
@@ -46,8 +54,6 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   Earlier ones: `.wrangler/state-demo-fase4-awal` (the first phase-4 demo, used while building), `.wrangler/state-demo-fase3`. Older local databases were kept: `.wrangler/state-fase1`
   (phase 1 case study), `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`), and
   `.wrangler/state-demo-fase2` (the phase-2 demo).
-- Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
-  a short scroll; the room's tab bar does not scroll the active tab into view (Jadwal and Pertanyaan sit off screen).
 
 ## Phase 5: invitation email (2026-12-12)
 

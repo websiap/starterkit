@@ -2,7 +2,6 @@
 // "Buat dokumen": a title in a room (and folder); the document opens in edit mode. Used by Dokumen & File and by
 // Quick create.
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
@@ -12,9 +11,10 @@ import type { Me } from '../../contract'
 import { COMM_LIMITS } from '../../contract-comm'
 import { roomsFor } from '../QuickCreate'
 import { act } from '../tasks'
+import { useAppNavigate } from '../nav'
 
 export function NewDocDialog({ me, open, onOpenChange, roomId: preferredRoom, folderId = null }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; folderId?: number | null }) {
-  const navigate = useNavigate()
+  const navigate = useAppNavigate()
   const rooms = roomsFor(me)
   const initialRoom = preferredRoom ?? me.prefs.lastCreate?.roomId ?? rooms[0]?.id ?? 0
   const [roomId, setRoomId] = useState(initialRoom)

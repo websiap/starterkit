@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
-// The /app layout (`layout` in client.ts): a sidebar that lists rooms (favorites and recently opened), a bottom
-// navigation on phones, and the top bar with search, notifications, and + Buat. Pengelolaan's pages (/admin) keep the
-// starter's layout; links to them load the other bundle.
+// The layout of both areas (`layout` in client.ts): a sidebar that lists rooms (favorites and recently opened), a
+// bottom navigation on phones, and the top bar with search, notifications, and + Buat. /app and /admin are two bundles
+// with this one layout; links between them load the other bundle (nav.tsx).
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, CloudOff, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Star, SunMoon, User, UserPlus } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
+import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, CloudOff, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Search, Star, SunMoon, User, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AreaLayoutProps } from '@/ui/pages'
+import { openPalette } from '@/ui/command/CommandPalette'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
@@ -23,12 +24,15 @@ import { useLive, useLiveStatus, type LiveStatus } from './live'
 import { useMe } from './me'
 import { isDown, offlineEnabled, subscribeDown } from './offline'
 import { QuickCreate } from './QuickCreate'
-import { SearchBox } from './Search'
 import { roomHref } from './RoomWorkspace'
 import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
+import { AppLink, AppNavLink } from './nav'
 
 type Item = { to: string; label: string; icon: ComponentType; end?: boolean; badge?: number }
+
+/** Whether `to` is the page shown (or, without `end`, a parent of it). */
+const isCurrent = (pathname: string, to: string, end = false) => end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)
 
 const PostDialog = lazy(() => import('./posts/PostDialog'))
 const EventDialog = lazy(() => import('./events/EventDialog'))
@@ -60,8 +64,9 @@ const Badge = ({ count }: { count: number }) => count > 0
   : null
 
 function NavItems({ items }: { items: Item[] }) {
+  const { pathname } = useLocation()
   return <SidebarMenu>{items.map(item => <SidebarMenuItem key={item.to}>
-    <SidebarMenuButton asChild tooltip={item.label}><NavLink to={item.to} end={item.end}><item.icon />{item.label}<Badge count={item.badge ?? 0} /></NavLink></SidebarMenuButton>
+    <SidebarMenuButton asChild tooltip={item.label} isActive={isCurrent(pathname, item.to, item.end)}><AppNavLink to={item.to} end={item.end}><item.icon />{item.label}<Badge count={item.badge ?? 0} /></AppNavLink></SidebarMenuButton>
   </SidebarMenuItem>)}</SidebarMenu>
 }
 
@@ -70,8 +75,8 @@ function RoomItems({ rooms, starred }: { rooms: RoomSummary[]; starred: boolean 
   const unread = useUnread().rooms
   return <SidebarMenu>{rooms.map(room => <SidebarMenuItem key={room.id}>
     <SidebarMenuButton asChild tooltip={room.name} isActive={pathname.startsWith(`/app/ruang/${room.id}`)}>
-      <Link to={roomHref(room)}>{starred ? <Star className="fill-current text-amber-500" /> : <span className="flex size-4 items-center justify-center text-[10px] font-bold text-muted-foreground">{room.name[0]}</span>}<span className="truncate">{room.name}</span>
-        {unread.has(room.id) && <span className="ml-auto size-2 shrink-0 rounded-full bg-primary" aria-label="Ada pesan baru" />}</Link>
+      <AppLink to={roomHref(room)}>{starred ? <Star className="fill-current text-amber-500" /> : <span className="flex size-4 items-center justify-center text-[10px] font-bold text-muted-foreground">{room.name[0]}</span>}<span className="truncate">{room.name}</span>
+        {unread.has(room.id) && <span className="ml-auto size-2 shrink-0 rounded-full bg-primary" aria-label="Ada pesan baru" />}</AppLink>
     </SidebarMenuButton>
   </SidebarMenuItem>)}</SidebarMenu>
 }
@@ -96,7 +101,7 @@ function AccountMenu({ me, logout, compact = false }: { me: Me; logout: () => Pr
     <DropdownMenuContent className="min-w-56" align="end" side={compact ? 'bottom' : 'right'}>
       <DropdownMenuLabel className="font-normal"><span className="block truncate font-medium">{me.fullName}</span><span className="block truncate text-xs text-muted-foreground">{me.email}</span></DropdownMenuLabel>
       <DropdownMenuSeparator />
-      <DropdownMenuItem asChild><Link to="/app/saya"><User />Profil saya</Link></DropdownMenuItem>
+      <DropdownMenuItem asChild><AppLink to="/app/saya"><User />Profil saya</AppLink></DropdownMenuItem>
       <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
       <DropdownMenuSub>
         <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
@@ -127,7 +132,9 @@ function CreateMenu({ me, trigger, onCreate }: { me: Me; trigger: ReactNode; onC
   </DropdownMenu>
 }
 
-function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps['groups'][number] | undefined; logout: () => Promise<boolean> }) {
+type Group = AreaLayoutProps['groups'][number]
+
+function DesktopSidebar({ me, admin, extra, logout }: { me: Me; admin: Group | undefined; extra: Item[]; logout: () => Promise<boolean> }) {
   const { favorites, recent } = roomGroups(me)
   const unread = useUnread()
   const main = MAIN.map(item => item.to === '/app/pesan' ? { ...item, badge: unread.direct } : item)
@@ -135,10 +142,10 @@ function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps[
     <SidebarHeader>
       <SidebarMenu><SidebarMenuItem>
         <SidebarMenuButton size="lg" asChild>
-          <Link to="/app">
+          <AppLink to="/app">
             <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{me.company.name.slice(0, 1).toUpperCase()}</div>
             <span className="truncate font-semibold">{me.company.name}</span>
-          </Link>
+          </AppLink>
         </SidebarMenuButton>
       </SidebarMenuItem></SidebarMenu>
     </SidebarHeader>
@@ -150,11 +157,10 @@ function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps[
         <NavItems items={[{ to: '/app/ruang', label: 'Semua ruang', icon: LayoutGrid, end: true }]} />
       </SidebarGroup>
       {can(me.role, 'report.others') && <SidebarGroup><SidebarGroupLabel>Untuk pemimpin</SidebarGroupLabel><NavItems items={LEADERS} /></SidebarGroup>}
+      {extra.length > 0 && <SidebarGroup><SidebarGroupLabel>Lainnya</SidebarGroupLabel><NavItems items={extra} /></SidebarGroup>}
       {admin && <SidebarGroup>
         <SidebarGroupLabel>Pengelolaan</SidebarGroupLabel>
-        <SidebarMenu>{admin.items.map(item => <SidebarMenuItem key={item.path}>
-          <SidebarMenuButton asChild tooltip={item.label}><a href={item.path}><item.icon />{item.label}</a></SidebarMenuButton>
-        </SidebarMenuItem>)}</SidebarMenu>
+        <NavItems items={admin.items.map(item => ({ to: item.href, label: item.label, icon: item.icon }))} />
       </SidebarGroup>}
     </SidebarContent>
     <SidebarFooter><SidebarMenu><SidebarMenuItem><AccountMenu me={me} logout={logout} /></SidebarMenuItem></SidebarMenu></SidebarFooter>
@@ -167,13 +173,13 @@ function BottomNav({ me, onCreate }: { me: Me; onCreate: (what: Exclude<Creating
   const tab = 'relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground aria-[current=page]:text-primary [&_svg]:size-5'
   const direct = useUnread().direct
   return <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-    <NavLink to="/app" end className={tab}><Home />Beranda</NavLink>
-    <NavLink to="/app/ruang" className={tab}><LayoutGrid />Ruang</NavLink>
+    <AppNavLink to="/app" end className={tab}><Home />Beranda</AppNavLink>
+    <AppNavLink to="/app/ruang" className={tab}><LayoutGrid />Ruang</AppNavLink>
     <div className="flex flex-1 items-center justify-center">
       <CreateMenu me={me} onCreate={onCreate} trigger={<Button size="icon" className="size-11 rounded-full shadow" aria-label="Buat"><Plus className="size-5" /></Button>} />
     </div>
-    <NavLink to="/app/pesan" className={tab}><Mail />Pesan{direct > 0 && <span className="absolute top-1 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{direct > 99 ? '99+' : direct}</span>}</NavLink>
-    <NavLink to="/app/saya" className={tab}><User />Saya</NavLink>
+    <AppNavLink to="/app/pesan" className={tab}><Mail />Pesan{direct > 0 && <span className="absolute top-1 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{direct > 99 ? '99+' : direct}</span>}</AppNavLink>
+    <AppNavLink to="/app/saya" className={tab}><User />Saya</AppNavLink>
   </nav>
 }
 
@@ -196,9 +202,13 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
   const { isMobile } = useSidebar()
   return <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:px-4">
     {isMobile
-      ? <Link to="/app" className="truncate font-semibold">{me.company.name}</Link>
+      ? <AppLink to="/app" className="truncate font-semibold">{me.company.name}</AppLink>
       : <SidebarTrigger className="-ml-1" />}
-    <SearchBox />
+    <button type="button" onClick={openPalette} aria-label="Cari (/ atau Ctrl/⌘+K)"
+      className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted md:max-w-sm">
+      <Search className="size-4 shrink-0" /><span className="truncate">Cari atau jalankan perintah…</span>
+      <kbd className="ml-auto hidden rounded border bg-background px-1.5 font-sans text-[11px] md:inline">⌘K</kbd>
+    </button>
     <div className="flex items-center gap-1 md:ml-auto">
       <LiveDot />
       <NotificationBell />
@@ -231,25 +241,33 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   const { data: me, error } = useMe()
   const [creating, setCreating] = useState<Creating>(null)
   useLive(!!me)
-  // N opens Quick create (tasks), from anywhere but a text field.
+  // N opens Quick create (tasks) and / the command palette, from anywhere but a text field; the palette's commands
+  // ask for a create dialog with a `ruangtim:create` event (client.ts).
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement
-      if (event.key !== 'n' || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable="true"]')) return
+      if ((event.key !== 'n' && event.key !== '/') || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable="true"]')) return
       if (document.querySelector('[role="dialog"][data-state="open"]')) return
       event.preventDefault()
-      setCreating('task')
+      if (event.key === '/') openPalette()
+      else setCreating('task')
     }
+    const onCreate = (event: Event) => setCreating((event as CustomEvent<Exclude<Creating, null>>).detail)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('ruangtim:create', onCreate)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('ruangtim:create', onCreate) }
   }, [])
   const close = (open: boolean) => { if (!open) setCreating(null) }
 
   if (error && !me) return <main className="mx-auto max-w-xl px-5 py-20"><Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert></main>
   if (!me) return <div className="spa-loading" role="status"><span>Memuat…</span></div>
   const admin = groups.find(group => group.label === 'Pengelolaan')
+  // Pages of other plugins (Koneksi MCP) that this sidebar does not place itself.
+  const known = new Set([...MAIN, ...LEADERS].map(item => item.to).concat('/app/ruang'))
+  const extra = groups.filter(group => group !== admin).flatMap(group => group.items)
+    .filter(item => !known.has(item.path)).map(item => ({ to: item.href, label: item.label, icon: item.icon }))
   return <SidebarProvider defaultOpen={sidebarOpen()}>
-    <DesktopSidebar me={me} admin={admin} logout={logout} />
+    <DesktopSidebar me={me} admin={admin} extra={extra} logout={logout} />
     <SidebarInset className="min-w-0">
       <TopBar me={me} logout={logout} onCreate={setCreating} />
       <OfflineBanner />

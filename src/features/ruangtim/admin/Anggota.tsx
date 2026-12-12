@@ -107,7 +107,7 @@ export default function Anggota() {
   const columns: Column<Member>[] = [
     { id: 'name', header: 'Nama', sortable: true, cell: m => <span className="flex min-w-0 items-center gap-2.5">
       <PersonAvatar id={m.id} name={m.fullName} />
-      <span className="min-w-0"><span className="flex items-center gap-1.5 truncate font-medium">{m.fullName}{m.id === me.id && <Badge variant="outline">Anda</Badge>}</span>
+      <span className="min-w-0"><span className="flex items-center gap-1.5 truncate font-medium">{m.fullName}{m.id === me.id && <Badge variant="outline">Kamu</Badge>}</span>
         <span className="block truncate text-xs text-muted-foreground">{m.email}</span></span>
     </span> },
     { id: 'role', header: 'Peran', sortable: true, cell: m => <RoleBadge role={m.role} /> },
@@ -159,13 +159,13 @@ export default function Anggota() {
         setTimeout(() => setDialog({ kind: 'temporary', member: dialog.member, password }))
       }} />}
     {dialog?.kind === 'transfer' && <SensitiveDialog open onOpenChange={open => { if (!open) close() }} title={`Jadikan ${dialog.member.fullName} Super User?`}
-      effect={`${dialog.member.fullName} menjadi satu-satunya Super User. Anda menjadi Administrator dan tidak bisa membatalkannya sendiri.`}
+      effect={`${dialog.member.fullName} menjadi satu-satunya Super User. Kamu menjadi Administrator dan tidak bisa membatalkannya sendiri.`}
       action="Serahkan Super User" destructive onConfirm={async () => {
         await request('/api/admin/ruangtim/transfer', 'POST', { userId: dialog.member.id })
         window.location.reload()
       }} />}
     {dialog?.kind === 'revoke' && <SensitiveDialog open onOpenChange={open => { if (!open) close() }} title={`Cabut undangan ${dialog.invitation.email}?`}
-      effect="Tautannya langsung berhenti berlaku. Anda bisa mengundang email ini lagi kapan saja."
+      effect="Tautannya langsung berhenti berlaku. Kamu bisa mengundang email ini lagi kapan saja."
       action="Cabut undangan" destructive onConfirm={async () => {
         await request(`/api/ruangtim/invitations/${dialog.invitation.id}`, 'DELETE')
         toast.success('Undangan dicabut.')

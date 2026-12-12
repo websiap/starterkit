@@ -23,6 +23,7 @@ import { PersonAvatar } from '../people'
 import { useCardParam } from '../RoomTasks'
 import { downloadCsv } from './csv'
 import { PRESETS, PRESET_LABELS, presetRange, type Preset } from './periods'
+import { DatePicker } from '../DatePicker'
 
 const CardSheet = lazy(() => import('../card/CardSheet'))
 
@@ -107,9 +108,9 @@ function Filters({ choices, options, me }: { choices: Choices; options: ReportOp
       <SelectContent>{PRESETS.map(preset => <SelectItem key={preset} value={preset}>{PRESET_LABELS[preset]}</SelectItem>)}</SelectContent>
     </Select>
     {choices.preset === 'pilih' && <>
-      <Input type="date" className="h-9 w-40" aria-label="Dari tanggal" value={choices.from} onChange={event => setDay('dari', event.target.value)} />
+      <DatePicker value={choices.from} clearable={false} timeZone={me.company.timeZone} label="Dari tanggal" onChange={value => setDay("dari", value)} />
       <span className="text-sm text-muted-foreground">s.d.</span>
-      <Input type="date" className="h-9 w-40" aria-label="Sampai tanggal" value={choices.to} onChange={event => setDay('sampai', event.target.value)} />
+      <DatePicker value={choices.to} clearable={false} timeZone={me.company.timeZone} label="Sampai tanggal" onChange={value => setDay("sampai", value)} />
     </>}
     {choices.preset !== 'pilih' && <span className="text-sm text-muted-foreground">{dayLabel(choices.from)} – {dayLabel(choices.to)}</span>}
     {choices.view !== 'tim' && <Select value={choices.chart === 'week' ? 'mingguan' : 'harian'} onValueChange={value => choices.set({ grafik: value === 'harian' ? null : value })}>
@@ -145,8 +146,8 @@ export function RatingBadge({ rating, score }: { rating: Rating; score?: number 
 function Tiles({ counts, tab, onTab }: { counts: Counts; tab?: Tab; onTab?: (tab: Tab) => void }) {
   const tiles: [Tab, string, number, string?][] = [
     ['all', 'Semua', counts.total],
-    ['todo', 'Belum', counts.todo, percent(counts.todo, counts.total)],
-    ['doing', 'Dikerjakan', counts.doing],
+    ['doing', STATUS_LABELS.doing, counts.doing],
+    ['todo', STATUS_LABELS.todo, counts.todo, percent(counts.todo, counts.total)],
     ['late', 'Terlambat', counts.late],
     ['done', 'Selesai', counts.done, percent(counts.done, counts.total)],
     ['blocked', 'Batal', counts.blocked],
@@ -257,7 +258,7 @@ function PersonView({ me, choices, onOpen }: { me: Me; choices: Choices; onOpen:
 
 function teamCsv(team: TeamReport) {
   downloadCsv(`laporan-tim-${team.period.from}-${team.period.to}.csv`, [
-    ['Nama', 'Peran', 'Selesai', 'Terlambat', 'Dikerjakan', 'Belum', 'Batal', 'Selesai lewat tenggat', 'Skor', 'Penilaian'],
+    ['Nama', 'Peran', 'Selesai', 'Terlambat', 'Sesuai jadwal', 'Tanpa tenggat', 'Batal', 'Selesai lewat tenggat', 'Skor', 'Penilaian'],
     ...team.rows.map(({ person, counts, score, rating }) => [person.fullName, ROLE_LABELS[person.role], counts.done, counts.late, counts.doing, counts.todo,
       counts.blocked, counts.doneLate, rating === 'none' ? '' : score.toFixed(2), RATING_LABELS[rating]]),
   ])
@@ -282,7 +283,7 @@ function TeamView({ choices }: { choices: Choices }) {
     <div className="overflow-x-auto rounded-lg border"><Table>
       <TableHeader><TableRow>
         <TableHead>Nama</TableHead><TableHead className="text-right">Selesai</TableHead><TableHead className="text-right">Terlambat</TableHead>
-        <TableHead className="text-right">Dikerjakan</TableHead><TableHead className="text-right">Belum</TableHead><TableHead className="text-right">Batal</TableHead><TableHead>Penilaian</TableHead>
+        <TableHead className="text-right">Sesuai jadwal</TableHead><TableHead className="text-right">Tanpa tenggat</TableHead><TableHead className="text-right">Batal</TableHead><TableHead>Penilaian</TableHead>
       </TableRow></TableHeader>
       <TableBody>{rows.map(row => <TableRow key={row.person.id} className="cursor-pointer" onClick={() => choices.set({ tampilan: null, orang: String(row.person.id), status: null })}>
         <TableCell><span className="flex items-center gap-2"><PersonAvatar id={row.person.id} name={row.person.fullName} className="size-7" />
@@ -296,7 +297,7 @@ function TeamView({ choices }: { choices: Choices }) {
         <TableCell><RatingBadge rating={row.rating} score={row.score} /></TableCell>
       </TableRow>)}</TableBody>
     </Table></div>
-    <p className="text-xs text-muted-foreground">Klik nama untuk membuka laporannya. Skor = (3 × Selesai + Dikerjakan − 2 × Terlambat) ÷ jumlah tugas; Bagus ≥ 1,5, Cukup ≥ 0,5.</p>
+    <p className="text-xs text-muted-foreground">Klik nama untuk membuka laporannya. Skor = (3 × Selesai + Sesuai jadwal − 2 × Terlambat) ÷ jumlah tugas; Bagus ≥ 1,5, Cukup ≥ 0,5.</p>
   </div>
 }
 /** Rated people first, by score. */
@@ -342,7 +343,7 @@ function Content({ me, options }: { me: Me; options: ReportOptions }) {
   else if (view === 'banding') body = <CompareView choices={choices} options={options} onOpen={open} />
   else body = <PersonView me={me} choices={choices} onOpen={open} />
   return <div className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="space-y-6">
       <PageHeader title={options.team ? 'Laporan Kinerja' : 'Rapor saya'}
         description={options.team ? 'Tugas selesai, terlambat, dan yang masih berjalan per orang.' : 'Tugas yang kamu ikuti: selesai, terlambat, dan yang masih berjalan.'} />
       {options.team && <Tabs value={view} onValueChange={value => choices.set({ tampilan: value === 'orang' ? null : value, status: null })}><TabsList>
