@@ -96,6 +96,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 
 ## Log
 
+- 2026-12-12: User checked `/tv` in desktop Chrome over an ngrok HTTPS URL to `vite preview` (`__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ngrok-free.app`; `vite.config.ts` is a `main` file). DevTools offline + reload: shell and JS from the service worker, clock and prayer times run, status "Offline · konten tersimpan". Failed requests were the expected ones (navigation and warm-up fetch of `/tv`, `/api/tv/time`, `favicon.ico`). Still open: the real TV (STB clock after a power cut, Fully Kiosk autostart).
+
 - 2026-12-12: Phase 1 code done. Server time comes from `/api/tv/time` (explicit, testable) rather than the `Date` header. The slide SVG is small enough that Vite inlines it into the JS, so it is cached with the entry. `navigator.storage.persist()` returned false in desktop Chrome (normal for a site that is not installed); check it on the TV. Offline only works on a build (`preview` or deploy): `dev` serves unhashed `/src` modules the worker does not keep.
 
 - 2026-12-12: Branch created. One instance per mosque (no SaaS); TV offline-first, internet only for setup and content sync. Snapshot version is the SHA-256 of the snapshot (ETag), not a stored counter, because `afterWrite` sees every plugin write including settings.
