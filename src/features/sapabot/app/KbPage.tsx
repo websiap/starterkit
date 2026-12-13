@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Globe, Package, Plus, RefreshCw, Trash2, Pencil } from 'lucide-react'
+import { BookOpen, Globe, Plus, RefreshCw, Trash2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
@@ -137,21 +136,6 @@ export default function KbPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-1 border-b pb-2">
-        <Button asChild size="sm" variant="secondary">
-          <Link to="/app/kb">
-            <BookOpen className="mr-1.5 h-4 w-4" />
-            Basis Pengetahuan
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant="ghost">
-          <Link to="/app/catalog">
-            <Package className="mr-1.5 h-4 w-4" />
-            Katalog Produk
-          </Link>
-        </Button>
-      </div>
-
       <PageHeader
         title="Basis Pengetahuan"
         description="FAQ, kebijakan toko, dan panduan yang dipakai SapaBot saat menjawab pelanggan."

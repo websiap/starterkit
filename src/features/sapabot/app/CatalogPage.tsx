@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, ClipboardPaste, Package, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ClipboardPaste, Package, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
@@ -99,21 +98,6 @@ export default function CatalogPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-1 border-b pb-2">
-        <Button asChild size="sm" variant="ghost">
-          <Link to="/app/kb">
-            <BookOpen className="mr-1.5 h-4 w-4" />
-            Basis Pengetahuan
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant="secondary">
-          <Link to="/app/catalog">
-            <Package className="mr-1.5 h-4 w-4" />
-            Katalog Produk
-          </Link>
-        </Button>
-      </div>
-
       <PageHeader
         title="Katalog Produk & Layanan"
         description="Daftar produk/jasa dan harga yang dapat dicari otomatis oleh SapaBot lewat tool katalog."

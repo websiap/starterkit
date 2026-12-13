@@ -7,7 +7,7 @@ export default {
   disabled: ['home', 'notes'],
   roleLabels: { admin: 'Pemilik', member: 'Tim CS' },
   nav: {
-    order: ['/app', '/app/inbox', '/app/leads', '/app/tickets'],
+    order: ['/app', '/app/inbox', '/app/leads', '/app/tickets', '/app/campaigns'],
     hide: ['/app/mcp'],
   },
   mobileNav: {
