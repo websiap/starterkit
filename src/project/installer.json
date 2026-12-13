@@ -1,0 +1,4 @@
+{
+  "title": "Mailbox",
+  "description": "Kotak masuk bersama untuk menerima email domain sendiri lewat Cloudflare Email Routing, lengkap dengan alias, label, aturan routing otomatis, dan notifikasi Telegram."
+}
