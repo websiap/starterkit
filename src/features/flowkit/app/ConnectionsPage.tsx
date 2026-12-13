@@ -10,6 +10,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -23,7 +24,7 @@ export default function ConnectionsPage() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Connection | null>(null)
   const [name, setName] = useState('')
-  const [appKey, setAppKey] = useState('http')
+  const [appKey, setAppKey] = useState('telegram')
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({})
   const [kvPairs, setKvPairs] = useState<KeyValuePair[]>([{ key: 'token', value: '' }])
   const [busy, setBusy] = useState(false)
@@ -37,7 +38,7 @@ export default function ConnectionsPage() {
   function openCreate() {
     setEditing(null)
     setName('')
-    setAppKey('http')
+    setAppKey('telegram')
     setFieldValues({})
     setKvPairs([{ key: 'token', value: '' }])
     setOpen(true)
@@ -175,19 +176,33 @@ export default function ConnectionsPage() {
 
         {authFields.length > 0 ? (
           <div className="space-y-3">
-            {authFields.map(field => (
-              <div key={field.key} className="space-y-1.5">
-                <Label htmlFor={`auth-${field.key}`}>{field.label}</Label>
-                <Input
-                  id={`auth-${field.key}`}
-                  type="password"
-                  placeholder={editing ? 'Biarkan kosong untuk mempertahankan nilai lama' : (field.placeholder ?? '')}
-                  value={fieldValues[field.key] ?? ''}
-                  onChange={e => setFieldValues(prev => ({ ...prev, [field.key]: e.target.value }))}
-                />
-                {field.description && <p className="text-xs text-muted-foreground">{field.description}</p>}
-              </div>
-            ))}
+            {authFields.map(field => {
+              const isSecret = /token|key|pass|secret/i.test(field.key)
+              return (
+                <div key={field.key} className="space-y-1.5">
+                  <Label htmlFor={`auth-${field.key}`}>{field.label}</Label>
+                  {field.type === 'text' ? (
+                    <Textarea
+                      id={`auth-${field.key}`}
+                      rows={5}
+                      className="font-mono text-xs"
+                      placeholder={editing ? 'Biarkan kosong untuk mempertahankan nilai lama' : (field.placeholder ?? '')}
+                      value={fieldValues[field.key] ?? ''}
+                      onChange={e => setFieldValues(prev => ({ ...prev, [field.key]: e.target.value }))}
+                    />
+                  ) : (
+                    <Input
+                      id={`auth-${field.key}`}
+                      type={isSecret ? 'password' : 'text'}
+                      placeholder={editing ? 'Biarkan kosong untuk mempertahankan nilai lama' : (field.placeholder ?? '')}
+                      value={fieldValues[field.key] ?? ''}
+                      onChange={e => setFieldValues(prev => ({ ...prev, [field.key]: e.target.value }))}
+                    />
+                  )}
+                  {field.description && <p className="text-xs text-muted-foreground">{field.description}</p>}
+                </div>
+              )
+            })}
           </div>
         ) : (
           <div className="space-y-2">

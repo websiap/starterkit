@@ -13,6 +13,10 @@ export type DatastoreAccess = {
   del: (key: string) => Promise<boolean>
 }
 
+export type AppMailSender = (mail: { to: string; subject: string; text: string; html?: string | null }) => Promise<{ queued: boolean; sent: number; failed: number }>
+
+export type PollItem = { itemKey: string; data: unknown }
+
 export type OperationContext = {
   userId: number
   flowId: number
@@ -24,6 +28,7 @@ export type OperationContext = {
   now: number
   fetch: typeof fetch
   datastore: DatastoreAccess
+  sendAppMail?: AppMailSender
 }
 
 export type OperationResult =
@@ -34,6 +39,8 @@ export type OperationResult =
 
 export type AppOperation = AppOperationMeta & {
   run: (ctx: OperationContext) => Promise<OperationResult>
+  /** For `triggerMode: 'poll'` triggers: fetches candidate items to deduplicate via `flowkit_poll_seen`. */
+  poll?: (ctx: OperationContext) => Promise<PollItem[]>
 }
 
 export type AppDefinition = {

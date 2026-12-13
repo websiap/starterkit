@@ -1,8 +1,14 @@
 import type { AppMeta, StepType } from '../contract'
 import { CORE_APPS } from './core'
+import { DATA_AI_APPS } from './data-ai'
+import { MESSAGING_APPS } from './messaging'
 import { findOperation, toAppMeta, type AppDefinition, type AppOperation } from './types'
 
-export const APPS: readonly AppDefinition[] = [...CORE_APPS]
+export const APPS: readonly AppDefinition[] = [
+  ...CORE_APPS,
+  ...MESSAGING_APPS,
+  ...DATA_AI_APPS,
+]
 
 const byKey = new Map<string, AppDefinition>(APPS.map(app => [app.key, app]))
 

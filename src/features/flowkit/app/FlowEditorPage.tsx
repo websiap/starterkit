@@ -442,6 +442,24 @@ export default function FlowEditorPage() {
         </div>
       )
     }
+    if (field.type === 'text') {
+      return (
+        <div key={field.key} className="space-y-1.5">
+          <Label>{field.label}</Label>
+          <Textarea
+            rows={4}
+            placeholder={field.placeholder}
+            value={val === undefined || val === null ? '' : String(val)}
+            onFocus={() => setFocusedSlot(field.key)}
+            onChange={e => {
+              setDraftParams(prev => ({ ...prev, [field.key]: e.target.value }))
+              setDirty(true)
+            }}
+          />
+          {field.description && <p className="text-xs text-muted-foreground">{field.description}</p>}
+        </div>
+      )
+    }
     return (
       <div key={field.key} className="space-y-1.5">
         <Label>{field.label}</Label>
@@ -475,7 +493,10 @@ export default function FlowEditorPage() {
 
   const triggerStep = flow.steps.find(s => s.type === 'trigger') ?? null
   const actionSteps = flow.steps.filter(s => s.type === 'action')
-  const hasWebhookTrigger = triggerStep?.app_key === 'webhook'
+  const triggerOpMeta = triggerStep
+    ? apps.find(a => a.key === triggerStep.app_key)?.triggers.find(t => t.key === triggerStep.action_key)
+    : undefined
+  const hasWebhookTrigger = triggerOpMeta?.triggerMode === 'webhook'
   const webhookOp = apps.find(a => a.key === 'webhook')?.triggers[0]
   const schedulerOp = apps.find(a => a.key === 'scheduler')?.triggers[0]
 
@@ -654,7 +675,7 @@ export default function FlowEditorPage() {
                 <Input id="step-label" value={stepName} onChange={e => { setStepName(e.target.value); setDirty(true) }} />
               </div>
 
-              {selectedStep.app_key === 'webhook' && selectedStep.type === 'trigger' && (
+              {selectedOp.op.triggerMode === 'webhook' && selectedStep.type === 'trigger' && (
                 <div className="space-y-2 rounded-md border bg-muted/20 p-3">
                   <Label>URL Webhook</Label>
                   <div className="flex gap-2">
@@ -696,9 +717,11 @@ export default function FlowEditorPage() {
                 </div>
               )}
 
-              {selectedOp.app.requiresConnection && (
+              {(selectedOp.app.requiresConnection || selectedOp.app.authFields.length > 0) && (
                 <div className="space-y-1.5">
-                  <Label>Koneksi</Label>
+                  <Label>
+                    Koneksi {!selectedOp.app.requiresConnection && <span className="font-normal text-muted-foreground">(opsional)</span>}
+                  </Label>
                   <Select value={stepConnId} onValueChange={v => { setStepConnId(v); setDirty(true) }}>
                     <SelectTrigger><SelectValue placeholder="Pilih koneksi" /></SelectTrigger>
                     <SelectContent>
@@ -736,7 +759,7 @@ export default function FlowEditorPage() {
                 {selectedOp.op.fields.map(renderField)}
               </div>
 
-              {selectedStep.app_key === 'webhook' && selectedStep.type === 'trigger' && (
+              {selectedOp.op.triggerMode === 'webhook' && selectedStep.type === 'trigger' && (
                 <div className="space-y-1.5">
                   <Label>Contoh Payload Uji (JSON)</Label>
                   <Textarea rows={4} className="font-mono text-xs" value={sampleWebhookBody} onChange={e => setSampleWebhookBody(e.target.value)} />
@@ -790,9 +813,14 @@ export default function FlowEditorPage() {
             ) : (
               filteredPickerApps.map(({ app, ops }) => (
                 <div key={app.key} className="space-y-2">
-                  <div>
-                    <p className="font-semibold">{app.name}</p>
-                    <p className="text-xs text-muted-foreground">{app.description}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{app.name}</p>
+                      <p className="text-xs text-muted-foreground">{app.description}</p>
+                    </div>
+                    <Badge variant={app.category === 'core' ? 'secondary' : 'outline'}>
+                      {app.category === 'core' ? 'Core' : 'Integrasi'}
+                    </Badge>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {ops.map(op => (

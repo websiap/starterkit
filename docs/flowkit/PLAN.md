@@ -44,12 +44,13 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
 
 ## Phase 3 — High-Value External Integrations (Reuse Sibling Branches)
 
-- [ ] **3.1 Telegram Bot**: Webhook trigger + `sendMessage` / `sendPhoto` (adapt from `usecase/sapabot` & `usecase/server-manager`, include `stubTelegram` tests).
-- [ ] **3.2 WhatsApp (Cloud API & GOWA)**: Webhook trigger + send message (adapt from `usecase/sapabot`).
-- [ ] **3.3 Email (SMTP + optional Email Routing)**: Outbound `sendEmail` reusing starter `mail` SMTP client; evaluate inbound `email` hook trigger (adapt from `usecase/mailbox`).
-- [ ] **3.4 Google Sheets**: Service Account JWT auth via WebCrypto + `appendRow`, `lookupRows`, `updateRow`, `newRow` polling trigger (adapt from `usecase/sheetapi`).
-- [ ] **3.5 AI (OpenAI / Anthropic / OpenRouter)**: `chatCompletion` and `structuredExtract` via direct `fetch()` (adapt from `usecase/sapabot` `agent/provider.ts`).
-- [ ] **3.6 RSS & Slack/Discord**: Polling `newFeedItem` (with `flowkit_poll_seen` dedup) and Slack/Discord webhook/message actions.
+- [x] **3.1 Telegram Bot**: Webhook trigger (`newMessage`, auto-verifying `X-Telegram-Bot-Api-Secret-Token`) + `sendMessage` & `sendPhoto` actions (`apps/messaging.ts`).
+- [x] **3.2 WhatsApp (Cloud API & GOWA)**: Webhook trigger (`incomingMessage` parsing both Meta Cloud API and GOWA, ignoring `is_from_me`/groups) + `sendMessage` action (`apps/messaging.ts`).
+- [x] **3.3 Email (SMTP)**: `sendEmail` action reusing starter `@/features/mail/smtp` & `mime` (`cloudflare:sockets` port 465/587) with both zero-config app SMTP fallback and optional per-connection custom SMTP (`apps/messaging.ts`).
+- [x] **3.4 Google Sheets**: Service Account RS256 JWT auth via WebCrypto (`apps/data-ai.ts`, adapted from `usecase/sheetapi`) + `appendRow`, `lookupRows`, `updateRow`, and `newRow` polling trigger.
+- [x] **3.5 AI (OpenAI / Anthropic / OpenRouter)**: `chatCompletion` and `structuredExtract` via direct `fetch()` without LangChain (`apps/data-ai.ts`, adapted from `usecase/sapabot`).
+- [x] **3.6 RSS & Slack/Discord**: Zero-dependency RSS 2.0 / Atom XML parser (`newFeedItem` polling trigger wired to `poll_tick` + `flowkit_poll_seen` dedup) + Slack (`sendWebhookMessage`, `sendChannelMessage`) & Discord (`sendWebhookMessage`).
+- [x] **3.7 Verification**: Added `src/features/flowkit/integrations.test.ts` (mocked Telegram, GOWA, OpenAI, RS256 Google OAuth/Sheets, RSS dedup, Slack, Discord); passed `init-project --check`, `bun run check`, `bun run test`, and `bun run build` (`301.07 kB` gzip Worker).
 
 ## Phase 4 — Extended Platform Features (Post-MVP)
 

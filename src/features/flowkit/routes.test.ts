@@ -18,11 +18,14 @@ describe('Flowkit management API routes & public landing', () => {
     const { cookie: ownerCookie } = await bootstrapAdmin('owner')
     const memberCookie = await accountSession(ownerCookie, 'budi')
 
-    // 1. Catalog returns all 7 Phase 1 core apps
+    // 1. Catalog returns all 15 apps (7 core + 8 Phase 3 integrations)
     const catRes = await call('/api/flowkit/catalog', { cookie: ownerCookie })
     expect(catRes.status).toBe(200)
     const { apps } = await catRes.json<{ apps: AppMeta[] }>()
-    expect(apps.map(a => a.key).sort()).toEqual(['datastore', 'delay', 'filter', 'formatter', 'http', 'scheduler', 'webhook'])
+    expect(apps.map(a => a.key).sort()).toEqual([
+      'ai', 'datastore', 'delay', 'discord', 'email', 'filter', 'formatter', 'http',
+      'rss', 'scheduler', 'sheets', 'slack', 'telegram', 'webhook', 'whatsapp',
+    ])
 
     // 2. Folder CRUD
     const folderRes = await call('/api/flowkit/folders', { method: 'POST', cookie: ownerCookie, body: { name: 'Penjualan' } })

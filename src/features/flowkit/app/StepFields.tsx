@@ -246,5 +246,32 @@ export function summarizeStep(step: Step): string {
     if (step.action_key === 'setValue') return `Simpan ${k}`
     return `Hapus ${k}`
   }
+  if (step.app_key === 'telegram') {
+    if (step.action_key === 'newMessage') return 'Webhook pesan masuk Telegram'
+    return p.chatId ? `Ke chat ${String(p.chatId)}` : 'Chat ID belum diisi'
+  }
+  if (step.app_key === 'whatsapp') {
+    if (step.action_key === 'incomingMessage') return 'Webhook pesan WhatsApp / GOWA'
+    return p.to ? `Ke ${String(p.to)}` : 'Nomor tujuan belum diisi'
+  }
+  if (step.app_key === 'email') {
+    return p.to ? `Ke ${String(p.to)}` : 'Tujuan email belum diisi'
+  }
+  if (step.app_key === 'sheets') {
+    const tab = String(p.sheetName ?? 'Sheet1')
+    return `${step.action_key} • tab ${tab}`
+  }
+  if (step.app_key === 'ai') {
+    return p.model ? `Model ${String(p.model)}` : 'Model default koneksi'
+  }
+  if (step.app_key === 'rss') {
+    return typeof p.feedUrl === 'string' && p.feedUrl ? p.feedUrl : 'URL feed belum diisi'
+  }
+  if (step.app_key === 'slack') {
+    return p.channel ? `Channel ${String(p.channel)}` : 'Incoming Webhook Slack'
+  }
+  if (step.app_key === 'discord') {
+    return 'Webhook Discord'
+  }
   return `${step.app_key}.${step.action_key}`
 }

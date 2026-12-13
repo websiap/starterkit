@@ -757,9 +757,33 @@ export function syncFlowSchedule(sql: SqlStorage, storage: DurableObjectStorage,
     const nextRun = computeNextScheduleAt(trigger.action_key, params, now, minMinutes)
     enqueueJob(sql, storage, { kind: 'schedule_tick', flowId, stepId: trigger.id, runAt: nextRun }, now)
   } else if (op.triggerMode === 'poll') {
+    const params = parseJsonSafe<Record<string, unknown>>(trigger.parameters_json, {})
     const minMinutes = getSetting(sql, 'flowkit.minScheduleMinutes')
-    enqueueJob(sql, storage, { kind: 'poll_tick', flowId, stepId: trigger.id, runAt: now + minMinutes * 60_000 }, now)
+    const requested = Number(params.intervalMinutes ?? minMinutes)
+    const minutes = Math.max(minMinutes, Math.min(1440, Number.isFinite(requested) ? Math.floor(requested) : minMinutes))
+    enqueueJob(sql, storage, { kind: 'poll_tick', flowId, stepId: trigger.id, runAt: now + minutes * 60_000 }, now)
   }
+}
+
+/**
+ * Deduplicate polled item keys against `flowkit_poll_seen` and record newly seen ones.
+ * Returns only the unseen `itemKey`s (preserving order).
+ */
+export function filterAndRecordPollSeen(sql: SqlStorage, stepId: number, itemKeys: readonly string[], now = Date.now()): string[] {
+  if (itemKeys.length === 0) return []
+  const unseen: string[] = []
+  for (const key of itemKeys) {
+    if (!key) continue
+    const exists = sql.exec<{ item_key: string }>(
+      'SELECT item_key FROM flowkit_poll_seen WHERE step_id = ? AND item_key = ?',
+      stepId, key,
+    ).toArray()[0]
+    if (!exists) {
+      sql.exec('INSERT OR IGNORE INTO flowkit_poll_seen (step_id, item_key, seen_at) VALUES (?, ?, ?)', stepId, key, now)
+      unseen.push(key)
+    }
+  }
+  return unseen
 }
 
 export function claimDueJobs(sql: SqlStorage, now: number, limit = 3): JobRow[] {

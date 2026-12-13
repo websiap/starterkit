@@ -1,6 +1,7 @@
 // Linear flow execution engine & chunked Durable Object alarm dispatcher for Flowkit.
 // All external network I/O runs OUTSIDE the backup write lock; every SQLite step runs inside `ctx.write(...)`.
 import type { RpcContext } from '@/server/plugin'
+import { deliverDue, enqueueMail } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/read'
 import { computeNextScheduleAt } from './apps/core'
 import { getOperation } from './apps/registry'
@@ -54,6 +55,16 @@ function makeDatastoreAccess(ctx: RpcContext, userId: number): DatastoreAccess {
   }
 }
 
+function makeAppMailSender(ctx: RpcContext) {
+  return async (mail: { to: string; subject: string; text: string; html?: string | null }) => {
+    await ctx.write(() => {
+      enqueueMail(ctx.sql, { to: mail.to, subject: mail.subject, text: mail.text, html: mail.html ?? null, ref: 'flowkit' })
+    })
+    const report = await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write })
+    return { queued: true, sent: report.sent, failed: report.failed }
+  }
+}
+
 async function resolveStepCredentials(
   ctx: RpcContext,
   userId: number,
@@ -76,6 +87,7 @@ export async function runFlowSteps(
     triggerSource: string
     request?: WebhookRequestPayload
     syncWebhook?: boolean
+    precomputedTriggerOutput?: unknown
     resumeExecutionId?: number
     resumeFromStepId?: number
     now?: number
@@ -156,18 +168,24 @@ export async function runFlowSteps(
       if (!op) throw new Error(`Operasi ${step.app_key}.${step.action_key} tidak ditemukan.`)
       const credentials = await resolveStepCredentials(ctx, userId, step.connection_id)
 
-      const result = await op.run({
-        userId,
-        flowId,
-        stepId: step.id,
-        parameters: paramsObj,
-        credentials,
-        request: step.type === 'trigger' ? opts.request : undefined,
-        httpTimeoutMs,
-        now,
-        fetch: fetchFn,
-        datastore,
-      })
+      let result
+      if (step.type === 'trigger' && opts.precomputedTriggerOutput !== undefined) {
+        result = { kind: 'ok' as const, output: opts.precomputedTriggerOutput }
+      } else {
+        result = await op.run({
+          userId,
+          flowId,
+          stepId: step.id,
+          parameters: paramsObj,
+          credentials,
+          request: step.type === 'trigger' ? opts.request : undefined,
+          httpTimeoutMs,
+          now,
+          fetch: fetchFn,
+          datastore,
+          sendAppMail: makeAppMailSender(ctx),
+        })
+      }
 
       const finishedAt = Date.now()
 
@@ -326,7 +344,11 @@ export async function handleWebhook(
     if (typeof hookToken !== 'string' || !hookToken) return null
     const found = db.getFlowByHookToken(ctx.sql, hookToken)
     if (!found) return null
-    const trigger = found.steps.find(s => s.type === 'trigger' && s.app_key === 'webhook')
+    const trigger = found.steps.find(s => {
+      if (s.type !== 'trigger') return false
+      const op = getOperation(s.app_key, 'trigger', s.action_key)
+      return op?.triggerMode === 'webhook'
+    })
     if (!trigger) return null
     const triggerParams = (() => {
       try { return JSON.parse(trigger.parameters_json) as Record<string, unknown> } catch { return {} }
@@ -354,6 +376,7 @@ export async function handleWebhook(
       userId: found.flow.user_id,
       hookSecretEnc: found.flow.hook_secret_enc,
       triggerId: trigger.id,
+      triggerAppKey: trigger.app_key,
       triggerParams,
     }
   })
@@ -369,10 +392,12 @@ export async function handleWebhook(
   }
 
   // Optional secret/HMAC verification outside the write lock
-  const verifyMode = String(loaded.triggerParams.verifyMode ?? 'none')
+  const defaultVerifyMode = loaded.triggerAppKey === 'telegram' && loaded.hookSecretEnc ? 'header' : 'none'
+  const verifyMode = String(loaded.triggerParams.verifyMode ?? defaultVerifyMode)
   if (verifyMode !== 'none' && loaded.hookSecretEnc) {
     const secret = await decryptHookSecret(ctx.env.SETTINGS_KEY, loaded.userId, hookToken, loaded.hookSecretEnc)
-    const headerName = String(loaded.triggerParams.verifyHeader ?? 'x-webhook-secret').toLowerCase()
+    const defaultHeader = loaded.triggerAppKey === 'telegram' ? 'x-telegram-bot-api-secret-token' : 'x-webhook-secret'
+    const headerName = String(loaded.triggerParams.verifyHeader ?? defaultHeader).toLowerCase()
     const supplied = request.headers[headerName] ?? ''
     if (verifyMode === 'header') {
       if (!supplied || !timingSafeEqual(supplied, secret)) {
@@ -458,6 +483,7 @@ export async function testSingleStep(
       now: Date.now(),
       fetch,
       datastore: makeDatastoreAccess(ctx, userId),
+      sendAppMail: makeAppMailSender(ctx),
     })
     await ctx.write(() => db.saveStepTestOutput(ctx.sql, target.id, result.output))
     return { ok: true, output: (result.output ?? null) as JsonValue, kind: result.kind }
@@ -518,6 +544,61 @@ export async function runAlarm(ctx: RpcContext, now = Date.now()): Promise<{ pro
             now,
             subrequestBudget: budget,
           })
+        }
+      } else if (job.kind === 'poll_tick' && job.flow_id !== null) {
+        const pollMeta = await ctx.write(() => {
+          const loaded = db.getFlowRowInternal(ctx.sql, job.flow_id!)
+          if (!loaded || loaded.flow.status !== 'active') return null
+          const trigger = loaded.steps.find(s => s.type === 'trigger')
+          if (!trigger) return null
+          const op = getOperation(trigger.app_key, 'trigger', trigger.action_key)
+          if (!op || op.triggerMode !== 'poll' || !op.poll) return null
+          const params = (() => {
+            try { return JSON.parse(trigger.parameters_json) as Record<string, unknown> } catch { return {} }
+          })()
+          const minMinutes = getSetting(ctx.sql, 'flowkit.minScheduleMinutes')
+          const requested = Number(params.intervalMinutes ?? minMinutes)
+          const minutes = Math.max(minMinutes, Math.min(1440, Number.isFinite(requested) ? Math.floor(requested) : minMinutes))
+          db.enqueueJob(ctx.sql, ctx.storage, { kind: 'poll_tick', flowId: job.flow_id, stepId: trigger.id, runAt: now + minutes * 60_000 }, now)
+          const httpTimeoutMs = getSetting(ctx.sql, 'flowkit.httpTimeoutMs')
+          return {
+            userId: loaded.flow.user_id,
+            flowId: loaded.flow.id,
+            trigger,
+            params,
+            httpTimeoutMs,
+          }
+        })
+        if (pollMeta) {
+          const op = getOperation(pollMeta.trigger.app_key, 'trigger', pollMeta.trigger.action_key)!
+          const credentials = await resolveStepCredentials(ctx, pollMeta.userId, pollMeta.trigger.connection_id)
+          const items = await op.poll!({
+            userId: pollMeta.userId,
+            flowId: pollMeta.flowId,
+            stepId: pollMeta.trigger.id,
+            parameters: pollMeta.params,
+            credentials,
+            httpTimeoutMs: pollMeta.httpTimeoutMs,
+            now,
+            fetch: makeBudgetedFetch(budget),
+            datastore: makeDatastoreAccess(ctx, pollMeta.userId),
+            sendAppMail: makeAppMailSender(ctx),
+          })
+          const unseenKeys = await ctx.write(() =>
+            db.filterAndRecordPollSeen(ctx.sql, pollMeta.trigger.id, items.map(it => it.itemKey), now),
+          )
+          const unseenSet = new Set(unseenKeys)
+          const freshItems = items.filter(it => unseenSet.has(it.itemKey)).slice(0, 5)
+          for (const item of freshItems) {
+            if (budget.remaining <= 0) break
+            await runFlowSteps(ctx, {
+              flowId: pollMeta.flowId,
+              triggerSource: 'poll',
+              precomputedTriggerOutput: item.data,
+              now,
+              subrequestBudget: budget,
+            })
+          }
         }
       } else if (job.kind === 'prune_executions') {
         await ctx.write(() => {
