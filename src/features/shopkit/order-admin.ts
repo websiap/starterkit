@@ -1,0 +1,122 @@
+// Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
+// shipping actions join here step by step (PLAN.md, Phase 5).
+import type { ListPage } from '@/features/list/contract'
+import { getSetting } from '@/features/settings/server'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentReportView } from './order'
+
+const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
+const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
+
+/**
+ * Berdu's list tabs. Belum Dikirim is what can be shipped now: paid or Bayar di Tempat, not yet sent. Aktif is every
+ * order still in play: not failed or refunded, and not finished.
+ */
+const TABS: Record<string, string> = {
+  active: `payment_status NOT IN ${FAILED} AND payment_status <> 'refunded' AND NOT ${DONE}`,
+  unshipped: `shipping_status = 'unshipped' AND payment_status IN ('paid', 'cod')`,
+  packed: `shipping_status = 'packed'`,
+  shipped: `shipping_status IN ('partial', 'shipped', 'delivered')`,
+  unpaid: `payment_status IN ('unpaid', 'confirmable', 'awaiting_shipping_cost')`,
+  paid: `payment_status = 'paid'`,
+  refunded: `payment_status = 'refunded'`,
+  succeeded: `payment_status = 'paid' AND shipping_status IN ('shipped', 'delivered', 'none')`,
+  failed: `payment_status IN ${FAILED}`,
+  done: DONE,
+}
+
+const PAYMENT_VALUES = ['unpaid', 'confirmable', 'processing', 'cod', 'failed', 'paid', 'rejected', 'cancelled', 'expired', 'refund_requested', 'refunded', 'refund_rejected', 'awaiting_shipping_cost']
+const SHIPPING_VALUES = ['unshipped', 'packed', 'partial', 'shipped', 'delivered', 'none', 'return_sent', 'return_received']
+const valuesOf = (list: string[]) => Object.fromEntries(list.map((v) => [v, v]))
+
+const ORDER_LIST: ListSpec = {
+  search: 'haystack',
+  sort: { created_at: 'id', total: 'total' },
+  defaultSort: '-created_at',
+  facets: {
+    payment: { column: 'payment_status', values: valuesOf(PAYMENT_VALUES) },
+    shipping: { column: 'shipping_status', values: valuesOf(SHIPPING_VALUES) },
+    method: { column: 'payment_method', values: { transfer: 'transfer', cod: 'cod' } },
+  },
+}
+
+// The phone is searchable as written and as bare digits.
+const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.created_at,
+  (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count,
+  o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '') AS haystack
+  FROM shopkit_orders o)`
+
+/** Midnight at the start of `date` (YYYY-MM-DD) in the store's time zone. Indonesian zones keep one offset all year. */
+export function dayStart(date: string, timeZone: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const utc = Date.parse(`${date}T00:00:00Z`)
+  if (!Number.isFinite(utc)) return null
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(utc))
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  const offset = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute')) - utc
+  return utc - offset
+}
+
+/** Daftar Order: `?tab=` (ORDER_TABS), `q`, facets, and `from`/`to` days (inclusive) in the store's time zone. */
+export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSummary> {
+  const params = new URLSearchParams(search)
+  const where: string[] = []
+  const values: SqlStorageValue[] = []
+  const tab = TABS[params.get('tab') ?? '']
+  if (tab) where.push(tab)
+  const zone = getSetting(sql, 'shopkit.timezone')
+  const from = dayStart(params.get('from') ?? '', zone)
+  if (from !== null) { where.push('created_at >= ?'); values.push(from) }
+  const to = dayStart(params.get('to') ?? '', zone)
+  if (to !== null) { where.push('created_at < ?'); values.push(to + 86_400_000) }
+  const base = where.length ? { where: where.map((w) => `(${w})`).join(' AND '), params: values } : undefined
+  const page = listPage<OrderSummary & { haystack?: string }>(sql, ORDER_ROWS, '*', ORDER_LIST, parseListQuery(params, ORDER_LIST), base)
+  return { total: page.total, items: page.items.map(({ haystack: _, ...row }) => row) }
+}
+
+type Row = {
+  id: number; number: string; secret: string; email: string; name: string; phone: string; dropship_name: string | null; dropship_phone: string | null
+  region_label: string; address: string; postal_code: string; note: string; newsletter: number; pickup: number; shipping_name: string; shipping_estimate: string
+  shipping_cost: number | null; grams: number; payment_method: AdminOrder['paymentMethod']; unique_code: number; subtotal: number; discount: number; total: number | null
+  payment_status: AdminOrder['paymentStatus']; shipping_status: AdminOrder['shippingStatus']; stock_status: AdminOrder['stockStatus']; staff_note: string
+  refund_reason: string | null; expires_at: number | null; paid_at: number | null; created_at: number
+}
+
+/** The detail page's order. Null for an unknown number. */
+export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | null {
+  const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+  if (!row) return null
+  const items = sql.exec<{ product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number }>(
+    `SELECT p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams
+     FROM shopkit_order_items i LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.position`, row.id).toArray()
+    .map((i): AdminOrderItem => ({ productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty }))
+  const costed = items.filter((i) => i.cost !== null)
+  const payments = sql.exec<PaymentReportView & { at: number }>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber,
+    from_bank AS fromBank, from_name AS fromName, amount, proof, status, created_at AS at FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC`, row.id).toArray()
+  const events = sql.exec<OrderEvent>(`SELECT e.type, e.detail, u.username AS actor, e.at FROM shopkit_order_events e LEFT JOIN users u ON u.id = e.actor_id
+    WHERE e.order_id = ? ORDER BY e.at, e.id`, row.id).toArray()
+  return {
+    number: row.number, invoiceUrl: `/invoice/${encodeURIComponent(row.number)}?s=${row.secret}`, createdAt: row.created_at, expiresAt: row.expires_at, paidAt: row.paid_at,
+    paymentStatus: row.payment_status, shippingStatus: row.shipping_status, stockStatus: row.stock_status, paymentMethod: row.payment_method,
+    buyer: { name: row.name, email: row.email, phone: row.phone, newsletter: !!row.newsletter },
+    dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null,
+    address: row.pickup ? null : { line: row.address, region: row.region_label, postalCode: row.postal_code },
+    shipping: { name: row.shipping_name, estimate: row.shipping_estimate, cost: row.shipping_cost, grams: row.grams, pickup: !!row.pickup },
+    note: row.note, staffNote: row.staff_note, refundReason: row.refund_reason,
+    items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
+    profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
+    payments, events,
+  }
+}
+
+/** Catatan staf: replaces the note and records who wrote it. Null for an unknown number. */
+export function saveStaffNote(sql: SqlStorage, actorId: number, number: string, note: string): { ok: true } | { errors: { note: string } } | null {
+  const text = note.trim()
+  if (text.length > STAFF_NOTE_MAX) return { errors: { note: `Catatan paling banyak ${STAFF_NOTE_MAX} karakter.` } }
+  const row = sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+  if (!row) return null
+  const now = Date.now()
+  sql.exec('UPDATE shopkit_orders SET staff_note = ?, updated_at = ? WHERE id = ?', text, now, row.id)
+  sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, 'note', text, actorId, now)
+  return { ok: true }
+}

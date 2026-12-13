@@ -21,6 +21,51 @@ export const SHIPPING_STATUS_LABELS: Record<ShippingStatus, string> = {
   unshipped: 'Belum Dikirim', packed: 'Sudah Dipacking', partial: 'Terkirim Sebagian', shipped: 'Semua Terkirim', delivered: 'Semua Sampai',
   none: 'Tidak Perlu', return_sent: 'Retur Dikirim', return_received: 'Retur Diterima',
 }
+/** Staff see a buyer's refund request as "Ingin Refund" (Berdu's admin). */
+export const ADMIN_PAYMENT_LABELS: Record<PaymentStatus, string> = { ...PAYMENT_STATUS_LABELS, refund_requested: 'Ingin Refund' }
+
+/** Order list tabs (Berdu's), as `?tab=`. Their conditions live in order-admin.ts. */
+export const ORDER_TABS = [
+  { value: '', label: 'Semua' }, { value: 'active', label: 'Aktif' }, { value: 'unshipped', label: 'Belum Dikirim' }, { value: 'packed', label: 'Sudah Dipacking' },
+  { value: 'shipped', label: 'Terkirim' }, { value: 'unpaid', label: 'Belum Dibayar' }, { value: 'paid', label: 'Terbayar' }, { value: 'refunded', label: 'Telah direfund' },
+  { value: 'succeeded', label: 'Berhasil' }, { value: 'failed', label: 'Gagal' }, { value: 'done', label: 'Selesai' },
+] as const
+
+/** A row of the staff order list. */
+export type OrderSummary = {
+  id: number; number: string; name: string; email: string; phone: string; total: number | null; payment_status: PaymentStatus; shipping_status: ShippingStatus
+  payment_method: PaymentMethod; item_count: number; created_at: number
+}
+
+export type OrderEvent = { type: string; detail: string; actor: string | null; at: number }
+export type AdminOrderItem = {
+  productCode: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compareAt: number | null
+  cost: number | null; grams: number; subtotal: number
+}
+/** The staff order detail. */
+export type AdminOrder = {
+  number: string; invoiceUrl: string; createdAt: number; expiresAt: number | null; paidAt: number | null
+  paymentStatus: PaymentStatus; shippingStatus: ShippingStatus; stockStatus: 'reduced' | 'not_reduced'; paymentMethod: PaymentMethod
+  buyer: { name: string; email: string; phone: string; newsletter: boolean }
+  dropshipper: { name: string; phone: string } | null
+  address: { line: string; region: string; postalCode: string } | null
+  shipping: { name: string; estimate: string; cost: number | null; grams: number; pickup: boolean }
+  note: string; staffNote: string; refundReason: string | null
+  items: AdminOrderItem[]; subtotal: number; discount: number; uniqueCode: number; total: number | null
+  /** Laba: (harga − modal) × qty over items with a modal price, minus the discount. */
+  profit: { total: number; missingCost: number }
+  payments: (PaymentReportView & { at: number })[]
+  events: OrderEvent[]
+}
+
+export const STAFF_NOTE_MAX = 2000
+
+/** Riwayat lines, by event type. */
+export const ORDER_EVENT_LABELS: Record<string, string> = {
+  created: 'Pesanan dibuat', payment_reported: 'Pembeli mengirim konfirmasi pembayaran', cancelled: 'Pesanan dibatalkan',
+  refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah',
+}
+
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */
 export const BUYER_PAYMENT_LABELS: Partial<Record<PaymentStatus, string>> = { confirmable: 'Menunggu Konfirmasi' }
 

@@ -20,13 +20,15 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 (`cart-pricing.ts`), and step 3: Pengaturan > Pembayaran at `/admin/settings/payment` (`payment.ts`, `payments.ts`).
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
-`check` and `test` are green (671 passed, 7 skipped).
+Phase 5 step 1 added the staff order list and detail (read-only plus Catatan staf).
+`check` and `test` are green (677 passed, 7 skipped).
 
 ## Next
 
-Phase 4 last item: `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; read Berdu's format in
-research notes first). Then Phase 5 (orders admin: list with Berdu's tabs, detail, confirm/reject payment reports in
-`shopkit_order_payments`, set the rate for Menunggu Ongkir orders, pack, ship with resi, refunds).
+Phase 5 step 2: payment actions on the order detail (Tandai Terbayar, Konfirmasi Pembayaran for a buyer report with
+accept/reject of `shopkit_order_payments`, Tolak Order, Tandai Expired, Ubah Metode, Ubah Total; set the rate of a
+Menunggu Ongkir order) and quick actions on list rows. Then shipping actions, stock and expiry, print, edit order.
+Berdu checkout links wait for Phase 9.
 
 ## Decisions from the user (2026-12-12)
 

@@ -79,10 +79,10 @@ Rules for every step:
       with the race test (acceptance 7).
 - [x] Invoice page (read-only part done with checkout), Konfirmasi Pembayaran (with proof upload), Batalkan Pesanan;
       `/konfirmasi` page.
-- [ ] `/checkout/new?p[0][id]=…` compatibility (`/product/:slug` redirect is done).
+- [x] `/checkout/new?p[0][id]=…` compatibility: moved to Phase 9 (it only helps a store moving from Berdu). `/product/:slug` redirect is done.
 
 ### 5. Order management
-- [ ] Order list with tabs, search, filters; detail with timeline and Laba.
+- [x] Order list with tabs, search, filters; detail with timeline and Laba.
 - [ ] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
 - [ ] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
 - [ ] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry and reminders in `alarm`.
@@ -109,6 +109,7 @@ Rules for every step:
 - [ ] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
 - [ ] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
 - [ ] Draft orders (form, list, Tetapkan Order) with the computed rates.
+- [ ] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
 
 ### 10. Reports
 - [ ] Laporan Penjualan (data modes, filters, breakdowns), per-product detail report, Home dashboard figures.
@@ -206,3 +207,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   only when the link can take a report; a failed report deletes it; proofs count as used media. Proof links are
   public but unguessable (`/media/m-<random>`). `image.ts` (`compressImage`, copied from usecase/event) now shrinks
   product images in admin too (they were uploaded raw before). Footer links to `/konfirmasi`.
+- 2026-12-13: Berdu checkout links moved from Phase 4 to Phase 9 (user's choice: only useful with the Berdu import).
+- 2026-12-13: Phase 5 step 1. Sidebar Order; `/admin/order/list` with Berdu's tabs (`?tab=`; Belum Dikirim means paid
+  or COD and not sent, Aktif excludes failed, refunded, and finished), search over number, name, email, phone (also
+  bare digits), facets Status Pembayaran and Metode, and a date range in the store's time zone (`dayStart`).
+  `/admin/order/detail/:number`: items (Rincian, Laba = (harga − modal) × qty − diskon, items without modal counted
+  apart), buyer payment reports with proof, Riwayat with staff names, side column (invoice link copy, buyer with
+  WhatsApp link, dropshipper, address or Ambil di Toko, courier, payment, expiry, stock status, buyer note, refund
+  reason, Catatan staf saved with an event). Code in `order-admin.ts`; admin labels `ADMIN_PAYMENT_LABELS` (Ingin
+  Refund). Report events now read "Rp… dari BANK a.n. NAME".

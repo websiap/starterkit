@@ -1,0 +1,177 @@
+/** @jsxImportSource react */
+// Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
+// side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
+import { useEffect, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
+import { Copy, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { formatNumber, rupiah, whatsappLink } from '@/features/shopkit/format'
+import { ORDER_EVENT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
+import { Button } from '@/ui/components/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { Textarea } from '@/ui/components/textarea'
+import { EmptyState, PageHeader } from '@/ui/page'
+import { request } from '@/ui/shared'
+import { cn } from '@/ui/utils'
+import { PaymentBadge, ShippingBadge } from './OrderStatus'
+
+const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const BACK = { to: '/admin/order/list', label: 'Daftar Order' }
+
+export default function OrderDetail() {
+  const { number = '' } = useParams()
+  const { data: order, error } = useQuery<AdminOrder>({ queryKey: [`/api/admin/shopkit/orders/${encodeURIComponent(number)}`] })
+  if (error) return <div className="space-y-6"><PageHeader title="Order" back={BACK} /><EmptyState title="Order tidak ditemukan" description={error.message} /></div>
+  if (!order) return <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
+
+  return <div className="space-y-6">
+    <PageHeader back={BACK} title={`#${order.number}`} description={`${order.buyer.name} · ${time.format(new Date(order.createdAt))}`}
+      actions={<div className="flex flex-wrap gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /></div>} />
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="space-y-6">
+        <Items order={order} />
+        {order.payments.length > 0 && <Payments order={order} />}
+        <History order={order} />
+      </div>
+      <Side order={order} />
+    </div>
+  </div>
+}
+
+function Box({ title, children, className, action }: { title: string; children: ReactNode; className?: string; action?: ReactNode }) {
+  return <section className={cn('rounded-xl border bg-card', className)}>
+    <div className="flex items-center justify-between gap-2 border-b px-4 py-3"><h2 className="font-medium">{title}</h2>{action}</div>
+    <div className="p-4">{children}</div>
+  </section>
+}
+
+function Items({ order }: { order: AdminOrder }) {
+  const lines: [string, ReactNode][] = [
+    ['Subtotal', rupiah(order.subtotal)],
+    ...(order.discount ? [['Diskon', `−${rupiah(order.discount)}`] as [string, string]] : []),
+    [order.shipping.pickup ? 'Ambil di Toko' : `Ongkos kirim (${order.shipping.name})`, order.shipping.cost === null ? 'Menunggu ongkir' : rupiah(order.shipping.cost)],
+    ...(order.uniqueCode ? [['Kode unik', rupiah(order.uniqueCode)] as [string, string]] : []),
+  ]
+  return <Tabs defaultValue="items" className="rounded-xl border bg-card">
+    <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+      <h2 className="font-medium">Pesanan</h2>
+      <TabsList><TabsTrigger value="items">Rincian</TabsTrigger><TabsTrigger value="profit">Laba</TabsTrigger></TabsList>
+    </div>
+    <TabsContent value="items" className="m-0">
+      <ul className="divide-y">
+        {order.items.map((item, index) => <li key={index} className="flex gap-3 px-4 py-3">
+          {item.image ? <img src={`/media/${item.image}`} alt="" className="size-12 shrink-0 rounded-md border object-cover" />
+            : <span className="grid size-12 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>}
+          <div className="min-w-0 flex-1">
+            {item.productCode ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${item.productCode}`}>{item.name}</Link> : <span className="font-medium">{item.name}</span>}
+            <p className="text-xs text-muted-foreground">{[item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}</p>
+          </div>
+          <span className="tabular-nums">{rupiah(item.subtotal)}</span>
+        </li>)}
+      </ul>
+      <dl className="space-y-1.5 border-t px-4 py-3 text-sm">
+        {lines.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="tabular-nums">{value}</dd></div>)}
+        <div className="flex justify-between gap-4 border-t pt-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</dd></div>
+      </dl>
+    </TabsContent>
+    <TabsContent value="profit" className="m-0">
+      <ul className="divide-y text-sm">
+        {order.items.map((item, index) => <li key={index} className="flex justify-between gap-4 px-4 py-3">
+          <div className="min-w-0"><p className="font-medium">{item.name}{item.variant && <span className="font-normal text-muted-foreground"> · {item.variant}</span>}</p>
+            <p className="text-muted-foreground">{item.cost === null ? 'Harga modal belum diisi' : `(${rupiah(item.price)} − ${rupiah(item.cost)}) × ${item.qty}`}</p></div>
+          <span className="tabular-nums">{item.cost === null ? '–' : rupiah((item.price - item.cost) * item.qty)}</span>
+        </li>)}
+      </ul>
+      <div className="space-y-1 border-t px-4 py-3 text-sm">
+        {order.discount > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Diskon</span><span className="tabular-nums">−{rupiah(order.discount)}</span></div>}
+        <div className="flex justify-between font-semibold"><span>Laba</span><span className="tabular-nums">{order.profit.missingCost === order.items.length ? '–' : rupiah(order.profit.total)}</span></div>
+        {order.profit.missingCost > 0 && <p className="text-xs text-muted-foreground">{order.profit.missingCost} produk tanpa harga modal tidak dihitung.</p>}
+      </div>
+    </TabsContent>
+  </Tabs>
+}
+
+function Payments({ order }: { order: AdminOrder }) {
+  const STATUS = { pending: 'Menunggu dicek', accepted: 'Diterima', rejected: 'Ditolak' }
+  return <Box title="Konfirmasi Pembayaran dari Pembeli">
+    <ul className="space-y-4">
+      {order.payments.map((p, index) => <li key={index} className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[1fr_auto]">
+        <dl className="grid grid-cols-[8rem_1fr] gap-y-1">
+          <dt className="text-muted-foreground">Waktu Transfer</dt><dd>{p.transferDate}</dd>
+          <dt className="text-muted-foreground">Jumlah</dt><dd className={cn('tabular-nums', order.total !== null && p.amount !== order.total && 'font-medium text-destructive')}>{rupiah(p.amount)}{order.total !== null && p.amount !== order.total && ` (total ${rupiah(order.total)})`}</dd>
+          <dt className="text-muted-foreground">Akun Tujuan</dt><dd>{p.toBank} {p.toNumber} a.n. {p.toName}</dd>
+          <dt className="text-muted-foreground">Akun Asal</dt><dd>{p.fromBank} a.n. {p.fromName}</dd>
+          <dt className="text-muted-foreground">Status</dt><dd>{STATUS[p.status]} · dikirim {time.format(new Date(p.at))}</dd>
+        </dl>
+        {p.proof && <a href={`/media/${p.proof}`} target="_blank" rel="noopener" className="block w-32 overflow-hidden rounded-md border" title="Buka bukti transfer">
+          <img src={`/media/${p.proof}`} alt="Bukti transfer" className="aspect-square w-full object-cover" /></a>}
+      </li>)}
+    </ul>
+  </Box>
+}
+
+function History({ order }: { order: AdminOrder }) {
+  return <Box title="Riwayat">
+    <ol className="space-y-3 text-sm">
+      {[...order.events].reverse().map((event, index) => <li key={index} className="flex gap-3">
+        <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary/60" />
+        <div className="min-w-0">
+          <p>{ORDER_EVENT_LABELS[event.type] ?? event.type}{event.actor && <span className="text-muted-foreground"> · {event.actor}</span>}</p>
+          {event.detail && <p className="whitespace-pre-line text-muted-foreground">{event.detail}</p>}
+          <p className="text-xs text-muted-foreground">{time.format(new Date(event.at))}</p>
+        </div>
+      </li>)}
+    </ol>
+  </Box>
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="space-y-0.5"><p className="text-xs text-muted-foreground">{label}</p><div className="text-sm">{children}</div></div>
+}
+
+function Side({ order }: { order: AdminOrder }) {
+  const link = `${window.location.origin}${order.invoiceUrl}`
+  const wa = whatsappLink(order.buyer.phone)
+  return <aside className="space-y-4 rounded-xl border bg-card p-4">
+    <Row label="Waktu Order">{time.format(new Date(order.createdAt))}</Row>
+    <Row label="Link Invoice">
+      <div className="flex gap-1.5">
+        <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(link).then(() => toast.success('Link invoice disalin.'))}><Copy />Salin</Button>
+        <Button size="sm" variant="ghost" asChild><a href={order.invoiceUrl} target="_blank" rel="noopener"><ExternalLink />Buka</a></Button>
+      </div>
+    </Row>
+    <Row label="Pelanggan">
+      <p className="font-medium">{order.buyer.name}</p>
+      <p className="break-all">{order.buyer.email}</p>
+      <p>{wa ? <a className="hover:underline" href={wa} target="_blank" rel="noopener">{order.buyer.phone}</a> : order.buyer.phone}</p>
+    </Row>
+    {order.dropshipper && <Row label="Dropshipper">{order.dropshipper.name} · {order.dropshipper.phone}</Row>}
+    <Row label={order.address ? 'Alamat' : 'Pengiriman'}>
+      {order.address ? <><p>{order.address.line}</p><p className="text-muted-foreground">{order.address.region}{order.address.postalCode && ` ${order.address.postalCode}`}</p></> : <p>Ambil di Toko</p>}
+    </Row>
+    {order.address && <Row label="Kurir">{order.shipping.name}{order.shipping.estimate && ` · ${order.shipping.estimate}`} · {formatNumber(order.shipping.grams)} g</Row>}
+    <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
+    {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
+    <Row label="Stok">{order.stockStatus === 'reduced' ? 'Telah Dikurangi' : 'Belum Dikurangi'}</Row>
+    {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
+    {order.refundReason && <Row label="Alasan refund"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
+    <StaffNote order={order} />
+  </aside>
+}
+
+function StaffNote({ order }: { order: AdminOrder }) {
+  const [note, setNote] = useState(order.staffNote)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setNote(order.staffNote), [order.staffNote])
+  async function save() {
+    setBusy(true)
+    try { await request(`/api/admin/shopkit/orders/${encodeURIComponent(order.number)}/note`, 'PUT', { note }); toast.success('Catatan disimpan.') }
+    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan catatan.') } finally { setBusy(false) }
+  }
+  return <Row label="Catatan staf">
+    <Textarea rows={3} maxLength={STAFF_NOTE_MAX} placeholder="Hanya terlihat oleh staf." value={note} onChange={(e) => setNote(e.target.value)} />
+    {note !== order.staffNote && <Button size="sm" className="mt-2" disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}Simpan Catatan</Button>}
+  </Row>
+}

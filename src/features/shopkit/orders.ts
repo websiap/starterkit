@@ -9,6 +9,7 @@ import { quoteShipping } from './couriers'
 import { nextInvoiceNumber } from './general'
 import { REFUND_REASON_MAX, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { applyUniqueCode, pickUniqueCode, type UniqueCodeMode } from './payment'
+import { rupiah } from './format'
 import { listBankAccounts } from './payments'
 import { matches, priceFor } from './pricing'
 import { getProduct, refreshStockTotal, writeHistory } from './products'
@@ -212,7 +213,7 @@ export function reportPayment(storage: Storage, number: string, secret: string, 
     const reduce = row.stock_status === 'not_reduced' && getSetting(sql, 'shopkit.reduceStockOn') === 'buyer_confirm'
     sql.exec(`UPDATE shopkit_orders SET payment_status = 'confirmable', stock_status = ?, updated_at = ? WHERE id = ?`, reduce ? 'reduced' : row.stock_status, now, row.id)
     if (reduce) moveOrderStock(sql, row.id, row.number, -1, 'checkout')
-    event(sql, row.id, 'payment_reported', `${input.fromBank} a.n. ${input.fromName}, ${input.amount}`)
+    event(sql, row.id, 'payment_reported', `${rupiah(input.amount)} dari ${input.fromBank} a.n. ${input.fromName}`)
     return { ok: true }
   })
 }
