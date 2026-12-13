@@ -814,27 +814,77 @@ export default function VideoEditor() {
                     onChange={(e) => setRange(clampRange(range.surah, range.from, Number(e.target.value)))}
                     className="h-10 rounded-lg border border-input bg-background px-3 text-sm"
                   />
-                  <div className="flex gap-1.5">
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => setRange(clampRange(range.surah, range.from, range.from))}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-accent"
+                    >
+                      Satu ayat saja
+                    </button>
+                  </div>
+                </div>
+
+                {/* Curated random verses */}
+                <div className="space-y-3 border-t border-border pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Acak ayat pilihan
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setThemeFilter('all')}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                        themeFilter === 'all' ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-accent'
+                      }`}
+                    >
+                      Semua
+                    </button>
+                    {CURATED_THEMES.map((th) => (
+                      <button
+                        key={th}
+                        type="button"
+                        onClick={() => setThemeFilter(th)}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                          themeFilter === th ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-accent'
+                        }`}
+                      >
+                        {CURATED_THEME_LABELS[th].id}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         if (filteredCurated.length === 0) return
-                        const p = filteredCurated[Math.floor(Math.random() * filteredCurated.length)]
+                        const candidates = filteredCurated.filter(
+                          (c) => !(c.surah === range.surah && c.fromAyah === range.from && c.toAyah === range.to),
+                        )
+                        const pool = candidates.length > 0 ? candidates : filteredCurated
+                        const p = pool[Math.floor(Math.random() * pool.length)]
                         setRange(clampRange(p.surah, p.fromAyah, p.toAyah))
                       }}
-                      className="inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-lg border border-border text-xs font-medium hover:bg-accent"
+                      disabled={filteredCurated.length === 0}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-95 disabled:opacity-50"
                     >
-                      <Shuffle className="size-3.5" /> Acak
+                      <Shuffle className="size-3.5" />
+                      Acak ayat
                     </button>
                     <button
                       type="button"
                       onClick={() => setListOpen(true)}
-                      className="inline-flex h-10 items-center justify-center rounded-lg border border-border px-2.5 text-xs hover:bg-accent"
-                      aria-label="Pilih dari daftar"
+                      disabled={filteredCurated.length === 0}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-xs font-medium hover:bg-accent disabled:opacity-50"
                     >
-                      <List className="size-4" />
+                      <List className="size-3.5" />
+                      Pilih dari daftar · {filteredCurated.length} ayat
                     </button>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Dipilih dari ayat-ayat nasihat &amp; doa yang utuh maknanya agar tidak terpotong dari konteks.
+                  </p>
                 </div>
               </div>
 
