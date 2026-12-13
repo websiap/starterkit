@@ -108,6 +108,7 @@ describe('denial', () => {
   it('separates a missing scope (an OAuth challenge) from a missing role', () => {
     const [tool] = [...registryOf({ 'shop.users': echo({ access: 'admin' }).tool }).values()]
     expect(denial(tool!, caller('admin'))).toBeNull()
+    expect(denial(tool!, { ...caller('admin'), adminTools: false })).toBe('forbidden')
     expect(denial(tool!, caller('member'))).toBe('forbidden')
     expect(denial(tool!, caller('admin', ['mcp:write']))).toBe('insufficient_scope')
   })
