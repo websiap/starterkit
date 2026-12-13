@@ -358,6 +358,14 @@ export default function ImageEditor() {
     return `${arabic}\n\n"${trans}"\n— ${ref}\n${window.location.href}`
   }
 
+  function trackHit(kind: 'image_export' | 'video_export') {
+    fetch('/api/sebarayat/hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    }).catch(() => {})
+  }
+
   function handleDownloadPng() {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -366,6 +374,7 @@ export default function ImageEditor() {
     link.download = `sebarayat-${range.surah}-${ayahPart}.png`
     link.href = canvas.toDataURL('image/png')
     link.click()
+    trackHit('image_export')
   }
 
   async function handleShare() {
@@ -381,6 +390,7 @@ export default function ImageEditor() {
       if (!navigator.canShare || navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({ files: [file], text: caption, title })
+          trackHit('image_export')
           return
         } catch (err) {
           if ((err as Error).name === 'AbortError') return

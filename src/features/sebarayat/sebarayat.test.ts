@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
-import { call } from '../../../tests/helpers'
+import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from './settings'
 
 describe('sebarayat plugin', () => {
@@ -20,32 +20,85 @@ describe('sebarayat plugin', () => {
     expect(settings['sebarayat.sourceCredit']).toBe(DEFAULT_SOURCE_CREDIT)
   })
 
-  it('records daily hit counters and aggregates summary', async () => {
-    const db = database(env)
-    expect(await db.sebarayatSummary()).toEqual({
-      curatedCount: 0,
-      reciterCount: 0,
-      imageExports: 0,
-      videoExports: 0,
-    })
+  it('serves built-in curated verses and reciters publicly, and records hits', async () => {
+    const curRes = await call('/api/sebarayat/curated')
+    expect(curRes.status).toBe(200)
+    const curBody = (await curRes.json()) as { items: Array<{ surah: number; theme: string }> }
+    expect(curBody.items.length).toBeGreaterThanOrEqual(30)
+    expect(new Set(curBody.items.map((i) => i.theme)).size).toBe(7)
 
-    await db.sebarayatRecordHit('image_export', '2026-12-13')
-    await db.sebarayatRecordHit('image_export', '2026-12-13')
-    await db.sebarayatRecordHit('video_export', '2026-12-13')
+    const recRes = await call('/api/sebarayat/reciters')
+    expect(recRes.status).toBe(200)
+    const recBody = (await recRes.json()) as { items: Array<{ slug: string }> }
+    expect(recBody.items.length).toBeGreaterThanOrEqual(6)
 
-    expect(await db.sebarayatSummary()).toEqual({
-      curatedCount: 0,
-      reciterCount: 0,
-      imageExports: 2,
-      videoExports: 1,
-    })
+    const badHit = await call('/api/sebarayat/hit', { method: 'POST', body: { kind: 'invalid' } })
+    expect(badHit.status).toBe(400)
+
+    const okHit = await call('/api/sebarayat/hit', { method: 'POST', body: { kind: 'image_export' } })
+    expect(okHit.status).toBe(200)
+    const sum = await database(env).sebarayatSummary()
+    expect(sum.imageExports).toBe(1)
   })
 
-  it('serves built-in curated verses publicly when table is empty', async () => {
-    const res = await call('/api/sebarayat/curated')
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { items: Array<{ surah: number; theme: string; title: string }> }
-    expect(body.items.length).toBeGreaterThanOrEqual(30)
-    expect(new Set(body.items.map((i) => i.theme)).size).toBe(7)
+  it('protects admin routes and supports curated & reciter CRUD + seed', async () => {
+    const anon = await call('/api/admin/sebarayat/summary')
+    expect(anon.status).toBe(401)
+
+    const { cookie } = await bootstrapAdmin('admin')
+
+    // Seed curated
+    const seedCur = await call('/api/admin/sebarayat/curated/seed', { method: 'POST', cookie, body: {} })
+    expect(seedCur.status).toBe(200)
+    const seedCurBody = (await seedCur.json()) as { inserted: number }
+    expect(seedCurBody.inserted).toBeGreaterThanOrEqual(30)
+
+    // Create, update, delete curated
+    const createdCur = await call('/api/admin/sebarayat/curated', {
+      method: 'POST',
+      cookie,
+      body: { surah: 1, fromAyah: 1, toAyah: 7, theme: 'doa', title: 'Al-Fatihah', sortOrder: 1, active: true },
+    })
+    expect(createdCur.status).toBe(201)
+    const { item: curItem } = (await createdCur.json()) as { item: { id: string; title: string } }
+
+    const updatedCur = await call(`/api/admin/sebarayat/curated/${curItem.id}`, {
+      method: 'PUT',
+      cookie,
+      body: { surah: 1, fromAyah: 1, toAyah: 7, theme: 'ibadah', title: 'Ummul Kitab', sortOrder: 1, active: true },
+    })
+    expect(updatedCur.status).toBe(200)
+
+    const deletedCur = await call(`/api/admin/sebarayat/curated/${curItem.id}`, { method: 'DELETE', cookie })
+    expect(deletedCur.status).toBe(200)
+
+    // Seed reciters & test duplicate slug 409
+    const seedRec = await call('/api/admin/sebarayat/reciters/seed', { method: 'POST', cookie, body: {} })
+    expect(seedRec.status).toBe(200)
+
+    const dupRec = await call('/api/admin/sebarayat/reciters', {
+      method: 'POST',
+      cookie,
+      body: { slug: 'alafasy', name: 'Dup', audioBaseUrl: 'https://example.com/audio', quranComId: 7 },
+    })
+    expect(dupRec.status).toBe(409)
+
+    const newRec = await call('/api/admin/sebarayat/reciters', {
+      method: 'POST',
+      cookie,
+      body: { slug: 'custom-qari', name: 'Qari Kustom', audioBaseUrl: 'https://example.com/audio', quranComId: null },
+    })
+    expect(newRec.status).toBe(201)
+    const { item: recItem } = (await newRec.json()) as { item: { id: string } }
+
+    const delRec = await call(`/api/admin/sebarayat/reciters/${recItem.id}`, { method: 'DELETE', cookie })
+    expect(delRec.status).toBe(200)
+
+    // Summary reflects seeded counts
+    const sumRes = await call('/api/admin/sebarayat/summary', { cookie })
+    expect(sumRes.status).toBe(200)
+    const sum = (await sumRes.json()) as { curatedCount: number; reciterCount: number }
+    expect(sum.curatedCount).toBeGreaterThanOrEqual(30)
+    expect(sum.reciterCount).toBeGreaterThanOrEqual(6)
   })
 })

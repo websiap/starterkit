@@ -3,16 +3,17 @@
 ## Status
 
 - Worktree: `/Users/fadlee/Projects/websiap-starterkit-sebarayat` on `usecase/sebarayat` (branched from `main` at `2103a7da9`), **not pushed** yet.
-- Phases 0 (`9f2ba09e6`), 1 (`a74e339cb`), and **Phase 2 (Image Mode full features & PWA)** complete and verified (`init-project --check`, `bun run check`, `bun run test` 63/63 files, `bun run build`, and live browser QA on `localhost:5184`).
-- Static Quran dataset in `public/data/` (114 surahs, 6,236 verses, Kemenag RI + Uthmani + QCF v2 glyphs, 4.97 MB). Full 3-step Image Mode editor live at `/` with curated verses, word-range excerpts, 7 templates, local photo background, Social & Logo block, Web Share, `ID | EN`, and `public/sebarayat-sw.js`.
+- Phases 0 (`9f2ba09e6`), 1 (`a74e339cb`), 2 (`32c2d75f0`), and **Phase 3 (Admin Console)** complete and verified (`init-project --check`, `bun run check`, `bun run test` 63/63 files, `bun run build`).
+- Static Quran dataset in `public/data/` (114 surahs, 6,236 verses, Kemenag RI + Uthmani + QCF v2 glyphs, 4.97 MB). Full 3-step Image Mode editor live at `/`; Admin Console live at `/app`, `/admin/sebarayat/ayat`, `/admin/sebarayat/qari`, and `/admin/settings`.
 
 ## Next
 
-1. Start **Phase 3 (Admin Console)**:
-   - 3.1 Admin CRUD for curated verses (`/admin/sebarayat/ayat`) with `DataTable`, `FormSheet`, `ConfirmDialog`, and bulk-seed button.
-   - 3.2 Admin CRUD for reciters (`/admin/sebarayat/qari`) and review `/admin/settings`.
-   - 3.3 Usage counters (`POST /api/sebarayat/hit`) and `StatCard` summary on `/app` & `/admin`.
-2. Then **Phase 4 (Video Mode `/video`)**: reciter audio player, phrase splitting & word timing, moving background/cover, and client-side WebCodecs encoder.
+1. Start **Phase 4 (Video Mode `/video`)**:
+   - 4.1 `/video` public `spaPage` + Image ⇄ Video tab switcher preserving verse & design settings + reciter audio loader & Web Audio preview player with scrubber.
+   - 4.2 Text display modes (*Per ayat*, *Sorot ayat dibaca*, *Frasa mengikuti bacaan*) + waqf-aware phrase splitter (`lib/phrases.ts` + tests) + word-by-word glow.
+   - 4.3 Word & phrase timing (Quran.com API per-word timing, length estimator, interactive Tap-sync).
+   - 4.4 Moving background (Ken Burns / gradient), local background video upload (MP4/WebM/MOV), and Video Cover (thumbnail) frame.
+   - 4.5 Client-side video encoder (deterministic `<canvas>` + WebCodecs + muxer, Download & Share).
 
 ## Good to know
 

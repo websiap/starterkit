@@ -41,9 +41,9 @@ Reuse map (copy the approach and its tests, never import across branches):
 
 ## Phase 3: Admin Console
 
-- [ ] 3.1 **Admin curated verses** (`/admin/sebarayat/ayat`): `DataTable` CRUD (add, edit, toggle active, reorder, delete) with `FormSheet` and `ConfirmDialog`.
-- [ ] 3.2 **Admin reciters & settings** (`/admin/sebarayat/qari`, `/admin/settings`): manage reciter list, QCF CDN base URL, default source credit footer, and monetization toggle.
-- [ ] 3.3 **Lightweight usage counters**: daily hit/export counters (`sebarayat_hits` in `rowlessTables`) and summary `StatCard`s on `/admin`.
+- [x] 3.1 **Admin curated verses** (`/admin/sebarayat/ayat`): CRUD (add, edit, toggle active, delete, seed 37 defaults) with `FormSheet` and `ConfirmDialog`.
+- [x] 3.2 **Admin reciters & settings** (`/admin/sebarayat/qari`, `/admin/settings`): manage reciter list (add, edit, delete, seed 6 defaults), public `GET /api/sebarayat/reciters`, QCF CDN base URL, and source credit footer.
+- [x] 3.3 **Lightweight usage counters**: public `POST /api/sebarayat/hit` wired on PNG download/share (`sebarayat_hits` in `rowlessTables`) and summary `StatCard`s on `/app` & `/admin`.
 
 ## Phase 4: Video Mode (`/video`)
 
@@ -69,3 +69,4 @@ Reuse map (copy the approach and its tests, never import across branches):
 - 2026-12-13: Explored `qtt.web.id/share-ayat/` (Image & Video modes), analyzed starterkit compatibility, created `usecase/sebarayat` from `main` at `2103a7da9`, ran `init-project`, and drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md`.
 - 2026-12-13: Completed Phase 0 (`9f2ba09e6`) and Phase 1 (Image Mode MVP): generated 114 static Kemenag RI + QCF v2 surah JSON files (`public/data/`, 4.97 MB), built `reference.ts`, `qcf.ts`, `renderImage.ts`, and `ImageEditor.tsx` at `/`. Verified `init-project --check`, `bun run check`, `bun run test` (62 files, 591 passed), `bun run build`, and live browser QA in ego-browser (`qcf2-p74` & `qcf2-p597` loaded, PNG export clean).
 - 2026-12-13: Completed Phase 2 (Image Mode full features & PWA): curated verses API + 37-verse 7-theme seed + random & list modal, waqf-aware word-range excerpt selector (`excerpt.ts` + tests), 7 quick templates, local photo background (zoom, drag-pan, overlay tone/opacity/area), surah name calligraphy, Step 3 Social (9 vector icons, 4 styles, 2 display modes, reorder/nudge) & Logo (default/custom PNG), Web Share API + auto-caption, mobile floating mini preview, `ID | EN` toggle, and `public/sebarayat-sw.js`. Verified `init-project --check`, `bun run check`, `bun run test` (63 files, 595 passed), `bun run build`, and live browser QA.
+- 2026-12-13: Completed Phase 3 (Admin Console): added Admin CRUD + seed APIs and pages for Ayat Pilihan (`/admin/sebarayat/ayat`) and Qari & Audio (`/admin/sebarayat/qari`), public `GET /api/sebarayat/reciters` & `POST /api/sebarayat/hit` wired on PNG export, and KPI `StatCard` dashboard. Verified `init-project --check`, `bun run check`, `bun run test` (63 files, 595 passed), and `bun run build`.

@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { HitKind } from './contract'
+import type { CuratedInput, HitKind, ReciterInput } from './contract'
 import * as sebarayat from './server'
 
 const plugin = definePlugin({
@@ -43,6 +43,13 @@ const plugin = definePlugin({
   rpc: {
     sebarayatSummary: read(({ sql }: RpcContext) => sebarayat.summary(sql)),
     sebarayatListCurated: read(({ sql }: RpcContext, onlyActive?: boolean) => sebarayat.listCurated(sql, onlyActive)),
+    sebarayatSaveCurated: write(({ sql }: RpcContext, input: CuratedInput, id?: string) => sebarayat.saveCurated(sql, input, id)),
+    sebarayatDeleteCurated: write(({ sql }: RpcContext, id: string) => sebarayat.deleteCurated(sql, id)),
+    sebarayatSeedCurated: write(({ sql }: RpcContext) => sebarayat.seedCurated(sql)),
+    sebarayatListReciters: read(({ sql }: RpcContext, onlyActive?: boolean) => sebarayat.listReciters(sql, onlyActive)),
+    sebarayatSaveReciter: write(({ sql }: RpcContext, input: ReciterInput, id?: string) => sebarayat.saveReciter(sql, input, id)),
+    sebarayatDeleteReciter: write(({ sql }: RpcContext, id: string) => sebarayat.deleteReciter(sql, id)),
+    sebarayatSeedReciters: write(({ sql }: RpcContext) => sebarayat.seedReciters(sql)),
     sebarayatRecordHit: write(({ sql }: RpcContext, kind: HitKind, day?: string) => sebarayat.recordHit(sql, kind, day)),
   },
 })
