@@ -2,31 +2,33 @@
 
 ## Where the work stands
 
-- **Phase 0 and Phase 1 complete and committed locally (not pushed)** in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`.
-- Verified with `bun run init-project --check`, `bun run check`, `bun run build`, and `bun run test` (64 files, 618 passed, 1 skipped — including `src/features/flowkit/flowkit.test.ts` and `tests/backup-lock.test.ts`).
-- `src/project/config.ts` and dashboard routes/UI (`/api/flowkit/*`, `/app/flows/*`) are not added yet; starter UI remains active until Phase 2.
+- **Phase 0, Phase 1, and Phase 2 complete and committed locally (not pushed)** in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`.
+- Verified with `bun run init-project --check`, `bun run check`, `bun run build` (Worker bundle `290.23 kB` gzip, client `/app` bundle `15.74 kB` gzip), and `bun run test` (62 files, 597 passed, 7 skipped — `home` and `notes` disabled).
+- Flowkit now has a working end-to-end MVP: public `/` landing, `/app` SPA (Alur, Editor Alur, Riwayat, Koneksi, Datastore), management APIs (`/api/flowkit/*`), external webhook endpoint (`/api/hooks/:token`), 7 core apps, linear engine (`steps`), and chunked DO `alarm` job queue.
 
 ## Next
 
-- Start **Phase 2** in [PLAN.md](PLAN.md):
-  - **2.1**: Thin management API routes under `src/features/flowkit/routes/api/flowkit/` (catalog, folders, flows, steps, test-step, executions, connections, datastore).
-  - **2.2**: Add `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, disable `home` and `notes`), `src/project/installer.json`, and public `/` view.
-  - **2.3–2.4**: Build React SPA pages in `src/features/flowkit/app/` and `client.ts` (Alur, Editor Alur with variable picker & Uji langkah, Riwayat Eksekusi, Koneksi, Datastore).
-  - **2.5**: Run full verification + browser smoke test (desktop and 390 px mobile).
+- Optional: run a quick local browser smoke test (`bun run dev`, sign in as `admin` / `Password123!@#`, verify desktop & 390 px mobile).
+- Start **Phase 3** in [PLAN.md](PLAN.md) — high-value external integrations (reusing sibling `usecase/*` branch patterns documented in `AGENTS.project.md`):
+  - **3.1** Telegram Bot (`sapabot` + `server-manager`)
+  - **3.2** WhatsApp Cloud API & GOWA (`sapabot`)
+  - **3.3** Email SMTP (starter `mail/smtp.ts`) + optional Email Routing (`mailbox`)
+  - **3.4** Google Sheets Service Account JWT (`sheetapi`)
+  - **3.5** AI OpenAI / Anthropic / OpenRouter direct `fetch` (`sapabot`)
+  - **3.6** RSS polling + Slack / Discord webhooks
 
 ## What exists
 
-- Project identity: Worker `flowkit`, Durable Object `FlowkitDb` (`wrangler.jsonc`, `src/durable-objects.ts`, `package.json`).
-- Docs: `AGENTS.project.md`, `docs/flowkit/SPEC.md`, `docs/flowkit/PLAN.md`, `docs/flowkit/HANDOFF.md`, `docs/flowkit/spec-interactive.html` (published at `https://8ed799d2.ht-ml.app/`).
-- Core plugin (`src/features/flowkit/`):
-  - `schema.ts` (`flowkit_0001_init`), `contract.ts`, `settings.ts`, `crypto.ts` (AES-GCM via `SETTINGS_KEY` + HMAC/WebCrypto), `template.ts` (eval-free `{{step.path}}` resolver).
-  - `apps/` (`types.ts`, `ssrf.ts`, `core.ts`, `registry.ts`): 7 core built-in apps (`webhook`, `scheduler`, `http`, `filter`, `formatter`, `delay`, `datastore`).
-  - `server.ts` (atomic SQLite CRUD & job queue), `engine.ts` (linear `steps(...)` runner & chunked `Db.alarm()` dispatcher), `plugin.ts`, `routes/api/hooks/[token].ts` (`serverApi`).
-  - `flowkit.test.ts` (Workerd end-to-end tests).
+- Project config & metadata: `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, `disabled: ['home', 'notes']`), `src/project/installer.json`, `wrangler.jsonc`, `src/durable-objects.ts`.
+- Docs: `AGENTS.project.md`, `docs/flowkit/SPEC.md`, `docs/flowkit/PLAN.md`, `docs/flowkit/HANDOFF.md`, `docs/flowkit/spec-interactive.html` (`https://8ed799d2.ht-ml.app/`).
+- Plugin `src/features/flowkit/`:
+  - Core & Engine: `schema.ts`, `contract.ts`, `settings.ts`, `crypto.ts`, `template.ts`, `server.ts`, `engine.ts`, `plugin.ts`, `apps/{types,ssrf,core,registry}.ts`.
+  - API Routes: `routes/api/hooks/[token].ts` (`serverApi`), `routes/api/flowkit/{catalog,folders,flows,executions,connections,datastore}/**`.
+  - Public & SPA UI: `client.ts`, `routes/public/index.tsx`, `routes/app/**`, `routes/admin/index.tsx`, `app/{FlowsPage,FlowEditorPage,ExecutionsPage,ConnectionsPage,DatastorePage}.tsx`.
+  - Tests: `flowkit.test.ts`, `routes.test.ts`.
 
 ## Good to know
 
-- Cloudflare Workers `DurableObjectStub<Db>` RPC types reject recursive `JsonValue` (`TS2589`) and `unknown` (`never`). Keep RPC payload/return JSON types bounded (`Json0`..`Json2` → `JsonValue` in `contract.ts`).
-- Every `steps(...)` RPC method and `alarm` must execute `ctx.write(...)` as its first operation so `tests/backup-lock.test.ts` observes it waiting while a backup holds the lock.
-- Automatisch reference source is cached locally at `~/.opensrc/repos/github.com/automatisch/automatisch/main`.
-- Sibling `usecase/*` branches (`sapabot`, `qris-bridge`, `sheetapi`, `mailbox`, `server-manager`) hold reusable patterns for Phase 3 integrations (listed in `AGENTS.project.md`).
+- Keep RPC JSON types bounded (`Json0`..`Json2` → `JsonValue` in `contract.ts`) to avoid `TS2589` with `DurableObjectStub<Db>` and Hono `c.json()`.
+- Every `steps(...)` RPC and `alarm` must run `ctx.write(...)` as its first operation so `tests/backup-lock.test.ts` passes.
+- Local dev data lives at `.wrangler/state/v3/do/flowkit-FlowkitDb/`.

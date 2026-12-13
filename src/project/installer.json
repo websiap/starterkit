@@ -1,0 +1,4 @@
+{
+  "title": "Flowkit",
+  "description": "Otomasi alur kerja self-hosted di Cloudflare Workers. Rangkai webhook, jadwal otomatis, filter, formatter, delay, datastore, dan HTTP request tanpa Redis atau Postgres."
+}

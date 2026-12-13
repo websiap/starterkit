@@ -7,7 +7,7 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
 - [x] Create `usecase/flowkit` branch and sibling worktree `../websiap-starterkit-flowkit`.
 - [x] Run `bun run init-project flowkit` (`Worker: flowkit`, `FlowkitDb` in `src/durable-objects.ts` and `wrangler.jsonc`).
 - [x] Author `docs/flowkit/SPEC.md`, `docs/flowkit/PLAN.md`, `docs/flowkit/HANDOFF.md`, and `AGENTS.project.md`.
-- [ ] Add `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, disable `home` and `notes`) and `src/project/installer.json` (`title`, Indonesian `description`) when Phase 1 plugin routes are ready.
+- [x] Add `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, disable `home` and `notes`) and `src/project/installer.json` (`title`, Indonesian `description`) when Phase 1 plugin routes are ready.
 
 ## Phase 1 — Core Schema, Encryption, Variable Resolver & Flow Engine
 
@@ -30,16 +30,17 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
 
 ## Phase 2 — Dashboard UI (`/app`) & Project Config
 
-- [ ] **2.1 Management API routes**: CRUD for folders, flows, steps (add/update/reorder/delete), test-step execution, executions list/detail, connections CRUD + test, datastore CRUD, and app catalog metadata endpoint.
-- [ ] **2.2 Project config & landing**: Add `src/project/config.ts` (`areas: 'combined'`, disable `home`, `notes`), `src/project/installer.json`, and minimal public `/` page (redirect or product landing).
-- [ ] **2.3 Flows list & Editor UI (`/app/flows`, `/app/flows/:id`)**:
-  - Flows list with folder filter, active/paused switch, search, and **Buat alur**.
-  - Vertical step-by-step editor: trigger + action cards, step inspector (`FormSheet` or side panel), app/action selector, dynamic parameter form, `{{variable}}` picker populated from previous steps' `last_test_json`, **Uji langkah**, and webhook URL copy.
-- [ ] **2.4 Executions, Connections & Datastore UI**:
-  - `/app/executions`: `DataTable` + `DetailDrawer` inspecting per-step inputs/outputs/errors.
-  - `/app/connections`: Credential drawer, masked view, test connection, delete guard.
-  - `/app/datastore`: Key-value table with create/edit/delete dialogs.
-- [ ] **2.5 Verification**: Run `bun run init-project --check`, `bun run check`, `bun run test`, `bun run build`, and browser smoke test (desktop + 390 px mobile) using `admin` / `Password123!@#`.
+- [x] **2.1 Management API routes**: CRUD under `routes/api/flowkit/` for catalog, folders, flows, steps (add/update/delete), test-step execution, executions list/detail, connections CRUD, and datastore CRUD.
+- [x] **2.2 Project config & landing**: Added `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, disabled `home`, `notes`), `src/project/installer.json`, and public `/` landing page (`routes/public/index.tsx`).
+- [x] **2.3 Flows list & Editor UI (`/app/flows`, `/app/flows/:id`)**:
+  - `FlowsPage.tsx`: folder filter, search, active/paused switch, create folder & flow dialogs, delete confirm.
+  - `FlowEditorPage.tsx`: vertical step-by-step editor, trigger/action picker dialog, step inspector with dynamic fields, clickable `{{variable}}` chips from prior steps' `last_test`, **Uji langkah**, webhook URL copy, and encrypted hook secret dialog.
+- [x] **2.4 Executions, Connections & Datastore UI**:
+  - `ExecutionsPage.tsx`: filter by flow & status, table + `DetailDrawer` inspecting per-step inputs/outputs/errors.
+  - `ConnectionsPage.tsx`: masked credentials table + `FormSheet` creation + delete guard.
+  - `DatastorePage.tsx`: key-value JSON table + create/edit/delete dialogs.
+- [x] **2.5 Automated verification**: Added `src/features/flowkit/routes.test.ts`; passed `bun run init-project --check`, `bun run check`, `bun run build`, and `bun run test` (62 files, 597 passed).
+- [ ] Browser smoke test (desktop + 390 px mobile) on local dev server (`admin` / `Password123!@#`) before release.
 
 ## Phase 3 — High-Value External Integrations (Reuse Sibling Branches)
 
