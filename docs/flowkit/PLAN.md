@@ -11,10 +11,10 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
 
 ## Phase 1 — Core Schema, Encryption, Variable Resolver & Flow Engine
 
-- [ ] **1.1 Plugin skeleton & schema**: Create `src/features/flowkit/plugin.ts` with `flowkit_0001_init` migration, `settings.ts` (retention days, HTTP timeout), and `contract.ts` (types & validators).
-- [ ] **1.2 Crypto & Connection storage**: Reuse WebCrypto helpers (`usecase/qris-bridge` `crypto.ts` + starter `SETTINGS_KEY` AES-GCM pattern) for encrypted `flowkit_connections` and `hook_secret_enc`. Add unit tests ensuring secrets are never returned in API responses.
-- [ ] **1.3 Template variable resolver**: Build pure, eval-free `{{stepId.path}}` resolver supporting native type preservation and string interpolation, with thorough edge-case tests.
-- [ ] **1.4 App registry & 7 Core Built-in Apps**:
+- [x] **1.1 Plugin skeleton & schema**: Create `src/features/flowkit/plugin.ts` with `flowkit_0001_init` migration, `settings.ts` (retention days, HTTP timeout, max steps, min schedule interval), and `contract.ts` (types & validators).
+- [x] **1.2 Crypto & Connection storage**: Reuse WebCrypto helpers (`usecase/qris-bridge` `crypto.ts` + starter `@/features/settings/crypto` `SETTINGS_KEY` AES-GCM) for encrypted `flowkit_connections` and `hook_secret_enc`. Verified with Workerd tests ensuring secrets are never returned in API responses.
+- [x] **1.3 Template variable resolver**: Build pure, eval-free `{{stepId.path}}` resolver (`template.ts`) supporting native type preservation, string interpolation, bracket access, and prototype-traversal blocking.
+- [x] **1.4 App registry & 7 Core Built-in Apps** (`apps/`):
   - `webhook` (`catchRawWebhook`, `respondWith`)
   - `scheduler` (`everyNMinutes`, `everyHour`, `everyDay`, `everyWeek`)
   - `http` (`customRequest` with SSRF guard + timeout)
@@ -22,11 +22,11 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
   - `formatter` (`text`, `number`, `dateTime`, `json`)
   - `delay` (`delayFor`, `delayUntil`)
   - `datastore` (`getValue`, `setValue`, `deleteValue`)
-- [ ] **1.5 Linear Flow Engine & Job Queue (`alarm`)**:
-  - Implement `iterateSteps` runner using `steps(...)` RPC (network outside write lock).
-  - Implement `flowkit_jobs` queue + chunked `Db.alarm()` dispatcher (adapted from `usecase/sapabot` `automation/runner.ts` and `usecase/qris-bridge` `bridge.ts`), including delay resume, cron reschedule, stuck-lease reclaim, and retry backoff.
-  - Wire `serverApi: { prefix: '/api/hooks', cors: true }` for `ALL /api/hooks/:hookToken` (sync & async modes, secret/HMAC verification, test payload capture).
-- [ ] **1.6 Workerd tests**: End-to-end tests in `src/features/flowkit/*.test.ts` covering webhook sync/async, filter stop, formatter transforms, HTTP action (mocked `fetch`), delay + `alarm()` resume, scheduler tick, datastore CRUD, ownership isolation (404), and `tests/backup-lock.test.ts`.
+- [x] **1.5 Linear Flow Engine & Job Queue (`alarm`)**:
+  - Implement linear step runner (`engine.ts`) using `steps(...)` RPC (network outside write lock).
+  - Implement `flowkit_jobs` queue + chunked `Db.alarm()` dispatcher (max 3 jobs / 30 subrequests per tick, stuck-lease reclaim, retry backoff, daily execution pruning).
+  - Wire `serverApi: { prefix: '/api/hooks', cors: true }` for `ALL /api/hooks/:token` (sync & async modes, secret/HMAC-SHA256 verification, draft test payload capture).
+- [x] **1.6 Workerd tests**: End-to-end tests in `src/features/flowkit/flowkit.test.ts` plus full suite (`64 files, 618 passed`), including `tests/backup-lock.test.ts`, `bun run check`, `bun run build`, and `bun run init-project --check`.
 
 ## Phase 2 — Dashboard UI (`/app`) & Project Config
 
