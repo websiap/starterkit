@@ -8,20 +8,20 @@ Contract: [SPEC.md](SPEC.md). Current state: [HANDOFF.md](HANDOFF.md). Each phas
 - [x] Prove that `/:code` can live beside `/login`, `/app` and `/admin`, and measure rows written per visit (SPEC 5 and 9).
 - [x] Spec, plan, handoff, `AGENTS.project.md`.
 - [x] Scope: personal use by one owner (SPEC 1 and 3).
-- [ ] Confirm that a deleted code is never reused (SPEC 12).
+- [x] Confirmed with the plan: a deleted code is never reused (SPEC 12).
 
 ## Phase 1: links and redirect
 
 Result: create a link, share it, change its destination.
 
-- [ ] `contract.ts`: code, destination, title, tags, state; reserved words. Tests: schemes, credentials in the URL, own domain, case, length, and the reserved list against the registered routes.
-- [ ] Migration `pintaslink_0001_links`: links and tags.
-- [ ] `server.ts` and `plugin.ts`: create (collision retry), list, get, edit, delete to tombstone, resolve. Tests: the API needs a session, an unknown id is 404, a deleted code is not reusable.
-- [ ] Routes `/api/pintaslink/links`, `[id]`.
-- [ ] `routes/public/[code].tsx` with `next()`, and the 410 page. Tests: `GET` and `HEAD`, 302 and `no-store`, the starter's `/login`, `/app`, `/admin` and 404 unchanged, resolve answers while a backup holds the lock.
-- [ ] `settings.ts` (SPEC 10).
-- [ ] `/app/links` list and form, with the starter's data table, `FormSheet` and `ConfirmDialog`.
-- [ ] Replace the starter pages: `disabled: ['home', 'notes']`, `areas: 'combined'`, the Users entry hidden, and the plugin's `/`, `/app` and `/admin`. Do this together with the pages, not earlier.
+- [x] `contract.ts`: code, destination, title, tags, state; reserved words. Tests: schemes, credentials in the URL, own domain, case, length, and the reserved list against the registered routes.
+- [x] Migration `pintaslink_0001_links`: links and tags.
+- [x] `server.ts` and `plugin.ts`: create (collision retry), list, get, edit, delete to tombstone, resolve. Tests: the API needs a session, an unknown id is 404, a deleted code is not reusable.
+- [x] Routes `/api/pintaslink/links`, `[id]`.
+- [x] `routes/public/[code].tsx` with `next()`, and the 410 page. Tests: `GET` and `HEAD`, 302 and `no-store`, the starter's `/login`, `/app`, `/admin` and 404 unchanged, resolve answers while a backup holds the lock.
+- [x] `settings.ts` (SPEC 10).
+- [x] `/app/links` list and form, with the starter's data table, `FormSheet` and `ConfirmDialog`.
+- [x] Replace the starter pages: `disabled: ['home', 'notes']`, `areas: 'combined'`, the Users entry hidden, and the plugin's `/`, `/app` and `/admin`. Do this together with the pages, not earlier.
 - [ ] Browser check, desktop and phone.
 
 ## Phase 2: QR codes
