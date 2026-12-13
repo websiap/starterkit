@@ -133,7 +133,8 @@ Prove the hosting before building on it; each item is a test or a recorded check
       document's schemas; `$ref`s resolve. `full-data.test.ts` parses the real files.
 - [x] `/dokumentasi` link; SPEC "OpenAPI".
 - [ ] Lint with an external validator (`bunx @redocly/cli lint`); blocked for the agent (package download), user's call.
-- [ ] Release.
+- [x] Released in `wilayah/v0.4.0` (`cac6dfb`, after merging the starter's backup-note slot).
+- [x] Checked on https://wilayah.websiap.my.id/ after the upgrade (Log).
 
 ### Later (pick with the user)
 - cahyadsn's `pulau`/`luas`/`penduduk` data.
@@ -231,3 +232,11 @@ Prove the hosting before building on it; each item is a test or a recorded check
   tests use the same schemas. Served by the Worker rather than as a static file, for an absolute `servers` URL per
   installation; its ETag hashes the document, since the data version does not change when the app does. Mutations
   checked: a wrong `Village` schema and a missing operation both fail the tests. All 11,541 regenerated files parse.
+- 2026-12-13: Tagged `wilayah/v0.4.0` at `cac6dfb` (merge of `origin/usecase/wilayah`, which CI had updated from
+  `main`); package checked (`release.json` 0.4.0, title and description, 11,573 files); Release run 49084718934 and
+  CI 49084670487 passed.
+- 2026-12-13: Production upgraded to 0.4.0 (`/api/version` `cac6dfb`). `/api/v1/openapi.json`: 200, 30 KB,
+  `servers` https://wilayah.websiap.my.id/api/v1, CORS `*`, `max-age=3600`, ETag and `304`; 13 paths, 21 schemas,
+  Cahya DSN credited. Twelve production answers (one per GET, `export/villages/33.json` and a corrected search
+  included) parse with the document's schemas. `/dokumentasi` links it. Suggested to the user: keep `pulau`/`luas`/
+  `penduduk` in this project as new files and endpoints, not a new usecase; not decided.

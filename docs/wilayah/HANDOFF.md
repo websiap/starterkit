@@ -3,7 +3,7 @@
 ## Status
 
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
-tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
+tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.4.0` on 2026-12-13, earlier `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
 Phases 0–10 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,543,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
@@ -11,14 +11,14 @@ version `20260213-2cd4808e`, built by `bun run wilayah:build`) and Worker endpoi
 the OpenAPI document `GET /api/v1/openapi.json`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
 `/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled. `check` and `test`
-are green (70 files, 671 passed, 9 skipped by design: see PLAN Log, Phase 4).
+are green (70 files, 672 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phase 10 (OpenAPI) is done and committed, not released; production runs 0.3.0. Open: lint the document with an
-external validator (`bunx @redocly/cli lint` on a dump of `openApiDocument`; the agent was not allowed to download
-it), then release 0.4.0 when the user asks. After that: PLAN "Later" (cahyadsn's `pulau`/`luas`/`penduduk` data);
-run `bun run wilayah:update --check` now and then for new source data.
+Nothing in progress. https://wilayah.websiap.my.id/ runs 0.4.0 (OpenAPI), checked (PLAN Log). Optional: lint the
+document with `bunx @redocly/cli lint` (the agent may not download it). Open question for the user: cahyadsn's
+`pulau`/`luas`/`penduduk` data, suggested as new files and endpoints in this project (PLAN "Later"); first step is
+to check what those sources hold and how often they change. Run `bun run wilayah:update --check` now and then.
 
 ## Good to know
 
