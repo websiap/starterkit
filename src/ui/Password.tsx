@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
-import { PASSWORD_MIN } from '@/app.config'
+import { PASSWORD_MIN, you } from '@/app.config'
 import { request } from '@/ui/shared'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
@@ -64,7 +64,7 @@ export default function Password({ forced = false, login }: { forced?: boolean; 
     <div>
       <h1 className="text-3xl font-semibold">{forced ? 'Buat kata sandi baru' : 'Ganti kata sandi'}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{forced
-        ? 'Akun Anda masih memakai kata sandi sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan kata sandi baru.'
+        ? you('Akun Anda masih memakai kata sandi sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan kata sandi baru.', 'Akunmu masih memakai kata sandi sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan kata sandi baru.')
         : 'Setelah berhasil, masuk kembali dengan kata sandi baru.'}</p>
     </div>
     <Card>
