@@ -387,6 +387,8 @@ export type RenderPayload = {
   logoImage: HTMLImageElement | null
   arabicExcerpt: WordRange | null
   translationExcerpt: WordRange | null
+  /** Optional 0..1 opacity applied only to the verse text block (for smooth video fades). */
+  textOpacity?: number
 }
 
 type ArabicToken = {
@@ -567,7 +569,9 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
     logoImage,
     arabicExcerpt,
     translationExcerpt,
+    textOpacity = 1,
   } = payload
+  const verseAlpha = Math.max(0, Math.min(1, textOpacity))
   const { w, h } = ASPECT_RATIOS[design.ratio]
   if (canvas.width !== w) canvas.width = w
   if (canvas.height !== h) canvas.height = h
@@ -724,7 +728,7 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
   if (design.showSurahCalligraphy && surahArabic) {
     ctx.save()
     ctx.fillStyle = preset ? preset.defaultAccent : design.arabicColor
-    ctx.globalAlpha = 0.92
+    ctx.globalAlpha = 0.92 * verseAlpha
     ctx.font = `${calSize}px "Amiri", "Traditional Arabic", "Geeza Pro", serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -736,6 +740,7 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
   // 5. Arabic lines
   ctx.save()
   ctx.fillStyle = design.arabicColor
+  ctx.globalAlpha = verseAlpha
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'right'
   if (design.arabicShadow > 0) {
@@ -774,6 +779,7 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
     y += Math.round(arabicSize * 0.3)
     ctx.save()
     ctx.fillStyle = design.translationColor
+    ctx.globalAlpha = verseAlpha
     ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
     ctx.textBaseline = 'middle'
     const align = design.translationAlign === 'justify' ? 'left' : design.translationAlign
@@ -792,7 +798,7 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
     y += Math.round(transSize * 0.5)
     ctx.save()
     ctx.fillStyle = preset ? preset.defaultAccent : design.translationColor
-    ctx.globalAlpha = preset ? 0.95 : 0.8
+    ctx.globalAlpha = (preset ? 0.95 : 0.8) * verseAlpha
     ctx.font = `600 ${refSize}px ${transFontCss}`
     ctx.textBaseline = 'middle'
     const align = design.translationAlign === 'justify' ? 'center' : design.translationAlign

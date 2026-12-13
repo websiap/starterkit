@@ -170,8 +170,29 @@ export function renderVideoFrame(
   // 2. Active verse phase
   const track = tracks[frame.verseIndex] ?? tracks[0]
 
-  // Mode A: Per verse — reuse full high-quality image renderer for active verse
+function easeInOut(t: number): number {
+  const c = Math.max(0, Math.min(1, t))
+  return c * c * (3 - 2 * c)
+}
+
+function verseFadeOpacity(localMs: number, durationMs: number, hasNext: boolean): number {
+  const fadeInMs = Math.min(380, durationMs * 0.25)
+  const fadeOutMs = Math.min(320, durationMs * 0.22)
+  if (fadeInMs > 0 && localMs < fadeInMs) {
+    return easeInOut(localMs / fadeInMs)
+  }
+  if (hasNext && fadeOutMs > 0 && localMs > durationMs - fadeOutMs) {
+    return easeInOut((durationMs - localMs) / fadeOutMs)
+  }
+  return 1
+}
+
+  // Mode A: Per verse — smooth fade-in / fade-out on text while keeping background/logo/social steady
   if (state.textMode === 'per_verse' || (state.textMode === 'highlight' && tracks.length === 1)) {
+    const fadeAlpha =
+      tracks.length > 1 || cover.enabled
+        ? verseFadeOpacity(frame.localMs, track.durationMs, frame.verseIndex < tracks.length - 1)
+        : 1
     renderImageToCanvas(canvas, {
       surah: state.surah,
       surahName: state.surahName,
@@ -187,6 +208,7 @@ export function renderVideoFrame(
       logoImage,
       arabicExcerpt: null,
       translationExcerpt: null,
+      textOpacity: fadeAlpha,
     })
     applyMovingShimmerAndBgVideo(canvas, state, globalProgress)
     return
