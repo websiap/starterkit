@@ -417,4 +417,49 @@ export const migrations: Migration[] = [
   ) WITHOUT ROWID;
   CREATE INDEX shopkit_reseller_prices_group ON shopkit_reseller_prices(group_id);`,
   },
+  {
+    // Diskon: Berdu's seven types with their conditions (id lists as JSON), and the discounts each order kept.
+    name: 'shopkit_0015_discounts',
+    sql: `CREATE TABLE shopkit_discounts (
+    id INTEGER PRIMARY KEY,
+    public_id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    value INTEGER NOT NULL DEFAULT 0,
+    max_amount INTEGER,
+    free_product TEXT,
+    min_total INTEGER,
+    min_qty INTEGER,
+    payment TEXT,
+    customer_ids TEXT NOT NULL DEFAULT '[]',
+    group_ids TEXT NOT NULL DEFAULT '[]',
+    product_ids TEXT NOT NULL DEFAULT '[]',
+    catalog_ids TEXT NOT NULL DEFAULT '[]',
+    category_ids TEXT NOT NULL DEFAULT '[]',
+    starts_at INTEGER,
+    ends_at INTEGER,
+    code TEXT NOT NULL DEFAULT '',
+    max_uses INTEGER,
+    max_per_customer INTEGER,
+    stackable INTEGER NOT NULL DEFAULT 1,
+    active INTEGER NOT NULL DEFAULT 1,
+    tags TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX shopkit_discounts_code ON shopkit_discounts(code) WHERE code <> '';
+  CREATE TABLE shopkit_order_discounts (
+    order_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    discount_id INTEGER,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL DEFAULT '',
+    type TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    shipping INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (order_id, position)
+  ) WITHOUT ROWID;
+  CREATE INDEX shopkit_order_discounts_discount ON shopkit_order_discounts(discount_id);`,
+  },
 ]

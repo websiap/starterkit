@@ -1,6 +1,7 @@
 // Checkout input, the order a buyer sees, and order status labels. Pure: shared by the checkout island, the routes,
 // and the Durable Object.
-import type { CartInputLine, PricedCart } from './cart-pricing'
+import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
+import type { DiscountResult, DiscountType } from './discounts'
 import { parseCartLines } from './cart-pricing'
 import type { FieldErrors } from './contract'
 import type { UniqueCodeMode } from './payment'
@@ -55,7 +56,7 @@ export type AdminOrder = {
   address: { district: string; line: string; region: string; postalCode: string } | null
   shipping: { name: string; estimate: string; cost: number | null; grams: number; pickup: boolean }
   note: string; staffNote: string; refundReason: string | null
-  items: AdminOrderItem[]; subtotal: number; discount: number; uniqueCode: number; total: number | null
+  items: AdminOrderItem[]; subtotal: number; discount: number; discounts: OrderDiscount[]; uniqueCode: number; total: number | null
   /** Laba: (harga − modal) × qty over items with a modal price, minus the discount. */
   profit: { total: number; missingCost: number }
   payments: (PaymentReportView & { at: number })[]
@@ -228,15 +229,24 @@ export type Buyer = {
   note: string; newsletter: boolean
 }
 
-/** `shipping`: `courier:<id>` or `pickup`. `expectedTotal`: subtotal plus shipping the buyer saw, before kode unik. */
-export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number }
+/** `shipping`: `courier:<id>` or `pickup`. `expectedTotal`: subtotal minus discounts plus shipping the buyer saw, before kode unik. */
+export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number; coupon: string }
+/** The checkout's choices so far, for the preview's discounts. */
+export type CheckoutChoice = { shipping: string | null; payment: PaymentMethod | null; coupon: string; email: string }
 
 export type CheckoutPreview = {
   cart: PricedCart
   /** Empty without a valid kecamatan. */
   options: ShippingOption[]
   payments: { transfer: boolean; cod: boolean; codNote: string; uniqueCode: UniqueCodeMode }
+  /** For the chosen shipping and payment; `gifts` are the free products, priced 0. */
+  discounts: DiscountResult
+  gifts: PricedLine[]
+  /** Coupons this cart meets, to pick from. */
+  coupons: { code: string; name: string; type: DiscountType }[]
 }
+/** A discount an order kept, as shown on the invoice and the order detail. */
+export type OrderDiscount = { name: string; code: string; amount: number; shipping: boolean }
 
 export type OrderCreated = { number: string; secret: string; url: string }
 
@@ -249,7 +259,7 @@ export type StoreInvoice = {
   shippingName: string; shippingEstimate: string; pickup: boolean
   paymentMethod: PaymentMethod
   items: StoreInvoiceItem[]
-  subtotal: number; discount: number; shippingCost: number | null; uniqueCode: number; total: number | null; grams: number
+  subtotal: number; discount: number; discounts: OrderDiscount[]; shippingCost: number | null; uniqueCode: number; total: number | null; grams: number
   accounts: { id: number; bank: string; name: string; number: string }[]; instructions: string; codNote: string
   /** The buyer's latest payment report. */
   payment: PaymentReportView | null
@@ -318,6 +328,7 @@ export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldE
   if (!/^(courier:\d+|pickup)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
   const payment = value.payment === 'transfer' || value.payment === 'cod' ? value.payment : null
   if (!payment) errors.payment = 'Pilih metode pembayaran.'
+  const coupon = text(value.coupon).slice(0, 40)
   if (Object.keys(errors).length) return { errors }
-  return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number } }
+  return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number, coupon } }
 }

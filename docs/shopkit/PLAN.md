@@ -97,7 +97,7 @@ Rules for every step:
 
 ### 7. Discounts
 - [x] Pure evaluation (`discounts.ts`) of all 7 types and conditions, with tests.
-- [ ] Admin list and form; checkout coupon field with matching coupons; limits enforced in the order write.
+- [x] Admin list and form; checkout coupon field with matching coupons; limits enforced in the order write.
 
 ### 8. Notifications
 - [ ] Template rendering (Berdu variable names, optional spaces) with tests.
@@ -292,3 +292,16 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   that does not stack stands alone; without a coupon, the better of all stackable automatic discounts or the best
   single non-stacking one. Product discounts together stop at the products total, shipping ones at the shipping cost
   (nothing while the cost is unknown).
+- 2026-12-13: Phase 7 step 2. Migration `shopkit_0015_discounts` (`shopkit_discounts`, id lists as JSON, coupon codes
+  unique when set; `shopkit_order_discounts` keeps each order's discounts by name, code, amount, and whether it is a
+  shipping one, so deleting a discount leaves orders alone; `orders.discount` is their sum). `discount-form.ts`
+  (parse), `discount-admin.ts` (list, form, delete; `priceDiscounts` gathers usage, katalog membership, and kategori
+  for `applyDiscounts`). `/admin/discount` (list with Nilai, Periode, Dipakai, Status) and
+  `/admin/discount/new|edit/I-xxxxx` (Jenis Diskon, Batasi dengan Kondisi with customer and product search, Jadwal,
+  Batas Penggunaan, Bisa digabung). The checkout preview takes the chosen shipping, payment, coupon, and email and
+  returns the discounts, free products, and the coupons that fit; the summary has a coupon field and those coupons.
+  The order write prices discounts again in the same step as the write (a coupon that no longer applies is a 422 on
+  `coupon`, a different total a 409), stores them, and adds free products at Rp0 (they take stock and weight). Uses
+  count orders not cancelled, expired, rejected, or failed; per buyer by account, or by email for a guest. Invoice and
+  order detail list each discount after shipping. Known limits: Edit Order keeps the discount amount as it was; a
+  shipping discount on an order Menunggu Ongkir stays 0 when staff set the cost later.

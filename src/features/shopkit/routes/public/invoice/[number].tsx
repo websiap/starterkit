@@ -103,8 +103,9 @@ export const GET: Handler<Env> = async (c) => {
       </li>)}</ul>
       <dl class="space-y-1.5 border-t p-4 text-sm">
         <div class="flex justify-between"><dt class="text-muted-foreground">Subtotal</dt><dd class="tabular-nums">{rupiah(invoice.subtotal)}</dd></div>
-        {invoice.discount > 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Diskon</dt><dd class="tabular-nums">−{rupiah(invoice.discount)}</dd></div>}
         <div class="flex justify-between"><dt class="text-muted-foreground">Ongkos kirim ({invoice.shippingName})</dt><dd class="tabular-nums">{invoice.shippingCost === null ? 'Menunggu' : invoice.shippingCost === 0 ? 'Gratis' : rupiah(invoice.shippingCost)}</dd></div>
+        {invoice.discounts.length > 0 ? invoice.discounts.map((d) => <div class="flex justify-between gap-3"><dt class="text-muted-foreground">{d.shipping ? 'Diskon ongkir' : 'Diskon'}: {d.name}{d.code && ` (${d.code})`}</dt><dd class="tabular-nums text-primary">−{rupiah(d.amount)}</dd></div>)
+          : invoice.discount > 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Diskon</dt><dd class="tabular-nums">−{rupiah(invoice.discount)}</dd></div>}
         {invoice.uniqueCode !== 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Kode unik</dt><dd class="tabular-nums">{invoice.uniqueCode > 0 ? '' : '−'}{rupiah(Math.abs(invoice.uniqueCode))}</dd></div>}
         <div class="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd class="tabular-nums">{invoice.total === null ? 'Menunggu ongkir' : rupiah(invoice.total)}</dd></div>
       </dl>

@@ -3,13 +3,15 @@
 // the last unit cannot both get it.
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
-import { priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
+import { priceCart, type CartInputLine, type PricedCart, type PricedLine } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
 import { quoteShipping } from './couriers'
 import { customerIdOf, resellerGroupOf } from './customer-auth'
+import { priceDiscounts, type Buyer } from './discount-admin'
+import type { FreeProduct } from './discounts'
 import { checkoutCustomer } from './customers'
 import { nextInvoiceNumber } from './general'
-import { REFUND_REASON_MAX, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
+import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { applyUniqueCode, pickUniqueCode, type UniqueCodeMode } from './payment'
 import { rupiah } from './format'
 import { listBankAccounts } from './payments'
@@ -40,10 +42,32 @@ function paymentsOffered(sql: SqlStorage): CheckoutPreview['payments'] {
   }
 }
 
-export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null, customerHash: string | null = null): CheckoutPreview {
-  const cart = priceCart(productFinder(sql), lines, resellerGroupOf(sql, customerHash))
+const NO_CHOICE: CheckoutChoice = { shipping: null, payment: null, coupon: '', email: '' }
+const optionFor = (options: ShippingOption[], key: string | null) =>
+  key === 'pickup' ? options.find((o) => o.pickup) : key?.startsWith('courier:') ? options.find((o) => o.courierId === Number(key.slice('courier:'.length))) : undefined
+
+/** The buyer facts discounts look at: who is signed in, their reseller group, and the email typed. */
+function discountBuyer(sql: SqlStorage, customerHash: string | null, email: string): Buyer {
+  const customerId = customerIdOf(sql, customerHash)
+  return { customerId, groupId: resellerGroupOf(sql, customerHash), email: email.trim().toLowerCase() }
+}
+
+/** Free products a discount gives, priced 0 after the cart's own lines take their stock. Sold-out gifts are left out. */
+function giftLines(find: (code: string) => Product | null, lines: CartInputLine[], free: FreeProduct[], group: number | null): PricedLine[] {
+  if (!free.length) return []
+  const all = priceCart(find, [...lines, ...free.map((f) => ({ code: f.code, combo: f.combo, qty: f.qty }))], group)
+  return all.lines.slice(lines.length).filter((l) => l.problem !== 'gone' && l.problem !== 'sold_out')
+    .map((l) => ({ ...l, compareAt: l.price, price: 0, subtotal: 0, problem: null, message: null }))
+}
+
+export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice: CheckoutChoice = NO_CHOICE): CheckoutPreview {
+  const find = productFinder(sql)
+  const group = resellerGroupOf(sql, customerHash)
+  const cart = priceCart(find, lines, group)
   const options = district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
-  return { cart, options, payments: paymentsOffered(sql) }
+  const option = optionFor(options, choice.shipping)
+  const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
+  return { cart, options, payments: paymentsOffered(sql), discounts: result, gifts: giftLines(find, lines, result.free, group), coupons: choices }
 }
 
 export type CheckoutResult =
@@ -58,7 +82,8 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
   const { sql } = storage
   return storage.transactionSync((): CheckoutResult => {
     const find = productFinder(sql)
-    const cart = priceCart(find, input.lines, resellerGroupOf(sql, customerHash))
+    const group = resellerGroupOf(sql, customerHash)
+    const cart = priceCart(find, input.lines, group)
     const errors: Record<string, string> = {}
     const district = isDistrict(sql, input.district)
     if (!district) errors.district = 'Pilih kecamatan dari daftar.'
@@ -68,16 +93,18 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const payments = paymentsOffered(sql)
     if (input.payment === 'transfer' ? !payments.transfer : !payments.cod) errors.payment = 'Pilih metode pembayaran yang tersedia.'
     const options = district ? quoteShipping(sql, input.district, cart.grams) : []
-    const option = input.shipping === 'pickup'
-      ? options.find((o) => o.pickup)
-      : options.find((o) => o.courierId === Number(input.shipping.slice('courier:'.length)))
+    const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
+    const { result: discounts } = option ? priceDiscounts(sql, cart, option.cost, input.payment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
+      : { result: null }
+    if (discounts?.coupon?.error) errors.coupon = discounts.coupon.error
     if (Object.keys(errors).length) return { errors }
 
     if (cart.lines.length === 0 || cart.lines.some((line) => line.problem)) {
       return { conflict: { error: 'Ada produk yang stoknya habis atau berubah. Periksa keranjangmu.', cart } }
     }
-    if (cart.subtotal + (option!.cost ?? 0) !== input.expectedTotal) {
+    const discount = discounts!.products + discounts!.shipping
+    if (cart.subtotal - discount + (option!.cost ?? 0) !== input.expectedTotal) {
       return { conflict: { error: 'Harga atau ongkos kirim berubah. Periksa lagi sebelum membuat pesanan.', cart, options } }
     }
     const limited = reserveAttemptKeys(sql, [[`shopkit-checkout:${clientKey}`, CHECKOUT_LIMIT]])
@@ -89,7 +116,8 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const status: PaymentStatus = input.payment === 'cod' ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
     const mode = getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode
     const code = input.payment === 'transfer' ? takeUniqueCode(sql) : null
-    const applied = applyUniqueCode(cart.subtotal + (cost ?? 0), code, mode)
+    const applied = applyUniqueCode(cart.subtotal - discount + (cost ?? 0), code, mode)
+    const gifts = giftLines(find, input.lines, discounts!.free, group)
     const expireAfter = getSetting(sql, 'shopkit.expireAfter')
     const expiresAt = status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
     const reduce = getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
@@ -97,14 +125,17 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
 
     const orderId = sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, secret, email, name, phone, district, region_label, address, postal_code,
       dropship_name, dropship_phone, note, newsletter, courier_id, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method,
-      unique_code, subtotal, total, payment_status, shipping_status, stock_status, expires_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unshipped', ?, ?, ?, ?) RETURNING id`,
+      unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, expires_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unshipped', ?, ?, ?, ?) RETURNING id`,
     number, secret, input.email, input.name, input.phone, input.district, region, input.address, input.postalCode,
     input.dropshipper?.name ?? null, input.dropshipper?.phone ?? null, input.note, +input.newsletter, option!.courierId, +option!.pickup,
-    option!.name, option!.estimate, cost, cart.grams, input.payment, applied.uniqueCode, cart.subtotal, cost === null ? null : applied.total,
+    option!.name, option!.estimate, cost, cart.grams + gifts.reduce((sum, g) => sum + g.grams, 0), input.payment, applied.uniqueCode, cart.subtotal, discount,
+    cost === null ? null : applied.total,
     status, reduce ? 'reduced' : 'not_reduced', expiresAt, now, now).one().id
 
-    cart.lines.forEach((line, position) => {
+    discounts!.applied.forEach((d, position) => sql.exec(`INSERT INTO shopkit_order_discounts (order_id, position, discount_id, name, code, type, amount, shipping)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, d.id, d.name, d.code, d.type, d.amount, d.shipping ? 1 : 0))
+    ;[...cart.lines, ...gifts].forEach((line, position) => {
       const product = find(line.code)!
       const ruleIndex = product.stockRules.findIndex((rule) => matches(rule.opts, line.combo))
       const rule = ruleIndex < 0 ? null : product.stockRules[ruleIndex]!
@@ -144,7 +175,8 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null, note: row.note,
     shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: row.payment_method,
     items: items.map((i) => ({ name: i.name, variant: i.variant, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty })),
-    subtotal: row.subtotal, discount: row.discount, shippingCost: row.shipping_cost, uniqueCode: row.unique_code, total: row.total, grams: row.grams,
+    subtotal: row.subtotal, discount: row.discount, discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
+    shippingCost: row.shipping_cost, uniqueCode: row.unique_code, total: row.total, grams: row.grams,
     accounts: transfer ? listBankAccounts(sql).map(({ id, bank, name, number }) => ({ id: id!, bank, name, number })) : [],
     instructions: transfer ? getSetting(sql, 'shopkit.transferInstructions') : '',
     codNote: transfer ? '' : getSetting(sql, 'shopkit.codNote'),

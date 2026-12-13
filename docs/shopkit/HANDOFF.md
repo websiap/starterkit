@@ -21,15 +21,13 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 step 1 (pure discount evaluation) is done. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (724 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
+`check` and `test` are green (728 passed, 7 skipped).
 
 ## Next
 
-Phase 7 step 2: discounts in storage (`/admin/discount/new|edit/I-...` and a list), the checkout coupon field with
-matching coupons (`couponChoices`), the preview and the order write calling `applyDiscounts` (usage counted from
-orders that are not cancelled, expired, or rejected; free products added at price 0), and the discounts shown on the
-invoice and the order detail.
+Phase 7 is done. Next is Phase 8 (Notifications), step 1: template rendering with Berdu's variable names, with
+tests. Ask the user before starting it.
 
 ## Decisions from the user (2026-12-12)
 
@@ -59,7 +57,7 @@ copy, and orders store full region names so code changes cannot break them.
 - Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
   courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on;
   order TB-261213000001 (Kaos L/Putih + 2 Topi, Kurir Toko, transfer, kode unik 130), reported
-  (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar), shipped in two parts (JNE REG resi JNE0012345678/9), Semua Sampai; TB-261213000003 (Dewi) expired; TB-261213000004 (Rina) edited (2 Topi + Kaos M/Hitam), unpaid; TB-261213000005 by customer account wati@example.com (password Rahasia-Toko-123, local only); Budi now Bisa Login (password Budi-Rahasia-1, local only) and in reseller group Agen (Topi at Rp38.000 for Agen);
+  (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar), shipped in two parts (JNE REG resi JNE0012345678/9), Semua Sampai; TB-261213000003 (Dewi) expired; TB-261213000004 (Rina) edited (2 Topi + Kaos M/Hitam), unpaid; TB-261213000005 by customer account wati@example.com (password Rahasia-Toko-123, local only); Budi now Bisa Login (password Budi-Rahasia-1, local only) and in reseller group Agen (Topi at Rp38.000 for Agen); discounts Buka Toko (coupon BUKA10, 10% max Rp20.000, min Rp50.000) and Gratis Ongkir (automatic, min Rp100.000); TB-261213000006 (guest Rina, 3 Tote Bag) used both;
   payment: BCA and Mandiri accounts, kode unik add up to 500, Bayar di Tempat on;
   dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version

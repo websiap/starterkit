@@ -7,9 +7,11 @@ import * as orders from './orders'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
 import * as customers from './customers'
+import * as discountAdmin from './discount-admin'
+import type { DiscountInput } from './discount-form'
 import * as customerAuth from './customer-auth'
 import type { AccountInput, CustomerInput, ResellerGroupInput, SignupInput } from './customer'
-import type { CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
+import type { CheckoutChoice, CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
 import type { ProductInput } from './contract'
@@ -59,7 +61,7 @@ const plugin = definePlugin({
     shopkitStoreCart: read(({ sql }: RpcContext, lines: CartInputLine[], customerHash: string | null = null) => store.storeCart(sql, lines, customerAuth.resellerGroupOf(sql, customerHash))),
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string, customerHash: string | null = null) => store.storeProduct(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
-    shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null, customerHash: string | null = null) => orders.checkoutPreview(sql, lines, district, customerHash)),
+    shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice?: CheckoutChoice) => orders.checkoutPreview(sql, lines, district, customerHash, choice)),
     shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string, customerHash: string | null = null) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey, customerHash))),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
@@ -88,6 +90,10 @@ const plugin = definePlugin({
     shopkitResellerGroups: read(({ sql }: RpcContext) => customers.listResellerGroups(sql)),
     shopkitSaveResellerGroup: write(({ sql }: RpcContext, input: ResellerGroupInput, id: number | null) => customers.saveResellerGroup(sql, input, id)),
     shopkitDeleteResellerGroup: write(({ sql }: RpcContext, id: number) => customers.deleteResellerGroup(sql, id)),
+    shopkitListDiscounts: read(({ sql }: RpcContext, search: string) => discountAdmin.listDiscounts(sql, search)),
+    shopkitGetDiscount: read(({ sql }: RpcContext, publicId: string) => discountAdmin.getDiscount(sql, publicId)),
+    shopkitSaveDiscount: write(({ sql }: RpcContext, input: DiscountInput, publicId: string | null) => discountAdmin.saveDiscount(sql, input, publicId)),
+    shopkitDeleteDiscount: write(({ sql }: RpcContext, publicId: string) => discountAdmin.deleteDiscount(sql, publicId)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey))),
     shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),

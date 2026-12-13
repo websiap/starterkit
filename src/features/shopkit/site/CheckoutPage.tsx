@@ -10,7 +10,8 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
 import { cn } from '@/ui/utils'
-import type { PricedCart } from '../cart-pricing'
+import type { PricedCart, PricedLine } from '../cart-pricing'
+import type { AppliedDiscount } from '../discounts'
 import type { Account, CustomerAddress } from '../customer'
 import { formatNumber, rupiah } from '../format'
 import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated, type PaymentMethod } from '../order'
@@ -21,7 +22,7 @@ import { DistrictSearch } from './DistrictSearch'
 
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
 const BUYER_KEY = 'shopkit.buyer'
-const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3 }
+const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3, coupon: 3 }
 const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : `courier:${o.courierId}`)
 
 function savedBuyer(): Form {
@@ -56,9 +57,12 @@ export function CheckoutPage() {
     }).catch(() => setAccount(null))
   }, [])
 
-  const load = useCallback(async (district: string | null) => {
+  // Kode kupon: `coupon` is the one applied (sent with the order), `couponText` what is typed.
+  const [coupon, setCoupon] = useState('')
+  const [couponText, setCouponText] = useState('')
+  const load = useCallback(async (district: string | null, choice: { shipping: string; payment: string; coupon: string; email: string } = { shipping: '', payment: '', coupon: '', email: '' }) => {
     try {
-      const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district }) })
+      const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district, ...choice }) })
       if (!response.ok) throw new Error()
       const next = await response.json() as CheckoutPreview
       setPreview(next)
@@ -67,7 +71,8 @@ export function CheckoutPage() {
       setPayment((current) => (current && next.payments[current] ? current : next.payments.transfer && !next.payments.cod ? 'transfer' : !next.payments.transfer && next.payments.cod ? 'cod' : current))
     } catch { setLoadError('Gagal memuat checkout. Periksa koneksi, lalu muat ulang halaman.') }
   }, [lines])
-  useEffect(() => { void load(form.district?.code ?? null) }, [form.district?.code, load])
+  const reload = () => load(form.district?.code ?? null, { shipping, payment, coupon, email: form.email })
+  useEffect(() => { void reload() }, [form.district?.code, shipping, payment, coupon, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (lines.length === 0) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
     <p className="text-lg font-medium">Keranjang masih kosong</p>
@@ -82,7 +87,9 @@ export function CheckoutPage() {
   </div>
 
   const option = preview.options.find((o) => optionKey(o) === shipping)
-  const total = preview.cart.subtotal + (option?.cost ?? 0)
+  const discount = preview.discounts.products + preview.discounts.shipping
+  const total = preview.cart.subtotal - discount + (option?.cost ?? 0)
+  const couponError = coupon && preview.discounts.coupon?.code === coupon.toUpperCase() ? preview.discounts.coupon.error : null
 
   function checkBuyer(): boolean {
     const e: Record<string, string> = {}
@@ -106,7 +113,7 @@ export function CheckoutPage() {
       localStorage.setItem(BUYER_KEY, JSON.stringify({ ...buyer, dropship, dropName, dropPhone, newsletter }))
       const response = await fetch('/api/shopkit/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         ...buyer, district: form.district!.code, note, newsletter, dropshipper: dropship ? { name: dropName, phone: dropPhone } : null,
-        lines, shipping, payment, expectedTotal: total,
+        lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon,
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
       if (response.status === 201 && body.url) { writeCart([]); window.location.href = body.url; return }
@@ -116,12 +123,33 @@ export function CheckoutPage() {
         toast.error('Periksa isian yang ditandai.')
       } else {
         toast.error(body.error ?? 'Gagal membuat pesanan. Coba lagi.')
-        if (response.status === 409) await load(form.district?.code ?? null)
+        if (response.status === 409) await reload()
       }
     } catch { toast.error('Gagal membuat pesanan. Periksa koneksi, lalu coba lagi.') } finally { setBusy(false) }
   }
 
-  const summary = <Summary cart={preview.cart} option={option} total={total} uniqueCode={payment !== 'cod' && preview.payments.uniqueCode !== 'off'} />
+  const couponBox = <div className="space-y-2 border-t pt-3">
+    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setCoupon(couponText.trim()); setErrors(({ coupon: _, ...rest }) => rest) }}>
+      <Input aria-label="Kode kupon" placeholder="Kode kupon" className="h-9 uppercase" maxLength={40} value={couponText} onChange={(e) => setCouponText(e.target.value)} />
+      <Button type="submit" variant="outline" size="sm" className="h-9" disabled={!couponText.trim()}>Pakai</Button>
+    </form>
+    {(couponError || errors.coupon) && <p className="text-xs text-destructive" role="alert">{couponError ?? errors.coupon}</p>}
+    {coupon && !couponError && <p className="flex items-center justify-between text-xs"><span className="text-primary">Kupon {coupon.toUpperCase()} dipakai.</span>
+      <button type="button" className="text-muted-foreground hover:underline" onClick={() => { setCoupon(''); setCouponText('') }}>Hapus</button></p>}
+    {preview.coupons.length > 0 && <div className="space-y-1.5">
+      <p className="text-xs text-muted-foreground">Kupon yang bisa dipakai:</p>
+      {preview.coupons.map((c) => {
+        const chosen = coupon.toUpperCase() === c.code
+        return <button key={c.code} type="button" aria-pressed={chosen} onClick={() => { const next = chosen ? '' : c.code; setCoupon(next); setCouponText(next) }}
+          className={cn('flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted', chosen && 'border-primary ring-1 ring-primary')}>
+          <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', chosen && 'border-primary')}>{chosen && <span className="size-2 rounded-full bg-primary" />}</span>
+          <span className="min-w-0 flex-1"><span className="block font-medium">{c.code}</span><span className="block text-xs text-muted-foreground">{c.name}</span></span>
+        </button>
+      })}
+    </div>}
+  </div>
+  const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} coupon={couponBox}
+    uniqueCode={payment !== 'cod' && preview.payments.uniqueCode !== 'off'} />
   return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
     <details className="rounded-xl border bg-card lg:hidden">
       <summary className="flex cursor-pointer items-center justify-between p-4 text-sm font-medium">Ringkasan pesanan<span className="tabular-nums">{rupiah(total)}</span></summary>
@@ -232,7 +260,9 @@ function Choice({ checked, onSelect, title, note, right, image }: { checked: boo
   </button>
 }
 
-function Summary({ cart, option, total, uniqueCode }: { cart: PricedCart; option: ShippingOption | undefined; total: number; uniqueCode: boolean }) {
+function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: {
+  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; uniqueCode: boolean; coupon: ReactNode
+}) {
   return <div className="space-y-4">
     <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
     <ul className="space-y-3">{cart.lines.map((line) => <li key={`${line.code}:${line.combo.join()}`} className="flex gap-3 text-sm">
@@ -240,12 +270,21 @@ function Summary({ cart, option, total, uniqueCode }: { cart: PricedCart; option
       <span className="min-w-0 flex-1"><span className="line-clamp-2">{line.name}</span>
         <span className="block text-xs text-muted-foreground">{[line.variant, `${line.qty} × ${rupiah(line.price)}`].filter(Boolean).join(' · ')}</span></span>
       <span className="tabular-nums">{rupiah(line.subtotal)}</span>
+    </li>)}
+    {gifts.map((line) => <li key={`gift:${line.code}`} className="flex gap-3 text-sm">
+      <span className="size-12 shrink-0 overflow-hidden rounded-md border bg-muted">{line.image && <img src={`/media/${line.image}`} alt="" className="size-full object-cover" />}</span>
+      <span className="min-w-0 flex-1"><span className="line-clamp-2">{line.name}</span>
+        <span className="block text-xs text-muted-foreground">{[line.variant, `${line.qty} × bonus`].filter(Boolean).join(' · ')}</span></span>
+      <span className="font-medium text-primary">Gratis</span>
     </li>)}</ul>
     <a href="/keranjang" className="inline-block text-xs text-primary hover:underline">Ubah keranjang</a>
+    {coupon}
     <dl className="space-y-1.5 border-t pt-3 text-sm">
       <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal ({cart.count} item)</dt><dd className="tabular-nums">{rupiah(cart.subtotal)}</dd></div>
       <div className="flex justify-between"><dt className="text-muted-foreground">Ongkos kirim <span className="text-xs">({formatNumber(Math.round(cart.grams / 10) / 100)} kg)</span></dt>
         <dd className="tabular-nums">{!option ? '–' : option.cost === null ? 'Dihitung staf' : option.cost === 0 ? 'Gratis' : rupiah(option.cost)}</dd></div>
+      {discounts.filter((d) => d.amount > 0).map((d) => <div key={d.id} className="flex justify-between gap-3 text-primary">
+        <dt>{d.shipping ? 'Diskon ongkir' : 'Diskon'}: {d.name}</dt><dd className="tabular-nums">−{rupiah(d.amount)}</dd></div>)}
       <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>
     </dl>
     {uniqueCode && <p className="text-xs text-muted-foreground">Kode unik ditambahkan pada total transfer di halaman invoice.</p>}

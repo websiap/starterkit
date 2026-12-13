@@ -73,8 +73,10 @@ function PaymentBox({ order }: { order: AdminOrder }) {
 function Items({ order }: { order: AdminOrder }) {
   const lines: [string, ReactNode][] = [
     ['Subtotal', rupiah(order.subtotal)],
-    ...(order.discount ? [['Diskon', `−${rupiah(order.discount)}`] as [string, string]] : []),
     [order.shipping.pickup ? 'Ambil di Toko' : `Ongkos kirim (${order.shipping.name})`, order.shipping.cost === null ? 'Menunggu ongkir' : rupiah(order.shipping.cost)],
+    ...(order.discounts.length
+      ? order.discounts.map((d) => [`${d.shipping ? 'Diskon ongkir' : 'Diskon'}: ${d.name}${d.code ? ` (${d.code})` : ''}`, `−${rupiah(d.amount)}`] as [string, string])
+      : order.discount ? [['Diskon', `−${rupiah(order.discount)}`] as [string, string]] : []),
     ...(order.uniqueCode ? [['Kode unik', rupiah(order.uniqueCode)] as [string, string]] : []),
   ]
   return <Tabs defaultValue="items" className="rounded-xl border bg-card">
@@ -109,7 +111,8 @@ function Items({ order }: { order: AdminOrder }) {
         </li>)}
       </ul>
       <div className="space-y-1 border-t px-4 py-3 text-sm">
-        {order.discount > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Diskon</span><span className="tabular-nums">−{rupiah(order.discount)}</span></div>}
+        {order.discounts.length > 0 ? order.discounts.map((x, i) => <div key={i} className="flex justify-between gap-3"><span className="text-muted-foreground">{x.shipping ? 'Diskon ongkir' : 'Diskon'}: {x.name}{x.code && ` (${x.code})`}</span><span className="tabular-nums">−{rupiah(x.amount)}</span></div>)
+          : order.discount > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Diskon</span><span className="tabular-nums">−{rupiah(order.discount)}</span></div>}
         <div className="flex justify-between font-semibold"><span>Laba</span><span className="tabular-nums">{order.profit.missingCost === order.items.length ? '–' : rupiah(order.profit.total)}</span></div>
         {order.profit.missingCost > 0 && <p className="text-xs text-muted-foreground">{order.profit.missingCost} produk tanpa harga modal tidak dihitung.</p>}
       </div>
