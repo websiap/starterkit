@@ -307,6 +307,29 @@ JSON Schema through `fromJsonSchema`, revision 2025-11-25.
 - `/dokumentasi` lists the tools and shows the Claude Code command (`claude mcp add --transport http wilayah
   {base}/mcp`).
 
+## OpenAPI
+
+Added 2026-12-13 (user). `GET /api/v1/openapi.json` (`routes/api/v1/openapi.json.ts`, document in `openapi.ts`): an
+OpenAPI 3.1 document of every GET (the static files and the Worker endpoints) and of `POST /mcp` (described briefly:
+its protocol is JSON-RPC). For importing into Postman, Insomnia, or Bruno and for client and type generators.
+
+- Made by the Worker per request, so `servers` is this installation's own `{origin}/api/v1` and no file is added to
+  the asset budget. `info.version` is the app version (`BUILD.version`), `info.description` carries the data
+  attribution from `version.json` (when present). Not rate-limited; `Cache-Control: public, max-age=3600`, ETag = the
+  FNV-1a hash of the document (it changes with the app, not with the data, so it is not keyed by the data version as
+  the other endpoints are), `304` on a match. CORS `*` from the `serverApi` prefix.
+- Response shapes are zod schemas in `openapi.ts` (zod 4, `z.toJSONSchema`, draft 2020-12, the dialect of OpenAPI
+  3.1), registered as `components.schemas` (`Version`, `RegionList`, `DistrictList`, `VillageList`, `DistrictExport`,
+  `VillageExport`, `ChangeList`, `ChangeEntry`, `SearchResult`, `RegionDetail`, `PostalLookup`, `Error`, ...).
+  Objects are strict (`additionalProperties: false`), rows are tuples (`prefixItems`).
+- Kept true by tests rather than by hand: `openapi.test.ts` checks that every route file under `routes/api/v1/` and
+  every kind of generated file (all but `_index/` and `LICENSE-DATA.txt`) is described, that the fixture's files, a
+  changelog with every kind of change, and the endpoints' answers (errors included) parse with the document's own
+  schemas, and that every `$ref` resolves. `full-data.test.ts` parses the committed samples always and every
+  regenerated file when `data/wilayah/` exists.
+- `_index/` stays undocumented on purpose (internal, may change); the document says so.
+- `/dokumentasi` links it near the top, with an `openapi-typescript` example.
+
 ## Build and data updates
 
 `bun run wilayah:data` downloads the two source files at the pinned commits and SHA-256 hashes (`scripts/wilayah/sources.json`), with the two `LICENSE` files, into

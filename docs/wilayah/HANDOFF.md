@@ -5,19 +5,20 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
 tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
-Phases 0–9 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,543,
+Phases 0–10 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,543,
 version `20260213-2cd4808e`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
-(`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`, and the public MCP `POST /api/v1/mcp`) with ETag/304, Cache API, CORS, and a
+(`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`, the public MCP `POST /api/v1/mcp`, and
+the OpenAPI document `GET /api/v1/openapi.json`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
 `/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled. `check` and `test`
-are green (67 files, 639 passed, 9 skipped by design: see PLAN Log, Phase 4).
+are green (70 files, 671 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Nothing in progress. https://wilayah.websiap.my.id/ runs 0.3.0, checked (PLAN Log). Open: try the MCP server from a
-real client (Claude custom connector or `claude mcp add --transport http wilayah
-https://wilayah.websiap.my.id/api/v1/mcp`); PLAN "Later" (cahyadsn's `pulau`/`luas`/`penduduk` data); run
-`bun run wilayah:update --check` now and then for new source data.
+Phase 10 (OpenAPI) is done and committed, not released; production runs 0.3.0. Open: lint the document with an
+external validator (`bunx @redocly/cli lint` on a dump of `openApiDocument`; the agent was not allowed to download
+it), then release 0.4.0 when the user asks. After that: PLAN "Later" (cahyadsn's `pulau`/`luas`/`penduduk` data);
+run `bun run wilayah:update --check` now and then for new source data.
 
 ## Good to know
 
@@ -34,6 +35,7 @@ https://wilayah.websiap.my.id/api/v1/mcp`); PLAN "Later" (cahyadsn's `pulau`/`lu
   `generate(input())` (`fixture.ts`), and reset it after each test.
 - Browser checks: chrome-devtools-axi with `CHROME_DEVTOOLS_AXI_SESSION=wilayah`; see PLAN Log, Phase 4, for the
   360 px workaround.
+- A new public field or route: describe it in `openapi.ts` (zod) or `openapi.test.ts` fails.
 - Starter quirk: `/api` responses get `Cache-Control: no-store` on the context; set headers with `c.header` to win.
 - `scripts/release.ts` on `main` runs `vite build` directly and `bun run deploy` runs `bun run build`; neither runs a
   project script first, which is why the generated files are committed. The release zip is 6.2 MB.

@@ -3,6 +3,7 @@
 // files are present, and must give the committed files byte for byte (nobody edited the output by hand).
 import { describe, expect, it } from 'vitest'
 import { generate } from './generate'
+import { fileOperation } from './openapi'
 import { parsePostalCodes, parseRegions } from './parse'
 import sources from '../../../scripts/wilayah/sources.json'
 
@@ -61,6 +62,16 @@ describe('committed region files', () => {
     expect(JSON.parse(file('changes.json')).data[0].version).toBe(version)
   })
 
+  it('match the schemas of the OpenAPI document', () => {
+    for (const path of Object.keys(committed)) {
+      const relative = path.slice('/public/api/v1/'.length)
+      const operation = fileOperation(relative)
+      if (!operation) continue
+      const parsed = operation.schema.safeParse(JSON.parse(file(relative)))
+      expect(parsed.success, `${relative}: ${parsed.error?.message}`).toBe(true)
+    }
+  })
+
   it('carry both copyright notices', () => {
     expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2017-2025 Cahya DSN')
     expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2024 Cahya DSN')
@@ -86,6 +97,13 @@ describe.skipIf(!haveSources)('regenerating from data/wilayah/', () => {
       const relative = path.slice('/public/api/v1/'.length)
       if (relative === 'changes.json') continue
       expect(files.get(relative), relative).toBe(committed[path])
+    }
+    // Every public file, not only the committed samples above, has the shape the OpenAPI document gives it.
+    for (const [path, body] of files) {
+      const operation = fileOperation(path)
+      if (!operation) continue
+      const parsed = operation.schema.safeParse(JSON.parse(body))
+      if (!parsed.success) expect.fail(`${path}: ${parsed.error.message}`)
     }
   })
 })

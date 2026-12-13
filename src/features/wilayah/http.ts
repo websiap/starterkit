@@ -6,7 +6,7 @@ import type { Env } from '@/server/types'
 import { readerOf, readJson, type Read } from './files'
 import { NoData } from './lookup'
 
-const CACHE_CONTROL = 'public, max-age=3600'
+export const CACHE_CONTROL = 'public, max-age=3600'
 const RETRY_AFTER = 60
 
 // The DOM lib and @cloudflare/workers-types both declare `CacheStorage`; with skipLibCheck the DOM interface wins and
@@ -23,7 +23,7 @@ const error = (c: Context<Env>, status: 400 | 429 | 503, message: string, header
 export const badRequest = (c: Context<Env>, message: string) => error(c, 400, message)
 
 /** FNV-1a (32 bits) of the path and query, so each URL of a data version has its own ETag. */
-function hashOf(text: string) {
+export function hashOf(text: string) {
   let hash = 0x811c9dc5
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0
   return hash.toString(16).padStart(8, '0')

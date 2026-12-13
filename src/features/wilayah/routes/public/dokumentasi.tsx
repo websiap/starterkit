@@ -104,6 +104,9 @@ export async function GET(c: Context<Env>) {
         <h1>Dokumentasi API</h1>
         <p>Alamat dasar: <code>{base}</code>. Semua permintaan memakai <code>GET</code>, tanpa akun atau kunci API, dan boleh
           dipanggil dari domain mana pun (CORS <code>*</code>). Data: {version.source}, versi <code>{version.version}</code>.</p>
+        <p id="openapi">Spesifikasi OpenAPI 3.1: <a href="/api/v1/openapi.json"><code>{base}/openapi.json</code></a>. Impor ke
+          Postman, Insomnia, atau Bruno, atau buat klien dan tipe datanya dengan generator OpenAPI (misalnya
+          {' '}<code>{`npx openapi-typescript ${base}/openapi.json -o wilayah.d.ts`}</code>).</p>
         <nav class="toc" aria-label="Daftar isi"><ul>
           {[...files, ...endpoints].map(endpoint => <li><a href={`#${endpoint.id}`}>{endpoint.title}</a></li>)}
           <li><a href="#mcp">MCP untuk aplikasi AI</a></li>

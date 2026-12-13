@@ -11,7 +11,8 @@ Read with `AGENTS.md`. Reading order: `docs/wilayah/HANDOFF.md`, `docs/wilayah/S
   wilayah.id). The level comes from the code's shape (`35`, `35.78`, `35.78.01`, `35.78.01.1001`).
 - Worker code is one plugin, `src/features/wilayah/` (`serverApi` `/api/v1`, CORS `*`): search, detail, and postal
   lookup (GET), and the public MCP server (`POST /api/v1/mcp`, `mcp.ts`, read-only tools over the same lookups; not
-  the starter's OAuth `/mcp`), reading the static files. Static files get their headers from `public/_headers`, which does not
+  the starter's OAuth `/mcp`), reading the static files. `GET /api/v1/openapi.json` describes the API from the zod
+  schemas in `openapi.ts`: a new route, file kind, or field fails `openapi.test.ts` until it is described there. Static files get their headers from `public/_headers`, which does not
   apply to Worker responses.
 - Other projects depend on the list, export, and version shapes (`usecase/shopkit`, `usecase/donations`); `_index/`
   is internal. Change a public shape only under a new version path, and say so in HANDOFF.

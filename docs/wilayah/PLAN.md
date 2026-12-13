@@ -125,7 +125,15 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] `mcp.ts` (four read-only tools over `lookup.ts`) and `POST /api/v1/mcp` under the `serverApi` prefix.
 - [x] `mcp.test.ts` through the Worker (no Origin, no account; tools, errors, limits, rate limit); bench cases.
 - [x] `/dokumentasi` section "MCP untuk aplikasi AI"; SPEC "MCP".
-- [ ] After release: add the server to a real client (Claude) against https://wilayah.websiap.my.id/api/v1/mcp.
+- [x] After release: add the server to a real client against https://wilayah.websiap.my.id/api/v1/mcp (user, 2026-12-13: ChatGPT, works).
+
+### 10. OpenAPI document (user, 2026-12-13: go)
+- [x] `openapi.ts`: zod response schemas → OpenAPI 3.1 (`z.toJSONSchema`); `GET /api/v1/openapi.json` per installation.
+- [x] `openapi.test.ts`: every route and kind of file described; files, changelog, and endpoint answers parse with the
+      document's schemas; `$ref`s resolve. `full-data.test.ts` parses the real files.
+- [x] `/dokumentasi` link; SPEC "OpenAPI".
+- [ ] Lint with an external validator (`bunx @redocly/cli lint`); blocked for the agent (package download), user's call.
+- [ ] Release.
 
 ### Later (pick with the user)
 - cahyadsn's `pulau`/`luas`/`penduduk` data.
@@ -217,3 +225,9 @@ Prove the hosting before building on it; each item is a test or a recorded check
   endpoints 200. MCP over curl: initialize (2025-11-25, server "wilayah"), four tools listed, `wilayah.search`
   "soerabaja" → corrected "surabaya", `wilayah.postalCode` 60221, GET 405, preflight 204. Not yet tried from a
   real AI client.
+- 2026-12-13: The user tried the MCP server from ChatGPT: works. Phase 10, OpenAPI: no branch had one to reuse
+  (`usecase/hookline` only plans it, with the same "every route described" test). Response shapes written once as
+  zod schemas (zod added as a direct dependency, 4.6.6, already installed through the MCP SDK); the document and the
+  tests use the same schemas. Served by the Worker rather than as a static file, for an absolute `servers` URL per
+  installation; its ETag hashes the document, since the data version does not change when the app does. Mutations
+  checked: a wrong `Village` schema and a missing operation both fail the tests. All 11,541 regenerated files parse.
