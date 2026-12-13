@@ -5,21 +5,21 @@ import type { AuthUser, UserStats } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
 import { definePlugin } from '@/server/plugin'
 import { plugins } from '@/server/plugins'
-import { PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf, secretOf } from '../../../tests/helpers'
 
 type Page = ListPage<AuthUser>
-const NEW_PASSWORD = 'Permanent-member-123!'
+const NEW_PASSWORD = secretOf('member', 'Permanent-member-123!')
 
 async function addUser(admin: string, username: string, role = 'member') {
-  const response = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role } })
+  const response = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: secretOf(role as 'member' | 'admin'), role } })
   expect(response.status).toBe(201)
   return (await response.json<{ user: AuthUser }>()).user
 }
 
 /** Signs a member in with a permanent password (the temporary one must be replaced first). */
 async function signIn(username: string) {
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD } })
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: secretOf('member') } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: secretOf('member'), newPassword: NEW_PASSWORD } })
   return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: NEW_PASSWORD } }))
 }
 
