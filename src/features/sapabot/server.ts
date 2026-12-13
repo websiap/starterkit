@@ -7,6 +7,9 @@ import type {
   AiPriceRow,
   BotLanguage,
   BotTone,
+  CalcomConfig,
+  ChannelConfig,
+  ChannelsSummary,
   FallbackProviderSetting,
   LlmProviderSetting,
   ModelOverride,
@@ -101,5 +104,70 @@ export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>
     conversations,
     openTickets,
     leads,
+  }
+}
+
+export async function getChannelConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<ChannelConfig> {
+  const { sql, storage, env } = ctx
+  const [
+    telegramBotToken,
+    telegramWebhookSecret,
+    waAccessToken,
+    waVerifyToken,
+    waAppSecret,
+    gowaPassword,
+    gowaWebhookSecret,
+  ] = await Promise.all([
+    getSecret(storage, env, 'sapabot.telegramBotToken'),
+    getSecret(storage, env, 'sapabot.telegramWebhookSecret'),
+    getSecret(storage, env, 'sapabot.waAccessToken'),
+    getSecret(storage, env, 'sapabot.waVerifyToken'),
+    getSecret(storage, env, 'sapabot.waAppSecret'),
+    getSecret(storage, env, 'sapabot.gowaPassword'),
+    getSecret(storage, env, 'sapabot.gowaWebhookSecret'),
+  ])
+
+  return {
+    telegramBotToken: telegramBotToken ?? '',
+    telegramWebhookSecret: telegramWebhookSecret ?? '',
+    ownerTelegramChatId: getSetting(sql, 'sapabot.ownerTelegramChatId').trim(),
+    waPhoneNumberId: getSetting(sql, 'sapabot.waPhoneNumberId').trim(),
+    waAccessToken: waAccessToken ?? '',
+    waVerifyToken: waVerifyToken ?? '',
+    waAppSecret: waAppSecret ?? '',
+    gowaBaseUrl: getSetting(sql, 'sapabot.gowaBaseUrl').trim().replace(/\/+$/, ''),
+    gowaUsername: getSetting(sql, 'sapabot.gowaUsername').trim(),
+    gowaPassword: gowaPassword ?? '',
+    gowaDeviceId: getSetting(sql, 'sapabot.gowaDeviceId').trim(),
+    gowaWebhookSecret: gowaWebhookSecret ?? '',
+    ownerEmail: getSetting(sql, 'sapabot.ownerEmail').trim(),
+  }
+}
+
+export async function getCalcomConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<CalcomConfig> {
+  const { sql, storage, env } = ctx
+  const apiKey = (await getSecret(storage, env, 'sapabot.calcomApiKey')) ?? ''
+  return {
+    apiKey,
+    eventTypeId: getSetting(sql, 'sapabot.calcomEventTypeId').trim(),
+    eventTypesJson: getSetting(sql, 'sapabot.calcomEventTypes').trim(),
+    timeZone: getSetting(sql, 'sapabot.calcomTimeZone').trim() || 'Asia/Jakarta',
+  }
+}
+
+export async function getChannelsSummary(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<ChannelsSummary> {
+  const [ch, cal] = await Promise.all([getChannelConfig(ctx), getCalcomConfig(ctx)])
+  const ownerAlertChannels: string[] = []
+  const telegramConfigured = Boolean(ch.telegramBotToken)
+  const ownerAlertReady = telegramConfigured && Boolean(ch.ownerTelegramChatId)
+  if (ownerAlertReady) ownerAlertChannels.push('Telegram')
+  if (ch.ownerEmail) ownerAlertChannels.push('Email')
+
+  return {
+    telegram: { configured: telegramConfigured, ownerAlertReady },
+    whatsapp: { configured: Boolean(ch.waPhoneNumberId && ch.waAccessToken && ch.waAppSecret) },
+    gowa: { configured: Boolean(ch.gowaBaseUrl && ch.gowaWebhookSecret), baseUrl: ch.gowaBaseUrl, deviceId: ch.gowaDeviceId },
+    calcom: { configured: Boolean(cal.apiKey && (cal.eventTypeId || cal.eventTypesJson)), timeZone: cal.timeZone },
+    ownerAlertChannels,
   }
 }

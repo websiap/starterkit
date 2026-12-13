@@ -27,6 +27,18 @@ const declaration = defineSettings({
       description: 'Atur kunci API penyedia AI Anda sendiri (Anthropic, OpenAI / kompatibel, atau xAI), model cadangan, dan batas biaya bulanan.',
       order: 210,
     },
+    {
+      id: 'sapabot-channels',
+      title: 'Koneksi Kanal',
+      description: 'Kredensial terenkripsi untuk Telegram, WhatsApp Cloud API (Meta), GOWA (go-whatsapp-web-multidevice), dan notifikasi pemilik.',
+      order: 220,
+    },
+    {
+      id: 'sapabot-calcom',
+      title: 'Agenda Cal.com',
+      description: 'Opsional: hubungkan Cal.com agar asisten bisa mengecek jadwal kosong dan membuat janji temu secara otomatis.',
+      order: 230,
+    },
   ],
   settings: {
     'sapabot.botName': {
@@ -257,6 +269,134 @@ const declaration = defineSettings({
       label: 'Aktifkan pencarian semantik (Vectorize)',
       description: 'Menggabungkan pencarian FTS5 lokal dengan Cloudflare Workers AI & Vectorize. Memerlukan binding remote saat deploy.',
       default: false,
+    },
+
+    // Channels: Telegram
+    'sapabot.telegramBotToken': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'Telegram Bot Token',
+      description: 'Token dari @BotFather untuk menerima dan membalas chat Telegram serta mengirim alert ke pemilik.',
+    },
+    'sapabot.telegramWebhookSecret': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'Telegram Webhook Secret (opsional)',
+      description: 'Jika diisi, webhook wajib mengirim header X-Telegram-Bot-Api-Secret-Token yang cocok.',
+    },
+    'sapabot.ownerTelegramChatId': {
+      section: 'sapabot-channels',
+      type: 'text',
+      label: 'Telegram Chat ID Pemilik (untuk alert)',
+      description: 'Tujuan notifikasi handoff tiket, watchdog error, dan alert koneksi GOWA terputus.',
+      default: '',
+      maxLength: 64,
+    },
+
+    // Channels: WhatsApp Cloud API (Meta)
+    'sapabot.waPhoneNumberId': {
+      section: 'sapabot-channels',
+      type: 'text',
+      label: 'WhatsApp Phone Number ID',
+      description: 'Phone Number ID dari Meta App Dashboard (bukan nomor telepon).',
+      default: '',
+      maxLength: 64,
+    },
+    'sapabot.waAccessToken': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'WhatsApp Access Token',
+      description: 'System User Access Token (WABA) untuk mengirim balasan dan mengunduh media masuk.',
+    },
+    'sapabot.waVerifyToken': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'WhatsApp Webhook Verify Token',
+      description: 'Token bebas yang Anda daftarkan di Meta Webhook untuk verifikasi GET.',
+    },
+    'sapabot.waAppSecret': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'WhatsApp App Secret',
+      description: 'Dipakai memverifikasi tanda tangan X-Hub-Signature-256 pada setiap webhook Meta.',
+    },
+
+    // Channels: GOWA (go-whatsapp-web-multidevice)
+    'sapabot.gowaBaseUrl': {
+      section: 'sapabot-channels',
+      type: 'text',
+      label: 'GOWA Base URL',
+      description: 'Alamat server go-whatsapp-web-multidevice Anda. Contoh: https://wa.domainanda.com',
+      default: '',
+      maxLength: 300,
+      validate: httpUrl,
+    },
+    'sapabot.gowaUsername': {
+      section: 'sapabot-channels',
+      type: 'text',
+      label: 'GOWA Basic Auth Username (opsional)',
+      default: '',
+      maxLength: 100,
+    },
+    'sapabot.gowaPassword': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'GOWA Basic Auth Password (opsional)',
+    },
+    'sapabot.gowaDeviceId': {
+      section: 'sapabot-channels',
+      type: 'text',
+      label: 'GOWA Device ID (opsional)',
+      description: 'Dikirim di header X-Device-Id jika server GOWA memakai multi-device.',
+      default: '',
+      maxLength: 100,
+    },
+    'sapabot.gowaWebhookSecret': {
+      section: 'sapabot-channels',
+      type: 'secret',
+      label: 'GOWA Webhook Secret',
+      description: 'Harus sama dengan WHATSAPP_WEBHOOK_SECRET di server GOWA untuk verifikasi HMAC.',
+    },
+
+    // Owner Email Alert
+    'sapabot.ownerEmail': {
+      section: 'sapabot-channels',
+      type: 'text',
+      label: 'Email Pemilik (notifikasi handoff)',
+      description: 'Dikirim lewat pengaturan SMTP starterkit saat bot membuat tiket eskalasi.',
+      default: '',
+      maxLength: 160,
+    },
+
+    // Cal.com
+    'sapabot.calcomApiKey': {
+      section: 'sapabot-calcom',
+      type: 'secret',
+      label: 'Cal.com API Key',
+      description: 'API key dari akun Cal.com Anda (cal_...).',
+    },
+    'sapabot.calcomEventTypeId': {
+      section: 'sapabot-calcom',
+      type: 'text',
+      label: 'Event Type ID bawaan',
+      description: 'ID numerik event type Cal.com bawaan.',
+      default: '',
+      maxLength: 32,
+    },
+    'sapabot.calcomEventTypes': {
+      section: 'sapabot-calcom',
+      type: 'textarea',
+      label: 'Peta layanan → Event Type ID (JSON opsional)',
+      description: 'Contoh: {"konsultasi": 12345, "demo": 67890}',
+      default: '',
+      maxLength: 2000,
+    },
+    'sapabot.calcomTimeZone': {
+      section: 'sapabot-calcom',
+      type: 'text',
+      label: 'Zona waktu jadwal',
+      default: 'Asia/Jakarta',
+      maxLength: 64,
     },
   },
 })

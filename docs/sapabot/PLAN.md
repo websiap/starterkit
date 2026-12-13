@@ -30,19 +30,19 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 - [x] Tests: KB CRUD, FTS5 search, hybrid rank fusion with vector double, catalog CRUD
 
 ## Phase 3: Agent Engine (`SapaBotAgent`), Tools & MVP Channels (Telegram, WA Cloud, GOWA)
-- [ ] Implement `SapaBotAgent` Durable Object (`agent/agent.ts`):
+- [x] Implement `SapabotAgent` Durable Object (`agent/agent.ts`):
   - Per-user debounce buffer (`pendingMessages` + `setAlarm` + stranded-alarm rescue)
   - Owner intervention pause (1h) & anti-spam guard (3x repeat → 1h cooldown, daily cap → polite farewell + 12h cooldown)
   - Media preprocessing: Whisper voice transcription (`@cf/openai/whisper-large-v3-turbo` via `env.AI`) + multimodal image input
   - Multi-round tool loop (max 6 steps), customer facts injection, learned lessons injection, natural reply chunker (`replies/chunker.ts`)
-- [ ] Implement 7 tools (`agent/tools/`): `searchKb`, `captureLead`, `scheduleAppointment` (Cal.com API + Indonesian/English natural date resolver), `handoffHuman` (ticket + owner notify via Telegram & starter `mail`), `pauseBot`, `snoozeUser`, `catalogQuery`
-- [ ] Register `serverApi: { prefix: '/api/webhooks' }` in `plugin.ts` and shared `ChannelAdapter` contract (`channels/shared.ts`)
-- [ ] Implement MVP Channel Adapters (#1, #2, #3):
+- [x] Implement 7 tools (`agent/tools.ts`): `searchKb`, `captureLead`, `scheduleAppointment` (Cal.com API + Indonesian/English natural date resolver), `handoffHuman` (ticket + owner notify via Telegram & starter `mail`), `pauseBot`, `snoozeUser`, `catalogQuery`
+- [x] Register `serverApi: { prefix: '/api/webhooks' }` in `plugin.ts` and shared `ChannelAdapter` contract (`channels/shared.ts`)
+- [x] Implement MVP Channel Adapters (#1, #2, #3):
   - **Telegram** (`channels/telegram.ts`): webhook + secret token + token masking on file URLs + admin connect/test flow adapted from `usecase/mailbox`
   - **WhatsApp Cloud API** (`channels/whatsapp.ts`): GET/POST webhook with HMAC-SHA256 verification + signed media proxy `/api/webhooks/whatsapp/media/:id`
   - **GOWA (`go-whatsapp-web-multidevice`)** (`channels/gowa.ts`): POST webhook with `X-Webhook-Signature-256` (`<timestamp>.<rawBody>`) anti-replay + `X-Webhook-Request-Id` dedupe, ignore `@g.us` groups, map `is_from_me` → owner takeover pause (1h), alert owner on `device.disconnected` / `device.logged_out` / `device.temporary_ban`, send via `POST /send/message` (Basic Auth + optional `X-Device-Id`)
-- [ ] Channels management page (`/admin/channels`): status badges (terhubung / belum dikonfigurasi), webhook URLs with copy button, test connection buttons for Telegram, WA Cloud, GOWA, and Cal.com
-- [ ] Tests: agent debounce/buffer, anti-spam, reply chunking, all 7 tools, Cal.com date resolver, Telegram/WA Cloud/GOWA webhook parsing, signature verification, GOWA `is_from_me` takeover & device disconnect alert
+- [x] Channels management page (`/admin/sapabot/channels`): status badges (terhubung / belum dikonfigurasi), webhook URLs with copy button, test connection buttons for Telegram, WA Cloud, GOWA, and Cal.com
+- [x] Tests: agent debounce/buffer, anti-spam, reply chunking, all 7 tools, Cal.com date resolver, Telegram/WA Cloud/GOWA webhook parsing, signature verification, GOWA `is_from_me` takeover & device disconnect alert
 
 ## Phase 4: Realtime Live Inbox, Leads, Tickets & Overview
 - [ ] WebSocket live updates (`live.ts`, `fetch` + `webSocket*` + `afterWrite` hooks in `plugin.ts`, adapted from `usecase/feedback`)
@@ -79,6 +79,7 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Log
+- **2026-12-13**: Phase 3 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 64 files / 609 passed): `SapabotAgent` DO (debounce buffer + stranded-alarm rescue + anti-spam + Whisper audio + 6-round tool loop + reply chunker), all 7 tools (`searchKb`, `catalogQuery`, `captureLead`, `scheduleAppointment`/Cal.com + ID/EN natural date resolver, `handoffHuman` + Telegram/SMTP owner notify, `pauseBot`, `snoozeUser`), 3 MVP channel adapters (`telegram`, `whatsapp` + signed media proxy, `gowa` with anti-replay HMAC, request-id dedupe, `is_from_me` takeover, & device disconnect alerts), `serverApi` webhooks, `/admin/sapabot/channels` UI, and `channels-agent.test.ts`.
 - **2026-12-13**: Phase 2 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 63 files / 602 passed): migration `sapabot_0002_kb` (`sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts`, rowless `sb_chunk_vectors` & `sb_vector_deletes`), Markdown chunking + FTS5 trigram search + optional Workers AI/Vectorize RRF hybrid search (`kb/docs.ts`, `kb/vectors.ts`, `kb/semantic.ts`), SSRF-safe web crawler (`kb/crawl.ts`), `catalog.ts`, API routes (`/api/sapabot/kb/*`, `/api/sapabot/catalog/*`), `/app/kb` & `/app/catalog` UI, and `kb-catalog.test.ts`.
 - **2026-12-13**: Phase 1 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 62 files / 597 passed): migration `sapabot_0001_core` (`sb_*` core tables + rowless `sb_rate`), encrypted AI settings (`settings.ts`), native-fetch multi-provider LLM client (Anthropic prompt caching + OpenAI-compatible + xAI + failover + tier auto-selector + budget guard + `pricing.ts`), `POST /api/admin/sapabot/ai/test`, `POST /api/sapabot/playground`, `GET /api/sapabot/status`, and `/app/agent` Playground UI.
 - **2026-12-13**: Phase 0 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 61 files / 588 passed). Durable Object classes named `SapabotDb` and `SapabotAgent` (matching `init-project sapabot`).

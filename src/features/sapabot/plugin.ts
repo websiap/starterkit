@@ -4,17 +4,32 @@ import * as sapabot from './server'
 import * as kbDocs from './kb/docs'
 import * as kbSemantic from './kb/semantic'
 import * as catalog from './catalog'
-import type { CatalogItemInput, KbDocInput } from './contract'
+import * as convs from './conversations'
+import type {
+  AppendMessageInput,
+  CatalogItemInput,
+  ChannelId,
+  KbDocInput,
+  LeadInput,
+  TicketInput,
+} from './contract'
 
 const plugin = definePlugin({
   name: 'sapabot',
   after: ['auth'],
   migrations,
   rowlessTables: ['sb_rate', 'sb_chunk_vectors', 'sb_vector_deletes'],
+  serverApi: {
+    prefix: '/api/webhooks',
+    error: c => c.json({ ok: false, error: 'internal_error' }, 500),
+  },
   rpc: {
     sapabotStatus: read(ctx => sapabot.getStatus(ctx)),
     sapabotAiConfig: read(ctx => sapabot.getAiConfig(ctx)),
     sapabotAgentBehavior: read(({ sql }) => sapabot.getAgentBehavior(sql)),
+    sapabotChannelConfig: read(ctx => sapabot.getChannelConfig(ctx)),
+    sapabotCalcomConfig: read(ctx => sapabot.getCalcomConfig(ctx)),
+    sapabotChannelsSummary: read(ctx => sapabot.getChannelsSummary(ctx)),
 
     // Knowledge Base
     sapabotListKbDocs: read(({ sql }) => kbDocs.listKbDocs(sql)),
@@ -35,6 +50,30 @@ const plugin = definePlugin({
     sapabotSaveCatalogItem: write(({ sql }, input: CatalogItemInput) => catalog.upsertCatalogItem(sql, input)),
     sapabotDeleteCatalogItem: write(({ sql }, id: string) => catalog.deleteCatalogItem(sql, id)),
     sapabotSearchCatalog: read(({ sql }, query: string, limit?: number) => catalog.searchCatalog(sql, query, limit)),
+
+    // Conversations, Messages, Spam, Dedupe, Leads, Tickets
+    sapabotGetOrCreateConv: write(
+      ({ sql }, channel: ChannelId, channelUserId: string, displayName?: string) =>
+        convs.getOrCreateConversation(sql, channel, channelUserId, displayName),
+    ),
+    sapabotGetConv: read(({ sql }, id: string) => convs.getConversationById(sql, id)),
+    sapabotSetConvPaused: write(({ sql }, id: string, pausedUntil: number | null) =>
+      convs.setConversationPausedUntil(sql, id, pausedUntil),
+    ),
+    sapabotIsConvPaused: read(({ sql }, id: string) => convs.isConversationPaused(sql, id)),
+    sapabotAppendMessage: write(({ sql }, input: AppendMessageInput) => convs.appendMessage(sql, input)),
+    sapabotLastMessages: read(({ sql }, conversationId: string, limit?: number) =>
+      convs.lastMessages(sql, conversationId, limit),
+    ),
+    sapabotCheckSpam: read(({ sql }, conversationId: string, text: string) => ({
+      repeatSpam: convs.isRepeatSpam(sql, conversationId, text),
+      overDailyCap: convs.isOverDailyCap(sql, conversationId),
+    })),
+    sapabotClaimWebhookId: write(({ sql }, key: string, ttlMs?: number) =>
+      convs.claimWebhookRequestId(sql, key, ttlMs),
+    ),
+    sapabotCreateLead: write(({ sql }, input: LeadInput) => convs.createLead(sql, input)),
+    sapabotCreateTicket: write(({ sql }, input: TicketInput) => convs.createTicket(sql, input)),
   },
 })
 

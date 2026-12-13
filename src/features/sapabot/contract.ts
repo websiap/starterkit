@@ -199,3 +199,112 @@ export function parseCatalogItemInput(body: unknown): CatalogItemInput | null {
   return { id, sku, name, description, price: Math.round(price), currency, active }
 }
 
+// --- Channels, Conversations, Leads, Tickets ---------------------------------
+
+export type ChannelId = 'telegram' | 'whatsapp' | 'gowa'
+
+export interface IncomingMessage {
+  channel: ChannelId
+  channelUserId: string
+  displayName?: string
+  text?: string
+  audioUrl?: string
+  imageUrl?: string
+  isOwnerMessage?: boolean
+}
+
+export interface ConversationRow {
+  id: string
+  channel: ChannelId
+  channel_user_id: string
+  display_name: string | null
+  started_at: number
+  last_message_at: number
+  paused_until: number | null
+  open_ticket_id: string | null
+  metadata_json: string | null
+}
+
+export interface MessageRow {
+  id: string
+  conversation_id: string
+  role: 'user' | 'assistant' | 'owner' | 'tool'
+  content: string
+  tool_calls_json: string | null
+  model_used: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cached_input_tokens: number | null
+  audio_seconds: number | null
+  image_count: number | null
+  cost_usd: number | null
+  created_at: number
+}
+
+export interface AppendMessageInput {
+  conversationId: string
+  role: 'user' | 'assistant' | 'owner' | 'tool'
+  content: string
+  toolCalls?: { toolName: string; input: unknown }[]
+  modelUsed?: string
+  inputTokens?: number
+  outputTokens?: number
+  cachedInputTokens?: number
+  audioSeconds?: number
+  imageCount?: number
+  costUsd?: number
+}
+
+export type LeadStatus = 'new' | 'contacted' | 'sold' | 'lost'
+
+export interface LeadInput {
+  conversationId?: string | null
+  name?: string | null
+  contact?: string | null
+  channelUserId?: string | null
+  intent: string
+  notes?: string | null
+  metadata?: Record<string, unknown> | null
+}
+
+export type TicketCategory = 'billing' | 'product' | 'complaint' | 'other'
+
+export interface TicketInput {
+  conversationId?: string | null
+  category: TicketCategory
+  summary: string
+  transcript?: string
+}
+
+export interface ChannelConfig {
+  telegramBotToken: string
+  telegramWebhookSecret: string
+  ownerTelegramChatId: string
+  waPhoneNumberId: string
+  waAccessToken: string
+  waVerifyToken: string
+  waAppSecret: string
+  gowaBaseUrl: string
+  gowaUsername: string
+  gowaPassword: string
+  gowaDeviceId: string
+  gowaWebhookSecret: string
+  ownerEmail: string
+}
+
+export interface CalcomConfig {
+  apiKey: string
+  eventTypeId: string
+  eventTypesJson: string
+  timeZone: string
+}
+
+export interface ChannelsSummary {
+  telegram: { configured: boolean; ownerAlertReady: boolean }
+  whatsapp: { configured: boolean }
+  gowa: { configured: boolean; baseUrl: string; deviceId: string }
+  calcom: { configured: boolean; timeZone: string }
+  ownerAlertChannels: string[]
+}
+
+
