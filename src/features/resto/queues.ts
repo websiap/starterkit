@@ -60,6 +60,19 @@ export function kitchenQueue(sql: SqlStorage, userId: number, outletId: number, 
   return kitchenQueueForStations(sql, outletId, ids)
 }
 
+/** Ready-to-carry lines of one outlet grouped by table or bill. Used by both waiter staff and paired waiter screens. */
+export function readyGroupsForOutlet(sql: SqlStorage, outletId: number): ReadyGroup[] {
+  const groups = new Map<string, ReadyGroup>()
+  for (const line of lines(sql, "i.outlet_id = ? AND i.status = 'READY'", [outletId], 'COALESCE(i.status_changed_at, i.created_at), i.id')) {
+    const onTable = line.serviceType === 'DINE_IN' && line.tableId !== null
+    const key = onTable ? `table:${line.tableId}` : `bill:${line.billId}`
+    let group = groups.get(key)
+    if (!group) groups.set(key, group = { key, kind: onTable ? 'TABLE' : 'BILL', tableLabel: onTable ? line.tableLabel : null, billNumber: onTable ? null : line.billNumber, items: [] })
+    group.items.push(publicItem(line))
+  }
+  return [...groups.values()]
+}
+
 /**
  * Lines that are ready to carry, oldest first, grouped by table (several bills may share one) or, for takeaway and
  * dine-in without a table, by bill. Groups are ordered by their oldest ready line. For waiters and cashier-level roles.
@@ -69,13 +82,5 @@ export function readyList(sql: SqlStorage, userId: number, outletId: number): Re
   const scope = authorize(sql, userId, { outletId }, 'waiter', 'cashier')
   if ('error' in scope) return scope
   if (!outletFlow(sql, outletId).waiterScreen) return notFound
-  const groups = new Map<string, ReadyGroup>()
-  for (const line of lines(sql, "i.outlet_id = ? AND i.status = 'READY'", [outletId], 'COALESCE(i.status_changed_at, i.created_at), i.id')) {
-    const onTable = line.serviceType === 'DINE_IN' && line.tableId !== null
-    const key = onTable ? `table:${line.tableId}` : `bill:${line.billId}`
-    let group = groups.get(key)
-    if (!group) groups.set(key, group = { key, kind: onTable ? 'TABLE' : 'BILL', tableLabel: onTable ? line.tableLabel : null, billNumber: onTable ? null : line.billNumber, items: [] })
-    group.items.push(publicItem(line))
-  }
-  return { groups: [...groups.values()] }
+  return { groups: readyGroupsForOutlet(sql, outletId) }
 }

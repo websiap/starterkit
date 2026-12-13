@@ -119,7 +119,7 @@ export default function ScreensPanel({ outletId }: { outletId: number }) {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="screen-name">Nama layar</Label>
-              <Input id="screen-name" required maxLength={SCREEN_NAME_MAX} placeholder={kind === 'kitchen' ? 'mis. TV Dapur Utama' : 'mis. Layar Kasir 1'}
+              <Input id="screen-name" required maxLength={SCREEN_NAME_MAX} placeholder={kind === 'kitchen' ? 'mis. TV Dapur Utama' : kind === 'waiter' ? 'mis. Tablet Konter Ambil' : 'mis. Layar Kasir 1'}
                 value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <Button type="submit">Pasangkan</Button>

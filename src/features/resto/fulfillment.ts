@@ -259,3 +259,25 @@ export function advanceItemsForScreen(
     return { items }
   })
 }
+
+/** Marks one READY line as DELIVERED from a paired waiter screen (recording `actorUserId`, the manager who paired it). */
+export function deliverItemForScreen(
+  storage: Storage,
+  companyId: number,
+  outletId: number,
+  actorUserId: number,
+  itemId: number,
+  now = new Date(),
+): ItemResult | RestoError {
+  const scope: Access & { outletId: number } = { companyId, outletId, role: 'supervisor' }
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const line = loadLine(sql, outletId, itemId)
+    if (!line) return notFound
+    const flow = outletFlow(sql, outletId)
+    const steps = plan(sql, actorUserId, scope, flow, line, 'READY', 'DELIVERED', null)
+    if ('error' in steps) return steps
+    if (!carryOut(sql, scope, actorUserId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
+    return { item: { id: line.id, billId: line.bill_id, status: steps.at(-1)!.rule.to, statusReason: null } }
+  })
+}

@@ -1,7 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { call, ORIGIN } from '../../../tests/helpers'
-import type { CustomerDisplayConfig, KioskCustomerView, KioskKitchenQueue, KioskState, OutletScreen } from './contract'
+import type { CustomerDisplayConfig, KioskCustomerView, KioskKitchenQueue, KioskState, KioskWaiterView, OutletScreen } from './contract'
 import { api, setupCompany } from './test-helpers'
 
 function cookieOf(response: Response): string {
@@ -172,5 +172,51 @@ describe('kiosk screens and interactive kitchen display', () => {
 
     // Delete slide
     expect((await api(`${base}/customer-display/slides/${slide.id}`, w.staff.supervisor.cookie, 'DELETE')).status).toBe(200)
+  })
+
+  it('pairs a waiter kiosk screen, marks READY items as DELIVERED, and releases occupied tables', async () => {
+    const w = await setupCompany()
+    const base = `/api/resto/outlets/${w.a}`
+
+    // Enable waiter screen and turn off autoClose so table release is exercised
+    expect((await api(`${base}/flow`, w.staff.supervisor.cookie, 'PUT', { waiterScreen: true, autoClose: false })).status).toBe(200)
+    const table = (await api<{ table: { id: number; label: string } }>(`${base}/tables`, w.staff.supervisor.cookie, 'POST', { label: 'M1' })).body.table
+    const prod = (await api<{ product: { id: number } }>(`/api/resto/companies/${w.companyId}/products`, w.boss.cookie, 'POST', { name: 'Es Teh' })).body.product
+    await api(`${base}/menu/${prod.id}`, w.boss.cookie, 'PUT', { price: 8000, published: true, available: true, skipKitchen: true })
+
+    // Pair waiter kiosk screen
+    const device = await pairDevice()
+    const approved = await api<{ screen: OutletScreen }>(`${base}/screens`, w.staff.supervisor.cookie, 'POST', {
+      code: device.code,
+      name: 'Tablet Konter',
+      kind: 'waiter',
+    })
+    expect(approved.status).toBe(201)
+
+    // Create dine-in bill at table M1, submit (goes straight to READY), and pay
+    const bill = (await api<{ bill: { id: number } }>(`${base}/bills`, w.staff.cashier.cookie, 'POST', { key: 'waiter-bill-01', serviceType: 'DINE_IN', serviceMode: 'POSTPAID', tableId: table.id })).body.bill
+    const add = await api<{ bill: { items: { id: number }[] } }>(`${base}/bills/${bill.id}/items`, w.staff.cashier.cookie, 'POST', { productId: prod.id, qty: 1 })
+    const itemId = add.body.bill.items[0].id
+    expect((await api(`${base}/bills/${bill.id}/submit`, w.staff.cashier.cookie, 'POST', {})).status).toBe(200)
+    expect((await api(`${base}/bills/${bill.id}/settle`, w.staff.cashier.cookie, 'POST', { key: 'waiter-pay-001', payments: [{ method: 'CASH', amount: 8000 }] })).status).toBe(201)
+
+    // Waiter kiosk sees the READY item and the occupied table (not releasable yet)
+    const v1 = await (await call('/api/kiosk/waiter/view', { cookie: device.cookie })).json<KioskWaiterView>()
+    expect(v1.waiterScreen).toBe(true)
+    expect(v1.groups).toHaveLength(1)
+    expect(v1.groups[0].items.map(i => i.id)).toEqual([itemId])
+    expect(v1.tables[0]).toMatchObject({ id: table.id, canRelease: false })
+
+    // Mark delivered from waiter kiosk
+    expect((await call('/api/kiosk/waiter/deliver', { method: 'POST', cookie: device.cookie, body: { itemId } })).status).toBe(200)
+
+    // Now table can be released from waiter kiosk
+    const v2 = await (await call('/api/kiosk/waiter/view', { cookie: device.cookie })).json<KioskWaiterView>()
+    expect(v2.groups).toEqual([])
+    expect(v2.tables[0]).toMatchObject({ id: table.id, canRelease: true })
+
+    expect((await call('/api/kiosk/waiter/release', { method: 'POST', cookie: device.cookie, body: { tableId: table.id } })).status).toBe(200)
+    const v3 = await (await call('/api/kiosk/waiter/view', { cookie: device.cookie })).json<KioskWaiterView>()
+    expect(v3.tables).toEqual([])
   })
 })

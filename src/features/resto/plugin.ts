@@ -494,6 +494,40 @@ const plugin = definePlugin({
   );
   CREATE INDEX resto_display_slides_outlet ON resto_display_slides(outlet_id, sort_order, id);`,
     },
+    {
+      // Allow 'waiter' as a third kiosk screen kind alongside 'kitchen' and 'customer'.
+      name: 'resto_0013_waiter_screen',
+      sql: `CREATE TABLE resto_screens_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    kind TEXT NOT NULL CHECK(kind IN ('kitchen', 'waiter', 'customer')),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash) = 64),
+    paired_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    last_seen_at TEXT,
+    revoked_at TEXT,
+    UNIQUE (id, outlet_id)
+  );
+  INSERT INTO resto_screens_new (id, outlet_id, kind, name, token_hash, paired_by, created_at, last_seen_at, revoked_at)
+    SELECT id, outlet_id, kind, name, token_hash, paired_by, created_at, last_seen_at, revoked_at FROM resto_screens;
+  CREATE TABLE resto_screen_stations_new (
+    screen_id INTEGER NOT NULL,
+    outlet_id INTEGER NOT NULL,
+    station_id INTEGER NOT NULL,
+    PRIMARY KEY (screen_id, station_id),
+    FOREIGN KEY (screen_id, outlet_id) REFERENCES resto_screens_new(id, outlet_id) ON DELETE CASCADE,
+    FOREIGN KEY (station_id, outlet_id) REFERENCES resto_stations(id, outlet_id) ON DELETE CASCADE
+  );
+  INSERT INTO resto_screen_stations_new (screen_id, outlet_id, station_id)
+    SELECT screen_id, outlet_id, station_id FROM resto_screen_stations;
+  DROP TABLE resto_screen_stations;
+  DROP TABLE resto_screens;
+  ALTER TABLE resto_screens_new RENAME TO resto_screens;
+  ALTER TABLE resto_screen_stations_new RENAME TO resto_screen_stations;
+  CREATE INDEX resto_screens_outlet ON resto_screens(outlet_id, revoked_at);
+  CREATE INDEX resto_screen_stations_outlet ON resto_screen_stations(outlet_id, screen_id);`,
+    },
   ],
   rowlessTables: ['resto_screen_pairings'],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */
@@ -594,6 +628,9 @@ const plugin = definePlugin({
     restoOutletSlideImage: read(({ sql }, userId: number, outletId: number, slideId: number) => restoCustomerDisplay.readOutletSlideImage(sql, userId, outletId, slideId)),
     restoScreenSlideImage: read(({ sql }, tokenHash: string, slideId: number) => restoCustomerDisplay.readScreenSlideImage(sql, tokenHash, slideId)),
     restoScreenCustomerView: write(({ storage }, tokenHash: string) => restoCustomerDisplay.screenCustomerView(storage, tokenHash)),
+    restoScreenWaiterView: write(({ storage }, tokenHash: string) => restoScreens.screenWaiterView(storage, tokenHash)),
+    restoScreenWaiterDeliver: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, restoScreens.screenWaiterDeliver(storage, tokenHash, input))),
+    restoScreenWaiterReleaseTable: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, restoScreens.screenWaiterReleaseTable(storage, tokenHash, input))),
   },
 })
 export default plugin

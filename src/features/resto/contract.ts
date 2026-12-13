@@ -682,9 +682,9 @@ export function parseTableBatch(value: unknown): TableBatch | null {
 
 // ---- Kiosk screens (kitchen display & customer display) ----
 
-export const SCREEN_KINDS = ['kitchen', 'customer'] as const
+export const SCREEN_KINDS = ['kitchen', 'waiter', 'customer'] as const
 export type ScreenKind = (typeof SCREEN_KINDS)[number]
-export const SCREEN_KIND_LABELS: Record<ScreenKind, string> = { kitchen: 'Layar dapur', customer: 'Layar pelanggan' }
+export const SCREEN_KIND_LABELS: Record<ScreenKind, string> = { kitchen: 'Layar dapur', waiter: 'Layar pelayan', customer: 'Layar pelanggan' }
 export const SCREEN_NAME_MAX = 80
 
 export type OutletScreen = {
@@ -707,6 +707,15 @@ export type KioskKitchenQueue = KitchenQueue & {
   screenName: string
   outletName: string
   outletCode: string
+}
+
+export type KioskWaiterView = {
+  screenName: string
+  outletName: string
+  outletCode: string
+  waiterScreen: boolean
+  groups: ReadyGroup[]
+  tables: OccupiedTable[]
 }
 
 const isScreenKind = (value: unknown): value is ScreenKind => typeof value === 'string' && (SCREEN_KINDS as readonly string[]).includes(value)

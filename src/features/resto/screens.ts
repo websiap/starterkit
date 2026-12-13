@@ -6,17 +6,21 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { writeAudit } from './audit'
 import {
   parseApproveScreen,
+  parseId,
   parseUpdateScreen,
   type ItemStatus,
   type KioskKitchenQueue,
   type KioskState,
+  type KioskWaiterView,
   type OutletScreen,
   type RestoError,
   type ScreenKind,
 } from './contract'
-import { advanceItemsForScreen } from './fulfillment'
+import { occupiedTablesForOutlet, releaseTableInside } from './closure'
+import { advanceItemsForScreen, deliverItemForScreen, type ItemResult } from './fulfillment'
 import { closeScreen } from './live'
-import { kitchenQueueForStations } from './queues'
+import { outletFlow } from './outlet'
+import { kitchenQueueForStations, readyGroupsForOutlet } from './queues'
 import { authorize, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -239,4 +243,46 @@ export function screenKitchenAdvance(storage: Storage, tokenHash: string, value:
   if (!screen || screen.kind !== 'kitchen') return { error: 'Layar dapur belum dipasangkan atau sudah dicabut.', status: 401 }
   const ids = screenStations(sql, screen.id)
   return advanceItemsForScreen(storage, screen.company_id, screen.outlet_id, screen.paired_by, ids.length ? ids : null, value)
+}
+
+/** Live ready orders and occupied tables for a paired waiter screen, updating last_seen_at at most once per minute. */
+export function screenWaiterView(storage: Storage, tokenHash: string): KioskWaiterView | RestoError {
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const screen = activeScreen(sql, tokenHash)
+    if (!screen || screen.kind !== 'waiter') return { error: 'Layar pelayan belum dipasangkan atau sudah dicabut.', status: 401 }
+    if (!screen.last_seen_at || Date.now() - Date.parse(screen.last_seen_at) >= SEEN_EVERY_MS) {
+      sql.exec('UPDATE resto_screens SET last_seen_at = ? WHERE id = ?', now(), screen.id)
+    }
+    const { waiterScreen } = outletFlow(sql, screen.outlet_id)
+    return {
+      screenName: screen.name,
+      outletName: screen.outlet_name,
+      outletCode: screen.outlet_code,
+      waiterScreen,
+      groups: waiterScreen ? readyGroupsForOutlet(sql, screen.outlet_id) : [],
+      tables: occupiedTablesForOutlet(sql, screen.outlet_id),
+    }
+  })
+}
+
+/** Marks one READY line as DELIVERED from a paired waiter screen (`{ itemId }`). */
+export function screenWaiterDeliver(storage: Storage, tokenHash: string, value: unknown): ItemResult | RestoError {
+  const itemId = value && typeof value === 'object' && !Array.isArray(value) ? parseId((value as Record<string, unknown>).itemId) : null
+  if (itemId === null) return { error: 'ID item tidak valid.', status: 400 }
+  const screen = activeScreen(storage.sql, tokenHash)
+  if (!screen || screen.kind !== 'waiter') return { error: 'Layar pelayan belum dipasangkan atau sudah dicabut.', status: 401 }
+  return deliverItemForScreen(storage, screen.company_id, screen.outlet_id, screen.paired_by, itemId)
+}
+
+/** Releases an occupied table from a paired waiter screen (`{ tableId }`). */
+export function screenWaiterReleaseTable(storage: Storage, tokenHash: string, value: unknown): { closed: { id: number; number: string }[] } | RestoError {
+  const tableId = value && typeof value === 'object' && !Array.isArray(value) ? parseId((value as Record<string, unknown>).tableId) : null
+  if (tableId === null) return { error: 'ID meja tidak valid.', status: 400 }
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const screen = activeScreen(sql, tokenHash)
+    if (!screen || screen.kind !== 'waiter') return { error: 'Layar pelayan belum dipasangkan atau sudah dicabut.', status: 401 }
+    return releaseTableInside(sql, screen.company_id, screen.outlet_id, screen.paired_by, tableId)
+  })
 }

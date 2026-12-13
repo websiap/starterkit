@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import type { KioskState } from '../contract'
 import CustomerDisplay from './CustomerDisplay'
 import KitchenDisplay from './KitchenDisplay'
+import WaiterDisplay from './WaiterDisplay'
 import { Qr } from './Qr'
 
 const formatCode = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`
@@ -104,6 +105,17 @@ function KioskApp() {
     if (state.screen.kind === 'kitchen') {
       return <>
         <KitchenDisplay
+          screenName={state.screen.name}
+          outletName={state.screen.outletName}
+          outletCode={state.screen.outletCode}
+          onRevoked={handleRevoked}
+        />
+        <Toaster position="top-center" />
+      </>
+    }
+    if (state.screen.kind === 'waiter') {
+      return <>
+        <WaiterDisplay
           screenName={state.screen.name}
           outletName={state.screen.outletName}
           outletCode={state.screen.outletCode}
