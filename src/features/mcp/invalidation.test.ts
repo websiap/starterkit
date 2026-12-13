@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { dumpChunks } from '@/features/backup/dump'
 import { database, lockOf } from '@/server/db'
-import { STARTER_ACCOUNTS, call, cookieOf, loginName } from '../../../tests/helpers'
+import { STARTER_ACCOUNTS, call, cookieOf, loginName, roleChange, secretOf } from '../../../tests/helpers'
 import { CLAUDE, authenticate, inMain, issue, mcpWorld, saveMcp } from './testing'
 import { issueGrant, refreshGrant } from './server'
 
@@ -118,7 +118,7 @@ describe('a password changes', () => {
   it('invalidates grants when the user changes their own password', async () => {
     const { alice, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
-    const changed = await call('/api/auth/password', { method: 'POST', cookie: alice, body: { currentPassword: 'Permanent-member-123!', newPassword: 'Another-password-456!' } })
+    const changed = await call('/api/auth/password', { method: 'POST', cookie: alice, body: { currentPassword: secretOf('member', 'Permanent-member-123!'), newPassword: secretOf('member', 'Another-password-456!') } })
     expect(changed.status).toBe(200)
     await invalid(issued.accessToken)
   })
@@ -126,10 +126,10 @@ describe('a password changes', () => {
   accountIt('invalidates grants when an admin resets it, and they stay invalid after the user sets a new one', async () => {
     const { admin, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
-    expect((await putUser(admin, aliceId, { password: 'Reset-password-789!' })).status).toBe(200)
+    expect((await putUser(admin, aliceId, { password: secretOf('member', 'Reset-password-789!') })).status).toBe(200)
     await invalid(issued.accessToken)
-    const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: 'Reset-password-789!' } }))
-    await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: 'Reset-password-789!', newPassword: 'Final-password-321!' } })
+    const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: secretOf('member', 'Reset-password-789!') } }))
+    await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: secretOf('member', 'Reset-password-789!'), newPassword: secretOf('member', 'Final-password-321!') } })
     await invalid(issued.accessToken)
   })
 
@@ -138,13 +138,13 @@ describe('a password changes', () => {
     // Give alice a hash made with fewer iterations, as an older deployment would have, then bind a grant to it.
     const salt = '00112233445566778899aabbccddeeff'
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.AUTH_PEPPER), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    const peppered = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('Permanent-member-123!'))
+    const peppered = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(secretOf('member', 'Permanent-member-123!')))
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new Uint8Array(salt.match(/../g)!.map(byte => Number.parseInt(byte, 16))), iterations: 1000, hash: 'SHA-256' }, await crypto.subtle.importKey('raw', peppered, 'PBKDF2', false, ['deriveBits']), 256)
     const legacy = `pbkdf2-sha256$1000$${salt}$${Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('')}`
     await inMain(state => state.storage.sql.exec('UPDATE users SET password_hash = ? WHERE id = ?', legacy, aliceId))
     const issued = await issue(aliceId)
     expect(await valid(issued.accessToken)).toBe(true)
-    expect((await call('/api/auth/login', { method: 'POST', body: { username: loginName('alice'), password: 'Permanent-member-123!' } })).status).toBe(200)
+    expect((await call('/api/auth/login', { method: 'POST', body: { username: loginName('alice'), password: secretOf('member', 'Permanent-member-123!') } })).status).toBe(200)
     const stored = await inMain(state => state.storage.sql.exec<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', aliceId).one().password_hash)
     expect(stored).not.toBe(legacy)
     await invalid(issued.accessToken)
@@ -155,10 +155,10 @@ describe('a role changes', () => {
   accountIt('invalidates grants; a refresh while it differs ends them for good, even if the role is restored', async () => {
     const { admin, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
-    expect((await putUser(admin, aliceId, { role: 'admin' })).status).toBe(200)
+    expect((await putUser(admin, aliceId, roleChange('admin'))).status).toBe(200)
     await invalid(issued.accessToken)
     expect(await inMain(state => refreshGrant(state.storage, issued.refreshToken, CLAUDE))).toEqual({ error: 'invalid_grant' })
-    expect((await putUser(admin, aliceId, { role: 'member' })).status).toBe(200)
+    expect((await putUser(admin, aliceId, roleChange('member'))).status).toBe(200)
     await invalid(issued.accessToken)
   })
 })
