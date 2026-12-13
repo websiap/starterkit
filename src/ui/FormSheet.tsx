@@ -42,12 +42,12 @@ export function FormSheet({ open, onOpenChange, title, description, dirty, busy 
     <Sheet open={open} onOpenChange={requestClose}>
       <SheetContent className={cn('w-full gap-0 p-0', wide ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
         <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
-          <SheetHeader className="border-b">
+          <SheetHeader className="border-b pr-14">
             <SheetTitle>{title}</SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}
           </SheetHeader>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">{children}</div>
-          <SheetFooter className="flex-row items-center justify-between border-t">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">{children}</div>
+          <SheetFooter className="flex-row items-center justify-between border-t pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div>{footer}</div>
             <div className="flex gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => requestClose(false)}>Batal</Button>
