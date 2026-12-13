@@ -3,12 +3,13 @@ import {
   type PhraseSlice,
   type WordTiming,
 } from '../lib/phrases'
-import type { VerseData } from '../lib/reference'
+import { formatReferenceLabel, type VerseData } from '../lib/reference'
 import { qcfFontFamily } from './qcf'
 import {
   ASPECT_RATIOS,
   BACKGROUND_PRESETS,
   renderImageToCanvas,
+  TRANSLATION_FONTS,
   type ImageDesign,
   type VerticalPos,
 } from './renderImage'
@@ -191,44 +192,9 @@ export function renderVideoFrame(
     return
   }
 
-  // Mode B: Highlight active verse among multiple verses
+  // Mode B: Highlight active verse among all selected verses
   if (state.textMode === 'highlight') {
-    // Render active verse prominently with subtle context indicator
-    renderImageToCanvas(canvas, {
-      surah: state.surah,
-      surahName: state.surahName,
-      surahArabic: state.surahArabic,
-      from: state.from,
-      to: state.to,
-      verses: [track.verse],
-      loadedQcfPages,
-      sourceCredit: state.sourceCredit,
-      siteTitle: state.siteTitle,
-      design: animatedDesign,
-      bgImage,
-      logoImage,
-      arabicExcerpt: null,
-      translationExcerpt: null,
-    })
-    // Progress pills at top showing which verse is currently recited
-    const ctx = canvas.getContext('2d')
-    if (ctx && tracks.length > 1) {
-      const w = canvas.width
-      const pillGap = 10
-      const pillW = Math.min(72, (w - 180 - pillGap * (tracks.length - 1)) / tracks.length)
-      const totalW = tracks.length * pillW + (tracks.length - 1) * pillGap
-      let x = (w - totalW) / 2
-      const y = 32
-      ctx.save()
-      for (let i = 0; i < tracks.length; i++) {
-        ctx.fillStyle = i === frame.verseIndex ? '#f5cf6e' : 'rgba(255,255,255,0.28)'
-        ctx.beginPath()
-        ctx.roundRect(x, y, pillW, 6, 3)
-        ctx.fill()
-        x += pillW + pillGap
-      }
-      ctx.restore()
-    }
+    renderHighlightFrame(canvas, state, animatedDesign, frame.verseIndex)
     applyMovingShimmerAndBgVideo(canvas, state, globalProgress)
     return
   }
@@ -360,4 +326,237 @@ function overlayBgVideoBehind(
   drawBackgroundVideoCover(ctx, video, canvas.width, canvas.height)
   ctx.restore()
   void state
+}
+
+type HighlightToken = { text: string; fontFamily: string }
+
+function toArabicDigits(n: number): string {
+  const digits = '٠١٢٣٤٥٦٧٨٩'
+  return String(n).replace(/\d/g, (d) => digits[Number(d)] ?? d)
+}
+
+function tokensForVerse(v: VerseData, loadedQcfPages: Set<number>): HighlightToken[] {
+  const canQcf = v.w.length > 0 && v.w.every((w) => loadedQcfPages.has(w[1]))
+  if (canQcf) return v.w.map((w) => ({ text: w[0], fontFamily: qcfFontFamily(w[1]) }))
+  const out = v.u
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => ({ text: word, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif' }))
+  out.push({ text: `﴿${toArabicDigits(v.a)}﴾`, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif' })
+  return out
+}
+
+function wrapArabicTokens(
+  ctx: CanvasRenderingContext2D,
+  tokens: HighlightToken[],
+  fontSize: number,
+  maxWidth: number,
+): Array<{ tokens: HighlightToken[]; widths: number[]; totalW: number; spaceW: number }> {
+  const spaceW = fontSize * 0.2
+  const lines: Array<{ tokens: HighlightToken[]; widths: number[]; totalW: number; spaceW: number }> = []
+  let curT: HighlightToken[] = []
+  let curW: number[] = []
+  let sum = 0
+  for (const tok of tokens) {
+    ctx.font = `${fontSize}px "${tok.fontFamily}", serif`
+    const w = ctx.measureText(tok.text).width
+    const gap = curT.length > 0 ? spaceW : 0
+    if (curT.length > 0 && sum + gap + w > maxWidth) {
+      lines.push({ tokens: curT, widths: curW, totalW: sum, spaceW })
+      curT = [tok]
+      curW = [w]
+      sum = w
+    } else {
+      curT.push(tok)
+      curW.push(w)
+      sum += gap + w
+    }
+  }
+  if (curT.length > 0) lines.push({ tokens: curT, widths: curW, totalW: sum, spaceW })
+  return lines
+}
+
+function wrapLatin(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean)
+  const lines: string[] = []
+  let cur = ''
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w
+    if (cur && ctx.measureText(next).width > maxWidth) {
+      lines.push(cur)
+      cur = w
+    } else {
+      cur = next
+    }
+  }
+  if (cur) lines.push(cur)
+  return lines
+}
+
+/**
+ * Renders ALL selected verses stacked on screen:
+ * - Active verse (activeIndex): 100% opacity + subtle golden highlight card & glow.
+ * - Inactive verses: dimmed to 34% opacity for calm visual context.
+ */
+function renderHighlightFrame(
+  canvas: HTMLCanvasElement,
+  state: VideoRenderState,
+  design: ImageDesign,
+  activeIndex: number,
+): void {
+  // Reuse renderImageToCanvas for background, photo/overlay, logo, social & footer by passing empty verses first
+  renderImageToCanvas(canvas, {
+    surah: state.surah,
+    surahName: state.surahName,
+    surahArabic: state.surahArabic,
+    from: state.from,
+    to: state.to,
+    verses: [],
+    loadedQcfPages: state.loadedQcfPages,
+    sourceCredit: state.sourceCredit,
+    siteTitle: state.siteTitle,
+    design: { ...design, showReference: false, showSurahCalligraphy: false },
+    bgImage: state.bgImage,
+    logoImage: state.logoImage,
+    arabicExcerpt: null,
+    translationExcerpt: null,
+  })
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  const w = canvas.width
+  const h = canvas.height
+  const preset = BACKGROUND_PRESETS.find((p) => p.key === design.bgPreset)
+  const transFontCss = TRANSLATION_FONTS[design.translationFont].css
+
+  const safeTop = Math.round(h * (design.logoMode !== 'none' ? 0.14 : 0.08))
+  const safeBottom = Math.round(h * (design.socialHandle.trim() || design.socialIcons.length ? 0.16 : 0.11))
+  const availableH = h - safeTop - safeBottom
+  const padX = Math.max(56, design.arabicMargin)
+  const cardPadX = 28
+  const cardPadY = 20
+  const maxTextW = Math.max(240, w - padX * 2 - cardPadX * 2)
+
+  // Auto-shrink across all verses so the full stack fits cleanly
+  let scale = 1
+  let arabicSize = design.arabicSize
+  let transSize = design.translationSize
+  let blockGap = 24
+  let measured: Array<{
+    arabicLines: ReturnType<typeof wrapArabicTokens>
+    transLines: string[]
+    blockH: number
+  }> = []
+  let totalH = 0
+  let refSize = 26
+
+  for (let attempt = 0; attempt < 14; attempt++) {
+    arabicSize = Math.max(24, Math.round(design.arabicSize * scale))
+    transSize = Math.max(17, Math.round(design.translationSize * scale))
+    refSize = Math.max(18, Math.round(transSize * 0.78))
+    blockGap = Math.max(12, Math.round(24 * scale))
+    const aLineH = arabicSize * 1.65
+    const tLineH = transSize * 1.48
+
+    measured = state.tracks.map((tr) => {
+      const tokens = tokensForVerse(tr.verse, state.loadedQcfPages)
+      const arabicLines = wrapArabicTokens(ctx, tokens, arabicSize, maxTextW)
+      let transLines: string[] = []
+      if (design.showTranslation && tr.verse.t) {
+        ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
+        const prefix = state.tracks.length > 1 ? `(${tr.verse.a}) ` : ''
+        transLines = wrapLatin(ctx, `${prefix}${tr.verse.t}`, maxTextW)
+      }
+      const aH = arabicLines.length * aLineH
+      const tGap = transLines.length > 0 ? Math.round(arabicSize * 0.35) : 0
+      const tH = transLines.length * tLineH
+      return { arabicLines, transLines, blockH: cardPadY * 2 + aH + tGap + tH }
+    })
+
+    const stackH = measured.reduce((sum, m) => sum + m.blockH, 0) + Math.max(0, measured.length - 1) * blockGap
+    const refH = design.showReference ? refSize * 1.6 + 18 : 0
+    totalH = stackH + refH
+    if (totalH <= availableH || scale <= 0.36) break
+    scale *= 0.88
+  }
+
+  let y = safeTop
+  if (design.verticalPos === 'center') y = safeTop + Math.max(0, (availableH - totalH) / 2)
+  else if (design.verticalPos === 'bottom') y = safeTop + Math.max(0, availableH - totalH)
+  y += (design.verticalNudge / 100) * h
+  y = Math.max(safeTop * 0.6, Math.min(h - safeBottom - totalH * 0.5, y))
+
+  const aLineH = arabicSize * 1.65
+  const tLineH = transSize * 1.48
+  const isLightBg = preset ? preset.key === 'mist' || preset.key === 'cream' : false
+
+  for (let idx = 0; idx < state.tracks.length; idx++) {
+    const m = measured[idx]
+    const isActive = idx === activeIndex
+
+    ctx.save()
+    // Highlight pill behind the currently recited verse
+    if (isActive) {
+      ctx.fillStyle = isLightBg ? 'rgba(180, 130, 30, 0.12)' : 'rgba(247, 209, 84, 0.14)'
+      ctx.strokeStyle = isLightBg ? 'rgba(160, 110, 20, 0.45)' : 'rgba(247, 209, 84, 0.52)'
+      ctx.lineWidth = 2.5
+      ctx.beginPath()
+      ctx.roundRect(padX, y, w - padX * 2, m.blockH, 20)
+      ctx.fill()
+      ctx.stroke()
+    }
+
+    ctx.globalAlpha = isActive ? 1 : 0.34
+
+    // Arabic lines (RTL)
+    ctx.fillStyle = design.arabicColor
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'right'
+    if (isActive) {
+      ctx.shadowColor = isLightBg ? 'rgba(0,0,0,0.12)' : 'rgba(247, 209, 84, 0.38)'
+      ctx.shadowBlur = 18
+    }
+    let lineY = y + cardPadY + aLineH / 2
+    for (const line of m.arabicLines) {
+      let cursorX = w - padX - cardPadX
+      if (design.arabicAlign === 'center') cursorX = w / 2 + line.totalW / 2
+      else if (design.arabicAlign === 'left') cursorX = padX + cardPadX + line.totalW
+      for (let j = 0; j < line.tokens.length; j++) {
+        ctx.font = `${arabicSize}px "${line.tokens[j].fontFamily}", serif`
+        ctx.fillText(line.tokens[j].text, cursorX, lineY)
+        cursorX -= line.widths[j] + line.spaceW
+      }
+      lineY += aLineH
+    }
+    ctx.shadowBlur = 0
+
+    // Translation lines
+    if (m.transLines.length > 0) {
+      lineY += Math.round(arabicSize * 0.2)
+      ctx.fillStyle = design.translationColor
+      ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
+      const align = design.translationAlign === 'justify' ? 'left' : design.translationAlign
+      ctx.textAlign = align
+      const tx = align === 'center' ? w / 2 : align === 'right' ? w - padX - cardPadX : padX + cardPadX
+      for (const tLine of m.transLines) {
+        ctx.fillText(tLine, tx, lineY)
+        lineY += tLineH
+      }
+    }
+    ctx.restore()
+
+    y += m.blockH + blockGap
+  }
+
+  // Reference label
+  if (design.showReference) {
+    ctx.save()
+    ctx.fillStyle = preset ? preset.defaultAccent : design.translationColor
+    ctx.globalAlpha = 0.9
+    ctx.font = `600 ${refSize}px ${transFontCss}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(formatReferenceLabel(state.surahName, state.surah, state.from, state.to), w / 2, y + refSize * 0.6)
+    ctx.restore()
+  }
 }

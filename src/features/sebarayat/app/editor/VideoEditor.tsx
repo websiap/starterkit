@@ -912,6 +912,11 @@ export default function VideoEditor() {
                       </button>
                     ))}
                   </div>
+                  {textMode === 'highlight' && tracks.length <= 1 && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      Pilih lebih dari 1 ayat (mis. 94:5-6 atau 103:1-3) agar semua ayat tampil bersamaan dan ayat yang sedang dibaca disorot.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
