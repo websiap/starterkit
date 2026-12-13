@@ -1,0 +1,4 @@
+{
+  "title": "CF Manager",
+  "description": "Panel admin untuk mengelola banyak akun Cloudflare dalam satu tempat: zona DNS, Cloudflare Tunnel, daftar Workers, sinkronisasi berkala, dan log aktivitas."
+}
