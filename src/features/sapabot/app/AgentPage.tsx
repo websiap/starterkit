@@ -2,12 +2,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, CheckCircle2, AlertTriangle, Send, RotateCcw, Settings, Sparkles } from 'lucide-react'
+import { Bot, CheckCircle2, AlertTriangle, ArrowRight, Pause, Play, Send, RotateCcw, Settings, Sparkles, Wrench } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { request } from '@/ui/shared'
-import type { PlaygroundMessage, PlaygroundResult, SapabotStatus } from '../contract'
+import type { AgentBehaviorConfig, PlaygroundMessage, PlaygroundResult, SapabotStatus } from '../contract'
 
 interface TurnItem {
   role: 'user' | 'assistant'
@@ -20,6 +21,29 @@ export default function AgentPage() {
     queryKey: ['sapabot', 'status'],
     queryFn: () => request<SapabotStatus>('/api/sapabot/status'),
   })
+  const { data: agentCfg } = useQuery({
+    queryKey: ['sapabot', 'agent-config'],
+    queryFn: () => request<{ behavior: AgentBehaviorConfig; allTools: string[] }>('/api/sapabot/agent/config'),
+  })
+
+  async function toggleGlobalPause() {
+    if (!status) return
+    try {
+      await request('/api/sapabot/agent/pause', 'POST', { paused: !status.botPaused })
+      toast.success(status.botPaused ? 'SapaBot diaktifkan kembali.' : 'SapaBot dijeda secara global.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah status jeda.')
+    }
+  }
+
+  async function toggleTool(tool: string) {
+    try {
+      await request('/api/sapabot/agent/tools/toggle', 'POST', { tool })
+      toast.success(`Status tool ${tool} diperbarui.`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah status tool.')
+    }
+  }
 
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
@@ -95,20 +119,78 @@ export default function AgentPage() {
       />
 
       {status && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm">
-          <Bot className="h-5 w-5 text-primary" />
-          <span className="font-medium">{status.botName}</span>
-          {status.aiConfigured ? (
-            <Badge variant="success">AI siap</Badge>
-          ) : (
-            <Badge variant="warning">API key AI belum diisi</Badge>
-          )}
-          {status.botPaused && <Badge variant="warning">Bot dijeda global</Badge>}
-          {status.monthlyBudgetUsd > 0 && (
-            <span className="text-muted-foreground">
-              Biaya bulan ini: ${status.monthSpentUsd.toFixed(4)} / ${status.monthlyBudgetUsd.toFixed(2)}
-            </span>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <Bot className="h-5 w-5 text-primary" />
+            <span className="font-medium">{status.botName}</span>
+            {status.aiConfigured ? (
+              <Badge variant="success">AI siap</Badge>
+            ) : (
+              <Badge variant="warning">API key AI belum diisi</Badge>
+            )}
+            {status.botPaused && <Badge variant="warning">Bot dijeda global</Badge>}
+            {status.monthlyBudgetUsd > 0 && (
+              <span className="text-muted-foreground">
+                Biaya bulan ini: ${status.monthSpentUsd.toFixed(4)} / ${status.monthlyBudgetUsd.toFixed(2)}
+              </span>
+            )}
+          </div>
+          <Button size="sm" variant={status.botPaused ? 'default' : 'outline'} onClick={toggleGlobalPause}>
+            {status.botPaused ? (
+              <><Play className="mr-1.5 h-3.5 w-3.5" />Aktifkan Bot</>
+            ) : (
+              <><Pause className="mr-1.5 h-3.5 w-3.5" />Jeda Global</>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {agentCfg && (
+        <div className="space-y-4 rounded-lg border bg-card p-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Alur Kerja Agen (Pipeline)</h2>
+            <span className="text-xs text-muted-foreground">Klik tool di bawah untuk aktifkan / nonaktifkan</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="rounded-md border bg-muted/40 px-3 py-2">
+              <p className="font-semibold">1. Buffer</p>
+              <p className="text-muted-foreground">{agentCfg.behavior.bufferSeconds} detik</p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-muted-foreground" />
+            <div className="rounded-md border bg-muted/40 px-3 py-2">
+              <p className="font-semibold">2. Otak & Gaya</p>
+              <p className="text-muted-foreground">{agentCfg.behavior.tone} · {agentCfg.behavior.niche}</p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-muted-foreground" />
+            <div className="rounded-md border bg-muted/40 px-3 py-2">
+              <p className="font-semibold">3. Tools Aktif</p>
+              <p className="text-muted-foreground">
+                {agentCfg.allTools.length - agentCfg.behavior.disabledTools.length}/{agentCfg.allTools.length} tool
+              </p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-muted-foreground" />
+            <div className="rounded-md border bg-muted/40 px-3 py-2">
+              <p className="font-semibold">4. Balasan</p>
+              <p className="text-muted-foreground">Maks {agentCfg.behavior.maxChunks} gelembung</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {agentCfg.allTools.map(tool => {
+              const disabled = agentCfg.behavior.disabledTools.includes(tool)
+              return (
+                <Button
+                  key={tool}
+                  size="sm"
+                  variant={disabled ? 'outline' : 'secondary'}
+                  onClick={() => toggleTool(tool)}
+                  className={disabled ? 'opacity-50' : ''}
+                >
+                  <Wrench className="mr-1.5 h-3.5 w-3.5" />
+                  {tool}
+                </Button>
+              )
+            })}
+          </div>
         </div>
       )}
 

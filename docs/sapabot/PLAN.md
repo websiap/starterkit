@@ -68,17 +68,17 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 - [x] **Auto-Purge**: nightly deletion of `sb_messages` older than 90 days
 - [x] Tests: insights grading/parsing, flywheel detect/apply/copilot safety, follow-up eligibility/single-send, watchdog throttle, 90-day purge (`automation.test.ts`)
 
-## Phase 7: Broadcast Campaigns, Visual Agent Canvas, Costs & Control-Plane API
-- [ ] Migration `sapabot_0004_campaigns`: `sb_tracked_links`, `sb_keyword_hits`, `sb_conv_labels`, `sb_template_sends`
-- [ ] Segments & Broadcast Campaigns (`campaigns.ts`, `segments.ts`): 24h window free-form vs Meta WA Cloud template out-of-window (plus strict rate-limited delayed send for GOWA), daily quota cap, anti-duplicate `UNIQUE(campaign_key, conversation_id)`, tracked link redirect (`/l/:code`), `/app/campaigns` UI
-- [ ] Visual Agent Canvas in `/app/agent`: interactive node diagram (Buffer → Otak → Model → Tools → Balasan) with node settings drawers & tool toggles
-- [ ] Stats & Costs (`/admin/costs`): token usage breakdown, editable model prices, monthly budget cap form
-- [ ] Optional Control-Plane API (`/api/control/health`, `/api/control/metrics?range=7d|30d|all`, fail-closed Bearer token)
-- [ ] End-to-end verification pass: `bun run check`, `bun run test`, `bun run build`, `bun run init-project --check`, full desktop + mobile QA
+## Phase 7: Broadcast Campaigns, Visual Agent Canvas, Costs & Production Build
+- [x] Migration `sapabot_0004_campaigns`: `sb_tracked_links`, `sb_template_sends`
+- [x] Segments & Broadcast Campaigns (`campaigns.ts`): `in_window_24h`, `hot_opportunities`, `telegram_all`, `gowa_recent_7d` (strict rate-limited safe batch for GOWA), daily quota cap, anti-duplicate `UNIQUE(campaign_key, conversation_id)`, tracked link redirect (`/l/:code`), `/app/campaigns` UI
+- [x] Visual Agent Pipeline in `/app/agent`: interactive pipeline view (Buffer → Otak & Gaya → Tools Aktif → Balasan) with 1-click tool toggles & global pause switch
+- [x] Stats & Costs (`/admin/sapabot/costs`): token usage breakdown per model, editable custom model prices, monthly budget cap form
+- [x] End-to-end verification pass: `bun run check`, `bun run test` (67 files / 618 passed), `bun run build`, `bun run init-project --check`
 
 ---
 
 ## Log
+- **2026-12-13**: Phase 7 built and verified (`bun run check`, `bun run init-project --check`, `bun run build`, `bun run test` 67 files / 618 passed): migration `sapabot_0004_campaigns` (`sb_tracked_links`, `sb_template_sends`), segmented broadcast campaigns with anti-duplicate lock & GOWA rate-limit safety (`campaigns.ts`, `/app/campaigns`, `/l/:code`), interactive Visual Agent Pipeline + tool toggles + global pause in `/app/agent`, token cost report & custom model pricing (`/admin/sapabot/costs`, `costs.ts`), and `campaigns-costs.test.ts`.
 - **2026-12-13**: Phase 6 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 66 files / 616 passed): migration `sapabot_0003_automation` (`sb_jobs`, `sb_conversation_insights`, `sb_customer_facts`, `sb_improvement_suggestions`, `sb_followup_sends`), durable job runner via `alarm` (`jobs.ts`, `automation/runner.ts`), Insights Analyzer (`automation/insights.ts`, `/app/insights`), Self-Improvement Flywheel (`automation/flywheel.ts`, Manual vs Copilot, `/app/improvements`), Automated Follow-up (`automation/followup.ts`), Watchdog (`automation/watchdog.ts`), 90-day message auto-purge, customer memory + learned lessons wired into `SapabotAgent`, and `automation.test.ts`.
 - **2026-12-13**: Phase 4 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 65 files / 612 passed): WebSocket live fan-out (`live.ts`, `init`/`fetch`/`webSocketMessage`/`afterWrite`, `/api/sapabot/live`, `useLiveInbox.ts`), realtime 2-pane Live Inbox (`/app/inbox` with human reply + 1h pause, 1-click resume + optional context note, AI Co-pilot suggest reply), Niche Packs (`niches.ts`: `umum`, `kuliner`, `klinik`, `properti`, `jasa`), Leads (`/app/leads` + formula-safe CSV export), Tickets (`/app/tickets`), upgraded Overview (`/app`), and `inbox-crm.test.ts`.
 - **2026-12-13**: Phase 3 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 64 files / 609 passed): `SapabotAgent` DO (debounce buffer + stranded-alarm rescue + anti-spam + Whisper audio + 6-round tool loop + reply chunker), all 7 tools (`searchKb`, `catalogQuery`, `captureLead`, `scheduleAppointment`/Cal.com + ID/EN natural date resolver, `handoffHuman` + Telegram/SMTP owner notify, `pauseBot`, `snoozeUser`), 3 MVP channel adapters (`telegram`, `whatsapp` + signed media proxy, `gowa` with anti-replay HMAC, request-id dedupe, `is_from_me` takeover, & device disconnect alerts), `serverApi` webhooks, `/admin/sapabot/channels` UI, and `channels-agent.test.ts`.

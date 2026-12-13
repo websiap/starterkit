@@ -9,8 +9,11 @@ import * as live from './live'
 import * as autoDb from './automation/db'
 import { runAlarm } from './automation/runner'
 import { ensureRecurringJobs } from './jobs'
+import * as campaigns from './campaigns'
+import * as costs from './costs'
 import { getSetting } from '@/features/settings/read'
 import type {
+  AiPriceRow,
   AppendMessageInput,
   AutonomyLevel,
   CatalogItemInput,
@@ -182,6 +185,29 @@ const plugin = definePlugin({
     sapabotPurgeOldMessages: write(({ sql }, now?: number, maxAgeMs?: number) =>
       autoDb.purgeOldMessages(sql, now, maxAgeMs),
     ),
+
+    // Campaigns, Tracked Links, Costs, & Quick Agent Controls
+    sapabotListSegments: read(({ sql }, now?: number) => campaigns.listSegments(sql, now)),
+    sapabotSegmentMembers: read(({ sql }, segmentId: campaigns.SegmentId, now?: number) =>
+      campaigns.getSegmentMembers(sql, segmentId, now),
+    ),
+    sapabotCountCampaignSends24h: read(({ sql }, now?: number) => campaigns.countCampaignSends24h(sql, now)),
+    sapabotClaimCampaignSend: write(
+      ({ sql }, campaignKey: string, conversationId: string, kind: 'freeform' | 'template', now?: number) =>
+        campaigns.claimCampaignSend(sql, campaignKey, conversationId, kind, now),
+    ),
+    sapabotRecentCampaigns: read(({ sql }, limit?: number) => campaigns.listRecentCampaignSends(sql, limit)),
+    sapabotCreateTrackedLink: write(
+      ({ sql }, input: { conversationId: string; target: string; targetUrl: string }, now?: number) =>
+        campaigns.createTrackedLink(sql, input, now),
+    ),
+    sapabotHitTrackedLink: write(({ sql }, code: string, now?: number) => campaigns.hitTrackedLink(sql, code, now)),
+    sapabotCostReport: read(({ sql }, days?: number, now?: number) => costs.getCostReport(sql, days, now)),
+    sapabotUpsertAiPrice: write(({ sql }, input: AiPriceRow) => costs.upsertAiPrice(sql, input)),
+    sapabotDeleteAiPrice: write(({ sql }, modelId: string) => costs.deleteAiPrice(sql, modelId)),
+    sapabotSetMonthlyBudget: write(({ sql }, usd: number) => costs.setMonthlyBudgetUsd(sql, usd)),
+    sapabotToggleTool: write(({ sql }, toolName: string) => costs.toggleToolEnabled(sql, toolName)),
+    sapabotSetGlobalPause: write(({ sql }, paused: boolean) => costs.setGlobalBotPaused(sql, paused)),
   },
 })
 

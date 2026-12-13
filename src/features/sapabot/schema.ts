@@ -188,4 +188,30 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    name: 'sapabot_0004_campaigns',
+    sql: `
+      CREATE TABLE sb_tracked_links (
+        code TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        target TEXT NOT NULL,
+        target_url TEXT NOT NULL,
+        clicks INTEGER NOT NULL DEFAULT 0,
+        last_click_at INTEGER,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_tracked_links_conv ON sb_tracked_links(conversation_id);
+
+      CREATE TABLE sb_template_sends (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_key TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        template_name TEXT,
+        sent_at INTEGER NOT NULL,
+        UNIQUE(campaign_key, conversation_id)
+      );
+      CREATE INDEX idx_sb_template_sends_time ON sb_template_sends(sent_at DESC);
+    `,
+  },
 ]
