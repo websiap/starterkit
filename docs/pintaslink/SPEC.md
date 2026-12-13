@@ -4,13 +4,13 @@ A self-hosted link shortener with QR codes and analytics, modelled on three part
 
 ## 1. Product
 
-- A personal tool: one owner, one Worker, the owner's own short domain. Only the short links are public. It is not a public service and is not sold or listed in the web installer.
+- A personal tool: one owner, one Worker, the owner's own short domain. Only the short links are public. It is not a public service. The web installer lists it, so each installation is again one owner with their own Worker.
 - What it offers over hosted shorteners: no quota set by the app, destinations that can change after a link is shared or a QR is printed, and data the owner holds.
 - Names: app `PintasLink`, Worker `pintaslink`, Durable Object class `PintaslinkDb`, plugin `pintaslink`.
 
 ### Out of scope for v1
 
-Public or multi-tenant service, teams and link ownership, the installer catalog and a public guide, Bitly's Pages and Campaigns, several short domains with separate links, link passwords and expiry, CSV import and export, UTM builder, a logo inside the QR, printed QR batches, period comparison, API keys (MCP tools are the last phase).
+Public or multi-tenant service, teams and link ownership, a public guide, Bitly's Pages and Campaigns, several short domains with separate links, link passwords and expiry, CSV import and export, UTM builder, a logo inside the QR, printed QR batches, period comparison, API keys (MCP tools are the last phase).
 
 ## 2. Words
 

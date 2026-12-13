@@ -5,7 +5,7 @@ Updated 2026-12-13.
 ## Where the work stands
 
 - A personal tool for the owner, not a product for others. Contract: [SPEC.md](SPEC.md). Steps: [PLAN.md](PLAN.md).
-- Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Pushed on `usecase/pintaslink` and tagged `pintaslink/v0.1.0`. **Not deployed.** The release has no `src/project/installer.json` on purpose, so the web installer does not list it.
+- Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Pushed on `usecase/pintaslink` and tagged `pintaslink/v0.1.1`. **Not deployed.** The web installer lists it through `src/project/installer.json`; `v0.1.0` is the same app without that file, so it is not listed.
 - Branch made from `origin/main` at `55b7076ad`, worktree `../websiap-starterkit-pintaslink`.
 
 ## Next

@@ -58,7 +58,7 @@ Result: the owner sees what works.
 - [x] MCP tools `pintaslink.*` (list, create, edit, statistics), following `src/features/notes/tools.ts`.
 - [ ] Choose the short domain (the owner) and set `pintaslink.baseUrl` **before printing any QR**.
 - [x] README: short setup notes for the owner.
-- [x] Tag `pintaslink/v0.1.0`, not listed by the installer.
+- [x] Tag `pintaslink/v0.1.1`, listed by the web installer (`src/project/installer.json`).
 - [ ] Deploy (ask first) and check what local workerd cannot show: `request.cf` city, a WhatsApp preview not being counted, a real phone scan, rows written in the dashboard.
 
 ## Later
@@ -69,4 +69,5 @@ Expiry and passwords, CSV import and export, UTM builder, QR logo, QR batches, p
 
 - 2026-12-13: project named and created; routing and write cost proven with a temporary plugin (removed); documents written. The owner narrowed the scope to personal use, so ownership rules and the release to the installer were dropped.
 - 2026-12-13: phases 1 to 4 built, and phase 5 up to the deploy. The write-cost test caught a third row per visit from `AUTOINCREMENT`; ids are now worked out by the code.
+- 2026-12-13: the owner wants the app in the installer catalog after all: `installer.json` added, released as `v0.1.1` (`v0.1.0` was already out without it).
 - 2026-12-13: MCP checked with the real Inspector (2.16.0) over HTTP: consent, the four tools, a conflict shown as a tool error, and a revoked connection refused. `short_url` now falls back to the MCP address, because a bare path is useless to an AI app. Claude itself is not checked yet; it needs the deployed HTTPS address.
