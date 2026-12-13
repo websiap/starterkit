@@ -13,6 +13,8 @@ import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
+import * as reports from './reports'
+import type { ReportQuery } from './report'
 import type { DraftFinalize, DraftInput } from './draft'
 import type { DiscountInput } from './discount-form'
 import * as customerAuth from './customer-auth'
@@ -109,6 +111,9 @@ const plugin = definePlugin({
     shopkitSaveWhatsappTemplate: write(({ sql }: RpcContext, input: WhatsappTemplateInput, id: number | null) => notifications.saveWhatsappTemplate(sql, input, id)),
     shopkitDeleteWhatsappTemplate: write(({ sql }: RpcContext, id: number) => notifications.deleteWhatsappTemplate(sql, id)),
     shopkitOrderWhatsapp: read(({ sql }: RpcContext, number: string, notify: Notify) => notifications.orderWhatsapp(sql, number, notify)),
+    shopkitSalesReport: read(({ sql }: RpcContext, query: ReportQuery) => reports.salesReport(sql, query)),
+    shopkitHomeFigures: read(({ sql }: RpcContext) => reports.homeFigures(sql)),
+    shopkitToday: read(({ sql }: RpcContext) => reports.today(sql)),
     shopkitListDrafts: read(({ sql }: RpcContext) => drafts.listDrafts(sql)),
     shopkitGetDraft: read(({ sql }: RpcContext, number: string) => drafts.getDraft(sql, number)),
     shopkitSaveDraft: write(({ sql }: RpcContext, actorId: number, input: DraftInput, number: string | null) => drafts.saveDraft(sql, actorId, input, number)),

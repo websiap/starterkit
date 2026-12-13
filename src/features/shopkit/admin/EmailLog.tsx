@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
+import { REPORT_LINKS, SectionNav } from './SectionNav'
 
 const API = '/api/admin/shopkit/email-log'
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
@@ -36,6 +37,7 @@ export default function EmailLog() {
   ]
   return <div className="space-y-6">
     <PageHeader title="Riwayat Email" description="Email yang dikirim toko dalam 30 hari terakhir." />
+    <SectionNav links={REPORT_LINKS} label="Laporan" />
     <div role="tablist" aria-label="Status email" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {TABS.map((t) => <Button key={t.value} role="tab" aria-selected={status === t.value} size="sm" className="shrink-0"
         variant={status === t.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ status: t.value })}>{t.label}</Button>)}

@@ -1,8 +1,11 @@
 /** @jsxImportSource react */
-// Home: for now the setup checklist of a new store. Sales figures and orders needing action come with Phases 5 and 10.
+// Home: sales today and this week, orders needing action, low stock, and the setup checklist while a step is left.
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Circle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronRight, Circle } from 'lucide-react'
+import { formatNumber, rupiah } from '../format'
+import type { HomeFigures } from '../report'
+import type { StockRow } from '../contract'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { PageHeader } from '@/ui/page'
 import { useSiteTitle } from '@/ui/site'
@@ -26,9 +29,43 @@ export default function Home() {
     { label: 'Atur ongkos kirim', done: !!couriers?.some((c) => !c.hidden) || !!shipping?.pickup, to: '/admin/settings/shipping' },
     { label: 'Atur pembayaran', done: (!!payment?.bankTransfer && payment.accounts.length > 0) || !!payment?.cod, to: '/admin/settings/payment' },
   ]
+  const { data: figures } = useQuery<HomeFigures>({ queryKey: ['/api/admin/shopkit/home'] })
+  const { data: stock } = useQuery<ListPage<StockRow>>({ queryKey: ['/api/admin/shopkit/inventory?sort=stock&size=6'] })
+  const low = (stock?.items ?? []).filter((r) => r.stock <= LOW_STOCK)
+  const ready = steps.every((s) => s.done)
+  const needs = [
+    { label: 'Bisa Dikonfirmasi', hint: 'Pembeli sudah kirim konfirmasi transfer', count: figures?.needs.confirmable, to: '/admin/order/list?payment=confirmable' },
+    { label: 'Belum Dikirim', hint: 'Sudah dibayar atau Bayar di Tempat', count: figures?.needs.unshipped, to: '/admin/order/list?tab=unshipped' },
+    { label: 'Ingin Refund', hint: 'Pembeli meminta refund', count: figures?.needs.refund, to: '/admin/order/list?payment=refund_requested' },
+  ]
   return <div className="space-y-6">
     <PageHeader title="Home" description={`Ringkasan ${title}.`} />
-    <Card className="max-w-xl">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Figure label="Penjualan hari ini" value={figures ? rupiah(figures.today.total) : '…'} note={figures && `${formatNumber(figures.today.orders)} order`} />
+      <Figure label="Penjualan minggu ini" value={figures ? rupiah(figures.week.total) : '…'} note={figures && `${formatNumber(figures.week.orders)} order sejak Senin`} />
+      <Link to="/admin/report/sales" className="flex items-center justify-between rounded-xl border bg-card p-4 text-sm font-medium hover:bg-muted/50 lg:col-span-2">
+        Lihat Laporan Penjualan<ChevronRight className="size-4 text-muted-foreground" /></Link>
+    </div>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle>Perlu tindakan</CardTitle><CardDescription>Order yang menunggu staf.</CardDescription></CardHeader>
+        <CardContent className="divide-y p-0">{needs.map((n) => <Link key={n.label} to={n.to} className="flex items-center gap-3 px-6 py-3 text-sm hover:bg-muted/50">
+          <div className="min-w-0 flex-1"><p className="font-medium">{n.label}</p><p className="text-muted-foreground">{n.hint}</p></div>
+          <span className={n.count ? 'rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground tabular-nums' : 'text-muted-foreground tabular-nums'}>{n.count ?? '…'}</span>
+          <ChevronRight className="size-4 text-muted-foreground" /></Link>)}</CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Stok menipis</CardTitle><CardDescription>Stok {LOW_STOCK} atau kurang, dari produk yang stoknya dihitung.</CardDescription></CardHeader>
+        <CardContent className="p-0">{!stock ? <p className="px-6 pb-6 text-sm text-muted-foreground">Memuat…</p>
+          : low.length === 0 ? <p className="px-6 pb-6 text-sm text-muted-foreground">Semua stok aman.</p>
+          : <ul className="divide-y">{low.map((r) => <li key={r.id}><Link to={`/admin/product/edit/${r.product_code}`} className="flex items-center gap-3 px-6 py-3 text-sm hover:bg-muted/50">
+            {r.stock <= 0 && <AlertTriangle className="size-4 text-destructive" aria-label="Habis" />}
+            <span className="min-w-0 flex-1 truncate"><span className="font-medium">{r.product_name}</span>{!/^[*\s/]+$/.test(r.rule) && <span className="text-muted-foreground"> · {r.rule}</span>}</span>
+            <span className={r.stock <= 0 ? 'font-semibold text-destructive tabular-nums' : 'tabular-nums'}>{formatNumber(r.stock)}</span></Link></li>)}
+            <li><Link to="/admin/inventory" className="block px-6 py-3 text-sm text-primary hover:underline">Kelola Stok</Link></li></ul>}</CardContent>
+      </Card>
+    </div>
+    {!ready && <Card className="max-w-xl">
       <CardHeader>
         <CardTitle>Siapkan toko</CardTitle>
         <CardDescription>Langkah-langkah sebelum toko bisa menerima order.</CardDescription>
@@ -43,6 +80,16 @@ export default function Home() {
           </li>)}
         </ol>
       </CardContent>
-    </Card>
+    </Card>}
+  </div>
+}
+
+const LOW_STOCK = 5
+
+function Figure({ label, value, note }: { label: string; value: string; note?: string | null }) {
+  return <div className="rounded-xl border bg-card p-4">
+    <p className="text-sm text-muted-foreground">{label}</p>
+    <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+    {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
   </div>
 }

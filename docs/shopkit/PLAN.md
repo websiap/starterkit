@@ -114,7 +114,7 @@ Rules for every step:
 - [x] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
 
 ### 10. Reports
-- [ ] Laporan Penjualan (data modes, filters, breakdowns), per-product detail report, Home dashboard figures.
+- [x] Laporan Penjualan (data modes, filters, breakdowns), per-product detail report, Home dashboard figures.
 - [ ] CSV/XLSX export of orders, products (import shapes), customers.
 
 ### 11. Import from Berdu
@@ -377,3 +377,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   exist show as in any cart. Option ids match only when the Berdu import (Phase 11) keeps Berdu's ids.
 - Known: `tests/backup-lock.test.ts` (from main) twice timed out in a full run under load and passed alone (under 1 s)
   and on the rerun.
+- 2026-12-13: Phase 10 step 1. `report.ts` (query, labels, store-date helpers) and `reports.ts` (DO). Laporan >
+  Penjualan at `/admin/report/sales` (the sidebar's Laporan opens it; tabs Penjualan / Riwayat Stok / Riwayat Email):
+  period presets or dates (up to 366 days; by day, or by month past 62 days), Data (Produk dikurangi Diskon, Harga
+  Total, Laba dikurangi Diskon, Jumlah Order), payment / shipping / method filters (default: every order that did not
+  fail), the main BarChart (`src/ui/BarChart.tsx` from main), and breakdowns by product, variation, customer, province
+  (top 20). Item rows share their order's product discount in proportion. Per-product report at
+  `/admin/product/detail/:code` (linked from the product form). Home: sales today and since Monday, Perlu tindakan
+  (Bisa Dikonfirmasi, Belum Dikirim, Ingin Refund, linking to the filtered order list), Stok menipis (5 or less), and
+  the setup checklist only while a step is left.

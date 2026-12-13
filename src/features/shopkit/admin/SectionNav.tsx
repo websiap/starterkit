@@ -41,3 +41,10 @@ export const ORDER_LINKS: SectionLink[] = [
   { to: '/admin/order/list', label: 'Order' },
   { to: '/admin/order/draft/list', label: 'Draft' },
 ]
+
+/** Laporan's pages. */
+export const REPORT_LINKS: SectionLink[] = [
+  { to: '/admin/report/sales', label: 'Penjualan' },
+  { to: '/admin/product/stock/all/all', label: 'Riwayat Stok' },
+  { to: '/admin/report/email', label: 'Riwayat Email' },
+]
