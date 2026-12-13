@@ -15,10 +15,9 @@ are green (70 files, 672 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Nothing in progress. https://wilayah.websiap.my.id/ runs 0.4.0 (OpenAPI), checked (PLAN Log). Optional: lint the
-document with `bunx @redocly/cli lint` (the agent may not download it). Open question for the user: cahyadsn's
-`pulau`/`luas`/`penduduk` data, suggested as new files and endpoints in this project (PLAN "Later"); first step is
-to check what those sources hold and how often they change. Run `bun run wilayah:update --check` now and then.
+Phase 11 of PLAN (area and population) is planned, not started: its design waits for the user's go. Production runs
+0.4.0, checked. Optional: lint the OpenAPI document with `bunx @redocly/cli lint` (the agent may not download it).
+Run `bun run wilayah:update --check` now and then.
 
 ## Good to know
 

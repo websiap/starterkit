@@ -136,8 +136,62 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Released in `wilayah/v0.4.0` (`cac6dfb`, after merging the starter's backup-note slot).
 - [x] Checked on https://wilayah.websiap.my.id/ after the upgrade (Log).
 
+### 11. Area and population (user, 2026-12-13: plan first; not started)
+
+Source (checked 2026-12-13 at `cahyadsn/wilayah@1d4becad`, MIT, the repository already credited):
+`db/wilayah_luas.sql` (26 KB; `kode, nama, luas` in km²; BIG letter B-16.10/DIGD-BIG/IGD.04.04/12/2024 of
+16 December 2024; last edit 2025-07-06) and `db/wilayah_penduduk.sql` (34 KB; `kode, nama, pria, wanita, total`;
+Kepmendagri 300.2.2-2138/2025; last edit 2025-07-04; no reference date for the counts). Provinsi and kabupaten/kota
+only (552), nothing for kecamatan or desa; aggregates, no personal data.
+
+Findings: population matches all 552 of our codes, `pria + wanita = total` on every row, regencies sum to their
+provinsi, and row `0` is Indonesia (284,973,643). Area has five codes with a lost trailing zero (`11.1`, `12.1`,
+`12.2`, `14.1` for `x.10`/`x.20`, and `31.0` for provinsi `31`); each name matches exactly one of our codes, and
+after that repair all 552 are present and every provinsi equals the sum of its regencies (within 0.01 km²; Indonesia
+1,890,179.784 km²). One name differs in spelling (`Kab Timor Tengah Selatan`); our names win.
+
+Design (to confirm with the user before building):
+- Sources: both files join `sources.json` under `wilayah` (same repository and commit), so `wilayah:data` downloads
+  and `wilayah:update` watches them with no new code path.
+- Parsing (`parse.ts`): `parseAreas`, `parsePopulation`. Area code repair only where the code is unknown and the name
+  matches exactly one provinsi/kabupaten/kota (after normalizing `Kab`/`Kabupaten`); anything else fails the build,
+  as do population rows whose parts do not add up, or a provinsi that is not the sum of its regencies (area within
+  0.01 km², population exactly). A region of ours with no figure gets none (a warning in the build, not a failure),
+  so a later Kepmendagri with a new kabupaten does not block an update.
+- New public file `stats.json` (one file, about 35 KB): `{ version, sources: { area, population }, attribution,
+  indonesia: { area_km2, population }, data: [[code, name, area_km2, male, female, total], ...] }`, provinsi then
+  kabupaten/kota in code order. `area_km2` for Indonesia is the sum of the provinsi (the source has no row).
+- `/regions/{code}` for a provinsi or kabupaten/kota gains `area_km2` and `population: { male, female, total }`
+  (optional fields: absent for kecamatan, desa, or a region without figures). It reads `stats.json`. The MCP tool
+  `wilayah.region` returns them through the same function.
+- Unchanged on purpose: the list files (`provinces.json`, `regencies/{code}.json`, ...), which wilayah.id clients,
+  `usecase/shopkit`, and `usecase/donations` read, and both exports.
+- Data version: the fingerprint takes the figures in too, since endpoint ETags and the Cache API key on the version.
+  The first build after this phase therefore makes a new version with the same regions (changelog entry with empty
+  lists). Changelog entries gain `stats`: the number of regions whose area or population changed (absent in older
+  entries); `/perubahan` mentions it.
+- OpenAPI: `Stats` schema and the operation `/stats.json`; `RegionDetail` gains the two optional fields. The coverage
+  test then requires them, as it does for every file kind.
+- Pages: `/dokumentasi` entry for `stats.json` and the new detail fields; `/atribusi` names BIG as the area's source.
+- Budget: one more file (11,544 of 19,000); `/regions` adds one 35 KB read (measure with `bench.ts`).
+
+Steps:
+- [ ] 11.1 Sources pinned in `sources.json`; `parseAreas`/`parsePopulation` with tests (the broken codes, the sums,
+      the Indonesia row, the short name) on fixture rows.
+- [ ] 11.2 `generate.ts`: `stats.json`, fingerprint; `generate.test.ts`; `full-data.test.ts` (552 rows, Indonesia
+      284,973,643 and 1,890,179.784 km²).
+- [ ] 11.3 `regionDetail` fields; endpoint and MCP tests; bench.
+- [ ] 11.4 Changelog `stats` count (`changes.ts`, `build.ts`, `/perubahan`); new entry from the first build.
+- [ ] 11.5 OpenAPI schemas; `/dokumentasi`, `/atribusi`; SPEC "Files", "Detail", "Data changelog", "Attribution".
+- [ ] 11.6 Check, test, release when the user asks.
+
+Islands (`db/wilayah_pulau.sql`, 17,374 islands, Kepmendagri 2430/2025) come after this, as their own phase.
+Before either lands, check whether our `wilayah.sql` is already Kepmendagri 2430 in content: the upstream README says
+so while the file's header (and our `version.json` `source`) says 2138.
+
 ### Later (pick with the user)
-- cahyadsn's `pulau`/`luas`/`penduduk` data.
+- cahyadsn's `pulau` data (after phase 11); `wilayah_level_1_2.sql` (coordinates, elevation, time zone) and
+  `wilayah_boundaries`.
 
 ## Log
 
@@ -240,3 +294,5 @@ Prove the hosting before building on it; each item is a test or a recorded check
   Cahya DSN credited. Twelve production answers (one per GET, `export/villages/33.json` and a corrected search
   included) parse with the document's schemas. `/dokumentasi` links it. Suggested to the user: keep `pulau`/`luas`/
   `penduduk` in this project as new files and endpoints, not a new usecase; not decided.
+- 2026-12-13: Checked cahyadsn's `luas`, `penduduk`, and `pulau` files (phase 11 has the numbers). The user agreed to
+  keep them in this project; area and population first, planned in phase 11, not started.
