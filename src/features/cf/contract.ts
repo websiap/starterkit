@@ -78,6 +78,8 @@ export type ActivityPage = { items: Activity[]; next: number | null }
 /** One account a token reached, as a token check reports it. */
 export type FoundAccount = { account_id: string; name: string; perms: Perm[]; taken_by: string | null }
 export type TokenResult = { token: Token; skipped: FoundAccount[] }
+export type ExportTokenRow = { label: string; last4: string; accounts: string[]; status: 'ok' | 'invalid'; token: string }
+export type ExportTokensResult = { rows: ExportTokenRow[] }
 export type ImportReport = { label: string; outcome: 'added' | 'present' | 'invalid' | 'none'; accounts: number; message: string | null }[]
 
 export const TOKEN_LIMITS = { label: 80 } as const
@@ -106,6 +108,15 @@ export function parseImport(value: unknown): LegacyRow[] | string {
     out.push({ name: r.name.trim().slice(0, TOKEN_LIMITS.label) || r.account_id, account_id: r.account_id.trim(), api_token: r.api_token.trim() })
   }
   return out
+}
+
+/** Validates the passphrase used for portable encrypted token export. */
+export function parsePassphrase(value: unknown): { passphrase: string } | string {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 'Data tidak valid.'
+  const { passphrase } = value as Record<string, unknown>
+  const text = typeof passphrase === 'string' ? passphrase : ''
+  if (text.length < 8 || text.length > 128) return 'Passphrase harus 8–128 karakter.'
+  return { passphrase: text }
 }
 
 /** A Cloudflare account or zone ID: 32 lowercase hex characters. */

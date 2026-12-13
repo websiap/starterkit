@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Copy, ExternalLink, KeyRound, Plus, RefreshCw, Replace, ShieldAlert, Trash2 } from 'lucide-react'
+import { ClipboardPaste, Copy, ExternalLink, KeyRound, Plus, RefreshCw, Replace, ShieldAlert, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PERM_INFO, PERMS, TOKEN_LINK, type Token, type TokenResult } from '@/features/cf/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { CopyButton, FilterToolbar, PermBadges, relative, SearchInput, SyncBadge } from './shared'
+import { ExportTokensDialog, ImportTokensSheet } from './TokenTransfer'
 
 function copyTokenLink() {
   navigator.clipboard.writeText(TOKEN_LINK).then(() => toast.success('Tautan pembuat token disalin'), () => toast.error('Tidak bisa menyalin. Buka tautannya lalu salin dari address bar.'))
@@ -37,6 +38,8 @@ export default function Accounts() {
   })
   const [editing, setEditing] = useState<Token | 'new' | null>(null)
   const [removing, setRemoving] = useState<Token | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
   const sync = useMutation({
@@ -72,7 +75,8 @@ export default function Accounts() {
     <PageHeader title="Akun & token"
       description="Satu API Token per login Cloudflare. Akun ditemukan otomatis dari token. Token disimpan terenkripsi dan tidak pernah dikirim kembali ke browser; yang terlihat hanya 4 karakter terakhir."
       actions={<>
-        <Button variant="outline" asChild><a href={TOKEN_LINK} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
+        <Button variant="outline" disabled={!tokens?.length} onClick={() => setExportOpen(true)}><Copy />Ekspor</Button>
+        <Button variant="outline" onClick={() => setImportOpen(true)}><ClipboardPaste />Impor massal</Button>
         <Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>
       </>} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
@@ -84,8 +88,11 @@ export default function Accounts() {
       {[0, 1, 2].map((i) => <Card key={i} className="space-y-3 p-6"><Skeleton className="h-5 w-48" /><Skeleton className="h-4 w-full max-w-md" /></Card>)}
     </div>}
 
-    {tokens && !tokens.length && <EmptyState icon={KeyRound} title="Belum ada token" description="Buat API Token di Cloudflare dengan tautan di atas (izinnya sudah terisi), lalu tempel di sini."
-      action={<Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>} />}
+    {tokens && !tokens.length && <EmptyState icon={KeyRound} title="Belum ada token" description="Buat API Token di Cloudflare lalu tempel di sini, atau impor sekaligus dari TSV."
+      action={<div className="flex flex-wrap justify-center gap-2">
+        <Button variant="outline" onClick={() => setImportOpen(true)}><ClipboardPaste />Impor massal</Button>
+        <Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>
+      </div>} />}
 
     {!!tokens?.length && <>
       <FilterToolbar
@@ -148,6 +155,8 @@ export default function Accounts() {
     </>}
 
     <TokenDialog editing={editing} onClose={() => setEditing(null)} />
+    <ExportTokensDialog open={exportOpen} onOpenChange={setExportOpen} totalTokens={tokens?.length ?? 0} />
+    <ImportTokensSheet open={importOpen} onOpenChange={setImportOpen} />
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus token"
       title={`Hapus token “${removing?.label ?? ''}”?`}
       description={`${removing?.accounts.length ?? 0} akun (${removing?.accounts.map((a) => a.name).join(', ')}) beserta snapshot-nya hilang dari aplikasi ini. Domain, record, dan tunnel di Cloudflare tidak tersentuh, dan log aktivitas tetap disimpan. Cabut tokennya di dashboard Cloudflare bila tidak dipakai lagi.`}

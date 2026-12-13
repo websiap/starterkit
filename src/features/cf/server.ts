@@ -1,8 +1,9 @@
 // SQL of the Cloudflare core. Runs only inside the Durable Object. Every function is synchronous, so a check and the
 // write that depends on it never have an await between them.
-import type { Account, AccountSummary, Activity, ActivityKind, ActivityPage, FoundAccount, Overview, Perm, SyncStatus, Token, Zone } from './contract'
-import type { Sealed } from './crypto'
+import type { Account, AccountSummary, Activity, ActivityKind, ActivityPage, ExportTokenRow, FoundAccount, Overview, Perm, SyncStatus, Token, Zone } from './contract'
+import { openToken, type Sealed } from './crypto'
 import type { Scan, ZoneRow } from './discover'
+import { encryptPortableTokens } from './portable'
 
 export const MIGRATION = `CREATE TABLE cf_tokens (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,6 +146,28 @@ export function replaceToken(sql: SqlStorage, id: number, last4: string, sealed:
   }
   logActivity(sql, { kind: 'token', action: 'Ganti token', target: old.label, before: `••••${old.last4}`, after: `••••${last4}` })
   return { ok: true, token: getToken(sql, id)!, skipped: found(scans, taken).filter((f) => f.taken_by) }
+}
+
+/**
+ * Re-encrypts every stored token inside the Durable Object under an admin-chosen passphrase (`cfm1:...`) for
+ * copy/paste TSV migration. Plaintext tokens and `CF_TOKEN_KEY` ciphertexts never leave the Durable Object.
+ */
+export async function exportTokens(sql: SqlStorage, env: Cloudflare.Env, passphrase: string): Promise<ExportTokenRow[]> {
+  const tokens = sql.exec<{ id: number; label: string; ciphertext: string; iv: string; last4: string; status: 'ok' | 'invalid' }>(
+    'SELECT id, label, ciphertext, iv, last4, status FROM cf_tokens ORDER BY label COLLATE NOCASE, id').toArray()
+  const accounts = sql.exec<{ token_id: number; name: string }>('SELECT token_id, name FROM cf_accounts ORDER BY name COLLATE NOCASE').toArray()
+  if (!tokens.length) return []
+  const plain: string[] = []
+  for (const t of tokens) plain.push(await openToken(env, { ciphertext: t.ciphertext, iv: t.iv }))
+  const portable = await encryptPortableTokens(passphrase, plain)
+  logActivity(sql, { kind: 'token', action: 'Ekspor token', target: `${tokens.length} token`, after: 'format terenkripsi cfm1' })
+  return tokens.map((t, i) => ({
+    label: t.label,
+    last4: t.last4,
+    accounts: accounts.filter((a) => a.token_id === t.id).map((a) => a.name),
+    status: t.status,
+    token: portable[i]!,
+  }))
 }
 
 /** Deletes a token, its accounts, and their snapshots (ON DELETE CASCADE). Cloudflare is not touched. */

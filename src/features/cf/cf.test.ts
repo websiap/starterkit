@@ -1,9 +1,10 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ActivityPage, ImportReport, Overview, Token, TokenResult } from './contract'
+import type { ActivityPage, ExportTokensResult, ImportReport, Overview, Token, TokenResult } from './contract'
 import { PERMS } from './contract'
 import { fakeCloudflare, tokenValue } from './fake-cloudflare'
+import { decryptPortableTokens, encryptPortableTokens, isEncryptedToken } from './portable'
 import { SYNC_BUDGET } from './sync'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
@@ -115,7 +116,50 @@ describe('tokens', () => {
     await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'sari', password: PASSWORD, role: 'member' } })
     const member = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'sari', password: PASSWORD } }))
     for (const path of ['/api/admin/cf/tokens', '/api/admin/cf/overview', '/api/admin/cf/activity']) expect((await call(path, { cookie: member })).status).toBe(403)
+    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', cookie: member, body: { passphrase: 'passphrase-kuat' } })).status).toBe(403)
     expect((await call('/api/admin/cf/tokens')).status).toBe(401)
+    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', body: { passphrase: 'passphrase-kuat' } })).status).toBe(401)
+  })
+
+  it('exports tokens re-encrypted under a passphrase without leaking plaintext or DB ciphertext, and round-trips in portable crypto', async () => {
+    const { cookie, pribadi, toko } = await setup()
+    const v1 = tokenValue('pribadi'), v2 = tokenValue('toko')
+    fake.token({ value: v1, accounts: [pribadi], perms: ALL })
+    fake.token({ value: v2, accounts: [toko], perms: ALL })
+    expect((await add(cookie, 'Pribadi', v1)).status).toBe(201)
+    expect((await add(cookie, 'Toko', v2)).status).toBe(201)
+
+    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { passphrase: 'short' } })).status).toBe(400)
+
+    const passphrase = 'kopi-pagi-di-teras-ekspor'
+    const res = await call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { passphrase } })
+    expect(res.status).toBe(200)
+    const rawText = await res.text()
+    expect(rawText).not.toContain(v1)
+    expect(rawText).not.toContain(v2)
+    expect(rawText).not.toContain(passphrase)
+    const dbCiphertexts = await inDb((sql) => sql.exec<{ ciphertext: string }>('SELECT ciphertext FROM cf_tokens').toArray().map((r) => r.ciphertext))
+    for (const ct of dbCiphertexts) expect(rawText).not.toContain(ct)
+
+    const { rows } = JSON.parse(rawText) as ExportTokensResult
+    expect(rows.map((r) => [r.label, r.last4, r.accounts])).toEqual([
+      ['Pribadi', v1.slice(-4), ['Pribadi']],
+      ['Toko', v2.slice(-4), ['Toko Sinar']],
+    ])
+    expect(rows.every((r) => isEncryptedToken(r.token))).toBe(true)
+
+    const decrypted = await decryptPortableTokens(passphrase, rows.map((r) => r.token))
+    expect(decrypted).toEqual([v1, v2])
+    await expect(decryptPortableTokens('passphrase-salah', [rows[0]!.token])).rejects.toThrow(/Passphrase salah/)
+
+    const log = await (await call('/api/admin/cf/activity?kind=token', { cookie })).json<ActivityPage>()
+    expect(log.items[0]).toMatchObject({ kind: 'token', action: 'Ekspor token', target: '2 token' })
+    expect(JSON.stringify(log.items[0])).not.toContain(passphrase)
+
+    // Direct helper round-trip with distinct IVs per token
+    const enc = await encryptPortableTokens(passphrase, [v1, v1])
+    expect(enc[0]).not.toBe(enc[1])
+    expect(await decryptPortableTokens(passphrase, enc)).toEqual([v1, v1])
   })
 })
 

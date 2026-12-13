@@ -15,6 +15,7 @@ const plugin = definePlugin({
     cfAddToken: write((ctx: RpcContext, label: string, checked: Checked, legacy = false) => storeToken(ctx, label, checked, legacy)),
     cfReplaceToken: write((ctx: RpcContext, id: number, checked: Checked) => swapToken(ctx, id, checked)),
     cfDeleteToken: write(({ sql }: RpcContext, id: number) => cf.deleteToken(sql, id)),
+    cfExportTokens: write(({ sql, env }: RpcContext, passphrase: string) => cf.exportTokens(sql, env, passphrase)),
     cfSync: write((ctx: RpcContext, accountId: string | null) => requestSync(ctx, accountId)),
     cfOverview: read(async ({ sql, storage }: RpcContext) => cf.overview(sql, await storage.getAlarm())),
     cfListActivity: read(({ sql }: RpcContext, filter: { kind?: ActivityKind; account?: string; q?: string; before?: number }) => cf.listActivity(sql, filter)),
