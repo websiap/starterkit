@@ -106,6 +106,36 @@ export default function AgentPage() {
   const [maxChunks, setMaxChunks] = useState('3')
   const [interChunkDelayMs, setInterChunkDelayMs] = useState('800')
 
+  const bufferDirty = Boolean(
+    agentCfg && (bufferSeconds !== String(agentCfg.behavior.bufferSeconds) || followupEnabled !== agentCfg.followupEnabled),
+  )
+  const brainDirty = Boolean(
+    agentCfg &&
+      (botName !== agentCfg.behavior.botName ||
+        businessName !== agentCfg.behavior.businessName ||
+        niche !== agentCfg.behavior.niche ||
+        tone !== agentCfg.behavior.tone ||
+        botLanguage !== agentCfg.behavior.botLanguage ||
+        businessContext !== agentCfg.behavior.businessContext ||
+        customInstructions !== agentCfg.behavior.customInstructions ||
+        escalationKeywords !== agentCfg.behavior.escalationKeywords.join(', ')),
+  )
+  const modelDirty = Boolean(
+    agentCfg &&
+      (aiProvider !== agentCfg.ai.provider ||
+        aiBaseUrl !== agentCfg.ai.baseUrl ||
+        aiApiKey.trim() !== '' ||
+        aiModelFast !== agentCfg.ai.modelFast ||
+        aiModelSmart !== agentCfg.ai.modelSmart ||
+        aiModelOverride !== agentCfg.ai.modelOverride ||
+        aiTemperature !== String(agentCfg.ai.temperature)),
+  )
+  const replyDirty = Boolean(
+    agentCfg &&
+      (maxChunks !== String(agentCfg.behavior.maxChunks) ||
+        interChunkDelayMs !== String(agentCfg.behavior.interChunkDelayMs)),
+  )
+
   function openNode(kind: Exclude<NodeDrawer, null>) {
     if (!agentCfg) return
     const b = agentCfg.behavior
@@ -468,7 +498,7 @@ export default function AgentPage() {
         onOpenChange={open => { if (!open) setDrawer(null) }}
         title="Atur Buffer & Follow-up"
         description="Menggabungkan pesan beruntun pelanggan sebelum diproses AI."
-        dirty={true}
+        dirty={bufferDirty}
         busy={savingNode}
         onSubmit={saveNode}
       >
@@ -501,7 +531,7 @@ export default function AgentPage() {
         onOpenChange={open => { if (!open) setDrawer(null) }}
         title="Otak & Profil Bisnis"
         description="Identitas, gaya bahasa, dan konteks utama yang selalu diketahui SapaBot."
-        dirty={true}
+        dirty={brainDirty}
         busy={savingNode}
         onSubmit={saveNode}
         wide
@@ -564,7 +594,7 @@ export default function AgentPage() {
         onOpenChange={open => { if (!open) setDrawer(null) }}
         title="Penyedia & Model AI"
         description="Gunakan API key Anda sendiri (Anthropic, OpenAI / kompatibel, atau xAI)."
-        dirty={true}
+        dirty={modelDirty}
         busy={savingNode}
         onSubmit={saveNode}
       >
@@ -620,7 +650,7 @@ export default function AgentPage() {
         onOpenChange={open => { if (!open) setDrawer(null) }}
         title="Gaya Pengiriman Balasan"
         description="Pecah jawaban panjang menjadi beberapa gelembung chat agar terasa natural."
-        dirty={true}
+        dirty={replyDirty}
         busy={savingNode}
         onSubmit={saveNode}
       >
