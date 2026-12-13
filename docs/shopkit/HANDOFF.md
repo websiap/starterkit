@@ -21,14 +21,16 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-and order expiry in the alarm.
+and order expiry in the alarm, and print pages (step 5, browser check pending).
 `check` and `test` are green (692 passed, 7 skipped).
 
 ## Next
 
-Phase 5 step 5: print pages (Invoice, Packing Slip, Thermal Invoice) from the detail and in bulk from the list, with
-print marks (Tandai Sudah/Belum Print). Then Edit Order (while unpaid) and Duplikat (needs drafts: Phase 9, so likely
-only Edit Order now). Berdu checkout links wait for Phase 9.
+1. Browser check of step 5 (not done: usage limit): open `/admin/order/print?type=invoice&n=TB-261213000001` and the
+   `slip` and `thermal` types, the detail's Print menu and Status Print toggles, and list selection with bulk Print and
+   Telah Dipacking. Fix what looks wrong, then commit.
+2. Phase 5 step 6: Edit Order while unpaid (items, qty, prices, address, shipping). Duplikat needs drafts (Phase 9).
+Berdu checkout links wait for Phase 9.
 
 ## Decisions from the user (2026-12-12)
 

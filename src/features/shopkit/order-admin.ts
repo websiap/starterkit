@@ -6,7 +6,9 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { applyUniqueCode, type UniqueCodeMode } from './payment'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type ShipmentView, type ShippingAction } from './order'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type PrintKind, type ShipmentView, type ShippingAction } from './order'
+import { general } from './general'
+import { listBankAccounts } from './payments'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
 const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
@@ -84,6 +86,7 @@ type Row = {
   shipping_cost: number | null; grams: number; payment_method: AdminOrder['paymentMethod']; unique_code: number; subtotal: number; discount: number; total: number | null
   payment_status: AdminOrder['paymentStatus']; shipping_status: AdminOrder['shippingStatus']; stock_status: AdminOrder['stockStatus']; staff_note: string
   refund_reason: string | null; expires_at: number | null; paid_at: number | null; created_at: number
+  printed_invoice: number | null; printed_slip: number | null; printed_thermal: number | null
 }
 
 /** The detail page's order. Null for an unknown number. */
@@ -112,6 +115,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
     payments, shipments, events,
+    printed: { invoice: row.printed_invoice !== null, slip: row.printed_slip !== null, thermal: row.printed_thermal !== null },
   }
 }
 
@@ -339,4 +343,30 @@ export function stockAction(storage: Storage, actorId: number, number: string, a
     sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, action === 'reduce' ? 'stock_reduced' : 'stock_restored', '', actorId, now)
     return { ok: true }
   })
+}
+
+const PRINT_COLUMNS: Record<PrintKind, string> = { invoice: 'printed_invoice', slip: 'printed_slip', thermal: 'printed_thermal' }
+
+/** Tandai Sudah/Belum Print for some orders. */
+export function markPrinted(sql: SqlStorage, numbers: string[], kind: PrintKind, printed: boolean) {
+  const column = PRINT_COLUMNS[kind]
+  sql.exec(`UPDATE shopkit_orders SET ${column} = ? WHERE number IN (SELECT value FROM json_each(?))`, printed ? Date.now() : null, JSON.stringify(numbers))
+  return { ok: true as const }
+}
+
+export type PrintData = {
+  store: { name: string; address: string; region: string; postalCode: string; phone: string; timezone: string }
+  accounts: { bank: string; name: string; number: string }[]
+  orders: AdminOrder[]
+}
+
+/** What the print pages show: the store and the orders found, in the order asked. */
+export function printData(sql: SqlStorage, numbers: string[]): PrintData {
+  const g = general(sql)
+  const region = g.storeDistrict ? sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ?', g.storeDistrict).toArray()[0]?.label ?? '' : ''
+  return {
+    store: { name: g.storeName, address: g.storeAddress, region, postalCode: g.storePostalCode, phone: g.storePhone, timezone: g.timezone },
+    accounts: listBankAccounts(sql).map(({ bank, name, number }) => ({ bank, name, number })),
+    orders: [...new Set(numbers)].map((n) => getAdminOrder(sql, n)).filter((o): o is AdminOrder => o !== null),
+  }
 }

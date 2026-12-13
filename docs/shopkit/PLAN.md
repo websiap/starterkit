@@ -86,7 +86,7 @@ Rules for every step:
 - [x] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
 - [x] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
 - [x] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry in `alarm` (expiry warning and unpaid reminder emails move to Phase 8).
-- [ ] Print pages: Invoice, Packing Slip, Thermal (bulk).
+- [x] Print pages: Invoice, Packing Slip, Thermal (bulk).
 - [ ] Edit Order and Duplikat.
 
 ### 6. Customers and resellers
@@ -241,3 +241,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   checkout, payment actions, buyer reports, and buyer cancels reschedule it (`expiry.rescheduled`). Shopkit owns the
   object's alarm now: periodic region sync, when built, joins this alarm. Expiry warning and unpaid reminder emails
   wait for Phase 8.
+- 2026-12-13: Phase 5 step 5. Print pages at `/admin/order/print?type=invoice|slip|thermal&n=…` (a public-folder route
+  that checks the staff session, like ulaslink's QR sheet; plain CSS with A4 / A6 / 80 mm page sizes; GET never
+  writes). Migration `shopkit_0010_print_marks`; the SPA opens the page with `auto=1` and sets the mark
+  (`POST /orders/print-marks`); detail has a Print menu and Status Print toggles; the list has row checkboxes with
+  bulk Print and Telah Dipacking. Not yet checked in the browser (usage limit): next session opens the three print
+  pages and tries the list selection.

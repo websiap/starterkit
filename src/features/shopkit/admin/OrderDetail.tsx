@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Copy, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatNumber, rupiah, whatsappLink } from '@/features/shopkit/format'
-import { ORDER_EVENT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
+import { ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
@@ -16,6 +16,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { OrderPaymentActions } from './OrderPayment'
+import { KINDS, PrintMenu } from './OrderPrint'
 import { OrderShippingBox } from './OrderShipping'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
@@ -30,7 +31,7 @@ export default function OrderDetail() {
 
   return <div className="space-y-6">
     <PageHeader back={BACK} title={`#${order.number}`} description={`${order.buyer.name} · ${time.format(new Date(order.createdAt))}`}
-      actions={<div className="flex flex-wrap gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /></div>} />
+      actions={<div className="flex flex-wrap items-center gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /><PrintMenu numbers={[order.number]} /></div>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <PaymentBox order={order} />
@@ -176,6 +177,7 @@ function Side({ order }: { order: AdminOrder }) {
     <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
     {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
     <StockRow order={order} />
+    <PrintMarks order={order} />
     {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
     {order.refundReason && <Row label="Alasan refund"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
     <StaffNote order={order} />
@@ -199,6 +201,19 @@ function StockRow({ order }: { order: AdminOrder }) {
         await request(`/api/admin/shopkit/orders/${encodeURIComponent(order.number)}/stock`, 'POST', { action: reduced ? 'restore' : 'reduce' })
         toast.success(reduced ? 'Stok dikembalikan.' : 'Stok dikurangi.')
       }} />
+  </Row>
+}
+
+function PrintMarks({ order }: { order: AdminOrder }) {
+  const toggle = async (kind: (typeof KINDS)[number]) => {
+    try { await request('/api/admin/shopkit/orders/print-marks', 'POST', { numbers: [order.number], kind, printed: !order.printed[kind] }) }
+    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal mengubah tanda print.') }
+  }
+  return <Row label="Status Print">
+    <ul className="space-y-1">{KINDS.map((kind) => <li key={kind} className="flex items-center justify-between gap-2">
+      <span>{PRINT_LABELS[kind]}: <span className={order.printed[kind] ? 'font-medium' : 'text-muted-foreground'}>{order.printed[kind] ? 'Sudah' : 'Belum'}</span></span>
+      <Button size="sm" variant="ghost" className="h-7" onClick={() => void toggle(kind)}>{order.printed[kind] ? 'Tandai Belum Print' : 'Tandai Sudah Print'}</Button>
+    </li>)}</ul>
   </Row>
 }
 

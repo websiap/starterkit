@@ -314,4 +314,11 @@ export const migrations: Migration[] = [
     PRIMARY KEY (shipment_id, position)
   );`,
   },
+  {
+    // Print marks (Berdu's "Tandai Sudah/Belum Print"): when staff last printed each document, or null.
+    name: 'shopkit_0010_print_marks',
+    sql: `ALTER TABLE shopkit_orders ADD COLUMN printed_invoice INTEGER;
+  ALTER TABLE shopkit_orders ADD COLUMN printed_slip INTEGER;
+  ALTER TABLE shopkit_orders ADD COLUMN printed_thermal INTEGER;`,
+  },
 ]

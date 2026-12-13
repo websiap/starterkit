@@ -60,7 +60,15 @@ export type AdminOrder = {
   payments: (PaymentReportView & { at: number })[]
   shipments: ShipmentView[]
   events: OrderEvent[]
+  printed: Record<PrintKind, boolean>
 }
+
+/** Print documents (Berdu's): Invoice, Packing Slip, Thermal Invoice. */
+export type PrintKind = 'invoice' | 'slip' | 'thermal'
+export const PRINT_LABELS: Record<PrintKind, string> = { invoice: 'Invoice', slip: 'Packing Slip', thermal: 'Thermal Invoice' }
+export const isPrintKind = (value: unknown): value is PrintKind => value === 'invoice' || value === 'slip' || value === 'thermal'
+/** Orders per print page or mark request. */
+export const PRINT_MAX = 100
 
 export const STAFF_NOTE_MAX = 2000
 
