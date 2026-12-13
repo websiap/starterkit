@@ -16,9 +16,9 @@ export function Field({ id, label, error, hint, children, className }: { id: str
   </div>
 }
 
-export function Select({ id, value, options, onChange, invalid }: { id: string; value: string; options: Option[]; onChange: (value: string) => void; invalid?: boolean }) {
-  return <select id={id} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
-    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
+export function Select({ id, value, options, onChange, invalid, disabled }: { id: string; value: string; options: Option[]; onChange: (value: string) => void; invalid?: boolean; disabled?: boolean }) {
+  return <select id={id} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-[invalid=true]:border-destructive"
     value={value} onChange={(event) => onChange(event.target.value)}>
     {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
   </select>

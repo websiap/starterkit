@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Product } from './contract'
+import type { ListPage } from '@/features/list/contract'
+import type { Product, StockHistoryRow } from './contract'
 import type { AdminOrder, OrderCreated } from './order'
 import { readyStore } from './order.sample'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
@@ -43,6 +44,12 @@ describe('Retur Barang', () => {
     expect(o.stockStatus).toBe('reduced')
     expect((await post(placed, 'stock', { action: 'restore' })).status).toBe(200)
     expect(await stockOf(product.code)).toBe(10)
+
+    // Riwayat Stok shows each move with its reason and the order (SPEC acceptance 4).
+    const history = await (await call('/api/admin/shopkit/stock-history', { cookie: admin })).json<ListPage<StockHistoryRow>>()
+    expect(history.items.map((h) => [h.change, h.final, h.reason, h.ref])).toEqual([
+      [2, 10, 'restore', placed.number], [1, 8, 'return', placed.number], [-3, 7, 'checkout', placed.number], [10, 10, 'edit', null],
+    ])
   })
 
   it('Retur Semua without Kembalikan Stok leaves stock taken; a full restock frees the order', async () => {

@@ -17,7 +17,7 @@ function manualIds(sql: SqlStorage, catalogId: number): number[] {
 export function catalogProductIds(sql: SqlStorage, catalog: Pick<CatalogInput, 'kind' | 'match' | 'conditions'> & { id?: number }): number[] {
   if (catalog.kind === 'manual') return catalog.id === undefined ? [] : manualIds(sql, catalog.id)
   return sql.exec<{ id: number; name: string; price_min: number | null; tags: string; category_id: number | null }>(
-    'SELECT id, name, price_min, tags, category_id FROM shopkit_products ORDER BY id DESC').toArray()
+    'SELECT id, name, price_min, tags, category_id FROM shopkit_products WHERE archived_at IS NULL ORDER BY id DESC').toArray()
     .filter((p) => catalogMatches({ name: p.name, price: p.price_min, tags: JSON.parse(p.tags) as string[], categoryId: p.category_id }, catalog.match, catalog.conditions))
     .map((p) => p.id)
 }

@@ -47,7 +47,7 @@ type ProductRow = {
   id: number; code: string; name: string; slug: string; description: string; visibility: Visibility; category_id: number | null; tags: string
   min_qty: number; max_qty: number | null; track_stock: number; allow_backorder: number; length: number | null; width: number | null; height: number | null
   vary_price: number; vary_stock: number; vary_weight: number; wholesale: number; seo_title: string; seo_description: string; seo_hidden: number
-  created_at: number; updated_at: number
+  created_at: number; updated_at: number; archived_at: number | null
 }
 
 function load(sql: SqlStorage, row: ProductRow): Product {
@@ -70,6 +70,7 @@ function load(sql: SqlStorage, row: ProductRow): Product {
       .map((r) => ({ id: r.id as number, opts: optsOf(r, n), sku: r.sku as string, stock: r.stock as number })),
     weightRules: sql.exec('SELECT * FROM shopkit_weight_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
       .map((r) => ({ opts: optsOf(r, n), grams: r.grams as number })),
+    archivedAt: row.archived_at,
     createdAt: row.created_at, updatedAt: row.updated_at,
   }
 }
@@ -93,10 +94,13 @@ const PRODUCT_LIST: ListSpec = {
 
 const PRODUCT_ROWS = `(SELECT p.id, p.code, p.name, p.slug, p.visibility, p.price_min, p.price_max, p.track_stock, p.stock_total, p.updated_at,
   c.name AS category, (SELECT key FROM shopkit_product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
-  FROM shopkit_products p LEFT JOIN shopkit_categories c ON c.id = p.category_id)`
+  FROM shopkit_products p LEFT JOIN shopkit_categories c ON c.id = p.category_id WHERE p.archived_at IS NULL)`
+const ARCHIVED_ROWS = PRODUCT_ROWS.replace('p.archived_at IS NULL', 'p.archived_at IS NOT NULL')
 
+/** The product list; `archived=1` lists the archive instead. */
 export function listProducts(sql: SqlStorage, search: string): ListPage<ProductSummary> {
-  return listPage<ProductSummary>(sql, PRODUCT_ROWS, '*', PRODUCT_LIST, parseListQuery(new URLSearchParams(search), PRODUCT_LIST))
+  const params = new URLSearchParams(search)
+  return listPage<ProductSummary>(sql, params.get('archived') === '1' ? ARCHIVED_ROWS : PRODUCT_ROWS, '*', PRODUCT_LIST, parseListQuery(params, PRODUCT_LIST))
 }
 
 export function writeHistory(sql: SqlStorage, entry: { productId: number; ruleId: number; productName: string; rule: string; change: number; final: number; reason: string; ref?: string | null; actorId: number | null }) {
@@ -147,7 +151,9 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, ...values, newCode(sql), now, now).one().id
       : (sql.exec(`UPDATE shopkit_products SET name = ?, slug = ?, description = ?, visibility = ?, category_id = ?, tags = ?, min_qty = ?, max_qty = ?,
           track_stock = ?, allow_backorder = ?, length = ?, width = ?, height = ?, vary_price = ?, vary_stock = ?, vary_weight = ?, wholesale = ?,
-          seo_title = ?, seo_description = ?, seo_hidden = ?, price_min = ?, price_max = ?, stock_total = ?, updated_at = ? WHERE id = ?`, ...values, now, id), id)
+          seo_title = ?, seo_description = ?, seo_hidden = ?, price_min = ?, price_max = ?, stock_total = ?, updated_at = ? WHERE id = ?`, ...values, now, id),
+        // An archived product stays hidden whatever the form says, until it is restored.
+        sql.exec(`UPDATE shopkit_products SET visibility = 'hidden' WHERE id = ? AND archived_at IS NOT NULL`, id), id)
 
     for (const table of ['shopkit_product_images', 'shopkit_variation_groups', 'shopkit_variation_options', 'shopkit_price_rules', 'shopkit_reseller_prices', 'shopkit_weight_rules']) {
       sql.exec(`DELETE FROM ${table} WHERE product_id = ?`, productId)
@@ -186,21 +192,36 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
 export function duplicateProduct(storage: Storage, actorId: number, code: string): SaveResult {
   const source = getProduct(storage.sql, code)
   if (!source) return null
-  const { id: _id, code: _code, createdAt: _c, updatedAt: _u, ...input } = source
+  const { id: _id, code: _code, createdAt: _c, updatedAt: _u, archivedAt: _a, ...input } = source
   return saveProduct(storage, actorId, {
     ...input, name: `${source.name} (Salinan)`.slice(0, 200), slug: '', visibility: 'hidden',
     stockRules: source.stockRules.map(({ opts, sku }) => ({ opts, sku, stock: 0 })),
   })
 }
 
-/** Deletes a product; its stock history stays, with the name it had. Answers the images nothing uses any more. */
-export function deleteProduct(storage: Storage, code: string): { unusedImages: string[] } | null {
+/**
+ * Deletes a product; its stock history stays, with the name it had. Answers the images nothing uses any more.
+ * A product some order names is archived instead: hidden, out of the lists, and restorable, so orders, reports, and
+ * Duplikat still find it.
+ */
+export function deleteProduct(storage: Storage, code: string): { archived: boolean; unusedImages: string[] } | null {
   const { sql } = storage
   const row = sql.exec<{ id: number }>('SELECT id FROM shopkit_products WHERE code = ?', code).toArray()[0]
   if (!row) return null
+  if (sql.exec('SELECT 1 FROM shopkit_order_items WHERE product_id = ? LIMIT 1', row.id).toArray().length) {
+    sql.exec(`UPDATE shopkit_products SET archived_at = coalesce(archived_at, ?), visibility = 'hidden' WHERE id = ?`, Date.now(), row.id)
+    return { archived: true, unusedImages: [] }
+  }
   const images = sql.exec<{ key: string }>('SELECT key FROM shopkit_product_images WHERE product_id = ?', row.id).toArray().map((r) => r.key)
   sql.exec('DELETE FROM shopkit_products WHERE id = ?', row.id)
-  return { unusedImages: unusedMedia(sql, images) }
+  return { archived: false, unusedImages: unusedMedia(sql, images) }
+}
+
+/** Takes a product out of the archive. It stays hidden: staff choose when it sells again. */
+export function restoreProduct(sql: SqlStorage, code: string): Product | null {
+  if (!sql.exec('SELECT 1 FROM shopkit_products WHERE code = ?', code).toArray().length) return null
+  sql.exec('UPDATE shopkit_products SET archived_at = NULL, updated_at = ? WHERE code = ?', Date.now(), code)
+  return getProduct(sql, code)
 }
 
 /** The given image keys that no product or courier uses. Banners and other images join here when they exist. */
@@ -257,7 +278,7 @@ export function orderCategories(storage: Storage, ids: number[]): Category[] {
 // Kelola Stok and Riwayat Stok
 
 const INVENTORY_ROWS = `(SELECT r.id, r.product_id, r.opt0, r.opt1, r.opt2, r.sku, r.stock, p.code AS product_code, p.name AS product_name
-  FROM shopkit_stock_rules r JOIN shopkit_products p ON p.id = r.product_id WHERE p.track_stock = 1)`
+  FROM shopkit_stock_rules r JOIN shopkit_products p ON p.id = r.product_id WHERE p.track_stock = 1 AND p.archived_at IS NULL)`
 const INVENTORY_LIST: ListSpec = {
   search: `product_name || ' ' || sku`,
   sort: { stock: 'stock', product_name: 'product_name COLLATE NOCASE' },

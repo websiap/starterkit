@@ -30,5 +30,5 @@ export const DELETE: Handler<Env> = async (c) => {
   const result = code && PRODUCT_CODE.test(code) ? await database(c.env).shopkitDeleteProduct(code) : null
   if (!result) return productMissing(c)
   await removeUnused(c.env, result.unusedImages)
-  return c.json({ ok: true })
+  return c.json({ ok: true, archived: result.archived })
 }

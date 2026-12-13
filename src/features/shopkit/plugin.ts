@@ -47,6 +47,7 @@ const plugin = definePlugin({
     shopkitSaveProduct: write(({ storage }: RpcContext, actorId: number, input: ProductInput, code?: string) => products.saveProduct(storage, actorId, input, code)),
     shopkitDuplicateProduct: write(({ storage }: RpcContext, actorId: number, code: string) => products.duplicateProduct(storage, actorId, code)),
     shopkitDeleteProduct: write(({ storage }: RpcContext, code: string) => products.deleteProduct(storage, code)),
+    shopkitRestoreProduct: write(({ sql }: RpcContext, code: string) => products.restoreProduct(sql, code)),
 
     shopkitListCategories: read(({ sql }: RpcContext) => products.listCategories(sql)),
     shopkitSaveCategory: write(({ sql }: RpcContext, input: unknown, id?: number) => products.saveCategory(sql, input, id)),

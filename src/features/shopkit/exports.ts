@@ -22,7 +22,7 @@ const timeFormat = (timeZone: string) => new Intl.DateTimeFormat('sv-SE', { time
 export function exportTable(sql: SqlStorage, kind: ExportKind, origin: string, filter: ExportFilter): Table {
   if (kind === 'orders') return ordersTable(sql, filter)
   if (kind === 'customers') return customersTable(sql)
-  const products = sql.exec<{ code: string }>('SELECT code FROM shopkit_products ORDER BY id').toArray().map((r) => getProduct(sql, r.code)!)
+  const products = sql.exec<{ code: string }>('SELECT code FROM shopkit_products WHERE archived_at IS NULL ORDER BY id').toArray().map((r) => getProduct(sql, r.code)!)
   if (kind === 'products') return newProductsTable(products, origin)
   const groups = new Map(sql.exec<{ id: number; name: string }>('SELECT id, name FROM shopkit_reseller_groups').toArray().map((g) => [g.id, g.name]))
   return ruleTable(products, kind, groups)

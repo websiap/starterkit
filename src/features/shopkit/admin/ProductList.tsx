@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Copy, ExternalLink, ImageOff, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArchiveRestore, Copy, ExternalLink, ImageOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { VISIBILITY_LABELS, type Product, type ProductSummary } from '@/features/shopkit/contract'
 import { formatNumber, priceRange } from '@/features/shopkit/format'
@@ -24,7 +24,9 @@ const PRODUCT_EXPORTS: ExportFile[] = [
 ]
 
 const FACETS = ['visibility'] as const
-const TABS = [{ value: '', label: 'Semua' }, { value: 'public', label: 'Aktif' }, { value: 'hidden', label: 'Tersembunyi' }, { value: 'link', label: 'Hanya lewat link' }]
+const EXTRA = ['archived'] as const
+const TABS = [{ value: '', label: 'Semua' }, { value: 'public', label: 'Aktif' }, { value: 'hidden', label: 'Tersembunyi' }, { value: 'link', label: 'Hanya lewat link' },
+  { value: 'archived', label: 'Arsip' }]
 
 const columns: Column<ProductSummary>[] = [
   {
@@ -49,10 +51,12 @@ const columns: Column<ProductSummary>[] = [
 
 /** Produk > Daftar Produk (`/admin/product/list`). */
 export default function ProductList() {
-  const table = useDataTable<ProductSummary>({ endpoint: '/api/admin/shopkit/products', facets: FACETS, defaultSort: '-created_at' })
+  const table = useDataTable<ProductSummary>({ endpoint: '/api/admin/shopkit/products', facets: FACETS, defaultSort: '-created_at', extra: EXTRA })
+  const [, setParams] = useSearchParams()
+  const archive = table.extra.archived === '1'
   const [removing, setRemoving] = useState<ProductSummary | null>(null)
   const navigate = useNavigate()
-  const tab = table.state.filters.visibility?.length === 1 ? table.state.filters.visibility[0] : ''
+  const tab = archive ? 'archived' : table.state.filters.visibility?.length === 1 ? table.state.filters.visibility[0] : ''
 
   async function duplicate(product: ProductSummary) {
     try {
@@ -62,6 +66,13 @@ export default function ProductList() {
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menduplikat produk.') }
   }
 
+  async function restore(product: ProductSummary) {
+    try {
+      await request(`/api/admin/shopkit/products/${product.code}/restore`, 'POST')
+      toast.success('Produk dipulihkan. Statusnya Tersembunyi sampai Anda mengaktifkannya.')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal memulihkan produk.') }
+  }
+
   return <div className="space-y-6">
     <PageHeader title="Produk" description="Semua produk toko. Harga, stok, dan berat bisa berbeda per variasi."
       actions={<><ExportMenu files={PRODUCT_EXPORTS} /><Button asChild><Link to="/admin/product/new"><Plus />Tambah Produk</Link></Button></>} />
@@ -69,12 +80,15 @@ export default function ProductList() {
 
     <div role="tablist" aria-label="Status produk" className="flex flex-wrap gap-2">
       {TABS.map((item) => <Button key={item.value} role="tab" aria-selected={tab === item.value} size="sm" variant={tab === item.value ? 'secondary' : 'ghost'}
-        onClick={() => table.update({ filters: { visibility: item.value ? [item.value] : [] } })}>{item.label}</Button>)}
+        onClick={() => setParams(item.value === 'archived' ? { archived: '1' } : item.value ? { visibility: item.value } : {})}>{item.label}</Button>)}
     </div>
 
     <DataTable table={table} columns={columns} rowKey={(product) => product.id} searchPlaceholder="Cari nama produk…"
-      empty="Belum ada produk. Mulai dengan Tambah Produk."
-      actions={(product) => <RowActions label={`Aksi untuk ${product.name}`}
+      empty={archive ? 'Arsip kosong. Produk yang sudah pernah dipesan masuk ke sini saat dihapus.' : 'Belum ada produk. Mulai dengan Tambah Produk.'}
+      actions={(product) => archive ? <RowActions label={`Aksi untuk ${product.name}`} actions={[
+          { label: 'Pulihkan', icon: ArchiveRestore, onSelect: () => void restore(product) },
+          { label: 'Lihat', icon: Pencil, to: `/admin/product/edit/${product.code}` },
+        ]} /> : <RowActions label={`Aksi untuk ${product.name}`}
         actions={[
           { label: 'Edit', icon: Pencil, to: `/admin/product/edit/${product.code}` },
           { label: 'Duplikat', icon: Copy, onSelect: () => void duplicate(product) },
@@ -83,11 +97,12 @@ export default function ProductList() {
         danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(product) }]} />} />
 
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
-      title={`Hapus “${removing?.name ?? ''}”?`} description="Produk dan gambarnya dihapus permanen. Riwayat stoknya tetap tersimpan."
+      title={`Hapus “${removing?.name ?? ''}”?`}
+      description="Produk dan gambarnya dihapus permanen; riwayat stoknya tetap tersimpan. Produk yang sudah pernah dipesan diarsipkan, bukan dihapus: order lama tetap bisa membukanya, dan Anda bisa memulihkannya dari tab Arsip."
       onConfirm={async () => {
         if (!removing) return
-        await request(`/api/admin/shopkit/products/${removing.code}`, 'DELETE')
-        toast.success('Produk dihapus.')
+        const result = await request<{ archived: boolean }>(`/api/admin/shopkit/products/${removing.code}`, 'DELETE')
+        toast.success(result.archived ? 'Produk sudah pernah dipesan, jadi diarsipkan. Lihat di tab Arsip.' : 'Produk dihapus.')
       }} />
   </div>
 }

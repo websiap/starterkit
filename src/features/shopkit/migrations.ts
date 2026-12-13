@@ -554,4 +554,9 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   );
   CREATE INDEX shopkit_drafts_updated ON shopkit_drafts(updated_at);`,
   },
+  {
+    // A product that orders name is archived instead of deleted (hidden, out of the lists, restorable).
+    name: 'shopkit_0022_product_archive',
+    sql: `ALTER TABLE shopkit_products ADD COLUMN archived_at INTEGER;`,
+  },
 ]

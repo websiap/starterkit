@@ -133,7 +133,8 @@ export type ProductInput = {
   weightRules: WeightRule[]
 }
 
-export type Product = ProductInput & { id: number; code: string; createdAt: number; updatedAt: number }
+/** `archivedAt`: set when Hapus archived the product because orders name it (it stays hidden until restored). */
+export type Product = ProductInput & { id: number; code: string; createdAt: number; updatedAt: number; archivedAt: number | null }
 
 export type ProductSummary = {
   id: number

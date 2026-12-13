@@ -42,7 +42,7 @@ Rules for every step:
 - [x] SPEC.md, PLAN.md, HANDOFF.md, AGENTS.project.md written.
 - [x] User answered the open questions (2026-12-12): manual rates, bank transfer only, no digital yet, full access for
       staff.
-- [ ] Baseline `bun run check && bun run test` green; first commit.
+- [x] Baseline `bun run check && bun run test` green; first commit.
 
 ### 1. Foundations
 - [x] `src/project/config.ts`: disable `home` and `notes`; nav order and labels per SPEC (Berdu's menu).
@@ -61,7 +61,7 @@ Rules for every step:
 - [x] Migration `shopkit_0002_products`: products, images, groups, options, rules, stock history, categories.
 - [x] Remove images nothing uses (`removeUnused` from `usecase/event`), now that products reference them.
 - [x] Admin: product list, form (General, Variasi, Harga, Stok, Berat), duplicate, delete.
-- [ ] Archive instead of delete once orders exist (Phase 4). (Markdown descriptions: done with the product page.)
+- [x] Archive instead of delete once orders exist (Phase 4). (Markdown descriptions: done with the product page.)
 - [x] Kategori; Kelola Stok (Tambah/Setel) and Riwayat Stok.
 - [x] Katalog (manual and by condition).
 
@@ -392,3 +392,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   the tables: Order (the list's tab and `from`/`to`; one row per order, items joined), Produk Baru, Update Harga (price
   rules plus reseller rows), Update Stok, Update Berat (`500g`/`1kg`), Pelanggan. Download route
   `/api/admin/shopkit/export/:kind?format=csv|xlsx`; an Export menu on the order, product, and customer lists.
+- 2026-12-13: Product archive (the last open item of Phase 2; the Phase 0 baseline box ticked, long true). Hapus on a
+  product some order names archives it (`shopkit_0022_product_archive`, `archived_at`): hidden, out of the product
+  list, Kelola Stok, katalog conditions, and exports; the order keeps its product link, so the order, reports, and
+  Duplikat still find it. Tab Arsip lists them with Pulihkan (the product stays Tersembunyi until staff activate it);
+  the form shows a banner and locks Visibilitas while archived. A product no order names is still deleted.
+  Acceptance check against the tests: 1 (products, pricing, reseller tests), 2 (checkout, discount-checkout),
+  3 (invoice.actions, order-payment, order-shipping incl. the buyer's resi, notifications), 4 (refund, return; now
+  also asserts Riwayat Stok reasons), 5 (draft-order), 7 (checkout race) are covered; 6 waits for Phase 11 (its
+  checkout-link half is done).

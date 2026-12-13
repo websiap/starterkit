@@ -4,12 +4,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArchiveRestore } from 'lucide-react'
 import { toast } from 'sonner'
 import { PRODUCT_LIMITS, slugify, VISIBILITY, VISIBILITY_LABELS, type Category, type Product, type Visibility } from '@/features/shopkit/contract'
 import { draftOf, emptyDraft, type Draft } from '@/features/shopkit/product-form'
 import type { ResellerGroup } from '@/features/shopkit/customer'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
@@ -95,6 +97,14 @@ function ProductForm({ product }: { product?: Product }) {
     } finally { setBusy(false) }
   }
 
+  async function restore() {
+    if (!saved) return
+    try {
+      setSaved(await request<Product>(`${API}/${saved.code}/restore`, 'POST'))
+      toast.success('Produk dipulihkan. Statusnya Tersembunyi sampai Anda mengaktifkannya.')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal memulihkan produk.') }
+  }
+
   const tabError = (value: string) => TABS.find((t) => t.value === value)!.fields.some((f) => errors[f])
   const generalPrice = (patch: Partial<typeof price>) => set('priceRules', [{ ...price, ...patch }, ...draft.priceRules.slice(1)])
 
@@ -102,6 +112,10 @@ function ProductForm({ product }: { product?: Product }) {
     back={{ to: '/admin/product/list', label: 'Produk' }} dirty={dirty} busy={busy}
     status={saved && <Badge variant={saved.visibility === 'public' ? 'default' : 'secondary'}>{VISIBILITY_LABELS[saved.visibility]}</Badge>}
     actions={[{ id: 'save', label: 'Simpan', primary: true }, { id: 'new', label: 'Simpan & tambah baru' }]} onAction={(id, leave) => void save(id, leave)}>
+    {saved?.archivedAt && <Alert className="mb-6"><AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+      <span>Produk ini diarsipkan karena sudah pernah dipesan: tersembunyi dari toko dan daftar produk. Pulihkan untuk menjualnya lagi.</span>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void restore()}><ArchiveRestore />Pulihkan</Button>
+    </AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Tabs value={tab} onValueChange={setTab} className="min-w-0">
         <TabsList className="w-full justify-start overflow-x-auto">
@@ -175,7 +189,7 @@ function ProductForm({ product }: { product?: Product }) {
       <aside className="space-y-4">
         <Card className="gap-3 py-4"><CardContent className="space-y-3 px-4">
           <Field id="visibility" label="Visibilitas" error={errors.visibility}>
-            <Select id="visibility" value={draft.visibility} onChange={(v) => set('visibility', v as Visibility)} options={VISIBILITY.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))} />
+            <Select id="visibility" disabled={!!saved?.archivedAt} value={draft.visibility} onChange={(v) => set('visibility', v as Visibility)} options={VISIBILITY.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))} />
           </Field>
           <Field id="categoryId" label="Kategori" error={errors.categoryId}>
             <Select id="categoryId" value={draft.categoryId === null ? '' : String(draft.categoryId)} onChange={(v) => set('categoryId', v ? Number(v) : null)}
