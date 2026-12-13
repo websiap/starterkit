@@ -12,7 +12,7 @@ const API = '/api/admin/shopkit/customers'
 const list = async (query = '') => (await call(`${API}${query ? `?${query}` : ''}`, { cookie: admin })).json<ListPage<CustomerSummary>>()
 const get = async (code: string) => (await call(`${API}/${code}`, { cookie: admin })).json<Customer>()
 const input = (patch: Partial<CustomerInput> = {}): CustomerInput => ({
-  firstName: 'Siti', lastName: 'Aminah', email: 'siti@example.com', phone: '0813 2222 1111', newsletter: false, type: 'manual', tags: ['grosir'], notes: '',
+  firstName: 'Siti', lastName: 'Aminah', email: 'siti@example.com', phone: '0813 2222 1111', newsletter: false, type: 'manual', tags: ['grosir'], notes: '', resellerGroupId: null,
   addresses: [{ id: null, name: 'Siti Aminah', phone: '0813 2222 1111', district: '35.78.01', address: 'Jl. Melati 2', postalCode: '60221' }], ...patch,
 })
 

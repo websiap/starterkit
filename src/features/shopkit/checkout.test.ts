@@ -31,7 +31,7 @@ function product(name: string, price: number, extra: Partial<ProductInput> = {})
   return {
     name, description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null, trackStock: true, allowBackorder: false,
     length: null, width: null, height: null, varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '',
-    seoHidden: false, groups: [], priceRules: [{ opts: [], minQty: 1, price, compareAt: null, cost: 31_111 }], stockRules: [{ opts: [], sku: 'SKU-1', stock: 5 }],
+    seoHidden: false, groups: [], resellerRules: [], priceRules: [{ opts: [], minQty: 1, price, compareAt: null, cost: 31_111 }], stockRules: [{ opts: [], sku: 'SKU-1', stock: 5 }],
     weightRules: [{ opts: [], grams: 600 }], ...extra,
   }
 }

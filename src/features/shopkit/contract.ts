@@ -1,10 +1,10 @@
 // Types, options, and input parsing shared by Shopkit's routes, server code, and pages. Pure: settings.ts and the
 // browser import it too.
 import { INVOICE_FORMATS, type InvoiceFormat } from './invoice'
-import type { Group, Opts, PriceRule, StockRule, WeightRule } from './pricing'
+import type { Group, Opts, PriceRule, ResellerRule, StockRule, WeightRule } from './pricing'
 
 export { INVOICE_FORMATS, type InvoiceFormat }
-export type { Group, Opts, PriceRule, StockRule, WeightRule }
+export type { Group, Opts, PriceRule, ResellerRule, StockRule, WeightRule }
 
 type Option = { value: string; label: string }
 
@@ -127,6 +127,8 @@ export type ProductInput = {
   seoHidden: boolean
   groups: Group[]
   priceRules: PriceRule[]
+  /** Prices per reseller group; a group without rules pays the normal price. */
+  resellerRules: ResellerRule[]
   stockRules: StockRule[]
   weightRules: WeightRule[]
 }
@@ -265,6 +267,11 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
     return { opts: o, minQty: ruleMin as number, price: rule.price as number, compareAt: (rule.compareAt ?? null) as number | null, cost: (rule.cost ?? null) as number | null }
   })
   if (priceRules && !priceRules.some((rule) => rule.minQty === 1)) errors.priceRules ??= 'Tambahkan paling tidak satu harga (jumlah minimal 1).'
+  const resellerRules = rules('resellerRules', value.resellerRules ?? [], varyPrice, 'reseller', (rule, o) => {
+    const ruleMin = rule.minQty === undefined ? 1 : rule.minQty
+    if (!int(rule.groupId, 1, 2 ** 31) || !money(rule.price) || !int(ruleMin, 1, L.qty) || (!wholesale && ruleMin !== 1)) return null
+    return { groupId: rule.groupId as number, opts: o, minQty: ruleMin as number, price: rule.price as number }
+  })
 
   const stockRules = rules('stockRules', value.stockRules, varyStock, 'stok', (rule, o) => {
     const sku = text(rule.sku ?? '', L.sku)
@@ -283,7 +290,7 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
       name: name!, description: description!, visibility: visibility!, categoryId: categoryId as number | null, tags: tags!, images: images!,
       minQty: minQty!, maxQty: maxQty as number | null, trackStock, allowBackorder: bool('allowBackorder'), length, width, height,
       varyPrice, varyStock, varyWeight, wholesale, slug, seoTitle: seoTitle!, seoDescription: seoDescription!, seoHidden: bool('seoHidden'),
-      groups: groups!, priceRules: priceRules!, stockRules: stockRules!, weightRules: weightRules!,
+      groups: groups!, priceRules: priceRules!, resellerRules: resellerRules!, stockRules: stockRules!, weightRules: weightRules!,
     },
   }
 }

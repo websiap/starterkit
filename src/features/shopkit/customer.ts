@@ -13,6 +13,20 @@ export const CUSTOMER_LIMITS = { name: 80, email: 120, phone: 20, tags: 20, tag:
 export type CustomerAddress = { id: number; name: string; phone: string; district: string; region: string; address: string; postalCode: string }
 export type CustomerAddressInput = { id: number | null; name: string; phone: string; district: string; address: string; postalCode: string }
 
+export type ResellerGroup = { id: number; name: string; notes: string; members: number; created_at: number }
+export type ResellerGroupInput = { name: string; notes: string }
+export const RESELLER_LIMITS = { name: 60, notes: 500 } as const
+
+export function parseResellerGroup(value: unknown): { value: ResellerGroupInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const name = text(v.name), notes = text(v.notes)
+  const errors: Record<string, string> = {}
+  if (!name || name.length > RESELLER_LIMITS.name) errors.name = `Isi nama grup (maks. ${RESELLER_LIMITS.name} karakter).`
+  if (notes.length > RESELLER_LIMITS.notes) errors.notes = `Catatan maks. ${RESELLER_LIMITS.notes} karakter.`
+  return Object.keys(errors).length ? { errors } : { value: { name, notes } }
+}
+
 export type CustomerSummary = {
   id: number; code: string; name: string; email: string; phone: string; type: CustomerType; order_count: number; total_spent: number; created_at: number
 }
@@ -20,6 +34,7 @@ export type CustomerOrder = { number: string; total: number | null; payment_stat
 export type Customer = {
   code: string; firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
   tags: string[]; notes: string; addresses: CustomerAddress[]; createdAt: number
+  resellerGroup: { id: number; name: string } | null
   orderCount: number; totalSpent: number; orders: CustomerOrder[]; events: CustomerEvent[]
 }
 export type CustomerEvent = { type: string; detail: string; actor: string | null; at: number }
@@ -28,6 +43,7 @@ export const CUSTOMER_EVENT_LABELS: Record<string, string> = { login_as: 'Login 
 export type CustomerInput = {
   firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
   tags: string[]; notes: string; addresses: CustomerAddressInput[]
+  resellerGroupId: number | null
 }
 
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
@@ -59,8 +75,10 @@ export function parseCustomer(value: unknown): { value: CustomerInput } | FieldE
       || (entry.phone && !validPhone(entry.phone)) || (entry.postalCode && !/^\d{5}$/.test(entry.postalCode))) errors.addresses = 'Lengkapi setiap alamat: nama, kecamatan, dan alamat.'
     addresses.push(entry)
   }
+  const group = v.resellerGroupId ?? null
+  if (group !== null && !(Number.isInteger(group) && (group as number) > 0)) return null
   if (Object.keys(errors).length) return { errors }
-  return { value: { firstName, lastName, email, phone, newsletter: v.newsletter === true, type, tags, notes, addresses } }
+  return { value: { firstName, lastName, email, phone, newsletter: v.newsletter === true, type, tags, notes, addresses, resellerGroupId: group as number | null } }
 }
 
 /** What a signed-in customer sees on `/akun`: its profile, saved addresses, and orders with their invoice links. */

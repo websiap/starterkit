@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { PRODUCT_LIMITS, type Group, type Opts } from '@/features/shopkit/contract'
-import { blankPrice, blankStock, blankWeight, setWholesale, type Draft } from '@/features/shopkit/product-form'
+import { blankPrice, blankReseller, blankStock, blankWeight, setWholesale, type Draft, type DraftReseller } from '@/features/shopkit/product-form'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -31,8 +31,9 @@ function Value({ id, label, children }: { id: string; label: string; children: R
 }
 
 /** The shared list: ordered rows with move and delete, and an add button. */
-function RuleList<T>({ rules, onChange, blank, canAdd, title, description, error, extra, row }: {
+function RuleList<T>({ rules, onChange, blank, canAdd, title, description, error, extra, row, allowEmpty = false, empty }: {
   rules: T[]; onChange: (rules: T[]) => void; blank: () => T; canAdd: boolean; title: string; description: ReactNode; error?: string; extra?: ReactNode
+  allowEmpty?: boolean; empty?: ReactNode
   row: (rule: T, update: (rule: T) => void, index: number) => ReactNode
 }) {
   const move = (from: number, to: number) => { const next = [...rules]; const [r] = next.splice(from, 1); next.splice(to, 0, r!); onChange(next) }
@@ -47,10 +48,11 @@ function RuleList<T>({ rules, onChange, blank, canAdd, title, description, error
           <div className="ml-auto flex gap-1">
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Naikkan aturan ${i + 1}`} disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Turunkan aturan ${i + 1}`} disabled={i === rules.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></Button>
-            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Hapus aturan ${i + 1}`} disabled={rules.length === 1} onClick={() => onChange(rules.filter((_, j) => j !== i))}><Trash2 /></Button>
+            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Hapus aturan ${i + 1}`} disabled={!allowEmpty && rules.length === 1} onClick={() => onChange(rules.filter((_, j) => j !== i))}><Trash2 /></Button>
           </div>
         </li>)}
       </ol>
+      {rules.length === 0 && empty}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {canAdd && <Button type="button" variant="outline" disabled={rules.length >= PRODUCT_LIMITS.rules} onClick={() => onChange([...rules, blank()])}><Plus />Tambah aturan</Button>}
     </CardContent>
@@ -95,4 +97,24 @@ export function WeightTab({ draft, setDraft, error }: { draft: Draft; setDraft: 
       <Conditions groups={draft.groups} opts={rule.opts} varies={draft.varyWeight} label={`weight-${i}`} onChange={(opts) => update({ ...rule, opts })} />
       <Value id={`weight-${i}-grams`} label="Berat (gram)"><NumberInput id={`weight-${i}-grams`} value={rule.grams} onChange={(grams) => update({ ...rule, grams })} /></Value>
     </>} />
+}
+
+/** Reseller: per group, the same ordered price rules as Harga. A group without rules pays the normal price. */
+export function ResellerTab({ draft, setDraft, groups, error }: { draft: Draft; setDraft: (draft: Draft) => void; groups: { id: number; name: string }[]; error?: string }) {
+  const setGroup = (groupId: number, rules: DraftReseller[]) => {
+    // Keep the groups' order stable: rules of other groups first as they were, this group's in their new order.
+    setDraft({ ...draft, resellerRules: [...draft.resellerRules.filter((r) => r.groupId !== groupId), ...rules] })
+  }
+  return <div className="space-y-4">
+    {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+    {groups.map((group) => <RuleList key={group.id} title={group.name} allowEmpty rules={draft.resellerRules.filter((r) => r.groupId === group.id)}
+      onChange={(rules) => setGroup(group.id, rules)} blank={() => blankReseller(group.id, anyOpts(draft), 1)} canAdd
+      description={<>Harga untuk anggota grup {group.name} yang sudah masuk ke akunnya. {ORDER_NOTE}</>}
+      empty={<p className="text-sm text-muted-foreground">Belum ada harga reseller: anggota membayar harga normal.</p>}
+      row={(rule, update, i) => <>
+        <Conditions groups={draft.groups} opts={rule.opts} varies={draft.varyPrice} label={`reseller-${group.id}-${i}`} onChange={(opts) => update({ ...rule, opts })} />
+        {draft.wholesale && <Value id={`reseller-${group.id}-${i}-min`} label="Jumlah minimal"><NumberInput id={`reseller-${group.id}-${i}-min`} value={rule.minQty} onChange={(minQty) => update({ ...rule, minQty })} /></Value>}
+        <Value id={`reseller-${group.id}-${i}-price`} label="Harga (Rp)"><NumberInput id={`reseller-${group.id}-${i}-price`} value={rule.price} onChange={(price) => update({ ...rule, price })} /></Value>
+      </>} />)}
+  </div>
 }

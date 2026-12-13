@@ -6,7 +6,7 @@ import { getSetting } from '@/features/settings/server'
 import { priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
 import { quoteShipping } from './couriers'
-import { customerIdOf } from './customer-auth'
+import { customerIdOf, resellerGroupOf } from './customer-auth'
 import { checkoutCustomer } from './customers'
 import { nextInvoiceNumber } from './general'
 import { REFUND_REASON_MAX, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
@@ -40,8 +40,8 @@ function paymentsOffered(sql: SqlStorage): CheckoutPreview['payments'] {
   }
 }
 
-export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null): CheckoutPreview {
-  const cart = priceCart(productFinder(sql), lines)
+export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null, customerHash: string | null = null): CheckoutPreview {
+  const cart = priceCart(productFinder(sql), lines, resellerGroupOf(sql, customerHash))
   const options = district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
   return { cart, options, payments: paymentsOffered(sql) }
 }
@@ -58,7 +58,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
   const { sql } = storage
   return storage.transactionSync((): CheckoutResult => {
     const find = productFinder(sql)
-    const cart = priceCart(find, input.lines)
+    const cart = priceCart(find, input.lines, resellerGroupOf(sql, customerHash))
     const errors: Record<string, string> = {}
     const district = isDistrict(sql, input.district)
     if (!district) errors.district = 'Pilih kecamatan dari daftar.'
@@ -108,7 +108,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       const product = find(line.code)!
       const ruleIndex = product.stockRules.findIndex((rule) => matches(rule.opts, line.combo))
       const rule = ruleIndex < 0 ? null : product.stockRules[ruleIndex]!
-      const price = priceFor(product.priceRules, line.combo, line.qty)
+      const price = priceFor(product.priceRules, line.combo, line.qty) // the cost stays the normal rule's
       sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
       rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty)

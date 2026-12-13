@@ -10,6 +10,8 @@ export type Group = { name: string; options: { ref: number; name: string }[] }
 export type PriceRule = { opts: Opts; minQty: number; price: number; compareAt: number | null; cost: number | null }
 export type StockRule = { id?: number; opts: Opts; sku: string; stock: number }
 export type WeightRule = { opts: Opts; grams: number }
+/** A reseller group's price (product tab Reseller), the same ordered-rule model as Harga. */
+export type ResellerRule = { groupId: number; opts: Opts; minQty: number; price: number }
 
 export const matches = (opts: Opts, combo: Combo) => opts.every((ref, i) => ref === null || ref === combo[i])
 
@@ -24,6 +26,22 @@ export function priceFor<R extends Pick<PriceRule, 'opts' | 'minQty'>>(rules: R[
     if (rule.minQty <= qty && matches(rule.opts, combo) && (!best || rule.minQty > best.minQty)) best = rule
   }
   return best
+}
+
+/**
+ * The price a buyer pays: a reseller member's group rule when one matches (`reseller` holds only that group's rules),
+ * else the normal rule. A combination without a normal price is not sold. Under a reseller price the normal price
+ * shows as the harga coret; the cost stays the normal rule's.
+ */
+export function buyerPrice<N extends Pick<PriceRule, 'opts' | 'minQty' | 'price' | 'compareAt'> & { cost?: number | null }>(
+  normal: N[], reseller: Pick<ResellerRule, 'opts' | 'minQty' | 'price'>[], combo: Combo, qty = 1,
+): { price: number; compareAt: number | null; cost: number | null } | null {
+  const rule = priceFor(normal, combo, qty)
+  if (!rule) return null
+  const member = reseller.length ? priceFor(reseller, combo, qty) : null
+  if (!member) return { price: rule.price, compareAt: rule.compareAt, cost: rule.cost ?? null }
+  const before = Math.max(rule.price, rule.compareAt ?? 0)
+  return { price: member.price, compareAt: before > member.price ? before : null, cost: rule.cost ?? null }
 }
 
 /** The index of the stock rule that holds this combination's stock. Several combinations may share one. */

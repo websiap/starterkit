@@ -93,7 +93,7 @@ Rules for every step:
 - [x] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
 - [x] Customer signup/login/logout/forgot password (`/akun/*`), account page, order history, saved addresses.
 - [x] Login Sebagai Pelanggan, Ubah Password.
-- [ ] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
+- [x] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
 
 ### 7. Discounts
 - [ ] Pure evaluation (`discounts.ts`) of all 7 types and conditions, with tests.
@@ -276,3 +276,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   browser's customer cookie for 2 hours, session marked with `staff_id`; `/akun` shows a banner) and Ubah Password
   (staff sets a password; the customer becomes Bisa Login, needs an email, and every session of it ends). Both go to
   the customer's Riwayat (migration `shopkit_0013_customer_events`).
+- 2026-12-13: Phase 6 step 4, Phase 6 done. Reseller (migration `shopkit_0014_resellers`): groups at
+  `/admin/reseller/list` (sidebar "Reseller"; `/admin/reseller/new` opens the form), Grup Reseller on the customer
+  form and detail, product tab Reseller (shown once a group exists): per group the same ordered rules as Harga
+  (conditions, minimum for grosir, price), stored in `shopkit_reseller_prices`. `buyerPrice` in pricing.ts: a
+  member's group rule when one matches, else the normal rule; the normal price (or its harga coret, if higher) shows
+  as harga coret; the cost stays the normal rule's. Applied to the product page (`resellerRules` in the island data,
+  only the member's group), the cart, the checkout preview, and the order write (the group comes from the customer
+  session). Not yet: list and catalog cards show normal prices; Edit Order adds products at the normal price.

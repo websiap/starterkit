@@ -8,7 +8,7 @@ import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
 import * as customers from './customers'
 import * as customerAuth from './customer-auth'
-import type { AccountInput, CustomerInput, SignupInput } from './customer'
+import type { AccountInput, CustomerInput, ResellerGroupInput, SignupInput } from './customer'
 import type { CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
@@ -56,10 +56,10 @@ const plugin = definePlugin({
     shopkitGetDistrict: read(({ sql }: RpcContext, code: string) => regions.getDistrict(sql, code)),
     shopkitStoreList: read(({ sql }: RpcContext, options: { q?: string; category?: string; sort?: store.StoreSort; page?: number }) => store.storeList(sql, options)),
     shopkitStoreCatalog: read(({ sql }: RpcContext, slug: string, page?: number) => store.storeCatalog(sql, slug, page)),
-    shopkitStoreCart: read(({ sql }: RpcContext, lines: CartInputLine[]) => store.storeCart(sql, lines)),
+    shopkitStoreCart: read(({ sql }: RpcContext, lines: CartInputLine[], customerHash: string | null = null) => store.storeCart(sql, lines, customerAuth.resellerGroupOf(sql, customerHash))),
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
-    shopkitStoreProduct: read(({ sql }: RpcContext, slug: string) => store.storeProduct(sql, slug)),
-    shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null) => orders.checkoutPreview(sql, lines, district)),
+    shopkitStoreProduct: read(({ sql }: RpcContext, slug: string, customerHash: string | null = null) => store.storeProduct(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
+    shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null, customerHash: string | null = null) => orders.checkoutPreview(sql, lines, district, customerHash)),
     shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string, customerHash: string | null = null) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey, customerHash))),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
@@ -85,6 +85,9 @@ const plugin = definePlugin({
     shopkitResetPassword: write(({ storage, env }: RpcContext, token: unknown, password: unknown) => customerAuth.resetPassword(storage, env.AUTH_PEPPER, token, password)),
     shopkitLoginAs: write(({ storage }: RpcContext, staffId: number, code: string) => customerAuth.loginAs(storage, staffId, code)),
     shopkitSetCustomerPassword: write(({ storage, env }: RpcContext, staffId: number, code: string, password: unknown) => customerAuth.setPassword(storage, env.AUTH_PEPPER, staffId, code, password)),
+    shopkitResellerGroups: read(({ sql }: RpcContext) => customers.listResellerGroups(sql)),
+    shopkitSaveResellerGroup: write(({ sql }: RpcContext, input: ResellerGroupInput, id: number | null) => customers.saveResellerGroup(sql, input, id)),
+    shopkitDeleteResellerGroup: write(({ sql }: RpcContext, id: number) => customers.deleteResellerGroup(sql, id)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey))),
     shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),

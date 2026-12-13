@@ -3,7 +3,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
-import type { Customer, CustomerAddress, CustomerAddressInput, CustomerEvent, CustomerInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
+import type { Customer, CustomerAddress, CustomerAddressInput, CustomerEvent, CustomerInput, ResellerGroup, ResellerGroupInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 /** Orders whose money counts in Total Belanja. */
@@ -37,7 +37,7 @@ export function listCustomers(sql: SqlStorage, search: string): ListPage<Custome
 type Row = { id: number; code: string; first_name: string; last_name: string; email: string; phone: string; newsletter: number; type: CustomerType; tags: string; notes: string; created_at: number }
 
 export function getCustomer(sql: SqlStorage, code: string): Customer | null {
-  const row = sql.exec<Row>('SELECT * FROM shopkit_customers WHERE code = ?', code).toArray()[0]
+  const row = sql.exec<Row & { reseller_group_id: number | null }>('SELECT * FROM shopkit_customers WHERE code = ?', code).toArray()[0]
   if (!row) return null
   const addresses = sql.exec<CustomerAddress>(`SELECT a.id, a.name, a.phone, a.district, coalesce(r.label, '') AS region, a.address, a.postal_code AS postalCode
     FROM shopkit_customer_addresses a LEFT JOIN shopkit_regions r ON r.code = a.district WHERE a.customer_id = ? ORDER BY a.position, a.id`, row.id).toArray()
@@ -46,8 +46,10 @@ export function getCustomer(sql: SqlStorage, code: string): Customer | null {
     FROM shopkit_orders WHERE customer_id = ?`, row.id).one()
   const events = sql.exec<CustomerEvent>(`SELECT e.type, e.detail, u.username AS actor, e.at FROM shopkit_customer_events e LEFT JOIN users u ON u.id = e.actor_id
     WHERE e.customer_id = ? ORDER BY e.at DESC, e.id DESC LIMIT 50`, row.id).toArray()
+  const resellerGroup = row.reseller_group_id === null ? null
+    : sql.exec<{ id: number; name: string }>('SELECT id, name FROM shopkit_reseller_groups WHERE id = ?', row.reseller_group_id).toArray()[0] ?? null
   return {
-    events,
+    events, resellerGroup,
     code: row.code, firstName: row.first_name, lastName: row.last_name, email: row.email, phone: row.phone, newsletter: !!row.newsletter, type: row.type,
     tags: JSON.parse(row.tags) as string[], notes: row.notes, addresses, createdAt: row.created_at, orderCount: totals.count, totalSpent: totals.spent, orders,
   }
@@ -63,6 +65,8 @@ export function saveCustomer(storage: Pick<DurableObjectStorage, 'sql' | 'transa
     const row = code ? sql.exec<{ id: number; type: CustomerType; password_hash: string | null }>('SELECT id, type, password_hash FROM shopkit_customers WHERE code = ?', code).toArray()[0] : undefined
     if (code && !row) return null
     if (emailTaken(sql, input.email, row?.id ?? null)) return { errors: { email: 'Email ini sudah dipakai pelanggan lain.' } }
+    if (input.resellerGroupId !== null && !sql.exec('SELECT 1 FROM shopkit_reseller_groups WHERE id = ?', input.resellerGroupId).toArray().length)
+      return { errors: { resellerGroupId: 'Grup reseller tidak ditemukan.' } }
     if (unknownDistrict(sql, input.addresses)) return { errors: { addresses: 'Pilih kecamatan setiap alamat.' } }
     // Bisa Login needs a password; a customer with one stays Bisa Login.
     const type: CustomerType = row?.password_hash ? 'login' : input.type === 'login' ? 'manual' : input.type
@@ -70,12 +74,12 @@ export function saveCustomer(storage: Pick<DurableObjectStorage, 'sql' | 'transa
     const now = Date.now()
     let id = row?.id
     if (id) {
-      sql.exec(`UPDATE shopkit_customers SET first_name = ?, last_name = ?, email = ?, phone = ?, newsletter = ?, type = ?, tags = ?, notes = ?, updated_at = ? WHERE id = ?`,
-        input.firstName, input.lastName, input.email, input.phone, input.newsletter ? 1 : 0, type, JSON.stringify(input.tags), input.notes, now, id)
+      sql.exec(`UPDATE shopkit_customers SET first_name = ?, last_name = ?, email = ?, phone = ?, newsletter = ?, type = ?, tags = ?, notes = ?, reseller_group_id = ?, updated_at = ? WHERE id = ?`,
+        input.firstName, input.lastName, input.email, input.phone, input.newsletter ? 1 : 0, type, JSON.stringify(input.tags), input.notes, input.resellerGroupId, now, id)
     } else {
-      id = sql.exec<{ id: number }>(`INSERT INTO shopkit_customers (code, first_name, last_name, email, phone, newsletter, type, tags, notes, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, newCode(sql), input.firstName, input.lastName, input.email, input.phone, input.newsletter ? 1 : 0, type,
-        JSON.stringify(input.tags), input.notes, now, now).one().id
+      id = sql.exec<{ id: number }>(`INSERT INTO shopkit_customers (code, first_name, last_name, email, phone, newsletter, type, tags, notes, reseller_group_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, newCode(sql), input.firstName, input.lastName, input.email, input.phone, input.newsletter ? 1 : 0, type,
+        JSON.stringify(input.tags), input.notes, input.resellerGroupId, now, now).one().id
     }
     saveAddresses(sql, id, input.addresses)
     return getCustomer(sql, sql.exec<{ code: string }>('SELECT code FROM shopkit_customers WHERE id = ?', id).one().code)!
@@ -136,4 +140,28 @@ export function checkoutCustomer(sql: SqlStorage, buyer: { email: string; name: 
       row.id, count, buyer.name, buyer.phone, address.district, address.address, address.postalCode)
   }
   return row.id
+}
+
+/** Grup Reseller: name, notes, and how many customers are in it. */
+export function listResellerGroups(sql: SqlStorage): ResellerGroup[] {
+  return sql.exec<ResellerGroup>(`SELECT g.id, g.name, g.notes, g.created_at, (SELECT count(*) FROM shopkit_customers c WHERE c.reseller_group_id = g.id) AS members
+    FROM shopkit_reseller_groups g ORDER BY g.name COLLATE NOCASE`).toArray()
+}
+
+/** Adds (`id` null) or renames a group. Null for an unknown id. */
+export function saveResellerGroup(sql: SqlStorage, input: ResellerGroupInput, id: number | null): ResellerGroup | FieldErrors | null {
+  if (id !== null && !sql.exec('SELECT 1 FROM shopkit_reseller_groups WHERE id = ?', id).toArray().length) return null
+  if (sql.exec('SELECT 1 FROM shopkit_reseller_groups WHERE name = ? AND id IS NOT ?', input.name, id).toArray().length) return { errors: { name: 'Nama grup sudah dipakai.' } }
+  const saved = id === null
+    ? sql.exec<{ id: number }>('INSERT INTO shopkit_reseller_groups (name, notes, created_at) VALUES (?, ?, ?) RETURNING id', input.name, input.notes, Date.now()).one().id
+    : (sql.exec('UPDATE shopkit_reseller_groups SET name = ?, notes = ? WHERE id = ?', input.name, input.notes, id), id)
+  return listResellerGroups(sql).find((g) => g.id === saved)!
+}
+
+/** Deletes a group: its members become ordinary customers and products drop its prices. */
+export function deleteResellerGroup(sql: SqlStorage, id: number): { ok: true } | null {
+  if (!sql.exec('DELETE FROM shopkit_reseller_groups WHERE id = ? RETURNING id', id).toArray().length) return null
+  sql.exec('UPDATE shopkit_customers SET reseller_group_id = NULL WHERE reseller_group_id = ?', id)
+  sql.exec('DELETE FROM shopkit_reseller_prices WHERE group_id = ?', id)
+  return { ok: true }
 }

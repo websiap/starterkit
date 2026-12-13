@@ -4,7 +4,7 @@ import { getSetting } from '@/features/settings/server'
 import { catalogProductIds } from './catalogs'
 import type { CatalogCondition } from './catalog'
 import type { StoreCard, StoreProduct } from './picker'
-import { priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
+import { memberRules, priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
 import { getProduct, productBySlug } from './products'
 
 export const STORE_PAGE_SIZE = 24
@@ -77,8 +77,8 @@ export type StoreProductPage = {
   seo: { title: string; description: string; noindex: boolean }
 }
 
-/** A public or link-only product, without cost prices or SKUs. */
-export function storeProduct(sql: SqlStorage, slug: string): StoreProductPage | null {
+/** A public or link-only product, without cost prices or SKUs; a reseller member also gets its group's prices. */
+export function storeProduct(sql: SqlStorage, slug: string, resellerGroup: number | null = null): StoreProductPage | null {
   const p = productBySlug(sql, slug)
   if (!p || p.visibility === 'hidden') return null
   const category = p.categoryId === null ? null : sql.exec<{ name: string; slug: string }>('SELECT name, slug FROM shopkit_categories WHERE id = ?', p.categoryId).toArray()[0] ?? null
@@ -87,6 +87,7 @@ export function storeProduct(sql: SqlStorage, slug: string): StoreProductPage | 
       code: p.code, slug: p.slug, name: p.name, images: p.images, minQty: p.minQty, maxQty: p.maxQty, wholesale: p.wholesale,
       groups: p.groups, trackStock: p.trackStock, allowBackorder: p.allowBackorder,
       priceRules: p.priceRules.map(({ opts, minQty, price, compareAt }) => ({ opts, minQty, price, compareAt })),
+      resellerRules: memberRules(p, resellerGroup).map(({ opts, minQty, price }) => ({ opts, minQty, price })),
       stock: p.stockRules.map(({ opts, stock }) => ({ opts, stock })),
     },
     description: p.description,
@@ -96,8 +97,8 @@ export function storeProduct(sql: SqlStorage, slug: string): StoreProductPage | 
 }
 
 /** The cart page's prices: every line re-priced from the current rules and stock. */
-export function storeCart(sql: SqlStorage, lines: CartInputLine[]): PricedCart {
+export function storeCart(sql: SqlStorage, lines: CartInputLine[], resellerGroup: number | null = null): PricedCart {
   const cache = new Map<string, ReturnType<typeof getProduct>>()
   const find = (code: string) => { if (!cache.has(code)) cache.set(code, getProduct(sql, code)); return cache.get(code)! }
-  return priceCart(find, lines)
+  return priceCart(find, lines, resellerGroup)
 }

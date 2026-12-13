@@ -1,7 +1,7 @@
 // Prices a cart from the products' rules. Pure: the cart page asks for it, and the order write will run the same code
 // on the same data, so the buyer sees the total the order will have.
 import type { Product } from './contract'
-import { comboLabel, matches, priceFor, weightFor } from './pricing'
+import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
 import { lineGrams } from './shipping'
 
 export type CartInputLine = { code: string; combo: number[]; qty: number }
@@ -40,9 +40,11 @@ export const validCombo = (product: Product, combo: number[]) =>
 
 /**
  * Prices lines in order. Lines whose combinations share a stock rule share its stock: an earlier line takes first.
- * Hidden products count as gone; `link` products can be bought.
+ * Hidden products count as gone; `link` products can be bought. A reseller member (`resellerGroup`) pays its group's prices.
  */
-export function priceCart(find: (code: string) => Product | null, input: CartInputLine[]): PricedCart {
+export const memberRules = (product: Pick<Product, 'resellerRules'>, group: number | null) => group === null ? [] : product.resellerRules.filter((r) => r.groupId === group)
+
+export function priceCart(find: (code: string) => Product | null, input: CartInputLine[], resellerGroup: number | null = null): PricedCart {
   const used = new Map<string, number>()
   const lines = input.map((line): PricedLine => {
     const product = find(line.code)
@@ -66,7 +68,7 @@ export function priceCart(find: (code: string) => Product | null, input: CartInp
       message = `Minimal pembelian ${product.minQty}.`
     }
     if (limited) used.set(key, (used.get(key) ?? 0) + qty)
-    const rule = priceFor(product.priceRules, line.combo, qty)!
+    const rule = buyerPrice(product.priceRules, memberRules(product, resellerGroup), line.combo, qty)!
     return {
       ...base, variant, qty, price: rule.price, compareAt: rule.compareAt, subtotal: rule.price * qty,
       grams: lineGrams(weightFor(product.weightRules, line.combo) ?? 0, product, qty),

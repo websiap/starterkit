@@ -9,7 +9,7 @@ function product(name: string, price: number, extra: Partial<ProductInput> = {})
   return {
     name, description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null, trackStock: false, allowBackorder: false,
     length: null, width: null, height: null, varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '',
-    seoHidden: false, groups: [], priceRules: [{ opts: [], minQty: 1, price, compareAt: null, cost: null }], stockRules: [], weightRules: [{ opts: [], grams: 100 }], ...extra,
+    seoHidden: false, groups: [], resellerRules: [], priceRules: [{ opts: [], minQty: 1, price, compareAt: null, cost: null }], stockRules: [], weightRules: [{ opts: [], grams: 100 }], ...extra,
   }
 }
 const create = async (input: ProductInput) => {

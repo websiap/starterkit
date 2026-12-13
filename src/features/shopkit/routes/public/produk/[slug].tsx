@@ -1,6 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { customerHash } from '@/features/shopkit/http'
 import { priceRange } from '@/features/shopkit/format'
 import { plainText, renderMarkdown } from '@/features/shopkit/markdown'
 import { selection } from '@/features/shopkit/picker'
@@ -9,7 +10,7 @@ import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/s
 /** The product page: gallery, name, price, description on the server; the buy box is the React island. */
 export const GET: Handler<Env> = async (c) => {
   const slug = c.req.param('slug') ?? ''
-  const page = await database(c.env).shopkitStoreProduct(slug)
+  const page = await database(c.env).shopkitStoreProduct(slug, await customerHash(c))
   if (!page) return storeNotFound(c, `/produk/${slug}`, 'Produk tidak ditemukan', 'Produk ini tidak ada atau tidak lagi dijual.')
   const { product, category } = page
   const range = selection(product, product.groups.map(() => null), 1)

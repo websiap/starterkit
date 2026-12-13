@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Customer, CustomerAddressInput, CustomerInput } from '@/features/shopkit/customer'
+import type { Customer, CustomerAddressInput, CustomerInput, ResellerGroup } from '@/features/shopkit/customer'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -35,11 +35,12 @@ function CustomerForm({ customer }: { customer?: Customer }) {
   const back = customer ? { to: `/admin/customer/${customer.code}/detail`, label: `${customer.firstName} ${customer.lastName}`.trim() } : { to: '/admin/customer', label: 'Pelanggan' }
   const [form, setForm] = useState<Omit<CustomerInput, 'addresses'>>({
     firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', email: customer?.email ?? '', phone: customer?.phone ?? '',
-    newsletter: customer?.newsletter ?? false, type: customer?.type ?? 'manual', tags: customer?.tags ?? [], notes: customer?.notes ?? '',
+    newsletter: customer?.newsletter ?? false, type: customer?.type ?? 'manual', tags: customer?.tags ?? [], notes: customer?.notes ?? '', resellerGroupId: customer?.resellerGroup?.id ?? null,
   })
   const [addresses, setAddresses] = useState<Address[]>(() => (customer?.addresses ?? []).map((a) => ({ key: `a${++keys}`, id: a.id, name: a.name, phone: a.phone, district: a.district, address: a.address, postalCode: a.postalCode, postalCodes: [] })))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const { data: groups = [] } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => { setForm((f) => ({ ...f, [key]: value })); setErrors(({ [key]: _, ...rest }) => rest) }
   const setAddress = (key: string, patch: Partial<Address>) => { setAddresses((list) => list.map((a) => a.key === key ? { ...a, ...patch } : a)); setErrors(({ addresses: _, ...rest }) => rest) }
 
@@ -72,6 +73,12 @@ function CustomerForm({ customer }: { customer?: Customer }) {
         <select id="type" disabled={login} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-60" value={form.type} onChange={(e) => set('type', e.target.value as CustomerInput['type'])}>
           {login && <option value="login">Bisa Login</option>}
           <option value="manual">Manual</option><option value="guest">Tamu</option>
+        </select></Field>
+      <Field id="reseller" label="Grup Reseller" error={errors.resellerGroupId} hint={groups.length ? 'Anggota grup mendapat harga reseller saat masuk ke akunnya.' : 'Belum ada grup. Buat di menu Reseller.'}>
+        <select id="reseller" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-60" value={form.resellerGroupId ?? ''}
+          onChange={(e) => set('resellerGroupId', e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Bukan reseller</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select></Field>
       <Field id="tags" label="Tags" error={errors.tags} hint="Pisahkan dengan koma."><TagsInput id="tags" placeholder="mis. grosir, langganan" value={form.tags} onChange={(tags) => set('tags', tags)} /></Field>
       <Field id="notes" label="Catatan" error={errors.notes} hint="Hanya terlihat oleh staf."><Textarea id="notes" rows={3} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></Field>

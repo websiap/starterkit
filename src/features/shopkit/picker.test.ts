@@ -4,6 +4,7 @@ import { optionAvailable, selection, type Buyable } from './picker'
 // Kaos: Ukuran (S=1, M=2, L=3) × Warna (Hitam=4, Putih=5). L costs more; M/Putih is sold out; wholesale from 12.
 const kaos: Buyable = {
   groups: [{ name: 'Ukuran', options: [{ ref: 1, name: 'S' }, { ref: 2, name: 'M' }, { ref: 3, name: 'L' }] }, { name: 'Warna', options: [{ ref: 4, name: 'Hitam' }, { ref: 5, name: 'Putih' }] }],
+  resellerRules: [],
   priceRules: [
     { opts: [3, null], minQty: 1, price: 90_000, compareAt: 120_000 },
     { opts: [null, null], minQty: 1, price: 85_000, compareAt: null },
@@ -35,7 +36,7 @@ describe('variation picker', () => {
   it('sells anything when stock is not tracked or backorders are allowed, and handles products without variations', () => {
     expect(optionAvailable({ ...kaos, allowBackorder: true }, [2, null], 1, 5)).toBe(true)
     expect(selection({ ...kaos, trackStock: false }, [2, 5], 1)).toMatchObject({ stock: null, buyable: true })
-    const plain: Buyable = { groups: [], priceRules: [{ opts: [], minQty: 1, price: 10_000, compareAt: null }], stock: [{ opts: [], stock: 0 }], trackStock: true, allowBackorder: false }
+    const plain: Buyable = { groups: [], resellerRules: [], priceRules: [{ opts: [], minQty: 1, price: 10_000, compareAt: null }], stock: [{ opts: [], stock: 0 }], trackStock: true, allowBackorder: false }
     expect(selection(plain, [], 1)).toMatchObject({ combo: [], price: 10_000, stock: 0, buyable: false })
   })
 })

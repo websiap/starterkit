@@ -12,7 +12,7 @@ export const BUYER = { email: 'budi@example.com', name: 'Budi', phone: '0812 345
 export const productInput = (stock: number, extra: Partial<ProductInput> = {}): ProductInput => ({
     name: 'Kaos', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null, trackStock: true, allowBackorder: false,
     length: null, width: null, height: null, varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '',
-    seoHidden: false, groups: [], priceRules: [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: null }], stockRules: [{ opts: [], sku: '', stock }],
+    seoHidden: false, groups: [], resellerRules: [], priceRules: [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: null }], stockRules: [{ opts: [], sku: '', stock }],
     weightRules: [{ opts: [], grams: 500 }], ...extra,
 })
 
@@ -28,9 +28,9 @@ export async function readyStore(admin: string, stock = 5, extra: Partial<Produc
     accounts: [{ id: null, bank: 'BCA', name: 'Toko Berkah', number: '1234567890' }], cod: false, codNote: '',
   } })
   const product = await (await call('/api/admin/shopkit/products', { method: 'POST', cookie: admin, body: productInput(stock, extra) })).json<Product>()
-  const order = async (qty = 1, ip = '203.0.113.50', cookie?: string) => {
+  const order = async (qty = 1, ip = '203.0.113.50', cookie?: string, price = 50_000) => {
     const response = await call('/api/shopkit/checkout', { method: 'POST', ip, cookie, body: {
-      ...BUYER, lines: [{ code: product.code, combo: [], qty }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 50_000 * qty + 10_000,
+      ...BUYER, lines: [{ code: product.code, combo: [], qty }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: price * qty + 10_000,
     } })
     if (response.status !== 201) throw new Error(`checkout ${response.status}: ${await response.text()}`)
     return response.json<OrderCreated>()

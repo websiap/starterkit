@@ -395,4 +395,26 @@ export const migrations: Migration[] = [
   CREATE INDEX shopkit_customer_events_customer ON shopkit_customer_events(customer_id, at);
   ALTER TABLE shopkit_customer_sessions ADD COLUMN staff_id INTEGER;`,
   },
+  {
+    // Reseller: groups (name, notes), a customer's group, and each product's prices per group (tab Reseller).
+    name: 'shopkit_0014_resellers',
+    sql: `CREATE TABLE shopkit_reseller_groups (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE shopkit_customers ADD COLUMN reseller_group_id INTEGER;
+  CREATE INDEX shopkit_customers_reseller ON shopkit_customers(reseller_group_id);
+  CREATE TABLE shopkit_reseller_prices (
+    product_id INTEGER NOT NULL REFERENCES shopkit_products(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    opt0 INTEGER, opt1 INTEGER, opt2 INTEGER,
+    min_qty INTEGER NOT NULL DEFAULT 1,
+    price INTEGER NOT NULL CHECK(price >= 0),
+    PRIMARY KEY (product_id, position)
+  ) WITHOUT ROWID;
+  CREATE INDEX shopkit_reseller_prices_group ON shopkit_reseller_prices(group_id);`,
+  },
 ]

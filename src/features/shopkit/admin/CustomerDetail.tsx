@@ -59,6 +59,7 @@ export default function CustomerDetail() {
       </section>}</div>
       <aside className="space-y-4 rounded-xl border bg-card p-4 text-sm">
         <Fact label="Tipe"><Badge variant={c.type === 'login' ? 'default' : 'secondary'}>{CUSTOMER_TYPE_LABELS[c.type]}</Badge></Fact>
+        <Fact label="Grup Reseller">{c.resellerGroup ? <Badge variant="outline">{c.resellerGroup.name}</Badge> : <span className="text-muted-foreground">Bukan reseller</span>}</Fact>
         <Fact label="Total Belanja"><span className="text-base font-semibold tabular-nums">{rupiah(c.totalSpent)}</span><p className="text-xs text-muted-foreground">Dari order yang sudah terbayar.</p></Fact>
         <Fact label="Kontak"><p>{c.email || '–'}</p><p>{c.phone || '–'}</p><p className="text-muted-foreground">{c.newsletter ? 'Berlangganan newsletter' : 'Tidak berlangganan newsletter'}</p></Fact>
         {c.tags.length > 0 && <Fact label="Tags"><div className="flex flex-wrap gap-1">{c.tags.map((t) => <Badge key={t} variant="outline">{t}</Badge>)}</div></Fact>}

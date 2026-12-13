@@ -6,9 +6,11 @@ import type { Opts, PriceRule, ProductRules, StockRule, WeightRule } from './pri
 export type DraftPrice = { opts: Opts; minQty: number | null; price: number | null; compareAt: number | null; cost: number | null }
 export type DraftStock = { id?: number; opts: Opts; sku: string; stock: number | null }
 export type DraftWeight = { opts: Opts; grams: number | null }
-export type Draft = Omit<ProductInput, 'minQty' | 'priceRules' | 'stockRules' | 'weightRules'> & {
+export type DraftReseller = { groupId: number; opts: Opts; minQty: number | null; price: number | null }
+export type Draft = Omit<ProductInput, 'minQty' | 'priceRules' | 'resellerRules' | 'stockRules' | 'weightRules'> & {
   minQty: number | null
   priceRules: DraftPrice[]
+  resellerRules: DraftReseller[]
   stockRules: DraftStock[]
   weightRules: DraftWeight[]
 }
@@ -18,13 +20,14 @@ const anyOpts = (draft: Pick<Draft, 'groups'>): Opts => draft.groups.map(() => n
 export const blankPrice = (opts: Opts, minQty = 1): DraftPrice => ({ opts, minQty, price: null, compareAt: null, cost: null })
 export const blankStock = (opts: Opts): DraftStock => ({ opts, sku: '', stock: 0 })
 export const blankWeight = (opts: Opts): DraftWeight => ({ opts, grams: null })
+export const blankReseller = (groupId: number, opts: Opts, minQty = 1): DraftReseller => ({ groupId, opts, minQty, price: null })
 
 export function emptyDraft(): Draft {
   return {
     name: '', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null,
     trackStock: true, allowBackorder: false, length: null, width: null, height: null,
     varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false,
-    groups: [], priceRules: [blankPrice([])], stockRules: [blankStock([])], weightRules: [blankWeight([])],
+    groups: [], priceRules: [blankPrice([])], resellerRules: [], stockRules: [blankStock([])], weightRules: [blankWeight([])],
   }
 }
 
@@ -39,7 +42,7 @@ export function addGroup(draft: Draft, name: string, options: string[] = ['']): 
   return {
     ...draft,
     groups: [...draft.groups, { name, options: options.map((option, i) => ({ ref: i + 1, name: option })) }],
-    priceRules: draft.priceRules.map(widen), stockRules: draft.stockRules.map(widen), weightRules: draft.weightRules.map(widen),
+    priceRules: draft.priceRules.map(widen), resellerRules: draft.resellerRules.map(widen), stockRules: draft.stockRules.map(widen), weightRules: draft.weightRules.map(widen),
   }
 }
 
@@ -48,7 +51,7 @@ export function removeGroup(draft: Draft, index: number): Draft {
   return {
     ...draft,
     groups: draft.groups.filter((_, i) => i !== index),
-    priceRules: draft.priceRules.map(narrow), stockRules: draft.stockRules.map(narrow), weightRules: draft.weightRules.map(narrow),
+    priceRules: draft.priceRules.map(narrow), resellerRules: draft.resellerRules.map(narrow), stockRules: draft.stockRules.map(narrow), weightRules: draft.weightRules.map(narrow),
   }
 }
 
@@ -68,7 +71,7 @@ export function removeOption(draft: Draft, group: number, ref: number): Draft {
   }
   return {
     ...draft, groups,
-    priceRules: keep(draft.priceRules, (opts) => blankPrice(opts)), stockRules: keep(draft.stockRules, blankStock), weightRules: keep(draft.weightRules, blankWeight),
+    priceRules: keep(draft.priceRules, (opts) => blankPrice(opts)), resellerRules: draft.resellerRules.filter((rule) => rule.opts[group] !== ref), stockRules: keep(draft.stockRules, blankStock), weightRules: keep(draft.weightRules, blankWeight),
   }
 }
 
@@ -84,7 +87,7 @@ export function setVary(draft: Draft, kind: RuleKind, on: boolean): Draft {
     const tiers = new Map<number, DraftPrice>()
     for (const rule of draft.priceRules) if (!tiers.has(rule.minQty ?? 1)) tiers.set(rule.minQty ?? 1, { ...rule, opts })
     const rules = [...tiers.values()].sort((a, b) => (a.minQty ?? 1) - (b.minQty ?? 1))
-    return { ...draft, varyPrice: false, priceRules: rules.length ? rules : [blankPrice(opts)] }
+    return { ...draft, varyPrice: false, priceRules: rules.length ? rules : [blankPrice(opts)], resellerRules: draft.resellerRules.map((rule) => ({ ...rule, opts })) }
   }
   if (kind === 'stock') return { ...draft, varyStock: false, stockRules: [draft.stockRules[0] ? { ...draft.stockRules[0], opts } : blankStock(opts)] }
   return { ...draft, varyWeight: false, weightRules: [draft.weightRules[0] ? { ...draft.weightRules[0], opts } : blankWeight(opts)] }
@@ -94,7 +97,7 @@ export function setVary(draft: Draft, kind: RuleKind, on: boolean): Draft {
 export function setWholesale(draft: Draft, on: boolean): Draft {
   if (on) return { ...draft, wholesale: true }
   const rules = draft.priceRules.filter((rule) => (rule.minQty ?? 1) === 1)
-  return { ...draft, wholesale: false, priceRules: rules.length ? rules : [blankPrice(anyOpts(draft))] }
+  return { ...draft, wholesale: false, priceRules: rules.length ? rules : [blankPrice(anyOpts(draft))], resellerRules: draft.resellerRules.filter((rule) => (rule.minQty ?? 1) === 1) }
 }
 
 /** The rules as they would resolve now: a price or weight still blank counts as no rule; blank stock as 0. */

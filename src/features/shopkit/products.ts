@@ -64,6 +64,8 @@ function load(sql: SqlStorage, row: ProductRow): Product {
     groups,
     priceRules: sql.exec('SELECT * FROM shopkit_price_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
       .map((r) => ({ opts: optsOf(r, n), minQty: r.min_qty as number, price: r.price as number, compareAt: r.compare_at as number | null, cost: r.cost as number | null })),
+    resellerRules: sql.exec('SELECT * FROM shopkit_reseller_prices WHERE product_id = ? ORDER BY group_id, position', row.id).toArray()
+      .map((r) => ({ groupId: r.group_id as number, opts: optsOf(r, n), minQty: r.min_qty as number, price: r.price as number })),
     stockRules: sql.exec('SELECT * FROM shopkit_stock_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
       .map((r) => ({ id: r.id as number, opts: optsOf(r, n), sku: r.sku as string, stock: r.stock as number })),
     weightRules: sql.exec('SELECT * FROM shopkit_weight_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
@@ -125,6 +127,7 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
   if (input.slug && slugTaken(sql, input.slug, id)) errors.slug = 'Slug sudah dipakai produk lain.'
   const oldStock = new Map(id === null ? [] : sql.exec<{ id: number; stock: number }>('SELECT id, stock FROM shopkit_stock_rules WHERE product_id = ?', id).toArray().map((r) => [r.id, r.stock]))
   if (input.stockRules.some((rule) => rule.id !== undefined && !oldStock.has(rule.id))) errors.stockRules = 'Aturan stok tidak ditemukan. Muat ulang halaman.'
+  if (input.resellerRules.some((rule) => !sql.exec('SELECT 1 FROM shopkit_reseller_groups WHERE id = ?', rule.groupId).toArray().length)) errors.resellerRules = 'Grup reseller tidak ditemukan. Muat ulang halaman.'
   if (Object.keys(errors).length) return { errors }
 
   const oldImages = id === null ? [] : sql.exec<{ key: string }>('SELECT key FROM shopkit_product_images WHERE product_id = ?', id).toArray().map((r) => r.key)
@@ -146,7 +149,7 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
           track_stock = ?, allow_backorder = ?, length = ?, width = ?, height = ?, vary_price = ?, vary_stock = ?, vary_weight = ?, wholesale = ?,
           seo_title = ?, seo_description = ?, seo_hidden = ?, price_min = ?, price_max = ?, stock_total = ?, updated_at = ? WHERE id = ?`, ...values, now, id), id)
 
-    for (const table of ['shopkit_product_images', 'shopkit_variation_groups', 'shopkit_variation_options', 'shopkit_price_rules', 'shopkit_weight_rules']) {
+    for (const table of ['shopkit_product_images', 'shopkit_variation_groups', 'shopkit_variation_options', 'shopkit_price_rules', 'shopkit_reseller_prices', 'shopkit_weight_rules']) {
       sql.exec(`DELETE FROM ${table} WHERE product_id = ?`, productId)
     }
     input.images.forEach((key, position) => sql.exec('INSERT INTO shopkit_product_images (product_id, position, key) VALUES (?, ?, ?)', productId, position, key))
@@ -157,6 +160,8 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
     })
     input.priceRules.forEach((rule, position) => sql.exec(`INSERT INTO shopkit_price_rules (product_id, position, opt0, opt1, opt2, min_qty, price, compare_at, cost)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, productId, position, ...optParams(rule.opts), rule.minQty, rule.price, rule.compareAt, rule.cost))
+    input.resellerRules.forEach((rule, position) => sql.exec(`INSERT INTO shopkit_reseller_prices (product_id, group_id, position, opt0, opt1, opt2, min_qty, price)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, productId, rule.groupId, position, ...optParams(rule.opts), rule.minQty, rule.price))
     input.weightRules.forEach((rule, position) => sql.exec('INSERT INTO shopkit_weight_rules (product_id, position, opt0, opt1, opt2, grams) VALUES (?, ?, ?, ?, ?, ?)',
       productId, position, ...optParams(rule.opts), rule.grams))
 

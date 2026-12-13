@@ -33,6 +33,12 @@ export function customerIdOf(sql: SqlStorage, hash: string | null): number | nul
   return sql.exec<{ customer_id: number }>('SELECT customer_id FROM shopkit_customer_sessions WHERE hash = ? AND expires_at > ?', hash, Date.now()).toArray()[0]?.customer_id ?? null
 }
 
+/** The reseller group of the signed-in customer, or null (no session, or not a reseller). */
+export function resellerGroupOf(sql: SqlStorage, hash: string | null): number | null {
+  const id = customerIdOf(sql, hash)
+  return id === null ? null : sql.exec<{ g: number | null }>('SELECT reseller_group_id AS g FROM shopkit_customers WHERE id = ?', id).toArray()[0]?.g ?? null
+}
+
 export async function signup(storage: Storage, pepper: string, input: SignupInput, clientKey: string): Promise<Signed | FieldErrors | Failure> {
   const { sql } = storage
   const taken = (): FieldErrors | Failure | null => {

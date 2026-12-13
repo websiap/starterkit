@@ -18,7 +18,7 @@ function kaos(extra: Partial<ProductInput> = {}): ProductInput {
       { name: 'Ukuran', options: [{ ref: 1, name: 'M' }, { ref: 2, name: 'L' }] },
       { name: 'Warna', options: [{ ref: 1, name: 'Hitam' }, { ref: 2, name: 'Putih' }] },
     ],
-    priceRules: [
+    resellerRules: [], priceRules: [
       { opts: [2, null], minQty: 1, price: 90_000, compareAt: 110_000, cost: 55_000 },
       { opts: [null, null], minQty: 1, price: 85_000, compareAt: 100_000, cost: 50_000 },
     ],

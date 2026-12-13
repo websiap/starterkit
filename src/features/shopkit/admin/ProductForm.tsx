@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { PRODUCT_LIMITS, slugify, VISIBILITY, VISIBILITY_LABELS, type Category, type Product, type Visibility } from '@/features/shopkit/contract'
 import { draftOf, emptyDraft, type Draft } from '@/features/shopkit/product-form'
+import type { ResellerGroup } from '@/features/shopkit/customer'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
@@ -22,7 +23,7 @@ import { Field, Select } from './fields'
 import { ImagesField } from './ImagesField'
 import { TagsInput } from './TagsInput'
 import { NumberInput } from './NumberInput'
-import { PriceTab, StockTab, WeightTab } from './RulesTab'
+import { PriceTab, ResellerTab, StockTab, WeightTab } from './RulesTab'
 import { VariationsTab } from './VariationsTab'
 
 const API = '/api/admin/shopkit/products'
@@ -32,6 +33,7 @@ const TABS = [
   { value: 'harga', label: 'Harga', fields: ['priceRules'] },
   { value: 'stok', label: 'Stok', fields: ['stockRules'] },
   { value: 'berat', label: 'Berat', fields: ['weightRules'] },
+  { value: 'reseller', label: 'Reseller', fields: ['resellerRules'] },
 ] as const
 
 /** `/admin/product/new` and `/admin/product/edit/:code`. */
@@ -61,6 +63,9 @@ function ProductForm({ product }: { product?: Product }) {
   const [tab, setTab] = useState('general')
   const navigate = useNavigate()
   const { data: categories = [] } = useQuery<Category[]>({ queryKey: ['/api/admin/shopkit/categories'] })
+  // The Reseller tab appears once a reseller group exists (or the product still has reseller prices).
+  const { data: resellerGroups = [] } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
+  const tabs = TABS.filter((t) => t.value !== 'reseller' || resellerGroups.length > 0)
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value })
   const simplePrice = !draft.varyPrice && !draft.wholesale
@@ -100,7 +105,7 @@ function ProductForm({ product }: { product?: Product }) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Tabs value={tab} onValueChange={setTab} className="min-w-0">
         <TabsList className="w-full justify-start overflow-x-auto">
-          {TABS.map((t) => <TabsTrigger key={t.value} value={t.value} className="flex-none">
+          {tabs.map((t) => <TabsTrigger key={t.value} value={t.value} className="flex-none">
             {t.label}{(tabError(t.value) || (t.value === 'general' && simplePrice && errors.priceRules)) && <span aria-label="ada kesalahan" className="ml-1 size-1.5 rounded-full bg-destructive" />}
           </TabsTrigger>)}
         </TabsList>
@@ -164,6 +169,7 @@ function ProductForm({ product }: { product?: Product }) {
         <TabsContent value="harga" className="mt-4"><PriceTab draft={draft} setDraft={setDraft} error={errors.priceRules} /></TabsContent>
         <TabsContent value="stok" className="mt-4"><StockTab draft={draft} setDraft={setDraft} error={errors.stockRules} /></TabsContent>
         <TabsContent value="berat" className="mt-4"><WeightTab draft={draft} setDraft={setDraft} error={errors.weightRules} /></TabsContent>
+        <TabsContent value="reseller" className="mt-4"><ResellerTab draft={draft} setDraft={setDraft} groups={resellerGroups} error={errors.resellerRules} /></TabsContent>
       </Tabs>
 
       <aside className="space-y-4">

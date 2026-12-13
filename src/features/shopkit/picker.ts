@@ -1,11 +1,13 @@
 // The storefront's variation picker: what a buyer may choose and what it costs. Pure, shared by the product page's
 // island and its tests; the server re-prices every cart and order with pricing.ts, so this only shapes the screen.
-import { combinations, matches, priceFor, type Combo, type Group, type Opts, type PriceRule } from './pricing'
+import { buyerPrice, combinations, matches, priceFor, type Combo, type Group, type Opts, type PriceRule, type ResellerRule } from './pricing'
 
 /** What the product page sends the browser: no cost prices or SKUs. `stock` keeps the rules' order (first match wins). */
 export type Buyable = {
   groups: Group[]
   priceRules: Omit<PriceRule, 'cost'>[]
+  /** The signed-in reseller member's group prices; empty for everyone else. */
+  resellerRules: Omit<ResellerRule, 'groupId'>[]
   stock: { opts: Opts; stock: number }[]
   trackStock: boolean
   allowBackorder: boolean
@@ -34,11 +36,11 @@ const fits = (chosen: (number | null)[], combo: Combo) => chosen.every((ref, i) 
 
 export function selection(product: Buyable, chosen: (number | null)[], qty: number): Selection {
   const combos = combinations(product.groups).filter((combo) => fits(chosen, combo))
-  const prices = combos.map((combo) => priceFor(product.priceRules, combo)?.price).filter((p): p is number => p !== undefined)
+  const prices = combos.map((combo) => buyerPrice(product.priceRules, product.resellerRules, combo)?.price).filter((p): p is number => p !== undefined)
   const range = { min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null }
   if (chosen.length !== product.groups.length || chosen.some((ref) => ref === null)) return { combo: null, ...range }
   const combo = chosen as Combo
-  const rule = priceFor(product.priceRules, combo, Math.max(1, qty))
+  const rule = buyerPrice(product.priceRules, product.resellerRules, combo, Math.max(1, qty))
   const stock = product.trackStock ? stockOf(product, combo) : null
   return { combo, ...range, price: rule?.price, compareAt: rule?.compareAt ?? null, stock, buyable: available(product, combo) }
 }
