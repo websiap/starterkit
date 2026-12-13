@@ -77,7 +77,7 @@ export type CheckoutResult =
   | { conflict: { error: string; cart: PricedCart; options?: ShippingOption[] } }
   | { limited: string }
 
-const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
+export const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, customerHash: string | null = null, notify: Notify | null = null, now = Date.now()): CheckoutResult {
   const { sql } = storage

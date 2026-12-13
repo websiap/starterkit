@@ -109,7 +109,7 @@ Rules for every step:
 ### 9. Refunds, returns, drafts
 - [x] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
 - [x] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
-- [ ] Draft orders (form, list, Tetapkan Order) with the computed rates.
+- [x] Draft orders (form, list, Tetapkan Order) with the computed rates.
 - [ ] Duplikat order (as a draft; moved from Phase 5).
 - [ ] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
 
@@ -356,3 +356,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   on the detail then gives back only what is still out, and Kurangi Stok is refused after Retur Diterima. Page
   `/admin/order/return/:number`; the Pengiriman box shows the return and Retur Diterima. No Batalkan Retur (not in
   Berdu's notes); returns send no email.
+- 2026-12-13: Phase 9 step 3. Migration `shopkit_0021_drafts`: drafts live in their own table as the form's JSON
+  (`draft.ts` `DraftInput`), not as orders with a flag, so no order query (lists, expiry, reminders, kode unik,
+  discount use, customer totals) has to leave them out. Numbers `DR<yymmdd><nn>` (counter per day). A draft may be
+  saved unfinished; Tetapkan Order checks it with Edit Order's rules (`draftAsOrder`), then writes the order with the
+  next order number, kode unik, expiry (Expired Setelah: store setting, a duration, or never), Tanggal Order, staff
+  note, the chosen customer or a Tamu customer by email, optional Kurangi stok (reason Draft ditetapkan) and the
+  invoice email, and deletes the draft. A reseller customer's draft is priced at the group price, as at checkout.
+  `orderItems` and `stockShortage` came out of `editOrder` for this. Pages `/admin/order/draft/list`, `/new`,
+  `/edit/:number` (Edit Order's parts reused); tabs Order / Draft on both lists.

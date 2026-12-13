@@ -35,3 +35,9 @@ export const DESIGN_LINKS: SectionLink[] = [
   { to: '/admin/design/email', label: 'Template Email' },
   { to: '/admin/design/whatsapp', label: 'Template WhatsApp' },
 ]
+
+/** Order's pages. */
+export const ORDER_LINKS: SectionLink[] = [
+  { to: '/admin/order/list', label: 'Order' },
+  { to: '/admin/order/draft/list', label: 'Draft' },
+]

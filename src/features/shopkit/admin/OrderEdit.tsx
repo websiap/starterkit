@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import type { ListPage } from '@/features/list/contract'
 import type { Product, ProductSummary } from '@/features/shopkit/contract'
 import { rupiah } from '@/features/shopkit/format'
+import { priceFor } from '@/features/shopkit/pricing'
 import type { AdminOrder, OrderEdit as EditInput, OrderEditItem } from '@/features/shopkit/order'
 import type { ShippingOption } from '@/features/shopkit/shipping'
 import { Button } from '@/ui/components/button'
@@ -20,7 +21,7 @@ import { request, RequestError } from '@/ui/shared'
 import { DistrictPicker } from './DistrictPicker'
 import { NumberInput } from './NumberInput'
 
-type Line = { key: string; name: string; variant: string; qty: number | null; price: number | null; unitGrams: number } & ({ position: number } | { code: string; combo: number[] })
+export type Line = { key: string; name: string; variant: string; qty: number | null; price: number | null; unitGrams: number; unitPrice?: number | null } & ({ position: number } | { code: string; combo: number[] })
 type Form = Omit<EditInput, 'items' | 'dropshipper'> & { dropship: boolean; dropName: string; dropPhone: string }
 
 export const editable = (o: Pick<AdminOrder, 'paymentStatus' | 'shippingStatus'>) => ['unpaid', 'awaiting_shipping_cost', 'cod'].includes(o.paymentStatus) && o.shippingStatus === 'unshipped'
@@ -132,16 +133,16 @@ function Editor({ order, back }: { order: AdminOrder; back: { to: string; label:
   </div>
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, children }: { title: string; children: ReactNode }) {
   return <section className="space-y-4 rounded-xl border bg-card p-4"><h2 className="font-medium">{title}</h2>{children}</section>
 }
-function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
+export function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
   return <div className="space-y-1.5"><Label htmlFor={id}>{label}</Label>{children}
     {error ? <p className="text-sm text-destructive">{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>
 }
 
 /** Cek ongkir for the address and weight now; picking a choice fills the courier, cost, and estimate. */
-function Quote({ district, grams, onPick }: { district: string; grams: number; onPick: (option: ShippingOption) => void }) {
+export function Quote({ district, grams, onPick }: { district: string; grams: number; onPick: (option: ShippingOption) => void }) {
   const [asked, setAsked] = useState(false)
   useEffect(() => setAsked(false), [district, grams])
   const { data, isFetching } = useQuery<ShippingOption[]>({ queryKey: [`/api/admin/shopkit/shipping/quote?district=${district}&grams=${grams}`], enabled: asked && district !== '' })
@@ -157,7 +158,7 @@ function Quote({ district, grams, onPick }: { district: string; grams: number; o
 }
 
 /** Search a product, choose its variation, and add it with the normal price. */
-function AddProduct({ onAdd }: { onAdd: (line: Line) => void }) {
+export function AddProduct({ onAdd }: { onAdd: (line: Line) => void }) {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
@@ -170,7 +171,7 @@ function AddProduct({ onAdd }: { onAdd: (line: Line) => void }) {
     if (!product) return
     const variant = product.groups.map((g, i) => g.options.find((o) => o.ref === combo[i])?.name ?? '').join(', ')
     const unit = product.weightRules[0]?.grams ?? 0
-    onAdd({ key: `n${Date.now()}`, code: product.code, combo, name: product.name, variant, qty: 1, price: null, unitGrams: unit })
+    onAdd({ key: `n${Date.now()}`, code: product.code, combo, name: product.name, variant, qty: 1, price: null, unitGrams: unit, unitPrice: priceFor(product.priceRules, combo)?.price ?? null })
     setPicked(null); setQ(''); setTerm('')
   }
   return <div className="space-y-2">

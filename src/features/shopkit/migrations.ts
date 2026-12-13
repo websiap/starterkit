@@ -541,4 +541,17 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     PRIMARY KEY (return_id, position)
   );`,
   },
+  {
+    // Draft orders: the staff form as JSON until Tetapkan Order turns it into an order (and deletes the draft).
+    name: 'shopkit_0021_drafts',
+    sql: `CREATE TABLE shopkit_drafts (
+    id INTEGER PRIMARY KEY,
+    number TEXT NOT NULL UNIQUE,
+    data TEXT NOT NULL,
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_drafts_updated ON shopkit_drafts(updated_at);`,
+  },
 ]

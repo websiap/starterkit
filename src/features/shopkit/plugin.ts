@@ -12,6 +12,8 @@ import * as notifications from './notifications'
 import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
+import * as drafts from './drafts'
+import type { DraftFinalize, DraftInput } from './draft'
 import type { DiscountInput } from './discount-form'
 import * as customerAuth from './customer-auth'
 import type { AccountInput, CustomerInput, ResellerGroupInput, SignupInput } from './customer'
@@ -107,6 +109,12 @@ const plugin = definePlugin({
     shopkitSaveWhatsappTemplate: write(({ sql }: RpcContext, input: WhatsappTemplateInput, id: number | null) => notifications.saveWhatsappTemplate(sql, input, id)),
     shopkitDeleteWhatsappTemplate: write(({ sql }: RpcContext, id: number) => notifications.deleteWhatsappTemplate(sql, id)),
     shopkitOrderWhatsapp: read(({ sql }: RpcContext, number: string, notify: Notify) => notifications.orderWhatsapp(sql, number, notify)),
+    shopkitListDrafts: read(({ sql }: RpcContext) => drafts.listDrafts(sql)),
+    shopkitGetDraft: read(({ sql }: RpcContext, number: string) => drafts.getDraft(sql, number)),
+    shopkitSaveDraft: write(({ sql }: RpcContext, actorId: number, input: DraftInput, number: string | null) => drafts.saveDraft(sql, actorId, input, number)),
+    shopkitDeleteDraft: write(({ sql }: RpcContext, number: string) => drafts.deleteDraft(sql, number)),
+    shopkitFinalizeDraft: write((ctx: RpcContext, actorId: number, number: string, confirm: DraftFinalize, notify: Notify | null) =>
+      expiry.rescheduled(ctx, drafts.finalizeDraft(ctx.storage, actorId, number, confirm, notify))),
     shopkitListEmailTemplates: read(({ sql }: RpcContext) => notifications.listEmailTemplates(sql)),
     shopkitSaveEmailTemplate: write(({ sql }: RpcContext, key: string, input: EmailTemplateInput) => notifications.saveEmailTemplate(sql, key, input)),
     shopkitResetEmailTemplate: write(({ sql }: RpcContext, key: string) => notifications.resetEmailTemplate(sql, key)),

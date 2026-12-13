@@ -10,6 +10,7 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { Checkbox } from '@/ui/components/checkbox'
 import { PageHeader } from '@/ui/page'
+import { ORDER_LINKS, SectionNav } from './SectionNav'
 import { request } from '@/ui/shared'
 import { toast } from 'sonner'
 import { PrintMenu } from './OrderPrint'
@@ -74,6 +75,7 @@ export default function OrderList() {
   }
   return <div className="space-y-6">
     <PageHeader title="Order" description="Semua pesanan toko, dari checkout pembeli." />
+    <SectionNav links={ORDER_LINKS} label="Order" />
     <div role="tablist" aria-label="Status order" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {ORDER_TABS.map((item) => <Button key={item.value} role="tab" aria-selected={tab === item.value} size="sm" className="shrink-0"
         variant={tab === item.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ tab: item.value })}>{item.label}</Button>)}

@@ -3,13 +3,14 @@
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import type { FieldErrors } from './contract'
 import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { applyUniqueCode, type UniqueCodeMode } from './payment'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
-import { validCombo } from './cart-pricing'
-import { comboLabel, matches, priceFor, weightFor } from './pricing'
+import { memberRules, validCombo } from './cart-pricing'
+import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
 import { getProduct } from './products'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
@@ -459,9 +460,52 @@ export function printData(sql: SqlStorage, numbers: string[]): PrintData {
   }
 }
 
-type ItemRow = {
+export type ItemRow = {
   position: number; product_id: number | null; product_code: string; name: string; variant: string; combo: string; sku: string; stock_rule_id: number | null
   image: string | null; price: number; compare_at: number | null; cost: number | null; grams: number; qty: number
+}
+
+export type NewItem = Omit<ItemRow, 'position'>
+
+/**
+ * Order items from Edit Order's or a draft's lines: kept ones by `position` (from `old`), new ones by product, at the
+ * price a member of `resellerGroup` pays (the cost stays the normal rule's, as at checkout).
+ */
+export function orderItems(sql: SqlStorage, lines: OrderEditItem[], old: ItemRow[] = [], resellerGroup: number | null = null): { items: NewItem[] } | FieldErrors {
+  const items: NewItem[] = []
+  for (const item of lines) {
+    if ('position' in item) {
+      const was = old.find((o) => o.position === item.position)
+      if (!was) return { errors: { items: 'Barang order tidak ditemukan. Muat ulang halaman.' } }
+      items.push({ ...was, qty: item.qty, price: item.price, grams: Math.round(was.grams / was.qty * item.qty) })
+      continue
+    }
+    const product = /^P-[A-Za-z0-9]{5}$/.test(item.code) ? getProduct(sql, item.code) : null
+    if (!product) return { errors: { items: 'Produk tidak ditemukan.' } }
+    const rule = buyerPrice(product.priceRules, memberRules(product, resellerGroup), item.combo, item.qty)
+    if (!validCombo(product, item.combo) || !rule) return { errors: { items: `Pilih variasi ${product.name} yang tersedia.` } }
+    const stockRule = product.stockRules.find((r) => matches(r.opts, item.combo))
+    items.push({
+      product_id: product.id, product_code: product.code, name: product.name, variant: comboLabel(product.groups, item.combo), combo: JSON.stringify(item.combo),
+      sku: stockRule?.sku ?? '', stock_rule_id: stockRule?.id ?? null, image: product.images[0] ?? null, price: item.price ?? rule.price, compare_at: rule.compareAt,
+      cost: rule.cost ?? null, grams: lineGrams(weightFor(product.weightRules, item.combo) ?? 0, product, item.qty), qty: item.qty,
+    })
+  }
+  return { items }
+}
+
+/** What each stock rule needs for `items`, against its stock plus what `held` (the order's items now) holds: the first shortage, or null. */
+export function stockShortage(sql: SqlStorage, items: NewItem[], held: ItemRow[] = []): string | null {
+  const need = new Map<number, { qty: number; name: string }>()
+  for (const i of items) if (i.stock_rule_id !== null) need.set(i.stock_rule_id, { qty: (need.get(i.stock_rule_id)?.qty ?? 0) + i.qty, name: i.name })
+  for (const [ruleId, { qty, name }] of need) {
+    const rule = sql.exec<{ stock: number; track_stock: number; allow_backorder: number }>(`SELECT r.stock, p.track_stock, p.allow_backorder FROM shopkit_stock_rules r
+      JOIN shopkit_products p ON p.id = r.product_id WHERE r.id = ?`, ruleId).toArray()[0]
+    if (!rule || !rule.track_stock || rule.allow_backorder) continue
+    const holding = held.filter((o) => o.stock_rule_id === ruleId).reduce((sum, o) => sum + o.qty, 0)
+    if (qty > rule.stock + holding) return `Stok ${name} tidak cukup (tersedia ${rule.stock + holding}).`
+  }
+  return null
 }
 
 /**
@@ -481,38 +525,14 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }
 
     const old = sql.exec<ItemRow>('SELECT * FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
-    const items: Omit<ItemRow, 'position'>[] = []
-    for (const item of input.items) {
-      if ('position' in item) {
-        const was = old.find((o) => o.position === item.position)
-        if (!was) return { errors: { items: 'Barang order tidak ditemukan. Muat ulang halaman.' } }
-        items.push({ ...was, qty: item.qty, price: item.price, grams: Math.round(was.grams / was.qty * item.qty) })
-        continue
-      }
-      const product = /^P-[A-Za-z0-9]{5}$/.test(item.code) ? getProduct(sql, item.code) : null
-      if (!product) return { errors: { items: 'Produk tidak ditemukan.' } }
-      const rule = priceFor(product.priceRules, item.combo, item.qty)
-      if (!validCombo(product, item.combo) || !rule) return { errors: { items: `Pilih variasi ${product.name} yang tersedia.` } }
-      const stockRule = product.stockRules.find((r) => matches(r.opts, item.combo))
-      items.push({
-        product_id: product.id, product_code: product.code, name: product.name, variant: comboLabel(product.groups, item.combo), combo: JSON.stringify(item.combo),
-        sku: stockRule?.sku ?? '', stock_rule_id: stockRule?.id ?? null, image: product.images[0] ?? null, price: item.price ?? rule.price, compare_at: rule.compareAt,
-        cost: rule.cost ?? null, grams: lineGrams(weightFor(product.weightRules, item.combo) ?? 0, product, item.qty), qty: item.qty,
-      })
-    }
+    const built = orderItems(sql, input.items, old)
+    if ('errors' in built) return built
+    const items = built.items
 
     const reduced = row.stock_status === 'reduced'
     if (reduced) {
-      // What each stock rule needs after the edit, against its stock plus what this order holds now.
-      const need = new Map<number, { qty: number; name: string }>()
-      for (const i of items) if (i.stock_rule_id !== null) need.set(i.stock_rule_id, { qty: (need.get(i.stock_rule_id)?.qty ?? 0) + i.qty, name: i.name })
-      for (const [ruleId, { qty, name }] of need) {
-        const rule = sql.exec<{ stock: number; track_stock: number; allow_backorder: number }>(`SELECT r.stock, p.track_stock, p.allow_backorder FROM shopkit_stock_rules r
-          JOIN shopkit_products p ON p.id = r.product_id WHERE r.id = ?`, ruleId).toArray()[0]
-        if (!rule || !rule.track_stock || rule.allow_backorder) continue
-        const held = old.filter((o) => o.stock_rule_id === ruleId).reduce((sum, o) => sum + o.qty, 0)
-        if (qty > rule.stock + held) return { errors: { items: `Stok ${name} tidak cukup (tersedia ${rule.stock + held}).` } }
-      }
+      const short = stockShortage(sql, items, old)
+      if (short) return { errors: { items: short } }
       moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
     }
     sql.exec('DELETE FROM shopkit_order_items WHERE order_id = ?', row.id)
