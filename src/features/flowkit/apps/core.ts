@@ -122,7 +122,7 @@ const webhookApp: AppDefinition = {
       type: 'action',
       fields: [
         { key: 'statusCode', label: 'Status Code', type: 'number', defaultValue: 200, supportsVariables: true },
-        { key: 'headers', label: 'Headers (JSON)', type: 'key-value', defaultValue: {}, supportsVariables: true },
+        { key: 'headers', label: 'Headers', type: 'key-value', defaultValue: {}, supportsVariables: true },
         { key: 'body', label: 'Body', type: 'json', defaultValue: { ok: true }, supportsVariables: true },
       ],
       async run(ctx: OperationContext): Promise<OperationResult> {

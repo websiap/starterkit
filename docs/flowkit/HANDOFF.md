@@ -2,8 +2,8 @@
 
 ## Where the work stands
 
-- **Phase 0, Phase 1, and Phase 2 complete and committed locally (not pushed)** in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`.
-- Verified with `bun run init-project --check`, `bun run check`, `bun run build` (Worker bundle `290.23 kB` gzip, client `/app` bundle `15.74 kB` gzip), and `bun run test` (62 files, 597 passed, 7 skipped — `home` and `notes` disabled).
+- **Phase 0, Phase 1, and Phase 2 complete (including desktop + 390 px mobile browser QA via `ego-browser`) and committed locally (not pushed)** in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`.
+- Verified with `bun run init-project --check`, `bun run check`, `bun run build` (Worker bundle `290.23 kB` gzip, client `/app` bundle `15.74 kB` gzip), `bun run test` (62 files, 597 passed, 7 skipped), and live `ego-browser` QA on `http://localhost:5174` (landing, folder/flow creation, Flow Editor + variable chip insertion + Uji langkah, live sync webhook `200`, Execution DetailDrawer, masked Connections, Datastore, Flowkit Settings, and 390 px mobile layout with zero overflow).
 - Flowkit now has a working end-to-end MVP: public `/` landing, `/app` SPA (Alur, Editor Alur, Riwayat, Koneksi, Datastore), management APIs (`/api/flowkit/*`), external webhook endpoint (`/api/hooks/:token`), 7 core apps, linear engine (`steps`), and chunked DO `alarm` job queue.
 
 ## Next

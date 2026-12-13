@@ -35,7 +35,7 @@ function collectVariablePaths(steps: Step[], currentPosition: number): string[] 
     for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
       if (paths.length >= 24) break
       const next = /^[a-zA-Z0-9_]+$/.test(k) ? `${prefix}.${k}` : `${prefix}["${k}"]`
-      if (v !== null && typeof v === 'object' && depth < 2) walk(next, v, depth + 1)
+      if (v !== null && typeof v === 'object' && depth < 3) walk(next, v, depth + 1)
       else paths.push(`{{${next}}}`)
     }
   }
@@ -86,11 +86,9 @@ export default function FlowEditorPage() {
   useEffect(() => {
     if (flow) {
       setFlowName(flow.name)
-      if (selectedStepId === null || !flow.steps.some(s => s.id === selectedStepId)) {
-        setSelectedStepId(flow.steps[0]?.id ?? null)
-      }
+      setSelectedStepId(prev => (prev !== null ? prev : (flow.steps[0]?.id ?? null)))
     }
-  }, [flow, selectedStepId])
+  }, [flow])
 
   const selectedStep = flow?.steps.find(s => s.id === selectedStepId) ?? null
 
@@ -513,6 +511,7 @@ export default function FlowEditorPage() {
                       <button
                         key={token}
                         type="button"
+                        onMouseDown={e => e.preventDefault()}
                         onClick={() => insertVariable(token)}
                         className="rounded border bg-background px-2 py-0.5 font-mono text-xs text-primary hover:bg-accent"
                       >

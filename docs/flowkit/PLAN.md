@@ -40,7 +40,7 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
   - `ConnectionsPage.tsx`: masked credentials table + `FormSheet` creation + delete guard.
   - `DatastorePage.tsx`: key-value JSON table + create/edit/delete dialogs.
 - [x] **2.5 Automated verification**: Added `src/features/flowkit/routes.test.ts`; passed `bun run init-project --check`, `bun run check`, `bun run build`, and `bun run test` (62 files, 597 passed).
-- [ ] Browser smoke test (desktop + 390 px mobile) on local dev server (`admin` / `Password123!@#`) before release.
+- [x] Browser smoke test (desktop + 390 px mobile) on local dev server (`admin` / `Password123!@#`) via `ego-browser`: verified landing, folder/flow creation, step editor, variable chip insertion, live sync webhook (`200 { ok: true, upper_id: "LIVE-999" }`), execution detail drawer, masked connections, datastore, Flowkit settings, and zero horizontal overflow at 390 px. Fixed step auto-selection race, variable chip depth/focus preservation, and duplicate `(JSON)` label.
 
 ## Phase 3 — High-Value External Integrations (Reuse Sibling Branches)
 
