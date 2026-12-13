@@ -1,4 +1,6 @@
 {
+  "title": "Feedback",
+  "description": "Portal masukan pengguna, pusat bantuan, catatan rilis, dan kotak masuk dukungan untuk banyak produk dalam satu tim, lengkap dengan pencarian semantik dan bantuan AI.",
   "vectorize": [
     { "binding": "VECTORS", "dimensions": 256, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }
   ]
