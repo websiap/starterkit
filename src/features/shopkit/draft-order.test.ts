@@ -104,4 +104,29 @@ describe('draft orders', () => {
     expect(o.items[0]).toMatchObject({ price: 40_000, compareAt: 50_000 })
     expect(o.subtotal).toBe(80_000)
   })
+
+  it('Duplikat copies an order into a new draft: items, buyer, address, shipping, payment; changed prices stay', async () => {
+    const { order: place, product } = await readyStore(admin, 10)
+    const placed = await place(2)
+    const source = await order(placed.number)
+    await call(`/api/admin/shopkit/orders/${placed.number}`, { method: 'PUT', cookie: admin, body: {
+      items: [{ position: 0, qty: 2, price: 45_000 }], name: source.buyer.name, phone: source.buyer.phone, email: source.buyer.email, pickup: false,
+      district: source.address!.district, address: source.address!.line, postalCode: source.address!.postalCode,
+      shippingName: source.shipping.name, shippingCost: source.shipping.cost, shippingEstimate: source.shipping.estimate, dropshipper: null } })
+    expect((await call('/api/admin/shopkit/orders/TB-0/duplicate', { method: 'POST', cookie: admin })).status).toBe(404)
+    const copied = await call(`/api/admin/shopkit/orders/${placed.number}/duplicate`, { method: 'POST', cookie: admin })
+    expect(copied.status).toBe(201)
+    const { number } = await copied.json<{ number: string }>()
+    const draft = await get(number)
+    expect(draft.input).toMatchObject({ name: 'Budi', email: 'budi@example.com', phone: '0812 3456 7890', district: '35.78.01', address: 'Jl. Mawar 1',
+      pickup: false, shippingName: 'Kurir Kota', shippingCost: 10_000, payment: 'transfer', courierId: expect.any(Number), customer: expect.stringMatching(/^C-/),
+      items: [{ code: product.code, combo: [], qty: 2, price: 45_000 }] })
+    expect(draft.total).toBe(100_000)
+    // The order itself is untouched.
+    expect((await order(placed.number)).paymentStatus).toBe('unpaid')
+    const plain = await place(1, '203.0.113.51')
+    const again = await (await call(`/api/admin/shopkit/orders/${plain.number}/duplicate`, { method: 'POST', cookie: admin })).json<{ number: string; skipped: number }>()
+    expect(again.skipped).toBe(0)
+    expect((await get(again.number)).input.items).toEqual([{ code: product.code, combo: [], qty: 1, price: null }]) // the normal price: no override
+  })
 })

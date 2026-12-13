@@ -2,7 +2,7 @@
 // order with the next order number (and deletes the draft).
 import { getSetting } from '@/features/settings/server'
 import { checkoutCustomer } from './customers'
-import { draftAsOrder, type DraftDetail, type DraftSaved, type DraftFinalize, type DraftInput, type DraftLine, type DraftRow } from './draft'
+import { draftAsOrder, emptyDraft, type DraftDetail, type DraftSaved, type DraftFinalize, type DraftInput, type DraftLine, type DraftRow } from './draft'
 import type { FieldErrors } from './contract'
 import { localDate } from './invoice'
 import { nextInvoiceNumber } from './general'
@@ -137,4 +137,34 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
     queueOrderMail(sql, 'order_invoice', orderNumber, notify)
     return { number: orderNumber }
   })
+}
+
+/**
+ * Duplikat: a new draft from an order's items, buyer, address, shipping, and payment. An item keeps its price as an
+ * override only when it is neither the product's normal price nor this customer's price now; items of deleted products are left
+ * out (`skipped`). Null for an unknown order.
+ */
+export function duplicateOrder(sql: SqlStorage, actorId: number, number: string): (DraftSaved & { skipped: number }) | null {
+  const o = sql.exec<{ id: number; email: string; name: string; phone: string; pickup: number; district: string; address: string; postal_code: string
+    shipping_name: string; shipping_cost: number | null; shipping_estimate: string; courier_id: number | null; payment_method: 'transfer' | 'cod'
+    dropship_name: string | null; dropship_phone: string | null; customer: string | null }>(`SELECT o.*, c.code AS customer FROM shopkit_orders o
+    LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE o.number = ?`, number).toArray()[0]
+  if (!o) return null
+  const rows = sql.exec<{ product_code: string | null; combo: string; qty: number; price: number }>(`SELECT p.code AS product_code, i.combo, i.qty, i.price
+    FROM shopkit_order_items i LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.position`, o.id).toArray()
+  const kept = rows.filter((r) => r.product_code !== null)
+  const items = kept.map((r) => ({ code: r.product_code!, combo: JSON.parse(r.combo) as number[], qty: r.qty, price: r.price as number | null }))
+  const input: DraftInput = {
+    ...emptyDraft(), items, customer: o.customer, name: o.name, phone: o.phone, email: o.email, pickup: !!o.pickup,
+    district: o.pickup ? '' : o.district, address: o.pickup ? '' : o.address, postalCode: o.pickup ? '' : o.postal_code,
+    shippingName: o.pickup ? '' : o.shipping_name, shippingCost: o.pickup ? null : o.shipping_cost, shippingEstimate: o.pickup ? '' : o.shipping_estimate,
+    courierId: o.pickup ? null : o.courier_id, payment: o.payment_method,
+    dropshipper: o.dropship_name ? { name: o.dropship_name, phone: o.dropship_phone ?? '' } : null,
+  }
+  // A price that is the product's normal one, or this customer's, was not set by hand: the draft follows today's prices
+  // for those items (a reseller gets the group price even if the order was placed before joining the group).
+  const normal = priced(sql, { ...input, customer: null }).lines
+  priced(sql, input).lines.forEach((line, i) => { if (items[i]!.price === line.unitPrice || items[i]!.price === normal[i]!.unitPrice) items[i]!.price = null })
+  const saved = saveDraft(sql, actorId, input, null) as DraftSaved
+  return { ...saved, skipped: rows.length - kept.length }
 }

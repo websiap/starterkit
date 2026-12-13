@@ -3,8 +3,8 @@
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
-import { Copy, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Copy, CopyPlus, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatNumber, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
@@ -34,7 +34,8 @@ export default function OrderDetail() {
   return <div className="space-y-6">
     <PageHeader back={BACK} title={`#${order.number}`} description={`${order.buyer.name} · ${time.format(new Date(order.createdAt))}`}
       actions={<div className="flex flex-wrap items-center gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /><PrintMenu numbers={[order.number]} />
-        {editable(order) && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/edit/${encodeURIComponent(order.number)}`}>Edit Order</Link></Button>}</div>} />
+        {editable(order) && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/edit/${encodeURIComponent(order.number)}`}>Edit Order</Link></Button>}
+        <DuplicateButton number={order.number} /></div>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <PaymentBox order={order} />
@@ -241,4 +242,21 @@ function StaffNote({ order }: { order: AdminOrder }) {
     <Textarea rows={3} maxLength={STAFF_NOTE_MAX} placeholder="Hanya terlihat oleh staf." value={note} onChange={(e) => setNote(e.target.value)} />
     {note !== order.staffNote && <Button size="sm" className="mt-2" disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}Simpan Catatan</Button>}
   </Row>
+}
+
+/** Duplikat: copies the order into a new draft and opens it. */
+function DuplicateButton({ number }: { number: string }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  return <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+    setBusy(true)
+    try {
+      const draft = await request<{ number: string; skipped: number }>(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/duplicate`, 'POST')
+      toast.success(draft.skipped ? `Draft #${draft.number} dibuat. ${draft.skipped} barang dilewati karena produknya sudah dihapus.` : `Draft #${draft.number} dibuat.`)
+      await navigate(`/admin/order/draft/edit/${draft.number}`)
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Gagal menduplikat order.')
+      setBusy(false)
+    }
+  }}>{busy ? <Loader2 className="animate-spin" /> : <CopyPlus />}Duplikat</Button>
 }

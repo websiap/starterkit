@@ -110,7 +110,7 @@ Rules for every step:
 - [x] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
 - [x] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
 - [x] Draft orders (form, list, Tetapkan Order) with the computed rates.
-- [ ] Duplikat order (as a draft; moved from Phase 5).
+- [x] Duplikat order (as a draft; moved from Phase 5).
 - [ ] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
 
 ### 10. Reports
@@ -365,3 +365,8 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   invoice email, and deletes the draft. A reseller customer's draft is priced at the group price, as at checkout.
   `orderItems` and `stockShortage` came out of `editOrder` for this. Pages `/admin/order/draft/list`, `/new`,
   `/edit/:number` (Edit Order's parts reused); tabs Order / Draft on both lists.
+- 2026-12-13: Phase 9 step 4. Duplikat on the order detail (`POST /orders/:number/duplicate`) makes a new draft from
+  the order's items, customer, buyer, address, shipping (with its courier), payment, and dropshipper, then opens it.
+  An item keeps its price as an override only when it is neither the normal price nor the customer's price today, so
+  a copy follows current prices (and reseller prices) unless staff had set one by hand. Items of deleted products are
+  left out and counted. Discounts, kode unik, and notes are not copied.

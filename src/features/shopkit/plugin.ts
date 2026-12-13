@@ -112,6 +112,7 @@ const plugin = definePlugin({
     shopkitListDrafts: read(({ sql }: RpcContext) => drafts.listDrafts(sql)),
     shopkitGetDraft: read(({ sql }: RpcContext, number: string) => drafts.getDraft(sql, number)),
     shopkitSaveDraft: write(({ sql }: RpcContext, actorId: number, input: DraftInput, number: string | null) => drafts.saveDraft(sql, actorId, input, number)),
+    shopkitDuplicateOrder: write(({ sql }: RpcContext, actorId: number, number: string) => drafts.duplicateOrder(sql, actorId, number)),
     shopkitDeleteDraft: write(({ sql }: RpcContext, number: string) => drafts.deleteDraft(sql, number)),
     shopkitFinalizeDraft: write((ctx: RpcContext, actorId: number, number: string, confirm: DraftFinalize, notify: Notify | null) =>
       expiry.rescheduled(ctx, drafts.finalizeDraft(ctx.storage, actorId, number, confirm, notify))),
