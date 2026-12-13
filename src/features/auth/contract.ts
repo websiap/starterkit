@@ -24,5 +24,5 @@ export type AuthUserResult = { user: AuthUser } | AuthError
 export type AuthUsersResult = ListPage<AuthUser> | AuthError
 export type UserStats = { total: number; admins: number; inactive: number; mustChange: number }
 export type AuthStatsResult = UserStats | AuthError
-export type CreateUserInput = { username: string; password: string; role: AuthRole }
-export type UpdateUserInput = { role?: AuthRole; active?: boolean; password?: string }
+export type CreateUserInput = { username: string; password: string; role: AuthRole; display_name?: string }
+export type UpdateUserInput = { display_name?: string; role?: AuthRole; active?: boolean; password?: string }
