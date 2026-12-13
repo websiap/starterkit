@@ -31,18 +31,23 @@ describe('account screens', () => {
     expect(await location('/password')).toBe('/login')
   })
 
-  it('sends logged-in users from login to their home (/app, or what auth.homeAfterLogin says)', async () => {
+  it('sends logged-in users from login to a safe ?next= or their home (/app, or what auth.homeAfterLogin says)', async () => {
     const { cookie } = await bootstrapAdmin()
     const { user } = await (await call('/api/auth/me', { cookie })).json<{ user: AuthUser }>()
-    expect(await location('/login', cookie)).toBe(applyFilter('auth.homeAfterLogin', '/app', user))
+    const home = applyFilter('auth.homeAfterLogin', '/app', user)
+    expect(await location('/login', cookie)).toBe(home)
+    expect(await location('/login?next=%2Fapp%2Fnotes%3Ftab%3D1', cookie)).toBe('/app/notes?tab=1')
+    expect(await location('/login?next=https%3A%2F%2Fevil.test', cookie)).toBe(home)
+    expect(await location('/login?next=%2Flogin', cookie)).toBe(home)
     expect((await call('/password', { cookie })).status).toBe(200)
   })
 })
 
 describe('SPA areas', () => {
-  it('sends anonymous visitors to login with a return path', async () => {
+  it('sends anonymous visitors to login with a return path, keeping its query string', async () => {
     await bootstrapAdmin()
     expect(await location('/app/notes')).toBe('/login?next=%2Fapp%2Fnotes')
+    expect(await location('/app/notes?tab=1')).toBe('/login?next=%2Fapp%2Fnotes%3Ftab%3D1')
     expect(await location('/admin')).toBe('/login?next=%2Fadmin')
   })
 
@@ -60,6 +65,7 @@ describe('SPA areas', () => {
     const app = await (await call('/app', { cookie })).text()
     expect(app).toContain('/src/app.tsx')
     expect(app).not.toContain('/src/admin.tsx')
+    expect(app).toContain('viewport-fit=cover, interactive-widget=resizes-content')
     // A project's head.tsx may leave the starter's stylesheet out of /app (an area with its own layout and look).
     if (projectHead?.starterStylesheet?.('/app') ?? true) expect(app).toContain('/src/ui/style.css')
     else expect(app).not.toContain('/src/ui/style.css')
