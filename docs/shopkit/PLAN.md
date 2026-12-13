@@ -85,7 +85,7 @@ Rules for every step:
 - [x] Order list with tabs, search, filters; detail with timeline and Laba.
 - [x] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
 - [x] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
-- [ ] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry and reminders in `alarm`.
+- [x] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry in `alarm` (expiry warning and unpaid reminder emails move to Phase 8).
 - [ ] Print pages: Invoice, Packing Slip, Thermal (bulk).
 - [ ] Edit Order and Duplikat.
 
@@ -234,3 +234,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   Order, becoming paid no longer takes it (changed from step 2). Stock history reason `shipment`. Kirim Barang page at
   Berdu's `/admin/order/fullfill/:number`; Pengiriman box on the detail; list quick action Kirim Barang; resi in list
   search and on the buyer's invoice page (with Salin resi). `order.sample.ts` exports `productInput`.
+- 2026-12-13: Phase 5 step 4. Kurangi Stok / Kembalikan Stok on the detail (`POST /orders/:number/stock`; no taking
+  stock for a failed or refunded order; reason `order_reduce`). Order expiry in the plugin's `alarm` (`expiry.ts`):
+  unpaid and Menunggu Ongkir orders past `expires_at` become Expired (pending reports rejected, stock back, event
+  without staff). Bisa Dikonfirmasi orders never expire by themselves. The alarm points at the next due order;
+  checkout, payment actions, buyer reports, and buyer cancels reschedule it (`expiry.rescheduled`). Shopkit owns the
+  object's alarm now: periodic region sync, when built, joins this alarm. Expiry warning and unpaid reminder emails
+  wait for Phase 8.

@@ -11,6 +11,7 @@ import { ORDER_EVENT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/
 import { Button } from '@/ui/components/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
@@ -174,11 +175,31 @@ function Side({ order }: { order: AdminOrder }) {
     {order.address && <Row label="Kurir">{order.shipping.name}{order.shipping.estimate && ` · ${order.shipping.estimate}`} · {formatNumber(order.shipping.grams)} g</Row>}
     <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
     {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
-    <Row label="Stok">{order.stockStatus === 'reduced' ? 'Telah Dikurangi' : 'Belum Dikurangi'}</Row>
+    <StockRow order={order} />
     {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
     {order.refundReason && <Row label="Alasan refund"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
     <StaffNote order={order} />
   </aside>
+}
+
+function StockRow({ order }: { order: AdminOrder }) {
+  const [open, setOpen] = useState(false)
+  const reduced = order.stockStatus === 'reduced'
+  const failed = ['failed', 'rejected', 'cancelled', 'expired', 'refunded'].includes(order.paymentStatus)
+  const canAct = reduced || !failed
+  return <Row label="Stok">
+    <div className="flex items-center justify-between gap-2">
+      <span>{reduced ? 'Telah Dikurangi' : 'Belum Dikurangi'}</span>
+      {canAct && <Button size="sm" variant="ghost" className="h-7" onClick={() => setOpen(true)}>{reduced ? 'Kembalikan Stok' : 'Kurangi Stok'}</Button>}
+    </div>
+    <ConfirmDialog open={open} onOpenChange={setOpen} confirmLabel={reduced ? 'Kembalikan Stok' : 'Kurangi Stok'}
+      title={reduced ? 'Kembalikan stok order ini?' : 'Kurangi stok untuk order ini?'}
+      description={`${order.items.map((i) => `${i.qty} × ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join(', ')} ${reduced ? 'ditambahkan kembali ke' : 'diambil dari'} stok. Tercatat di Riwayat Stok.`}
+      onConfirm={async () => {
+        await request(`/api/admin/shopkit/orders/${encodeURIComponent(order.number)}/stock`, 'POST', { action: reduced ? 'restore' : 'reduce' })
+        toast.success(reduced ? 'Stok dikembalikan.' : 'Stok dikurangi.')
+      }} />
+  </Row>
 }
 
 function StaffNote({ order }: { order: AdminOrder }) {

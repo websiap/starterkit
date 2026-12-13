@@ -144,6 +144,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah', paid: 'Pembayaran diterima', report_rejected: 'Konfirmasi pembayaran ditolak (Belum Dibayar)',
   rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
+  stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */

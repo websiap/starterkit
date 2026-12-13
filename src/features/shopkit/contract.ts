@@ -175,7 +175,7 @@ export type StockHistoryRow = {
 /** Stock-history reasons as Berdu words them. */
 export const STOCK_REASONS: Record<string, string> = {
   edit: 'Staf edit produk', add: 'Staf tambah stok', set: 'Staf setel stok', import: 'Impor', checkout: 'Checkout',
-  return: 'Retur order', draft: 'Draft ditetapkan', restore: 'Stok dikembalikan', reported: 'Konfirmasi pembayaran pembeli', paid: 'Order dibayar', shipment: 'Order dikirim',
+  return: 'Retur order', draft: 'Draft ditetapkan', restore: 'Stok dikembalikan', reported: 'Konfirmasi pembayaran pembeli', paid: 'Order dibayar', shipment: 'Order dikirim', order_reduce: 'Staf kurangi stok order',
 }
 
 export function slugify(value: string): string {

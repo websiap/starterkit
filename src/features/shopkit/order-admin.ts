@@ -318,3 +318,25 @@ export function shippingAction(storage: Storage, actorId: number, number: string
     }
   })
 }
+
+/** Kurangi Stok / Kembalikan Stok on an order. Null for an unknown number. */
+export function stockAction(storage: Storage, actorId: number, number: string, action: 'reduce' | 'restore'): StaffActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): StaffActionResult => {
+    const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+    if (!row) return null
+    const now = Date.now()
+    if (action === 'reduce') {
+      if (row.stock_status === 'reduced') return { status: 409, error: 'Stok order ini sudah dikurangi.' }
+      if (['failed', 'rejected', 'cancelled', 'expired', 'refunded'].includes(row.payment_status)) return { status: 409, error: 'Order ini sudah gagal atau direfund; stoknya tidak dikurangi.' }
+      takeStock(sql, row, 'order_reduce', actorId)
+    } else {
+      if (row.stock_status !== 'reduced') return { status: 409, error: 'Stok order ini belum dikurangi.' }
+      sql.exec(`UPDATE shopkit_orders SET stock_status = 'not_reduced' WHERE id = ?`, row.id)
+      moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
+    }
+    sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)
+    sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, action === 'reduce' ? 'stock_reduced' : 'stock_restored', '', actorId, now)
+    return { ok: true }
+  })
+}

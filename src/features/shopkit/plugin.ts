@@ -5,6 +5,7 @@ import * as couriers from './couriers'
 import * as payments from './payments'
 import * as orders from './orders'
 import * as orderAdmin from './order-admin'
+import * as expiry from './expiry'
 import type { CheckoutInput, PaymentAction, PaymentReport, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
@@ -54,16 +55,17 @@ const plugin = definePlugin({
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string) => store.storeProduct(sql, slug)),
     shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null) => orders.checkoutPreview(sql, lines, district)),
-    shopkitCreateOrder: write(({ storage }: RpcContext, input: CheckoutInput, clientKey: string) => orders.createOrder(storage, input, clientKey)),
+    shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey))),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
     shopkitSaveStaffNote: write(({ sql }: RpcContext, actorId: number, number: string, note: string) => orderAdmin.saveStaffNote(sql, actorId, number, note)),
-    shopkitOrderPaymentAction: write(({ storage }: RpcContext, actorId: number, number: string, action: PaymentAction) => orderAdmin.paymentAction(storage, actorId, number, action)),
+    shopkitOrderPaymentAction: write((ctx: RpcContext, actorId: number, number: string, action: PaymentAction) => expiry.rescheduled(ctx, orderAdmin.paymentAction(ctx.storage, actorId, number, action))),
+    shopkitOrderStockAction: write(({ storage }: RpcContext, actorId: number, number: string, action: 'reduce' | 'restore') => orderAdmin.stockAction(storage, actorId, number, action)),
     shopkitOrderShippingAction: write(({ storage }: RpcContext, actorId: number, number: string, action: ShippingAction) => orderAdmin.shippingAction(storage, actorId, number, action)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
-    shopkitReportPayment: write(({ storage }: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => orders.reportPayment(storage, number, secret, input, proof, clientKey)),
-    shopkitCancelOrder: write(({ storage }: RpcContext, number: string, secret: string, clientKey: string) => orders.cancelOrder(storage, number, secret, clientKey)),
+    shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey))),
+    shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),
     shopkitRequestRefund: write(({ storage }: RpcContext, number: string, secret: string, reason: string, clientKey: string) => orders.requestRefund(storage, number, secret, reason, clientKey)),
     shopkitFindOrderLink: write(({ storage }: RpcContext, number: string, contact: string, clientKey: string) => orders.findOrderLink(storage, number, contact, clientKey)),
     shopkitPaymentSettings: read(({ sql }: RpcContext) => payments.paymentSettings(sql)),
@@ -77,6 +79,8 @@ const plugin = definePlugin({
     shopkitQuoteShipping: read(({ sql }: RpcContext, district: string, grams: number) => couriers.quoteShipping(sql, district, grams)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
   },
+  /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
+  alarm: (ctx) => expiry.runAlarm(ctx),
 })
 export default plugin
 
