@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Copy, ExternalLink, KeyRound, Plus, RefreshCw, Replace, Search, ShieldAlert, Trash2 } from 'lucide-react'
+import { Copy, ExternalLink, KeyRound, Plus, RefreshCw, Replace, ShieldAlert, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PERM_INFO, PERMS, TOKEN_LINK, type Token, type TokenResult } from '@/features/cf/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -11,10 +11,12 @@ import { Card } from '@/ui/components/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { PermBadges, relative, SyncBadge } from './shared'
+import { CopyButton, FilterToolbar, PermBadges, relative, SearchInput, SyncBadge } from './shared'
 
 function copyTokenLink() {
   navigator.clipboard.writeText(TOKEN_LINK).then(() => toast.success('Tautan pembuat token disalin'), () => toast.error('Tidak bisa menyalin. Buka tautannya lalu salin dari address bar.'))
@@ -25,6 +27,8 @@ function isDefaultName(name: string, label: string) {
   return name.trim().toLowerCase() === `${label.trim()}'s account`.toLowerCase()
 }
 
+type StatusFilter = '' | 'ok' | 'attention' | 'invalid' | 'legacy'
+
 /** Tokens and the accounts they reach (docs/cf-manager/SPEC.md "Tokens and accounts"). */
 export default function Accounts() {
   const { data: tokens, error } = useQuery<Token[]>({
@@ -34,6 +38,7 @@ export default function Accounts() {
   const [editing, setEditing] = useState<Token | 'new' | null>(null)
   const [removing, setRemoving] = useState<Token | null>(null)
   const [q, setQ] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
   const sync = useMutation({
     mutationFn: (account: string) => request<{ queued: number }>('/api/admin/cf/sync', 'POST', { account }),
     onSuccess: () => toast.success('Akun masuk antrean sinkron.'),
@@ -42,68 +47,105 @@ export default function Accounts() {
   useEffect(() => { if (tokens && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' }) }, [tokens])
 
   const legacy = tokens?.filter((t) => t.legacy).length ?? 0
-  // A token whose label or last characters match shows all its accounts; otherwise only the accounts that match.
+  const totalAccounts = tokens?.reduce((n, t) => n + t.accounts.length, 0) ?? 0
   const term = q.trim().toLowerCase()
-  const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(term))
-  const shown = (tokens ?? []).flatMap((t) => {
-    if (!term || has(t.label, t.last4)) return [t]
-    const accounts = t.accounts.filter((a) => has(a.name, a.account_id))
-    return accounts.length ? [{ ...t, accounts }] : []
-  })
+
+  const shown = useMemo(() => {
+    const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(term))
+    return (tokens ?? []).flatMap((t) => {
+      const needsAttention = t.status === 'invalid' || t.legacy || t.accounts.some((a) => a.sync_status === 'error' || a.sync_status === 'partial' || a.perms.length < PERMS.length)
+      if (statusFilter === 'ok' && (t.status !== 'ok' || needsAttention)) return []
+      if (statusFilter === 'attention' && !needsAttention) return []
+      if (statusFilter === 'invalid' && t.status !== 'invalid') return []
+      if (statusFilter === 'legacy' && !t.legacy) return []
+      if (!term || has(t.label, t.last4)) return [t]
+      const accounts = t.accounts.filter((a) => has(a.name, a.account_id))
+      return accounts.length ? [{ ...t, accounts }] : []
+    })
+  }, [tokens, statusFilter, term])
+
   // Replacing or deleting acts on the whole token (every account), whatever the search shows.
   const full = (t: Token) => tokens?.find((x) => x.id === t.id) ?? t
-  return <div className="space-y-6">
+  const hasFilter = !!(q || statusFilter)
+
+  return <div className="space-y-5">
     <PageHeader title="Akun & token"
       description="Satu API Token per login Cloudflare. Akun ditemukan otomatis dari token. Token disimpan terenkripsi dan tidak pernah dikirim kembali ke browser; yang terlihat hanya 4 karakter terakhir."
       actions={<>
         <Button variant="outline" asChild><a href={TOKEN_LINK} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
-        <Button variant="outline" onClick={copyTokenLink}><Copy />Salin tautan token</Button>
         <Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>
       </>} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {legacy > 0 && <Alert className="border-warning/40 bg-warning/10"><ShieldAlert className="text-warning" /><AlertDescription>
       <span><b>{legacy} token berasal dari aplikasi lama</b> dan pernah tersimpan tanpa enkripsi. Token itu tetap berfungsi; ganti satu per satu saat sempat, sebaiknya dengan token baru yang memakai semua izin di bawah.</span>
     </AlertDescription></Alert>}
-    {!!tokens?.length && <div className="relative max-w-md">
-      <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-      <Input className="pl-8" placeholder="Cari label token, nama akun, atau account ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari token atau akun" />
+
+    {!tokens && !error && <div className="space-y-3">
+      {[0, 1, 2].map((i) => <Card key={i} className="space-y-3 p-6"><Skeleton className="h-5 w-48" /><Skeleton className="h-4 w-full max-w-md" /></Card>)}
     </div>}
-    {term && !shown.length && <p className="py-8 text-center text-sm text-muted-foreground">Tidak ada token atau akun yang cocok dengan “{q.trim()}”.</p>}
-    {tokens && !tokens.length && <EmptyState icon={KeyRound} title="Belum ada token" description="Buat API Token di Cloudflare dengan link di atas (izinnya sudah terisi), lalu tempel di sini."
+
+    {tokens && !tokens.length && <EmptyState icon={KeyRound} title="Belum ada token" description="Buat API Token di Cloudflare dengan tautan di atas (izinnya sudah terisi), lalu tempel di sini."
       action={<Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>} />}
 
-    {shown.map((t) => <Card key={t.id} id={`token-${t.id}`} className="gap-4 px-6 target:ring-2 target:ring-ring">
-      <div className="flex flex-wrap items-start gap-3">
-        <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><KeyRound className="size-4" /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <b>{t.label}</b><span className="font-mono text-xs text-muted-foreground">••••{t.last4}</span>
-            {t.status === 'invalid' ? <Badge variant="destructive">ditolak Cloudflare</Badge> : <Badge variant="success">aktif</Badge>}
-            {t.legacy && <Badge variant="warning" title="Diimpor dari D1 aplikasi lama"><ShieldAlert />pernah plaintext</Badge>}
+    {!!tokens?.length && <>
+      <FilterToolbar
+        active={hasFilter}
+        onReset={() => { setQ(''); setStatusFilter('') }}
+        count={hasFilter ? `${shown.length} dari ${tokens.length} token` : `${tokens.length} token · ${totalAccounts} akun`}
+      >
+        <SearchInput value={q} onChange={setQ} placeholder="Cari label token, nama akun, account ID, atau 4 digit terakhir…" ariaLabel="Cari token atau akun" />
+        <Select value={statusFilter || 'all'} onValueChange={(v) => setStatusFilter(v === 'all' ? '' : v as StatusFilter)}>
+          <SelectTrigger className="w-full sm:w-52" aria-label="Filter status token"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua status</SelectItem>
+            <SelectItem value="attention">Perlu perhatian / izin kurang</SelectItem>
+            <SelectItem value="ok">Sehat & izin lengkap</SelectItem>
+            <SelectItem value="invalid">Ditolak Cloudflare</SelectItem>
+            <SelectItem value="legacy">Pernah plaintext (legacy)</SelectItem>
+          </SelectContent>
+        </Select>
+      </FilterToolbar>
+
+      {!shown.length && <Card className="py-10 text-center text-sm text-muted-foreground">
+        <div className="space-y-2">
+          <p>Tidak ada token atau akun yang cocok dengan filter saat ini.</p>
+          <Button variant="outline" size="sm" onClick={() => { setQ(''); setStatusFilter('') }}>Atur ulang filter</Button>
+        </div>
+      </Card>}
+
+      {shown.map((t) => <Card key={t.id} id={`token-${t.id}`} className="gap-4 px-6 target:ring-2 target:ring-ring">
+        <div className="flex flex-wrap items-start gap-3">
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><KeyRound className="size-4" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <b>{t.label}</b><span className="font-mono text-xs text-muted-foreground">••••{t.last4}</span>
+              {t.status === 'invalid' ? <Badge variant="destructive">ditolak Cloudflare</Badge> : <Badge variant="success">aktif</Badge>}
+              {t.legacy && <Badge variant="warning" title="Diimpor dari D1 aplikasi lama"><ShieldAlert />pernah plaintext</Badge>}
+            </div>
+            <div className="text-xs text-muted-foreground">Diverifikasi {relative(t.verified_at)}</div>
           </div>
-          <div className="text-xs text-muted-foreground">Diverifikasi {relative(t.verified_at)}</div>
-        </div>
-        <div className="flex gap-1">
-          <Button variant="outline" size="sm" onClick={() => setEditing(full(t))}><Replace />Ganti token</Button>
-          <Button variant="ghost" size="icon" className="size-8 text-destructive" title="Hapus token" aria-label={`Hapus token ${t.label}`} onClick={() => setRemoving(full(t))}><Trash2 /></Button>
-        </div>
-      </div>
-      {t.accounts.map((a) => <div key={a.account_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4">
-        <div className="min-w-0 flex-1 basis-56">
-          {!isDefaultName(a.name, t.label) && <div className="font-medium">{a.name}</div>}
-          <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-            <span className="select-all break-all">{a.account_id}</span>
-            <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="Salin ID akun" onClick={() => navigator.clipboard.writeText(a.account_id).then(() => toast.success('ID akun disalin'), () => toast.error('Tidak bisa menyalin. Salin ID secara manual.'))}><Copy className="size-3" /></Button>
+          <div className="flex gap-1">
+            <Button variant="outline" size="sm" onClick={() => setEditing(full(t))}><Replace />Ganti token</Button>
+            <Button variant="ghost" size="icon" className="size-8 text-destructive" title="Hapus token" aria-label={`Hapus token ${t.label}`} onClick={() => setRemoving(full(t))}><Trash2 /></Button>
           </div>
         </div>
-        <div className="flex-1 basis-64"><PermBadges perms={a.perms} /></div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="tabular-nums">{a.zones} domain</span>
-          <SyncBadge account={a} invalid={t.status === 'invalid'} />
-          <Button variant="ghost" size="sm" disabled={t.status !== 'ok' || a.queued || sync.isPending} onClick={() => sync.mutate(a.account_id)}><RefreshCw />Sinkronkan</Button>
-        </div>
-      </div>)}
-    </Card>)}
+        {t.accounts.map((a) => <div key={a.account_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4">
+          <div className="min-w-0 flex-1 basis-56">
+            {!isDefaultName(a.name, t.label) && <div className="font-medium">{a.name}</div>}
+            <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+              <span className="select-all break-all">{a.account_id}</span>
+              <CopyButton text={a.account_id} label="Salin ID akun" successMessage="ID akun disalin" />
+            </div>
+          </div>
+          <div className="flex-1 basis-64"><PermBadges perms={a.perms} /></div>
+          <div className="flex items-center gap-3 text-sm">
+            <span className="tabular-nums">{a.zones} domain</span>
+            <SyncBadge account={a} invalid={t.status === 'invalid'} />
+            <Button variant="ghost" size="sm" disabled={t.status !== 'ok' || a.queued || sync.isPending} onClick={() => sync.mutate(a.account_id)}><RefreshCw />Sinkronkan</Button>
+          </div>
+        </div>)}
+      </Card>)}
+    </>}
 
     <TokenDialog editing={editing} onClose={() => setEditing(null)} />
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus token"

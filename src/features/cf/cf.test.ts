@@ -205,10 +205,14 @@ describe('sync', () => {
     expect((await call('/api/admin/cf/sync', { method: 'POST', cookie, body: { account: 'nope' } })).status).toBe(400)
   })
 
-  it('shows zones and counts in the overview', async () => {
-    const { cookie } = await withToken()
+  it('shows zones, accountList, and counts in the overview', async () => {
+    const { cookie, lab, pribadi } = await withToken()
     const overview = await (await call('/api/admin/cf/overview', { cookie })).json<Overview>()
     expect(overview).toMatchObject({ accounts: 2, tokens: 1, queued: 2, problems: [] })
+    expect(overview.accountList).toEqual([
+      { account_id: lab, name: 'Lab', label: 'Pribadi' },
+      { account_id: pribadi, name: 'Pribadi', label: 'Pribadi' },
+    ])
     expect(overview.zones.map((z) => [z.name, z.account_name])).toEqual([['catatan.id', 'Pribadi'], ['contoh.my.id', 'Pribadi'], ['lab.dev', 'Lab']])
     expect(overview.next_sync).not.toBe(null)
   })
@@ -227,6 +231,8 @@ describe('activity', () => {
     const second = await (await call(`/api/admin/cf/activity?kind=dns&before=${first.next}`, { cookie })).json<ActivityPage>()
     expect(second.items.map((l) => l.target)).toEqual(Array.from({ length: 10 }, (_, i) => `r${9 - i}`))
     expect(second.next).toBe(null)
+    const searched = await (await call('/api/admin/cf/activity?q=r59', { cookie })).json<ActivityPage>()
+    expect(searched.items.map((l) => l.target)).toEqual(['r59'])
     expect((await call('/api/admin/cf/activity?kind=nope', { cookie })).status).toBe(400)
     await runDurableObjectAlarm(stub()).catch(() => false)
     await inDb((_, storage) => storage.setAlarm(Date.now()))

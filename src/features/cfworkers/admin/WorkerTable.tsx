@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { Cpu, GitBranch } from 'lucide-react'
+import { ChevronRight, Cpu, GitBranch } from 'lucide-react'
+import { shortAccountName, TableSkeleton } from '@/features/cf/admin/shared'
 import type { Worker } from '@/features/cfworkers/contract'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 
@@ -12,16 +13,35 @@ const Missing = () => <span className="text-muted-foreground">–</span>
 
 /**
  * Workers with their URLs (custom domains, then workers.dev), routes, and repository. `withAccount` adds the account
- * column (the overview's tab); `onOpen` makes the name open the detail sheet.
+ * column (flat table & overview tab); `onOpen` makes the row and name button open the detail sheet.
  */
-export function WorkerTable({ workers, withAccount = false, empty, onOpen }: { workers: Worker[]; withAccount?: boolean; empty: string; onOpen?: (w: Worker) => void }) {
+export function WorkerTable({ workers, withAccount = false, loading = false, empty, onOpen }: {
+  workers: Worker[]
+  withAccount?: boolean
+  loading?: boolean
+  empty: string
+  onOpen?: (w: Worker) => void
+}) {
+  const cols = (withAccount ? 6 : 5) + (onOpen ? 1 : 0)
   return <Table>
-    <TableHeader><TableRow><TableHead>Worker</TableHead><TableHead>URL</TableHead><TableHead>Route</TableHead><TableHead>Repo</TableHead>{withAccount && <TableHead>Akun</TableHead>}<TableHead>Deploy terakhir</TableHead></TableRow></TableHeader>
+    <TableHeader><TableRow>
+      <TableHead>Worker</TableHead>
+      <TableHead>URL</TableHead>
+      <TableHead>Route</TableHead>
+      <TableHead>Repo</TableHead>
+      {withAccount && <TableHead>Akun</TableHead>}
+      <TableHead>Deploy terakhir</TableHead>
+      {onOpen && <TableHead className="w-8" />}
+    </TableRow></TableHeader>
     <TableBody>
-      {workers.map((w) => <TableRow key={`${w.account_id}/${w.name}`}>
+      {loading && <TableSkeleton columns={cols} rows={5} />}
+      {!loading && workers.map((w) => <TableRow key={`${w.account_id}/${w.name}`} className={onOpen ? 'group cursor-pointer' : undefined} onClick={onOpen ? (e) => {
+        if ((e.target as HTMLElement).closest('a, button')) return
+        onOpen(w)
+      } : undefined}>
         <TableCell className="font-medium">
-          {onOpen ? <button type="button" className="inline-flex items-center gap-1.5 hover:underline" onClick={() => onOpen(w)}><Cpu className="size-4 text-muted-foreground" />{w.name}</button>
-            : <span className="inline-flex items-center gap-1.5"><Cpu className="size-4 text-muted-foreground" />{w.name}</span>}
+          {onOpen ? <button type="button" className="inline-flex items-center gap-1.5 text-left hover:underline" onClick={() => onOpen(w)}><Cpu className="size-4 shrink-0 text-muted-foreground" />{w.name}</button>
+            : <span className="inline-flex items-center gap-1.5"><Cpu className="size-4 shrink-0 text-muted-foreground" />{w.name}</span>}
         </TableCell>
         <TableCell className="text-sm">
           {w.domains.map((d) => <a key={d} className="block hover:underline" href={`https://${d}`} target="_blank" rel="noreferrer">{d}</a>)}
@@ -34,10 +54,11 @@ export function WorkerTable({ workers, withAccount = false, empty, onOpen }: { w
             ? <a className="inline-flex items-center gap-1 hover:underline" href={w.repo.url} target="_blank" rel="noreferrer"><GitBranch className="size-3.5" />{w.repo.owner}/{w.repo.name}</a>
             : <span className="inline-flex items-center gap-1"><GitBranch className="size-3.5" />{w.repo.name}</span>)
           : <Missing />}</TableCell>
-        {withAccount && <TableCell className="text-muted-foreground">{w.account_name}</TableCell>}
-        <TableCell className="text-muted-foreground">{deployed(w.modified_on)}</TableCell>
+        {withAccount && <TableCell className="text-muted-foreground" title={w.account_name}>{shortAccountName(w.account_name)}</TableCell>}
+        <TableCell className="text-muted-foreground tabular-nums">{deployed(w.modified_on)}</TableCell>
+        {onOpen && <TableCell className="text-right"><ChevronRight className="inline size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></TableCell>}
       </TableRow>)}
-      {!workers.length && <TableRow><TableCell colSpan={withAccount ? 6 : 5} className="py-8 text-center text-muted-foreground">{empty}</TableCell></TableRow>}
+      {!loading && !workers.length && <TableRow><TableCell colSpan={cols} className="py-8 text-center text-muted-foreground">{empty}</TableCell></TableRow>}
     </TableBody>
   </Table>
 }

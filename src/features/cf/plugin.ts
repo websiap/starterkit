@@ -17,7 +17,7 @@ const plugin = definePlugin({
     cfDeleteToken: write(({ sql }: RpcContext, id: number) => cf.deleteToken(sql, id)),
     cfSync: write((ctx: RpcContext, accountId: string | null) => requestSync(ctx, accountId)),
     cfOverview: read(async ({ sql, storage }: RpcContext) => cf.overview(sql, await storage.getAlarm())),
-    cfListActivity: read(({ sql }: RpcContext, filter: { kind?: ActivityKind; account?: string; before?: number }) => cf.listActivity(sql, filter)),
+    cfListActivity: read(({ sql }: RpcContext, filter: { kind?: ActivityKind; account?: string; q?: string; before?: number }) => cf.listActivity(sql, filter)),
   },
   // One admin runs the app; the overview is the admin area's home.
   filters: { 'auth.homeAfterLogin': (path, user) => (user.role === 'admin' ? '/admin' : path) },

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, GitBranch } from 'lucide-react'
+import { shortAccountName } from '@/features/cf/admin/shared'
 import type { Worker, WorkerDetail } from '@/features/cfworkers/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -22,12 +23,12 @@ export function WorkerSheet({ worker, onClose }: { worker: Worker | null; onClos
   const url = worker ? `/api/admin/cfworkers/${worker.account_id}/${encodeURIComponent(worker.name)}` : ''
   const { data: d, error, isFetching } = useQuery<WorkerDetail>({ queryKey: [url], enabled: !!worker })
   return <Sheet open={!!worker} onOpenChange={(open) => { if (!open) onClose() }}>
-    <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-      <SheetHeader>
+    <SheetContent className="w-full gap-0 p-0 sm:max-w-xl">
+      <SheetHeader className="border-b">
         <SheetTitle>{worker?.name}</SheetTitle>
-        <SheetDescription>{worker?.account_name} · {isFetching ? 'mengambil dari Cloudflare…' : 'data langsung dari Cloudflare'}</SheetDescription>
+        <SheetDescription title={worker?.account_name}>{worker ? shortAccountName(worker.account_name) : ''} · {isFetching ? 'mengambil dari Cloudflare…' : 'data langsung dari Cloudflare'}</SheetDescription>
       </SheetHeader>
-      <div className="space-y-6 px-4 pb-6">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 pb-6">
         {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
         {!d && !error && <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}</div>}
         {d && <>

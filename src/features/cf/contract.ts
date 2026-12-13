@@ -46,10 +46,13 @@ export type Token = {
 }
 
 export type Zone = { zone_id: string; account_id: string; account_name: string; name: string; status: string; plan: string }
+export type AccountSummary = { account_id: string; name: string; label: string }
 
 export type Overview = {
   accounts: number
   tokens: number
+  /** Every synced account (including ones without zones), for filters across all overview tabs. */
+  accountList: AccountSummary[]
   zones: Zone[]
   /** Accounts whose last sync failed or skipped a product, and tokens Cloudflare refused. */
   problems: { account_id: string; name: string; token_id: number; status: SyncStatus | 'invalid'; error: string | null }[]

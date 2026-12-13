@@ -4,12 +4,14 @@ import { useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Eye, HardDrive, Minus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyButton, shortAccountName } from '@/features/cf/admin/shared'
 import { zoneFor, type DnsAction, type Plan, type Rule, type SaveResult, type TunnelConfig } from '@/features/cftunnel/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PageHeader } from '@/ui/page'
@@ -30,7 +32,7 @@ const hostOf = (row: Row, cfg: TunnelConfig) => {
   const zone = cfg.zones.find((z) => z.zone_id === row.zone)
   return (zone ? (row.sub.trim() ? `${row.sub.trim()}.${zone.name}` : zone.name) : row.sub.trim()).toLowerCase()
 }
-const select = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs'
+const EXTERNAL_ZONE = '__external__'
 
 /** /admin/tunnel/:account/:tunnel: the ingress editor (docs/cf-manager/SPEC.md "Tunnel"). */
 export default function TunnelEditor() {
@@ -78,7 +80,7 @@ export default function TunnelEditor() {
   return <div className="space-y-6 pb-20">
     <PageHeader back={{ to: '/admin/tunnel', label: 'Semua tunnel' }}
       title={cfg ? <span className="flex flex-wrap items-center gap-2">{cfg.tunnel.name}<StatusBadge status={cfg.tunnel.status} conns={cfg.tunnel.conns} /></span> : <Skeleton className="h-8 w-56" />}
-      description={cfg ? <>{cfg.tunnel.account_name} · <span className="font-mono text-xs">{cfg.tunnel.tunnel_id}</span> · {isFetching ? 'mengambil konfigurasi…' : `versi ${cfg.version ?? '–'}, diambil langsung`}</> : undefined}
+      description={cfg ? <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><span title={cfg.tunnel.account_name}>{shortAccountName(cfg.tunnel.account_name)}</span> · <span className="inline-flex items-center gap-0.5 font-mono text-xs">{cfg.tunnel.tunnel_id}<CopyButton text={cfg.tunnel.tunnel_id} label="Salin ID tunnel" successMessage="ID tunnel disalin" /></span> · {isFetching ? 'mengambil konfigurasi…' : `versi ${cfg.version ?? '–'}, diambil langsung`}</span> : undefined}
       actions={<Button variant="outline" disabled={isFetching} onClick={() => void refetch()}><RefreshCw />Muat ulang</Button>} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {cfg?.reason && <Alert><HardDrive /><AlertDescription>{cfg.reason}</AlertDescription></Alert>}
@@ -100,10 +102,13 @@ export default function TunnelEditor() {
               <Input className="h-8 w-36" placeholder="(apex)" aria-label={`Subdomain route ${i + 1}`} value={r.sub} disabled={ro} onChange={(e) => update(r.key, { sub: e.target.value })} />
               {r.zone || cfg.zones.length ? <>
                 <span className="text-muted-foreground">.</span>
-                <select className={select} aria-label={`Domain route ${i + 1}`} value={r.zone} disabled={ro} onChange={(e) => update(r.key, { zone: e.target.value })}>
-                  {!r.zone && <option value="">(di luar akun)</option>}
-                  {cfg.zones.map((z) => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}
-                </select></> : null}
+                <Select value={r.zone || EXTERNAL_ZONE} disabled={ro} onValueChange={(v) => update(r.key, { zone: v === EXTERNAL_ZONE ? '' : v })}>
+                  <SelectTrigger size="sm" className="min-w-36" aria-label={`Domain route ${i + 1}`}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {!r.zone && <SelectItem value={EXTERNAL_ZONE}>(di luar akun)</SelectItem>}
+                    {cfg.zones.map((z) => <SelectItem key={z.zone_id} value={z.zone_id}>{z.name}</SelectItem>)}
+                  </SelectContent>
+                </Select></> : null}
             </div></TableCell>
             <TableCell><Input className="h-8 w-28 font-mono text-xs" placeholder="–" aria-label={`Path route ${i + 1}`} value={r.path} disabled={ro} onChange={(e) => update(r.key, { path: e.target.value })} /></TableCell>
             <TableCell><Input className="h-8 min-w-56 font-mono text-xs" aria-label={`Service route ${i + 1}`} value={r.service} disabled={ro} onChange={(e) => update(r.key, { service: e.target.value })} /></TableCell>

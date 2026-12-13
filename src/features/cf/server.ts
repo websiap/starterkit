@@ -1,6 +1,6 @@
 // SQL of the Cloudflare core. Runs only inside the Durable Object. Every function is synchronous, so a check and the
 // write that depends on it never have an await between them.
-import type { Account, Activity, ActivityKind, ActivityPage, FoundAccount, Overview, Perm, SyncStatus, Token, Zone } from './contract'
+import type { Account, AccountSummary, Activity, ActivityKind, ActivityPage, FoundAccount, Overview, Perm, SyncStatus, Token, Zone } from './contract'
 import type { Sealed } from './crypto'
 import type { Scan, ZoneRow } from './discover'
 
@@ -253,8 +253,13 @@ export function counts(sql: SqlStorage) {
        (SELECT max(synced_at) FROM cf_accounts) AS last_sync, (SELECT count(*) FROM cf_accounts WHERE queued = 1) AS queued`).one()
 }
 
+export function accountList(sql: SqlStorage): AccountSummary[] {
+  return sql.exec<AccountSummary>(`SELECT a.account_id, a.name, t.label
+    FROM cf_accounts a JOIN cf_tokens t ON t.id = a.token_id ORDER BY a.name COLLATE NOCASE`).toArray()
+}
+
 export function overview(sql: SqlStorage, alarmAt: number | null): Overview {
-  return { ...counts(sql), zones: zones(sql), problems: problems(sql), next_sync: alarmAt === null ? null : new Date(alarmAt).toISOString() }
+  return { ...counts(sql), accountList: accountList(sql), zones: zones(sql), problems: problems(sql), next_sync: alarmAt === null ? null : new Date(alarmAt).toISOString() }
 }
 
 // ---- Activity ----
@@ -266,10 +271,18 @@ export function logActivity(sql: SqlStorage, entry: { account_id?: string | null
     entry.account_id ?? null, entry.kind, entry.action, entry.target, entry.before ?? null, entry.after ?? null)
 }
 
-export function listActivity(sql: SqlStorage, filter: { kind?: ActivityKind; account?: string; before?: number }, size = 50): ActivityPage {
+const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`
+
+export function listActivity(sql: SqlStorage, filter: { kind?: ActivityKind; account?: string; q?: string; before?: number }, size = 50): ActivityPage {
   const where: string[] = [], args: (string | number)[] = []
   if (filter.kind) { where.push('l.kind = ?'); args.push(filter.kind) }
   if (filter.account) { where.push('l.account_id = ?'); args.push(filter.account) }
+  const q = filter.q?.trim().toLowerCase()
+  if (q) {
+    const pattern = like(q)
+    where.push(`(lower(l.action) LIKE ? ESCAPE '\\' OR lower(l.target) LIKE ? ESCAPE '\\' OR lower(coalesce(l.before, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(l.after, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(a.name, '')) LIKE ? ESCAPE '\\')`)
+    args.push(pattern, pattern, pattern, pattern, pattern)
+  }
   if (filter.before) { where.push('l.id < ?'); args.push(filter.before) }
   const items = sql.exec<Activity>(`SELECT l.*, a.name AS account_name FROM cf_activity l LEFT JOIN cf_accounts a ON a.account_id = l.account_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.id DESC LIMIT ?`, ...args, size + 1).toArray()
