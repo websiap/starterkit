@@ -58,6 +58,7 @@ Result: the owner sees what works.
 - [x] MCP tools `pintaslink.*` (list, create, edit, statistics), following `src/features/notes/tools.ts`.
 - [ ] Choose the short domain (the owner) and set `pintaslink.baseUrl` **before printing any QR**.
 - [x] README: short setup notes for the owner.
+- [x] Tag `pintaslink/v0.1.0`, not listed by the installer.
 - [ ] Deploy (ask first) and check what local workerd cannot show: `request.cf` city, a WhatsApp preview not being counted, a real phone scan, rows written in the dashboard.
 
 ## Later

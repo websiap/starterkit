@@ -5,13 +5,13 @@ Updated 2026-12-13.
 ## Where the work stands
 
 - A personal tool for the owner, not a product for others. Contract: [SPEC.md](SPEC.md). Steps: [PLAN.md](PLAN.md).
-- Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Everything is committed on `usecase/pintaslink`, **not pushed, not deployed**.
+- Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Pushed on `usecase/pintaslink` and tagged `pintaslink/v0.1.0`. **Not deployed.** The release has no `src/project/installer.json` on purpose, so the web installer does not list it.
 - Branch made from `origin/main` at `55b7076ad`, worktree `../websiap-starterkit-pintaslink`.
 
 ## Next
 
 1. The owner chooses the short domain. It is inside every QR code, so this comes before printing.
-2. With the owner's OK: push the branch, `bun run deploy`, add the custom domain, set **Pengaturan → Link pendek**.
+2. With the owner's OK: `bun run deploy`, add the custom domain, set **Pengaturan → Link pendek**.
 3. Turn on MCP and connect Claude: only the MCP Inspector has been tried (it passed), and the starter has never been verified with the real Claude or ChatGPT.
 4. Check what local workerd cannot show: city and country on a real phone, a WhatsApp preview not being counted, a scan with an Android phone and an iPhone, and the rows written in the Cloudflare dashboard.
 
