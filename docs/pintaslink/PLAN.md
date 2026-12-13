@@ -1,0 +1,69 @@
+# PintasLink plan
+
+Contract: [SPEC.md](SPEC.md). Current state: [HANDOFF.md](HANDOFF.md). Each phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, an updated handoff, and something usable. Write the listed tests before the code they cover.
+
+## Phase 0: project setup
+
+- [x] Branch `usecase/pintaslink` from `origin/main`, its own worktree, `init-project`.
+- [x] Prove that `/:code` can live beside `/login`, `/app` and `/admin`, and measure rows written per visit (SPEC 5 and 9).
+- [x] Spec, plan, handoff, `AGENTS.project.md`.
+- [x] Scope: personal use by one owner (SPEC 1 and 3).
+- [ ] Confirm that a deleted code is never reused (SPEC 12).
+
+## Phase 1: links and redirect
+
+Result: create a link, share it, change its destination.
+
+- [ ] `contract.ts`: code, destination, title, tags, state; reserved words. Tests: schemes, credentials in the URL, own domain, case, length, and the reserved list against the registered routes.
+- [ ] Migration `pintaslink_0001_links`: links and tags.
+- [ ] `server.ts` and `plugin.ts`: create (collision retry), list, get, edit, delete to tombstone, resolve. Tests: the API needs a session, an unknown id is 404, a deleted code is not reusable.
+- [ ] Routes `/api/pintaslink/links`, `[id]`.
+- [ ] `routes/public/[code].tsx` with `next()`, and the 410 page. Tests: `GET` and `HEAD`, 302 and `no-store`, the starter's `/login`, `/app`, `/admin` and 404 unchanged, resolve answers while a backup holds the lock.
+- [ ] `settings.ts` (SPEC 10).
+- [ ] `/app/links` list and form, with the starter's data table, `FormSheet` and `ConfirmDialog`.
+- [ ] Replace the starter pages: `disabled: ['home', 'notes']`, `areas: 'combined'`, the Users entry hidden, and the plugin's `/`, `/app` and `/admin`. Do this together with the pages, not earlier.
+- [ ] Browser check, desktop and phone.
+
+## Phase 2: QR codes
+
+Result: a printable QR for each link.
+
+- [ ] Add `uqr`; pure `qr.ts` for SVG and PNG. Tests: decode the output with `jsqr` (a dev dependency, as `usecase/event` has), contrast rule, the `?q` marker.
+- [ ] QR style on the link (`PATCH`) with validation on the server.
+- [ ] `/app/qr` grid, style editor, downloads.
+- [ ] Scan a printed and an on-screen code with a real Android phone and iPhone.
+
+## Phase 3: recording visits
+
+Result: numbers are collected correctly, before any chart exists.
+
+- [ ] `visit.ts`, pure: bot and prefetch filter, device, browser, referrer host, day in a time zone, visitor hash. Tests use real user agents, in-app browsers included.
+- [ ] Migration `pintaslink_0002_visits`: visits, daily, breakdown, rollup.
+- [ ] `pintaslinkRecordVisit` through `waitUntil`. Tests: `HEAD`, bots and prefetches not counted, a recording failure does not change the redirect, no IP or user agent in any table, and **2 rows written per visit** (`rowsWritten`).
+- [ ] `alarm`: rollup, watermark, deletion after 7 days. Tests: running twice, several missed days, top 50 and "Lainnya", a visit at midnight, rescheduling after a restore.
+- [ ] Deleting a link removes its statistics.
+
+## Phase 4: analytics
+
+Result: the owner sees what works.
+
+- [ ] Statistics reads that combine rolled-up and raw days. Tests: the same totals before and after a rollup, ranges.
+- [ ] `/api/pintaslink/stats` and `links/:id/stats`.
+- [ ] `/app/analytics` and `/app/links/:id` with `BarChart`, `StatCard` and `PeriodPicker`. `PERIOD_PRESETS` on `main` has no "last 7/30/90 days" and `BarChart` draws one series: solve both inside the plugin (range buttons; clicks and scans in the tooltip) unless another project needs them too, then change `main` first.
+- [ ] Visit counts and sort by visits in the link list; `/app` shows totals, recent links and quick create.
+- [ ] Load check: 1,000 links and 100,000 visits, timing the overview for 90 days.
+
+## Phase 5: go live
+
+- [ ] MCP tools `pintaslink.*` (list, create, edit, statistics), following `src/features/notes/tools.ts`.
+- [ ] Choose the short domain (the owner) and set `pintaslink.baseUrl` **before printing any QR**.
+- [ ] README: short setup notes for the owner.
+- [ ] Deploy (ask first) and check what local workerd cannot show: `request.cf` city, a WhatsApp preview not being counted, a real phone scan, rows written in the dashboard.
+
+## Later
+
+Expiry and passwords, CSV import and export, UTM builder, QR logo, QR batches, period comparison, accounts with their own links, several short domains.
+
+## Log
+
+- 2026-12-13: project named and created; routing and write cost proven with a temporary plugin (removed); documents written. The owner narrowed the scope to personal use, so ownership rules and the release to the installer were dropped.
