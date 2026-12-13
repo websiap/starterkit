@@ -6,18 +6,15 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 
 - Phases 0 to 5 are built: the server, the offline outbox, the officer's app, and the admin's pages. `bun run check`,
   `bun run test`, and `bun run build` pass. The branch is local: not pushed, nothing deployed.
-- M1 (pull request 19) and M2 (pull request 20, on top of 19) are open on `main` and already merged into this branch.
-  Until they are on `main`, `bun run init-project --check` lists their files as core edits. That is expected; the
-  comparison with `feat/admin-display-name` shows only files a project may change.
+- M1 and M2 (pull requests 19 and 20) are on `main`, and this branch is synced with it.
 - Browser checks are done (PLAN, log): both areas, offline use and sending afterwards, refused work, a session that ended,
   two officers on one phone, photos, a recording, printing, and deleting reports. The microphone and
   speech recognition were replaced by made-up input. Not checked: real phones.
 
 ## Next
 
-1. After pull requests 19 and 20 are merged (19 first): `bun run sync-main`.
-2. Real phones (PLAN 6.2).
-3. Push, deploy, or release when the user asks. R2 must be enabled on the Cloudflare account.
+1. Real phones (PLAN 6.2).
+2. Push, deploy, or release when the user asks. R2 must be enabled on the Cloudflare account.
 
 ## Good to know
 

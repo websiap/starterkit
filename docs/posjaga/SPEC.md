@@ -243,7 +243,7 @@ Each is its own pull request to `main` with the old behaviour as default, then `
 - **M2. Names set by an admin** (https://github.com/websiap/starterkit/pull/20, on top of M1). Admins set
   `display_name` when they add an account and may change it later. Without a name, reports show the username.
 
-Both are merged into this branch already, before `main` has them; see HANDOFF.
+Both are on `main` since 2026-12-14.
 
 ## 12. Reuse map
 

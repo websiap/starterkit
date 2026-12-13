@@ -30,10 +30,9 @@ Rules for every step:
 
 Independent of phases 1–3; must be done before phase 6.
 
-- [x] M1: `memberPin`, pull request 19 (open)
-- [x] M2: admins set `display_name`, pull request 20 on top of 19 (open)
-- [ ] After both merges: `bun run sync-main`, then `bun run init-project --check` (it fails until then: this branch
-  already contains both changes)
+- [x] M1: `memberPin`, pull request 19
+- [x] M2: admins set `display_name`, pull request 20 on top of 19
+- [x] Both merged into `main` on 2026-12-14 and synced; `bun run init-project --check` passes
 
 ## Phase 1: server
 
