@@ -97,6 +97,11 @@ for (const { method, path, handler } of routes) app.on(method, path, handler)
 
 
 const authScreen = (c: Context<Env>) => spaPage(c, <Script src="/src/ui/auth.tsx" />)
+const safeNext = (value: string | undefined) => value && /^\/(?![/\\])[^\\\s]*$/.test(value) ? value : null
+const safeReturn = (value: string | undefined) => {
+  const path = safeNext(value)
+  return path && !/^\/(login|setup|signup|password|recover)(\/|\?|$)/.test(path) ? path : null
+}
 
 // Account screens. Setup is the only screen until the first admin exists.
 app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
@@ -107,11 +112,11 @@ app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
   if (screen === 'recover') return c.env.ADMIN_RECOVERY_CODE ? authScreen(c) : c.notFound()
   const googleOnly = c.get('publicSettings')?.['auth.loginMode'] === 'google-only'
   if (screen === 'setup' || (screen === 'signup' && (googleOnly || !c.get('publicSettings')?.['auth.publicSignup']))) {
-    const next = c.req.query('next')
-    return c.redirect(next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? `/login?${new URLSearchParams({ next })}` : '/login')
+    const next = safeNext(c.req.query('next'))
+    return c.redirect(next ? `/login?${new URLSearchParams({ next })}` : '/login')
   }
   if (screen === 'password') return !user ? c.redirect('/login') : googleOnly && user.role !== 'admin' ? c.redirect('/app') : authScreen(c)
-  if (user) return c.redirect(user.must_change_password ? '/password' : applyFilter('auth.homeAfterLogin', '/app', user))
+  if (user) return c.redirect(user.must_change_password ? '/password' : safeReturn(c.req.query('next')) ?? applyFilter('auth.homeAfterLogin', '/app', user))
   return authScreen(c)
 })
 
@@ -120,7 +125,10 @@ for (const area of ['app', 'admin'] as const) {
   app.on('GET', [`/${area}`, `/${area}/*`], async (c) => {
     const { setup, user } = await database(c.env).authStatus(sessionToken(c))
     if (setup) return c.redirect('/setup')
-    if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
+    if (!user) {
+      const { pathname, search } = new URL(c.req.url)
+      return c.redirect(`/login?next=${encodeURIComponent(pathname + search)}`)
+    }
     if (user.must_change_password) return c.redirect('/password')
     if (area === 'admin' && user.role !== 'admin') return c.redirect('/app')
     return spaPage(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
