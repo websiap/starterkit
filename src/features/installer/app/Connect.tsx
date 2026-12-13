@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { ChevronRight, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-react'
+import { Check, ChevronRight, Copy, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-react'
+import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -37,6 +38,34 @@ export function download(name: string, text: string) {
   const link = Object.assign(document.createElement('a'), { href: url, download: name })
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Copies `text` to the clipboard with brief inline feedback and a toast fallback on failure. */
+export function CopyButton({ text, label = 'Salin', copiedLabel = 'Disalin', toastMessage = 'Disalin ke papan klip.', size = 'sm', variant = 'outline', className }: {
+  text: string
+  label?: string
+  copiedLabel?: string
+  toastMessage?: string
+  size?: 'xs' | 'sm' | 'default' | 'icon' | 'icon-sm'
+  variant?: 'outline' | 'ghost' | 'secondary'
+  className?: string
+}) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      toast.success(toastMessage)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error('Tidak bisa menyalin otomatis. Salin teks secara manual.')
+    }
+  }
+  const iconOnly = size === 'icon' || size === 'icon-sm'
+  return <Button type="button" size={size} variant={variant} className={className} aria-label={iconOnly ? (copied ? copiedLabel : label) : undefined} onClick={() => void copy()}>
+    {copied ? <Check className="text-primary" /> : <Copy />}
+    {!iconOnly && (copied ? copiedLabel : label)}
+  </Button>
 }
 
 /** The signed-in member's connections, kept in step across the page. */

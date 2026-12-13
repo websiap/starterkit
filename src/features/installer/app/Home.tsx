@@ -1,13 +1,15 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpCircle, CircleAlert, ExternalLink, Info, Loader2, PackagePlus, Plus } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, ExternalLink, PackagePlus, Plus, SlidersHorizontal, UserRoundPlus } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { DetailDrawer, DetailItem, DetailList, useViewParam } from '@/ui/DetailDrawer'
 import { date, request, type Workspace } from '@/ui/shared'
@@ -17,15 +19,17 @@ import { syncCustomDomain } from '../deploy/domain'
 import { AccountBar, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
 import { WorkerUsage } from './Usage'
 import { AppIcon } from './AppIcon'
-import { useConnections } from './Connect'
+import { CopyButton, useConnections } from './Connect'
 import { AdminTab, BackupTab, DomainTab, KitTab } from './Tabs'
 import { UninstallSection, uninstallSummary } from './Uninstall'
 import { UpgradeTab } from './Upgrade'
 
-// `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
-// (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` (the old token sheet) goes to /app/akun.
+// `/app`: the member's apps as a launcher ("Aplikasi saya"). Each card has explicit actions (open, manage, or the
+// pending setup/upgrade action) so badges never misdirect taps on phones; managing opens `?view=<id>&tab=`.
+// `?akun=1` (the old token sheet) redirects to /app/akun.
 
 const TABS = ['ringkasan', 'perbarui', 'pemakaian', 'domain', 'backup', 'kit', 'admin'] as const
+type SheetTab = (typeof TABS)[number]
 
 const probeKey = (installation: Installation) => [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`]
 export const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
@@ -48,39 +52,114 @@ function useDomainSync(installation: Installation) {
   })
 }
 
-function Tile({ installation, offer, onDetails }: { installation: Installation; offer?: Offer; onDetails: () => void }) {
+function Tile({ installation, offer, onOpen }: { installation: Installation; offer?: Offer; onOpen: (tab?: SheetTab) => void }) {
   const probe = useQuery<Probe>({ queryKey: probeKey(installation) })
   useDomainSync(installation)
   const title = offer?.title ?? installation.usecase
   const address = addressOf(installation)
-  const status = probe.isPending ? { dot: 'bg-muted-foreground/40 animate-pulse', label: 'Memeriksa…' }
-    : probe.data?.version ? { dot: 'bg-emerald-500', label: `Berjalan, versi ${probe.data.version.version}` }
-    : { dot: 'bg-destructive', label: 'Tidak bisa dihubungi' }
-  return <li className="group relative rounded-xl border bg-card transition hover:border-primary/50 hover:shadow-sm focus-within:ring-2 focus-within:ring-ring/50">
-    <a href={`https://${address}`} target="_blank" rel="noreferrer" className="flex h-full flex-col gap-3 rounded-xl p-4 outline-none" aria-label={`Buka ${title} (${address})`}>
+  const upgrade = upgradeOf(installation, offer)
+  const needsSetup = probe.data?.setup === true
+  const status = probe.isPending ? { dot: 'bg-muted-foreground/40 animate-pulse', text: `v${installation.version}`, label: 'Memeriksa…' }
+    : probe.data?.version ? { dot: 'bg-emerald-500', text: `v${installation.version}`, label: `Berjalan, versi ${probe.data.version.version}` }
+    : { dot: 'bg-destructive', text: 'Tidak bisa dihubungi', label: 'Tidak bisa dihubungi' }
+
+  return <li className="flex flex-col rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">
+    <div className="flex items-start gap-3">
       <AppIcon icon={offer?.icon ?? ''} className="size-10" />
-      <span className="min-w-0">
-        <span className="block truncate font-medium">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground">{address}</span>
-      </span>
-      <span className="mt-auto flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="flex items-center gap-1.5 text-muted-foreground" title={status.label}><span className={`size-2 rounded-full ${status.dot}`} /><span>{probe.data?.version || probe.isPending ? `v${installation.version}` : status.label}</span></span>
-        {upgradeOf(installation, offer) && <Badge className="h-5 px-1.5 text-[11px]"><ArrowUpCircle />Update</Badge>}
-        {probe.data?.setup === true && <Badge variant="outline" className="h-5 px-1.5 text-[11px] text-amber-700 dark:text-amber-400">Perlu setup</Badge>}
-      </span>
-    </a>
-    <Button variant="ghost" size="icon" className="absolute top-2 right-2 size-8" aria-label={`Detail ${title}`} onClick={onDetails}><Info /></Button>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="truncate font-medium">{title}</p>
+        <p className="truncate text-xs text-muted-foreground" title={address}>{address}</p>
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground" title={status.label}>
+            <span className={`size-2 shrink-0 rounded-full ${status.dot}`} />
+            <span>{status.text}</span>
+          </span>
+          {needsSetup && <Badge variant="warning" className="h-5 px-1.5 text-[11px]">Perlu setup</Badge>}
+          {upgrade && <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">v{upgrade.version} tersedia</Badge>}
+        </div>
+      </div>
+    </div>
+
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
+      {needsSetup ? <>
+        <Button size="sm" className="min-h-10 flex-1" onClick={() => onOpen('admin')}><UserRoundPlus />Selesaikan setup</Button>
+        <Button asChild size="sm" variant="outline" className="min-h-10">
+          <a href={`https://${address}`} target="_blank" rel="noreferrer" aria-label={`Buka ${title}`}><ExternalLink />Buka</a>
+        </Button>
+        <Button size="sm" variant="ghost" className="min-h-10" onClick={() => onOpen()}><SlidersHorizontal />Kelola</Button>
+      </> : upgrade ? <>
+        <Button size="sm" className="min-h-10 flex-1" onClick={() => onOpen('perbarui')}><ArrowUpCircle />Perbarui</Button>
+        <Button asChild size="sm" variant="outline" className="min-h-10">
+          <a href={`https://${address}`} target="_blank" rel="noreferrer" aria-label={`Buka ${title}`}><ExternalLink />Buka</a>
+        </Button>
+        <Button size="sm" variant="ghost" className="min-h-10" onClick={() => onOpen()}><SlidersHorizontal />Kelola</Button>
+      </> : <>
+        <Button asChild size="sm" variant="secondary" className="min-h-10 flex-1">
+          <a href={`https://${address}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a>
+        </Button>
+        <Button size="sm" variant="outline" className="min-h-10" onClick={() => onOpen()}><SlidersHorizontal />Kelola</Button>
+      </>}
+    </div>
   </li>
 }
 
 function InstallTile() {
-  return <li><Link to="/app/pasang" className="flex h-full min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground transition hover:border-primary hover:text-foreground">
+  return <li><Link to="/app/pasang" className="flex h-full min-h-36 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground">
     <Plus className="size-6" />Pasang aplikasi
   </Link></li>
 }
 
+function LoadingTiles() {
+  return <div className="space-y-4">
+    <Skeleton className="h-11 w-full rounded-lg" />
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {Array.from({ length: 3 }, (_, index) => <li key={index} className="space-y-4 rounded-xl border bg-card p-4">
+        <div className="flex items-start gap-3">
+          <Skeleton className="size-10 rounded-xl" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+        </div>
+        <div className="flex gap-2 border-t pt-3">
+          <Skeleton className="h-10 flex-1 rounded-md" />
+          <Skeleton className="h-10 w-24 rounded-md" />
+        </div>
+      </li>)}
+    </ul>
+  </div>
+}
+
+function EmptyApps() {
+  return <Card>
+    <CardHeader>
+      <CardTitle>Belum ada aplikasi terpasang</CardTitle>
+      <CardDescription>Aplikasi yang Anda pasang lewat Websiap akan berjalan di akun Cloudflare Anda sendiri dan muncul di sini.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-5">
+      <ol className="grid gap-3 text-sm sm:grid-cols-3">
+        <li className="rounded-lg border bg-muted/30 p-3">
+          <p className="font-medium">1. Hubungkan Cloudflare</p>
+          <p className="mt-1 text-xs text-muted-foreground">Masuk dengan akun Cloudflare gratis Anda langsung dari browser.</p>
+        </li>
+        <li className="rounded-lg border bg-muted/30 p-3">
+          <p className="font-medium">2. Pilih aplikasi</p>
+          <p className="mt-1 text-xs text-muted-foreground">Pilih aplikasi siap pakai dan tentukan alamat web-nya.</p>
+        </li>
+        <li className="rounded-lg border bg-muted/30 p-3">
+          <p className="font-medium">3. Buat admin &amp; pakai</p>
+          <p className="mt-1 text-xs text-muted-foreground">Buka alamat aplikasi Anda dari HP atau laptop dan mulai gunakan.</p>
+        </li>
+      </ol>
+      <Button asChild size="lg" className="w-full sm:w-auto"><Link to="/app/pasang"><PackagePlus />Pasang aplikasi pertama</Link></Button>
+    </CardContent>
+  </Card>
+}
+
 function Summary({ installation, offer, probe, onForget, onBusy, onUninstalled }: { installation: Installation; offer?: Offer; probe: Probe | undefined; onForget: () => void; onBusy: (busy: boolean) => void; onUninstalled: (result: UninstallResult) => void }) {
   const upgrade = upgradeOf(installation, offer)
+  const address = addressOf(installation)
   return <div className="space-y-6">
     {upgrade && <Alert><ArrowUpCircle /><AlertDescription className="space-y-2">
       <p className="font-medium text-foreground">Versi {upgrade.version} tersedia.</p>
@@ -90,7 +169,12 @@ function Summary({ installation, offer, probe, onForget, onBusy, onUninstalled }
     <DetailList>
       <DetailItem label="Status">{!probe ? 'Memeriksa…' : probe.version ? `Berjalan, versi ${probe.version.version}` : <span className="text-destructive">Tidak bisa dihubungi</span>}</DetailItem>
       <DetailItem label="Versi tercatat">v{installation.version}</DetailItem>
-      <DetailItem label="Alamat"><a className="break-all underline" href={`https://${addressOf(installation)}`} target="_blank" rel="noreferrer">{addressOf(installation)}</a></DetailItem>
+      <DetailItem label="Alamat" wide>
+        <div className="flex flex-wrap items-center gap-2">
+          <a className="break-all underline" href={`https://${address}`} target="_blank" rel="noreferrer">{address}</a>
+          <CopyButton text={`https://${address}`} label="Salin alamat" toastMessage="Alamat aplikasi disalin." size="xs" variant="ghost" />
+        </div>
+      </DetailItem>
       <DetailItem label="workers.dev"><span className="break-all">{installation.host}</span></DetailItem>
       <DetailItem label="Worker">{installation.worker_name}</DetailItem>
       <DetailItem label="Diperbarui">{date.format(new Date(installation.updated_at))}</DetailItem>
@@ -100,6 +184,51 @@ function Summary({ installation, offer, probe, onForget, onBusy, onUninstalled }
       <p className="text-sm text-muted-foreground"><strong>Hapus dari daftar</strong> hanya menghapus catatannya: aplikasi dan datanya tetap berjalan. <strong>Hapus aplikasi</strong> menghapus Worker dan seluruh datanya dari akun Cloudflare Anda.</p>
       <Button variant="outline" size="sm" onClick={onForget}>Hapus dari daftar</Button>
       <UninstallSection installation={installation} probe={probe} onBusy={onBusy} onDone={onUninstalled} />
+    </div>
+  </div>
+}
+
+/** Sticky horizontal tab strip with edge fade hints and auto-centering of the active tab on phones. */
+function StickyTabsBar({ tab, showUpgrade, hasUpgrade, needsSetup }: { tab: SheetTab; showUpgrade: boolean; hasUpgrade: boolean; needsSetup: boolean }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [fade, setFade] = useState({ left: false, right: false })
+
+  useEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    const update = () => setFade({
+      left: element.scrollLeft > 4,
+      right: element.scrollLeft + element.clientWidth < element.scrollWidth - 4,
+    })
+    update()
+    element.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => { element.removeEventListener('scroll', update); window.removeEventListener('resize', update) }
+  }, [showUpgrade])
+
+  useEffect(() => {
+    const element = scroller.current
+    const active = element?.querySelector<HTMLElement>('[data-state="active"]')
+    if (!active) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    active.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', inline: 'center', block: 'nearest' })
+  }, [tab])
+
+  return <div className="sticky -top-4 z-10 -mx-4 border-b bg-background/95 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <div className="relative">
+      <div ref={scroller} className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <TabsList className="w-max min-w-full justify-start">
+          <TabsTrigger value="ringkasan" className="flex-none">Ringkasan</TabsTrigger>
+          {showUpgrade && <TabsTrigger value="perbarui" className="flex-none">Perbarui{hasUpgrade && <span className="ml-1 size-1.5 rounded-full bg-primary" />}</TabsTrigger>}
+          <TabsTrigger value="pemakaian" className="flex-none">Pemakaian</TabsTrigger>
+          <TabsTrigger value="domain" className="flex-none">Domain</TabsTrigger>
+          <TabsTrigger value="backup" className="flex-none">Backup</TabsTrigger>
+          <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
+          <TabsTrigger value="admin" className="flex-none">Admin{needsSetup && <span className="ml-1 size-1.5 rounded-full bg-amber-500" />}</TabsTrigger>
+        </TabsList>
+      </div>
+      {fade.left && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent" />}
+      {fade.right && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" />}
     </div>
   </div>
 }
@@ -124,25 +253,17 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
       {upgrade && tab !== 'perbarui' && <Button size="sm" variant="outline" onClick={() => setTab('perbarui')}><ArrowUpCircle />Perbarui ke {upgrade.version}</Button>}
     </>}>
     {installation && <div className="space-y-4">
-    <AccountBar accountId={installation.account_id} accountName={installation.account_name} returnTo={`/app?view=${installation.id}&tab=${tab}`} />
-    <Tabs value={tab} onValueChange={setTab} className="gap-4">
-      <TabsList className="max-w-full justify-start overflow-x-auto">
-        <TabsTrigger value="ringkasan" className="flex-none">Ringkasan</TabsTrigger>
-        {showUpgrade && <TabsTrigger value="perbarui" className="flex-none">Perbarui{upgrade && <span className="ml-1 size-1.5 rounded-full bg-primary" />}</TabsTrigger>}
-        <TabsTrigger value="pemakaian" className="flex-none">Pemakaian</TabsTrigger>
-        <TabsTrigger value="domain" className="flex-none">Domain</TabsTrigger>
-        <TabsTrigger value="backup" className="flex-none">Backup</TabsTrigger>
-        <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
-        <TabsTrigger value="admin" className="flex-none">Admin{probe.data?.setup === true && <span className="ml-1 size-1.5 rounded-full bg-amber-500" />}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} onBusy={setBusy} onUninstalled={result => onUninstalled(installation, result)} /></TabsContent>
-      {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} probe={probe.data} onBusy={setBusy} /></TabsContent>}
-      <TabsContent value="pemakaian"><WorkerUsage accountId={installation.account_id} workerName={installation.worker_name} returnTo={`/app?view=${installation.id}&tab=pemakaian`} /></TabsContent>
-      <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
-      <TabsContent value="backup"><BackupTab installation={installation} probe={probe.data} /></TabsContent>
-      <TabsContent value="kit"><KitTab installation={installation} /></TabsContent>
-      <TabsContent value="admin"><AdminTab installation={installation} probe={probe.data} /></TabsContent>
-    </Tabs>
+      <AccountBar accountId={installation.account_id} accountName={installation.account_name} returnTo={`/app?view=${installation.id}&tab=${tab}`} />
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <StickyTabsBar tab={tab} showUpgrade={showUpgrade} hasUpgrade={!!upgrade} needsSetup={probe.data?.setup === true} />
+        <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} onBusy={setBusy} onUninstalled={result => onUninstalled(installation, result)} /></TabsContent>
+        {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} probe={probe.data} onBusy={setBusy} /></TabsContent>}
+        <TabsContent value="pemakaian"><WorkerUsage accountId={installation.account_id} workerName={installation.worker_name} returnTo={`/app?view=${installation.id}&tab=pemakaian`} /></TabsContent>
+        <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
+        <TabsContent value="backup"><BackupTab installation={installation} probe={probe.data} /></TabsContent>
+        <TabsContent value="kit"><KitTab installation={installation} /></TabsContent>
+        <TabsContent value="admin"><AdminTab installation={installation} probe={probe.data} /></TabsContent>
+      </Tabs>
     </div>}
   </DetailDrawer>
 }
@@ -162,6 +283,13 @@ export default function Home() {
   // Group by Cloudflare account only once the apps run in more than one.
   const groups = accounts.length > 1 ? accounts.map(account => ({ account, apps: list!.filter(entry => entry.account_id === account.id) })) : [{ account: null, apps: list ?? [] }]
 
+  const openSheet = (id: number, tab?: SheetTab) => setParams(current => {
+    const copy = new URLSearchParams(current)
+    copy.set('view', String(id))
+    if (tab) copy.set('tab', tab)
+    else copy.delete('tab')
+    return copy
+  })
   const closeSheet = () => setParams(current => { const copy = new URLSearchParams(current); copy.delete('view'); copy.delete('tab'); return copy })
 
   async function forget(installation: Installation) {
@@ -179,22 +307,22 @@ export default function Home() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Aplikasi saya</h1>
         <p className="text-muted-foreground">Halo, {user.username}. Aplikasi ini berjalan di akun Cloudflare Anda sendiri, bersama datanya.</p>
       </div>
-      <Button asChild><Link to="/app/pasang"><PackagePlus />Pasang aplikasi</Link></Button>
+      {(!list || list.length > 0) && <Button asChild><Link to="/app/pasang"><PackagePlus />Pasang aplikasi</Link></Button>}
     </header>
 
     {installations.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>
-      : !list ? <Loader2 className="animate-spin" />
+      : !list ? <LoadingTiles />
+      : !list.length ? <EmptyApps />
       : <>
         <AccountsStrip accounts={accounts} />
-        {!list.length && <p className="text-sm text-muted-foreground">Belum ada aplikasi. Aplikasi yang Anda pasang atau perbarui lewat Websiap akan muncul di sini.</p>}
         {groups.map(({ account, apps }) => <section key={account?.id ?? 'all'} className="space-y-3">
           {account && <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-medium">{account.name}</h2>
             <TokenBadge status={accountStatus(connectionList, account.id)} />
-            {!accountStatus(connectionList, account.id).active && <Button asChild variant="link" size="sm" className="h-auto p-0"><Link to="/app/akun">Hubungkan</Link></Button>}
+            {!accountStatus(connectionList, account.id).active && <Button asChild variant="outline" size="sm"><Link to="/app/akun">Hubungkan</Link></Button>}
           </div>}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
-            {apps.map(installation => <Tile key={installation.id} installation={installation} offer={offers[installation.usecase]} onDetails={() => view.open(installation.id)} />)}
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {apps.map(installation => <Tile key={installation.id} installation={installation} offer={offers[installation.usecase]} onOpen={tab => openSheet(installation.id, tab)} />)}
             {(!account || account.id === groups.at(-1)?.account?.id) && <InstallTile />}
           </ul>
         </section>)}

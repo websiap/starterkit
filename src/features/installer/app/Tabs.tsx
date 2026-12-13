@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, DatabaseBackup, Download, ExternalLink, Globe, KeyRound, Loader2, UserRoundPlus } from 'lucide-react'
+import { CircleAlert, Clock, DatabaseBackup, Download, ExternalLink, Globe, KeyRound, Loader2, RefreshCw, UserRoundPlus } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -15,7 +15,7 @@ import { attachDomain, hostnameIn, listDomains, listZones, syncCustomDomain, typ
 import { readKit, setupLink } from '../deploy/kit'
 import { recoveryKit, type KitData } from '../deploy/secrets'
 import { NeedsToken } from './Accounts'
-import { download, useConnections } from './Connect'
+import { CopyButton, download, useConnections } from './Connect'
 
 // The tabs of an app's sheet that act on Cloudflare with the member's token: Domain, Kit, and Admin.
 
@@ -105,7 +105,7 @@ function DomainForm({ installation }: { installation: Installation }) {
         </div>
       </li>)}</ul>
     </section>}
-    {!zones ? busy && <Loader2 className="animate-spin" />
+    {!zones ? busy && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memuat daftar domain…</p>
       : !zones.length ? <p className="text-sm text-muted-foreground">Akun ini belum punya domain aktif di Cloudflare. Tambahkan domainnya di dasbor Cloudflare dulu.</p>
       : <form className="space-y-3" onSubmit={submit}>
         <h3 className="text-sm font-medium">Tambah domain</h3>
@@ -157,7 +157,7 @@ export function KitTab({ installation }: { installation: Installation }) {
 function KitDownload({ installation }: { installation: Installation }) {
   const { kit, error } = useKit(installation)
   if (error) return <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Kit tidak bisa dibaca</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
-  if (kit === undefined) return <Loader2 aria-label="Membaca kit" className="animate-spin" />
+  if (kit === undefined) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Membaca kit pemulihan…</p>
   if (!kit) return <p className="text-sm text-muted-foreground">Akun ini tidak menyimpan kit untuk Worker ini. Aplikasi yang dipasang sebelum kit disimpan di akun, atau saat penyimpanannya gagal, memakai kit yang Anda unduh waktu itu.</p>
   return <div className="space-y-3 rounded-lg border p-4">
     <p className="font-medium">{kit.title} {kit.version}</p>
@@ -167,7 +167,7 @@ function KitDownload({ installation }: { installation: Installation }) {
 }
 
 export function AdminTab({ installation, probe }: { installation: Installation; probe: Probe | undefined }) {
-  if (!probe) return <Loader2 aria-label="Memeriksa aplikasi" className="animate-spin" />
+  if (!probe) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memeriksa status aplikasi…</p>
   if (probe.setup === true) return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">Aplikasi ini belum punya admin. Kode setup diambil dari kit pemulihan di akun Cloudflare Anda dan otomatis diisi saat formulir dibuka.</p>
     <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="kv" returnTo={sheetPath(installation, 'admin')}>
@@ -197,7 +197,7 @@ function SetupLink({ installation }: { installation: Installation }) {
     return () => { current = false }
   }, [kit, token])
   if (error || problem) return <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Link setup tidak bisa dibuat</AlertTitle><AlertDescription>{error || problem}</AlertDescription></Alert>
-  if (url === undefined) return <Loader2 aria-label="Menyiapkan link setup" className="animate-spin" />
+  if (url === undefined) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Menyiapkan link setup…</p>
   if (!url) return <p className="text-sm text-muted-foreground">Kode setup tidak ditemukan. Jika Anda mengunduh kit saat memasang aplikasi, buka /setup di aplikasi dan masukkan SETUP_CODE dari berkas itu.</p>
   return <Button asChild><a href={url} target="_blank" rel="noreferrer"><UserRoundPlus />Buka formulir setup</a></Button>
 }
@@ -225,10 +225,13 @@ function RecoveryLink({ installation }: { installation: Installation }) {
 
   return <div className="space-y-3">
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-    {link ? <>
-      <p className="text-sm text-muted-foreground" role="status">Link siap. Jika halaman belum terbuka, tunggu sebentar agar perubahan di Cloudflare aktif, lalu coba lagi.</p>
-      <Button asChild><a href={link} rel="noreferrer" target="_blank"><ExternalLink />Buka formulir pemulihan</a></Button>
-    </> : <Button disabled={busy} onClick={() => void generate()}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Buat link pemulihan</Button>}
+    {link ? <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Button asChild><a href={link} rel="noreferrer" target="_blank"><ExternalLink />Buka formulir pemulihan</a></Button>
+        <CopyButton text={link} label="Salin link" toastMessage="Link pemulihan disalin. Jangan bagikan ke orang lain." size="default" />
+      </div>
+      <Alert role="status"><Clock /><AlertDescription>Link berlaku satu jam. Jika halaman belum terbuka, tunggu beberapa detik agar perubahan di Cloudflare aktif, lalu coba lagi.</AlertDescription></Alert>
+    </div> : <Button disabled={busy} onClick={() => void generate()}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Buat link pemulihan</Button>}
   </div>
 }
 
@@ -236,7 +239,7 @@ export function BackupTab({ installation, probe }: { installation: Installation;
   const address = installation.custom_domain ?? installation.host
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">Unduh seluruh data aplikasi sebagai satu berkas <code>.sql</code>, tanpa masuk ke aplikasinya. Berkas diunduh langsung dari aplikasi Anda ke perangkat ini; Websiap tidak menyimpannya. Berkas berisi semua data, termasuk hash kata sandi: simpan di tempat aman.</p>
-    {!probe ? <Loader2 aria-label="Memeriksa aplikasi" className="animate-spin" />
+    {!probe ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memeriksa status aplikasi…</p>
       : canExportBackup(probe, installation.usecase) ? <NeedsToken accountId={installation.account_id} accountName={installation.account_name} returnTo={sheetPath(installation, 'backup')}>
         <BackupButton installation={installation} />
       </NeedsToken>
@@ -276,10 +279,13 @@ export function BackupButton({ installation }: { installation: Installation }) {
   if (!token) return null
   return <div className="space-y-3">
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-    {link ? <>
-      <Button asChild><a href={link} target="_blank" rel="noreferrer"><Download />Unduh backup</a></Button>
-      <p className="text-xs text-muted-foreground" role="status">Link berlaku 10 menit dan hanya untuk satu unduhan. Jika yang muncul pesan "Tidak ditemukan", Cloudflare masih memasang kodenya: tunggu beberapa detik lalu klik lagi.</p>
-      <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { setLink(''); void prepare() }}>Buat link baru</Button>
-    </> : <Button variant="outline" disabled={busy} onClick={() => void prepare()}>{busy ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}Backup sekarang</Button>}
+    {link ? <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Button asChild><a href={link} target="_blank" rel="noreferrer"><Download />Unduh backup</a></Button>
+        <CopyButton text={link} label="Salin link" toastMessage="Link unduhan backup disalin." size="default" />
+        <Button type="button" variant="ghost" size="sm" onClick={() => { setLink(''); void prepare() }}><RefreshCw />Buat link baru</Button>
+      </div>
+      <Alert role="status"><Clock /><AlertDescription>Link berlaku 10 menit untuk satu unduhan. Jika muncul pesan "Tidak ditemukan", Cloudflare masih memasang kodenya: tunggu beberapa detik lalu klik lagi.</AlertDescription></Alert>
+    </div> : <Button variant="outline" disabled={busy} onClick={() => void prepare()}>{busy ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}Backup sekarang</Button>}
   </div>
 }
