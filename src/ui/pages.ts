@@ -74,6 +74,11 @@ export type ClientPlugin = {
   account?: ComponentType<AccountItemProps>
   links?: NavLink[]
   /**
+   * A note on the admin Backup page, after the download form: what the file leaves out and how to keep it (files in
+   * R2, say). It renders its own block (an `Alert role="note"`); notes show in client order.
+   */
+  backupNote?: ComponentType
+  /**
    * Replaces an area's sidebar layout (a bottom navigation, a full-screen app). One enabled client at most per area.
    * The session check and its redirects still run first; the layout renders `outlet` where the area's pages go.
    */
