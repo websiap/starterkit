@@ -1,5 +1,6 @@
 // Laporan Penjualan and Home's figures, computed in the Durable Object from orders and their items.
 import { getSetting } from '@/features/settings/server'
+import { hasLabelSql } from './labels'
 import { addDays, BREAKDOWN_ROWS, dayIn, daysBetween, dayStart, FAILED_STATUSES, provinceOf, type HomeFigures, type ReportPoint, type ReportQuery, type ReportRow, type SalesReport } from './report'
 
 const PAYMENT_WHERE: Record<ReportQuery['payment'], string> = {
@@ -27,13 +28,14 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
   const timeZone = timeZoneOf(sql)
   const start = dayStart(query.from, timeZone), end = dayStart(addDays(query.to, 1), timeZone)
   const where = `o.created_at >= ? AND o.created_at < ? AND ${PAYMENT_WHERE[query.payment]} AND ${SHIPPING_WHERE[query.shipping]}
-    ${query.method === 'all' ? '' : `AND o.payment_method = '${query.method}'`}`
+    ${query.method === 'all' ? '' : `AND o.payment_method = '${query.method}'`} ${query.label === null ? '' : `AND ${hasLabelSql('o.id')}`}`
+  const args = query.label === null ? [start, end] : [start, end, query.label]
   const orders = sql.exec<OrderRow>(`SELECT o.id, o.created_at, o.subtotal, o.discount, o.total, o.shipping_cost, o.name, o.email, o.region_label, o.pickup,
       c.code AS customer_code, trim(c.first_name || ' ' || c.last_name) AS customer_name,
       (SELECT coalesce(sum(d.amount), 0) FROM shopkit_order_discounts d WHERE d.order_id = o.id AND d.shipping = 1) AS shipping_off
-    FROM shopkit_orders o LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE ${where} ORDER BY o.created_at`, start, end).toArray()
+    FROM shopkit_orders o LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE ${where} ORDER BY o.created_at`, ...args).toArray()
   const items = sql.exec<ItemRow>(`SELECT i.order_id, p.code AS product_code, i.name, i.variant, i.price, i.cost, i.qty FROM shopkit_order_items i
-    JOIN shopkit_orders o ON o.id = i.order_id LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE ${where} ORDER BY i.order_id, i.position`, start, end).toArray()
+    JOIN shopkit_orders o ON o.id = i.order_id LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE ${where} ORDER BY i.order_id, i.position`, ...args).toArray()
   const byOrder = new Map<number, ItemRow[]>()
   for (const item of items) byOrder.set(item.order_id, [...(byOrder.get(item.order_id) ?? []), item])
 

@@ -6,6 +6,7 @@ import { parseCartLines } from './cart-pricing'
 import type { FieldErrors } from './contract'
 import type { UniqueCodeMode } from './payment'
 import type { ShippingOption } from './shipping'
+import type { OrderLabel } from './label'
 
 export type PaymentMethod = 'transfer' | 'cod'
 export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'failed' | 'paid' | 'rejected' | 'cancelled' | 'expired'
@@ -36,6 +37,8 @@ export const ORDER_TABS = [
 export type OrderSummary = {
   id: number; number: string; name: string; email: string; phone: string; total: number | null; payment_status: PaymentStatus; shipping_status: ShippingStatus
   payment_method: PaymentMethod; shipping_cost: number | null; item_count: number; created_at: number
+  /** Label status ids, one per set (Order Custom Labels); none where a set has no default and nobody chose. */
+  labels: number[]
 }
 
 export type OrderEvent = { type: string; detail: string; actor: string | null; at: number }
@@ -64,6 +67,7 @@ export type AdminOrder = {
   payments: (PaymentReportView & { at: number })[]
   shipments: ShipmentView[]
   return: ReturnView | null
+  labels: OrderLabel[]
   events: OrderEvent[]
   printed: Record<PrintKind, boolean>
 }
@@ -254,7 +258,7 @@ export function parsePaymentAction(value: unknown): { value: PaymentAction } | F
 /** Riwayat lines, by event type. */
 export const ORDER_EVENT_LABELS: Record<string, string> = {
   created: 'Pesanan dibuat', payment_reported: 'Pembeli mengirim konfirmasi pembayaran', cancelled: 'Pesanan dibatalkan',
-  refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah', paid: 'Pembayaran diterima', report_rejected: 'Konfirmasi pembayaran ditolak (Belum Dibayar)',
+  refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah', label: 'Label diubah', paid: 'Pembayaran diterima', report_rejected: 'Konfirmasi pembayaran ditolak (Belum Dibayar)',
   rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
   stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',

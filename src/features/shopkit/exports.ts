@@ -5,6 +5,7 @@ import type { Product } from './contract'
 import { dayStart } from './report'
 import { ADMIN_PAYMENT_LABELS, SHIPPING_STATUS_LABELS, type PaymentStatus } from './order'
 import { PAYMENT_METHOD_LABELS } from './templates'
+import { hasLabelSql, orderLabelsSql } from './labels'
 import { TABS } from './order-admin'
 import type { Group, Opts } from './pricing'
 import { getProduct } from './products'
@@ -15,7 +16,7 @@ export const EXPORT_KINDS: Record<ExportKind, string> = {
   orders: 'Order', products: 'Produk Baru', prices: 'Update Harga', stocks: 'Update Stok', weights: 'Update Berat', customers: 'Pelanggan',
 }
 /** Orders: the order list's tab and period (store dates). */
-export type ExportFilter = { tab: string; from: string; to: string }
+export type ExportFilter = { tab: string; from: string; to: string; label: number | null }
 
 const timeFormat = (timeZone: string) => new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'short' })
 
@@ -71,23 +72,26 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
   const args: number[] = []
   if (filter.from) { where.push('o.created_at >= ?'); args.push(dayStart(filter.from, timeZone)) }
   if (filter.to) { where.push('o.created_at < ?'); args.push(dayStart(filter.to, timeZone) + 86_400_000) }
+  if (filter.label !== null) { where.push(hasLabelSql('o.id')); args.push(filter.label) }
   type Row = { id: number; number: string; created_at: number; payment_status: PaymentStatus; shipping_status: string; payment_method: 'transfer' | 'cod'
     name: string; email: string; phone: string; address: string; region_label: string; postal_code: string; pickup: number; shipping_name: string
     subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; refund_amount: number | null
-    note: string; staff_note: string; dropship_name: string | null; customer: string | null; items: string | null; qty: number | null; resi: string | null }
+    note: string; staff_note: string; dropship_name: string | null; customer: string | null; items: string | null; qty: number | null; resi: string | null; labels: string | null }
   const rows = sql.exec<Row>(`SELECT o.*, c.code AS customer,
       (SELECT group_concat(i.qty || ' × ' || i.name || CASE WHEN i.variant <> '' THEN ' (' || i.variant || ')' ELSE '' END, '; ') FROM shopkit_order_items i WHERE i.order_id = o.id) AS items,
       (SELECT sum(i.qty) FROM shopkit_order_items i WHERE i.order_id = o.id) AS qty,
-      (SELECT group_concat(s.resi, ', ') FROM shopkit_shipments s WHERE s.order_id = o.id AND s.resi <> '') AS resi
+      (SELECT group_concat(s.resi, ', ') FROM shopkit_shipments s WHERE s.order_id = o.id AND s.resi <> '') AS resi,
+      (SELECT group_concat(ls.name || ': ' || st.name, '; ') FROM json_each(${orderLabelsSql('o.id')}) j JOIN shopkit_label_statuses st ON st.id = j.value
+        JOIN shopkit_label_sets ls ON ls.id = st.set_id) AS labels
     FROM shopkit_orders o LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE ${where.map((w) => `(${w})`).join(' AND ')} ORDER BY o.id DESC LIMIT 50000`, ...args).toArray()
   const time = timeFormat(timeZone)
   return {
     header: ['Nomor', 'Waktu Order', 'Status Pembayaran', 'Status Pengiriman', 'Metode', 'Nama', 'Email', 'Telepon', 'Alamat', 'Kecamatan, Kota, Provinsi',
       'Kode Pos', 'Kurir', 'Resi', 'Barang', 'Jumlah Barang', 'Subtotal', 'Diskon', 'Ongkir', 'Kode Unik', 'Total', 'Refund', 'Dropshipper', 'Catatan',
-      'Catatan Staf', 'Kode Pelanggan'],
+      'Catatan Staf', 'Kode Pelanggan', 'Label'],
     rows: rows.map((o) => [o.number, time.format(new Date(o.created_at)), ADMIN_PAYMENT_LABELS[o.payment_status], SHIPPING_STATUS_LABELS[o.shipping_status as keyof typeof SHIPPING_STATUS_LABELS] ?? o.shipping_status,
       PAYMENT_METHOD_LABELS[o.payment_method], o.name, o.email, o.phone, o.pickup ? '' : o.address, o.pickup ? 'Ambil di Toko' : o.region_label, o.pickup ? '' : o.postal_code,
       o.shipping_name, o.resi ?? '', o.items ?? '', o.qty ?? 0, o.subtotal, o.discount, o.shipping_cost, o.unique_code, o.total, o.refund_amount, o.dropship_name ?? '',
-      o.note, o.staff_note, o.customer ?? '']),
+      o.note, o.staff_note, o.customer ?? '', o.labels ?? '']),
   }
 }

@@ -15,6 +15,7 @@ import { getProduct } from './products'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
 import { queueOrderMail, type Notify } from './notifications'
+import { orderLabels, orderLabelsSql } from './labels'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
 const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
@@ -53,7 +54,7 @@ const ORDER_LIST: ListSpec = {
 
 // The phone is searchable as written and as bare digits; resi numbers too.
 const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at,
-  (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count,
+  (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count, ${orderLabelsSql('o.id')} AS labels,
   o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '')
     || ' ' || coalesce((SELECT group_concat(resi, ' ') FROM shopkit_shipments s WHERE s.order_id = o.id), '') AS haystack
   FROM shopkit_orders o)`
@@ -81,9 +82,11 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
   if (from !== null) { where.push('created_at >= ?'); values.push(from) }
   const to = dayStart(params.get('to') ?? '', zone)
   if (to !== null) { where.push('created_at < ?'); values.push(to + 86_400_000) }
+  const label = params.get('label') ?? ''
+  if (/^[1-9]\d{0,9}$/.test(label)) { where.push('EXISTS (SELECT 1 FROM json_each(labels) WHERE value = ?)'); values.push(Number(label)) }
   const base = where.length ? { where: where.map((w) => `(${w})`).join(' AND '), params: values } : undefined
-  const page = listPage<OrderSummary & { haystack?: string }>(sql, ORDER_ROWS, '*', ORDER_LIST, parseListQuery(params, ORDER_LIST), base)
-  return { total: page.total, items: page.items.map(({ haystack: _, ...row }) => row) }
+  const page = listPage<Omit<OrderSummary, 'labels'> & { haystack?: string; labels: string }>(sql, ORDER_ROWS, '*', ORDER_LIST, parseListQuery(params, ORDER_LIST), base)
+  return { total: page.total, items: page.items.map(({ haystack: _, labels, ...row }) => ({ ...row, labels: (JSON.parse(labels) as (number | null)[]).filter((id): id is number => id !== null) })) }
 }
 
 type Row = {
@@ -124,7 +127,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
     discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
-    payments, shipments, return: getReturn(sql, row.id), events,
+    payments, shipments, return: getReturn(sql, row.id), events, labels: orderLabels(sql, row.id),
     printed: { invoice: row.printed_invoice !== null, slip: row.printed_slip !== null, thermal: row.printed_thermal !== null },
   }
 }

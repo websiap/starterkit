@@ -559,4 +559,30 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     name: 'shopkit_0022_product_archive',
     sql: `ALTER TABLE shopkit_products ADD COLUMN archived_at INTEGER;`,
   },
+  {
+    // Order Custom Labels: sets of coloured statuses; an order without a row in a set shows its default.
+    name: 'shopkit_0023_order_labels',
+    sql: `CREATE TABLE shopkit_label_sets (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE shopkit_label_statuses (
+    id INTEGER PRIMARY KEY,
+    set_id INTEGER NOT NULL REFERENCES shopkit_label_sets(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX shopkit_label_statuses_set ON shopkit_label_statuses(set_id, position);
+  CREATE TABLE shopkit_order_labels (
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    set_id INTEGER NOT NULL REFERENCES shopkit_label_sets(id) ON DELETE CASCADE,
+    status_id INTEGER NOT NULL REFERENCES shopkit_label_statuses(id) ON DELETE CASCADE,
+    PRIMARY KEY (order_id, set_id)
+  );
+  CREATE INDEX shopkit_order_labels_status ON shopkit_order_labels(status_id);`,
+  },
 ]

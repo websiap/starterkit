@@ -11,6 +11,7 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { Checkbox } from '@/ui/components/checkbox'
 import { PageHeader } from '@/ui/page'
 import { ExportMenu } from './ExportMenu'
+import { LabelFilter, OrderLabelBadges } from './OrderLabels'
 import { ORDER_LINKS, SectionNav } from './SectionNav'
 import { request } from '@/ui/shared'
 import { toast } from 'sonner'
@@ -21,7 +22,7 @@ import { PAYMENT_ACTION_LABELS, PaymentActionDialog, paymentChoices, type Paymen
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
 const FACETS = ['payment', 'method'] as const
-const EXTRA = ['tab', 'from', 'to'] as const
+const EXTRA = ['tab', 'from', 'to', 'label'] as const
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
 const FACET_OPTIONS: Facet[] = [
@@ -35,7 +36,7 @@ const baseColumns: Column<OrderSummary>[] = [
     <p className="text-xs text-muted-foreground">{time.format(new Date(order.created_at))} · {order.item_count} barang</p>
   </div> },
   { id: 'total', header: 'Total', sortable: true, cell: (order) => <span className="whitespace-nowrap tabular-nums">{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</span> },
-  { id: 'status', header: 'Status', cell: (order) => <div className="flex flex-wrap gap-1"><PaymentBadge status={order.payment_status} /><ShippingBadge status={order.shipping_status} /></div> },
+  { id: 'status', header: 'Status', cell: (order) => <div className="flex flex-wrap gap-1"><PaymentBadge status={order.payment_status} /><ShippingBadge status={order.shipping_status} /><OrderLabelBadges ids={order.labels} /></div> },
   { id: 'customer', header: 'Pelanggan', className: 'max-w-64', cell: (order) => <div className="min-w-0 text-sm">
     <p className="truncate">{order.email}</p><p className="truncate text-xs text-muted-foreground">{order.phone}</p>
   </div> },
@@ -76,7 +77,7 @@ export default function OrderList() {
   }
   return <div className="space-y-6">
     <PageHeader title="Order" description="Semua pesanan toko, dari checkout pembeli."
-      actions={<ExportMenu files={[{ kind: 'orders', label: 'Order di tab dan periode ini', query: new URLSearchParams(Object.entries(table.extra).filter(([, v]) => v)).toString() }]} />} />
+      actions={<ExportMenu files={[{ kind: 'orders', label: 'Order di tab, periode, dan label ini', query: new URLSearchParams(Object.entries(table.extra).filter(([, v]) => v)).toString() }]} />} />
     <SectionNav links={ORDER_LINKS} label="Order" />
     <div role="tablist" aria-label="Status order" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {ORDER_TABS.map((item) => <Button key={item.value} role="tab" aria-selected={tab === item.value} size="sm" className="shrink-0"
@@ -88,6 +89,7 @@ export default function OrderList() {
       <label className="space-y-1"><span className="block text-xs text-muted-foreground">Sampai tanggal</span>
         <Input type="date" className="h-8 w-40" value={table.extra.to ?? ''} onChange={(e) => table.setExtra({ to: e.target.value })} /></label>
       {(table.extra.from || table.extra.to) && <Button size="sm" variant="ghost" onClick={() => table.setExtra({ from: '', to: '' })}>Hapus tanggal</Button>}
+      <LabelFilter value={table.extra.label ?? ''} onChange={(label) => table.setExtra({ label })} />
     </div>
     <div className="flex min-h-9 flex-wrap items-center gap-2 text-sm">
       <Button size="sm" variant="ghost" disabled={!rows.length}

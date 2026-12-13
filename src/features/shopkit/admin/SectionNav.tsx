@@ -40,6 +40,7 @@ export const DESIGN_LINKS: SectionLink[] = [
 export const ORDER_LINKS: SectionLink[] = [
   { to: '/admin/order/list', label: 'Order' },
   { to: '/admin/order/draft/list', label: 'Draft' },
+  { to: '/admin/order/labels', label: 'Label' },
 ]
 
 /** Laporan's pages. */

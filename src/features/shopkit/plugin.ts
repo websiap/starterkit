@@ -14,6 +14,8 @@ import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
 import * as exports from './exports'
+import * as labels from './labels'
+import type { LabelSetInput } from './label'
 import type { ExportFilter, ExportKind } from './exports'
 import * as reports from './reports'
 import type { ReportQuery } from './report'
@@ -77,6 +79,10 @@ const plugin = definePlugin({
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
+    shopkitListLabelSets: read(({ sql }: RpcContext) => labels.listLabelSets(sql)),
+    shopkitSaveLabelSet: write(({ storage }: RpcContext, input: LabelSetInput, id?: number) => labels.saveLabelSet(storage, input, id)),
+    shopkitDeleteLabelSet: write(({ sql }: RpcContext, id: number) => labels.deleteLabelSet(sql, id)),
+    shopkitSetOrderLabel: write(({ sql }: RpcContext, actorId: number, number: string, statusId: number) => labels.setOrderLabel(sql, actorId, number, statusId)),
     shopkitSaveStaffNote: write(({ sql }: RpcContext, actorId: number, number: string, note: string) => orderAdmin.saveStaffNote(sql, actorId, number, note)),
     shopkitOrderPaymentAction: write((ctx: RpcContext, actorId: number, number: string, action: PaymentAction, notify: Notify | null = null) => expiry.rescheduled(ctx, orderAdmin.paymentAction(ctx.storage, actorId, number, action, notify))),
     shopkitOrderStockAction: write(({ storage }: RpcContext, actorId: number, number: string, action: 'reduce' | 'restore') => orderAdmin.stockAction(storage, actorId, number, action)),

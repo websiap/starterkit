@@ -21,6 +21,7 @@ import { editable } from './OrderEdit'
 import { OrderShippingBox } from './OrderShipping'
 import { OrderWhatsappButton } from './OrderWhatsapp'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
+import { OrderLabelPicker } from './OrderLabels'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const BACK = { to: '/admin/order/list', label: 'Daftar Order' }
@@ -186,6 +187,7 @@ function Side({ order }: { order: AdminOrder }) {
     <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
     {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
     <StockRow order={order} />
+    <OrderLabelRow order={order} />
     <PrintMarks order={order} />
     {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
     {order.refundReason && <Row label="Alasan refund (pembeli)"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
@@ -194,6 +196,10 @@ function Side({ order }: { order: AdminOrder }) {
       <p className="whitespace-pre-line text-muted-foreground">{order.refund.note}</p></Row>}
     <StaffNote order={order} />
   </aside>
+}
+
+function OrderLabelRow({ order }: { order: AdminOrder }) {
+  return order.labels.length ? <Row label="Label"><OrderLabelPicker number={order.number} labels={order.labels} /></Row> : null
 }
 
 function StockRow({ order }: { order: AdminOrder }) {

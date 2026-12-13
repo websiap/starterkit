@@ -17,6 +17,7 @@ import { Label } from '@/ui/components/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { cn } from '@/ui/utils'
+import { LabelFilter } from './OrderLabels'
 import { REPORT_LINKS, SectionNav } from './SectionNav'
 
 const localToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
@@ -60,7 +61,8 @@ function Report({ product }: { product: string | null }) {
   const [payment, setPayment] = useState<ReportPayment>('valid')
   const [shipping, setShipping] = useState<ReportShipping>('all')
   const [method, setMethod] = useState<ReportMethod>('all')
-  const params = new URLSearchParams({ from, to, data, payment, shipping, method, ...(product ? { product } : {}) })
+  const [label, setLabel] = useState('')
+  const params = new URLSearchParams({ from, to, data, payment, shipping, method, ...(product ? { product } : {}), ...(label ? { label } : {}) })
   const { data: report, error, isFetching } = useQuery<SalesReport>({ queryKey: [`/api/admin/shopkit/reports/sales?${params}`], placeholderData: keepPreviousData })
   const money = data !== 'orders'
   const fmt = (v: number) => money ? rupiah(v) : formatNumber(v)
@@ -79,6 +81,7 @@ function Report({ product }: { product: string | null }) {
         <Select id="shipping" label="Status Pengiriman" value={shipping} labels={REPORT_SHIPPING_LABELS} onChange={setShipping} />
         <Select id="method" label="Metode" value={method} labels={REPORT_METHOD_LABELS} onChange={setMethod} />
       </div>
+      <LabelFilter value={label} onChange={setLabel} className="h-9 w-full sm:w-64" />
     </section>
 
     {error ? <EmptyState title="Laporan tidak bisa dimuat" description={error.message} />

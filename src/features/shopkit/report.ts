@@ -26,6 +26,8 @@ export type ReportQuery = {
   data: ReportData; payment: ReportPayment; shipping: ReportShipping; method: ReportMethod
   /** Per-product report: only this product's items count. */
   product: string | null
+  /** Only orders with this Label status (Order Custom Labels). */
+  label: number | null
 }
 
 export type ReportPoint = { key: string; value: number; orders: number }
@@ -56,8 +58,11 @@ export function parseReportQuery(params: URLSearchParams, today: string): Report
   const shipping = pick(params.get('shipping'), REPORT_SHIPPING_LABELS, 'all')
   const method = pick(params.get('method'), REPORT_METHOD_LABELS, 'all')
   const product = params.get('product') || null
+  const labelText = params.get('label') || ''
+  const label = /^[1-9]\d{0,9}$/.test(labelText) ? Number(labelText) : null
+  if (labelText && label === null) return null
   if (!data || !payment || !shipping || !method || (product !== null && !/^P-[A-Za-z0-9]{5,20}$/.test(product))) return null
-  return { from, to, data, payment, shipping, method, product }
+  return { from, to, data, payment, shipping, method, product, label }
 }
 
 const validDay = (day: string) => new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day

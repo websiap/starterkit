@@ -122,6 +122,13 @@ Rules for every step:
 - [ ] Produk Baru (images fetched into R2), Update Harga/Stok/Berat, Pelanggan; keep `P-` codes.
 - [ ] Acceptance 6 with Berdu's sample files as fixtures.
 
+### 12. Extras chosen by the user (2026-12-13)
+- [x] Order Custom Labels: label sets of coloured statuses with a default; picked on the order, shown and filtered in
+      the order list, Laporan Penjualan, and the order export.
+- [ ] Spesifikasi Produk: named spec tables attached to products, shown on the product page.
+- [ ] Turnstile on checkout (copy usecase/donations' widget and server check).
+- [ ] Digital products (Tipe Digital, delivery after payment); scope agreed with the user first.
+
 ### Later (pick after the core, with the user)
 Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
 Formulir Data and reseller signup form, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Checkout
@@ -401,3 +408,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   3 (invoice.actions, order-payment, order-shipping incl. the buyer's resi, notifications), 4 (refund, return; now
   also asserts Riwayat Stok reasons), 5 (draft-order), 7 (checkout race) are covered; 6 waits for Phase 11 (its
   checkout-link half is done).
+- 2026-12-13: Phase 12 opened with the user's picks (Label, Spesifikasi, Turnstile, then digital products; Phase 11
+  put off). Step 1, Order Custom Labels: `label.ts` (pure: types, colours, parser), `labels.ts` (DO),
+  `shopkit_0023_order_labels`. An order with no row in a set shows the set's default (computed, not stored, so a new
+  default also applies to orders nobody labelled). Label page at `/admin/order/labels` (tab Label next to Order and
+  Draft); the order's sidebar picks a status per set (Riwayat records it); badges and a label filter in the order list;
+  Label filter in Laporan Penjualan; the order export takes the filter and gains a Label column.
