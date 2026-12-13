@@ -162,6 +162,14 @@ export type ProjectConfig = {
   username?: { label?: string; hint?: string; inputMode?: 'text' | 'tel' | 'numeric'; normalize?: (typed: string) => string }
   /** The shortest new password, at most 128. Default 12. Also the shortest one login accepts (see `auth.loginPasswordValid`). */
   passwordMinLength?: number
+  /**
+   * Members sign in with a PIN of exactly this many digits (4 to 12) instead of a password; admins keep a password.
+   * Applies wherever one is set: signup, a temporary one from an admin, a reset, and the member's own change. Changing
+   * a role then needs a new password or PIN in the same step. An account name takes fewer wrong logins. Set it before
+   * the first member account: an older password still signs in, but is replaced by a PIN at the next change.
+   * Default: none, everyone has a password.
+   */
+  memberPin?: number
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**
