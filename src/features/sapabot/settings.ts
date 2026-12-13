@@ -1,13 +1,31 @@
 // Admin-editable settings for SapaBot. Pure module: no React, Hono, DB, or cloudflare:* imports.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
+const httpUrl = (value: string) => {
+  if (!value) return null
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'https:' || protocol === 'http:'
+      ? null
+      : 'Gunakan alamat yang diawali https:// (atau http:// untuk server lokal).'
+  } catch {
+    return 'Alamat URL tidak valid. Contoh: https://api.openai.com/v1'
+  }
+}
+
 const declaration = defineSettings({
   sections: [
     {
       id: 'sapabot',
       title: 'SapaBot',
-      description: 'Identitas asisten AI dan pengaturan umum layanan pelanggan.',
+      description: 'Identitas bisnis, gaya bahasa, dan perilaku dasar asisten AI.',
       order: 200,
+    },
+    {
+      id: 'sapabot-ai',
+      title: 'Penyedia AI (BYO-LLM)',
+      description: 'Atur kunci API penyedia AI Anda sendiri (Anthropic, OpenAI / kompatibel, atau xAI), model cadangan, dan batas biaya bulanan.',
+      order: 210,
     },
   ],
   settings: {
@@ -26,6 +44,212 @@ const declaration = defineSettings({
       description: 'Nama toko atau perusahaan Anda yang dikenal oleh asisten AI.',
       default: '',
       maxLength: 120,
+    },
+    'sapabot.businessContext': {
+      section: 'sapabot',
+      type: 'textarea',
+      label: 'Profil & konteks bisnis',
+      description: 'Ringkasan produk/jasa, jam operasional, lokasi, dan info penting yang selalu diketahui bot.',
+      default: '',
+      maxLength: 8000,
+    },
+    'sapabot.tone': {
+      section: 'sapabot',
+      type: 'select',
+      label: 'Gaya bahasa',
+      description: 'Nada bicara asisten saat membalas pelanggan.',
+      default: 'ramah',
+      options: [
+        { value: 'ramah', label: 'Ramah & hangat' },
+        { value: 'profesional', label: 'Profesional & formal' },
+        { value: 'santai', label: 'Santai & akrab' },
+      ],
+    },
+    'sapabot.botLanguage': {
+      section: 'sapabot',
+      type: 'select',
+      label: 'Bahasa utama bot',
+      default: 'id',
+      options: [
+        { value: 'id', label: 'Bahasa Indonesia' },
+        { value: 'en', label: 'English' },
+      ],
+    },
+    'sapabot.botPaused': {
+      section: 'sapabot',
+      type: 'boolean',
+      label: 'Jeda bot secara global',
+      description: 'Jika aktif, pesan masuk tetap tercatat di kotak masuk tetapi bot tidak membalas otomatis.',
+      default: false,
+    },
+    'sapabot.bufferSeconds': {
+      section: 'sapabot',
+      type: 'number',
+      label: 'Jeda gabung pesan (detik)',
+      description: 'Menunggu pesan beruntun dari pelanggan sebelum diproses sekaligus oleh AI.',
+      default: 15,
+      min: 1,
+      max: 60,
+      integer: true,
+    },
+    'sapabot.maxChunks': {
+      section: 'sapabot',
+      type: 'number',
+      label: 'Maksimum gelembung balasan',
+      description: 'Jumlah maksimal pecahan pesan per balasan agar terasa natural seperti chat manusia.',
+      default: 3,
+      min: 1,
+      max: 5,
+      integer: true,
+    },
+    'sapabot.interChunkDelayMs': {
+      section: 'sapabot',
+      type: 'number',
+      label: 'Jeda antar gelembung (ms)',
+      description: 'Jeda pengiriman antar pecahan pesan dalam milidetik.',
+      default: 800,
+      min: 0,
+      max: 5000,
+      integer: true,
+    },
+    'sapabot.escalationKeywords': {
+      section: 'sapabot',
+      type: 'text',
+      label: 'Kata kunci eskalasi ke manusia',
+      description: 'Pisahkan dengan koma. Contoh: refund, komplain, bicara admin, penipuan.',
+      default: 'refund, komplain, bicara admin, hubungi manusia',
+      maxLength: 500,
+    },
+    'sapabot.customInstructions': {
+      section: 'sapabot',
+      type: 'textarea',
+      label: 'Instruksi tambahan',
+      description: 'Aturan khusus yang ditambahkan ke prompt bawaan (tidak mengganti profil bisnis).',
+      default: '',
+      maxLength: 4000,
+    },
+    'sapabot.systemPromptOverride': {
+      section: 'sapabot',
+      type: 'textarea',
+      label: 'Override system prompt (lanjutan)',
+      description: 'Kosongkan untuk memakai prompt otomatis. Jika diisi, menggantikan seluruh prompt dasar.',
+      default: '',
+      maxLength: 10000,
+    },
+    'sapabot.disabledTools': {
+      section: 'sapabot',
+      type: 'text',
+      label: 'Tool nonaktif',
+      default: '',
+      maxLength: 500,
+      hidden: true,
+    },
+
+    'sapabot.aiProvider': {
+      section: 'sapabot-ai',
+      type: 'select',
+      label: 'Penyedia AI utama',
+      description: 'Pilih penyedia utama atau biarkan Otomatis (mendeteksi dari Base URL / model).',
+      default: 'auto',
+      options: [
+        { value: 'auto', label: 'Otomatis' },
+        { value: 'anthropic', label: 'Anthropic (Claude)' },
+        { value: 'openai', label: 'OpenAI / Kompatibel' },
+        { value: 'xai', label: 'xAI (Grok)' },
+      ],
+    },
+    'sapabot.aiBaseUrl': {
+      section: 'sapabot-ai',
+      type: 'text',
+      label: 'Base URL API (opsional)',
+      description: 'Kosongkan untuk endpoint resmi. Isi jika memakai server kompatibel OpenAI atau Cloudflare AI Gateway.',
+      default: '',
+      maxLength: 300,
+      validate: httpUrl,
+    },
+    'sapabot.aiApiKey': {
+      section: 'sapabot-ai',
+      type: 'secret',
+      label: 'API key utama',
+      description: 'Disimpan terenkripsi; hanya server yang bisa membaca.',
+    },
+    'sapabot.aiModelFast': {
+      section: 'sapabot-ai',
+      type: 'text',
+      label: 'Model cepat / hemat (opsional)',
+      description: 'Dipakai untuk percakapan rutin. Kosongkan untuk default penyedia.',
+      default: '',
+      maxLength: 120,
+    },
+    'sapabot.aiModelSmart': {
+      section: 'sapabot-ai',
+      type: 'text',
+      label: 'Model pintar (opsional)',
+      description: 'Dipakai otomatis untuk kasus rumit atau pelanggan yang frustrasi.',
+      default: '',
+      maxLength: 120,
+    },
+    'sapabot.aiModelOverride': {
+      section: 'sapabot-ai',
+      type: 'select',
+      label: 'Mode pemilihan tier',
+      default: 'auto',
+      options: [
+        { value: 'auto', label: 'Otomatis (hemat → pintar saat perlu)' },
+        { value: 'fast', label: 'Selalu hemat (fast)' },
+        { value: 'smart', label: 'Selalu pintar (smart)' },
+      ],
+    },
+    'sapabot.aiTemperature': {
+      section: 'sapabot-ai',
+      type: 'number',
+      label: 'Temperature',
+      description: '0 = sangat konsisten, 1 = lebih kreatif.',
+      default: 0.4,
+      min: 0,
+      max: 1,
+    },
+    'sapabot.aiMonthlyBudgetUsd': {
+      section: 'sapabot-ai',
+      type: 'number',
+      label: 'Batas biaya AI bulanan (USD)',
+      description: 'Isi 0 untuk tanpa batas. Saat tercapai, bot turun ke model hemat agar tetap bisa menjawab.',
+      default: 0,
+      min: 0,
+      max: 10000,
+    },
+    'sapabot.aiFallbackProvider': {
+      section: 'sapabot-ai',
+      type: 'select',
+      label: 'Penyedia AI cadangan (failover)',
+      description: 'Dipakai otomatis jika penyedia utama gagal atau terkena rate limit.',
+      default: 'none',
+      options: [
+        { value: 'none', label: 'Tidak ada' },
+        { value: 'anthropic', label: 'Anthropic (Claude)' },
+        { value: 'openai', label: 'OpenAI / Kompatibel' },
+        { value: 'xai', label: 'xAI (Grok)' },
+      ],
+    },
+    'sapabot.aiFallbackBaseUrl': {
+      section: 'sapabot-ai',
+      type: 'text',
+      label: 'Base URL cadangan (opsional)',
+      default: '',
+      maxLength: 300,
+      validate: httpUrl,
+    },
+    'sapabot.aiFallbackApiKey': {
+      section: 'sapabot-ai',
+      type: 'secret',
+      label: 'API key cadangan',
+      description: 'Disimpan terenkripsi; hanya dipakai saat failover.',
+    },
+    'sapabot.aiGatewayToken': {
+      section: 'sapabot-ai',
+      type: 'secret',
+      label: 'Token Cloudflare AI Gateway (opsional)',
+      description: 'Dikirim sebagai header cf-aig-authorization bila Base URL memakai AI Gateway.',
     },
   },
 })

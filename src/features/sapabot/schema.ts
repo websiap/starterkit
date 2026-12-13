@@ -1,0 +1,97 @@
+// Database migrations for SapaBot (prefix `sapabot_`, tables `sb_*`). Append-only.
+import type { Migration } from '@/server/migrations'
+
+export const migrations: Migration[] = [
+  {
+    name: 'sapabot_0001_core',
+    sql: `
+      CREATE TABLE sb_conversations (
+        id TEXT PRIMARY KEY,
+        channel TEXT NOT NULL,
+        channel_user_id TEXT NOT NULL,
+        display_name TEXT,
+        started_at INTEGER NOT NULL,
+        last_message_at INTEGER NOT NULL,
+        paused_until INTEGER,
+        open_ticket_id TEXT,
+        metadata_json TEXT
+      );
+      CREATE UNIQUE INDEX idx_sb_conv_channel_user ON sb_conversations(channel, channel_user_id);
+      CREATE INDEX idx_sb_conv_last_msg ON sb_conversations(last_message_at DESC);
+
+      CREATE TABLE sb_messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES sb_conversations(id) ON DELETE CASCADE,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        tool_calls_json TEXT,
+        model_used TEXT,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        cached_input_tokens INTEGER,
+        audio_seconds REAL,
+        image_count INTEGER,
+        cost_usd REAL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_msg_conv_created ON sb_messages(conversation_id, created_at);
+      CREATE INDEX idx_sb_msg_created ON sb_messages(created_at);
+
+      CREATE TABLE sb_leads (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT REFERENCES sb_conversations(id) ON DELETE SET NULL,
+        name TEXT,
+        contact TEXT,
+        channel_user_id TEXT,
+        intent TEXT NOT NULL,
+        notes TEXT,
+        status TEXT NOT NULL DEFAULT 'new',
+        metadata_json TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_leads_status ON sb_leads(status);
+      CREATE INDEX idx_sb_leads_created ON sb_leads(created_at DESC);
+
+      CREATE TABLE sb_tickets (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT REFERENCES sb_conversations(id) ON DELETE SET NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        summary TEXT NOT NULL,
+        transcript TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        resolved_at INTEGER,
+        resolved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_tickets_status ON sb_tickets(status);
+
+      CREATE TABLE sb_catalog (
+        id TEXT PRIMARY KEY,
+        sku TEXT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        price INTEGER NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'IDR',
+        active INTEGER NOT NULL DEFAULT 1,
+        metadata_json TEXT,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_catalog_active ON sb_catalog(active, name);
+
+      CREATE TABLE sb_ai_prices (
+        model_id TEXT PRIMARY KEY,
+        input_per_1m REAL NOT NULL,
+        cached_per_1m REAL NOT NULL DEFAULT 0,
+        output_per_1m REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE sb_rate (
+        key TEXT PRIMARY KEY,
+        count INTEGER NOT NULL,
+        reset_at INTEGER NOT NULL
+      );
+    `,
+  },
+]

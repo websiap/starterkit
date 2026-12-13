@@ -1,0 +1,292 @@
+// Lightweight multi-provider LLM client (native fetch, no external SDK).
+// Supports OpenAI/xAI/OpenAI-compatible Chat Completions and Anthropic Messages API (with prompt caching).
+import type { LlmProvider } from '../contract'
+import type { ResolvedEndpoint } from './provider'
+
+export type ChatMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
+  | { role: 'tool'; tool_call_id: string; content: string }
+
+export interface ToolCall {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
+}
+
+export interface ToolDefinition {
+  type: 'function'
+  function: {
+    name: string
+    description: string
+    parameters: Record<string, unknown>
+  }
+}
+
+export interface CompletionRequest {
+  system: string[]
+  messages: ChatMessage[]
+  tools?: ToolDefinition[]
+  temperature?: number
+  maxTokens?: number
+}
+
+export interface CompletionResult {
+  content: string
+  toolCalls: ToolCall[]
+  usage: { input: number; cached: number; output: number }
+  provider: LlmProvider
+  modelId: string
+}
+
+export interface FailoverCompletionResult extends CompletionResult {
+  failedOver: boolean
+}
+
+export class ProviderError extends Error {
+  readonly status?: number
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'ProviderError'
+    this.status = status
+  }
+}
+
+function gatewayHeaders(token?: string): Record<string, string> {
+  return token ? { 'cf-aig-authorization': `Bearer ${token}` } : {}
+}
+
+async function completeOpenAiCompatible(
+  endpoint: ResolvedEndpoint,
+  req: CompletionRequest,
+  signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CompletionResult> {
+  const messages: ChatMessage[] = [
+    ...req.system.filter(Boolean).map(content => ({ role: 'system' as const, content })),
+    ...req.messages,
+  ]
+  const body: Record<string, unknown> = {
+    model: endpoint.modelId,
+    messages,
+    ...(req.tools && req.tools.length > 0 ? { tools: req.tools } : {}),
+    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+    ...(req.maxTokens !== undefined ? { max_tokens: req.maxTokens } : {}),
+  }
+
+  const res = await fetchImpl(`${endpoint.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${endpoint.apiKey}`,
+      ...gatewayHeaders(endpoint.gatewayToken),
+    },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 300)
+    throw new ProviderError(`${endpoint.provider} HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status)
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[]
+    usage?: {
+      prompt_tokens?: number
+      completion_tokens?: number
+      prompt_tokens_details?: { cached_tokens?: number }
+    }
+    error?: { message?: string }
+  }
+  if (data.error) throw new ProviderError(data.error.message ?? `${endpoint.provider} error`)
+
+  const msg = data.choices?.[0]?.message
+  return {
+    content: msg?.content ?? '',
+    toolCalls: msg?.tool_calls ?? [],
+    usage: {
+      input: data.usage?.prompt_tokens ?? 0,
+      cached: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+      output: data.usage?.completion_tokens ?? 0,
+    },
+    provider: endpoint.provider,
+    modelId: endpoint.modelId,
+  }
+}
+
+async function completeAnthropic(
+  endpoint: ResolvedEndpoint,
+  req: CompletionRequest,
+  signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CompletionResult> {
+  // First system block gets ephemeral cache_control; subsequent blocks (e.g. per-customer memory) stay uncached.
+  const systemBlocks = req.system
+    .filter(Boolean)
+    .map((text, idx) => ({
+      type: 'text',
+      text,
+      ...(idx === 0 && endpoint.supportsPromptCache ? { cache_control: { type: 'ephemeral' } } : {}),
+    }))
+
+  const anthropicMessages: { role: 'user' | 'assistant'; content: unknown }[] = []
+  for (const m of req.messages) {
+    if (m.role === 'system') continue
+    if (m.role === 'tool') {
+      anthropicMessages.push({
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: m.content }],
+      })
+      continue
+    }
+    if (m.role === 'assistant' && m.tool_calls && m.tool_calls.length > 0) {
+      const blocks: unknown[] = []
+      if (m.content) blocks.push({ type: 'text', text: m.content })
+      for (const tc of m.tool_calls) {
+        let input: unknown = {}
+        try {
+          input = JSON.parse(tc.function.arguments || '{}')
+        } catch {
+          input = {}
+        }
+        blocks.push({ type: 'tool_use', id: tc.id, name: tc.function.name, input })
+      }
+      anthropicMessages.push({ role: 'assistant', content: blocks })
+      continue
+    }
+    anthropicMessages.push({ role: m.role, content: m.content ?? '' })
+  }
+
+  const tools = req.tools?.map(t => ({
+    name: t.function.name,
+    description: t.function.description,
+    input_schema: t.function.parameters,
+  }))
+
+  const body: Record<string, unknown> = {
+    model: endpoint.modelId,
+    max_tokens: req.maxTokens ?? 1024,
+    ...(systemBlocks.length > 0 ? { system: systemBlocks } : {}),
+    messages: anthropicMessages,
+    ...(tools && tools.length > 0 ? { tools } : {}),
+    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+  }
+
+  const url = endpoint.baseUrl.endsWith('/v1') ? `${endpoint.baseUrl}/messages` : `${endpoint.baseUrl}/v1/messages`
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': endpoint.apiKey,
+      'anthropic-version': '2023-06-01',
+      ...gatewayHeaders(endpoint.gatewayToken),
+    },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 300)
+    throw new ProviderError(`anthropic HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status)
+  }
+
+  const data = (await res.json()) as {
+    content?: Array<
+      | { type: 'text'; text: string }
+      | { type: 'tool_use'; id: string; name: string; input: unknown }
+    >
+    usage?: {
+      input_tokens?: number
+      cache_read_input_tokens?: number
+      cache_creation_input_tokens?: number
+      output_tokens?: number
+    }
+    error?: { message?: string }
+  }
+  if (data.error) throw new ProviderError(data.error.message ?? 'anthropic error')
+
+  const texts: string[] = []
+  const toolCalls: ToolCall[] = []
+  for (const block of data.content ?? []) {
+    if (block.type === 'text') texts.push(block.text)
+    else if (block.type === 'tool_use') {
+      toolCalls.push({
+        id: block.id,
+        type: 'function',
+        function: { name: block.name, arguments: JSON.stringify(block.input ?? {}) },
+      })
+    }
+  }
+
+  const cached = data.usage?.cache_read_input_tokens ?? 0
+  const rawInput = (data.usage?.input_tokens ?? 0) + cached + (data.usage?.cache_creation_input_tokens ?? 0)
+  return {
+    content: texts.join(''),
+    toolCalls,
+    usage: { input: rawInput, cached, output: data.usage?.output_tokens ?? 0 },
+    provider: 'anthropic',
+    modelId: endpoint.modelId,
+  }
+}
+
+export async function complete(
+  endpoint: ResolvedEndpoint,
+  req: CompletionRequest,
+  opts: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+): Promise<CompletionResult> {
+  if (endpoint.provider === 'anthropic') {
+    return completeAnthropic(endpoint, req, opts.signal, opts.fetchImpl)
+  }
+  return completeOpenAiCompatible(endpoint, req, opts.signal, opts.fetchImpl)
+}
+
+export interface FailoverOptions {
+  signal?: AbortSignal
+  fetchImpl?: typeof fetch
+  /** Delay before retrying primary / fallback (set 0 in tests). */
+  retryDelayMs?: number
+}
+
+const sleep = (ms: number) => (ms > 0 ? new Promise<void>(r => setTimeout(r, ms)) : Promise.resolve())
+
+/**
+ * Run a completion against `primary`; on failure, retry primary once after a short jittered delay,
+ * then fall back to `fallback` (if configured) with one retry.
+ */
+export async function completeWithFailover(
+  primary: ResolvedEndpoint,
+  fallback: ResolvedEndpoint | null,
+  req: CompletionRequest,
+  opts: FailoverOptions = {},
+): Promise<FailoverCompletionResult> {
+  const baseDelay = opts.retryDelayMs ?? 1500
+  const jitter = () => (baseDelay > 0 ? baseDelay + Math.floor(Math.random() * 500) : 0)
+
+  let lastError: unknown
+  try {
+    const res = await complete(primary, req, opts)
+    return { ...res, failedOver: false }
+  } catch (err) {
+    lastError = err
+  }
+
+  await sleep(jitter())
+  try {
+    const res = await complete(primary, req, opts)
+    return { ...res, failedOver: false }
+  } catch (err) {
+    lastError = err
+  }
+
+  if (!fallback) throw lastError
+
+  try {
+    const res = await complete(fallback, req, opts)
+    return { ...res, failedOver: true }
+  } catch (err) {
+    lastError = err
+  }
+
+  await sleep(jitter())
+  const res = await complete(fallback, req, opts)
+  return { ...res, failedOver: true }
+}

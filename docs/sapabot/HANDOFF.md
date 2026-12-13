@@ -5,19 +5,17 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 ## Where things stand
 
 - **Branch & worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot` (branched from `origin/main` at `f877acd1a`). Not pushed yet.
-- **Phase 0 complete & verified**:
-  - `bun run init-project sapabot` ran cleanly (`SapabotDb` + `SapabotAgent` in `src/durable-objects.ts` and `wrangler.jsonc`, optional `AI` and `VECTORS` bindings).
-  - `src/project/{config.ts,env.d.ts,installer.json}` configured (`appName: 'SapaBot'`, `areas: 'combined'`, `disabled: ['home', 'notes']`).
-  - Skeleton plugin `src/features/sapabot/` created (`plugin.ts`, `client.ts`, `contract.ts`, `server.ts`, `settings.ts`, `agent/agent.ts`, `app/Overview.tsx`, public `/`, `/app`, `/admin` routes, and `sapabot.test.ts`).
-  - `bun run check`, `bun run init-project --check`, and `bun run test` (61 files, 588 passed, 7 skipped for disabled starter plugins) all pass.
+- **Phases 0 & 1 complete & verified**:
+  - Phase 0: `SapabotDb` + `SapabotAgent` bindings, `src/project/{config.ts,env.d.ts,installer.json}`, plugin skeleton.
+  - Phase 1: migration `sapabot_0001_core` (`sb_conversations`, `sb_messages`, `sb_leads`, `sb_tickets`, `sb_catalog`, `sb_ai_prices`, rowless `sb_rate`), full AI + bot behavior `settings.ts` (encrypted secrets), native-fetch multi-provider LLM client (`agent/client.ts`, `agent/provider.ts`, `agent/prompt.ts`, `pricing.ts` — Anthropic prompt caching, OpenAI-compatible, xAI, tier auto-selection, retry + failover, budget guard), API routes (`GET /api/sapabot/status`, `POST /api/admin/sapabot/ai/test`, `POST /api/sapabot/playground`), `/app/agent` Playground UI, and `llm.test.ts`.
+  - `bun run check`, `bun run init-project --check`, and `bun run test` (62 files, 597 passed, 7 skipped) all pass.
 
 ## What is next
 
-- Start **Phase 1** in `docs/sapabot/PLAN.md` (Core Data, Settings, LLM Client & Playground):
-  1. Add migration `sapabot_0001_core` (`sb_conversations`, `sb_messages`, `sb_leads`, `sb_tickets`, `sb_catalog`, `sb_ai_prices`, `sb_rate`).
-  2. Expand `src/features/sapabot/settings.ts` with AI provider settings (Anthropic / OpenAI-compatible / xAI + encrypted API key + optional AI Gateway + monthly budget) and bot behavior controls.
-  3. Build multi-provider LLM client (`agent/client.ts`, `agent/provider.ts`, `pricing.ts`) with tier auto-selection, retry + failover, budget guard, and connection test endpoint.
-  4. Build Playground ("Uji bot") in `/app/agent` and unit/integration tests.
+- Start **Phase 2** in `docs/sapabot/PLAN.md` (Hybrid Knowledge Base & Catalog):
+  1. Add migration `sapabot_0002_kb` (`sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts` FTS5, plus rowless `sb_chunk_vectors` & `sb_vector_deletes`).
+  2. Build chunking + FTS5 search (`kb/docs.ts`, `kb/search.ts`), optional Workers AI + Vectorize layer (`kb/vectors.ts`, `kb/semantic.ts` with `setVectorStoreDouble` & `fuseRanked`), and web crawler (`kb/crawl.ts`).
+  3. Build CRUD API & UI for `/app/kb` and `/app/catalog`, plus unit/integration tests.
 
 ## Good to know
 
@@ -26,9 +24,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
   - Optional expansion (Phase 5): **Meta Official (Instagram DM & Facebook Messenger)**.
   - Dropped from initial plan: Twilio WhatsApp, ManyChat, Universal Webhook Learn Mode.
 - **Reuse references**:
-  - `origin/usecase/feedback`: `FeedbackAgent` DO, `agent/client.ts`, hybrid FTS5 + Vectorize (`vectors.ts`, `semantic.ts`, `search.ts`, `crawl.ts`), AI usage/prices/playground (`admin/AiPage.tsx`, `AiPlayground.tsx`), WebSocket Live Inbox (`live.ts`, `Inbox.tsx`).
+  - `origin/usecase/feedback`: hybrid FTS5 + Vectorize (`vectors.ts`, `semantic.ts`, `search.ts`, `crawl.ts`), WebSocket Live Inbox (`live.ts`, `Inbox.tsx`), AI usage/prices (`admin/AiPage.tsx`).
   - `origin/usecase/donations`: durable SQLite job queue (`jobs.ts` + `alarm-proof.test.ts`) via `alarm`.
   - `origin/usecase/mailbox` & `origin/usecase/server-manager`: Telegram bot setup & owner alerts.
-  - `origin/usecase/ai-agent-meal-helper`: AI settings schema & R2/image pattern.
   - `origin/usecase/qris-bridge` & `origin/usecase/event`: `serverApi` external webhooks & CSV export.
 - **Local dev bindings**: Workers AI (`env.AI`) and Vectorize (`env.VECTORS`) require remote bindings (`CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev`); local dev & tests work cleanly with SQLite FTS5 and a vector store test double.

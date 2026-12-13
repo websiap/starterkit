@@ -15,11 +15,11 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 - [x] Verify `bun run check`, `bun run test`, and `bun run init-project --check`
 
 ## Phase 1: Core Data, Settings, LLM Client & Playground
-- [ ] Migration `sapabot_0001_core`: `sb_conversations`, `sb_messages`, `sb_leads`, `sb_tickets`, `sb_catalog`, `sb_ai_prices`, `sb_rate`
-- [ ] Settings (`settings.ts`): Identitas & Niche, Penyedia AI (Anthropic / OpenAI-compatible / xAI + encrypted API key + optional AI Gateway + monthly budget), Bot behavior (tone, bufferSeconds, maxChunks, interChunkDelayMs, temperature, botPaused, disabledTools, customInstructions, systemPromptOverride, escalationKeywords)
-- [ ] Multi-provider LLM client (`agent/client.ts` & `agent/provider.ts`): Anthropic (with prompt caching), OpenAI-compatible, xAI, tier auto-selector (`fast`/`smart` with Indonesian & English frustration keywords), jittered retry + cross-provider failover, Budget Guard, token cost calculation (`pricing.ts`)
-- [ ] Connection test endpoint (`POST /api/admin/sapabot/ai/test`) & Playground ("Uji bot") in `/app/agent` (reusing `usecase/feedback` `AiPlayground` pattern)
-- [ ] Tests: provider resolution, tier auto-selection, failover, budget guard, cost accounting
+- [x] Migration `sapabot_0001_core`: `sb_conversations`, `sb_messages`, `sb_leads`, `sb_tickets`, `sb_catalog`, `sb_ai_prices`, `sb_rate`
+- [x] Settings (`settings.ts`): Identitas & Niche, Penyedia AI (Anthropic / OpenAI-compatible / xAI + encrypted API key + optional AI Gateway + monthly budget), Bot behavior (tone, bufferSeconds, maxChunks, interChunkDelayMs, temperature, botPaused, disabledTools, customInstructions, systemPromptOverride, escalationKeywords)
+- [x] Multi-provider LLM client (`agent/client.ts` & `agent/provider.ts`): Anthropic (with prompt caching), OpenAI-compatible, xAI, tier auto-selector (`fast`/`smart` with Indonesian & English frustration keywords), jittered retry + cross-provider failover, Budget Guard, token cost calculation (`pricing.ts`)
+- [x] Connection test endpoint (`POST /api/admin/sapabot/ai/test`) & Playground ("Uji bot") in `/app/agent` (reusing `usecase/feedback` `AiPlayground` pattern)
+- [x] Tests: provider resolution, tier auto-selection, failover, budget guard, cost accounting
 
 ## Phase 2: Hybrid Knowledge Base & Catalog
 - [ ] Migration `sapabot_0002_kb`: `sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts` (FTS5 storing own text), plus rowless `sb_chunk_vectors` & `sb_vector_deletes`
@@ -79,5 +79,6 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Log
+- **2026-12-13**: Phase 1 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 62 files / 597 passed): migration `sapabot_0001_core` (`sb_*` core tables + rowless `sb_rate`), encrypted AI settings (`settings.ts`), native-fetch multi-provider LLM client (Anthropic prompt caching + OpenAI-compatible + xAI + failover + tier auto-selector + budget guard + `pricing.ts`), `POST /api/admin/sapabot/ai/test`, `POST /api/sapabot/playground`, `GET /api/sapabot/status`, and `/app/agent` Playground UI.
 - **2026-12-13**: Phase 0 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 61 files / 588 passed). Durable Object classes named `SapabotDb` and `SapabotAgent` (matching `init-project sapabot`).
 - **2026-12-13**: Created `usecase/sapabot` branch & worktree from `origin/main` (`f877acd1a`). Completed repository study of `santmun/forja` and reuse audit of sibling `usecase/*` branches. Scoped MVP channels to Telegram, WhatsApp Cloud API, and GOWA (`go-whatsapp-web-multidevice`), with Meta IG/Messenger in Phase 5 (dropped Twilio/ManyChat/Learn Mode). Wrote `AGENTS.project.md`, `docs/sapabot/SPEC.md`, `docs/sapabot/PLAN.md`, and `docs/sapabot/HANDOFF.md`.

@@ -14,7 +14,9 @@ describe('sapabot plugin skeleton', () => {
 
   it('exposes sapabotStatus RPC on Db and ping on SapabotAgent', async () => {
     const status = await database(env).sapabotStatus()
-    expect(status).toEqual({ ok: true, ready: true })
+    expect(status.ok).toBe(true)
+    expect(status.ready).toBe(true)
+    expect(status.aiConfigured).toBe(false)
 
     const agent = env.AGENT.get(env.AGENT.idFromName('telegram:test-user'))
     const pong = await agent.ping()

@@ -1,0 +1,136 @@
+// Provider resolution, tier auto-selection, and endpoint mapping for SapaBot.
+// Adapted in spirit from santmun/forja (MIT).
+import type { LlmProvider, ModelTier, ResolvedAiConfig } from '../contract'
+
+export interface ResolvedEndpoint {
+  provider: LlmProvider
+  baseUrl: string
+  apiKey: string
+  modelId: string
+  gatewayToken?: string
+  supportsPromptCache: boolean
+}
+
+export const DEFAULT_BASE_URLS: Record<LlmProvider, string> = {
+  anthropic: 'https://api.anthropic.com',
+  openai: 'https://api.openai.com/v1',
+  xai: 'https://api.x.ai/v1',
+}
+
+export const DEFAULT_MODELS: Record<LlmProvider, Record<ModelTier, string>> = {
+  anthropic: {
+    fast: 'claude-haiku-4-5-20251001',
+    smart: 'claude-sonnet-4-6',
+  },
+  openai: {
+    fast: 'gpt-4o-mini',
+    smart: 'gpt-4o',
+  },
+  xai: {
+    fast: 'grok-4-fast-non-reasoning',
+    smart: 'grok-4',
+  },
+}
+
+export const FRUSTRATION_KEYWORDS: Record<string, string[]> = {
+  id: [
+    'tidak bisa',
+    'ga bisa',
+    'gak bisa',
+    'nggak bisa',
+    'rusak',
+    'error',
+    'parah',
+    'kecewa',
+    'kesal',
+    'bohong',
+    'penipu',
+    'sampah',
+    'lama banget',
+    'tidak membantu',
+    'ga membantu',
+  ],
+  en: [
+    "doesn't work",
+    'doesnt work',
+    'broken',
+    'nothing works',
+    'useless',
+    'garbage',
+    'frustrating',
+    'ridiculous',
+    'scam',
+  ],
+}
+
+export interface TierSelectionContext {
+  toolCallsInLast2Turns: number
+  lastUserText: string
+  botLanguage: string
+  hasImage: boolean
+  imageRetryCount: number
+  lastSearchKbScore: number
+}
+
+/** Auto-upgrade from `fast` to `smart` when the turn looks hard or the customer is frustrated. */
+export function selectTier(ctx: TierSelectionContext): ModelTier {
+  if (ctx.toolCallsInLast2Turns > 3) return 'smart'
+  if (ctx.hasImage && ctx.imageRetryCount > 0) return 'smart'
+  if (ctx.lastSearchKbScore < 0.5) return 'smart'
+
+  const lower = ctx.lastUserText.toLowerCase()
+  const keywords = [
+    ...(FRUSTRATION_KEYWORDS[ctx.botLanguage] ?? []),
+    ...(ctx.botLanguage !== 'en' ? FRUSTRATION_KEYWORDS.en : []),
+  ]
+  if (keywords.some(k => lower.includes(k))) return 'smart'
+
+  return 'fast'
+}
+
+/** Infer provider when `provider === 'auto'`. */
+export function inferProvider(cfg: Pick<ResolvedAiConfig, 'provider' | 'baseUrl' | 'modelFast' | 'modelSmart'>): LlmProvider {
+  if (cfg.provider !== 'auto') return cfg.provider
+  const model = (cfg.modelFast || cfg.modelSmart).trim().toLowerCase()
+  if (/^claude/.test(model)) return 'anthropic'
+  if (/^grok/.test(model)) return 'xai'
+  if (/^(gpt|o\d)/.test(model)) return 'openai'
+  const url = cfg.baseUrl.toLowerCase()
+  if (url.includes('anthropic')) return 'anthropic'
+  if (url.includes('x.ai')) return 'xai'
+  if (url) return 'openai' // custom OpenAI-compatible endpoint
+  return 'openai'
+}
+
+export function resolvePrimaryEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): ResolvedEndpoint | null {
+  const apiKey = cfg.apiKey.trim()
+  if (!apiKey) return null
+  const provider = inferProvider(cfg)
+  const baseUrl = (cfg.baseUrl.trim() || DEFAULT_BASE_URLS[provider]).replace(/\/+$/, '')
+  const modelId = (tier === 'smart' ? cfg.modelSmart.trim() : cfg.modelFast.trim()) || DEFAULT_MODELS[provider][tier]
+  return {
+    provider,
+    baseUrl,
+    apiKey,
+    modelId,
+    gatewayToken: cfg.gatewayToken.trim() || undefined,
+    supportsPromptCache: provider === 'anthropic',
+  }
+}
+
+export function resolveFallbackEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): ResolvedEndpoint | null {
+  if (cfg.fallbackProvider === 'none') return null
+  const apiKey = cfg.fallbackApiKey.trim()
+  if (!apiKey) return null
+  const provider = cfg.fallbackProvider
+  const baseUrl = (cfg.fallbackBaseUrl.trim() || DEFAULT_BASE_URLS[provider]).replace(/\/+$/, '')
+  const modelId = DEFAULT_MODELS[provider][tier]
+  return {
+    provider,
+    baseUrl,
+    apiKey,
+    modelId,
+    gatewayToken: cfg.gatewayToken.trim() || undefined,
+    supportsPromptCache: provider === 'anthropic',
+  }
+}
