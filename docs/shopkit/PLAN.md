@@ -92,7 +92,7 @@ Rules for every step:
 ### 6. Customers and resellers
 - [x] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
 - [x] Customer signup/login/logout/forgot password (`/akun/*`), account page, order history, saved addresses.
-- [ ] Login Sebagai Pelanggan, Ubah Password.
+- [x] Login Sebagai Pelanggan, Ubah Password.
 - [ ] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
 
 ### 7. Discounts
@@ -272,3 +272,7 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   is linked to the account (whatever email is typed) and starts from the account's profile and first saved address,
   over what the browser remembered. Reset mail is delivered by `mailDeliver` after the answer; retries wait for the
   next delivery until the alarm also delivers mail (Phase 8).
+- 2026-12-13: Phase 6 step 3. Customer detail: Login Sebagai Pelanggan (POST `/customers/:code/login-as` sets this
+  browser's customer cookie for 2 hours, session marked with `staff_id`; `/akun` shows a banner) and Ubah Password
+  (staff sets a password; the customer becomes Bisa Login, needs an email, and every session of it ends). Both go to
+  the customer's Riwayat (migration `shopkit_0013_customer_events`).

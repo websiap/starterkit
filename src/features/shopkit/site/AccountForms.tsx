@@ -144,6 +144,8 @@ export function AccountPage({ account }: { account: Account }) {
   async function logout() { await send('/api/shopkit/account/logout', {}); location.href = '/' }
 
   return <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+    {account.asStaff && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:col-span-2">
+      Kamu masuk sebagai pelanggan ini lewat <strong>Login Sebagai Pelanggan</strong> (berlaku 2 jam). Tekan Keluar setelah selesai.</p>}
     <div className="space-y-6">
       <section className="space-y-3 rounded-xl border bg-card p-5">
         <h2 className="font-semibold">Pesanan Saya</h2>

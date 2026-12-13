@@ -20,10 +20,12 @@ const wrong: Failure = { error: 'Email atau password salah.', status: 401 }
 
 const randomToken = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-function addSession(sql: SqlStorage, customerId: number, hash: string, now = Date.now()) {
+function addSession(sql: SqlStorage, customerId: number, hash: string, now = Date.now(), staffId: number | null = null) {
   sql.exec('DELETE FROM shopkit_customer_sessions WHERE expires_at <= ?', now)
-  sql.exec('INSERT INTO shopkit_customer_sessions (hash, customer_id, created_at, expires_at) VALUES (?, ?, ?, ?)', hash, customerId, now, now + SESSION_DAYS * DAY)
+  sql.exec('INSERT INTO shopkit_customer_sessions (hash, customer_id, created_at, expires_at, staff_id) VALUES (?, ?, ?, ?, ?)', hash, customerId, now,
+    now + (staffId === null ? SESSION_DAYS * DAY : STAFF_SESSION_HOURS * 3_600_000), staffId)
 }
+export const STAFF_SESSION_HOURS = 2
 
 /** The signed-in customer's id for a session hash, or null. */
 export function customerIdOf(sql: SqlStorage, hash: string | null): number | null {
@@ -91,12 +93,13 @@ export function getAccount(sql: SqlStorage, hash: string | null): Account | null
   if (id === null) return null
   const row = sql.exec<{ code: string; first_name: string; last_name: string; email: string; phone: string; newsletter: number; type: Account['type'] }>(
     'SELECT code, first_name, last_name, email, phone, newsletter, type FROM shopkit_customers WHERE id = ?', id).toArray()[0]
+  const asStaff = sql.exec<{ staff_id: number | null }>('SELECT staff_id FROM shopkit_customer_sessions WHERE hash = ?', hash).one().staff_id !== null
   if (!row) return null
   const addresses = sql.exec<CustomerAddress>(`SELECT a.id, a.name, a.phone, a.district, coalesce(r.label, '') AS region, a.address, a.postal_code AS postalCode
     FROM shopkit_customer_addresses a LEFT JOIN shopkit_regions r ON r.code = a.district WHERE a.customer_id = ? ORDER BY a.position, a.id`, id).toArray()
   const orders = sql.exec<Account['orders'][number] & { secret: string }>(`SELECT number, secret, total, payment_status, shipping_status, created_at FROM shopkit_orders
     WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT 100`, id).toArray().map(({ secret, ...o }) => ({ ...o, url: `/invoice/${o.number}?s=${secret}` }))
-  return { code: row.code, firstName: row.first_name, lastName: row.last_name, email: row.email, phone: row.phone, newsletter: !!row.newsletter, type: row.type, addresses, orders }
+  return { code: row.code, firstName: row.first_name, lastName: row.last_name, email: row.email, phone: row.phone, newsletter: !!row.newsletter, type: row.type, asStaff, addresses, orders }
 }
 
 export function saveAccount(storage: Storage, hash: string | null, input: AccountInput): { ok: true } | FieldErrors | Failure {
@@ -177,5 +180,38 @@ export async function resetPassword(storage: Storage, pepper: string, token: unk
     sql.exec("UPDATE shopkit_customers SET password_hash = ?, type = 'login', updated_at = ? WHERE id = ?", fresh, Date.now(), row.customer_id)
     addSession(sql, row.customer_id, sessionKey)
     return { token: session }
+  })
+}
+
+/** Login Sebagai Pelanggan: a two-hour storefront session for staff, recorded in the customer's Riwayat. Null for an unknown code. */
+export async function loginAs(storage: Storage, staffId: number, code: string): Promise<Signed | null> {
+  const token = randomToken()
+  const hash = (await sessionHash(token))!
+  const { sql } = storage
+  return storage.transactionSync(() => {
+    const row = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', code).toArray()[0]
+    if (!row) return null
+    const now = Date.now()
+    addSession(sql, row.id, hash, now, staffId)
+    sql.exec("INSERT INTO shopkit_customer_events (customer_id, type, actor_id, at) VALUES (?, 'login_as', ?, ?)", row.id, staffId, now)
+    return { token }
+  })
+}
+
+/** Ubah Password by staff: the customer becomes Bisa Login (it needs an email) and every session of it ends. */
+export async function setPassword(storage: Storage, pepper: string, staffId: number, code: string, password: unknown): Promise<{ ok: true } | FieldErrors | null> {
+  if (!validNewPassword(password)) return { errors: { password: 'Password minimal 8 karakter.' } }
+  const hash = await hashPassword(password, pepper)
+  const { sql } = storage
+  return storage.transactionSync(() => {
+    const row = sql.exec<{ id: number; email: string }>('SELECT id, email FROM shopkit_customers WHERE code = ?', code).toArray()[0]
+    if (!row) return null
+    if (!row.email) return { errors: { password: 'Isi email pelanggan dulu: email dipakai untuk masuk.' } }
+    const now = Date.now()
+    sql.exec("UPDATE shopkit_customers SET password_hash = ?, type = 'login', updated_at = ? WHERE id = ?", hash, now, row.id)
+    sql.exec('DELETE FROM shopkit_customer_sessions WHERE customer_id = ?', row.id)
+    sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)
+    sql.exec("INSERT INTO shopkit_customer_events (customer_id, type, actor_id, at) VALUES (?, 'password_set', ?, ?)", row.id, staffId, now)
+    return { ok: true as const }
   })
 }

@@ -20,8 +20,10 @@ export type CustomerOrder = { number: string; total: number | null; payment_stat
 export type Customer = {
   code: string; firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
   tags: string[]; notes: string; addresses: CustomerAddress[]; createdAt: number
-  orderCount: number; totalSpent: number; orders: CustomerOrder[]
+  orderCount: number; totalSpent: number; orders: CustomerOrder[]; events: CustomerEvent[]
 }
+export type CustomerEvent = { type: string; detail: string; actor: string | null; at: number }
+export const CUSTOMER_EVENT_LABELS: Record<string, string> = { login_as: 'Login Sebagai Pelanggan', password_set: 'Password diatur staf' }
 /** The staff form. Bisa Login comes from a password (the customer's signup or Ubah Password), not from this form. */
 export type CustomerInput = {
   firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
@@ -64,6 +66,8 @@ export function parseCustomer(value: unknown): { value: CustomerInput } | FieldE
 /** What a signed-in customer sees on `/akun`: its profile, saved addresses, and orders with their invoice links. */
 export type Account = {
   code: string; firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
+  /** Opened by staff through Login Sebagai Pelanggan. */
+  asStaff: boolean
   addresses: CustomerAddress[]
   orders: { number: string; total: number | null; payment_status: string; shipping_status: string; created_at: number; url: string }[]
 }

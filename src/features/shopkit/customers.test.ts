@@ -71,3 +71,30 @@ describe('customers (staff)', () => {
 })
 
 const detail = async (o: OrderCreated) => (await call(`/api/admin/shopkit/orders/${o.number}`, { cookie: admin })).json<AdminOrder>()
+
+describe('Login Sebagai Pelanggan and Ubah Password (staff)', () => {
+  it('signs staff in on the storefront as the customer, for two hours, and records it', async () => {
+    const created = await (await call(API, { method: 'POST', cookie: admin, body: input({ addresses: [] }) })).json<Customer>()
+    const response = await call(`${API}/${created.code}/login-as`, { method: 'POST', cookie: admin })
+    expect(response.status).toBe(200)
+    const cookie = (response.headers.get('Set-Cookie') ?? '').split(';')[0]!
+    expect(response.headers.get('Set-Cookie')).toMatch(/Max-Age=7200/)
+    const account = await (await call('/api/shopkit/account', { cookie })).json<{ account: { email: string; asStaff: boolean } | null }>()
+    expect(account.account).toMatchObject({ email: 'siti@example.com', asStaff: true })
+    expect((await get(created.code)).events).toMatchObject([{ type: 'login_as', actor: expect.stringContaining('owner') }])
+    expect((await call(`${API}/C-zzzzz/login-as`, { method: 'POST', cookie: admin })).status).toBe(404)
+  })
+
+  it('sets a password, which makes the customer Bisa Login and ends its sessions', async () => {
+    const created = await (await call(API, { method: 'POST', cookie: admin, body: input({ addresses: [] }) })).json<Customer>()
+    const session = (await call(`${API}/${created.code}/login-as`, { method: 'POST', cookie: admin })).headers.get('Set-Cookie')!.split(';')[0]!
+    expect((await call(`${API}/${created.code}/password`, { method: 'PUT', cookie: admin, body: { password: 'pendek' } })).status).toBe(422)
+    expect((await call(`${API}/${created.code}/password`, { method: 'PUT', cookie: admin, body: { password: 'Sandi-Baru-789' } })).status).toBe(200)
+    expect(await get(created.code)).toMatchObject({ type: 'login', events: [{ type: 'password_set' }, { type: 'login_as' }] })
+    expect((await (await call('/api/shopkit/account', { cookie: session })).json<{ account: unknown }>()).account).toBeNull()
+    expect((await call('/api/shopkit/account/login', { method: 'POST', body: { email: 'siti@example.com', password: 'Sandi-Baru-789' } })).status).toBe(200)
+
+    const noEmail = await (await call(API, { method: 'POST', cookie: admin, body: input({ email: '', addresses: [] }) })).json<Customer>()
+    expect((await call(`${API}/${noEmail.code}/password`, { method: 'PUT', cookie: admin, body: { password: 'Sandi-Baru-789' } })).status).toBe(422)
+  })
+})

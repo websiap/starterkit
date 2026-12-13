@@ -380,4 +380,19 @@ export const migrations: Migration[] = [
     expires_at INTEGER NOT NULL
   );`,
   },
+  {
+    // Riwayat of a customer (Login Sebagai Pelanggan, password set by staff), and which staff member opened a
+    // customer session.
+    name: 'shopkit_0013_customer_events',
+    sql: `CREATE TABLE shopkit_customer_events (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_customer_events_customer ON shopkit_customer_events(customer_id, at);
+  ALTER TABLE shopkit_customer_sessions ADD COLUMN staff_id INTEGER;`,
+  },
 ]

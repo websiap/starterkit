@@ -27,8 +27,8 @@ export const buyerAnswer = (c: Context<Env>, result: { ok: true } | { status: 40
 const CUSTOMER_COOKIE = `${APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_customer`
 /** The SHA-256 of the customer's session token, as stored; null when there is none. */
 export const customerHash = (c: Context<Env>) => sessionHash(getCookie(c, CUSTOMER_COOKIE) ?? null)
-export function customerCookie(c: Context<Env>, token: string | null) {
-  setCookie(c, CUSTOMER_COOKIE, token ?? '', { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/', maxAge: token ? SESSION_DAYS * 86400 : 0 })
+export function customerCookie(c: Context<Env>, token: string | null, maxAge = SESSION_DAYS * 86400) {
+  setCookie(c, CUSTOMER_COOKIE, token ?? '', { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/', maxAge: token ? maxAge : 0 })
 }
 /** Answers a customer-account result: a session sets the cookie; field errors are 422. */
 export function accountAnswer(c: Context<Env>, result: { token: string } | { ok: true } | { errors: Record<string, string> } | { error: string; status: 400 | 401 | 422 | 429 | 503 }, created = false) {

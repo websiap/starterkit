@@ -3,7 +3,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
-import type { Customer, CustomerAddress, CustomerAddressInput, CustomerInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
+import type { Customer, CustomerAddress, CustomerAddressInput, CustomerEvent, CustomerInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 /** Orders whose money counts in Total Belanja. */
@@ -44,7 +44,10 @@ export function getCustomer(sql: SqlStorage, code: string): Customer | null {
   const orders = sql.exec<CustomerOrder>(`SELECT number, total, payment_status, shipping_status, created_at FROM shopkit_orders WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT 100`, row.id).toArray()
   const totals = sql.exec<{ count: number; spent: number }>(`SELECT count(*) AS count, coalesce(sum(CASE WHEN payment_status IN ${SPENT} THEN total END), 0) AS spent
     FROM shopkit_orders WHERE customer_id = ?`, row.id).one()
+  const events = sql.exec<CustomerEvent>(`SELECT e.type, e.detail, u.username AS actor, e.at FROM shopkit_customer_events e LEFT JOIN users u ON u.id = e.actor_id
+    WHERE e.customer_id = ? ORDER BY e.at DESC, e.id DESC LIMIT 50`, row.id).toArray()
   return {
+    events,
     code: row.code, firstName: row.first_name, lastName: row.last_name, email: row.email, phone: row.phone, newsletter: !!row.newsletter, type: row.type,
     tags: JSON.parse(row.tags) as string[], notes: row.notes, addresses, createdAt: row.created_at, orderCount: totals.count, totalSpent: totals.spent, orders,
   }
@@ -103,6 +106,7 @@ export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | nu
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_sessions WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)
+  sql.exec('DELETE FROM shopkit_customer_events WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_orders SET customer_id = NULL WHERE customer_id = ?', row.id)
   return { ok: true }
 }
