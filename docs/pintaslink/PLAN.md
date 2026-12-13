@@ -55,9 +55,9 @@ Result: the owner sees what works.
 
 ## Phase 5: go live
 
-- [ ] MCP tools `pintaslink.*` (list, create, edit, statistics), following `src/features/notes/tools.ts`.
+- [x] MCP tools `pintaslink.*` (list, create, edit, statistics), following `src/features/notes/tools.ts`.
 - [ ] Choose the short domain (the owner) and set `pintaslink.baseUrl` **before printing any QR**.
-- [ ] README: short setup notes for the owner.
+- [x] README: short setup notes for the owner.
 - [ ] Deploy (ask first) and check what local workerd cannot show: `request.cf` city, a WhatsApp preview not being counted, a real phone scan, rows written in the dashboard.
 
 ## Later
@@ -67,3 +67,4 @@ Expiry and passwords, CSV import and export, UTM builder, QR logo, QR batches, p
 ## Log
 
 - 2026-12-13: project named and created; routing and write cost proven with a temporary plugin (removed); documents written. The owner narrowed the scope to personal use, so ownership rules and the release to the installer were dropped.
+- 2026-12-13: phases 1 to 4 built, and phase 5 up to the deploy. The write-cost test caught a third row per visit from `AUTOINCREMENT`; ids are now worked out by the code.

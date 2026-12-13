@@ -7,6 +7,6 @@ Read with `AGENTS.md`. Reading order: `docs/pintaslink/HANDOFF.md`, `docs/pintas
 - `routes/public/[code].tsx` calls `next()` for reserved and unknown codes; without it `/login`, `/app` and `/admin` disappear.
 - Redirects are 302 with `no-store`, never 301 or 308. Resolving is a `read`; recording runs in `waitUntil` and can never fail a redirect.
 - Never store an IP address or a full user agent.
-- A recorded visit writes 2 rows. Adding an index or a table write to that path changes the capacity in SPEC 9: update it in the same change.
+- A recorded visit writes 2 rows. Adding an index, `AUTOINCREMENT`, or a table write to that path changes the capacity in SPEC 9: update it in the same change.
 - UI words: Link, Kode, Klik, Scan QR, Kunjungan, Pengunjung harian. Never call daily visitors "pengunjung unik" over a longer range.
 - Do not use Bitly's name, logo, text or styles in the product.

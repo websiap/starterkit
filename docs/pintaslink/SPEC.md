@@ -57,6 +57,7 @@ Deleting asks for confirmation, removes the statistics, the title, tags and dest
 
 ### List and form
 
+- `/app` has a one-field form, the last 30 days, and the latest links.
 - `/app/links`: search (code, title, destination), filters (state, tag, created date), sort by created date or visits, server-side pages. Row actions: copy, QR, statistics, edit, archive, delete.
 - Create asks for the destination first; code, title and tags are optional. After saving, the short link is shown with "Salin" and "Lihat QR".
 - Tags: up to 10 per link, 1–30 characters each, kept as rows of the link, not a separate managed list.
@@ -76,7 +77,7 @@ Checked on 2026-12-13 with a temporary plugin under Vitest: `GET` and `HEAD /abc
 
 ### What is counted
 
-Counted: `GET` requests to an active or archived link. Not counted: `HEAD`, prefetches (`Sec-Purpose` or `Purpose` containing `prefetch`), an empty user agent, and known bots and link previews (WhatsApp, facebookexternalhit, TelegramBot, Twitterbot, Slackbot, Discordbot, LinkedInBot, Googlebot, bingbot, and generic `bot|crawler|spider|preview`). They are still redirected. In-app browsers (Instagram, Facebook, TikTok) are people and are counted; tests keep real examples of both kinds.
+Counted: `GET` requests to an active or archived link. Not counted: `HEAD`, prefetches (`Sec-Purpose`, `Purpose` or `X-Purpose`), an empty user agent, and known bots and link previews (WhatsApp, facebookexternalhit, TelegramBot, Twitterbot, Slackbot, Discordbot, LinkedInBot, Googlebot, bingbot, and generic `bot|crawler|spider|preview`). They are still redirected. In-app browsers (Instagram, Facebook, TikTok) are people and are counted; tests keep real examples of both kinds.
 
 ## 6. QR codes
 
@@ -114,9 +115,10 @@ All tables and migrations start with `pintaslink_`.
 | `pintaslink_rollup` | one row: last day rolled up, last visit `id` covered | |
 
 - Recording a visit writes one `pintaslink_visits` row and updates one `pintaslink_daily` row, in one transaction.
-- The plugin's `alarm` rolls up each finished day into `visitors` and `pintaslink_breakdown`, moves the watermark in the same transaction (running twice changes nothing), then deletes raw visits more than 7 days old. Recording schedules the alarm when none is set, so a restored database recovers by itself.
+- The plugin's `alarm` runs at 00:05 in the zone of the settings. It rolls up each finished day into `visitors` and `pintaslink_breakdown`, moves the watermark in the same transaction (running twice changes nothing), then deletes raw visits more than 7 days old. Recording schedules the alarm when none is set, so a restored database recovers by itself.
 - A read combines rolled-up days with the raw visits after the watermark, so a late alarm never makes a chart wrong.
-- A visit carries the day it was computed with. The rollup waits one hour past midnight, so a late write does not land in a closed day.
+- The day is worked out in the Durable Object when the visit is written, and never falls before the latest visit's day or a closed day (the time zone moved west), so a closed day never changes.
+- Visit ids are worked out by the code, past the last one rolled up: SQLite would start again at 1 after old visits are deleted, and `AUTOINCREMENT` writes a row of its own on every insert.
 - Backups include every table; raw visits hold no IP.
 
 ## 9. Capacity
@@ -129,7 +131,7 @@ Cloudflare's published limits, read 2026-12-13: Free allows 100,000 Durable Obje
 | Rows written later | 1 (deleting the raw row) + 0 to 5 breakdown rows |
 | Durable Object requests | 3: the starter's `publicSettings` for every page, resolve, record |
 
-So the Free plan carries an estimated **12,000 visits a day at worst** (many links with one visit each: 8 rows a visit) and at most about 33,000 (few busy links). Past a daily limit Cloudflare refuses further operations until 00:00 UTC, and **redirects fail too**, not only the counting. That is far above expected personal use; move to Workers Paid before printing a QR for a large audience. An index on `pintaslink_visits` would add a row per visit: do not add one without redoing this table.
+So the Free plan carries an estimated **12,000 visits a day at worst** (many links with one visit each: 8 rows a visit) and at most about 33,000 (few busy links). Past a daily limit further operations on the Durable Object may fail until 00:00 UTC, so **redirects can fail too**, not only the counting. That is far above expected personal use; move to Workers Paid before printing a QR for a large audience. An index or `AUTOINCREMENT` on `pintaslink_visits` adds a row per visit; `visits.test.ts` fails when recording writes more than 2. Reading 90 days of 1,000 links and 100,000 visits takes about 0.3 s locally (`stats.test.ts`).
 
 KV, Analytics Engine and Queues are not used: personal traffic does not need them, and SQLite keeps everything in one backup.
 
@@ -143,6 +145,8 @@ KV, Analytics Engine and Queues are not used: personal traffic does not need the
 
 `baseUrl` may be a second custom domain of the same Worker (`go.brand.id` beside `app.brand.id`). It only changes the links and QR codes shown; both domains serve everything.
 
+All three are public settings: every page already reads those, so a redirect costs no extra read, and none is secret.
+
 ## 11. Server API
 
 All need a session (the starter's default).
@@ -153,14 +157,15 @@ All need a session (the starter's default).
 | `GET, PATCH, DELETE /api/pintaslink/links/:id` | read, edit (destination, title, tags, state, QR style), delete |
 | `GET /api/pintaslink/links/:id/stats` | one link's statistics |
 | `GET /api/pintaslink/stats` | overview |
+| `GET /api/pintaslink/tags` | tags in use |
+
+MCP tools, for the admin only: `pintaslink.list`, `create`, `update`, `stats`. Deleting stays in the app, because it ends printed QR codes and cannot be undone.
 
 RPC methods are prefixed `pintaslink`. Listing, resolve and statistics are `read`; creating, editing, deleting and recording are `write`.
 
-## 12. Decisions to confirm
+## 12. Decisions
 
-Defaults chosen while writing; cheap to change before the phase named.
-
-| Question | Default | Before |
+| Question | Decision | Built in |
 |---|---|---|
 | Can a deleted code be used again? | never | Phase 1 |
 | How long are raw visits kept? | 7 days; nothing reads them after the rollup (the first idea was 90) | Phase 3 |

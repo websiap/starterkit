@@ -1,3 +1,22 @@
+# PintasLink
+
+A personal link shortener on Cloudflare Workers: short links whose destination can change, a QR code for each, and visit statistics. One owner, one Worker, your own domain. Contract and plan: [docs/pintaslink/](docs/pintaslink/HANDOFF.md). The rest of this file is the starter it is built on.
+
+## Set up PintasLink
+
+1. `bun install`, `bun run dev`, and make the admin account on `/setup`.
+2. `bun run deploy` creates the missing secrets, builds, and publishes the Worker.
+3. In the Cloudflare dashboard, give the Worker a custom domain. A short one is worth it: every link and QR code carries it. It may be a second domain beside the one you open the app on.
+4. In **Pengaturan → Link pendek**, set **Domain link pendek** (`https://go.example.id`) **before you print a QR code**: a printed code keeps the domain it was made with.
+
+Things to know:
+
+- **Free plan limits.** Cloudflare's free plan allows 100,000 rows written to the database a day, and a visit costs between 3 and 8. That is about 12,000 visits a day in the worst case. Past a daily limit operations on the database may fail until 00:00 UTC (07.00 WIB), so the redirects can stop too, not only the counting. Use Workers Paid before printing a QR code for a large audience.
+- **What is counted.** People opening a link; a QR scan is told apart by the `?q` in the code. Link previews (WhatsApp, Telegram), crawlers, and prefetches are redirected but not counted.
+- **Privacy.** IP addresses and full user agents are never stored. Visitors are told apart by a hash that changes every day and for each link.
+- **Keep `AUTH_PEPPER`.** Besides passwords it seasons that hash.
+- A deleted link keeps its code, so a printed code never leads to somebody else's page. Archive a link to tidy the list: it keeps working.
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
