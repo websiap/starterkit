@@ -111,12 +111,12 @@ function DomainForm({ installation }: { installation: Installation }) {
         <h3 className="text-sm font-medium">Tambah domain</h3>
         <div className="space-y-2">
           <Label htmlFor="prefix">Alamat domain</Label>
-          <div className="flex h-9 overflow-hidden rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
-            <Input id="prefix" className="h-full min-w-0 flex-1 rounded-none border-0 text-right shadow-none focus-visible:ring-0 dark:bg-transparent" value={prefix} onChange={event => setPrefix(event.target.value)} placeholder="toko" autoComplete="off" spellCheck={false} aria-invalid={invalid ? true : undefined} aria-describedby="prefix-help" />
+          <div className="flex flex-col overflow-hidden rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 sm:h-9 sm:flex-row dark:bg-input/30">
+            <Input id="prefix" className="h-10 min-w-0 flex-1 rounded-none border-0 shadow-none focus-visible:ring-0 sm:h-full sm:text-right dark:bg-transparent" value={prefix} onChange={event => setPrefix(event.target.value)} placeholder="toko" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" aria-invalid={invalid ? true : undefined} aria-describedby="prefix-help" />
             {zones.length === 1
-              ? <span className="flex items-center border-l bg-muted px-3 text-sm text-muted-foreground">.{zones[0].name}</span>
+              ? <span className="flex min-h-9 items-center border-t bg-muted px-3 text-sm break-all text-muted-foreground sm:min-h-0 sm:border-t-0 sm:border-l">.{zones[0].name}</span>
               : <Select value={zoneId} onValueChange={setZoneId}>
-                <SelectTrigger aria-label="Domain utama" className="h-full rounded-none border-0 border-l bg-muted shadow-none focus-visible:ring-0"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Domain utama" className="h-10 w-full rounded-none border-0 border-t bg-muted shadow-none focus-visible:ring-0 sm:h-full sm:w-auto sm:border-t-0 sm:border-l"><SelectValue /></SelectTrigger>
                 <SelectContent>{zones.map(entry => <SelectItem key={entry.id} value={entry.id}>.{entry.name}</SelectItem>)}</SelectContent>
               </Select>}
           </div>

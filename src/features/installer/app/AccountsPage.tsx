@@ -6,12 +6,12 @@ import { ArrowLeft, BarChart3, CircleAlert, KeyRound, Loader2, LockKeyhole, Refr
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { PasswordInput } from '@/ui/PasswordInput'
 import type { Installation, MyInstallations } from '../contract'
 import { changeVaultPassphrase, createVault, forgetAccount, rememberAccount, resetVault, unlockVault, type Account } from '../deploy/connections'
 import { MIN_PASSPHRASE } from '../deploy/vault'
-import { ConnectNew, Permissions, TokenBadge, accountStatus, until } from './Accounts'
+import { ConnectNew, ForgetTokenDialog, Permissions, TokenBadge, accountStatus, until } from './Accounts'
 import { useConnections, useVault } from './Connect'
 import { addressOf } from './Home'
 import { AccountUsage } from './Usage'
@@ -21,7 +21,7 @@ import { AccountUsage } from './Usage'
 
 const message = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : fallback
 
-function PassphraseForm({ label, confirm, busyLabel, onSubmit }: { label: string; confirm: boolean; busyLabel: string; onSubmit: (passphrase: string) => Promise<void> }) {
+function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { label: string; confirm: boolean; busyLabel: string; onSubmit: (passphrase: string) => Promise<void>; onCancel?: () => void }) {
   const [passphrase, setPassphrase] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
@@ -38,14 +38,17 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit }: { label: string
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
         <Label htmlFor="vault-passphrase">Sandi sinkronisasi</Label>
-        <Input id="vault-passphrase" type="password" autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required value={passphrase} onChange={event => setPassphrase(event.target.value)} />
+        <PasswordInput id="vault-passphrase" autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required value={passphrase} onChange={event => setPassphrase(event.target.value)} />
       </div>
       {confirm && <div className="space-y-1.5">
         <Label htmlFor="vault-passphrase-again">Ulangi sandi</Label>
-        <Input id="vault-passphrase-again" type="password" autoComplete="new-password" required value={again} onChange={event => setAgain(event.target.value)} />
+        <PasswordInput id="vault-passphrase-again" autoComplete="new-password" required value={again} onChange={event => setAgain(event.target.value)} />
       </div>}
     </div>
-    <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}{busy ? busyLabel : label}</Button>
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}{busy ? busyLabel : label}</Button>
+      {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Batal</Button>}
+    </div>
   </form>
 }
 
@@ -56,12 +59,11 @@ function CreateVault({ accountId, onDone }: { accountId: string; onDone: () => v
   return <div className="space-y-3 rounded-md border bg-muted/40 p-3">
     <p className="text-sm text-muted-foreground">{VAULT_ABOUT}</p>
     <p className="text-sm">Buat sandi sinkronisasi, minimal {MIN_PASSPHRASE} karakter. <strong>Sandi ini tidak bisa dipulihkan</strong>: bila lupa, sinkronisasi dimatikan dan token dihubungkan lagi.</p>
-    <PassphraseForm label="Aktifkan sinkronisasi" busyLabel="Mengaktifkan…" confirm onSubmit={async passphrase => {
+    <PassphraseForm label="Aktifkan sinkronisasi" busyLabel="Mengaktifkan…" confirm onCancel={onDone} onSubmit={async passphrase => {
       await createVault(passphrase)
       rememberAccount(accountId, true)
       onDone()
     }} />
-    <Button size="sm" variant="ghost" onClick={onDone}>Batal</Button>
   </div>
 }
 
@@ -89,7 +91,7 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
         <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => setResetting(true)}>Lupa sandi sinkronisasi?</Button>
       </>
       : vault.state === 'open' ? changing
-        ? <PassphraseForm label="Simpan sandi baru" busyLabel="Menyimpan…" confirm onSubmit={async passphrase => { await changeVaultPassphrase(passphrase); setChanging(false) }} />
+        ? <PassphraseForm label="Simpan sandi baru" busyLabel="Menyimpan…" confirm onCancel={() => setChanging(false)} onSubmit={async passphrase => { await changeVaultPassphrase(passphrase); setChanging(false) }} />
         : <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setChanging(true)}><KeyRound />Ganti sandi sinkronisasi</Button>
           <Button size="sm" variant="ghost" onClick={() => setResetting(true)}><Trash2 />Matikan sinkronisasi</Button>
@@ -116,6 +118,7 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
   const vault = useVault()
   const [connecting, setConnecting] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [forgetting, setForgetting] = useState(false)
   const connection = status.connection
   return <li className="space-y-3 rounded-lg border p-4">
     <div className="flex flex-wrap items-center gap-2">
@@ -131,10 +134,11 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
       {connection?.via === 'token' && vault.state === 'open' && <Button size="sm" variant="outline" onClick={() => rememberAccount(account.id, !connection.remember)}>
         <RefreshCw />{connection.remember ? 'Hanya di perangkat ini' : 'Pakai juga di perangkat lain'}</Button>}
       {connection?.via === 'token' && vault.state === 'none' && !creating && <Button size="sm" variant="outline" onClick={() => setCreating(true)}><RefreshCw />Pakai juga di perangkat lain</Button>}
-      {connection && <Button size="sm" variant="ghost" onClick={() => forgetAccount(account.id)}><Trash2 />Lupakan token</Button>}
+      {connection && <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}><Trash2 />Lupakan token</Button>}
     </div>
     {creating && vault.state === 'none' && <CreateVault accountId={account.id} onDone={() => setCreating(false)} />}
-    {connecting && <ConnectNew onDone={() => setConnecting(false)} />}
+    {connecting && <ConnectNew onDone={() => setConnecting(false)} onCancel={() => setConnecting(false)} />}
+    <ForgetTokenDialog open={forgetting} onOpenChange={setForgetting} accountName={account.name} connection={connection} onConfirm={() => { forgetAccount(account.id); setForgetting(false) }} />
   </li>
 }
 
@@ -154,7 +158,7 @@ export default function AccountsPage() {
     return <div className="max-w-4xl space-y-6">
       <Button variant="link" size="sm" className="h-auto p-0" asChild><Link to="/app/akun"><ArrowLeft />Semua akun</Link></Button>
       <header className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">{account?.name ?? 'Akun Cloudflare'}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{account?.name ?? 'Akun Cloudflare'}</h1>
         <p className="text-muted-foreground">Pemakaian sumber daya akun ini.</p>
       </header>
       {installations.isPending ? <Loader2 className="animate-spin" /> : account ? <AccountUsage accountId={account.id} />
@@ -163,7 +167,7 @@ export default function AccountsPage() {
   }
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-1">
-      <h1 className="text-3xl font-semibold tracking-tight">Akun Cloudflare</h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Akun Cloudflare</h1>
       <p className="text-muted-foreground">Satu token per akun. Token dipakai dari browser Anda untuk memasang dan mengelola aplikasi.</p>
     </header>
     <VaultPanel remembered={remembered} top />
@@ -171,7 +175,7 @@ export default function AccountsPage() {
     {installations.isPending ? <Loader2 className="animate-spin" /> : <ul className="space-y-3">
       {accounts.map(account => <AccountRow key={account.id} account={account} apps={apps.filter(app => app.account_id === account.id)} />)}
     </ul>}
-    {adding ? <div className="rounded-lg border p-4"><ConnectNew onDone={() => setAdding(false)} /></div>
+    {adding ? <div className="rounded-lg border p-4"><ConnectNew onDone={() => setAdding(false)} onCancel={() => setAdding(false)} /></div>
       : <Button variant="outline" onClick={() => setAdding(true)}><KeyRound />{accounts.length ? 'Hubungkan akun lain' : 'Hubungkan akun Cloudflare'}</Button>}
     <VaultPanel remembered={remembered} top={false} />
   </div>

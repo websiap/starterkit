@@ -3,12 +3,13 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, Cloud, KeyRound, Loader2 } from 'lucide-react'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import type { InstallerConfig } from '../contract'
 import { CAN_LABELS, forgetAccount, isActive, type Account, type Can, type Connection } from '../deploy/connections'
-import { Connect, useAddToken, useConnections, type Wanted } from './Connect'
+import { Connect, useAddToken, useConnections, useVault, type Wanted } from './Connect'
 
 // The member's Cloudflare accounts in /app: a strip above the launcher (to the accounts page, AccountsPage.tsx), the
 // account bar of an app's sheet, and the inline panel it shows when an action needs a token it does not have.
@@ -78,7 +79,7 @@ export function AccountsStrip({ accounts }: { accounts: Account[] }) {
   </Link>
 }
 
-export function ConnectNew({ onDone, returnTo = '/app/akun' }: { onDone?: () => void; returnTo?: string }) {
+export function ConnectNew({ onDone, onCancel, returnTo = '/app/akun' }: { onDone?: () => void; onCancel?: () => void; returnTo?: string }) {
   const config = useInstallerConfig()
   const { add, busy, error, dialog } = useAddToken()
   const [redirecting, setRedirecting] = useState(false)
@@ -86,26 +87,62 @@ export function ConnectNew({ onDone, returnTo = '/app/akun' }: { onDone?: () => 
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
     {config.data ? <Connect config={config.data} busy={busy || redirecting} setBusy={setRedirecting} resume={{ app: '', worker: '', returnTo }}
       onConnected={token => void add(token).then(saved => { if (saved) onDone?.() })} /> : <Loader2 className="animate-spin" />}
+    {onCancel && <div className="flex justify-end">
+      <Button type="button" size="sm" variant="ghost" disabled={busy || redirecting} onClick={onCancel}>Batal</Button>
+    </div>}
     {dialog}
   </div>
+}
+
+/** Confirmation before forgetting a Cloudflare token (avoids accidental single-tap wipes on phones). */
+export function ForgetTokenDialog({ open, onOpenChange, accountName, connection, onConfirm }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  accountName: string
+  connection: Connection | null
+  onConfirm: () => void
+}) {
+  const vault = useVault()
+  const synced = connection?.via === 'token' && connection.remember && vault.state === 'open'
+  const shared = (connection?.accounts.length ?? 0) > 1
+  return <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Lupakan token {accountName}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Token ini akan dihapus dari browser{synced ? ' dan dari sinkronisasi perangkat lain' : ''}.{shared ? ` Token yang sama dipakai oleh ${connection!.accounts.length} akun Cloudflare, semuanya akan terputus.` : ''} Aplikasi Anda di Cloudflare tetap berjalan, dan Anda bisa menghubungkan token lagi kapan saja.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Batal</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={onConfirm}>Lupakan token</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 }
 
 /** The top of an app's sheet: its Cloudflare account, whether this browser has a token for it, and what it may do. */
 export function AccountBar({ accountId, accountName, returnTo }: { accountId: string; accountName: string; returnTo: string }) {
   const status = accountStatus(useConnections(), accountId)
   const [open, setOpen] = useState(false)
+  const [forgetting, setForgetting] = useState(false)
   const lacking = status.can ? (Object.keys(CAN_LABELS) as (keyof Can)[]).filter(key => !status.can![key]) : []
-  return <div className="space-y-3 rounded-lg border bg-muted/40 px-3 py-2">
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <Cloud className="size-4 text-muted-foreground" />
-      <span className="min-w-0 truncate">{accountName}</span>
-      <TokenBadge status={status} />
-      {lacking.length > 0 && <span className="text-xs text-muted-foreground">tanpa izin {lacking.map(key => CAN_LABELS[key]).join(', ')}</span>}
-      <Button variant="link" size="sm" className="ml-auto h-auto p-0" onClick={() => setOpen(value => !value)} aria-expanded={open}>
-        {open ? 'Tutup' : status.active ? 'Ganti token' : 'Hubungkan'}
-      </Button>
-      {status.connection && !open && <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => forgetAccount(accountId)}>Lupakan</Button>}
+  return <div className="space-y-3 rounded-lg border bg-muted/40 p-3">
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <Cloud className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate font-medium">{accountName}</span>
+        <TokenBadge status={status} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button variant={status.active ? 'outline' : 'default'} size="sm" onClick={() => setOpen(value => !value)} aria-expanded={open}>
+          {open ? 'Tutup' : status.active ? 'Ganti token' : 'Hubungkan'}
+        </Button>
+        {status.connection && !open && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}>Lupakan</Button>}
+      </div>
     </div>
-    {open && <div className="border-t pt-3"><ConnectNew returnTo={returnTo} onDone={() => setOpen(false)} /></div>}
+    {lacking.length > 0 && <p className="text-xs text-muted-foreground">Tanpa izin: {lacking.map(key => CAN_LABELS[key]).join(', ')}</p>}
+    {open && <div className="border-t pt-3"><ConnectNew returnTo={returnTo} onDone={() => setOpen(false)} onCancel={() => setOpen(false)} /></div>}
+    <ForgetTokenDialog open={forgetting} onOpenChange={setForgetting} accountName={accountName} connection={status.connection} onConfirm={() => { forgetAccount(accountId); setForgetting(false) }} />
   </div>
 }

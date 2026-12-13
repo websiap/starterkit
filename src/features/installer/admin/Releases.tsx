@@ -133,10 +133,10 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
       </div>
 
       <div className="space-y-2">
-        <Label>Ikon</Label>
-        <div className="grid grid-cols-8 gap-1.5" role="radiogroup" aria-label="Ikon">
-          {(Object.keys(APP_ICONS) as AppIconKey[]).map(key => <button key={key} type="button" role="radio" aria-checked={draft.icon === key} title={APP_ICONS[key].label}
-            className={`rounded-xl p-0.5 ring-offset-2 transition ${draft.icon === key ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'}`} onClick={() => set('icon', key)}>
+        <Label>Ikon <span className="font-normal text-muted-foreground">· {APP_ICONS[draft.icon].label}</span></Label>
+        <div className="grid grid-cols-5 gap-2 sm:grid-cols-7" role="radiogroup" aria-label="Ikon">
+          {(Object.keys(APP_ICONS) as AppIconKey[]).map(key => <button key={key} type="button" role="radio" aria-checked={draft.icon === key} aria-label={APP_ICONS[key].label} title={APP_ICONS[key].label}
+            className={`flex min-h-11 min-w-11 items-center justify-center rounded-xl p-1 ring-offset-2 transition ${draft.icon === key ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'}`} onClick={() => set('icon', key)}>
             <AppIcon icon={key} className="size-9" />
           </button>)}
         </div>
@@ -178,7 +178,7 @@ export default function Releases() {
 
   return <div className="max-w-5xl space-y-6">
     <header className="space-y-1">
-      <h1 className="text-3xl font-semibold tracking-tight">Rilis</h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Rilis</h1>
       <p className="text-muted-foreground">Rilis diunggah oleh alur kerja rilis ke bucket R2 installer. Di sini Anda memilih yang tampil ke pengguna, versi yang ditawarkan, dan cara menampilkannya.</p>
     </header>
     {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error.message}</AlertDescription></Alert>

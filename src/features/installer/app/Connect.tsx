@@ -5,8 +5,8 @@ import { ChevronRight, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-rea
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { PasswordInput } from '@/ui/PasswordInput'
 import type { Workspace } from '@/ui/shared'
 import type { InstallerConfig } from '../contract'
 import { CAN_LABELS, connections, openMember, prepareConnection, saveConnection, subscribe, vaultStatus, type Connection, type NewToken, type VaultStatus } from '../deploy/connections'
@@ -155,7 +155,9 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
         <div className="space-y-1.5">
           <Label htmlFor="api-token">Tempel token</Label>
           <div className="flex gap-2">
-            <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
+            <div className="min-w-0 flex-1">
+              <PasswordInput id="api-token" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} placeholder="Tempel API token Cloudflare" />
+            </div>
             <Button type="submit" variant={oauth ? 'outline' : 'default'} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai</Button>
           </div>
         </div>

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { PasswordInput } from '@/ui/PasswordInput'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { kitNamespaceTitle, releaseSize, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
@@ -111,6 +112,15 @@ export default function Installer() {
   const kitNeeded = !installed || (!!secrets && Object.keys(secrets).length > 0)
   const ready = !!secrets && (kitSaved || !!kitStored || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
   const stage: Stage = !cf ? 'connect' : !picked || !bundle ? 'choose' : !ready || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
+
+  // Closing the tab mid-install would leave Cloudflare half configured until the next retry.
+  const installing = stage === 'install' && busy
+  useEffect(() => {
+    if (!installing) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [installing])
 
   useEffect(() => {
     getJson<InstallerConfig>('/api/installer/config').then(async loaded => {
@@ -256,7 +266,7 @@ export default function Installer() {
 
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-2">
-      <h1 className="text-3xl font-semibold tracking-tight">Pasang aplikasi ke akun Cloudflare Anda</h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pasang aplikasi ke akun Cloudflare Anda</h1>
       <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Websiap tidak menyimpan rahasia aplikasi, dan tidak bisa membaca token Anda.</p>
     </header>
 
@@ -311,7 +321,7 @@ export default function Installer() {
               const problem = value ? secretProblem(secret, value) : null
               return <div key={secret.name} className="space-y-2">
                 <Label htmlFor={`secret-${secret.name}`}>{secret.name}</Label>
-                <Input id={`secret-${secret.name}`} type="password" autoComplete="off" value={value} required minLength={secret.min} aria-invalid={!!problem}
+                <PasswordInput id={`secret-${secret.name}`} autoComplete="off" value={value} required minLength={secret.min} aria-invalid={!!problem}
                   onChange={event => setTyped(old => ({ ...old, [secret.name]: event.target.value }))} />
                 {secret.help && <p className="text-xs whitespace-pre-line text-muted-foreground">{secret.help}</p>}
                 {problem && <p className="text-xs text-destructive">{problem}</p>}
@@ -361,6 +371,7 @@ export default function Installer() {
     <Section number={4} title={upgrading ? 'Perbarui' : 'Pasang'} active={stage === 'install'}>
       {stage === 'install' && <CardContent className="space-y-4">
         <StepList steps={steps} />
+        {busy && <p className="text-xs text-muted-foreground">Jangan tutup halaman ini sampai selesai.</p>}
         {!busy && !result && <Button onClick={() => void run()}>Coba lagi</Button>}
         {result && recordProblem && <Alert><CircleAlert /><AlertTitle>Belum tercatat di Aplikasi saya</AlertTitle><AlertDescription>{recordProblem} Aplikasinya sendiri sudah berjalan; memperbaruinya nanti akan mencatatnya.</AlertDescription></Alert>}
         {result && !recordProblem && <p className="text-sm text-muted-foreground">Tercatat di <Link className="underline" to="/app">Aplikasi saya</Link>.</p>}

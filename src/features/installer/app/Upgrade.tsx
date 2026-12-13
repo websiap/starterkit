@@ -5,8 +5,8 @@ import { ArrowRight, CheckCircle2, Circle, CircleAlert, Download, ExternalLink, 
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { PasswordInput } from '@/ui/PasswordInput'
 import { canExportBackup, type Installation, type InstallationInput, type Offer, type Probe } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
@@ -203,7 +203,7 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
         const issue = value ? secretProblem(secret, value) : null
         return <div key={secret.name} className="space-y-2">
           <Label htmlFor={`upgrade-${secret.name}`}>{secret.name}</Label>
-          <Input id={`upgrade-${secret.name}`} type="password" autoComplete="off" value={value} required minLength={secret.min} aria-invalid={!!issue}
+          <PasswordInput id={`upgrade-${secret.name}`} autoComplete="off" value={value} required minLength={secret.min} aria-invalid={!!issue}
             onChange={event => setTyped(old => ({ ...old, [secret.name]: event.target.value }))} />
           {secret.help && <p className="text-xs whitespace-pre-line text-muted-foreground">{secret.help}</p>}
           {issue && <p className="text-xs text-destructive">{issue}</p>}

@@ -11,4 +11,6 @@ export default {
   disabled: ['home', 'notes', 'mcp'],
   // The installer's admin pages come first (src/features/installer/client.ts); the starter's, opened less often, below.
   nav: { group: { '/admin/users': 'Sistem', '/admin/settings': 'Sistem', '/admin/backup': 'Sistem' } },
+  // Bottom bar on phones for both areas (mobileNavSplit keeps only the active area's entries).
+  mobileNav: { primary: ['/app', '/app/pasang', '/app/akun', '/admin', '/admin/rilis', '/admin/pemasangan'] },
 } satisfies ProjectConfig

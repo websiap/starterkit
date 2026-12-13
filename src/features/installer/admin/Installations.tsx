@@ -16,7 +16,7 @@ export default function Installations() {
 
   return <div className="max-w-6xl space-y-6">
     <header className="space-y-1">
-      <h1 className="text-3xl font-semibold tracking-tight">Pemasangan</h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pemasangan</h1>
       <p className="text-muted-foreground">Catatan pemasangan dan pembaruan oleh pengguna. Installer tidak bisa mengakses aplikasi mereka: tidak ada token yang disimpan.</p>
     </header>
     {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error.message}</AlertDescription></Alert>

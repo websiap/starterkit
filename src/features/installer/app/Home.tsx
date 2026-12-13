@@ -176,7 +176,7 @@ export default function Home() {
   return <div className="max-w-5xl space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Aplikasi saya</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Aplikasi saya</h1>
         <p className="text-muted-foreground">Halo, {user.username}. Aplikasi ini berjalan di akun Cloudflare Anda sendiri, bersama datanya.</p>
       </div>
       <Button asChild><Link to="/app/pasang"><PackagePlus />Pasang aplikasi</Link></Button>
