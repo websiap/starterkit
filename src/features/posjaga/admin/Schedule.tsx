@@ -39,7 +39,7 @@ function Form({ saved }: { saved: Slot[] }) {
   return <form onSubmit={save} className="space-y-4">
     <FormError>{error}</FormError>
     <ul className="space-y-3">{slots.map((slot, index) => <li key={slot.id} className="grid grid-cols-2 items-end gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_8rem_8rem_auto]">
-      <div className="col-span-2 space-y-2 sm:col-span-1"><Label htmlFor={`name-${slot.id}`}>Nama</Label><Input id={`name-${slot.id}`} required maxLength={40} disabled={busy} value={slot.name} onChange={(event) => set(index, { name: event.target.value })} /></div>
+      <div className="col-span-2 space-y-2 sm:col-span-1"><Label htmlFor={`name-${slot.id}`}>Nama</Label><Input id={`name-${slot.id}`} required maxLength={30} disabled={busy} value={slot.name} onChange={(event) => set(index, { name: event.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor={`starts-${slot.id}`}>Mulai</Label><Input id={`starts-${slot.id}`} type="time" required disabled={busy} value={slot.starts} onChange={(event) => set(index, { starts: event.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor={`ends-${slot.id}`}>Selesai</Label><Input id={`ends-${slot.id}`} type="time" required disabled={busy} value={slot.ends} onChange={(event) => set(index, { ends: event.target.value })} /></div>
       <Button type="button" variant="ghost" size="icon" aria-label={`Hapus shift ${slot.name}`} disabled={busy || slots.length === 1} onClick={() => setSlots(slots.filter((_, at) => at !== index))}><Trash2 /></Button>

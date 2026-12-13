@@ -4,24 +4,27 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 
 ## Where things stand (2026-12-14)
 
-- The branch was made from `main` at `55b7076ad`, with the project names set. `bun run check`, `bun run test`
-  (611 passed, 1 skipped), and `init-project --check` passed on that tree.
-- The documents are written. **No feature code yet.** The branch is local: not pushed, nothing deployed.
+- Phases 0 to 5 are built: the server, the offline outbox, the officer's app, and the admin's pages. `bun run check`,
+  `bun run test`, and `bun run build` pass. The branch is local: not pushed, nothing deployed.
+- M1 (pull request 19) and M2 (pull request 20, on top of 19) are open on `main` and already merged into this branch.
+  Until they are on `main`, `bun run init-project --check` lists their files as core edits. That is expected; the
+  comparison with `feat/admin-display-name` shows only files a project may change.
+- **Browser checks have only begun**: sign-in with a PIN, the forced PIN change, and the start screen work at 390 px.
 
 ## Next
 
-1. The user reviews SPEC.md: the rows marked "proposed" in section 1, and changes M1 (PIN) and M2 (names set by an
-   admin) on `main` in section 11.
-2. Then the open steps of phase 0, and phase 1. Phase M can run beside phases 1–3.
+1. Browser checks in ego-browser: PLAN 2.6, 3.7, 4.5, and 6.1.
+2. After pull requests 19 and 20 are merged: `bun run sync-main`.
+3. Real phones (PLAN 6.2), then deploy or release when the user asks.
 
 ## Good to know
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-posjaga`. The main checkout stays on `main`; when this branch was
-  made, the local `main` was two commits behind `origin/main`.
-- Old app: `/Users/fadlee/Projects/darsya-satpam` (private repository, commit `93195ae`). Read only. Its specs in
-  `docs/` explain the incident and photo rules. Its tests run with `bun test src`; here they become Vitest tests.
-- The service worker is for production builds only, so offline checks need `bun run build` and `bun run preview`, not
-  `bun run dev`. Camera, microphone, and GPS need HTTPS or `localhost`.
-- The old app had not been tested fully offline on a real phone. Treat its sync code as tested by unit tests only.
-- With a PIN, the local dev account of `AGENTS.md` (`Password123!@#`) stops working once M1 is synced; note the new one
-  here then.
+- Worktree: `/Users/fadlee/Projects/websiap-starterkit-posjaga`. Old app: `/Users/fadlee/Projects/darsya-satpam`, read only.
+- Local accounts in this worktree: `admin` (the password in `AGENTS.md`), officers `budi` (PIN 904173) and `agus`
+  (PIN 628471). Local data only.
+- Location, microphone, and camera open permission prompts of the browser. ego-browser hands control to the user at a
+  prompt, so allow location and microphone for the dev address before a check that uses them.
+- The service worker is for production builds only: offline checks need `bun run preview`, not `bun run dev`. Do not run
+  both at the same time.
+- The starter's users page writes "Member" where the project says "Petugas": its labels do not read `roleLabels`. A
+  change for `main`, not made.

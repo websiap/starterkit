@@ -1,3 +1,11 @@
+# PosJaga
+
+Branch `usecase/posjaga`: daily shift reports for the security post of one institution (a boarding school, a housing estate, an office), built on the starter below (branch `main`). Officers sign in with a 6-digit PIN on a phone, start a shift, record patrols, guests, and incidents as they happen, with photos and voice recordings, and send the report when the shift ends. The app works without a connection and sends everything later. Admins follow incidents, guests, and reports at `/admin`. The spec is [docs/posjaga/SPEC.md](docs/posjaga/SPEC.md); progress is in [docs/posjaga/PLAN.md](docs/posjaga/PLAN.md).
+
+Everything is one plugin, `src/features/posjaga/`; `home`, `notes`, and `mcp` are disabled. Photos and recordings are in R2 (binding `FILES`), so R2 must be enabled on the Cloudflare account. To take starter updates: `bun run sync-main`.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:

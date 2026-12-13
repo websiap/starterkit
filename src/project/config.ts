@@ -3,8 +3,8 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'PosJaga',
-  // The posjaga plugin serves /, /app, and /admin; there are no notes.
-  disabled: ['home', 'notes'],
+  // The posjaga plugin serves /, /app, and /admin. There are no notes and no tools for AI clients.
+  disabled: ['home', 'notes', 'mcp'],
   // Officers type a PIN on a phone; admins keep a password.
   memberPin: 6,
   roleLabels: { member: 'Petugas', admin: 'Admin' },

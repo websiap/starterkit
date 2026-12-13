@@ -17,12 +17,12 @@ Steps and status: [PLAN.md](./PLAN.md). Where the work stands: [HANDOFF.md](./HA
 | Name | PosJaga; Worker `posjaga`, class `PosjagaDb`, plugin `posjaga` | user |
 | Scope | Same features as the old app, plus the fixes in section 10 | user |
 | Old data | None imported | user |
-| Login | Username + 6-digit PIN, for officers and admins | user ("if possible"); needs change M1 on `main` |
+| Login | Officers: username + 6-digit PIN. Admins: username + password, never a PIN | user; `memberPin: 6` (M1) |
 | Reuse | Port old domain code and tests; take everything else from `main` or another branch | user |
-| Roles | Starter `member` = Petugas, `admin` = Admin | proposed |
-| Session | The starter's: 7 days from login (the old app ended after 12 idle hours) | proposed |
-| Shape | One plugin, `src/features/posjaga/` | proposed |
-| Institution's deploy | The starter's `bun run deploy` and web installer replace `sites/*.jsonc` and the old deploy tool | proposed |
+| Roles | Starter `member` = Petugas, `admin` = Admin | user |
+| Session | The starter's: 7 days from login (the old app ended after 12 idle hours) | user |
+| Shape | One plugin, `src/features/posjaga/` | default, not discussed |
+| Institution's deploy | The starter's `bun run deploy` and web installer replace `sites/*.jsonc` and the old deploy tool | default, not discussed |
 
 ## 2. People
 
@@ -149,7 +149,7 @@ reference for flow and wording, not for components.
 | Path | Content |
 |---|---|
 | `/app` | No shift: start screen. On shift: 1. cek kondisi pos, 2. catat saat terjadi (patroli, tamu masuk/keluar, kejadian; open incidents), 3. tutup shift |
-| `/app/close` | Closing questions, summary, submit. A single-task page without the bottom bar |
+| `/app/close` | Closing questions, summary, submit. A page with the bottom bar, so a half-answered form can be left (the answers are kept) |
 | `/app/guests` | Guests inside and this shift's visits; arrival, exit, overnight, detail |
 | `/app/history`, `/app/history/[id]` | Own submitted reports |
 | `/admin` | Open incidents, officers on duty, today's numbers. Refreshes every 20 s while visible, "Baru" since last seen |
@@ -160,7 +160,7 @@ reference for flow and wording, not for components.
 | `/admin/users`, `/admin/settings`, `/admin/brand`, `/admin/backup` | The starter's |
 
 Phone bar: officers get Shift, Tamu, Riwayat; admins Beranda, Laporan, Tamu, Kejadian. The rest is under "Lainnya".
-`/` redirects to `/app`. Plugins `home` and `notes` are disabled.
+`/` redirects to `/app`. Plugins `home`, `notes`, and `mcp` are disabled.
 
 Date filters use the viewer's local day: the browser sends the epoch seconds of its start and end.
 
@@ -195,13 +195,14 @@ Prefix `pj_`. Times are integer epoch seconds. Ids are the device's UUIDs unless
 | `GET /api/posjaga/state` | Officer snapshot: institution, schedule, open shift, guests, incidents |
 | `POST /api/posjaga/sync` | Operations |
 | `GET /api/posjaga/reports`, `/reports/[id]` | Own reports |
-| `PUT /api/posjaga/photos/[id]`, `PUT /api/posjaga/audio/[id]` | Uploads |
+| `PUT /api/posjaga/files/[id]` | Uploads: one route for photos and recordings, with `kind`, the record it belongs to, and `user_id` |
 | `GET /api/posjaga/files/[id]` (`?thumb=1`) | Files |
 | `GET /api/admin/posjaga/overview` | Admin home |
 | `GET /api/admin/posjaga/reports`, `/reports/[id]` | Reports |
 | `GET /api/admin/posjaga/guests`, `POST /guests/[id]/exit`, `POST /guests/[id]/overnight` | Guests |
 | `GET /api/admin/posjaga/incidents`, `/incidents/[id]`, `POST /incidents/[id]/updates` | Incidents |
 | `GET`, `PUT /api/admin/posjaga/schedule` | Schedule |
+| `GET /api/admin/posjaga/options` | Officers and slots for the filters |
 
 RPC methods are prefixed `posjaga`. Another account's record answers 404.
 
@@ -227,17 +228,15 @@ Left out on purpose: the `audit_log` table (never shown anywhere; exits and upda
 
 Each is its own pull request to `main` with the old behaviour as default, then `sync-main`.
 
-- **M1. PIN accounts.** `ProjectConfig` option `pinLength` (here 6): a new password must be exactly that many digits;
-  login, setup, users, profile, recovery, and backup screens say "PIN" and show a numeric keypad; "Generate acak" makes
-  digits; the strength meter is hidden. Today `passwordMinLength: 6` allows a PIN but cannot require one, and
-  `PasswordInput` gets no `inputMode`. The shared tests sign in with a long password, so they must take it from
-  `tests/helpers.ts`.
-  - A PIN has only 1,000,000 values. The starter allows 50 failed logins per name in 15 minutes from all clients
-    together; with `pinLength` this should be 10. The cost: someone who knows a username can lock it for 15 minutes.
-    Decide in the pull request.
-  - Until M1 is merged, the branch works with `passwordMinLength: 6`.
-- **M2. Names set by an admin.** Reports show officers' names. `users.display_name` exists, but only its owner can set
-  it. Let admins set it when adding and editing an account. Without a name, reports show the username.
+- **M1. PINs for members** (https://github.com/websiap/starterkit/pull/19). `ProjectConfig` option `memberPin: 6`: a
+  member's password must be exactly six digits, with a numeric keypad, and every screen says "PIN". Admins keep a
+  password. Changing an account's role asks for a new temporary PIN or password. Ten wrong logins per name in 15 minutes
+  are allowed, not 50, because a PIN has only 1,000,000 values; this also applies to admins' names, so that the answer
+  does not tell which names are admins. The cost: someone who knows a username can lock it for 15 minutes.
+- **M2. Names set by an admin** (https://github.com/websiap/starterkit/pull/20, on top of M1). Admins set
+  `display_name` when they add an account and may change it later. Without a name, reports show the username.
+
+Both are merged into this branch already, before `main` has them; see HANDOFF.
 
 ## 12. Reuse map
 
