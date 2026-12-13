@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, GitBranch } from 'lucide-react'
 import { shortAccountName } from '@/features/cf/admin/shared'
+import { workerSections } from '@/features/cf/admin/tabs'
 import type { Worker, WorkerDetail } from '@/features/cfworkers/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -39,6 +40,8 @@ export function WorkerSheet({ worker, onClose }: { worker: Worker | null; onClos
               <a key={u} className="flex items-center gap-1.5 text-sm hover:underline" href={u} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" />{u.replace(/^https:\/\//, '')}</a>)}
             {!worker?.domains.length && !d.workers_dev && <p className="text-sm text-muted-foreground">Tidak ada custom domain, dan workers.dev tidak aktif.</p>}
           </Section>
+
+          {worker && workerSections().map((S) => <S.Component key={S.id} accountId={worker.account_id} workerName={worker.name} />)}
 
           <Section title="Repo">
             {d.repo ? <div className="space-y-1 text-sm">

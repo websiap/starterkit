@@ -8,6 +8,6 @@ export default {
   areas: 'combined',
   siteLink: false,
   // The admin's work first; the starter's users, settings, and backup after.
-  nav: { order: ['/admin', '/admin/dns', '/admin/tunnel', '/admin/workers', '/admin/akun', '/admin/aktivitas'] },
+  nav: { order: ['/admin', '/admin/dns', '/admin/tunnel', '/admin/workers', '/admin/analytics', '/admin/akun', '/admin/aktivitas'] },
   mobileNav: { primary: ['/admin', '/admin/dns', '/admin/tunnel', '/admin/workers'] },
 } satisfies ProjectConfig

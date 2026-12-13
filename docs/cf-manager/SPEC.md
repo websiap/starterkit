@@ -17,6 +17,7 @@ One app to manage many Cloudflare accounts: DNS, Tunnel ingress, and (read-only,
 | `cfdns` | DNS records snapshot, record CRUD | `cfdns` | `cfdns_` |
 | `cftunnel` | tunnels and ingress snapshot, ingress editing, DNS reconciliation, hostname status check | `cftunnel` | `cftunnel_` |
 | `cfworkers` | Workers scripts, custom domains, routes snapshot (read-only) | `cfworkers` | `cfworkers_` |
+| `cfanalytics` | Account usage & Free-plan quota snapshot (Workers, Durable Objects, R2, AI, Vectorize) + live refresh + per-Worker usage | `cfanalytics` | `cfanalytics_` |
 
 A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; it never edits another product's plugin. `cf` owns the one `alarm` hook and calls each product plugin's sync step, registered from its `plugin.ts` with `registerProductSync({ plugin, perm, fetch })` (`src/features/cf/sync.ts`).
 
@@ -33,6 +34,8 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
   - Account → Account Settings: Read
   - Account → Workers Scripts: Read
   - Zone → Workers Routes: Read
+  - Account → Workers Builds Configuration: Read (`workers_ci`, optional)
+  - Account → Account Analytics: Read (`account_analytics`, optional)
 - A menu or action the token lacks the permission for is hidden or says "Token kurang izin: …".
 
 ## Migration from the old apps

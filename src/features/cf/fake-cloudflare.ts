@@ -30,7 +30,24 @@ export function fakeCloudflare() {
   const can = (t: FakeToken, account: string, perm: Perm) => t.accounts.includes(account) && t.perms.includes(perm)
   const zoneOf = (id: string) => zones.find((z) => z.id === id)
 
-  const core: Route = (method, path, query, t) => {
+  const core: Route = (method, path, query, t, body) => {
+    if (method === 'POST' && path === '/graphql') {
+      const account = (body as { variables?: { account?: string } } | undefined)?.variables?.account ?? ''
+      if (!can(t, account, 'analytics')) {
+        return json(200, { data: { viewer: { accounts: [] } }, errors: [{ message: 'not authorized for this resource', extensions: { code: 'authz' } }] })
+      }
+      return json(200, {
+        data: {
+          viewer: {
+            accounts: [{
+              workers: [], doInvocations: [], doPeriodic: [], doStorage: [], r2Operations: [], r2Storage: [], ai: [], vectorizeQueries: [], vectorizeStorage: [],
+              workersInvocationsAdaptive: [],
+            }],
+          },
+        },
+        errors: null,
+      })
+    }
     if (method !== 'GET') return null
     if (path === '/accounts') return t.listAccounts === false || !t.perms.includes('account') ? fail(403, 'Unauthorized to access requested resource') : page(t.accounts.map((id) => ({ id, name: accounts.get(id) })), query)
     if (path === '/zones') {
@@ -43,6 +60,7 @@ export function fakeCloudflare() {
     if (m) { const z = zoneOf(m[1]!); return z && can(t, z.account, m[2] === 'dns_records' ? 'dns' : 'routes') ? page([], query) : fail(403, 'Authentication error') }
     if (/^\/accounts\/[0-9a-f]{32}\/builds\//.test(path)) return can(t, path.split('/')[2]!, 'ci') ? ok([]) : fail(403, 'Authentication error')
     if (/^\/accounts\/[0-9a-f]{32}\/workers\/domains$/.test(path)) return can(t, path.split('/')[2]!, 'workers') ? ok([]) : fail(403, 'Authentication error')
+    if (/^\/accounts\/[0-9a-f]{32}\/workers\/durable_objects\/namespaces$/.test(path)) return can(t, path.split('/')[2]!, 'workers') ? ok([]) : fail(403, 'Authentication error')
     m = path.match(/^\/accounts\/([0-9a-f]{32})\/(cfd_tunnel|workers\/scripts)$/)
     if (m) return can(t, m[1]!, m[2] === 'cfd_tunnel' ? 'tunnel' : 'workers') ? page([], query) : fail(403, 'Authentication error')
     return null

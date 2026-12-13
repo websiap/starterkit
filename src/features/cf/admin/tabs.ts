@@ -28,3 +28,17 @@ export function registerOverviewTab(tab: OverviewTab) {
 }
 
 export const overviewTabs = () => [...tabs].sort((a, b) => a.order - b.order)
+
+/** Optional sections injected into the Worker detail sheet by sibling product plugins (e.g. cfanalytics). */
+export type WorkerSectionProps = { accountId: string; workerName: string }
+export type WorkerSection = { id: string; order: number; Component: ComponentType<WorkerSectionProps> }
+
+const workerDetailSections: WorkerSection[] = []
+
+export function registerWorkerSection(section: WorkerSection) {
+  const existing = workerDetailSections.findIndex((s) => s.id === section.id)
+  if (existing >= 0) workerDetailSections[existing] = section
+  else workerDetailSections.push(section)
+}
+
+export const workerSections = () => [...workerDetailSections].sort((a, b) => a.order - b.order)

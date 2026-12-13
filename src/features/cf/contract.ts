@@ -1,7 +1,7 @@
 // Shared by client and server: no React, Hono, or database imports.
 
 /** What a token may do in one account, found by probing the API (docs/cf-manager/SPEC.md "Tokens and accounts"). */
-export const PERMS = ['zone', 'dns', 'tunnel', 'account', 'workers', 'routes', 'ci'] as const
+export const PERMS = ['zone', 'dns', 'tunnel', 'account', 'workers', 'routes', 'ci', 'analytics'] as const
 export type Perm = (typeof PERMS)[number]
 
 export const PERM_INFO: Record<Perm, { label: string; scope: 'Account' | 'Zone'; level: 'Read' | 'Edit'; usedFor: string }> = {
@@ -12,6 +12,7 @@ export const PERM_INFO: Record<Perm, { label: string; scope: 'Account' | 'Zone';
   workers: { label: 'Workers Scripts', scope: 'Account', level: 'Read', usedFor: 'Workers dan badge Worker di DNS' },
   routes: { label: 'Workers Routes', scope: 'Zone', level: 'Read', usedFor: 'route Workers' },
   ci: { label: 'Workers Builds Configuration', scope: 'Account', level: 'Read', usedFor: 'repo GitHub dan build Worker (Workers Builds)' },
+  analytics: { label: 'Account Analytics', scope: 'Account', level: 'Read', usedFor: 'statistik pemakaian & kuota akun (Workers, DO, R2, AI)' },
 }
 
 /** The pre-filled "create token" link with every permission above, so a token is made once. */
@@ -20,6 +21,7 @@ export const TOKEN_LINK = 'https://dash.cloudflare.com/profile/api-tokens?permis
   { key: 'account_settings', type: 'read' }, { key: 'workers_scripts', type: 'read' }, { key: 'workers_routes', type: 'read' },
   // Not in Cloudflare's documentation; checked in the dashboard (it pre-fills Workers Builds Configuration: Read).
   { key: 'workers_ci', type: 'read' },
+  { key: 'account_analytics', type: 'read' },
 ])) + '&name=CF%20Manager&accountId=*&zoneId=all'
 
 export type SyncStatus = 'never' | 'ok' | 'partial' | 'error'

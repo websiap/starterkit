@@ -1,6 +1,6 @@
 // What a token reaches (docs/cf-manager/SPEC.md "Tokens and accounts"): its accounts, their zones, and what it may do
 // in each, found by small read calls. Network only, no database: callers write the result under the lock.
-import { allowed, cfAll, CfError, cfFetch } from './api'
+import { allowed, CF_API, cfAll, CfError, cfFetch } from './api'
 import type { Perm } from './contract'
 
 export type ZoneRow = { zone_id: string; name: string; status: string; plan: string }
@@ -11,15 +11,41 @@ type CfAccount = { id: string; name?: string }
 
 const zoneRow = (z: CfZone): ZoneRow => ({ zone_id: z.id, name: z.name, status: z.status, plan: z.plan?.name ?? '' })
 
+const ANALYTICS_PROBE = `query Probe($account: string!, $dayStart: Time!) {
+  viewer { accounts(filter: { accountTag: $account }) {
+    workersInvocationsAdaptive(limit: 1, filter: { datetime_geq: $dayStart }) { sum { requests } }
+  } }
+}`
+
+/** Probes Account Analytics: Read with a 1-row GraphQL call. Returns false on authz refusal, throws on network/5xx/429. */
+async function probeAnalytics(token: string, accountId: string): Promise<boolean> {
+  const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00Z`
+  const response = await fetch(`${CF_API}/graphql`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: ANALYTICS_PROBE, variables: { account: accountId, dayStart } }),
+  })
+  if (response.status === 401 || response.status === 429 || response.status >= 500) {
+    throw new CfError(response.status, response.status === 401 ? 'Cloudflare menolak token ini.' : response.status === 429 ? 'Cloudflare membatasi permintaan.' : `Cloudflare bermasalah (HTTP ${response.status}).`)
+  }
+  if (!response.ok) return false
+  const body = await response.json<{ data?: { viewer?: { accounts?: unknown[] } } | null; errors?: { message?: unknown; extensions?: { code?: unknown } }[] | null }>().catch(() => null)
+  const errors = Array.isArray(body?.errors) ? body.errors : []
+  const denied = errors.some((e) => e?.extensions?.code === 'authz' || /authoriz|permission/i.test(String(e?.message ?? '')))
+  if (denied) return false
+  return Array.isArray(body?.data?.viewer?.accounts) && body.data.viewer.accounts.length > 0
+}
+
 /** Read calls per permission. Edit rights cannot be seen without writing, so DNS and Tunnel are checked by reading. */
 async function probe(token: string, accountId: string, zones: ZoneRow[], listed: boolean): Promise<Perm[]> {
   const zone = zones[0]?.zone_id
   let tag: string | undefined
-  const [dns, tunnel, workers, routes] = await Promise.all([
+  const [dns, tunnel, workers, routes, analytics] = await Promise.all([
     zone ? allowed(() => cfFetch(token, `/zones/${zone}/dns_records?per_page=5`)) : false,
     allowed(() => cfFetch(token, `/accounts/${accountId}/cfd_tunnel?is_deleted=false&per_page=1`)),
     allowed(async () => { tag = (await cfFetch<{ tag?: string }[]>(token, `/accounts/${accountId}/workers/scripts`))?.[0]?.tag }),
     zone ? allowed(() => cfFetch(token, `/zones/${zone}/workers/routes`)) : false,
+    probeAnalytics(token, accountId),
   ])
   // Workers Builds (Workers Builds Configuration: Read): a Worker's build triggers when there is a Worker, else the account's build limits.
   const ci = await allowed(() => cfFetch(token, tag ? `/accounts/${accountId}/builds/workers/${tag}/triggers` : `/accounts/${accountId}/builds/account/limits`))
@@ -30,6 +56,7 @@ async function probe(token: string, accountId: string, zones: ZoneRow[], listed:
   if (workers) perms.push('workers')
   if (routes) perms.push('routes')
   if (ci) perms.push('ci')
+  if (analytics) perms.push('analytics')
   return perms
 }
 
