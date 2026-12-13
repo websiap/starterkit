@@ -87,7 +87,7 @@ Rules for every step:
 - [x] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
 - [x] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry in `alarm` (expiry warning and unpaid reminder emails move to Phase 8).
 - [x] Print pages: Invoice, Packing Slip, Thermal (bulk).
-- [ ] Edit Order and Duplikat.
+- [x] Edit Order. Duplikat moved to Phase 9 (it makes a draft).
 
 ### 6. Customers and resellers
 - [ ] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
@@ -109,6 +109,7 @@ Rules for every step:
 - [ ] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
 - [ ] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
 - [ ] Draft orders (form, list, Tetapkan Order) with the computed rates.
+- [ ] Duplikat order (as a draft; moved from Phase 5).
 - [ ] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
 
 ### 10. Reports
@@ -247,3 +248,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   (`POST /orders/print-marks`); detail has a Print menu and Status Print toggles; the list has row checkboxes with
   bulk Print and Telah Dipacking. Checked in the browser: the three documents, bulk Packing Slip of two selected orders
   (new tab, both marked). The slip lists every shipment's resi.
+- 2026-12-13: Phase 5 step 6, Phase 5 done. Edit Order at `/admin/order/edit/:number` (PUT `/orders/:number`,
+  `editOrder` in `order-admin.ts`) while unpaid, Menunggu Ongkir, or COD, and not sent: items keep their snapshot and
+  change qty (weight scales) and price; new items are snapshotted from the product with the normal price unless staff
+  type one; taken stock moves (give back, then take) and must be there unless the product allows backorder (reason
+  `order_edit`); buyer, dropshipper, address (kecamatan) or Ambil di Toko, courier name, cost (empty = Menunggu Ongkir),
+  estimate, with Cek ongkir on the page. The kode unik stays (a Menunggu Ongkir order gets one when its cost is set).
+  `AdminOrder.address.district` added; `validCombo` exported from cart-pricing.

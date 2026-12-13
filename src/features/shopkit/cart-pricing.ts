@@ -35,7 +35,7 @@ export function parseCartLines(value: unknown): CartInputLine[] | null {
   return parsed
 }
 
-const validCombo = (product: Product, combo: number[]) =>
+export const validCombo = (product: Product, combo: number[]) =>
   combo.length === product.groups.length && combo.every((ref, i) => product.groups[i]!.options.some((option) => option.ref === ref))
 
 /**

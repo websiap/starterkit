@@ -17,6 +17,7 @@ import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { OrderPaymentActions } from './OrderPayment'
 import { KINDS, PrintMenu } from './OrderPrint'
+import { editable } from './OrderEdit'
 import { OrderShippingBox } from './OrderShipping'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
@@ -31,7 +32,8 @@ export default function OrderDetail() {
 
   return <div className="space-y-6">
     <PageHeader back={BACK} title={`#${order.number}`} description={`${order.buyer.name} · ${time.format(new Date(order.createdAt))}`}
-      actions={<div className="flex flex-wrap items-center gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /><PrintMenu numbers={[order.number]} /></div>} />
+      actions={<div className="flex flex-wrap items-center gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /><PrintMenu numbers={[order.number]} />
+        {editable(order) && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/edit/${encodeURIComponent(order.number)}`}>Edit Order</Link></Button>}</div>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <PaymentBox order={order} />

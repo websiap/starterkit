@@ -51,7 +51,7 @@ export type AdminOrder = {
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus; stockStatus: 'reduced' | 'not_reduced'; paymentMethod: PaymentMethod
   buyer: { name: string; email: string; phone: string; newsletter: boolean }
   dropshipper: { name: string; phone: string } | null
-  address: { line: string; region: string; postalCode: string } | null
+  address: { district: string; line: string; region: string; postalCode: string } | null
   shipping: { name: string; estimate: string; cost: number | null; grams: number; pickup: boolean }
   note: string; staffNote: string; refundReason: string | null
   items: AdminOrderItem[]; subtotal: number; discount: number; uniqueCode: number; total: number | null
@@ -61,6 +61,68 @@ export type AdminOrder = {
   shipments: ShipmentView[]
   events: OrderEvent[]
   printed: Record<PrintKind, boolean>
+}
+
+/** Edit Order (while unpaid and not sent): the whole form. Items keep their place (`position`) or name a product. */
+export type OrderEditItem = { position: number; qty: number; price: number } | { code: string; combo: number[]; qty: number; price: number | null }
+export type OrderEdit = {
+  items: OrderEditItem[]
+  name: string; phone: string; email: string
+  pickup: boolean; district: string; address: string; postalCode: string
+  shippingName: string; shippingCost: number | null; shippingEstimate: string
+  dropshipper: { name: string; phone: string } | null
+}
+
+const QTY_MAX = 100_000
+const PRICE_MAX = 10_000_000_000
+
+/** Null for a wrong shape (400); `errors` by field for bad values (422). */
+export function parseOrderEdit(value: unknown): { value: OrderEdit } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  if (!Array.isArray(v.items) || v.items.length > 100 || typeof v.pickup !== 'boolean') return null
+  for (const key of ['name', 'phone', 'email', 'district', 'address', 'postalCode', 'shippingName', 'shippingEstimate']) if (typeof v[key] !== 'string') return null
+  const errors: Record<string, string> = {}
+  const items: OrderEditItem[] = []
+  for (const raw of v.items as unknown[]) {
+    const item = (raw ?? {}) as Record<string, unknown>
+    const qty = item.qty, price = item.price
+    if (!Number.isInteger(qty) || (qty as number) < 1 || (qty as number) > QTY_MAX) { errors.items = 'Jumlah barang harus 1 atau lebih.'; continue }
+    const priceOk = (p: unknown) => Number.isInteger(p) && (p as number) >= 0 && (p as number) <= PRICE_MAX
+    if (typeof item.position === 'number') {
+      if (!Number.isInteger(item.position) || !priceOk(price)) return null
+      items.push({ position: item.position, qty: qty as number, price: price as number })
+    } else if (typeof item.code === 'string' && Array.isArray(item.combo) && item.combo.every((n) => Number.isInteger(n))) {
+      if (price !== null && !priceOk(price)) return null
+      items.push({ code: item.code, combo: item.combo as number[], qty: qty as number, price: price as number | null })
+    } else return null
+  }
+  if (!errors.items && !items.length) errors.items = 'Order harus berisi paling sedikit satu barang.'
+  const s = (key: string) => (v[key] as string).trim()
+  if (!s('name') || s('name').length > BUYER_LIMITS.name) errors.name = 'Isi nama pembeli.'
+  if (!validPhone(s('phone'))) errors.phone = 'Isi nomor telepon yang benar.'
+  if (s('email').length > BUYER_LIMITS.email || (s('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s('email')))) errors.email = 'Isi email yang benar.'
+  if (!v.pickup) {
+    if (!/^\d{2}\.\d{2}\.\d{2}$/.test(s('district'))) errors.district = 'Pilih kecamatan.'
+    if (!s('address') || s('address').length > BUYER_LIMITS.address) errors.address = 'Isi alamat.'
+    if (s('postalCode') && !/^\d{5}$/.test(s('postalCode'))) errors.postalCode = 'Kode pos 5 angka.'
+    if (!s('shippingName') || s('shippingName').length > SHIPMENT_LIMITS.courier) errors.shippingName = 'Isi nama kurir.'
+  }
+  const cost = v.shippingCost
+  if (cost !== null && (!Number.isInteger(cost) || (cost as number) < 0 || (cost as number) > 100_000_000)) errors.shippingCost = 'Isi ongkos kirim yang benar.'
+  let dropshipper: OrderEdit['dropshipper'] = null
+  if (v.dropshipper !== null && v.dropshipper !== undefined) {
+    const d = v.dropshipper as Record<string, unknown>
+    if (typeof d.name !== 'string' || typeof d.phone !== 'string') return null
+    if (!d.name.trim() || d.name.trim().length > BUYER_LIMITS.name || !validPhone(d.phone.trim())) errors.dropshipper = 'Isi nama dan telepon dropshipper.'
+    dropshipper = { name: d.name.trim(), phone: d.phone.trim() }
+  }
+  if (Object.keys(errors).length) return { errors }
+  return { value: {
+    items, name: s('name'), phone: s('phone'), email: s('email').toLowerCase(), pickup: v.pickup as boolean,
+    district: v.pickup ? '' : s('district'), address: v.pickup ? '' : s('address'), postalCode: v.pickup ? '' : s('postalCode'),
+    shippingName: v.pickup ? 'Ambil di Toko' : s('shippingName'), shippingCost: v.pickup ? 0 : cost as number | null, shippingEstimate: s('shippingEstimate').slice(0, 60), dropshipper,
+  } }
 }
 
 /** Print documents (Berdu's): Invoice, Packing Slip, Thermal Invoice. */
@@ -152,7 +214,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah', paid: 'Pembayaran diterima', report_rejected: 'Konfirmasi pembayaran ditolak (Belum Dibayar)',
   rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
-  stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan',
+  stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */

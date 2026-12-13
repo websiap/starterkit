@@ -21,13 +21,14 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-and order expiry in the alarm, and print pages (step 5).
-`check` and `test` are green (692 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done.
+`check` and `test` are green (699 passed, 7 skipped).
 
 ## Next
 
-Phase 5 step 6: Edit Order while unpaid (items, qty, prices, address, shipping). Duplikat needs drafts (Phase 9).
-Berdu checkout links wait for Phase 9.
+Phase 6 (customers and resellers): read PLAN.md Phase 6 and the Pelanggan notes in research/berdu-notes.md, then
+start with the customers admin (list tabs, detail, form, addresses) and guest customers created by checkout. Ask the
+user before starting a phase. Duplikat and Berdu checkout links wait for Phase 9.
 
 ## Decisions from the user (2026-12-12)
 
@@ -57,7 +58,7 @@ copy, and orders store full region names so code changes cannot break them.
 - Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
   courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on;
   order TB-261213000001 (Kaos L/Putih + 2 Topi, Kurir Toko, transfer, kode unik 130), reported
-  (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar), shipped in two parts (JNE REG resi JNE0012345678/9), Semua Sampai; TB-261213000003 (Dewi) expired;
+  (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar), shipped in two parts (JNE REG resi JNE0012345678/9), Semua Sampai; TB-261213000003 (Dewi) expired; TB-261213000004 (Rina) edited (2 Topi + Kaos M/Hitam), unpaid;
   payment: BCA and Mandiri accounts, kode unik add up to 500, Bayar di Tempat on;
   dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version

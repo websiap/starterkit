@@ -6,8 +6,12 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { applyUniqueCode, type UniqueCodeMode } from './payment'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type PrintKind, type ShipmentView, type ShippingAction } from './order'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type PrintKind, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
+import { validCombo } from './cart-pricing'
+import { comboLabel, matches, priceFor, weightFor } from './pricing'
+import { getProduct } from './products'
+import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
@@ -82,7 +86,7 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
 
 type Row = {
   id: number; number: string; secret: string; email: string; name: string; phone: string; dropship_name: string | null; dropship_phone: string | null
-  region_label: string; address: string; postal_code: string; note: string; newsletter: number; pickup: number; shipping_name: string; shipping_estimate: string
+  district: string; region_label: string; address: string; postal_code: string; note: string; newsletter: number; pickup: number; shipping_name: string; shipping_estimate: string
   shipping_cost: number | null; grams: number; payment_method: AdminOrder['paymentMethod']; unique_code: number; subtotal: number; discount: number; total: number | null
   payment_status: AdminOrder['paymentStatus']; shipping_status: AdminOrder['shippingStatus']; stock_status: AdminOrder['stockStatus']; staff_note: string
   refund_reason: string | null; expires_at: number | null; paid_at: number | null; created_at: number
@@ -109,7 +113,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     paymentStatus: row.payment_status, shippingStatus: row.shipping_status, stockStatus: row.stock_status, paymentMethod: row.payment_method,
     buyer: { name: row.name, email: row.email, phone: row.phone, newsletter: !!row.newsletter },
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null,
-    address: row.pickup ? null : { line: row.address, region: row.region_label, postalCode: row.postal_code },
+    address: row.pickup ? null : { district: row.district, line: row.address, region: row.region_label, postalCode: row.postal_code },
     shipping: { name: row.shipping_name, estimate: row.shipping_estimate, cost: row.shipping_cost, grams: row.grams, pickup: !!row.pickup },
     note: row.note, staffNote: row.staff_note, refundReason: row.refund_reason,
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
@@ -369,4 +373,92 @@ export function printData(sql: SqlStorage, numbers: string[]): PrintData {
     accounts: listBankAccounts(sql).map(({ bank, name, number }) => ({ bank, name, number })),
     orders: [...new Set(numbers)].map((n) => getAdminOrder(sql, n)).filter((o): o is AdminOrder => o !== null),
   }
+}
+
+type ItemRow = {
+  position: number; product_id: number | null; product_code: string; name: string; variant: string; combo: string; sku: string; stock_rule_id: number | null
+  image: string | null; price: number; compare_at: number | null; cost: number | null; grams: number; qty: number
+}
+
+/**
+ * Edit Order: items, buyer, address, and shipping of an order that is not paid and not sent. Items keep their
+ * snapshot (name, variant, cost) and change quantity and price; new items are snapshotted from the product now.
+ * Taken stock moves with the change and must be there (unless the product allows backorder). The kode unik stays.
+ * Null for an unknown number.
+ */
+export function editOrder(storage: Storage, actorId: number, number: string, input: OrderEdit): StaffActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): StaffActionResult => {
+    const row = sql.exec<Row & { courier_id: number | null; district: string; payment_method: 'transfer' | 'cod' }>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+    if (!row) return null
+    if (!['unpaid', 'awaiting_shipping_cost', 'cod'].includes(row.payment_status) || row.shipping_status !== 'unshipped')
+      return { status: 409, error: 'Order hanya bisa diedit selama belum dibayar dan belum dikirim.' }
+    const region = input.pickup ? null : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ? AND level = 3', input.district).toArray()[0]
+    if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }
+
+    const old = sql.exec<ItemRow>('SELECT * FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
+    const items: Omit<ItemRow, 'position'>[] = []
+    for (const item of input.items) {
+      if ('position' in item) {
+        const was = old.find((o) => o.position === item.position)
+        if (!was) return { errors: { items: 'Barang order tidak ditemukan. Muat ulang halaman.' } }
+        items.push({ ...was, qty: item.qty, price: item.price, grams: Math.round(was.grams / was.qty * item.qty) })
+        continue
+      }
+      const product = /^P-[A-Za-z0-9]{5}$/.test(item.code) ? getProduct(sql, item.code) : null
+      if (!product) return { errors: { items: 'Produk tidak ditemukan.' } }
+      const rule = priceFor(product.priceRules, item.combo, item.qty)
+      if (!validCombo(product, item.combo) || !rule) return { errors: { items: `Pilih variasi ${product.name} yang tersedia.` } }
+      const stockRule = product.stockRules.find((r) => matches(r.opts, item.combo))
+      items.push({
+        product_id: product.id, product_code: product.code, name: product.name, variant: comboLabel(product.groups, item.combo), combo: JSON.stringify(item.combo),
+        sku: stockRule?.sku ?? '', stock_rule_id: stockRule?.id ?? null, image: product.images[0] ?? null, price: item.price ?? rule.price, compare_at: rule.compareAt,
+        cost: rule.cost ?? null, grams: lineGrams(weightFor(product.weightRules, item.combo) ?? 0, product, item.qty), qty: item.qty,
+      })
+    }
+
+    const reduced = row.stock_status === 'reduced'
+    if (reduced) {
+      // What each stock rule needs after the edit, against its stock plus what this order holds now.
+      const need = new Map<number, { qty: number; name: string }>()
+      for (const i of items) if (i.stock_rule_id !== null) need.set(i.stock_rule_id, { qty: (need.get(i.stock_rule_id)?.qty ?? 0) + i.qty, name: i.name })
+      for (const [ruleId, { qty, name }] of need) {
+        const rule = sql.exec<{ stock: number; track_stock: number; allow_backorder: number }>(`SELECT r.stock, p.track_stock, p.allow_backorder FROM shopkit_stock_rules r
+          JOIN shopkit_products p ON p.id = r.product_id WHERE r.id = ?`, ruleId).toArray()[0]
+        if (!rule || !rule.track_stock || rule.allow_backorder) continue
+        const held = old.filter((o) => o.stock_rule_id === ruleId).reduce((sum, o) => sum + o.qty, 0)
+        if (qty > rule.stock + held) return { errors: { items: `Stok ${name} tidak cukup (tersedia ${rule.stock + held}).` } }
+      }
+      moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
+    }
+    sql.exec('DELETE FROM shopkit_order_items WHERE order_id = ?', row.id)
+    items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty))
+    if (reduced) moveOrderStock(sql, row.id, row.number, -1, 'order_edit', actorId)
+
+    const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0)
+    const grams = items.reduce((sum, i) => sum + i.grams, 0)
+    const cost = input.shippingCost
+    const base = subtotal - row.discount + (cost ?? 0)
+    const transfer = row.payment_method === 'transfer'
+    let code = transfer ? row.unique_code : 0
+    if (transfer && cost !== null && code === 0 && row.payment_status === 'awaiting_shipping_cost') {
+      code = applyUniqueCode(base, takeUniqueCode(sql), getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode).uniqueCode
+    }
+    if (base + code < 1) code = 0
+    const total = cost === null ? null : base + code
+    const status = !transfer ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
+    const now = Date.now()
+    sql.exec(`UPDATE shopkit_orders SET name = ?, phone = ?, email = ?, district = ?, region_label = ?, address = ?, postal_code = ?, pickup = ?,
+      dropship_name = ?, dropship_phone = ?, shipping_name = ?, shipping_estimate = ?, shipping_cost = ?, courier_id = ?, grams = ?, subtotal = ?,
+      unique_code = ?, total = ?, payment_status = ?, updated_at = ? WHERE id = ?`,
+      input.name, input.phone, input.email, input.pickup ? row.district : input.district, input.pickup ? row.region_label : region!.label,
+      input.pickup ? row.address : input.address, input.pickup ? row.postal_code : input.postalCode, input.pickup ? 1 : 0,
+      input.dropshipper?.name ?? null, input.dropshipper?.phone ?? null, input.shippingName, input.shippingEstimate, cost,
+      input.pickup || input.shippingName !== row.shipping_name ? null : row.courier_id, grams, subtotal, code, total, status, now, row.id)
+    const fmt = (v: number | null) => v === null ? 'menunggu ongkir' : rupiah(v)
+    sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, 'edited',
+      `${items.map((i) => `${i.qty} × ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join(', ')}. Total ${fmt(row.total)} → ${fmt(total)}`, actorId, now)
+    return { ok: true }
+  })
 }
