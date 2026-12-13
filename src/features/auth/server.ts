@@ -86,6 +86,11 @@ export function validSecret(value: unknown, role: AuthRole): value is string {
 /** The rule of `validSecret` inside a sentence: "kata sandi 12–128 karakter" or "PIN 6 angka". */
 const secretRule = (role: AuthRole) => pinOf(role) ? `PIN ${pinOf(role)} angka` : `kata sandi ${PASSWORD_RULE}`
 
+/** A display name, trimmed, or null when it is not text of at most 200 characters without control characters. May be empty. */
+function displayName(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length <= 200 && !/[\x00-\x1f\x7f-\x9f]/.test(value) ? value.trim() : null
+}
+
 /** A password typed to sign in (or as the current one). Projects may accept other lengths (filter `auth.loginPasswordValid`). */
 function plausiblePassword(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 128 && applyFilter('auth.loginPasswordValid', validPassword(value) || validSecret(value, 'member'), value)
@@ -439,8 +444,8 @@ export async function updateProfile(storage: Storage, token: string | null, inpu
     if (!user) return unauthorized
     if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: 'Ganti kata sandi terlebih dahulu.', status: 403 }
     const value = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>).display_name : undefined
-    if (typeof value !== 'string' || !value.trim() || value.trim().length > 200 || /[\x00-\x1f\x7f-\x9f]/.test(value)) return { error: 'Nama harus 1–200 karakter tanpa karakter kontrol.', status: 400 }
-    const name = value.trim()
+    const name = displayName(value)
+    if (!name) return { error: 'Nama harus 1–200 karakter tanpa karakter kontrol.', status: 400 }
     storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', name, user.id)
     return { user: publicUser({ ...user, display_name: name }, passwordAllowed(storage.sql, user.role)) }
   })
@@ -512,7 +517,9 @@ function createInput(value: unknown): CreateUserInput | null {
   const input = value as Record<string, unknown>
   const username = loginValue(input.username)
   if (!username || (input.role !== 'admin' && input.role !== 'member') || !validSecret(input.password, input.role)) return null
-  return { username, password: input.password, role: input.role }
+  const name = input.display_name === undefined ? '' : displayName(input.display_name)
+  if (name === null) return null
+  return { username, password: input.password, role: input.role, display_name: name }
 }
 
 export async function createUser(storage: Storage, pepper: string, token: string | null, value: unknown): Promise<AuthUserResult> {
@@ -526,7 +533,10 @@ export async function createUser(storage: Storage, pepper: string, token: string
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
-    return insertAccount(storage.sql, input.username, hash, input.role)
+    const created = insertAccount(storage.sql, input.username, hash, input.role)
+    if ('error' in created || !input.display_name) return created
+    storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', input.display_name, created.user.id)
+    return { user: { ...created.user, display_name: input.display_name } }
   })
 }
 
@@ -554,8 +564,13 @@ function updateInput(value: unknown): UpdateUserInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const input = value as Record<string, unknown>
   const keys = Object.keys(input)
-  if (!keys.length || keys.some(key => key !== 'role' && key !== 'active' && key !== 'password')) return null
+  if (!keys.length || keys.some(key => key !== 'role' && key !== 'active' && key !== 'password' && key !== 'display_name')) return null
   const result: UpdateUserInput = {}
+  if ('display_name' in input) {
+    const name = displayName(input.display_name)
+    if (name === null) return null
+    result.display_name = name
+  }
   if ('role' in input) {
     if (input.role !== 'admin' && input.role !== 'member') return null
     result.role = input.role
@@ -596,6 +611,8 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     }
     storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
       role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
+    // An empty name clears it: the username shows again, and a later Google login may set one.
+    if (input.display_name !== undefined) storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = ? WHERE id = ?', input.display_name, input.display_name ? 1 : 0, id)
     if (role !== user.role || active !== 1 || hash) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', id)
     return { success: true }
   })
