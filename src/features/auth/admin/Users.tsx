@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { KeyRound, MoreHorizontal, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
+import { KeyRound, MoreHorizontal, Pencil, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AuthRole, AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -14,7 +14,7 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { pinOf, secretWord } from '@/app.config'
-import { CreateUserDialog, DeleteUserDialog, ResetPasswordDialog } from './UserDialogs'
+import { CreateUserDialog, DeleteUserDialog, RenameUserDialog, ResetPasswordDialog } from './UserDialogs'
 
 const FACETS: Facet[] = [
   { id: 'role', title: 'Peran', options: [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }] },
@@ -22,7 +22,7 @@ const FACETS: Facet[] = [
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
-type Dialog = { kind: 'create' } | { kind: 'password' | 'deactivate' | 'delete'; user: AuthUser } | { kind: 'role'; user: AuthUser; role: AuthRole }
+type Dialog = { kind: 'create' } | { kind: 'name' | 'password' | 'deactivate' | 'delete'; user: AuthUser } | { kind: 'role'; user: AuthUser; role: AuthRole }
 
 export default function Users() {
   const { user: me } = useOutletContext<Workspace>()
@@ -71,6 +71,7 @@ export default function Users() {
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${u.display_name || u.username}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuLabel>{u.display_name || u.username}{self && ' (Anda)'}</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => setDialog({ kind: 'name', user: u })}><Pencil />Ubah nama</DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger disabled={self}><Shield />Ubah peran</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
@@ -93,6 +94,7 @@ export default function Users() {
 
     {dialog?.kind === 'create' && <CreateUserDialog adminOnly={googleOnly} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'password' && (!googleOnly || dialog.user.role === 'admin') && <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message, dialog.user)} />}
+    {dialog?.kind === 'name' && <RenameUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'role' && <ResetPasswordDialog user={dialog.user} newRole={dialog.role} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'delete' && <DeleteUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     <AlertDialog open={dialog?.kind === 'deactivate'} onOpenChange={(open) => { if (!open) setDialog(null) }}>
