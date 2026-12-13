@@ -7,7 +7,8 @@ import * as orders from './orders'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
 import * as customers from './customers'
-import type { CustomerInput } from './customer'
+import * as customerAuth from './customer-auth'
+import type { AccountInput, CustomerInput, SignupInput } from './customer'
 import type { CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
@@ -23,6 +24,8 @@ const plugin = definePlugin({
   name: 'shopkit',
   after: ['auth', 'settings'],
   migrations,
+  // Customer sessions and Lupa Password links: short-lived, left out of backups.
+  rowlessTables: ['shopkit_customer_sessions', 'shopkit_customer_resets'],
   rpc: {
     shopkitGeneral: read(({ sql }: RpcContext) => general.general(sql)),
     shopkitSaveGeneral: write(({ storage }: RpcContext, actorId: number, input: unknown) => general.saveGeneral(storage, actorId, input)),
@@ -57,7 +60,7 @@ const plugin = definePlugin({
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string) => store.storeProduct(sql, slug)),
     shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null) => orders.checkoutPreview(sql, lines, district)),
-    shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey))),
+    shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string, customerHash: string | null = null) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey, customerHash))),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
@@ -72,6 +75,14 @@ const plugin = definePlugin({
     shopkitGetCustomer: read(({ sql }: RpcContext, code: string) => customers.getCustomer(sql, code)),
     shopkitSaveCustomer: write(({ storage }: RpcContext, input: CustomerInput, code: string | null) => customers.saveCustomer(storage, input, code)),
     shopkitDeleteCustomer: write(({ sql }: RpcContext, code: string) => customers.deleteCustomer(sql, code)),
+    shopkitSignup: write(({ storage, env }: RpcContext, input: SignupInput, clientKey: string) => customerAuth.signup(storage, env.AUTH_PEPPER, input, clientKey)),
+    shopkitLogin: write(({ storage, env }: RpcContext, email: unknown, password: unknown, clientKey: string) => customerAuth.login(storage, env.AUTH_PEPPER, email, password, clientKey)),
+    shopkitLogout: write(({ sql }: RpcContext, hash: string | null) => customerAuth.logout(sql, hash)),
+    shopkitAccount: read(({ sql }: RpcContext, hash: string | null) => customerAuth.getAccount(sql, hash)),
+    shopkitSaveAccount: write(({ storage }: RpcContext, hash: string | null, input: AccountInput) => customerAuth.saveAccount(storage, hash, input)),
+    shopkitChangeCustomerPassword: write(({ storage, env }: RpcContext, hash: string | null, current: unknown, next: unknown) => customerAuth.changePassword(storage, env.AUTH_PEPPER, hash, current, next)),
+    shopkitRequestReset: write(({ storage }: RpcContext, email: unknown, clientKey: string, origin: string) => customerAuth.requestReset(storage, email, clientKey, origin)),
+    shopkitResetPassword: write(({ storage, env }: RpcContext, token: unknown, password: unknown) => customerAuth.resetPassword(storage, env.AUTH_PEPPER, token, password)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey))),
     shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),

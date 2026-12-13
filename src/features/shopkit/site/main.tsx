@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import type { StoreProduct } from '../picker'
 import { onCartCount } from './cart'
+import { AccountPage, ForgotForm, LoginForm, ResetForm, SignupForm } from './AccountForms'
+import type { Account } from '../customer'
 import { CartPage } from './CartPage'
 import { CheckoutPage } from './CheckoutPage'
 import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
@@ -38,13 +40,18 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
 
 const root = document.getElementById('shopkit-root')
 if (root) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland }
+  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
     checkout: () => <CheckoutPage />,
     invoice: () => <InvoiceActions data={data.invoice!} />,
     lookup: () => <LookupForm />,
+    login: () => <LoginForm />,
+    signup: () => <SignupForm />,
+    forgot: () => <ForgotForm />,
+    reset: () => <ResetForm />,
+    account: () => <AccountPage account={data.account!} />,
   }
   createRoot(root).render(<>
     {screens[root.dataset.page ?? '']?.()}

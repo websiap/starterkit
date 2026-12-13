@@ -91,7 +91,7 @@ Rules for every step:
 
 ### 6. Customers and resellers
 - [x] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
-- [ ] Customer signup/login/logout/forgot password (`/akun/*`), account page, order history, saved addresses.
+- [x] Customer signup/login/logout/forgot password (`/akun/*`), account page, order history, saved addresses.
 - [ ] Login Sebagai Pelanggan, Ubah Password.
 - [ ] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
 
@@ -262,3 +262,13 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   makes a Tamu one and saves a new address. Admin pages at `/admin/customer` (list; Berdu's `/admin/customers`
   redirects, so the sidebar entry stays lit on `/admin/customer/:code/{detail,edit}` and `/admin/customer/new`).
   Order detail links its customer. `TagsInput` moved to its own file.
+- 2026-12-13: Phase 6 step 2. Customer accounts (`customer-auth.ts`, migration `shopkit_0012_customer_sessions`,
+  both tables rowless): cookie `<app>_customer` (30 days, SHA-256 stored), starter password hashing and attempt
+  limits (5 wrong per email, 20 per visitor, 10 signups per visitor). Pages `/akun/masuk`, `/akun/daftar`,
+  `/akun/lupa-password`, `/akun/reset?token=`, `/akun` (orders with invoice links, profile, saved addresses, Ubah
+  Password ends other sessions, Keluar); header link "Akun". Decision: an email already used by a Tamu or Manual
+  customer cannot sign up; it gets a password through Lupa Password (a one-hour mailed link, which proves the
+  email), so nobody claims another buyer's orders. Lupa Password answers 503 while mail is off. A signed-in checkout
+  is linked to the account (whatever email is typed) and starts from the account's profile and first saved address,
+  over what the browser remembered. Reset mail is delivered by `mailDeliver` after the answer; retries wait for the
+  next delivery until the alarm also delivers mail (Phase 8).

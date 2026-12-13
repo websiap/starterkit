@@ -60,3 +60,38 @@ export function parseCustomer(value: unknown): { value: CustomerInput } | FieldE
   if (Object.keys(errors).length) return { errors }
   return { value: { firstName, lastName, email, phone, newsletter: v.newsletter === true, type, tags, notes, addresses } }
 }
+
+/** What a signed-in customer sees on `/akun`: its profile, saved addresses, and orders with their invoice links. */
+export type Account = {
+  code: string; firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
+  addresses: CustomerAddress[]
+  orders: { number: string; total: number | null; payment_status: string; shipping_status: string; created_at: number; url: string }[]
+}
+/** The customer's own form on `/akun`. The email stays: it is how the customer signs in. */
+export type AccountInput = { firstName: string; lastName: string; phone: string; newsletter: boolean; addresses: CustomerAddressInput[] }
+
+export function parseAccount(value: unknown): { value: AccountInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const parsed = parseCustomer({ ...(value as object), email: '', type: 'manual', tags: [], notes: '' })
+  if (!parsed || 'errors' in parsed) return parsed
+  const { firstName, lastName, phone, newsletter, addresses } = parsed.value
+  return { value: { firstName, lastName, phone, newsletter, addresses } }
+}
+
+export type SignupInput = { firstName: string; lastName: string; email: string; password: string; newsletter: boolean }
+export const PASSWORD_MIN = 8
+
+export function parseSignup(value: unknown): { value: SignupInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  if (typeof v.password !== 'string') return null
+  const name = text(v.name).replace(/\s+/g, ' '), email = text(v.email).toLowerCase()
+  const errors: Record<string, string> = {}
+  if (!name || name.length > CUSTOMER_LIMITS.name * 2) errors.name = 'Isi nama.'
+  if (!validEmail(email)) errors.email = 'Isi email yang benar.'
+  if (!validNewPassword(v.password)) errors.password = `Password minimal ${PASSWORD_MIN} karakter.`
+  if (Object.keys(errors).length) return { errors }
+  const [firstName, ...rest] = name.split(' ')
+  return { value: { firstName: firstName!.slice(0, CUSTOMER_LIMITS.name), lastName: rest.join(' ').slice(0, CUSTOMER_LIMITS.name), email, password: v.password as string, newsletter: v.newsletter === true } }
+}
+export const validNewPassword = (value: unknown): value is string => typeof value === 'string' && value.length >= PASSWORD_MIN && value.length <= 128

@@ -6,6 +6,7 @@ import { getSetting } from '@/features/settings/server'
 import { priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
 import { quoteShipping } from './couriers'
+import { customerIdOf } from './customer-auth'
 import { checkoutCustomer } from './customers'
 import { nextInvoiceNumber } from './general'
 import { REFUND_REASON_MAX, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
@@ -53,7 +54,7 @@ export type CheckoutResult =
 
 const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, now = Date.now()): CheckoutResult {
+export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, customerHash: string | null = null, now = Date.now()): CheckoutResult {
   const { sql } = storage
   return storage.transactionSync((): CheckoutResult => {
     const find = productFinder(sql)
@@ -113,7 +114,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty)
     })
     if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
-    const customerId = checkoutCustomer(sql, input, option!.pickup ? null : { district: input.district, address: input.address, postalCode: input.postalCode })
+    const customerId = checkoutCustomer(sql, input, option!.pickup ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)
     return { created: { number, secret, url: `/invoice/${encodeURIComponent(number)}?s=${secret}` } }

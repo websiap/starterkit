@@ -1,5 +1,10 @@
 // Small helpers shared by Shopkit's API routes.
 import type { Context } from 'hono'
+import { getCookie, setCookie } from 'hono/cookie'
+import { APP_NAME } from '@/app.config'
+import { sessionHash } from '@/features/auth/server'
+import { SESSION_DAYS } from './customer-auth'
+import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 
 export const PRODUCT_CODE = /^P-[A-Za-z0-9]{5}$/
@@ -17,3 +22,20 @@ export const invalidRequest = (c: Context<Env>) => c.json({ error: 'Permintaan t
 /** The answer of a buyer's action on an order (report, cancel, refund). */
 export const buyerAnswer = (c: Context<Env>, result: { ok: true } | { status: 404 | 409 | 429; error: string } | { errors: Record<string, string> }) =>
   'ok' in result ? c.json({ ok: true }) : 'errors' in result ? c.json(result, 422) : c.json({ error: result.error }, result.status)
+
+// The storefront customer's session cookie, apart from the staff one (`<app>_session`).
+const CUSTOMER_COOKIE = `${APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_customer`
+/** The SHA-256 of the customer's session token, as stored; null when there is none. */
+export const customerHash = (c: Context<Env>) => sessionHash(getCookie(c, CUSTOMER_COOKIE) ?? null)
+export function customerCookie(c: Context<Env>, token: string | null) {
+  setCookie(c, CUSTOMER_COOKIE, token ?? '', { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/', maxAge: token ? SESSION_DAYS * 86400 : 0 })
+}
+/** Answers a customer-account result: a session sets the cookie; field errors are 422. */
+export function accountAnswer(c: Context<Env>, result: { token: string } | { ok: true } | { errors: Record<string, string> } | { error: string; status: 400 | 401 | 422 | 429 | 503 }, created = false) {
+  if ('token' in result) { customerCookie(c, result.token); return c.json({ ok: true }, created ? 201 : 200) }
+  if ('ok' in result) return c.json(result)
+  if ('errors' in result) return c.json(result, 422)
+  return c.json({ error: result.error }, result.status)
+}
+/** Delivers queued mail after the answer, without making it wait. */
+export const mailDeliverSoon = (c: Context<Env>) => c.executionCtx.waitUntil(database(c.env).mailDeliver().catch(() => undefined))

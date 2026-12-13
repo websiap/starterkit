@@ -3,7 +3,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
-import type { Customer, CustomerAddress, CustomerInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
+import type { Customer, CustomerAddress, CustomerAddressInput, CustomerInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 /** Orders whose money counts in Total Belanja. */
@@ -60,8 +60,7 @@ export function saveCustomer(storage: Pick<DurableObjectStorage, 'sql' | 'transa
     const row = code ? sql.exec<{ id: number; type: CustomerType; password_hash: string | null }>('SELECT id, type, password_hash FROM shopkit_customers WHERE code = ?', code).toArray()[0] : undefined
     if (code && !row) return null
     if (emailTaken(sql, input.email, row?.id ?? null)) return { errors: { email: 'Email ini sudah dipakai pelanggan lain.' } }
-    const missing = input.addresses.find((a) => !sql.exec('SELECT 1 FROM shopkit_regions WHERE code = ? AND level = 3', a.district).toArray().length)
-    if (missing) return { errors: { addresses: 'Pilih kecamatan setiap alamat.' } }
+    if (unknownDistrict(sql, input.addresses)) return { errors: { addresses: 'Pilih kecamatan setiap alamat.' } }
     // Bisa Login needs a password; a customer with one stays Bisa Login.
     const type: CustomerType = row?.password_hash ? 'login' : input.type === 'login' ? 'manual' : input.type
     if (type === 'login' && !input.email) return { errors: { email: 'Pelanggan yang bisa login perlu email.' } }
@@ -75,36 +74,51 @@ export function saveCustomer(storage: Pick<DurableObjectStorage, 'sql' | 'transa
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, newCode(sql), input.firstName, input.lastName, input.email, input.phone, input.newsletter ? 1 : 0, type,
         JSON.stringify(input.tags), input.notes, now, now).one().id
     }
-    const keep = input.addresses.map((a) => a.id).filter((a): a is number => a !== null)
-    sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ? AND id NOT IN (SELECT value FROM json_each(?))', id, JSON.stringify(keep))
-    input.addresses.forEach((a, position) => {
-      const values = [position, a.name, a.phone, a.district, a.address, a.postalCode] as const
-      const updated = a.id !== null && sql.exec('UPDATE shopkit_customer_addresses SET position = ?, name = ?, phone = ?, district = ?, address = ?, postal_code = ? WHERE id = ? AND customer_id = ? RETURNING id',
-        ...values, a.id, id).toArray().length > 0
-      if (!updated) sql.exec('INSERT INTO shopkit_customer_addresses (customer_id, position, name, phone, district, address, postal_code) VALUES (?, ?, ?, ?, ?, ?, ?)', id, ...values)
-    })
+    saveAddresses(sql, id, input.addresses)
     return getCustomer(sql, sql.exec<{ code: string }>('SELECT code FROM shopkit_customers WHERE id = ?', id).one().code)!
   })
 }
+
+/** Replaces a customer's addresses: rows with a known id are updated, others added, missing ones deleted. */
+export function saveAddresses(sql: SqlStorage, customerId: number, addresses: CustomerAddressInput[]) {
+  const keep = addresses.map((a) => a.id).filter((a): a is number => a !== null)
+  sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ? AND id NOT IN (SELECT value FROM json_each(?))', customerId, JSON.stringify(keep))
+  addresses.forEach((a, position) => {
+    const values = [position, a.name, a.phone, a.district, a.address, a.postalCode] as const
+    const updated = a.id !== null && sql.exec('UPDATE shopkit_customer_addresses SET position = ?, name = ?, phone = ?, district = ?, address = ?, postal_code = ? WHERE id = ? AND customer_id = ? RETURNING id',
+      ...values, a.id, customerId).toArray().length > 0
+    if (!updated) sql.exec('INSERT INTO shopkit_customer_addresses (customer_id, position, name, phone, district, address, postal_code) VALUES (?, ?, ?, ?, ?, ?, ?)', customerId, ...values)
+  })
+}
+
+export const unknownDistrict = (sql: SqlStorage, addresses: CustomerAddressInput[]) =>
+  addresses.some((a) => !sql.exec('SELECT 1 FROM shopkit_regions WHERE code = ? AND level = 3', a.district).toArray().length)
+
+export const newCustomerCode = newCode
 
 /** Deletes a customer and its addresses; its orders stay, without a customer. */
 export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | null {
   const row = sql.exec<{ id: number }>('DELETE FROM shopkit_customers WHERE code = ? RETURNING id', code).toArray()[0]
   if (!row) return null
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)
+  sql.exec('DELETE FROM shopkit_customer_sessions WHERE customer_id = ?', row.id)
+  sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_orders SET customer_id = NULL WHERE customer_id = ?', row.id)
   return { ok: true }
 }
 
 /**
- * At checkout (inside its transaction): the customer with the buyer's email, made as Tamu when there is none. Fills
+ * At checkout (inside its transaction): the signed-in customer, else the customer with the buyer's email, made as
+ * Tamu when there is none. Fills
  * an empty phone, keeps a newsletter yes, and saves the address when the customer does not have it yet.
  */
-export function checkoutCustomer(sql: SqlStorage, buyer: { email: string; name: string; phone: string; newsletter: boolean }, address: { district: string; address: string; postalCode: string } | null): number | null {
+export function checkoutCustomer(sql: SqlStorage, buyer: { email: string; name: string; phone: string; newsletter: boolean }, address: { district: string; address: string; postalCode: string } | null, signedIn: number | null = null): number | null {
   const email = buyer.email.trim().toLowerCase()
-  if (!email) return null
+  if (!email && signedIn === null) return null
   const now = Date.now()
-  let row = sql.exec<{ id: number; phone: string }>('SELECT id, phone FROM shopkit_customers WHERE email = ?', email).toArray()[0]
+  let row = signedIn !== null ? sql.exec<{ id: number; phone: string }>('SELECT id, phone FROM shopkit_customers WHERE id = ?', signedIn).toArray()[0] : undefined
+  if (!row && !email) return null
+  row ??= sql.exec<{ id: number; phone: string }>('SELECT id, phone FROM shopkit_customers WHERE email = ?', email).toArray()[0]
   if (!row) {
     row = sql.exec<{ id: number; phone: string }>(`INSERT INTO shopkit_customers (code, first_name, email, phone, newsletter, type, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 'guest', ?, ?) RETURNING id, phone`, newCode(sql), buyer.name, email, buyer.phone, buyer.newsletter ? 1 : 0, now, now).one()

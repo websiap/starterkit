@@ -11,6 +11,7 @@ import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
 import { cn } from '@/ui/utils'
 import type { PricedCart } from '../cart-pricing'
+import type { Account, CustomerAddress } from '../customer'
 import { formatNumber, rupiah } from '../format'
 import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated, type PaymentMethod } from '../order'
 import type { District } from '../region-data'
@@ -28,6 +29,9 @@ function savedBuyer(): Form {
   try { return { ...empty, ...JSON.parse(localStorage.getItem(BUYER_KEY) ?? '{}') as Partial<Form>, note: '' } } catch { return empty }
 }
 
+const addressForm = (f: Form, a: CustomerAddress): Form => ({ ...f, name: a.name || f.name, phone: a.phone || f.phone, address: a.address, postalCode: a.postalCode,
+  district: { code: a.district, name: a.region.split(',')[0] ?? '', label: a.region, postalCodes: [] } })
+
 export function CheckoutPage() {
   const [lines] = useState(() => readCart())
   const [form, setForm] = useState<Form>(savedBuyer)
@@ -39,6 +43,18 @@ export function CheckoutPage() {
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState('')
   const set = <K extends keyof Form>(key: K, value: Form[K]) => { setForm((f) => ({ ...f, [key]: value })); setErrors(({ [key]: _, ...rest }) => rest) }
+  // A signed-in customer: its email, name, phone, and first saved address fill the form; other addresses can be picked.
+  const [account, setAccount] = useState<Account | null | undefined>(undefined)
+  useEffect(() => {
+    void fetch('/api/shopkit/account').then((r) => r.json() as Promise<{ account: Account | null }>).then(({ account: mine }) => {
+      setAccount(mine)
+      if (!mine) return
+      // The account wins over buyer details this browser remembers from an earlier checkout (maybe someone else's).
+      const profile = { email: mine.email, name: `${mine.firstName} ${mine.lastName}`.trim(), phone: mine.phone }
+      const first = mine.addresses[0]
+      setForm((f) => (first ? addressForm({ ...f, ...profile }, first) : { ...f, ...profile, phone: profile.phone || f.phone }))
+    }).catch(() => setAccount(null))
+  }, [])
 
   const load = useCallback(async (district: string | null) => {
     try {
@@ -114,6 +130,17 @@ export function CheckoutPage() {
     <div className="space-y-4">
       <Step n={1} title="Data Pembeli" step={step} done={step > 1} onEdit={() => setStep(1)}
         brief={<>{form.name} · {form.phone}<br />{form.address}, {form.district?.label}{form.postalCode && ` ${form.postalCode}`}</>}>
+        {account === null && <p className="mb-4 text-sm text-muted-foreground">Sudah punya akun? <a className="text-primary hover:underline" href="/akun/masuk?next=/checkout">Masuk</a> untuk memakai alamat tersimpan.</p>}
+        {account && account.addresses.length > 0 && <div className="mb-4 space-y-2">
+          <p className="text-sm font-medium">Alamat tersimpan</p>
+          <div className="flex flex-wrap gap-2">{account.addresses.map((a) => {
+            const chosen = form.district?.code === a.district && form.address === a.address
+            return <button key={a.id} type="button" aria-pressed={chosen} onClick={() => { setForm((f) => addressForm(f, a)); setErrors({}) }}
+              className={cn('max-w-64 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted', chosen && 'border-primary ring-1 ring-primary')}>
+              <span className="block font-medium">{a.name}</span><span className="block truncate text-muted-foreground">{a.address}, {a.region.split(',')[0]}</span>
+            </button>
+          })}</div>
+        </div>}
         <div className="grid gap-4 sm:grid-cols-2">
           <F id="email" label="Email" error={errors.email} className="sm:col-span-2" hint="Invoice dan status pesanan dikirim ke email ini.">
             <Input id="email" type="email" autoComplete="email" maxLength={BUYER_LIMITS.email} value={form.email} onChange={(e) => set('email', e.target.value)} aria-invalid={!!errors.email || undefined} />

@@ -28,8 +28,8 @@ export async function readyStore(admin: string, stock = 5, extra: Partial<Produc
     accounts: [{ id: null, bank: 'BCA', name: 'Toko Berkah', number: '1234567890' }], cod: false, codNote: '',
   } })
   const product = await (await call('/api/admin/shopkit/products', { method: 'POST', cookie: admin, body: productInput(stock, extra) })).json<Product>()
-  const order = async (qty = 1, ip = '203.0.113.50') => {
-    const response = await call('/api/shopkit/checkout', { method: 'POST', ip, body: {
+  const order = async (qty = 1, ip = '203.0.113.50', cookie?: string) => {
+    const response = await call('/api/shopkit/checkout', { method: 'POST', ip, cookie, body: {
       ...BUYER, lines: [{ code: product.code, combo: [], qty }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 50_000 * qty + 10_000,
     } })
     if (response.status !== 201) throw new Error(`checkout ${response.status}: ${await response.text()}`)

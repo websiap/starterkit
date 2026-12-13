@@ -62,6 +62,10 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
           {search('hidden flex-1 md:block md:max-w-md md:mx-auto')}
           <nav aria-label="Navigasi toko" class="ml-auto flex items-center gap-1 text-sm md:ml-0">
             <a href="/produk" class="hidden rounded-md px-3 py-2 hover:bg-muted sm:inline-block">Produk</a>
+            <a href="/akun" class="inline-flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted" aria-label="Akun">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+              <span class="hidden sm:inline">Akun</span>
+            </a>
             <a href="/keranjang" class="relative inline-flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted" aria-label="Keranjang">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true"><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></svg>
               <span class="hidden sm:inline">Keranjang</span>

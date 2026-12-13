@@ -363,4 +363,21 @@ export const migrations: Migration[] = [
     SELECT o.customer_id, 0, o.name, o.phone, o.district, o.address, o.postal_code FROM shopkit_orders o
     WHERE o.customer_id IS NOT NULL AND o.pickup = 0 AND o.id = (SELECT max(id) FROM shopkit_orders x WHERE x.customer_id = o.customer_id AND x.pickup = 0);`,
   },
+  {
+    // Customer sessions (cookie `<app>_customer`, SHA-256 of the token) and Lupa Password links. Short-lived: left
+    // out of backups.
+    name: 'shopkit_0012_customer_sessions',
+    sql: `CREATE TABLE shopkit_customer_sessions (
+    hash TEXT PRIMARY KEY,
+    customer_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_customer_sessions_customer ON shopkit_customer_sessions(customer_id);
+  CREATE TABLE shopkit_customer_resets (
+    hash TEXT PRIMARY KEY,
+    customer_id INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );`,
+  },
 ]
