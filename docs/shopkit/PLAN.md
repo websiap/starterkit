@@ -100,7 +100,7 @@ Rules for every step:
 - [x] Admin list and form; checkout coupon field with matching coupons; limits enforced in the order write.
 
 ### 8. Notifications
-- [ ] Template rendering (Berdu variable names, optional spaces) with tests.
+- [x] Template rendering (Berdu variable names, optional spaces) with tests.
 - [ ] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
 - [ ] Riwayat Email page (from `mailStatus`/outbox metadata).
 - [ ] WhatsApp templates and `wa.me` buttons on order detail.
@@ -305,3 +305,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   count orders not cancelled, expired, rejected, or failed; per buyer by account, or by email for a guest. Invoice and
   order detail list each discount after shipping. Known limits: Edit Order keeps the discount amount as it was; a
   shipping discount on an order Menunggu Ongkir stays 0 when staff set the cost later.
+- 2026-12-13: Phase 8 step 1. `templates.ts` (pure): `renderTemplate` fills `{{ name }}` (spaces optional, case
+  ignored; unknown names stay as typed so a typo shows; with `html`, values are escaped and line breaks become
+  `<br>`). `orderVariables(order, {origin, timeZone, staffName})` gives Berdu's order variables from `AdminOrder`:
+  lists are one item per line (`2 x Kaos (M, Hitam)`, `... = Rp100.000`), `processing_fee` is the kode unik,
+  `confirm_payment_link` is the invoice link (the confirmation form is there), the address parts come from the
+  region label, `tracking_code`/`tracking_code_courier` from the latest shipment, `weight` in kg. No template code
+  existed on main or another branch to reuse.
