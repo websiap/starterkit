@@ -5,11 +5,13 @@ import { call } from '../../../tests/helpers'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from './settings'
 
 describe('sebarayat plugin', () => {
-  it('renders public home page and exposes public settings', async () => {
+  it('renders public editor shell with embedded public settings', async () => {
     const res = await call('/')
     expect(res.status).toBe(200)
     const html = await res.text()
-    expect(html).toContain('SebarAyat')
+    expect(html).toContain('id="spa-root"')
+    expect(html).toContain('id="public-settings"')
+    expect(html).toContain(DEFAULT_SOURCE_CREDIT)
 
     const settingsRes = await call('/api/auth/settings')
     expect(settingsRes.status).toBe(200)

@@ -25,11 +25,11 @@ Reuse map (copy the approach and its tests, never import across branches):
 
 ## Phase 1: Quran data, QCF v2 fonts, & Image Mode MVP
 
-- [ ] 1.1 **Reference & verse pure helpers** (`lib/reference.ts`): parse `2:255`, `94:5-6`, surah metadata (114 surahs, names, verse counts), clamping to max 10 verses. Table tests.
-- [ ] 1.2 **Static Quran JSON dataset** (`public/data/surahs.json`, `public/data/surah/{1..114}.json`): build script producing Uthmani Arabic, Kemenag RI Indonesian translation, and QCF page numbers as Workers static assets (no R2, no DO SQLite bloat), plus `public/_headers` with immutable caching.
-- [ ] 1.3 **QCF v2 font & page loader** (`editor/qcf.ts`): on-demand fetch of page JSON + `.woff2` via `FontFace` API from configurable R2/CDN base URL, with Uthmani fallback and in-memory cache.
-- [ ] 1.4 **Canvas 2D renderer** (`editor/renderImage.ts`): deterministic offscreen/preview rendering for 4 aspect ratios (`9:16`, `4:5`, `1:1`, `16:9`), 6 preset backgrounds + custom color, Arabic QCF/Uthmani layout with auto-shrink, translation layout, surah reference, and required source footer.
-- [ ] 1.5 **Image editor UI (`/`)**: `spaPage` entry with Step 1 (reference input, Surah/From/To pickers), Step 2 (ratios, presets, typography, alignment, margins, toggles), live `<canvas>` preview, URL state (`?s=&a=`), and **Download PNG**. Browser check on desktop & mobile.
+- [x] 1.1 **Reference & verse pure helpers** (`lib/reference.ts`): parse `2:255`, `94:5-6`, surah metadata (114 surahs, names, verse counts), clamping to max 10 verses. Table tests.
+- [x] 1.2 **Static Quran JSON dataset** (`public/data/surahs.json`, `public/data/surah/{1..114}.json`): build script producing Uthmani Arabic, Kemenag RI Indonesian translation, and QCF v2 word glyphs + page numbers as Workers static assets (no R2, no DO SQLite bloat), plus `public/_headers` with immutable caching.
+- [x] 1.3 **QCF v2 font & page loader** (`editor/qcf.ts`): on-demand fetch of `.woff2` via `FontFace` API from configurable CDN/R2 base URL (`verses.quran.foundation` default), with Uthmani fallback and in-memory cache.
+- [x] 1.4 **Canvas 2D renderer** (`editor/renderImage.ts`): deterministic offscreen/preview rendering for 4 aspect ratios (`9:16`, `4:5`, `1:1`, `16:9`), 6 preset backgrounds + custom color, Arabic QCF/Uthmani layout with auto-shrink, translation layout, surah reference, and required source footer.
+- [x] 1.5 **Image editor UI (`/`)**: `spaPage` entry with Step 1 (reference input, Surah/From/To pickers), Step 2 (ratios, presets, typography, alignment, margins, toggles), live `<canvas>` preview, URL state (`?s=&a=`), and **Download PNG**. Browser check on desktop & mobile.
 
 ## Phase 2: Image Mode full features & PWA
 
@@ -67,3 +67,4 @@ Reuse map (copy the approach and its tests, never import across branches):
 ## Log
 
 - 2026-12-13: Explored `qtt.web.id/share-ayat/` (Image & Video modes), analyzed starterkit compatibility, created `usecase/sebarayat` from `main` at `2103a7da9`, ran `init-project`, and drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md`.
+- 2026-12-13: Completed Phase 0 (`9f2ba09e6`) and Phase 1 (Image Mode MVP): generated 114 static Kemenag RI + QCF v2 surah JSON files (`public/data/`, 4.97 MB), built `reference.ts`, `qcf.ts`, `renderImage.ts`, and `ImageEditor.tsx` at `/`. Verified `init-project --check`, `bun run check`, `bun run test` (62 files, 591 passed), `bun run build`, and live browser QA in ego-browser (`qcf2-p74` & `qcf2-p597` loaded, PNG export clean).

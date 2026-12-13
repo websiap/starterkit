@@ -3,12 +3,17 @@
 ## Status
 
 - Worktree: `/Users/fadlee/Projects/websiap-starterkit-sebarayat` on `usecase/sebarayat` (branched from `main` at `2103a7da9`), **not pushed** yet.
-- Phase 0 (0.1–0.4) complete: `init-project` applied, `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, `HANDOFF.md` written, `src/project/` configured (`home` & `notes` disabled, `areas: 'combined'`), and initial `sebarayat` plugin (`sebarayat_0001_init`, settings, placeholder routes, tests) scaffolded and verified.
-- Decisions settled: Kemenag RI translation, static JSON assets (`public/data/`) without R2, Option B for QCF v2 fonts (Quran Foundation CDN default + Admin URL override; Option A full self-host noted for Phase 5.3), full free & open access (paywall deferred to Phase 5).
+- Phase 0 (`9f2ba09e6`) and **Phase 1 (Image Mode MVP)** complete and verified (`init-project --check`, `bun run check`, `bun run test` 62/62 files, `bun run build`, and live browser QA on `localhost:5184`).
+- Static Quran dataset built into `public/data/` (114 surahs + `surahs.json`, 6,236 verses, Kemenag RI + Uthmani + per-word QCF v2 glyphs & page numbers, 4.97 MB total). Public editor live at `/` via `spaPage`.
 
 ## Next
 
-1. Start Phase 1: reference parser (`lib/reference.ts`), static Kemenag RI surah JSON builder (`public/data/`), QCF v2 font loader (Option B, Quran Foundation CDN), Canvas 2D renderer, and Image Mode MVP (`/`).
+1. Start **Phase 2 (Image Mode full features & PWA)**:
+   - 2.1 Curated verses & themes API + seed + "Acak ayat" & "Pilih dari daftar" modal.
+   - 2.2 Word-range excerpt selector with waqf/mid-clause warning.
+   - 2.3 Quick templates (7 presets) + local photo background (zoom/pan/overlay area) + surah name calligraphy.
+   - 2.4 Step 3: Social media block & Logo above verse.
+   - 2.5 Web Share with caption, floating mobile mini preview, `ID | EN` toggle, and Service Worker PWA.
 
 ## Good to know
 
