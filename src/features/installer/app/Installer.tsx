@@ -10,7 +10,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { kitNamespaceTitle, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
+import { kitNamespaceTitle, releaseSize, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
 import { AppIcon } from './AppIcon'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient, type Cf } from '../deploy/cloudflare'
@@ -30,7 +30,6 @@ function wantedFromUrl(): Wanted {
   const params = new URLSearchParams(location.search)
   return { app: params.get('app') ?? '', worker: params.get('worker') ?? '', account: params.get('account') ?? undefined }
 }
-const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 function Section({ number, title, description, children, active }: { number: number; title: string; description?: string; children: React.ReactNode; active: boolean }) {
   return <Card className={active ? '' : 'opacity-60'} aria-current={active ? 'step' : undefined}>
@@ -289,7 +288,7 @@ export default function Installer() {
               className={`rounded-lg border p-4 text-left transition enabled:hover:border-primary disabled:cursor-not-allowed ${selected ? 'border-primary ring-2 ring-primary/30' : ''}`}>
               <span className="flex items-center gap-3"><AppIcon icon={release.icon} className="size-9" /><span className="flex-1 font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
               {release.description && <span className="mt-1 block text-sm text-muted-foreground">{release.description}</span>}
-              <span className="mt-2 block text-xs text-muted-foreground">Worker {megabytes(release.worker.gzipBytes)} terkompresi{release.r2Buckets.length ? ' · memakai R2' : ''}{release.vectorize?.length ? ' · memakai Vectorize' : ''}</span>
+              <span className="mt-2 block text-xs text-muted-foreground">{releaseSize(release)}{release.r2Buckets.length ? ' · memakai R2' : ''}{release.vectorize?.length ? ' · memakai Vectorize' : ''}</span>
               {selected && busy && !bundle && <span className="mt-2 flex items-center gap-2 text-xs"><Loader2 className="size-3 animate-spin" />Mengunduh…</span>}
             </button>
           })}

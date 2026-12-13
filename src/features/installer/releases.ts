@@ -59,12 +59,14 @@ export async function offeredRelease(bucket: R2Bucket, settings: AppSettings): P
   return settings.offered_version ? readRelease(bucket, settings.usecase, settings.offered_version) : null
 }
 
-/** The effective release, as members see it, with notes for that exact version. */
+/** The effective release, as members see it, with notes for that exact version and the size of its zip. */
 export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: Record<string, string>): Promise<Offer | null> {
   const release = await offeredRelease(bucket, settings)
   if (!release) return null
+  const zip = await bucket.head(zipKey(release.usecase, release.version))
   return {
     ...release,
+    packageBytes: zip && zip.size > 0 ? zip.size : null,
     title: settings.title ?? release.title ?? release.usecase,
     description: settings.description ?? release.description,
     category: settings.category,

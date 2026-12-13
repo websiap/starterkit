@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env, exports } from 'cloudflare:workers'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
-import type { AdminApp, AdminInstallation, AppInput, Catalog, InstallationsSummary, MyInstallations, Offer, Release } from './contract'
+import { releaseSize, type AdminApp, type AdminInstallation, type AppInput, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
 import { CLOUDFLARE_API } from './relay'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
@@ -83,6 +83,19 @@ describe('releases an admin manages', () => {
     expect((await zip('1.10.0')).status).toBe(404)
     expect((await save('resto', settings({ offered_version: '1.0.0' }))).status).toBe(200)
     expect(await detail()).toMatchObject({ version: '1.0.0', notes: null })
+  })
+
+  it('gives the size of the release zip with each offer, and the card shows it next to the Worker size', async () => {
+    expect((await save('resto', settings({ offered_version: '1.2.0' }))).status).toBe(200)
+    expect((await catalog()).map(({ usecase, packageBytes }) => [usecase, packageBytes])).toEqual([['resto', 4]])
+    await env.RELEASES.put('resto/1.2.0/resto-1.2.0.zip', new Uint8Array(6_500_000))
+    const member = await accountSession(admin, 'alice')
+    const offer = await (await call('/api/releases/resto', { cookie: member })).json<Offer>()
+    expect(offer.packageBytes).toBe(6_500_000)
+    expect(releaseSize(offer)).toBe('Worker 0.0 MB terkompresi · paket 6.2 MB')
+    await env.RELEASES.delete('resto/1.2.0/resto-1.2.0.zip') // an offered version whose zip went missing
+    expect((await catalog())[0]!.packageBytes).toBeNull()
+    expect(releaseSize({ worker: { gzipBytes: 300_000, freePlan: true }, packageBytes: null })).toBe('Worker 0.3 MB terkompresi')
   })
 
   it('refuses a visible app without a version, a version the bucket lacks, a bad icon or category, and a member', async () => {

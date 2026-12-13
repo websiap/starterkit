@@ -40,7 +40,15 @@ export type Offer = Release & {
   screenshot: string | null
   /** The admin's release notes for this version, or null. */
   notes: string | null
+  /** Bytes of the release zip (Worker, static assets, and release files), or null when the zip is missing. */
+  packageBytes: number | null
 }
+
+const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+/** The catalog card's size line: the compressed Worker, and the whole download (its static assets too) when known. */
+export const releaseSize = ({ worker, packageBytes }: Pick<Offer, 'worker' | 'packageBytes'>) =>
+  `Worker ${megabytes(worker.gzipBytes)} terkompresi${packageBytes ? ` · paket ${megabytes(packageBytes)}` : ''}`
 
 /** GET /api/releases: the published apps (visible, with an offered version), featured first, then by order and title. */
 export type Catalog = { releases: Offer[] }
