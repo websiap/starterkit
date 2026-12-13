@@ -9,19 +9,23 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 - M1 (pull request 19) and M2 (pull request 20, on top of 19) are open on `main` and already merged into this branch.
   Until they are on `main`, `bun run init-project --check` lists their files as core edits. That is expected; the
   comparison with `feat/admin-display-name` shows only files a project may change.
-- **Browser checks have only begun**: sign-in with a PIN, the forced PIN change, and the start screen work at 390 px.
+- Browser checks are done (PLAN, log): both areas, offline use and sending afterwards, refused work, a session that ended,
+  two officers on one phone, photos, a recording, printing, and deleting reports. Not checked: a real microphone,
+  speech-to-text, the camera button, and real phones.
 
 ## Next
 
-1. Browser checks in ego-browser: PLAN 2.6, 3.7, 4.5, and 6.1.
-2. After pull requests 19 and 20 are merged: `bun run sync-main`.
-3. Real phones (PLAN 6.2), then deploy or release when the user asks.
+1. After pull requests 19 and 20 are merged (19 first): `bun run sync-main`.
+2. Real phones (PLAN 6.2). The app still has the starter's default icon (6.3).
+3. Push, deploy, or release when the user asks. R2 must be enabled on the Cloudflare account.
 
 ## Good to know
 
 - Worktree: `/Users/fadlee/Projects/websiap-starterkit-posjaga`. Old app: `/Users/fadlee/Projects/darsya-satpam`, read only.
 - Local accounts in this worktree: `admin` (the password in `AGENTS.md`), officers `budi` (PIN 904173) and `agus`
   (PIN 628471). Local data only.
+- Offline checks: stop the preview server instead of emulating; run the preview on the port that already has location
+  permission in ego-browser (5198).
 - Location, microphone, and camera open permission prompts of the browser. ego-browser hands control to the user at a
   prompt, so allow location and microphone for the dev address before a check that uses them.
 - The service worker is for production builds only: offline checks need `bun run preview`, not `bun run dev`. Do not run

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Recording incidents and what happened to them. The admin's pages use the detail with their own `save`.
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { toast } from './toast'
 import { MapPin, Mic, Square, Trash2 } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { DetailDrawer } from '@/ui/DetailDrawer'
@@ -122,5 +122,5 @@ export function IncidentDetail({ incident, onClose, save, withPhotos = false }: 
 }
 
 export const IncidentRow = ({ incident, onOpen, fresh }: { incident: Incident; onOpen: () => void; fresh?: boolean }) => <Row onOpen={onOpen}
-  title={<>{fresh && <span className="mr-1.5 rounded bg-destructive px-1.5 py-0.5 text-xs font-medium text-white">Baru masuk</span>}{incident.description}</>}
+  title={<>{fresh && <span title="Belum dibuka" className="mr-2 inline-block size-2.5 rounded-full bg-primary"><span className="sr-only">Belum dibuka: </span></span>}{incident.description}</>}
   detail={[incident.place, when(incident.occurred_at), incident.officer].filter(Boolean).join(' · ')} aside={<StatusBadge status={incident.status} />} />

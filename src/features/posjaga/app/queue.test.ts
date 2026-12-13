@@ -8,7 +8,7 @@ import { nextBatch, sender, type Store } from './send'
 
 const EMPTY: OfficerState = { institution: '', schedule: [], shift: null, guests: [], incidents: [] }
 const start = (shift: string) => op('shift.start', { id: shift, slot: SLOT, started_at: at(-3600), lat: null, lng: null })
-const queued = (...ops: { op_id: string; type: string; payload: unknown }[]) => ops.map((item, index): QueuedOp => ({ seq: index + 1, userId: 1, op: item as Op, status: 'pending', createdAt: 0 }))
+const queued = (...ops: { op_id: string; type: string; payload: unknown }[]) => ops.map((item, index): QueuedOp => ({ seq: index + 1, userId: 1, op: item as Op, label: item.type, status: 'pending', createdAt: 0 }))
 
 describe('replay', () => {
   it('shows waiting work on the snapshot', () => {

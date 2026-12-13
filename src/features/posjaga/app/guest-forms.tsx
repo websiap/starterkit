@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Recording guests: arrival, exit, and a visit's detail. The admin's pages use the last two with their own `save`.
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { toast } from './toast'
 import { LogOut } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'

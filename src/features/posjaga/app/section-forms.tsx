@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Section A (the condition of the post) and section B (activities).
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { toast } from './toast'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'

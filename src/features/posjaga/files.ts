@@ -84,3 +84,10 @@ export async function serve(c: Context<Env>, id: string): Promise<Response | nul
   if (range) headers.set('Content-Range', `bytes ${range.offset}-${range.offset + range.length - 1}/${file.size}`)
   return new Response(object.body, { status: range ? 206 : 200, headers })
 }
+
+/** Deletes objects nothing points to any more (R2 takes 1,000 keys at a time). A failure leaves an unreachable object, so it is only logged. */
+export async function removeObjects(env: Cloudflare.Env, keys: string[]): Promise<void> {
+  try {
+    for (let from = 0; from < keys.length; from += 1000) await env.FILES.delete(keys.slice(from, from + 1000))
+  } catch (error) { console.error('posjaga: files of a deleted report are still in R2', error) }
+}

@@ -79,10 +79,10 @@ export const accountState = (userId: number) => transact(['accounts'], 'readonly
 // Outbox -----------------------------------------------------------------------------------------------------------
 
 export type NewFile = Pick<QueuedFile, 'input' | 'blob' | 'thumb'>
-/** Stores operations and their files together. Rejects when the device cannot keep them (full, private mode). */
-export const enqueue = (userId: number, ops: Op[], files: NewFile[] = []) => transact(['ops', 'files'], 'readwrite', (table) => {
+/** Stores an operation and its files together. Rejects when the device cannot keep them (full, private mode). */
+export const enqueue = (userId: number, op: Op, label: string, files: NewFile[] = []) => transact(['ops', 'files'], 'readwrite', (table) => {
   const createdAt = Date.now()
-  for (const op of ops) table('ops').add({ userId, op, status: 'pending', createdAt })
+  table('ops').add({ userId, op, label, status: 'pending', createdAt })
   files.forEach((file, index) => table('files').add({ id: file.input.id, userId, ...file, createdAt: createdAt + index } satisfies QueuedFile))
 })
 export const discard = (seqs: number[], files: string[]) => transact(['ops', 'files'], 'readwrite', (table) => {

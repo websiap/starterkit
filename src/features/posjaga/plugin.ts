@@ -137,6 +137,7 @@ const plugin = definePlugin({
     posjagaOverview: read(({ sql }: RpcContext, from: number) => admin.overview(sql, from)),
     posjagaOptions: read(({ sql }: RpcContext) => admin.options(sql)),
     posjagaGuests: read(({ sql }: RpcContext, search: string) => admin.guests(sql, search)),
+    posjagaDeleteReport: write(({ storage }: RpcContext, id: string) => admin.deleteReport(storage, id)),
     posjagaGuestExit: write(({ storage }: RpcContext, userId: number, exit: ExitInput) => admin.guestExit(storage, userId, exit)),
     posjagaGuestOvernight: write(({ storage }: RpcContext, userId: number, visitId: string, overnight: boolean) => admin.guestOvernight(storage, userId, visitId, overnight)),
     posjagaIncidents: read(({ sql }: RpcContext, search: string) => admin.incidents(sql, search)),

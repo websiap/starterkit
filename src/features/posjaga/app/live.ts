@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { queryClient } from '@/ui/shared'
 import type { FileInput, Op, OpPayloads, OpType } from '../contract'
-import { dependents, replay, type FileEntry, type QueuedOp, type View } from './queue'
+import { dependents, describeOp, replay, type FileEntry, type QueuedOp, type View } from './queue'
 import { sender, type Outcome } from './send'
 import { accountState, discard, enqueue, exclusively, store, unsent, type NewFile } from './store'
 
@@ -82,7 +82,7 @@ export function startLive(user: number) {
 /** Records something: it is stored on the device before this resolves, and sent in the background. */
 export async function write(op: Op, files: NewFile[] = []) {
   try {
-    await enqueue(userId, [op], files)
+    await enqueue(userId, op, describeOp(op, live.view?.guests ?? [], live.view?.incidents ?? []), files)
   } catch (error) {
     throw new Error(error instanceof DOMException && error.name === 'QuotaExceededError'
       ? 'Penyimpanan HP penuh, catatan belum tersimpan. Hapus beberapa file di HP, lalu coba lagi.'

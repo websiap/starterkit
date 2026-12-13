@@ -153,7 +153,7 @@ reference for flow and wording, not for components.
 | `/app/guests` | Guests inside and this shift's visits; arrival, exit, overnight, detail |
 | `/app/history`, `/app/history/[id]` | Own submitted reports |
 | `/admin` | Open incidents, officers on duty, today's numbers. Refreshes every 20 s while visible, "Baru" since last seen |
-| `/admin/reports`, `/admin/reports/[id]` | Submitted reports, filters (date, slot, officer), detail with audio, photos, map links, print view |
+| `/admin/reports`, `/admin/reports/[id]` | Submitted reports, filters (date, slot, officer), detail with audio, photos, map links, print view; delete a report |
 | `/admin/guests` | Inside / finished / all; search and filters; record exit and overnight |
 | `/admin/incidents` | Open / finished / all; filters; detail with timeline and update form |
 | `/admin/schedule` | The shift schedule |
@@ -198,13 +198,20 @@ Prefix `pj_`. Times are integer epoch seconds. Ids are the device's UUIDs unless
 | `PUT /api/posjaga/files/[id]` | Uploads: one route for photos and recordings, with `kind`, the record it belongs to, and `user_id` |
 | `GET /api/posjaga/files/[id]` (`?thumb=1`) | Files |
 | `GET /api/admin/posjaga/overview` | Admin home |
-| `GET /api/admin/posjaga/reports`, `/reports/[id]` | Reports |
+| `GET /api/admin/posjaga/reports`, `GET`, `DELETE /reports/[id]` | Reports |
 | `GET /api/admin/posjaga/guests`, `POST /guests/[id]/exit`, `POST /guests/[id]/overnight` | Guests |
 | `GET /api/admin/posjaga/incidents`, `/incidents/[id]`, `POST /incidents/[id]/updates` | Incidents |
 | `GET`, `PUT /api/admin/posjaga/schedule` | Schedule |
 | `GET /api/admin/posjaga/options` | Officers and slots for the filters |
 
 RPC methods are prefixed `posjaga`. Another account's record answers 404.
+
+### Deleting a report
+
+Admins may delete a submitted report (trials, mistakes); an open shift is closed first. The shift is then as if it never
+was: its guests, incidents, and files go, with what others added to those guests and incidents. Its exits, overnight
+changes, and updates on other reports' records go too, so such a guest is inside again and such an incident gets the
+status of the updates that are left. `pj_applied_ops` stays: a phone that repeats an old message brings nothing back.
 
 ## 10. Changes from the old app
 

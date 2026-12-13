@@ -52,7 +52,7 @@ Independent of phases 1–3; must be done before phase 6.
 - [x] 2.3 Sending: order, 50 ops / 400 KB, tab lock, 401, network errors, incomplete answers
 - [x] 2.4 Refused ops: retry, discard with dependents
 - [x] 2.5 Service worker, shell marker, `start`, `session`, `offlineUser`, `logout`; shared phone (AC 7)
-- [ ] 2.6 Browser check on a production build: reload offline, send after reconnecting
+- [x] 2.6 Browser check on a production build: reload offline, send after reconnecting
 
 ## Phase 3: officer app
 
@@ -62,7 +62,7 @@ Independent of phases 1–3; must be done before phase 6.
 - [x] 3.4 Incidents: record, detail, update
 - [x] 3.5 Closing the shift. It is an ordinary page: the bottom bar stays, and leaving keeps the answers
 - [x] 3.6 History and report detail
-- [ ] 3.7 Browser check at 390 px, online and offline (AC 2 without files, AC 3)
+- [x] 3.7 Browser check at 390 px, online and offline (AC 2 without files, AC 3)
 
 ## Phase 4: photos and recordings
 
@@ -70,7 +70,7 @@ Independent of phases 1–3; must be done before phase 6.
 - [x] 4.2 Reading: access rules, thumbnails, `Range` (AC 6)
 - [x] 4.3 Files in the outbox; `shift.submit` waits for them
 - [x] 4.4 Photo picker and strip, voice recorder, speech-to-text in the forms
-- [ ] 4.5 `backupNote`; browser check of AC 2 in full
+- [x] 4.5 `backupNote`; browser check of AC 2 in full
 
 ## Phase 5: admin
 
@@ -78,11 +78,12 @@ Independent of phases 1–3; must be done before phase 6.
 - [x] 5.2 Reports: list, filters, detail, print view
 - [x] 5.3 Guests: list, filters, exit, overnight
 - [x] 5.4 Incidents: list, filters, detail, update
+- [x] 5.6 Delete a report (asked for on 2026-12-14)
 - [x] 5.5 Home: open incidents, on duty, today, 20 s refresh
 
 ## Phase 6: before release
 
-- [ ] 6.1 All of SPEC 13 checked, backup and restore included (AC 10)
+- [x] 6.1 All of SPEC 13 checked, backup and restore included (AC 10)
 - [ ] 6.2 Real phones: Android Chrome and iPhone Safari (camera, microphone, speech, installed app, airplane mode). The
   old app never finished this check
 - [ ] 6.3 Default name, icon, `src/project/installer.json`, project section in README.md
@@ -95,3 +96,7 @@ Independent of phases 1–3; must be done before phase 6.
   production.
 - 2026-12-14: M1 and M2 opened as pull requests. Phases 1 to 5 built. Server, outbox, and sending have tests; the screens
   have not been through the browser checks (2.6, 3.7, 4.5, 6.1) yet.
+- 2026-12-14: Browser checks in ego-browser done, on a production build with the server switched off for the offline parts.
+  They found and led to fixes for: notices over the bottom bar and the save button, a refused entry that lost the
+  guest's name, date filters that could not be typed in, unreadable prints in dark mode, and filters wider than a phone.
+  The recorder was checked with a generated sound, not a microphone; speech-to-text was not checked.

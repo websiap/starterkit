@@ -2,7 +2,7 @@
 // The officer's first page: start a shift, or the running one in three steps (check the post, record, close).
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { toast } from 'sonner'
+import { toast } from './toast'
 import { Check, ClipboardCheck, Clock, LogIn, LogOut, MapPin, Route, Send, SquarePen, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'

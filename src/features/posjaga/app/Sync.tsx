@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { cn } from '@/ui/utils'
 import { clock } from './format'
 import { discardFile, discardOp, discardedWith, retry, retryFile, sync, type Live } from './live'
-import { describeOp, type FileEntry, type QueuedOp } from './queue'
+import type { FileEntry, QueuedOp } from './queue'
 
 export function SyncStatus({ live }: { live: Live }) {
   const { unsent, sending, outcome, refused, others } = live
@@ -37,20 +37,19 @@ function Refused({ live }: { live: Live }) {
   const [asking, setAsking] = useState<QueuedOp | FileEntry | null>(null)
   const ops = live.queue.filter((entry) => entry.status === 'failed')
   const files = live.files.filter((file) => file.error)
-  const describe = (entry: QueuedOp) => describeOp(entry.op, live.view?.guests ?? [], live.view?.incidents ?? [], live.queue)
   const fileName = (file: FileEntry) => (file.input.kind === 'photo' ? 'Foto' : 'Rekaman suara')
   const along = asking && 'op' in asking ? discardedWith(asking) : null
-  const lost = along ? [...along.ops.slice(1).map(describe), ...along.files.map(fileName)] : []
+  const lost = along ? [...along.ops.slice(1).map((entry) => entry.label), ...along.files.map(fileName)] : []
   return <section aria-labelledby="refused" className="space-y-3 rounded-xl border border-warning/50 bg-warning/5 p-4">
     <div><h2 id="refused" className="font-semibold">Perlu diperiksa</h2><p className="text-sm text-muted-foreground">Server menolak catatan ini. Laporan shift belum bisa dikirim sampai semuanya beres.</p></div>
     <ul className="divide-y">
-      {ops.map((entry) => <li key={entry.seq} className="space-y-2 py-3 first:pt-0 last:pb-0"><div><p className="text-sm font-medium">{describe(entry)}</p><p className="text-sm text-muted-foreground">{entry.error}</p></div>
+      {ops.map((entry) => <li key={entry.seq} className="space-y-2 py-3 first:pt-0 last:pb-0"><div><p className="text-sm font-medium">{entry.label}</p><p className="text-sm text-muted-foreground">{entry.error}</p></div>
         <div className="flex gap-2"><Button size="sm" variant="outline" className="h-10" disabled={live.sending} onClick={() => void retry(entry)}>Coba kirim lagi</Button><Button size="sm" variant="ghost" className="h-10 text-destructive" disabled={live.sending} onClick={() => setAsking(entry)}>Buang</Button></div></li>)}
       {files.map((file) => <li key={file.id} className="space-y-2 py-3 first:pt-0 last:pb-0"><div><p className="text-sm font-medium">{fileName(file)}</p><p className="text-sm text-muted-foreground">{file.error}</p></div>
         <div className="flex gap-2"><Button size="sm" variant="outline" className="h-10" disabled={live.sending} onClick={() => void retryFile(file)}>Coba kirim lagi</Button><Button size="sm" variant="ghost" className="h-10 text-destructive" disabled={live.sending} onClick={() => setAsking(file)}>Buang</Button></div></li>)}
     </ul>
     <ConfirmDialog open={asking !== null} onOpenChange={(open) => { if (!open) setAsking(null) }} title="Buang catatan ini?" destructive confirmLabel="Buang" cancelLabel="Simpan dulu"
-      description={asking ? `${'op' in asking ? describe(asking) : fileName(asking)} akan dihapus dari HP ini dan tidak masuk laporan.` : ''}
+      description={asking ? `${'op' in asking ? asking.label : fileName(asking)} akan dihapus dari HP ini dan tidak masuk laporan.` : ''}
       onConfirm={() => asking && ('op' in asking ? discardOp(asking) : discardFile(asking))}>
       {lost.length > 0 && <div className="text-sm"><p className="font-medium">Ikut terbuang:</p><ul className="list-disc pl-5 text-muted-foreground">{lost.slice(0, 8).map((item, index) => <li key={index}>{item}</li>)}{lost.length > 8 && <li>dan {lost.length - 8} lainnya</li>}</ul></div>}
     </ConfirmDialog>

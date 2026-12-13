@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { toast } from 'sonner'
+import { toast } from '../app/toast'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'

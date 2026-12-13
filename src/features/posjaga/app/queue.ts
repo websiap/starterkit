@@ -6,7 +6,8 @@ import { statusAfter, type FileInput, type Guest, type Incident, type OfficerSta
  * One operation waiting on the device. `sent`: the server applied it, but the snapshot does not show it yet.
  * `failed`: the server refused it; only the officer decides what happens next.
  */
-export type QueuedOp = { seq: number; userId: number; op: Op; status: 'pending' | 'sent' | 'failed'; error?: string; createdAt: number }
+/** `label` says what it is in words, kept from when it was made: the record it is about may be gone from later snapshots. */
+export type QueuedOp = { seq: number; userId: number; op: Op; label: string; status: 'pending' | 'sent' | 'failed'; error?: string; createdAt: number }
 export type QueuedFile = { id: string; userId: number; input: FileInput; blob: Blob; thumb: Blob | null; createdAt: number; error?: string }
 /** A queued file without its content, for lists. */
 export type FileEntry = Omit<QueuedFile, 'blob' | 'thumb'>
@@ -114,10 +115,9 @@ const NOUN: Record<Op['type'], string> = {
   'shift.start': 'Mulai shift', 'section.save': 'Isian laporan', 'shift.submit': 'Kirim laporan', 'guest.arrive': 'Tamu masuk',
   'guest.exit': 'Tamu keluar', 'guest.overnight': 'Status menginap', 'incident.record': 'Kejadian', 'incident.update': 'Perkembangan kejadian',
 }
-/** What an entry is, in a few words: "Tamu keluar: Pak Hasan, 2 orang". */
-export function describeOp(op: Op, guests: readonly Guest[], incidents: readonly Incident[], queue: readonly QueuedOp[] = []): string {
-  const guest = (id: string) => guests.find((item) => item.id === id)?.name
-    ?? queue.flatMap((entry) => (entry.op.type === 'guest.arrive' && entry.op.payload.id === id ? [entry.op.payload.name] : []))[0] ?? 'tamu'
+/** What an operation is, in a few words: "Tamu keluar: Pak Hasan, 2 orang". */
+export function describeOp(op: Op, guests: readonly Guest[], incidents: readonly Incident[]): string {
+  const guest = (id: string) => guests.find((item) => item.id === id)?.name ?? 'tamu'
   const detail = (() => {
     switch (op.type) {
       case 'shift.start': return op.payload.slot.name

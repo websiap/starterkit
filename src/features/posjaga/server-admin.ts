@@ -88,3 +88,27 @@ export const incidentUpdate = (storage: DurableObjectStorage, userId: number, id
   if (incident(storage.sql, id)?.status === 'closed') throw new Refused('Kejadian sudah selesai.')
   recordUpdate(storage.sql, userId, null, id, update)
 })
+
+/**
+ * Deletes a submitted report with all its shift recorded, as if that shift never was: its guests and incidents (with what
+ * others added to them), and its exits, overnight changes, and updates on other reports' guests and incidents, which are
+ * then inside or open again. Answers the R2 keys of the files that went with it, or null without such a report.
+ * `pj_applied_ops` stays, so a phone that repeats an old message does not bring anything back.
+ */
+export const deleteReport = (storage: DurableObjectStorage, id: string): string[] | null => storage.transactionSync(() => {
+  const { sql } = storage
+  if (!sql.exec("SELECT 1 FROM pj_shifts WHERE id = ? AND status = 'submitted'", id).toArray().length) return null
+  const touched = sql.exec<{ id: string }>('SELECT DISTINCT incident_id AS id FROM pj_incident_updates WHERE shift_id = ?', id).toArray()
+  const UPDATES = 'shift_id = ?1 OR incident_id IN (SELECT id FROM pj_incidents WHERE shift_id = ?1)'
+  const files = sql.exec<{ r2_key: string; thumb_key: string | null }>(`DELETE FROM pj_files WHERE shift_id = ?1 OR owner_id IN (SELECT id FROM pj_incident_updates WHERE ${UPDATES}) RETURNING r2_key, thumb_key`, id).toArray()
+  sql.exec(`DELETE FROM pj_incident_updates WHERE ${UPDATES}`, id)
+  for (const table of ['pj_visit_exits', 'pj_visit_stays']) sql.exec(`DELETE FROM ${table} WHERE shift_id = ?1 OR visit_id IN (SELECT id FROM pj_visits WHERE shift_id = ?1)`, id)
+  for (const table of ['pj_incidents', 'pj_visits']) sql.exec(`DELETE FROM ${table} WHERE shift_id = ?`, id)
+  sql.exec('DELETE FROM pj_shifts WHERE id = ?', id)
+  for (const incident of touched) {
+    sql.exec(`UPDATE pj_incidents SET updated_at = unixepoch(), status = CASE
+      WHEN EXISTS (SELECT 1 FROM pj_incident_updates WHERE incident_id = ?1 AND status = 'closed') THEN 'closed'
+      WHEN EXISTS (SELECT 1 FROM pj_incident_updates WHERE incident_id = ?1) THEN 'handled' ELSE 'new' END WHERE id = ?1`, incident.id)
+  }
+  return files.flatMap((file) => [file.r2_key, ...(file.thumb_key ? [file.thumb_key] : [])])
+})
