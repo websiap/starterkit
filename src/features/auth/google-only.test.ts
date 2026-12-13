@@ -3,12 +3,12 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import { database } from '@/server/db'
 import { saveSettings } from '@/features/settings/server'
-import { STARTER_ACCOUNTS, SIGNUP_EDITABLE, PASSWORD, accountSession, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { STARTER_ACCOUNTS, SIGNUP_EDITABLE, PASSWORD, accountSession, bootstrapAdmin, call, cookieOf, secretOf } from '../../../tests/helpers'
 
 const db = () => database(env)
 const inMain = <T>(callback: (storage: DurableObjectStorage) => T | Promise<T>) =>
   runInDurableObject(db(), (_, state) => callback(state.storage))
-const MEMBER_PASSWORD = 'Permanent-member-123!'
+const MEMBER_PASSWORD = secretOf('member', 'Permanent-member-123!')
 const save = (cookie: string, section: string, changes: Record<string, unknown>) =>
   call(`/api/admin/settings/${section}`, { method: 'PUT', cookie, body: { changes } })
 async function configure(cookie: string) {
@@ -102,14 +102,14 @@ describe.skipIf(!STARTER_ACCOUNTS)('Google-only member policy', () => {
     await enable(cookie)
     expect(await db().authGoogleLogin('new-sub', 'new@example.test')).toMatchObject({ code: 'registration_closed' })
     expect((await save(cookie, 'auth', { 'auth.publicSignup': true })).status).toBe(200)
-    expect((await call('/api/auth/register', { method: 'POST', body: { username: 'password_signup', password: PASSWORD } })).status).toBe(403)
-    expect((await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'password_member', password: PASSWORD, role: 'member' } })).status).toBe(403)
+    expect((await call('/api/auth/register', { method: 'POST', body: { username: 'password_signup', password: secretOf('member') } })).status).toBe(403)
+    expect((await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'password_member', password: secretOf('member'), role: 'member' } })).status).toBe(403)
     const google = await db().authGoogleLogin('new-sub', 'new@example.test')
     if ('error' in google) throw new Error(google.error)
     expect(google.user.role).toBe('member')
     const memberCookie = cookie.split('=')[0] + '=' + google.token
-    expect((await call(`/api/admin/users/${google.user.id}`, { method: 'PUT', cookie, body: { password: PASSWORD } })).status).toBe(403)
-    expect((await call('/api/auth/password', { method: 'POST', cookie: memberCookie, body: { currentPassword: PASSWORD, newPassword: MEMBER_PASSWORD } })).status).toBe(403)
+    expect((await call(`/api/admin/users/${google.user.id}`, { method: 'PUT', cookie, body: { password: secretOf('member') } })).status).toBe(403)
+    expect((await call('/api/auth/password', { method: 'POST', cookie: memberCookie, body: { currentPassword: secretOf('member'), newPassword: MEMBER_PASSWORD } })).status).toBe(403)
     expect((await call('/password', { cookie: memberCookie })).headers.get('location')).toBe('/app')
     expect((await call('/signup?next=%2Fapp%2Fnotes')).headers.get('location')).toBe('/login?next=%2Fapp%2Fnotes')
     expect((await call('/signup?next=https%3A%2F%2Fevil.test')).headers.get('location')).toBe('/login')
@@ -123,7 +123,7 @@ describe.skipIf(!STARTER_ACCOUNTS)('Google-only member policy', () => {
     expect((await save(cookie, 'auth', { 'auth.publicSignup': true })).status).toBe(200)
     const account = await db().authGoogleLogin('linked-sub', 'linked@example.test')
     if ('error' in account) throw new Error(account.error)
-    expect((await call(`/api/admin/users/${account.user.id}`, { method: 'PUT', cookie, body: { password: PASSWORD } })).status).toBe(200)
+    expect((await call(`/api/admin/users/${account.user.id}`, { method: 'PUT', cookie, body: { password: secretOf('member') } })).status).toBe(200)
     await enable(cookie)
     const google = await db().authGoogleLogin('linked-sub', 'linked@example.test')
     if ('error' in google) throw new Error(google.error)

@@ -1,6 +1,6 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { ORIGIN, PASSWORD, STARTER_ACCOUNTS, accountSession, call, cookieOf, loginName } from '../../../tests/helpers'
+import { ORIGIN, PASSWORD, STARTER_ACCOUNTS, accountSession, call, cookieOf, loginName, secretOf } from '../../../tests/helpers'
 import { CLAUDE, BASE_URL, CHATGPT, authenticate, inMain, mcpWorld, saveMcp } from './testing'
 
 // The OAuth flow through the real Worker, with real browser sessions: authorize, consent, code, tokens, refresh, revoke.
@@ -147,8 +147,8 @@ describe('the authorization flow', () => {
 
   it.skipIf(!STARTER_ACCOUNTS)('sends a member who must change the password to /password, with no consent stored', async () => {
     const world = await setup()
-    await call('/api/admin/users', { method: 'POST', cookie: world.admin, body: { username: 'temp', password: PASSWORD, role: 'member' } })
-    const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'temp', password: PASSWORD } }))
+    await call('/api/admin/users', { method: 'POST', cookie: world.admin, body: { username: 'temp', password: secretOf('member'), role: 'member' } })
+    const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'temp', password: secretOf('member') } }))
     const { challenge } = await pkce()
     const response = await authorize(world, cookie, query(challenge))
     expect(response.status).toBe(302)
