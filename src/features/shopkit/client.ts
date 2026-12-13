@@ -12,7 +12,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/product', label: 'Produk', icon: Package, order: 20 },
     { area: 'admin', path: '/admin/discount', label: 'Diskon', icon: Tag, order: 40 },
     { area: 'admin', path: '/admin/report/email', label: 'Laporan', icon: ChartColumn, order: 50 },
-    { area: 'admin', path: '/admin/design/email', label: 'Tampilan', icon: Palette, order: 60 },
+    { area: 'admin', path: '/admin/design', label: 'Tampilan', icon: Palette, order: 60 },
     { area: 'admin', path: '/admin/settings/general', label: 'Pengaturan', icon: Settings, order: 70 },
   ],
 })

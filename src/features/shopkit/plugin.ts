@@ -10,6 +10,7 @@ import * as customers from './customers'
 import type { EmailTemplateInput } from './email-templates'
 import * as notifications from './notifications'
 import type { Notify } from './notifications'
+import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import type { DiscountInput } from './discount-form'
 import * as customerAuth from './customer-auth'
@@ -102,6 +103,10 @@ const plugin = definePlugin({
     shopkitScheduleAlarm: write(({ storage }: RpcContext) => expiry.scheduleAlarm(storage)),
     shopkitListEmailLog: read(({ sql }: RpcContext, search: string) => notifications.listEmailLog(sql, search)),
     shopkitGetEmailLog: read(({ sql }: RpcContext, id: number) => notifications.getEmailLog(sql, id)),
+    shopkitListWhatsappTemplates: read(({ sql }: RpcContext) => notifications.listWhatsappTemplates(sql)),
+    shopkitSaveWhatsappTemplate: write(({ sql }: RpcContext, input: WhatsappTemplateInput, id: number | null) => notifications.saveWhatsappTemplate(sql, input, id)),
+    shopkitDeleteWhatsappTemplate: write(({ sql }: RpcContext, id: number) => notifications.deleteWhatsappTemplate(sql, id)),
+    shopkitOrderWhatsapp: read(({ sql }: RpcContext, number: string, notify: Notify) => notifications.orderWhatsapp(sql, number, notify)),
     shopkitListEmailTemplates: read(({ sql }: RpcContext) => notifications.listEmailTemplates(sql)),
     shopkitSaveEmailTemplate: write(({ sql }: RpcContext, key: string, input: EmailTemplateInput) => notifications.saveEmailTemplate(sql, key, input)),
     shopkitResetEmailTemplate: write(({ sql }: RpcContext, key: string) => notifications.resetEmailTemplate(sql, key)),

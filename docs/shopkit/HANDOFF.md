@@ -21,13 +21,14 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 8 steps 1–4 are done (step 3: scheduled reminders and mail retries in the alarm; step 4: Riwayat Email at `/admin/report/email`): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (743 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
+`check` and `test` are green (745 passed, 7 skipped).
 
 ## Next
 
-Phase 8 step 5 (last of Phase 8): WhatsApp templates (Tampilan > Template WhatsApp) and a WhatsApp button on the order
-detail that opens `wa.me` to the buyer or the dropshipper with a template filled on the server.
+Phase 8 is done. Next is Phase 9 (refunds, returns, drafts), step 1: buyer refund request, Refund Order (3 value
+modes), Tolak Refund, Batalkan Refund, with the Order Sudah Direfund and Order Refund Ditolak emails. Ask the user
+before starting it.
 
 ## Decisions from the user (2026-12-12)
 

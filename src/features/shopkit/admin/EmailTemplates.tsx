@@ -18,6 +18,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
 import { cn } from '@/ui/utils'
+import { DESIGN_LINKS, SectionNav } from './SectionNav'
 
 const API = '/api/admin/shopkit/email-templates'
 type List = { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] }
@@ -30,6 +31,7 @@ export default function EmailTemplates() {
   const current = data.templates.find((t) => t.key === params.get('t')) ?? data.templates[0]!
   return <div className="space-y-6">
     <PageHeader title="Template Email" description="Email yang dikirim toko ke pembeli dan staf. Tulis teks biasa; {{ variabel }} diisi otomatis." />
+    <SectionNav links={DESIGN_LINKS} label="Tampilan" />
     {!data.mailEnabled && <Alert><AlertTriangle /><AlertDescription>
       <p>Email belum aktif, jadi belum ada yang dikirim. Atur SMTP di <Link className="font-medium underline" to="/admin/settings">Pengaturan aplikasi</Link>.</p></AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">

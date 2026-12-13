@@ -104,7 +104,7 @@ Rules for every step:
 - [x] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
 - [x] Scheduled emails (Order Akan Expired, Peringatan Belum Dibayar) and mail retries in the alarm.
 - [x] Riwayat Email page (from `mailStatus`/outbox metadata).
-- [ ] WhatsApp templates and `wa.me` buttons on order detail.
+- [x] WhatsApp templates and `wa.me` buttons on order detail.
 
 ### 9. Refunds, returns, drafts
 - [ ] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
@@ -337,3 +337,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   recipient or subject, the kind from the ref (STAF, TES, buyer), the template and order, and a side sheet with the
   message, attempts, and last error. No shopkit table: the outbox is the record. Laporan's first page; Penjualan and
   others come in Phase 10.
+- 2026-12-13: Phase 8 step 5, Phase 8 done. Migration `shopkit_0018_whatsapp_templates` (named messages, four
+  examples seeded: Konfirmasi Pesanan, Info Pembayaran, Info Pengiriman, Terima Kasih). Tampilan > Template WhatsApp
+  (`/admin/design/whatsapp`, add/edit in a sheet with the variable list, delete); Tampilan gets tabs (SectionNav) and
+  its sidebar entry is `/admin/design`, which opens Template Email. Order detail: Kirim WhatsApp opens a dialog with
+  every template filled on the server (`GET /orders/:number/whatsapp`, same variables as emails, `staff_name` is the
+  staff member looking), to the buyer or the dropshipper; each opens `wa.me` in a new tab.

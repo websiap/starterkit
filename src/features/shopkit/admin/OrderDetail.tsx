@@ -19,6 +19,7 @@ import { OrderPaymentActions } from './OrderPayment'
 import { KINDS, PrintMenu } from './OrderPrint'
 import { editable } from './OrderEdit'
 import { OrderShippingBox } from './OrderShipping'
+import { OrderWhatsappButton } from './OrderWhatsapp'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
@@ -174,6 +175,7 @@ function Side({ order }: { order: AdminOrder }) {
         : <p className="font-medium">{order.buyer.name}</p>}
       <p className="break-all">{order.buyer.email}</p>
       <p>{wa ? <a className="hover:underline" href={wa} target="_blank" rel="noopener">{order.buyer.phone}</a> : order.buyer.phone}</p>
+      <div className="pt-1.5"><OrderWhatsappButton number={order.number} /></div>
     </Row>
     {order.dropshipper && <Row label="Dropshipper">{order.dropshipper.name} · {order.dropshipper.phone}</Row>}
     <Row label={order.address ? 'Alamat' : 'Pengiriman'}>

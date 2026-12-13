@@ -11,6 +11,7 @@ import { general } from './general'
 import type { AdminOrder } from './order'
 import { getAdminOrder } from './order-admin'
 import { orderVariables, renderTemplate, type TemplateVariables } from './templates'
+import { WHATSAPP_LIMITS, type OrderWhatsapp, type WhatsappTemplate, type WhatsappTemplateInput } from './whatsapp'
 
 /** Who acts and where the store lives: links in emails need the origin. `email: false` is Kirim Email unticked. */
 export type Notify = { origin: string; actorId: number | null; email: boolean }
@@ -162,4 +163,35 @@ export function getEmailLog(sql: SqlStorage, id: number): EmailLogDetail | null 
   const r = sql.exec<LogRow & { text_body: string; last_error: string | null }>(
     'SELECT id, to_address, subject, status, ref, attempts, created_at, sent_at, text_body, last_error FROM mail_outbox WHERE id = ?', id).toArray()[0]
   return r ? { ...logRow(r), text: r.text_body, lastError: r.last_error } : null
+}
+
+export function listWhatsappTemplates(sql: SqlStorage): WhatsappTemplate[] {
+  return sql.exec<WhatsappTemplate>('SELECT id, name, body FROM shopkit_whatsapp_templates ORDER BY position, id').toArray()
+}
+
+/** Adds (`id` null) or saves a template. Null for an unknown id. */
+export function saveWhatsappTemplate(sql: SqlStorage, input: WhatsappTemplateInput, id: number | null): WhatsappTemplate | FieldErrors | null {
+  const now = Date.now()
+  if (id !== null) {
+    return sql.exec<WhatsappTemplate>('UPDATE shopkit_whatsapp_templates SET name = ?, body = ?, updated_at = ? WHERE id = ? RETURNING id, name, body', input.name, input.body, now, id).toArray()[0] ?? null
+  }
+  const { n, last } = sql.exec<{ n: number; last: number | null }>('SELECT count(*) AS n, max(position) AS last FROM shopkit_whatsapp_templates').one()
+  if (n >= WHATSAPP_LIMITS.templates) return { errors: { name: `Maksimal ${WHATSAPP_LIMITS.templates} template.` } }
+  return sql.exec<WhatsappTemplate>(`INSERT INTO shopkit_whatsapp_templates (name, body, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+    RETURNING id, name, body`, input.name, input.body, (last ?? -1) + 1, now, now).one()
+}
+
+export function deleteWhatsappTemplate(sql: SqlStorage, id: number): { ok: true } | null {
+  return sql.exec('DELETE FROM shopkit_whatsapp_templates WHERE id = ? RETURNING id', id).toArray().length ? { ok: true } : null
+}
+
+/** Every template filled for this order, for the WhatsApp dialog on the order detail. Null for an unknown order. */
+export function orderWhatsapp(sql: SqlStorage, number: string, notify: Notify): OrderWhatsapp | null {
+  const order = getAdminOrder(sql, number)
+  if (!order) return null
+  const vars = orderVars(sql, order, notify)
+  return {
+    buyer: { name: order.buyer.name, phone: order.buyer.phone }, dropshipper: order.dropshipper,
+    messages: listWhatsappTemplates(sql).map((t) => ({ id: t.id, name: t.name, text: renderTemplate(t.body, vars) })),
+  }
 }

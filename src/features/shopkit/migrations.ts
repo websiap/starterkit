@@ -481,4 +481,36 @@ export const migrations: Migration[] = [
   ALTER TABLE shopkit_orders ADD COLUMN expiry_warned_at INTEGER;
   ALTER TABLE shopkit_orders ADD COLUMN reminded_at INTEGER;`,
   },
+  {
+    // Template WhatsApp: named messages staff open in WhatsApp from an order. Starts with a few examples.
+    name: 'shopkit_0018_whatsapp_templates',
+    sql: `CREATE TABLE shopkit_whatsapp_templates (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    body TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  INSERT INTO shopkit_whatsapp_templates (name, body, position, created_at, updated_at) VALUES
+    ('Konfirmasi Pesanan', 'Halo {{ customer_name }}, terima kasih sudah memesan di {{ store_name }}.
+
+Pesanan #{{ order_id }}:
+{{ products_with_total }}
+
+Ongkos kirim: {{ shipping_cost }}
+Total: {{ order_price }}
+
+Detail dan cara bayar: {{ order_link }}', 0, 0, 0),
+    ('Info Pembayaran', 'Halo {{ customer_name }}, pesanan #{{ order_id }} sebesar {{ order_price }} belum kami terima pembayarannya.
+
+Bayar dan konfirmasi di: {{ confirm_payment_link }}
+
+Terima kasih.', 1, 0, 0),
+    ('Info Pengiriman', 'Halo {{ customer_name }}, pesanan #{{ order_id }} sudah dikirim lewat {{ tracking_code_courier }}.
+Nomor resi: {{ tracking_code }}
+
+Status pesanan: {{ order_link }}', 2, 0, 0),
+    ('Terima Kasih', 'Halo {{ customer_name }}, terima kasih sudah berbelanja di {{ store_name }}. Semoga suka dengan pesanannya!', 3, 0, 0);`,
+  },
 ]

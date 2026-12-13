@@ -29,3 +29,9 @@ export const PRODUCT_LINKS: SectionLink[] = [
   { to: '/admin/product/category/list', label: 'Kategori' },
   { to: '/admin/product/catalog/list', label: 'Katalog' },
 ]
+
+/** Tampilan's pages. */
+export const DESIGN_LINKS: SectionLink[] = [
+  { to: '/admin/design/email', label: 'Template Email' },
+  { to: '/admin/design/whatsapp', label: 'Template WhatsApp' },
+]
