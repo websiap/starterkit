@@ -43,9 +43,9 @@ Follow `AGENTS.md`: import from `main`; copy patterns and tests from sibling `us
 ```mermaid
 flowchart LR
     Cust["Customer (Telegram / WA Cloud / GOWA / IG & Messenger)"] -->|webhook| W["Worker (/api/webhooks/*)"]
-    W -->|verify sig & route| DO["SapaBotAgent DO (1 per channel:user)"]
+    W -->|verify sig & route| DO["SapabotAgent DO (1 per channel:user)"]
     DO -->|buffer 15s + alarm| LLM["LLM Provider (Anthropic / OpenAI / xAI / OpenAI-compat)"]
-    DO <-->|RPC| DB[("SapaBotDb DO (SQLite + FTS5 + sb_jobs + WS)")]
+    DO <-->|RPC| DB[("SapabotDb DO (SQLite + FTS5 + sb_jobs + WS)")]
     DO -.->|optional| VEC[("Workers AI + Vectorize")]
     DB -->|afterWrite WS| UI["/app & /admin React SPA (Live Inbox, KB, Leads, Tickets, Insights)"]
     DB -->|alarm jobs| JOBS["Insights · Flywheel · Follow-up · Watchdog · Purge · Campaigns"]
@@ -55,8 +55,8 @@ flowchart LR
 
 ### Key Architectural Decisions
 1. **Two Durable Objects** (exported in `src/durable-objects.ts`):
-   - `SapaBotDb` (`Db` alias): single source of truth for all relational data, FTS5 search, WebSocket connections for the Live Inbox, and the durable job scheduler (`sb_jobs` + `alarm`).
-   - `SapaBotAgent`: one DO per `channel:channelUserId` (`idFromName(...)`). Holds only ephemeral per-user buffer state (`pendingMessages`, debounce alarm, turn counters). Calls `database(env).sapabot*()` for persistence and config.
+   - `SapabotDb` (`Db` alias): single source of truth for all relational data, FTS5 search, WebSocket connections for the Live Inbox, and the durable job scheduler (`sb_jobs` + `alarm`).
+   - `SapabotAgent`: one DO per `channel:channelUserId` (`idFromName(...)`). Holds only ephemeral per-user buffer state (`pendingMessages`, debounce alarm, turn counters). Calls `database(env).sapabot*()` for persistence and config.
 2. **LLM Layer**:
    - Supports **Anthropic** (with ephemeral system-prompt caching), **OpenAI / OpenAI-compatible** (including custom `baseUrl` & Cloudflare AI Gateway), and **xAI (Grok)**.
    - Two tiers (`fast` and `smart`) with automatic escalation (high tool count, image retry, low KB match score, customer frustration keywords in Indonesian/English) and cross-provider failover with jittered retry.
@@ -72,7 +72,7 @@ flowchart LR
 
 ## 4. Database Schema (`sb_*`)
 
-All tables live in `SapaBotDb` via `sapabot_NNNN_*` migrations:
+All tables live in `SapabotDb` via `sapabot_NNNN_*` migrations:
 
 - **Core messaging**:
   - `sb_conversations` (`id`, `channel`, `channel_user_id`, `display_name`, `started_at`, `last_message_at`, `paused_until`, `open_ticket_id`, `metadata_json`, `UNIQUE(channel, channel_user_id)`)
@@ -117,7 +117,7 @@ All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sen
 
 *(Deferred/out of initial scope: Twilio WhatsApp, ManyChat, Universal Webhook Learn Mode.)*
 
-### Agent Pipeline (`SapaBotAgent`)
+### Agent Pipeline (`SapabotAgent`)
 1. **Owner intervention check**: if `isOwnerMessage`, pause conversation for 1 hour and stop.
 2. **Pause & Anti-Spam check**: ignore if conversation paused; 3 identical messages in last 5 → 1h cooldown; daily turn cap → polite Indonesian farewell + 12h cooldown.
 3. **Media preprocessing**:

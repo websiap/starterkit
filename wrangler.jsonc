@@ -1,11 +1,21 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "starter",
+  "name": "sapabot",
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  // Optional at runtime: Workers AI (embeddings & Whisper audio transcription) and Vectorize (semantic KB search).
+  // Local dev and Free-plan deploys work out of the box using SQLite FTS5.
+  "ai": { "binding": "AI" },
+  "vectorize": [{ "binding": "VECTORS", "index_name": "sapabot-kb-chunks" }],
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+    "bindings": [
+      { "name": "DB", "class_name": "SapabotDb" },
+      { "name": "AGENT", "class_name": "SapabotAgent" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SapabotDb"] },
+    { "tag": "v2", "new_sqlite_classes": ["SapabotAgent"] }
+  ]
 }

@@ -1,0 +1,7 @@
+{
+  "title": "SapaBot",
+  "description": "Chatbot AI customer service dan penjualan multikanal self-hosted untuk UMKM (Telegram, WhatsApp Cloud API, dan GOWA) lengkap dengan kotak masuk realtime, basis pengetahuan, manajemen prospek, dan otomasi tindak lanjut.",
+  "vectorize": [
+    { "binding": "VECTORS", "dimensions": 256, "metric": "cosine" }
+  ]
+}

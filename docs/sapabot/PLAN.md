@@ -6,13 +6,13 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Phase 0: Project Setup & Skeleton
-- [ ] Run `bun install` and `bun run init-project sapabot` in `../websiap-starterkit-sapabot`
-- [ ] Configure `src/project/config.ts`: `appName: 'SapaBot'`, `areas: 'combined'`, disable starter `home` and `notes`
-- [ ] Configure `src/durable-objects.ts`: export `Db as SapaBotDb` and `SapaBotAgent`
-- [ ] Configure `wrangler.jsonc`: `SapaBotDb` (v1), `SapaBotAgent` (v2), optional `AI` and `VECTORS` bindings
-- [ ] Add `src/project/env.d.ts` and `src/project/installer.json` (with Indonesian title & description + Vectorize index shape)
-- [ ] Create skeleton `src/features/sapabot/{plugin.ts,client.ts,contract.ts,server.ts,settings.ts}` and placeholder `/app` + public landing page
-- [ ] Verify `bun run check`, `bun run test`, and `bun run init-project --check`
+- [x] Run `bun install` and `bun run init-project sapabot` in `../websiap-starterkit-sapabot`
+- [x] Configure `src/project/config.ts`: `appName: 'SapaBot'`, `areas: 'combined'`, disable starter `home` and `notes`
+- [x] Configure `src/durable-objects.ts`: export `Db as SapabotDb` and `SapabotAgent`
+- [x] Configure `wrangler.jsonc`: `SapabotDb` (v1), `SapabotAgent` (v2), optional `AI` and `VECTORS` bindings
+- [x] Add `src/project/env.d.ts` and `src/project/installer.json` (with Indonesian title & description + Vectorize index shape)
+- [x] Create skeleton `src/features/sapabot/{plugin.ts,client.ts,contract.ts,server.ts,settings.ts}` and placeholder `/app` + public landing page
+- [x] Verify `bun run check`, `bun run test`, and `bun run init-project --check`
 
 ## Phase 1: Core Data, Settings, LLM Client & Playground
 - [ ] Migration `sapabot_0001_core`: `sb_conversations`, `sb_messages`, `sb_leads`, `sb_tickets`, `sb_catalog`, `sb_ai_prices`, `sb_rate`
@@ -79,4 +79,5 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Log
+- **2026-12-13**: Phase 0 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 61 files / 588 passed). Durable Object classes named `SapabotDb` and `SapabotAgent` (matching `init-project sapabot`).
 - **2026-12-13**: Created `usecase/sapabot` branch & worktree from `origin/main` (`f877acd1a`). Completed repository study of `santmun/forja` and reuse audit of sibling `usecase/*` branches. Scoped MVP channels to Telegram, WhatsApp Cloud API, and GOWA (`go-whatsapp-web-multidevice`), with Meta IG/Messenger in Phase 5 (dropped Twilio/ManyChat/Learn Mode). Wrote `AGENTS.project.md`, `docs/sapabot/SPEC.md`, `docs/sapabot/PLAN.md`, and `docs/sapabot/HANDOFF.md`.
