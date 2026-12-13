@@ -1,6 +1,6 @@
 import { exports } from 'cloudflare:workers'
 import { registry } from '@/features/settings/registry'
-import { LOGIN, PROJECT } from '@/app.config'
+import { LOGIN, PROJECT, pinOf } from '@/app.config'
 
 export const ORIGIN = 'http://example.com'
 
@@ -25,6 +25,21 @@ export function call(path: string, { method = 'GET', body, cookie = '', ip, head
 export const cookieOf = (response: Response) => response.headers.get('set-cookie')?.split(';')[0] ?? ''
 
 export const PASSWORD = 'Initial-password-123!'
+
+/**
+ * What an account with `role` uses where a test says `password`: the password itself, or with ProjectConfig `memberPin`
+ * a member's PIN derived from it (the same one for the same password). Shared tests use it for every member account.
+ */
+export function secretOf(role: 'member' | 'admin', password: string = PASSWORD): string {
+  const digits = pinOf(role)
+  if (!digits) return password
+  let hash = 7
+  for (const char of password) hash = (hash * 31 + char.charCodeAt(0)) % 1_000_003
+  return String(hash).padStart(digits, '4').slice(-digits)
+}
+
+/** The body that changes an account's role: with ProjectConfig `memberPin` it also needs the other kind of secret. */
+export const roleChange = (role: 'member' | 'admin') => ({ role, ...(pinOf('member') ? { password: secretOf(role) } : {}) })
 
 /** The name a test account signs in with: `name`, or `name@example.test` in a project that signs in by email. */
 export const loginName = (name: string) => (LOGIN === 'email' ? `${name}@example.test` : name)
@@ -73,13 +88,13 @@ export const addAccount = (...args: Parameters<typeof starterAddAccount>) => (pr
 export const accountSession = (...args: Parameters<typeof starterAccountSession>) => (project.accountSession ?? starterAccountSession)(...args)
 
 function starterAddAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
-  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: name, password: PASSWORD, role } })
+  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: name, password: secretOf(role), role } })
 }
 
 async function starterAccountSession(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {
   const created = await addAccount(adminCookie, name, role)
   if (!created.ok) throw new Error(`addAccount failed: ${created.status} ${await created.text()}`)
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: name, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: name, password: 'Permanent-member-123!' } }))
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: name, password: secretOf(role) } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: secretOf(role), newPassword: secretOf(role, 'Permanent-member-123!') } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: name, password: secretOf(role, 'Permanent-member-123!') } }))
 }
