@@ -4,9 +4,10 @@ Read with `AGENTS.md` and `AGENTS.project.md`. Updated 2026-12-13.
 
 ## Where the work stands
 
-- **UI/UX improvements — Phases 1–5 done on `usecase/installer` (committed locally, not yet pushed):** see [ui-ux/SPEC.md](./ui-ux/SPEC.md) and [ui-ux/PLAN.md](./ui-ux/PLAN.md) for every task and commit log.
-  - Enabled `mobileNav` bottom bar for both `/app` and `/admin`, added `PasswordInput` everywhere, added confirmation dialogs for forgetting tokens, fixed 360 px overflows, redesigned `/app` tiles & sticky sheet tabs, turned `/app/pasang` into a progressive wizard with catalog filters/progress bar/copy URL, upgraded `/app/akun` & `Usage` with mobile cards and plain-Indonesian quota summary, polished `landing.css` touch/hover rules, and upgraded `/admin` (KPI dashboard + health checklist, `FormSheet` releases editor, filterable mobile-ready installations).
-  - Verified with `bun run check`, `bun run test` (60/60 files, 577 passed), `bun run init-project --check`, and a Playwright Chromium sweep at `360×800` & `1280×800` (light & dark, zero errors, zero horizontal overflow).
+- **UI/UX improvements — Phases 1–6 done (committed locally on `main` and `usecase/installer`, not yet pushed):** see [ui-ux/SPEC.md](./ui-ux/SPEC.md) and [ui-ux/PLAN.md](./ui-ux/PLAN.md) for every task and commit log.
+  - **`usecase/installer` (Phases 1–5):** `mobileNav` bottom bar for `/app` & `/admin`, `PasswordInput` everywhere, `ForgetTokenDialog` confirmation, 360 px overflow fixes, redesigned `/app` tiles & sticky sheet tabs, progressive `/app/pasang` wizard with catalog filters/progress bar/copy URL, `/app/akun` & `Usage` mobile cards + plain-Indonesian quota summary, `landing.css` capability-gated hovers & touch fixes, and upgraded `/admin` (KPI dashboard + setup checklist, `FormSheet` releases editor, filterable mobile-ready installations).
+  - **`main` (`551c6e878`, Phase 6, merged into `usecase/installer` via `bun run sync-main main`):** `viewport-fit=cover, interactive-widget=resizes-content` in `src/renderer.tsx`, mobile-native CSS baseline in `src/ui/style.css`, `overscroll-contain` + safe-area padding in drawers/sheets, `Button` press feedback & explicit transitions, snappier `Sheet`/`Dialog` timing + 44 px / 40 px close hit targets, 16 px `CommandPalette` input, and `/signup?next=...` + query-preserving `?next=` redirect continuity in `src/ui/auth.tsx`, `src/index.tsx`, and `src/ui/Shell.tsx`.
+  - Verified: `main` passes `bun run check` & `bun run test` (63/63 files, 611 passed); `usecase/installer` passes `bun run init-project --check --base main`, `bun run check`, `bun run test` (60/60 files, 578 passed), and Playwright Chromium sweep (`360×800` & `1280×800`, light & dark, 0 errors, 0 horizontal overflow).
 - **Previously pushed code (not yet deployed):**
   - Catalog card package size (`Offer.packageBytes` in `releases.ts`, `releaseSize` in `contract.ts`).
   - Accounts page (`/app/akun`), browser-encrypted token vault, and GraphQL resource usage (`Pemakaian` tab and `/app/akun?id=`): see [accounts-usage-vault.md](./accounts-usage-vault.md).
@@ -14,12 +15,12 @@ Read with `AGENTS.md` and `AGENTS.project.md`. Updated 2026-12-13.
 
 ## What is next
 
-1. **UI/UX Phase 6 (`main` starter → `bun run sync-main`):**
-   - Work in `/home/fadlee/Projects/websiap-starterkit` on `main` (see [ui-ux/PLAN.md](./ui-ux/PLAN.md) Phase 6): `viewport-fit=cover` + `interactive-widget=resizes-content` in `src/renderer.tsx`, mobile-native CSS baseline in `src/ui/style.css`, `overscroll-contain` in sheets/drawers, `Button` press feedback & explicit transitions, snappier `Sheet`/`Dialog` timing + 44 px close button hit area, `CommandPalette` 16 px input, and `/signup?next=` continuity (confirm Open Decision `D3` first).
-   - Also check Open Decisions `D1` (optional SPA brand color alignment in `src/project/head.tsx`) and `D2` (whether to keep 7 sticky tabs or merge Backup + Kit in `AppSheet`).
-2. **UI/UX Phase 7 (populated-data & real-phone checks):**
+1. **Push branches in order (when ready):**
+   - Push `main` (`551c6e878`) first (or open a PR so `.github/workflows/check-branches.yml` validates all `usecase/*` branches), then push `usecase/installer`.
+2. **UI/UX Phase 7 (populated-data & physical phone verification):**
    - Verify populated AppSheet, Domain stacked form, Usage mobile cards, Releases `FormSheet` icon picker, and Installations filters with real/seeded releases and installations.
-   - Test on physical Android Chrome and iOS Safari over LAN IP once Phase 6 is synced.
+   - Test on physical Android Chrome and iOS Safari over LAN IP (`bun run dev -- --host --port 5199`) for sticky hover, tap highlight, iOS 16 px input zoom, notch/home-indicator safe areas, Android keyboard resize, and overscroll containment.
+   - Optional open decisions still deferred to user preference: `D1` (align SPA palette to `/` indigo/turmeric via `src/project/head.tsx`) and `D2` (keep 7 sticky tabs vs merge Backup + Kit in `AppSheet`).
 3. **Pre-deploy & real Cloudflare account checks (before next deploy):**
    - **Blocker:** allow `vectorize.write` **and** `account-analytics.read` on the Cloudflare OAuth client before deploying (`DEPLOY.md` §3), or every OAuth sign-in fails with `invalid_scope`.
    - Real-account verification: `wilayah` install (`ratelimit` binding + `assets.config._headers` + 11,151-file manifest + catalog "paket 6 MB"), `/app/akun` vault + usage figures vs Cloudflare dashboard (especially DO GB-seconds), `vectorize` short key in `apiTokenLink()`, Vectorize index + metadata index timing, backup export timing, R2/KV/Zone probes, and OAuth return to a sheet tab.
@@ -33,7 +34,6 @@ Read with `AGENTS.md` and `AGENTS.project.md`. Updated 2026-12-13.
 
 ## Good to know
 
-- Run `bun run check`, `bun run test` (never `bun test`), and `bun run init-project --check` after changes on this branch.
-- Respect `main` vs `usecase/installer`: starter UI edits (Phase 6) must be made on `main` (`/home/fadlee/Projects/websiap-starterkit`), checked with `bun run check-branches`, then merged via `bun run sync-main`.
+- Run `bun run check`, `bun run test` (never `bun test`), and `bun run init-project --check --base main` (until `main` is pushed to `origin/main`).
 - Port 8787 may be occupied locally; pass `-- --port 5199` to `bun run dev`. Local dev account: `admin` / `Password123!@#`.
 - `brand.test.ts` asserts `/login` has no `theme-color` meta before an icon is uploaded, so fallback `theme-color` tags in `src/project/head.tsx` are scoped to `/app` and `/admin`.

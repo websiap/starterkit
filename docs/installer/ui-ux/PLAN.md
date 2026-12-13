@@ -1,6 +1,6 @@
 # Websiap Installer UI/UX Improvement Plan
 
-Status: Phases 1–5 done on `usecase/installer` (2026-12-13, local commits not yet pushed); Phase 6 (`main` starter) and Phase 7 (physical phone verification) next. Implements [SPEC.md](./SPEC.md). Session resume: [../HANDOFF.md](../HANDOFF.md).
+Status: Phases 1–6 done (2026-12-13, local commits on `main` and `usecase/installer`, not yet pushed); Phase 7 (populated-data & physical phone verification) next. Implements [SPEC.md](./SPEC.md). Session resume: [../HANDOFF.md](../HANDOFF.md).
 
 ## Working Rules
 
@@ -94,16 +94,16 @@ Used SPEC default for D1 (keep starter green in SPA until user opts in to Nusant
 
 ### Phase 6: Starter Mobile-Native Foundation & Signup Flow (`main` → `sync-main`)
 
-Confirm Open Decision D3 (`/signup?next=` auto-sign-in) before starting. Work in `/home/fadlee/Projects/websiap-starterkit` on `main`.
+Done on `main` (`551c6e878`) and merged into `usecase/installer` via `bun run sync-main main`. Note: `POST /api/auth/register` already created a session and set the cookie; the bug was `src/ui/auth.tsx` routing `/signup` to `/login?next=...` while `src/index.tsx` ignored `?next=` for signed-in users.
 
-- [ ] `src/renderer.tsx`: add `viewport-fit=cover, interactive-widget=resizes-content` to viewport meta.
-- [ ] `src/ui/style.css`: add mobile-native CSS baseline (`-webkit-tap-highlight-color: transparent`, `-webkit-text-size-adjust: 100%`, `touch-action: manipulation`, `user-select: none` on interactive controls).
-- [ ] `src/ui/DetailDrawer.tsx`, `src/ui/FormSheet.tsx`, `src/ui/components/drawer.tsx`: add `overscroll-contain` on inner scroll bodies.
-- [ ] `src/ui/components/button.tsx`: replace `transition-all` with explicit transition properties (`duration-150 ease-out`) + `active:scale-[0.97]`.
-- [ ] `src/ui/components/sheet.tsx`, `src/ui/components/dialog.tsx`: switch sheet animation to `ease-[cubic-bezier(0.32,0.72,0,1)]` (`duration-300` open / `duration-200` close) and enlarge Close `×` hit area to >= `40×40 px`.
-- [ ] `src/ui/command/CommandPalette.tsx`: set search input to `text-base md:text-sm` and hide keyboard shortcut footer on `< sm`.
-- [ ] `src/ui/auth.tsx` (and auth register handler if D3 = auto-sign-in): fix `/signup?next=...` continuity + update auth tests.
-- [ ] Run `bun run check`, `bun run test`, and `bun run check-branches` on `main`; push `main`; run `bun run sync-main` on `usecase/installer`.
+- [x] `src/renderer.tsx`: add `viewport-fit=cover, interactive-widget=resizes-content` to viewport meta.
+- [x] `src/ui/style.css`: add mobile-native CSS baseline (`-webkit-tap-highlight-color: transparent`, `-webkit-text-size-adjust: 100%`, `touch-action: manipulation` on `button, a, [role="button"]`, `user-select: none` on `button, [role="button"]`).
+- [x] `src/ui/DetailDrawer.tsx`, `src/ui/FormSheet.tsx`, `src/ui/Shell.tsx` (`MobileNav` drawer), `src/ui/command/CommandPalette.tsx`: add `overscroll-contain` on inner scroll bodies and `env(safe-area-inset-bottom)` padding on drawer/sheet bodies/footers.
+- [x] `src/ui/components/button.tsx`: replace `transition-all` with explicit transition properties (`duration-150 ease-out`) + `active:scale-[0.97]`.
+- [x] `src/ui/components/sheet.tsx`, `src/ui/components/dialog.tsx`: switch sheet animation to `ease-[cubic-bezier(0.32,0.72,0,1)]` (`duration-300` open / `duration-200` close) and enlarge Close `×` hit area (`size-11` on Sheet, `size-10` on Dialog; `pr-14` on `DetailDrawer` / `FormSheet` headers).
+- [x] `src/ui/command/CommandPalette.tsx`: set search input to `text-base md:text-sm` and hide keyboard shortcut footer on `< sm`.
+- [x] `src/ui/auth.tsx`, `src/index.tsx`, `src/ui/Shell.tsx`, `tests/areas.test.ts`: route `/signup` directly to `nextPath('/login')`, honor safe non-auth `?next=` on `/:screen` for signed-in users, and preserve query strings when redirecting anonymous `/app/*` and `/admin/*` visitors to `/login?next=...`.
+- [x] Run `bun run check` & `bun run test` on `main` (63/63 files, 611 passed) and `bun run sync-main main` on `usecase/installer` (clean merge, `init-project --check --base main` OK, 60/60 files, 578 passed). Push `main` (triggering CI `check-branches`) and `usecase/installer` when ready.
 
 ### Phase 7: End-to-End & Real-Device Mobile Verification
 
@@ -125,3 +125,4 @@ Confirm Open Decision D3 (`/signup?next=` auto-sign-in) before starting. Work in
 - 2026-12-13 (Phase 4, `ffbb72ac0`): Added ✓/✕ permission pills (`Accounts.tsx`), live passphrase counter + sync intro + `min-h-11` back button + `Skeleton` (`AccountsPage.tsx`), plain-Indonesian `UsageSummary` + `%` meters + timestamp + `Skeleton` + mobile breakdown cards (`Usage.tsx`), and mobile-native touch/hover fixes in `landing.css`. 60/60 test files passed.
 - 2026-12-13 (Phase 5, `f56e85aab`): Replaced static `/admin` welcome with 4 `StatCard` KPIs, setup health checklist, and quick actions (`Dashboard.tsx`); migrated `Releases.tsx` editor to `FormSheet` with `dirty` confirmation, filters, install counts, and `16:10` screenshot ratio; added search, clickable summary/version filters, outdated badges, `custom_domain`, and mobile cards in `Installations.tsx`. 60/60 test files passed.
 - 2026-12-13 (Browser check, Playwright Chromium on port 5199, `360×800` + `1280×800`, light + dark): Caught and fixed 3 issues — (1) mobile API-token disclosure button in `Connect.tsx` had `whitespace-nowrap` causing 450 px overflow on 360 px screen (`whitespace-normal h-auto py-2.5` fixed it to 360 px), (2) `VaultPanel` guard in `AccountsPage.tsx` hid the `vault.state === 'none'` sync intro when `top={false}`, (3) `StatCard` hints on `Dashboard.tsx` said "Semua tampil" when 0 releases existed. Re-ran sweep: 0 console/page errors, 0 horizontal overflow on all pages, bottom nav + PasswordInput toggle + Cancel button + theme-color metas verified.
+- 2026-12-13 (Phase 6 on `main` `551c6e878`, synced to `usecase/installer` via `bun run sync-main main`): Added `viewport-fit=cover, interactive-widget=resizes-content` in `src/renderer.tsx`, mobile-native touch/selection baseline in `src/ui/style.css`, `overscroll-contain` + bottom safe-area padding in `DetailDrawer`, `FormSheet`, `MobileNav` drawer, and `CommandPalette`, press feedback & specific transitions in `Button`, snappier easing + `44px`/`40px` close targets in `Sheet`/`Dialog`, 16 px mobile input + hidden desktop hints in `CommandPalette`, and fixed `/signup?next=...` + query-preserving `?next=` redirects in `src/ui/auth.tsx`, `src/index.tsx`, and `src/ui/Shell.tsx` with tests in `tests/areas.test.ts`. `main`: 63/63 test files (611 passed); `usecase/installer` after `sync-main main`: clean merge, `init-project --check --base main` OK, 60/60 test files (578 passed).
