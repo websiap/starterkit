@@ -115,7 +115,7 @@ Rules for every step:
 
 ### 10. Reports
 - [x] Laporan Penjualan (data modes, filters, breakdowns), per-product detail report, Home dashboard figures.
-- [ ] CSV/XLSX export of orders, products (import shapes), customers.
+- [x] CSV/XLSX export of orders, products (import shapes), customers.
 
 ### 11. Import from Berdu
 - [ ] Browser-side `.xlsx`/`.csv` reading (check other branches for a parser first), preview with row errors.
@@ -386,3 +386,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `/admin/product/detail/:code` (linked from the product form). Home: sales today and since Monday, Perlu tindakan
   (Bisa Dikonfirmasi, Belum Dikirim, Ingin Refund, linking to the filtered order list), Stok menipis (5 or less), and
   the setup checklist only while a step is left.
+- 2026-12-13: Phase 10 step 2, Phase 10 done. `table-file.ts` writes a table as CSV (infaqlink's choices: `;`, BOM,
+  CRLF, formula-like text prefixed with `'`) or XLSX (own writer: a stored zip with CRC32 and five XML parts, inline
+  strings, bold frozen header; no dependency; checked with Python's zipfile and macOS Quick Look). `exports.ts` builds
+  the tables: Order (the list's tab and `from`/`to`; one row per order, items joined), Produk Baru, Update Harga (price
+  rules plus reseller rows), Update Stok, Update Berat (`500g`/`1kg`), Pelanggan. Download route
+  `/api/admin/shopkit/export/:kind?format=csv|xlsx`; an Export menu on the order, product, and customer lists.

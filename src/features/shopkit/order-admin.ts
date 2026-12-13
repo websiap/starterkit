@@ -23,7 +23,7 @@ const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shi
  * Berdu's list tabs. Belum Dikirim is what can be shipped now: paid or Bayar di Tempat, not yet sent. Aktif is every
  * order still in play: not failed or refunded, and not finished.
  */
-const TABS: Record<string, string> = {
+export const TABS: Record<string, string> = {
   active: `payment_status NOT IN ${FAILED} AND payment_status <> 'refunded' AND NOT ${DONE}`,
   unshipped: `shipping_status = 'unshipped' AND payment_status IN ('paid', 'cod')`,
   packed: `shipping_status = 'packed'`,

@@ -10,6 +10,7 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { Checkbox } from '@/ui/components/checkbox'
 import { PageHeader } from '@/ui/page'
+import { ExportMenu } from './ExportMenu'
 import { ORDER_LINKS, SectionNav } from './SectionNav'
 import { request } from '@/ui/shared'
 import { toast } from 'sonner'
@@ -74,7 +75,8 @@ export default function OrderList() {
       danger={[item('reject', XCircle)]} />
   }
   return <div className="space-y-6">
-    <PageHeader title="Order" description="Semua pesanan toko, dari checkout pembeli." />
+    <PageHeader title="Order" description="Semua pesanan toko, dari checkout pembeli."
+      actions={<ExportMenu files={[{ kind: 'orders', label: 'Order di tab dan periode ini', query: new URLSearchParams(Object.entries(table.extra).filter(([, v]) => v)).toString() }]} />} />
     <SectionNav links={ORDER_LINKS} label="Order" />
     <div role="tablist" aria-label="Status order" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {ORDER_TABS.map((item) => <Button key={item.value} role="tab" aria-selected={tab === item.value} size="sm" className="shrink-0"

@@ -15,6 +15,13 @@ import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { PRODUCT_LINKS, SectionNav } from './SectionNav'
+import { ExportMenu, type ExportFile } from './ExportMenu'
+
+/** Export in the import shapes, so a file can be edited and imported back. */
+const PRODUCT_EXPORTS: ExportFile[] = [
+  { kind: 'products', label: 'Produk Baru' }, { kind: 'prices', label: 'Update Harga' },
+  { kind: 'stocks', label: 'Update Stok' }, { kind: 'weights', label: 'Update Berat' },
+]
 
 const FACETS = ['visibility'] as const
 const TABS = [{ value: '', label: 'Semua' }, { value: 'public', label: 'Aktif' }, { value: 'hidden', label: 'Tersembunyi' }, { value: 'link', label: 'Hanya lewat link' }]
@@ -57,7 +64,7 @@ export default function ProductList() {
 
   return <div className="space-y-6">
     <PageHeader title="Produk" description="Semua produk toko. Harga, stok, dan berat bisa berbeda per variasi."
-      actions={<Button asChild><Link to="/admin/product/new"><Plus />Tambah Produk</Link></Button>} />
+      actions={<><ExportMenu files={PRODUCT_EXPORTS} /><Button asChild><Link to="/admin/product/new"><Plus />Tambah Produk</Link></Button></>} />
     <SectionNav links={PRODUCT_LINKS} label="Menu produk" />
 
     <div role="tablist" aria-label="Status produk" className="flex flex-wrap gap-2">

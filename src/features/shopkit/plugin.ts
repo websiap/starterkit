@@ -13,6 +13,8 @@ import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
+import * as exports from './exports'
+import type { ExportFilter, ExportKind } from './exports'
 import * as reports from './reports'
 import type { ReportQuery } from './report'
 import type { DraftFinalize, DraftInput } from './draft'
@@ -113,6 +115,7 @@ const plugin = definePlugin({
     shopkitOrderWhatsapp: read(({ sql }: RpcContext, number: string, notify: Notify) => notifications.orderWhatsapp(sql, number, notify)),
     shopkitSalesReport: read(({ sql }: RpcContext, query: ReportQuery) => reports.salesReport(sql, query)),
     shopkitHomeFigures: read(({ sql }: RpcContext) => reports.homeFigures(sql)),
+    shopkitExportTable: read(({ sql }: RpcContext, kind: ExportKind, origin: string, filter: ExportFilter) => exports.exportTable(sql, kind, origin, filter)),
     shopkitToday: read(({ sql }: RpcContext) => reports.today(sql)),
     shopkitListDrafts: read(({ sql }: RpcContext) => drafts.listDrafts(sql)),
     shopkitGetDraft: read(({ sql }: RpcContext, number: string) => drafts.getDraft(sql, number)),

@@ -10,6 +10,7 @@ import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
+import { ExportMenu } from './ExportMenu'
 
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' })
 const columns: Column<CustomerSummary>[] = [
@@ -28,7 +29,7 @@ export default function CustomerList() {
   const type = table.extra.type ?? ''
   return <div className="space-y-6">
     <PageHeader title="Pelanggan" description="Pembeli yang pernah checkout (Tamu), yang punya akun (Bisa Login), dan yang ditambahkan staf (Manual)."
-      actions={<Button asChild><Link to="/admin/customer/new"><Plus />Tambah Pelanggan</Link></Button>} />
+      actions={<><ExportMenu files={[{ kind: 'customers', label: 'Semua pelanggan' }]} /><Button asChild><Link to="/admin/customer/new"><Plus />Tambah Pelanggan</Link></Button></>} />
     <div role="tablist" aria-label="Tipe pelanggan" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {CUSTOMER_TABS.map((t) => <Button key={t.value} role="tab" aria-selected={type === t.value} size="sm" className="shrink-0"
         variant={type === t.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ type: t.value })}>{t.label}</Button>)}
