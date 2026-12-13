@@ -61,6 +61,7 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     shipping_address: order.address?.line ?? '', shipping_zipcode: order.address?.postalCode ?? '',
     tracking_code: latest?.resi ?? '', tracking_code_courier: latest?.courier ?? '',
     customer_notes: order.note, staff_name: ctx.staffName,
+    refund_total: order.refund?.amount != null ? rupiah(order.refund.amount) : '', refund_reason: order.refund?.note ?? '',
     weight: `${formatNumber(Math.round(order.shipping.grams / 10) / 100)} kg`,
   }
   order.items.forEach((item, i) => {

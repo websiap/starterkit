@@ -90,7 +90,7 @@ type Row = {
   district: string; region_label: string; address: string; postal_code: string; note: string; newsletter: number; pickup: number; shipping_name: string; shipping_estimate: string
   shipping_cost: number | null; grams: number; payment_method: AdminOrder['paymentMethod']; unique_code: number; subtotal: number; discount: number; total: number | null
   payment_status: AdminOrder['paymentStatus']; shipping_status: AdminOrder['shippingStatus']; stock_status: AdminOrder['stockStatus']; staff_note: string
-  refund_reason: string | null; expires_at: number | null; paid_at: number | null; created_at: number
+  refund_reason: string | null; refund_amount: number | null; refund_note: string | null; expires_at: number | null; paid_at: number | null; created_at: number
   printed_invoice: number | null; printed_slip: number | null; printed_thermal: number | null
 }
 
@@ -119,6 +119,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     address: row.pickup ? null : { district: row.district, line: row.address, region: row.region_label, postalCode: row.postal_code },
     shipping: { name: row.shipping_name, estimate: row.shipping_estimate, cost: row.shipping_cost, grams: row.grams, pickup: !!row.pickup },
     note: row.note, staffNote: row.staff_note, refundReason: row.refund_reason,
+    refund: row.refund_amount !== null || row.refund_note !== null ? { amount: row.refund_amount, note: row.refund_note ?? '' } : null,
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
     discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
@@ -244,6 +245,32 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (!['unpaid', 'confirmable', 'cod'].includes(row.payment_status) || row.total === null) return conflict('Total order ini tidak bisa diubah.')
         sql.exec('UPDATE shopkit_orders SET total = ?, updated_at = ? WHERE id = ?', input.total, now, row.id)
         log('total', `${rupiah(row.total)} → ${rupiah(input.total)}`)
+        return { ok: true }
+      }
+      case 'refund': {
+        if (!['paid', 'refund_requested', 'refund_rejected'].includes(row.payment_status) || row.total === null) return conflict('Order ini tidak bisa direfund.')
+        // Total Dikurangi Ongkir takes off the shipping the buyer actually paid (after Gratis Ongkir and other shipping discounts).
+        const shippingOff = sql.exec<{ off: number }>('SELECT coalesce(sum(amount), 0) AS off FROM shopkit_order_discounts WHERE order_id = ? AND shipping = 1', row.id).one().off
+        const shippingPaid = Math.max(0, (row.shipping_cost ?? 0) - shippingOff)
+        const amount = input.mode === 'total' ? row.total : input.mode === 'minus_shipping' ? Math.max(0, row.total - shippingPaid) : input.amount!
+        if (amount > row.total) return { errors: { amount: `Nilai refund maksimal ${rupiah(row.total)}.` } }
+        // Berdu's rule: a refund leaves stock as it is (a return gives it back).
+        sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = ?, refund_note = ?, updated_at = ? WHERE id = ?`, amount, input.reason, now, row.id)
+        log('refunded', `${rupiah(amount)}: ${input.reason}`)
+        queueOrderMail(sql, 'order_refunded', row.number, notify)
+        return { ok: true }
+      }
+      case 'reject_refund': {
+        if (row.payment_status !== 'refund_requested') return conflict('Tidak ada permintaan refund yang menunggu.')
+        sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_rejected', refund_note = ?, updated_at = ? WHERE id = ?`, input.reason, now, row.id)
+        log('refund_rejected', input.reason)
+        queueOrderMail(sql, 'order_refund_rejected', row.number, notify)
+        return { ok: true }
+      }
+      case 'cancel_refund': {
+        if (row.payment_status !== 'refunded') return conflict('Order ini belum direfund.')
+        sql.exec(`UPDATE shopkit_orders SET payment_status = 'paid', refund_amount = NULL, refund_note = NULL, updated_at = ? WHERE id = ?`, now, row.id)
+        log('refund_cancelled', row.refund_amount === null ? '' : rupiah(row.refund_amount))
         return { ok: true }
       }
       case 'shipping_cost': {

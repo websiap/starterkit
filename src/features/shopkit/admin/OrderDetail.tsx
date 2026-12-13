@@ -187,7 +187,10 @@ function Side({ order }: { order: AdminOrder }) {
     <StockRow order={order} />
     <PrintMarks order={order} />
     {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
-    {order.refundReason && <Row label="Alasan refund"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
+    {order.refundReason && <Row label="Alasan refund (pembeli)"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
+    {order.refund && <Row label={order.refund.amount === null ? 'Refund ditolak' : 'Refund'}>
+      {order.refund.amount !== null && <p className="font-medium tabular-nums">{rupiah(order.refund.amount)}</p>}
+      <p className="whitespace-pre-line text-muted-foreground">{order.refund.note}</p></Row>}
     <StaffNote order={order} />
   </aside>
 }

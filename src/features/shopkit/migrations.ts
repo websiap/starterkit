@@ -513,4 +513,10 @@ Nomor resi: {{ tracking_code }}
 Status pesanan: {{ order_link }}', 2, 0, 0),
     ('Terima Kasih', 'Halo {{ customer_name }}, terima kasih sudah berbelanja di {{ store_name }}. Semoga suka dengan pesanannya!', 3, 0, 0);`,
   },
+  {
+    // Refund Order: the value refunded (null when not refunded) and staff's reason for a refund or a Tolak Refund.
+    name: 'shopkit_0019_refunds',
+    sql: `ALTER TABLE shopkit_orders ADD COLUMN refund_amount INTEGER;
+  ALTER TABLE shopkit_orders ADD COLUMN refund_note TEXT;`,
+  },
 ]

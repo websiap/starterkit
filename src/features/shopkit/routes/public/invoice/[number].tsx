@@ -72,6 +72,11 @@ export const GET: Handler<Env> = async (c) => {
       <p class="text-sm text-muted-foreground">Alasan: {invoice.refundReason}. Toko akan menghubungimu.</p>
     </section>}
 
+    {invoice.paymentStatus === 'refunded' && invoice.refunded !== null && <section class="space-y-1 rounded-xl border bg-card p-5">
+      <h2 class="font-semibold">Pesanan sudah direfund</h2>
+      <p class="text-sm text-muted-foreground">Toko mengembalikan {rupiah(invoice.refunded)} untuk pesanan ini.</p>
+    </section>}
+
     {invoice.shipments.length > 0 && <section class="space-y-3 rounded-xl border bg-card p-5">
       <h2 class="font-semibold">{invoice.shippingStatus === 'delivered' ? 'Pesanan sudah sampai' : 'Pesanan dikirim'}</h2>
       <ul class="space-y-2 text-sm">

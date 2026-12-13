@@ -161,7 +161,7 @@ type OrderRow = {
   email: string; name: string; phone: string; address: string; region_label: string; postal_code: string; dropship_name: string | null; dropship_phone: string | null
   note: string; shipping_name: string; shipping_estimate: string; pickup: number; payment_method: StoreInvoice['paymentMethod']
   subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; grams: number
-  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null
+  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null; refund_amount: number | null
 }
 
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
@@ -187,6 +187,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     payment: sql.exec<PaymentReportView>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber, from_bank AS fromBank,
       from_name AS fromName, amount, proof, status FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`, row.id).toArray()[0] ?? null,
     refundReason: row.refund_reason,
+    refunded: row.payment_status === 'refunded' ? row.refund_amount : null,
     shipments: sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray(),
     can: { report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
   }

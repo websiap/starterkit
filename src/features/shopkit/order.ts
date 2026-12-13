@@ -56,6 +56,8 @@ export type AdminOrder = {
   address: { district: string; line: string; region: string; postalCode: string } | null
   shipping: { name: string; estimate: string; cost: number | null; grams: number; pickup: boolean }
   note: string; staffNote: string; refundReason: string | null
+  /** Refund Order (`amount`) or Tolak Refund (`amount` null), with staff's reason. */
+  refund: { amount: number | null; note: string } | null
   items: AdminOrderItem[]; subtotal: number; discount: number; discounts: OrderDiscount[]; uniqueCode: number; total: number | null
   /** Laba: (harga − modal) × qty over items with a modal price, minus the discount. */
   profit: { total: number; missingCost: number }
@@ -140,6 +142,11 @@ export const STAFF_NOTE_MAX = 2000
 export type PaymentAction =
   | { action: 'paid' } | { action: 'reject_report' } | { action: 'expire' } | { action: 'reject'; reason: string }
   | { action: 'method'; method: PaymentMethod } | { action: 'total'; total: number } | { action: 'shipping_cost'; cost: number }
+  | { action: 'refund'; mode: RefundMode; amount: number | null; reason: string } | { action: 'reject_refund'; reason: string } | { action: 'cancel_refund' }
+
+/** Refund Order's Nilai: Total, Total Dikurangi Ongkir, or Nilai Khusus (`amount`). */
+export type RefundMode = 'total' | 'minus_shipping' | 'custom'
+export const REFUND_MODE_LABELS: Record<RefundMode, string> = { total: 'Total', minus_shipping: 'Total Dikurangi Ongkir', custom: 'Nilai Khusus' }
 
 export const REJECT_REASON_MAX = 500
 
@@ -206,6 +213,22 @@ export function parsePaymentAction(value: unknown): { value: PaymentAction } | F
       : (v.total as number) < 0 || (v.total as number) > 10_000_000_000 ? { errors: { total: 'Isi total yang benar.' } } : { value: { action: 'total', total: v.total as number } }
     case 'shipping_cost': return !Number.isInteger(v.cost) || (v.cost as number) < 0 || (v.cost as number) > 100_000_000
       ? { errors: { cost: 'Isi ongkos kirim yang benar.' } } : { value: { action: 'shipping_cost', cost: v.cost as number } }
+    case 'refund': {
+      const mode = v.mode as RefundMode
+      if (!(mode in REFUND_MODE_LABELS) || typeof v.reason !== 'string') return null
+      const errors: Record<string, string> = {}
+      const reason = v.reason.trim()
+      if (reason.length < 3 || reason.length > REJECT_REASON_MAX) errors.reason = `Tulis alasan refund (3 sampai ${REJECT_REASON_MAX} karakter).`
+      const amount = mode === 'custom' ? v.amount : null
+      if (mode === 'custom' && (!Number.isInteger(amount) || (amount as number) < 1 || (amount as number) > 10_000_000_000)) errors.amount = 'Isi nilai refund.'
+      return Object.keys(errors).length ? { errors } : { value: { action: 'refund', mode, amount: amount as number | null, reason } }
+    }
+    case 'reject_refund': {
+      if (typeof v.reason !== 'string') return null
+      const reason = v.reason.trim()
+      return reason.length < 3 || reason.length > REJECT_REASON_MAX ? { errors: { reason: `Tulis alasan penolakan (3 sampai ${REJECT_REASON_MAX} karakter).` } } : { value: { action: 'reject_refund', reason } }
+    }
+    case 'cancel_refund': return { value: { action: 'cancel_refund' } }
     default: return null
   }
 }
@@ -217,6 +240,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
   stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',
+  refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */
@@ -264,6 +288,8 @@ export type StoreInvoice = {
   /** The buyer's latest payment report. */
   payment: PaymentReportView | null
   refundReason: string | null
+  /** The value refunded, once Telah direfund. */
+  refunded: number | null
   shipments: { courier: string; resi: string; at: number }[]
   /** What the buyer may do now. */
   can: { report: boolean; cancel: boolean; refund: boolean }

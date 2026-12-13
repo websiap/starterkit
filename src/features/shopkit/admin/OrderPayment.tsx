@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { rupiah } from '@/features/shopkit/format'
-import { REJECT_REASON_MAX, type AdminOrder, type OrderSummary, type PaymentAction } from '@/features/shopkit/order'
+import { REFUND_MODE_LABELS, REJECT_REASON_MAX, type AdminOrder, type OrderSummary, type PaymentAction, type RefundMode } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
@@ -14,8 +14,8 @@ import { request } from '@/ui/shared'
 import { NumberInput } from './NumberInput'
 import { SendEmailTick } from './fields'
 
-export type PaymentDialog = 'paid' | 'reject_report' | 'reject' | 'expire' | 'method' | 'total' | 'shipping_cost'
-type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total'> & { shipping_cost?: number | null }
+export type PaymentDialog = 'paid' | 'reject_report' | 'reject' | 'expire' | 'method' | 'total' | 'shipping_cost' | 'refund' | 'reject_refund' | 'cancel_refund'
+type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total'> & { shipping_cost?: number | null; shipping_paid?: number | null }
 
 const NOT_SENT = ['unshipped', 'packed']
 const WAITING = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
@@ -31,11 +31,15 @@ export function paymentChoices(o: Facts): PaymentDialog[] {
   if (['unpaid', 'cod'].includes(s) && NOT_SENT.includes(o.shipping_status) && o.total !== null && o.shipping_cost !== null) choices.push('method')
   if (WAITING.includes(s)) choices.push('expire')
   if ((WAITING.includes(s) || s === 'cod') && NOT_SENT.includes(o.shipping_status)) choices.push('reject')
+  if (['paid', 'refund_requested', 'refund_rejected'].includes(s) && o.total !== null) choices.push('refund')
+  if (s === 'refund_requested') choices.push('reject_refund')
+  if (s === 'refunded') choices.push('cancel_refund')
   return choices
 }
 
 export const PAYMENT_ACTION_LABELS: Record<PaymentDialog, string> = {
   paid: 'Tandai Terbayar', reject_report: 'Belum Dibayar', reject: 'Tolak Order', expire: 'Tandai Expired', method: 'Ubah Metode', total: 'Ubah Total', shipping_cost: 'Isi Ongkir',
+  refund: 'Refund Order', reject_refund: 'Tolak Refund', cancel_refund: 'Batalkan Refund',
 }
 
 const send = (number: string, action: PaymentAction, sendEmail?: boolean) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/payment`, 'POST', { ...action, sendEmail })
@@ -47,8 +51,9 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
   const [reason, setReason] = useState('')
   const [amount, setAmount] = useState<number | null>(null)
   const [email, setEmail] = useState(true)
+  const [mode, setMode] = useState<RefundMode>('total')
   const open = dialog !== null
-  const close = (next: boolean) => { if (!next) { onClose(); setReason(''); setAmount(null); setEmail(true) } }
+  const close = (next: boolean) => { if (!next) { onClose(); setReason(''); setAmount(null); setEmail(true); setMode('total') } }
   const done = (message: string) => toast.success(message)
   const confirmable = facts.payment_status === 'confirmable'
   const total = facts.total
@@ -102,6 +107,42 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
       }}>
       <div className="space-y-1.5"><Label htmlFor="shipping-cost">Ongkos kirim</Label><NumberInput id="shipping-cost" value={amount} onChange={setAmount} /></div>
     </ConfirmDialog>
+    case 'refund': {
+      const shippingPaid = facts.shipping_paid ?? facts.shipping_cost ?? 0
+      const value = total === null ? null : mode === 'total' ? total : mode === 'minus_shipping' ? Math.max(0, total - shippingPaid) : amount
+      return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Refund Order" destructive
+        title="Refund order ini?" description="Status menjadi Telah direfund. Stok tidak dikembalikan; pakai Retur Barang bila barangnya kembali."
+        onConfirm={async () => {
+          if (mode === 'custom' && amount === null) throw new Error('Isi nilai refund.')
+          if (reason.trim().length < 3) throw new Error('Tulis alasan refund.')
+          await send(number, { action: 'refund', mode, amount: mode === 'custom' ? amount : null, reason }, email); done('Order direfund.')
+        }}>
+        <fieldset className="space-y-1.5"><legend className="text-sm font-medium">Nilai</legend>
+          {(Object.keys(REFUND_MODE_LABELS) as RefundMode[]).map((m) => <label key={m} className="flex items-center gap-2 text-sm">
+            <input type="radio" name="refund-mode" className="accent-primary" checked={mode === m} onChange={() => setMode(m)} />{REFUND_MODE_LABELS[m]}
+            {m !== 'custom' && total !== null && <span className="text-muted-foreground">({rupiah(m === 'total' ? total : Math.max(0, total - shippingPaid))})</span>}
+          </label>)}
+        </fieldset>
+        {mode === 'custom' && <div className="space-y-1.5"><Label htmlFor="refund-amount">Nilai refund</Label><NumberInput id="refund-amount" value={amount} onChange={setAmount} /></div>}
+        <div className="space-y-1.5"><Label htmlFor="refund-reason">Alasan</Label>
+          <Textarea id="refund-reason" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        {value !== null && <p className="text-sm">Direfund: <span className="font-medium tabular-nums">{rupiah(value)}</span></p>}
+        <SendEmailTick checked={email} onChange={setEmail} />
+      </ConfirmDialog>
+    }
+    case 'reject_refund': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Tolak Refund" destructive
+      title="Tolak permintaan refund?" description="Status menjadi Refund Ditolak. Order tetap bisa direfund nanti."
+      onConfirm={async () => {
+        if (reason.trim().length < 3) throw new Error('Tulis alasan penolakan.')
+        await send(number, { action: 'reject_refund', reason }, email); done('Permintaan refund ditolak.')
+      }}>
+      <div className="space-y-1.5"><Label htmlFor="reject-refund-reason">Alasan</Label>
+        <Textarea id="reject-refund-reason" rows={3} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+      <SendEmailTick checked={email} onChange={setEmail} />
+    </ConfirmDialog>
+    case 'cancel_refund': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Batalkan Refund"
+      title="Batalkan refund ini?" description="Status kembali ke Terbayar dan nilai refund dihapus."
+      onConfirm={async () => { await send(number, { action: 'cancel_refund' }); done('Refund dibatalkan.') }} />
     default: return null
   }
 }
@@ -109,7 +150,9 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
 /** The detail page's payment buttons. */
 export function OrderPaymentActions({ order }: { order: AdminOrder }) {
   const [dialog, setDialog] = useState<PaymentDialog | null>(null)
-  const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod, total: order.total, shipping_cost: order.shipping.cost }
+  const shippingOff = order.discounts.filter((d) => d.shipping).reduce((sum, d) => sum + d.amount, 0)
+  const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod, total: order.total,
+    shipping_cost: order.shipping.cost, shipping_paid: order.shipping.cost === null ? null : Math.max(0, order.shipping.cost - shippingOff) }
   const choices = paymentChoices(facts)
   if (!choices.length) return null
   const confirmable = order.paymentStatus === 'confirmable'

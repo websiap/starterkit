@@ -4,7 +4,7 @@ import type { FieldErrors } from './contract'
 
 export type EmailKey =
   | 'customer_welcome' | 'customer_reset'
-  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_expiring' | 'order_unpaid'
+  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid'
   | 'staff_new_order' | 'staff_payment_report'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
 /** `customer` templates get customer variables (and `reset_password_link`); the others an order's. */
@@ -45,6 +45,12 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'order_rejected', group: 'Order', label: 'Order Ditolak', description: 'Saat staf menolak order.', to: 'buyer', vars: 'order',
     subject: 'Pesanan #{{ order_id }} dibatalkan',
     body: `Halo {{ customer_name }},\n\nMohon maaf, pesanan #{{ order_id }} tidak bisa kami proses dan sudah dibatalkan. Hubungi kami bila ada pertanyaan.${sign}` },
+  { key: 'order_refunded', group: 'Order', label: 'Order Sudah Direfund', description: 'Saat staf merefund order.', to: 'buyer', vars: 'order',
+    subject: 'Refund pesanan #{{ order_id }}',
+    body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sudah kami refund sebesar {{ refund_total }}.\nKeterangan: {{ refund_reason }}${sign}` },
+  { key: 'order_refund_rejected', group: 'Order', label: 'Order Refund Ditolak', description: 'Saat staf menolak permintaan refund.', to: 'buyer', vars: 'order',
+    subject: 'Permintaan refund pesanan #{{ order_id }}',
+    body: `Halo {{ customer_name }},\n\nMohon maaf, permintaan refund untuk pesanan #{{ order_id }} tidak bisa kami setujui.\nAlasan: {{ refund_reason }}\n\nHubungi kami bila ada pertanyaan.${sign}` },
   { key: 'order_expiring', group: 'Order', label: 'Order Akan Expired', description: 'Sebelum batas waktu bayar habis (Peringatan Expired di Pengaturan General).', to: 'buyer', vars: 'order',
     subject: 'Pesanan #{{ order_id }} segera kedaluwarsa',
     body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sebesar {{ order_price }} belum dibayar dan akan dibatalkan otomatis bila belum dibayar sebelum batas waktunya.\n\nBayar atau konfirmasi pembayaran di:\n{{ confirm_payment_link }}${sign}` },
@@ -66,7 +72,7 @@ export const ORDER_VARIABLES = [
   'product_1_name', 'product_1_variation', 'product_1_count', 'product_1_price', 'product_1_total', 'discounts', 'discounts_total',
   'discount_shipping_total', 'shipping_cost', 'shipping_method', 'shipping_status', 'shipping_firstname', 'shipping_lastname', 'shipping_phone',
   'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier',
-  'customer_notes', 'staff_name', 'weight', 'store_name',
+  'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'store_name',
 ] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'store_name'] as const
 

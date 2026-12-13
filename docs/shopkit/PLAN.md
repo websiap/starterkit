@@ -107,7 +107,7 @@ Rules for every step:
 - [x] WhatsApp templates and `wa.me` buttons on order detail.
 
 ### 9. Refunds, returns, drafts
-- [ ] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
+- [x] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
 - [ ] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
 - [ ] Draft orders (form, list, Tetapkan Order) with the computed rates.
 - [ ] Duplikat order (as a draft; moved from Phase 5).
@@ -343,3 +343,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   its sidebar entry is `/admin/design`, which opens Template Email. Order detail: Kirim WhatsApp opens a dialog with
   every template filled on the server (`GET /orders/:number/whatsapp`, same variables as emails, `staff_name` is the
   staff member looking), to the buyer or the dropshipper; each opens `wa.me` in a new tab.
+- 2026-12-13: Phase 9 step 1. Migration `shopkit_0019_refunds` (`refund_amount`, `refund_note` on orders). Payment
+  actions `refund` (Total / Total Dikurangi Ongkir / Nilai Khusus, reason, Kirim Email; from Terbayar, Ingin Refund or
+  Refund Ditolak), `reject_refund` (only Ingin Refund) and `cancel_refund` (back to Terbayar). Stock never moves.
+  Total Dikurangi Ongkir keeps back only the shipping the buyer paid (shipping cost less shipping discounts), not the
+  listed rate. Emails Order Sudah Direfund and Order Refund Ditolak, with variables `refund_total` and `refund_reason`.
+  Order detail shows the refund (or the rejection) in the side column; the invoice says how much was refunded.
