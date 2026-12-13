@@ -20,10 +20,15 @@ export type ChangeEntry = {
   source_edited: Record<'wilayah' | 'wilayah_kodepos', string | null>
   source_commits: Record<'wilayah' | 'wilayah_kodepos', string>
   counts: Counts
+  /**
+   * Provinsi and kabupaten/kota whose area or population changed (or that got or lost them), `[code, name]`. Absent
+   * in entries from before `stats.json` existed.
+   */
+  stats?: [code: string, name: string][]
 } & Diff
 
 /** The summary of an entry in `changes.json`: the lists replaced by their lengths. */
-export type ChangeSummary = Omit<ChangeEntry, keyof Diff> & { changes: Record<keyof Diff, number> }
+export type ChangeSummary = Omit<ChangeEntry, keyof Diff | 'stats'> & { changes: Record<keyof Diff, number> & { stats?: number } }
 
 export const VERSION = /^\d{8}-[0-9a-f]{8}$/
 
@@ -58,6 +63,29 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): Diff {
   return { added: byCode(added), removed: byCode(removed), renamed: byCode(renamed), postal: byCode(postal) }
 }
 
+/** Each provinsi and kabupaten/kota of a build's `stats.json` (other paths ignored): its name and figures. */
+export function statsSnapshotOf(files: Iterable<[path: string, body: string]>): Map<string, { name: string; figures: string }> {
+  const snapshot = new Map<string, { name: string; figures: string }>()
+  for (const [path, body] of files) {
+    if (path !== 'stats.json') continue
+    for (const [code, name, ...figures] of (JSON.parse(body) as { data: [string, string, ...unknown[]][] }).data) {
+      snapshot.set(code, { name, figures: JSON.stringify(figures) })
+    }
+  }
+  return snapshot
+}
+
+/** The regions whose figures differ between two `statsSnapshotOf` results, sorted by code. */
+export function diffStats(before: Map<string, { name: string; figures: string }>, after: Map<string, { name: string; figures: string }>) {
+  const changed: [string, string][] = []
+  for (const code of new Set([...before.keys(), ...after.keys()])) {
+    const then = before.get(code)
+    const now = after.get(code)
+    if (then?.figures !== now?.figures) changed.push([code, (now ?? then)!.name])
+  }
+  return byCode(changed)
+}
+
 export const isEmpty = (diff: Diff) => !diff.added.length && !diff.removed.length && !diff.renamed.length && !diff.postal.length
 
 /**
@@ -79,6 +107,12 @@ export function changelogFiles(entries: ChangeEntry[]): Map<string, string> {
   return files
 }
 
-export function summaryOf({ added, removed, renamed, postal, ...rest }: ChangeEntry): ChangeSummary {
-  return { ...rest, changes: { added: added.length, removed: removed.length, renamed: renamed.length, postal: postal.length } }
+export function summaryOf({ added, removed, renamed, postal, stats, ...rest }: ChangeEntry): ChangeSummary {
+  return {
+    ...rest,
+    changes: {
+      added: added.length, removed: removed.length, renamed: renamed.length, postal: postal.length,
+      ...(stats ? { stats: stats.length } : {}),
+    },
+  }
 }

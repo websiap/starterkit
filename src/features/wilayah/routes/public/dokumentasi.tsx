@@ -24,9 +24,9 @@ export async function GET(c: Context<Env>) {
   const { origin, base, version } = await siteOf(c)
   if (!version) return c.render(<PublicLayout><main class="page"><h1>Dokumentasi API</h1><NoData /></main></PublicLayout>)
   const read = readerOf(c.env, origin)
-  const [provinces, regencies, districts, villages, exported, exportedVillages, changes, found, detail, postal] = await Promise.all([
+  const [provinces, regencies, districts, villages, exported, exportedVillages, stats, changes, found, detail, postal] = await Promise.all([
     read('provinces.json'), read('regencies/35.json'), read('districts/35.78.json'), read('villages/35.78.01.json'),
-    read('export/districts.json'), read('export/villages/35.json'), read('changes.json'),
+    read('export/districts.json'), read('export/villages/35.json'), read('stats.json'), read('changes.json'),
     search(read, parseSearchQuery(new URLSearchParams({ q: 'karang pilang', limit: '2' })) as SearchQuery),
     regionDetail(read, '35.78.01'), postalLookup(read, '60221'),
   ])
@@ -54,10 +54,16 @@ export async function GET(c: Context<Env>) {
         (rata-rata 85 KB; yang terbesar, Jawa Tengah, 320 KB atau 66 KB terkompresi). Kecamatan dan tingkat di atasnya ada di ekspor
         sebelumnya; induk desa adalah kodenya tanpa segmen terakhir. ETag dan <code>304</code> berlaku sama.</>,
       form: { jenis: 'export-villages', name: 'kode', label: 'Kode provinsi', value: '35', pattern: '\\d{2}' } },
+    { id: 'stats', title: 'Luas dan jumlah penduduk', path: '/stats.json', example: '/stats.json', response: stats,
+      about: <>Luas (km²) dan jumlah penduduk setiap provinsi dan kabupaten/kota dalam satu file (sekitar 35 KB), baris
+        {' '}<code>[kode, nama, luas_km2, pria, wanita, total]</code>, ditambah total Indonesia di <code>indonesia</code>.
+        Luas dari Badan Informasi Geospasial, penduduk dari Kepmendagri (lihat <code>sources</code>). Kecamatan dan
+        desa/kelurahan tidak punya angka ini. Angka yang sama ada di detail <code>/regions/{'{kode}'}</code>.</> },
     { id: 'changes', title: 'Perubahan data', path: '/changes.json', example: '/changes.json', response: changes,
       about: <>Setiap versi data, terbaru dulu, dengan jumlah wilayah yang ditambah, dihapus, berganti nama, atau berganti
-        kode pos dibanding versi <code>previous</code>. Daftar lengkapnya per versi ada di
-        {' '}<code>/changes/{'{versi}'}.json</code> (<code>added</code> dan <code>removed</code> berisi
+        kode pos, serta provinsi dan kabupaten/kota yang luas atau penduduknya berubah (<code>stats</code>), dibanding versi
+        {' '}<code>previous</code>. Daftar lengkapnya per versi ada di
+        {' '}<code>/changes/{'{versi}'}.json</code> (<code>added</code>, <code>removed</code>, dan <code>stats</code> berisi
         {' '}<code>[kode, nama]</code>; <code>renamed</code> dan <code>postal</code> berisi <code>[kode, lama, baru]</code>).
         Juga sebagai halaman: <a href="/perubahan">Perubahan data</a>.</> },
   ]
@@ -74,7 +80,8 @@ export async function GET(c: Context<Env>) {
       form: { jenis: 'search', name: 'q', label: 'Kata kunci', value: 'karang pilang' } },
     { id: 'regions', title: 'Detail satu kode', path: '/regions/{kode}', example: '/regions/35.78.01', response: detail,
       about: <>Nama, tingkat, induk, jalur lengkap, dan <code>postal_codes</code> (untuk kecamatan dan desa) dari kode di
-        tingkat mana pun.</>,
+        tingkat mana pun. Provinsi dan kabupaten/kota juga membawa <code>area_km2</code> dan <code>population</code>
+        {' '}(<code>male</code>, <code>female</code>, <code>total</code>).</>,
       form: { jenis: 'regions', name: 'kode', label: 'Kode wilayah', value: '35.78.01', pattern: '\\d{2}(\\.\\d{2}(\\.\\d{2}(\\.\\d{4})?)?)?' } },
     { id: 'postal-codes', title: 'Wilayah dari kode pos', path: '/postal-codes/{kode_pos}', example: '/postal-codes/60221', response: postal,
       about: <>Desa/kelurahan yang memakai sebuah kode pos, dikelompokkan per kecamatan.</>,

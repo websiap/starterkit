@@ -61,7 +61,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'wilayah.region',
     title: 'Detail kode wilayah',
-    description: 'Nama, tingkat, induk, jalur lengkap, dan kode pos (untuk kecamatan dan desa) dari satu kode wilayah di tingkat mana pun.',
+    description: 'Nama, tingkat, induk, jalur lengkap, kode pos (untuk kecamatan dan desa), serta luas (km²) dan jumlah penduduk (untuk provinsi dan kabupaten/kota) dari satu kode wilayah di tingkat mana pun.',
     inputSchema: object({ code: codeField('Kode wilayah, misalnya 35.78.01.') }, ['code']),
     async run(read, args) {
       const detail = await regionDetail(read, String(args.code))

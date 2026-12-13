@@ -4,6 +4,8 @@ Data wilayah administrasi dan kode pos di /api/v1 dibuat dari:
 - cahyadsn/wilayah_kodepos: https://github.com/cahyadsn/wilayah_kodepos/tree/ba8497156c5cc9bcbfc527f7b8875d403eda2354
 
 Sumber data: Data Kode Wilayah sesuai Kepmendagri No 300.2.2-2138 Tahun 2025
+Luas wilayah: Badan Informasi Geospasial berdasarkan Surat Deputi Bidang Informasi Geospasial Dasar Nomor B-16.10/DIGD-BIG/IGD.04.04/12/2024, Tanggal 16 Desember 2024, Hal Penghitungan Luas Wilayah di Seluruh Indonesia
+Jumlah penduduk: Kepmendagri No 300.2.2-2138 Tahun 2025
 
 == cahyadsn/wilayah ==
 

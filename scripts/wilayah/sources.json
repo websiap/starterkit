@@ -4,7 +4,9 @@
     "commit": "1d4becadb3264f6616475f941a4840877c8f3661",
     "files": {
       "wilayah.sql": { "path": "db/wilayah.sql", "sha256": "c4c3396d9380d4edee072af1d9dff83573b574d7cd00a6562cf82e200e954031" },
-      "wilayah.LICENSE": { "path": "LICENSE", "sha256": "bd2e18e40a01567ce518c9b866041ad212838dd51df3596e0b97425b52e3fdcb" }
+      "wilayah.LICENSE": { "path": "LICENSE", "sha256": "bd2e18e40a01567ce518c9b866041ad212838dd51df3596e0b97425b52e3fdcb" },
+      "wilayah_luas.sql": { "path": "db/wilayah_luas.sql", "sha256": "3ffd506eaabaa2bfa101fb24c5e40582cf9548be38adba53a561d0ed7478c043" },
+      "wilayah_penduduk.sql": { "path": "db/wilayah_penduduk.sql", "sha256": "b0b6b9dc70fa6a4fdb9e05bf00ec549ed8f6cf0bb82f6407281dfac674b10447" }
     }
   },
   "wilayah_kodepos": {

@@ -61,6 +61,28 @@ const VillageExport = named('VillageExport', 'Semua desa/kelurahan dalam satu pr
   villages: z.array(z.tuple([VillageCode, Name, PostalCode])),
 }))
 
+const RegionCode = AnyCode.meta({ description: 'Kode provinsi atau kabupaten/kota.', examples: ['35.78'] })
+const AreaKm2 = z.number().positive().meta({ description: 'Luas dalam km².', examples: [350.54] })
+const Population = named('Population', 'Jumlah penduduk.', z.strictObject({ male: Count, female: Count, total: Count }))
+const Stats = named('Stats', 'Luas dan jumlah penduduk setiap provinsi dan kabupaten/kota. Baris berupa array; null bila sumbernya tidak punya angka itu.', z.strictObject({
+  version: DataVersion,
+  sources: z.strictObject({
+    area: z.string().meta({ description: 'Sumber luas.', examples: ['Badan Informasi Geospasial berdasarkan Surat Deputi Bidang Informasi Geospasial Dasar …'] }),
+    population: z.string().meta({ description: 'Sumber jumlah penduduk.', examples: ['Kepmendagri No 300.2.2-2138 Tahun 2025'] }),
+  }),
+  source_edited: z.strictObject({
+    area: z.string().nullable().meta({ description: 'Waktu file sumber luas terakhir diubah.' }),
+    population: z.string().nullable().meta({ description: 'Waktu file sumber penduduk terakhir diubah.' }),
+  }),
+  attribution: Attribution,
+  indonesia: z.strictObject({
+    area_km2: AreaKm2.nullable().meta({ description: 'Jumlah luas semua provinsi, km².' }),
+    population: Population.nullable(),
+  }),
+  data: z.array(z.tuple([RegionCode, Name, AreaKm2.nullable(), Count.nullable(), Count.nullable(), Count.nullable()])
+    .meta({ description: '[kode, nama, luas_km2, pria, wanita, total].' })),
+}))
+
 const changeHead = {
   version: DataVersion,
   previous: DataVersion.nullable().meta({ description: 'Versi pembandingnya; null untuk versi pertama yang diterbitkan.' }),
@@ -70,7 +92,10 @@ const changeHead = {
 }
 const ChangeSummary = named('ChangeSummary', 'Satu versi data dan jumlah perubahannya.', z.strictObject({
   ...changeHead,
-  changes: z.strictObject({ added: Count, removed: Count, renamed: Count, postal: Count }),
+  changes: z.strictObject({
+    added: Count, removed: Count, renamed: Count, postal: Count,
+    stats: Count.optional().meta({ description: 'Provinsi dan kabupaten/kota yang luas atau penduduknya berubah; tidak ada di versi sebelum data ini terbit.' }),
+  }),
 }))
 const ChangeList = named('ChangeList', 'Semua versi data, terbaru dulu.', z.strictObject({ data: z.array(ChangeSummary) }))
 const ChangeEntry = named('ChangeEntry', 'Daftar lengkap perubahan satu versi data.', z.strictObject({
@@ -79,6 +104,8 @@ const ChangeEntry = named('ChangeEntry', 'Daftar lengkap perubahan satu versi da
   removed: z.array(z.tuple([AnyCode, Name])).meta({ description: 'Wilayah dihapus: [kode, nama].' }),
   renamed: z.array(z.tuple([AnyCode, Name, Name])).meta({ description: 'Berganti nama: [kode, lama, baru].' }),
   postal: z.array(z.tuple([VillageCode, PostalCode, PostalCode])).meta({ description: 'Desa berganti kode pos: [kode, lama, baru].' }),
+  stats: z.array(z.tuple([RegionCode, Name])).optional()
+    .meta({ description: 'Provinsi dan kabupaten/kota yang luas atau penduduknya berubah (atau baru ada): [kode, nama]. Tidak ada di versi sebelum data ini terbit.' }),
 }))
 
 const Path = z.string().meta({ description: 'Nama wilayah dan semua induknya, dari yang terkecil.', examples: ['Karang Pilang, Kota Surabaya, Jawa Timur'] })
@@ -91,6 +118,8 @@ const SearchResult = named('SearchResult', 'Hasil pencarian.', z.strictObject({
 const RegionDetail = named('RegionDetail', 'Satu wilayah dengan induk, jalur, dan kode posnya.', z.strictObject({
   code: AnyCode, name: Name, level: Level, parents: z.array(Parent), path: Path,
   postal_codes: z.array(PostalCode).optional().meta({ description: 'Untuk kecamatan dan desa/kelurahan.' }),
+  area_km2: AreaKm2.optional().meta({ description: 'Luas dalam km², untuk provinsi dan kabupaten/kota yang ada angkanya.' }),
+  population: Population.optional().meta({ description: 'Jumlah penduduk, untuk provinsi dan kabupaten/kota yang ada angkanya.' }),
 }))
 const PostalLookup = named('PostalLookup', 'Desa/kelurahan yang memakai satu kode pos, per kecamatan.', z.strictObject({
   postal_code: PostalCode,
@@ -121,6 +150,7 @@ const LISTS = 'Daftar per tingkat'
 const EXPORTS = 'Ekspor'
 const CHANGES = 'Perubahan data'
 const LOOKUP = 'Pencarian dan pencocokan'
+const STATS = 'Luas dan penduduk'
 
 /** Every GET of the API. The tests check each route file and each generated file against this list. */
 export const OPERATIONS: Operation[] = [
@@ -140,6 +170,9 @@ export const OPERATIONS: Operation[] = [
       + 'Induk sebuah kode adalah kode itu tanpa segmen terakhirnya.' },
   { id: 'exportVillages', path: '/export/villages/{province}.json', kind: 'file', tag: EXPORTS, summary: 'Ekspor desa/kelurahan per provinsi', schema: VillageExport,
     description: 'Semua desa/kelurahan dalam satu provinsi beserta kode posnya.', parameters: [pathParam('province', 'Kode provinsi.', ProvinceCode)] },
+  { id: 'getStats', path: '/stats.json', kind: 'file', tag: STATS, summary: 'Luas dan jumlah penduduk', schema: Stats,
+    description: 'Luas (km²) dan jumlah penduduk (pria, wanita, total) setiap provinsi dan kabupaten/kota, serta Indonesia, dalam '
+      + 'satu file. Kecamatan dan desa/kelurahan tidak punya angka ini di sumbernya. Angka yang sama ada di detail `/regions/{code}`.' },
   { id: 'listChanges', path: '/changes.json', kind: 'file', tag: CHANGES, summary: 'Daftar versi data', schema: ChangeList,
     description: 'Setiap versi data, terbaru dulu, dengan jumlah wilayah yang ditambah, dihapus, berganti nama, atau berganti kode pos '
       + 'dibanding versi `previous`.' },
@@ -157,7 +190,8 @@ export const OPERATIONS: Operation[] = [
         schema: z.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT) },
     ] },
   { id: 'getRegion', path: '/regions/{code}', kind: 'worker', tag: LOOKUP, summary: 'Detail satu kode', schema: RegionDetail,
-    description: 'Nama, tingkat, induk, jalur lengkap, dan kode pos (untuk kecamatan dan desa) dari kode di tingkat mana pun.',
+    description: 'Nama, tingkat, induk, jalur lengkap, kode pos (untuk kecamatan dan desa), serta luas dan jumlah penduduk (untuk '
+      + 'provinsi dan kabupaten/kota) dari kode di tingkat mana pun.',
     parameters: [pathParam('code', 'Kode wilayah.', AnyCode)] },
   { id: 'lookupPostalCode', path: '/postal-codes/{postal_code}', kind: 'worker', tag: LOOKUP, summary: 'Wilayah dari kode pos', schema: PostalLookup,
     description: 'Desa/kelurahan yang memakai sebuah kode pos, dikelompokkan per kecamatan.',
@@ -228,7 +262,7 @@ export function openApiDocument(base: string, appVersion: string, attribution: s
       license: { name: 'MIT (data: Cahya DSN)', identifier: 'MIT' },
     },
     servers: [{ url: base }],
-    tags: [LISTS, EXPORTS, CHANGES, LOOKUP, 'MCP'].map(name => ({ name })),
+    tags: [LISTS, EXPORTS, STATS, CHANGES, LOOKUP, 'MCP'].map(name => ({ name })),
     paths: {
       ...Object.fromEntries(OPERATIONS.map(operation => [operation.path, operationOf(operation)])),
       [MCP_PATH]: {

@@ -190,3 +190,37 @@ describe('searchKeys', () => {
     expect(searchKeys('Regapu’u')).toEqual(['reg'])
   })
 })
+
+describe('area and population', () => {
+  it('writes stats.json: every provinsi and kabupaten/kota with its figures, and Indonesia', () => {
+    const { files, version } = generate(input())
+    expect(JSON.parse(files.get('stats.json')!)).toEqual({
+      version,
+      sources: { area: 'Badan Informasi Geospasial', population: 'Kepmendagri No 300.2.2-2138 Tahun 2025' },
+      source_edited: { area: '2025-07-06 15:09:55', population: '2025-07-04 07:58:13' },
+      attribution: JSON.parse(files.get('version.json')!).attribution,
+      indonesia: { area_km2: 4524.751, population: { male: 1622041, female: 1637588, total: 3259629 } },
+      data: [
+        ['11', 'Aceh', 4174.211, 120041, 119588, 239629],
+        ['11.01', 'Kabupaten Aceh Selatan', 4174.211, 120041, 119588, 239629],
+        ['35', 'Jawa Timur', 350.54, 1502000, 1518000, 3020000],
+        ['35.78', 'Kota Surabaya', 350.54, 1502000, 1518000, 3020000],
+      ],
+    })
+    expect(files.get('LICENSE-DATA.txt')).toContain('Luas wilayah: Badan Informasi Geospasial')
+  })
+
+  it('makes a new data version when only a figure changes', () => {
+    const { version } = generate(input())
+    const population = input().population
+    const changed = generate(input({ population: { ...population, rows: population.rows.map(row => row[0] === '0' ? ['0', 'INDONESIA', 1622041, 1637589, 3259630] : row[0] === '35' || row[0] === '35.78' ? [row[0], row[1], 1502000, 1518001, 3020001] : row) } }))
+    expect(changed.version).not.toBe(version)
+    expect(changed.version.slice(0, 8)).toBe(version.slice(0, 8))
+  })
+
+  it('refuses figures that do not add up, with the rest of the data problems', () => {
+    const areas = input().areas
+    expect(() => generate(input({ areas: { ...areas, rows: areas.rows.map(row => row[0] === '35' ? ['35', 'Jawa Timur', 351] : row) } })))
+      .toThrow('wilayah_luas: 35 351 km², jumlah kabupaten/kotanya 350.54 km².')
+  })
+})

@@ -2,7 +2,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { PublicLayout } from '@/public/layout'
-import { readText } from '../../files'
+import { readJson, readText } from '../../files'
 import { NoData, siteOf } from '../../public/parts'
 
 const repositoryLink = (pinned: string) => {
@@ -12,7 +12,9 @@ const repositoryLink = (pinned: string) => {
 
 export async function GET(c: Context<Env>) {
   const { origin, version } = await siteOf(c)
-  const notice = version && await readText(c.env, origin, 'LICENSE-DATA.txt')
+  const [notice, stats] = version
+    ? await Promise.all([readText(c.env, origin, 'LICENSE-DATA.txt'), readJson<{ sources: { area: string; population: string } }>(c.env, origin, 'stats.json')])
+    : [null, null]
   return c.render(
     <PublicLayout>
       <main class="page">
@@ -24,6 +26,8 @@ export async function GET(c: Context<Env>) {
             <li>{repositoryLink(version.source_commits.wilayah)}: kode dan nama wilayah (diperbarui {version.source_edited.wilayah ?? '–'}).</li>
             <li>{repositoryLink(version.source_commits.wilayah_kodepos)}: kode pos per desa/kelurahan (diperbarui {version.source_edited.wilayah_kodepos ?? '–'}).</li>
           </ul>
+          {stats && <p>Luas dan jumlah penduduk setiap provinsi dan kabupaten/kota juga dari {repositoryLink(version.source_commits.wilayah)}.
+            Luas: {stats.sources.area}. Penduduk: {stats.sources.population}.</p>}
           <p>Versi data <code>{version.version}</code>. Teks yang sama tersedia sebagai <a href="/atribusi.txt">atribusi.txt</a>{' '}
             dan di <code>/api/v1/LICENSE-DATA.txt</code>.</p>
           <pre class="code license">{notice}</pre>

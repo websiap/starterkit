@@ -52,9 +52,10 @@ export function exampleJson(value: unknown, keep = 2): string {
 /** "1 wilayah baru, 2 berganti nama" for a changelog summary, or a line saying why there is no list. */
 export function changeCounts({ previous, changes }: Pick<ChangeSummary, 'previous' | 'changes'>) {
   if (!previous) return 'Versi pertama yang diterbitkan.'
-  const parts = ([['added', 'wilayah baru'], ['removed', 'wilayah dihapus'], ['renamed', 'berganti nama'], ['postal', 'berganti kode pos']] as const)
-    .filter(([key]) => changes[key]).map(([key, label]) => `${formatNumber(changes[key])} ${label}`)
-  return parts.length ? `${parts.join(', ')}.` : 'Tidak ada wilayah, nama, atau kode pos yang berubah.'
+  const parts = ([['added', 'wilayah baru'], ['removed', 'wilayah dihapus'], ['renamed', 'berganti nama'], ['postal', 'berganti kode pos'],
+    ['stats', 'berganti luas atau penduduk']] as const)
+    .filter(([key]) => changes[key]).map(([key, label]) => `${formatNumber(changes[key]!)} ${label}`)
+  return parts.length ? `${parts.join(', ')}.` : 'Tidak ada wilayah, nama, kode pos, luas, atau penduduk yang berubah.'
 }
 
 export function NoData() {

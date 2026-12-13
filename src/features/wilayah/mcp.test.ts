@@ -57,6 +57,7 @@ describe('public MCP server', () => {
 
   it('wilayah.region, wilayah.children, and wilayah.postalCode answer like the HTTP endpoints', async () => {
     expect((await callTool('wilayah.region', { code: '35.78.01' })).structuredContent).toMatchObject({ name: 'Karang Pilang', postal_codes: ['60221', '60222', '60223'] })
+    expect((await callTool('wilayah.region', { code: '35' })).structuredContent).toMatchObject({ area_km2: 350.54, population: { total: 3020000 } })
     const provinces = (await callTool('wilayah.children', {})).structuredContent as { data: { code: string }[] }
     expect(provinces.data.map(item => item.code)).toEqual(['11', '35'])
     const villages = (await callTool('wilayah.children', { code: '35.78.01' })).structuredContent as { parents: { code: string }[]; data: { code: string; postal_code: string }[] }

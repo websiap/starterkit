@@ -5,24 +5,27 @@
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
 tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.4.0` on 2026-12-13, earlier `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
-Phases 0–10 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,543,
-version `20260213-2cd4808e`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
+Phases 0–11 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,545,
+version `20260213-b594e983`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
 (`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`, the public MCP `POST /api/v1/mcp`, and
 the OpenAPI document `GET /api/v1/openapi.json`) with ETag/304, Cache API, CORS, and a
 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
 `/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled. `check` and `test`
-are green (70 files, 672 passed, 9 skipped by design: see PLAN Log, Phase 4).
+are green (71 files, 686 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phase 11 of PLAN (area and population) is planned, not started: its design waits for the user's go. Production runs
-0.4.0, checked. Optional: lint the OpenAPI document with `bunx @redocly/cli lint` (the agent may not download it).
-Run `bun run wilayah:update --check` now and then.
+Phase 11 (area and population) is built and committed, not pushed or released: `stats.json`, figures in
+`/regions/{code}` and `wilayah.region`, changelog `stats`, OpenAPI, pages. New data version `20260213-b594e983`.
+Before releasing: re-run `bun scripts/wilayah/bench.ts` on an idle machine (the last run was under heavy load), and
+check `/regions/35.78`, `/api/v1/stats.json`, `/perubahan`, and `/atribusi` in the dev server. Then release 0.5.0 when
+the user asks. After that: islands (PLAN "Later"), and whether our `wilayah.sql` is already Kepmendagri 2430.
 
 ## Good to know
 
 - Dev server for this worktree: `bun run dev --port 5178 --strictPort` (5173–5176 are used by other worktrees).
   Local account `admin` / `Password123!@#` exists in this worktree's local data (created 2026-12-12).
+- Tests that build their own regions pass `NO_STATS` (`fixture.ts`): the fixture's area and population name its codes.
 - Never hand-edit `public/api/v1/`: change the generator, run `bun run wilayah:data && bun run wilayah:build`, commit.
   A data update: `bun run wilayah:update`, `bun run wilayah:build`, commit `public/api/v1/` with the new entry in
   `scripts/wilayah/changelog/` (never edit or delete an entry: it is the published history).

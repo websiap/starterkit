@@ -20,7 +20,7 @@ const firstEntry = Object.values(import.meta.glob<ChangeEntry>('/scripts/wilayah
 const diff = diffSnapshots(snapshotOf(generated.files), snapshotOf(changed.files))
 const files = new Map([...generated.files, ...changelogFiles([firstEntry, {
   version: changed.version, previous: firstEntry.version, source_edited: firstEntry.source_edited,
-  source_commits: firstEntry.source_commits, counts: changed.counts, ...diff,
+  source_commits: firstEntry.source_commits, counts: changed.counts, ...diff, stats: [['35.78', 'Kota Surabaya']],
 }])])
 
 let ipCounter = 0

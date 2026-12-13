@@ -37,14 +37,30 @@ export async function regionDetail(read: Read, code: string) {
     return null
   }
   const parents = list.meta.parents
+  const level = levelOf(code)
   const postal = item.postal_codes ?? (item.postal_code ? [item.postal_code] : null)
   return {
     code,
     name: item.name,
-    level: levelOf(code),
+    level,
     parents,
     path: [item.name, ...parents.map(parent => parent.name).reverse()].join(', '),
     ...(postal ? { postal_codes: postal } : {}),
+    ...(level === 'province' || level === 'regency' ? await figuresOf(read, code) : {}),
+  }
+}
+
+type StatsFile = { data: [code: string, name: string, area: number | null, male: number | null, female: number | null, total: number | null][] }
+
+/** Area and population of a provinsi or kabupaten/kota from `stats.json`: only the figures it has (none in a build
+ * from before the file existed). */
+async function figuresOf(read: Read, code: string) {
+  const row = (await read<StatsFile>('stats.json'))?.data.find(entry => entry[0] === code)
+  if (!row) return {}
+  const [, , area, male, female, total] = row
+  return {
+    ...(area !== null ? { area_km2: area } : {}),
+    ...(male !== null && female !== null && total !== null ? { population: { male, female, total } } : {}),
   }
 }
 

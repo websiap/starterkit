@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from './generate'
 import { fileOperation } from './openapi'
-import { parsePostalCodes, parseRegions } from './parse'
+import { parseAreas, parsePopulation, parsePostalCodes, parseRegions } from './parse'
 import sources from '../../../scripts/wilayah/sources.json'
 
 const committed = import.meta.glob<string>([
@@ -20,6 +20,7 @@ const committed = import.meta.glob<string>([
   '/public/api/v1/_index/postal/602.json',
   '/public/api/v1/LICENSE-DATA.txt',
   '/public/api/v1/changes.json',
+  '/public/api/v1/stats.json',
 ], { query: '?raw', import: 'default', eager: true })
 const file = (path: string) => {
   const body = committed[`/public/api/v1/${path}`]
@@ -29,7 +30,7 @@ const file = (path: string) => {
 
 const sourcesOnDisk = import.meta.glob<string>('/data/wilayah/*', { query: '?raw', import: 'default', eager: true })
 const source = (name: string) => sourcesOnDisk[`/data/wilayah/${name}`]
-const haveSources = ['wilayah.sql', 'wilayah_kodepos.sql', 'wilayah.LICENSE', 'wilayah_kodepos.LICENSE'].every(name => source(name) !== undefined)
+const haveSources = ['wilayah.sql', 'wilayah_kodepos.sql', 'wilayah_luas.sql', 'wilayah_penduduk.sql', 'wilayah.LICENSE', 'wilayah_kodepos.LICENSE'].every(name => source(name) !== undefined)
 
 describe('committed region files', () => {
   it('count every level as the source does', () => {
@@ -72,6 +73,16 @@ describe('committed region files', () => {
     }
   })
 
+  it('give every provinsi and kabupaten/kota its area and population, adding up to Indonesia', () => {
+    const stats = JSON.parse(file('stats.json')) as { indonesia: unknown; data: (string | number | null)[][] }
+    expect(stats.data).toHaveLength(552)
+    expect(stats.data.every(row => !row.includes(null))).toBe(true)
+    expect(stats.indonesia).toEqual({ area_km2: 1890179.784, population: { male: 143863392, female: 141110251, total: 284973643 } })
+    // The source's `11.1`, repaired by name.
+    expect(stats.data.find(row => row[0] === '11.10')).toEqual(['11.10', 'Kabupaten Aceh Singkil', 1851.615, 70857, 69604, 140461])
+    expect(file('LICENSE-DATA.txt')).toContain('Luas wilayah: Badan Informasi Geospasial')
+  })
+
   it('carry both copyright notices', () => {
     expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2017-2025 Cahya DSN')
     expect(file('LICENSE-DATA.txt')).toContain('Copyright (c) 2024 Cahya DSN')
@@ -83,13 +94,15 @@ describe.skipIf(!haveSources)('regenerating from data/wilayah/', () => {
     const { files } = generate({
       regions: parseRegions(source('wilayah.sql')),
       postal: parsePostalCodes(source('wilayah_kodepos.sql')),
+      areas: parseAreas(source('wilayah_luas.sql')),
+      population: parsePopulation(source('wilayah_penduduk.sql')),
       sources: {
         wilayah: { repository: sources.wilayah.repository, commit: sources.wilayah.commit },
         wilayah_kodepos: { repository: sources.wilayah_kodepos.repository, commit: sources.wilayah_kodepos.commit },
       },
       licenses: { wilayah: source('wilayah.LICENSE'), wilayah_kodepos: source('wilayah_kodepos.LICENSE') },
     })
-    expect(files.size).toBe(11541) // 11,142, 361 typo dictionary files, 38 village exports; the changelog files come from build.ts
+    expect(files.size).toBe(11542) // 11,142, 361 typo dictionary files, 38 village exports, stats.json; the changelog files come from build.ts
     const villages = [...files].filter(([path]) => path.startsWith('export/villages/'))
     expect(villages).toHaveLength(38)
     expect(villages.reduce((sum, [, body]) => sum + JSON.parse(body).villages.length, 0)).toBe(83762)

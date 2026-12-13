@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changelogFiles, diffSnapshots, isEmpty, snapshotOf, type ChangeEntry } from './changes'
+import { changelogFiles, diffSnapshots, diffStats, isEmpty, snapshotOf, statsSnapshotOf, summaryOf, type ChangeEntry } from './changes'
 
 const list = (data: object[]) => JSON.stringify({ data, meta: {} })
 
@@ -67,5 +67,22 @@ describe('changelogFiles', () => {
   it('refuses a malformed or repeated version', () => {
     expect(() => changelogFiles([entry('latest', null)])).toThrow('tidak valid')
     expect(() => changelogFiles([entry('20260101-00000001', null), entry('20260101-00000001', null)])).toThrow('dua kali')
+  })
+})
+
+describe('area and population changes', () => {
+  const stats = (data: unknown[][]) => [['stats.json', JSON.stringify({ data })], ['provinces.json', list([])]] as [string, string][]
+  it('lists the regions whose figures changed, appeared, or went, by code', () => {
+    const before = statsSnapshotOf(stats([['35', 'Jawa Timur', 1, 2, 3, 5], ['35.78', 'Kota Surabaya', 1, 1, 1, 2], ['11', 'Aceh', 9, 1, 1, 2]]))
+    const after = statsSnapshotOf(stats([['35', 'Jawa Timur', 1, 2, 3, 5], ['35.78', 'Kota Surabaya', 1, 1, 2, 3], ['36', 'Banten', 4, 1, 1, 2]]))
+    expect(diffStats(before, after)).toEqual([['11', 'Aceh'], ['35.78', 'Kota Surabaya'], ['36', 'Banten']])
+    expect(diffStats(new Map(), after)).toHaveLength(3)
+    expect(diffStats(after, after)).toEqual([])
+  })
+
+  it('counts them in the summary, and leaves the count out of entries from before', () => {
+    const entry = { added: [], removed: [], renamed: [], postal: [] } as unknown as ChangeEntry
+    expect(summaryOf({ ...entry, stats: [['35', 'Jawa Timur']] }).changes).toEqual({ added: 0, removed: 0, renamed: 0, postal: 0, stats: 1 })
+    expect(summaryOf(entry).changes).toEqual({ added: 0, removed: 0, renamed: 0, postal: 0 })
   })
 })

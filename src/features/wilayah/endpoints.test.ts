@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { call } from '../../../tests/helpers'
 import { useFileReader } from './files'
-import { input } from './fixture'
+import { input, NO_STATS } from './fixture'
 import { generate } from './generate'
 
 const { files, version } = generate(input())
@@ -81,11 +81,30 @@ describe('regions/{code}', () => {
     })
   })
 
-  it('answers a desa with its one postal code, and a provinsi without any', async () => {
-    const village = await (await get('/api/v1/regions/35.78.01.1004')).json() as { postal_codes: string[]; parents: unknown[] }
+  it('answers a desa with its one postal code and no area or population', async () => {
+    const village = await (await get('/api/v1/regions/35.78.01.1004')).json() as Record<string, unknown>
     expect(village.postal_codes).toEqual(['60221'])
     expect(village.parents).toHaveLength(3)
-    expect(await (await get('/api/v1/regions/35')).json()).toEqual({ code: '35', name: 'Jawa Timur', level: 'province', parents: [], path: 'Jawa Timur' })
+    expect('area_km2' in village || 'population' in village).toBe(false)
+  })
+
+  it('answers a provinsi and a kabupaten/kota with area and population, without postal codes', async () => {
+    expect(await (await get('/api/v1/regions/35')).json()).toEqual({
+      code: '35', name: 'Jawa Timur', level: 'province', parents: [], path: 'Jawa Timur',
+      area_km2: 350.54, population: { male: 1502000, female: 1518000, total: 3020000 },
+    })
+    const regency = await (await get('/api/v1/regions/35.78')).json() as Record<string, unknown>
+    expect(regency.area_km2).toBe(350.54)
+    expect(regency.population).toEqual({ male: 1502000, female: 1518000, total: 3020000 })
+  })
+
+  it('leaves the figures out where the data has none', async () => {
+    const empty = generate(input(NO_STATS)).files
+    useFileReader(async path => empty.get(path) ?? null)
+    expect(await (await get('/api/v1/regions/11')).json()).toEqual({ code: '11', name: 'Aceh', level: 'province', parents: [], path: 'Aceh' })
+    // A build from before stats.json existed answers the same.
+    useFileReader(async path => (path === 'stats.json' ? null : files.get(path) ?? null))
+    expect(await (await get('/api/v1/regions/11.01')).json()).not.toHaveProperty('population')
   })
 
   it('answers 404 for an unknown code and 400 for a malformed one', async () => {

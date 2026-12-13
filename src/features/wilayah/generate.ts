@@ -2,18 +2,23 @@
 // under public/api/v1 to its content. Pure and deterministic (input order does not matter, no clock), so a rebuild
 // from the same sources gives byte-identical files. Refuses inconsistent data with every problem it found.
 import { CODE, POSTAL_CODE, ancestorsOf, levelOf, parentOf, shardOf, wordsKey, wordsOf, type Level } from './contract'
-import type { SourceFile } from './parse'
+import type { AreaRow, PopulationRow, SourceFile } from './parse'
+import { statsOf } from './stats'
 
 export type GenerateInput = {
   regions: SourceFile<[code: string, name: string]>
   postal: SourceFile<[code: string, postal: string]>
+  /** Area (km²) and population per provinsi and kabupaten/kota, from the `wilayah` repository too. */
+  areas: SourceFile<AreaRow>
+  population: SourceFile<PopulationRow>
   sources: Record<'wilayah' | 'wilayah_kodepos', { repository: string; commit: string }>
   licenses: Record<'wilayah' | 'wilayah_kodepos', string>
 }
 
 export type Counts = Record<Level, number> & { postal_codes: number }
 
-export type Generated = { files: Map<string, string>; version: string; counts: Counts }
+/** `notes`: what the build should print that is not an error (codes repaired, regions without figures). */
+export type Generated = { files: Map<string, string>; version: string; counts: Counts; notes: string[] }
 
 /** Data the build refuses. `problems` are Indonesian lines, at most `MAX_PROBLEMS` of them. */
 export class DataError extends Error {
@@ -59,6 +64,8 @@ export function generate(input: GenerateInput): Generated {
     if (levelOf(code) === 'village' && !postalOf.has(code)) problem(`${code}: desa tanpa kode pos.`)
   }
   if (total) throw new DataError(problems, total)
+  const stats = statsOf(names, input.areas, input.population, problem)
+  if (total) throw new DataError(problems, total)
 
   // Everything below works on sorted codes; fixed-width segments make string order the code order.
   const codes = [...names.keys()].sort()
@@ -78,9 +85,16 @@ export function generate(input: GenerateInput): Generated {
     village: ofLevel('village').length,
     postal_codes: new Set(postalOf.values()).size,
   }
-  const version = `${(input.regions.meta.lastEdit ?? '').replace(/\D/g, '').slice(0, 8).padEnd(8, '0')}-${fingerprint(codes, names, postalOf)}`
+  const version = `${(input.regions.meta.lastEdit ?? '').replace(/\D/g, '').slice(0, 8).padEnd(8, '0')}-${fingerprint(codes, names, postalOf, stats.rows)}`
   const note = input.regions.meta.note ?? ''
   const source = /Kepmendagri.*/i.exec(note)?.[0] ?? note
+  // The area file's note names the code list first and BIG second; the population file's only the Kepmendagri.
+  const areaNote = input.areas.meta.note ?? ''
+  const populationNote = input.population.meta.note ?? ''
+  const statsSources = {
+    area: /Badan Informasi Geospasial.*/i.exec(areaNote)?.[0] ?? areaNote,
+    population: /Kepmendagri.*/i.exec(populationNote)?.[0] ?? populationNote,
+  }
   const attribution = `Data: ${input.sources.wilayah.repository} ${copyrightOf(input.licenses.wilayah)} dan `
     + `${input.sources.wilayah_kodepos.repository} ${copyrightOf(input.licenses.wilayah_kodepos)}, lisensi MIT.`
 
@@ -126,6 +140,15 @@ export function generate(input: GenerateInput): Generated {
   for (const code of ofLevel('province')) {
     put(`export/villages/${code}.json`, { version, source, attribution, province: [code, names.get(code)], villages: villagesOf.get(code) ?? [] })
   }
+  // Area and population per provinsi and kabupaten/kota (SPEC, "Area and population").
+  put('stats.json', {
+    version,
+    sources: statsSources,
+    source_edited: { area: input.areas.meta.lastEdit, population: input.population.meta.lastEdit },
+    attribution,
+    indonesia: stats.indonesia,
+    data: stats.rows,
+  })
 
   put('_index/names.json', Object.fromEntries(codes.filter(code => levelOf(code) !== 'village').map(code => [code, names.get(code)])))
   const shards = new Map<string, [string, string][]>()
@@ -164,22 +187,25 @@ export function generate(input: GenerateInput): Generated {
   }
   for (const [key, entries] of postalShards) put(`_index/postal/${key}.json`, Object.fromEntries(entries))
 
-  files.set('LICENSE-DATA.txt', licenseNotice(input, note))
-  return { files: new Map([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), version, counts }
+  files.set('LICENSE-DATA.txt', licenseNotice(input, note, statsSources))
+  return { files: new Map([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), version, counts, notes: stats.notes }
 }
 
-/** Codes added, removed, and renamed between two builds (`code → name` maps). */
 /** `© 2017-2025 Cahya DSN` from a license's `Copyright (c) 2017-2025 Cahya DSN` line. */
 function copyrightOf(license: string) {
   const holder = /Copyright\s+\(c\)\s+(.+)/i.exec(license)?.[1]?.trim()
   return holder ? `© ${holder}` : ''
 }
 
-/** FNV-1a (32 bits) over the sorted data: changes when any code, name, or postal code does. Not a security hash. */
-function fingerprint(codes: string[], names: Map<string, string>, postal: Map<string, string>) {
+/**
+ * FNV-1a (32 bits) over the sorted data: changes when any code, name, postal code, area, or population does. Not a
+ * security hash.
+ */
+function fingerprint(codes: string[], names: Map<string, string>, postal: Map<string, string>, stats: unknown[][]) {
   let hash = 0x811c9dc5
-  for (const code of codes) {
-    const line = `${code}\t${names.get(code)}\t${postal.get(code) ?? ''}\n`
+  const lines = codes.map(code => `${code}\t${names.get(code)}\t${postal.get(code) ?? ''}\n`)
+    .concat(stats.map(row => `${row.join('\t')}\n`))
+  for (const line of lines) {
     for (let i = 0; i < line.length; i++) {
       hash ^= line.charCodeAt(i)
       hash = Math.imul(hash, 0x01000193) >>> 0
@@ -188,7 +214,7 @@ function fingerprint(codes: string[], names: Map<string, string>, postal: Map<st
   return hash.toString(16).padStart(8, '0')
 }
 
-function licenseNotice(input: GenerateInput, note: string) {
+function licenseNotice(input: GenerateInput, note: string, stats: { area: string; population: string }) {
   const source = (key: 'wilayah' | 'wilayah_kodepos') =>
     `- ${input.sources[key].repository}: https://github.com/${input.sources[key].repository}/tree/${input.sources[key].commit}`
   return [
@@ -198,6 +224,8 @@ function licenseNotice(input: GenerateInput, note: string) {
     source('wilayah_kodepos'),
     '',
     `Sumber data: ${note}`,
+    `Luas wilayah: ${stats.area}`,
+    `Jumlah penduduk: ${stats.population}`,
     '',
     `== ${input.sources.wilayah.repository} ==`,
     '',

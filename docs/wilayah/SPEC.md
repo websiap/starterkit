@@ -42,6 +42,8 @@ versions, any personal data.
 |---|---|---|
 | github.com/cahyadsn/wilayah `db/wilayah.sql` (MIT, © 2017-2025 Cahya DSN) | `wilayah(kode, nama)`: 38 `INSERT INTO wilayah (kode, nama) VALUES` statements, one per provinsi, one `('kode','nama'),` tuple per line, quotes doubled inside names (`'Pasi Kuala Ba''u'`). The header comment has `note : Data Kode Wilayah sesuai Kepmendagri No 300.2.2-2138 Tahun 2025` and `last edit: 2026-02-13 16:45:21`. | 2,947,579 bytes |
 | github.com/cahyadsn/wilayah_kodepos `db/wilayah_kodepos.sql` (MIT, © 2024 Cahya DSN) | `wilayah_kodepos(kode, kodepos)`: blocks of 1,000 tuples `('11.01.01.2001', '23773'),`, one per desa. | 2,435,281 bytes |
+| github.com/cahyadsn/wilayah `db/wilayah_luas.sql` (same repository and license) | `wilayah_luas(kode, nama, luas)`: km² per provinsi and kabupaten/kota, the number unquoted (`('11','Aceh',56835.019),`). The note continues over several lines and names BIG (letter B-16.10/DIGD-BIG/IGD.04.04/12/2024, 16 December 2024). Five codes lost a trailing zero (`11.1`, `12.1`, `12.2`, `14.1`, `31.0`); see "Area and population". | 26,322 bytes |
+| github.com/cahyadsn/wilayah `db/wilayah_penduduk.sql` (same) | `wilayah_penduduk(kode, nama, pria, wanita, total)`: numbers quoted; row `0` is Indonesia. Kepmendagri 300.2.2-2138/2025; no reference date for the counts. | 34,429 bytes |
 
 The level comes from the code: `35` provinsi, `35.78` kabupaten/kota, `35.78.01` kecamatan, `35.78.01.1001` desa.
 Counted in the files downloaded on 2026-12-12 (the acceptance numbers):
@@ -96,10 +98,11 @@ wilayah.id (`code`, `name`); each list item is `{ code, name }` plus fields of i
 | `_index/search/{key}.json` | Search shards `[[code, name], …]`: regions whose own name has a word starting with those three letters, or, for a word shorter than three letters, that whole word (`tu`). The largest, `bar`, is 87 KB | 2,829 |
 | `_index/postal/{602}.json` | Postal code → desa codes, by the first three digits (471 shards) | 471 |
 | `_index/words/{s8}.json` | Typo dictionary: every word of every name with how many regions use it, `[[word, count], …]`, one file per first letter and length (48,206 words; the largest, `s8`, is 15 KB) | 361 |
-| `LICENSE-DATA.txt` | The sources, their commits, and both MIT license texts | 1 |
+| `stats.json` | Area and population of every provinsi and kabupaten/kota, and Indonesia (see "Area and population"; 552 rows, 36 KB) | 1 |
+| `LICENSE-DATA.txt` | The sources, their commits, the area and population sources, and both MIT license texts | 1 |
 | `changes.json` | Every published data version, newest first, with the number of changes (see "Data changelog") | 1 |
 | `changes/{version}.json` | One version's changelog entry in full | 1 per version |
-| | **Total (built 2026-12-13, typo dictionary, village exports, one changelog entry)** | **11,543 files, 17.1 MB** |
+| | **Total (built 2026-12-13, typo dictionary, village exports, stats, two changelog entries)** | **11,545 files, 17.1 MB** |
 
 `_index/` is internal: its layout may change between versions, and the docs say so. Every list file carries a
 `meta` object: the data version and the parents of the listed level, so a client gets a code's full path from the one
@@ -231,7 +234,9 @@ misspelled long words about 3 ms warm; the heaviest query is unchanged at about 
 
 `GET /api/v1/regions/{code}` → the region, its level, parents, path, and `postal_codes` (distinct and sorted
 for a kecamatan, the one code of a desa as a one-item list, absent for provinsi and kabupaten/kota). Read from the
-parent's list file, whose `meta.parents` gives the parents.
+parent's list file, whose `meta.parents` gives the parents. A provinsi or kabupaten/kota also gets `area_km2` and
+`population: { male, female, total }` from `stats.json`, each only when the data has it (a build without
+`stats.json` answers without them).
 
 ```json
 // GET /api/v1/regions/35.78.01
@@ -330,6 +335,32 @@ its protocol is JSON-RPC). For importing into Postman, Insomnia, or Bruno and fo
 - `_index/` stays undocumented on purpose (internal, may change); the document says so.
 - `/dokumentasi` links it near the top, with an `openapi-typescript` example.
 
+## Area and population
+
+Added 2026-12-13 (user; PLAN phase 11). From `wilayah_luas.sql` and `wilayah_penduduk.sql` (Source data), pinned in
+`sources.json` under `wilayah`, so `wilayah:data` downloads them and `wilayah:update` watches them. Parsed by
+`parseAreas`/`parsePopulation` (`parse.ts`: the tuple parser reads quoted strings and plain numbers, and a note's
+continuation lines), joined in `stats.ts`, written by `generate.ts`.
+
+- Codes: a source code that is not one of our provinsi or kabupaten/kota is repaired only when exactly one of ours
+  has the same digits without trailing zeros (`11.1` ↔ `11.10`, `31.0` ↔ `31`) and the same name as words (`Kab`
+  read as `Kabupaten`); the build prints each repair. Anything else is a data problem and stops the build, as are a
+  code given twice, `pria + wanita ≠ total`, a provinsi whose population is not the sum of its kabupaten/kota (or
+  whose area differs from theirs by more than 0.01 km²), and an Indonesia row that is not the sum of the provinsi.
+  Our names win over the source's (`Kab Timor Tengah Selatan`).
+- A region of ours without a figure gets `null` there (the build prints which), and the sums it is part of are not
+  checked: a new kabupaten in the code list does not block an update.
+- `stats.json`: `{ version, sources: { area, population }, source_edited: { area, population }, attribution,
+  indonesia: { area_km2, population }, data: [[code, name, area_km2, male, female, total], …] }`, provinsi and
+  kabupaten/kota in code order. `sources.area` is the note from "Badan Informasi Geospasial" on, `sources.population`
+  from "Kepmendagri" on. Indonesia's area is the sum of the provinsi (the source has no row): 1,890,179.784 km²;
+  population 284,973,643 (row `0`).
+- The data version's fingerprint covers the figures, so endpoint ETags and the Cache API move when only a figure
+  changes. Adding them made version `20260213-b594e983` from the same regions as `20260213-2cd4808e`.
+- Unchanged on purpose: the list files and both exports (wilayah.id clients, `usecase/shopkit`, `usecase/donations`).
+- `/regions/{code}` and the MCP tool `wilayah.region` add the figures (Detail); `/dokumentasi` has a `stats.json`
+  entry; `/atribusi` and `LICENSE-DATA.txt` name both sources.
+
 ## Build and data updates
 
 `bun run wilayah:data` downloads the two source files at the pinned commits and SHA-256 hashes (`scripts/wilayah/sources.json`), with the two `LICENSE` files, into
@@ -376,10 +407,15 @@ commit shown on `/atribusi`. `--check` only reports. Unauthenticated GitHub API:
 - The entry compares the new build with the build in `public/api/v1/` before it (`snapshotOf` and `diffSnapshots`
   in `changes.ts`, on the list files: every code with its name, and each desa's postal code). A kecamatan's
   `postal_codes` follow from its desa and are not listed again.
+- `stats` (entries from `20260213-b594e983` on): the provinsi and kabupaten/kota whose area or population differs
+  from the previous build's `stats.json`, or that got or lost a figure, `[code, name]` (`statsSnapshotOf`,
+  `diffStats`). A previous build without `stats.json` counts every region with figures, so `20260213-b594e983` lists
+  all 552. `changes.json` counts it as `changes.stats`; older entries have neither. `/perubahan` shows it as
+  "Berganti luas atau penduduk".
 - No entry yet and no other version to compare with: the first entry, `previous: null`, empty lists. That is
   `20260213-2cd4808e`, the version published before the changelog existed.
 - An entry that exists is never rewritten, so building again (or going back to an older version) keeps history.
-- Every entry is published: `changes.json` (each entry with `changes: {added, removed, renamed, postal}` counts
+- Every entry is published: `changes.json` (each entry with `changes: {added, removed, renamed, postal, stats?}` counts
   instead of the lists, newest first by version, which starts with the source's edit date) and
   `changes/{version}.json` (the entry). `changelogFiles` refuses a malformed or repeated version.
 

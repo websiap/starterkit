@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePostalCodes, parseRegions, SourceError } from './parse'
+import { parseAreas, parsePopulation, parsePostalCodes, parseRegions, SourceError } from './parse'
 
 // Shapes copied from cahyadsn's files (CRLF line ends, a BOM in the postal file, a header comment, DDL before data).
 const REGIONS = [
@@ -102,5 +102,62 @@ describe('parsePostalCodes', () => {
 
   it('refuses the regions file given as postal codes', () => {
     expect(() => parsePostalCodes(REGIONS)).toThrow(/wilayah_kodepos/)
+  })
+})
+
+// Shapes copied from wilayah_luas.sql and wilayah_penduduk.sql: a note continued on the next lines, plain numbers
+// (area) or quoted ones (population), several INSERT blocks.
+const AREAS = [
+  '/*',
+  'filename  : db/wilayah.sql',
+  'note      : Data Kode Wilayah sesuai Kepmendagri No 300.2.2-2138 Tahun 2025',
+  '            Data Luas Wilaah berdasar dari Badan Informasi Geospasial berdasarkan',
+  '            Nomor B-16.10/DIGD-BIG/IGD.04.04/12/2024, Tanggal 16 Desember 2024',
+  'create    : 2025-07-04 07:52:21',
+  'last edit : 2025-07-06 15:09:55',
+  '================================================================================*/',
+  'CREATE INDEX luas_nama_idx ON wilayah_luas(nama);',
+  'INSERT INTO wilayah_luas(kode,nama,luas)',
+  'VALUES',
+  "('11','Aceh',56835.019),",
+  "('11.1','Kabupaten Aceh Singkil',1851.615);",
+  'INSERT INTO wilayah_luas(kode,nama,luas)',
+  'VALUES',
+  "('91.01','Kabupaten Fakfak',14320);",
+].join('\n')
+
+const PEOPLE = [
+  '/*',
+  'note     : Data jumlah penduduk dan kode wilayah sesuai Kepmendagri ',
+  '           No 300.2.2-2138 Tahun 2025',
+  'last edit: 2025-07-04 07:58:13',
+  '*/',
+  'INSERT INTO wilayah_penduduk(kode, nama, pria, wanita, total)',
+  'VALUES',
+  "('0','INDONESIA','143863392','141110251','284973643'),",
+  "('53.02','Kab Timor Tengah Selatan','236062','241233','477295');",
+].join('\n')
+
+describe('parseAreas and parsePopulation', () => {
+  it('read numbers, plain or quoted, and the whole note', () => {
+    expect(parseAreas(AREAS)).toEqual({
+      meta: {
+        note: 'Data Kode Wilayah sesuai Kepmendagri No 300.2.2-2138 Tahun 2025 Data Luas Wilaah berdasar dari Badan Informasi '
+          + 'Geospasial berdasarkan Nomor B-16.10/DIGD-BIG/IGD.04.04/12/2024, Tanggal 16 Desember 2024',
+        lastEdit: '2025-07-06 15:09:55',
+      },
+      rows: [['11', 'Aceh', 56835.019], ['11.1', 'Kabupaten Aceh Singkil', 1851.615], ['91.01', 'Kabupaten Fakfak', 14320]],
+    })
+    expect(parsePopulation(PEOPLE)).toEqual({
+      meta: { note: 'Data jumlah penduduk dan kode wilayah sesuai Kepmendagri No 300.2.2-2138 Tahun 2025', lastEdit: '2025-07-04 07:58:13' },
+      rows: [['0', 'INDONESIA', 143863392, 141110251, 284973643], ['53.02', 'Kab Timor Tengah Selatan', 236062, 241233, 477295]],
+    })
+  })
+
+  it('refuse a row with the wrong number of values, or a figure that is not a number', () => {
+    expect(() => parseAreas(AREAS.replace("'Aceh',56835.019", "'Aceh'"))).toThrow(/baris 12: baris data tidak terbaca/)
+    expect(() => parseAreas(AREAS.replace('56835.019', "'luas'"))).toThrow(/luas 11 \(luas\) bukan angka positif/)
+    expect(() => parsePopulation(PEOPLE.replace("'236062'", "'-1'"))).toThrow(/53.02 bukan bilangan bulat/)
+    expect(() => parsePopulation(AREAS)).toThrow(/wilayah_penduduk/)
   })
 })

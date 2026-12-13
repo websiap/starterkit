@@ -6,9 +6,9 @@
 // src/features/wilayah/parse.ts, generate.ts, and changes.ts (tested); this file only reads and writes.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { changelogFiles, diffSnapshots, isEmpty, snapshotOf, type ChangeEntry } from '../../src/features/wilayah/changes'
+import { changelogFiles, diffSnapshots, diffStats, isEmpty, snapshotOf, statsSnapshotOf, type ChangeEntry } from '../../src/features/wilayah/changes'
 import { DataError, generate } from '../../src/features/wilayah/generate'
-import { parsePostalCodes, parseRegions, SourceError } from '../../src/features/wilayah/parse'
+import { parseAreas, parsePopulation, parsePostalCodes, parseRegions, SourceError } from '../../src/features/wilayah/parse'
 import sources from './sources.json'
 
 const root = join(import.meta.dirname, '..', '..')
@@ -35,11 +35,10 @@ function filesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(path => statSync(join(dir, path)).isFile())
 }
 
-/** The list files of the build now in public/api/v1, as `[path, body]`. */
-function* previousLists(): Generator<[string, string]> {
-  for (const path of filesUnder(target)) {
-    if (/^(provinces\.json|(regencies|districts|villages)\/)/.test(path)) yield [path, readFileSync(join(target, path), 'utf8')]
-  }
+/** The list files and stats.json of the build now in public/api/v1, as `[path, body]`. */
+function previousFiles(): [string, string][] {
+  return filesUnder(target).filter(path => /^(provinces\.json|stats\.json|(regencies|districts|villages)\/)/.test(path))
+    .map(path => [path, readFileSync(join(target, path), 'utf8')])
 }
 
 let generated
@@ -47,6 +46,8 @@ try {
   generated = generate({
     regions: parseRegions(read('wilayah.sql')),
     postal: parsePostalCodes(read('wilayah_kodepos.sql')),
+    areas: parseAreas(read('wilayah_luas.sql')),
+    population: parsePopulation(read('wilayah_penduduk.sql')),
     sources: {
       wilayah: { repository: sources.wilayah.repository, commit: sources.wilayah.commit },
       wilayah_kodepos: { repository: sources.wilayah_kodepos.repository, commit: sources.wilayah_kodepos.commit },
@@ -57,16 +58,20 @@ try {
   if (error instanceof SourceError || error instanceof DataError) fail(error.message)
   throw error
 }
-const { files, version, counts } = generated
+const { files, version, counts, notes } = generated
+for (const note of notes) console.log(`Note: ${note}`)
 
 // The changelog entry of this version: compared with the build in public/api/v1 when that is another version, or the
 // first entry (empty lists) when there is no entry yet and nothing older to compare with. An existing entry stays.
 const previousVersion = existsSync(join(target, 'version.json'))
   ? (JSON.parse(readFileSync(join(target, 'version.json'), 'utf8')) as { version: string }).version
   : null
-const before = snapshotOf(previousLists())
+const previous = previousFiles()
+const before = snapshotOf(previous)
 const after = snapshotOf(files)
 const diff = diffSnapshots(before, after)
+// Without a stats.json in the previous build, every region with figures counts as changed (it got them).
+const statsChanged = diffStats(statsSnapshotOf(previous), statsSnapshotOf(files))
 const entryPath = join(changelog, `${version}.json`)
 const versionFile = JSON.parse(files.get('version.json')!) as Pick<ChangeEntry, 'source_edited' | 'source_commits' | 'counts'>
 if (!existsSync(entryPath)) {
@@ -78,6 +83,7 @@ if (!existsSync(entryPath)) {
     source_commits: versionFile.source_commits,
     counts: versionFile.counts,
     ...(compared ? diff : { added: [], removed: [], renamed: [], postal: [] }),
+    stats: compared ? statsChanged : [],
   }
   mkdirSync(changelog, { recursive: true })
   writeFileSync(entryPath, JSON.stringify(entry, null, 1) + '\n')
@@ -110,11 +116,11 @@ console.log(`Counts: ${counts.province} provinsi, ${counts.regency} kabupaten/ko
 console.log(`Wrote ${files.size} files (${(bytes / 1024 / 1024).toFixed(1)} MB) to ${relative(root, target)}/; public/ now has ${otherPublicFiles + files.size} files.`)
 if (!before.size) {
   console.log('No previous build to compare with.')
-} else if (isEmpty(diff)) {
-  console.log(`No region, name, or postal code changed since the previous build (${previousVersion}).`)
+} else if (isEmpty(diff) && !statsChanged.length) {
+  console.log(`No region, name, postal code, area, or population changed since the previous build (${previousVersion}).`)
 } else {
   const { added, removed, renamed, postal } = diff
-  console.log(`Changes since the previous build (${previousVersion}): ${added.length} added, ${removed.length} removed, ${renamed.length} renamed, ${postal.length} postal codes changed.`)
+  console.log(`Changes since the previous build (${previousVersion}): ${added.length} added, ${removed.length} removed, ${renamed.length} renamed, ${postal.length} postal codes changed, ${statsChanged.length} with other area or population.`)
   const show = (label: string, rows: string[][]) => {
     for (const row of rows.slice(0, 20)) console.log(`  ${label} ${row.join(' → ')}`)
     if (rows.length > 20) console.log(`  … and ${rows.length - 20} more ${label}`)
@@ -123,4 +129,5 @@ if (!before.size) {
   show('-', removed)
   show('~', renamed)
   show('#', postal)
+  show('=', statsChanged)
 }

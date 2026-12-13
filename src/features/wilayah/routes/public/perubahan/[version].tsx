@@ -1,5 +1,5 @@
-// /perubahan/{version}: the regions one data version added, removed, renamed, or gave another postal code
-// (docs/wilayah/SPEC.md, "Data changelog").
+// /perubahan/{version}: the regions one data version added, removed, renamed, or gave another postal code, area, or
+// population (docs/wilayah/SPEC.md, "Data changelog").
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { PublicLayout } from '@/public/layout'
@@ -46,6 +46,7 @@ export async function GET(c: Context<Env>) {
         {section('Wilayah dihapus', entry.removed, ([, name]) => name, false)}
         {section('Berganti nama', entry.renamed, ([, before, after]) => <>{before} → <strong>{after}</strong></>)}
         {section('Berganti kode pos', entry.postal, ([, before, after]) => <>{before} → <strong>{after}</strong></>)}
+        {section('Berganti luas atau penduduk', entry.stats ?? [], ([, name]) => name)}
         <p class="source">Data lengkap versi ini: <a href={json}>{json}</a>.</p>
       </main>
     </PublicLayout>

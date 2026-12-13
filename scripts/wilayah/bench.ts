@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseSearchQuery, type SearchQuery } from '../../src/features/wilayah/contract'
-import { postalLookup, search } from '../../src/features/wilayah/lookup'
+import { postalLookup, regionDetail, search } from '../../src/features/wilayah/lookup'
 import { answerMcp } from '../../src/features/wilayah/mcp'
 
 const root = join(import.meta.dirname, '..', '..', 'public', 'api', 'v1')
@@ -35,6 +35,9 @@ for (const q of ['karang pilang', 'bandung', 'sumber rejo', 'barat tanjung panta
 }
 memory = new Map()
 console.log(`postal 97791 (9 kecamatan)          cold ${(await time(() => postalLookup(read, '97791'))).toFixed(1)} ms`)
+memory = new Map()
+// A kabupaten/kota reads stats.json (552 rows) besides its parent's list.
+console.log(`region 35.78 (with stats.json)      cold ${(await time(() => regionDetail(read, '35.78'))).toFixed(1)} ms, warm ${(await time(() => regionDetail(read, '35.78'), 20)).toFixed(2)} ms`)
 
 // MCP: one request builds a server and a transport (SDK) and validates the arguments before the lookup runs.
 const mcp = (method: string, params?: unknown) => {

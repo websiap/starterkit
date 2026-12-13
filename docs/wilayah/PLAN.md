@@ -136,7 +136,7 @@ Prove the hosting before building on it; each item is a test or a recorded check
 - [x] Released in `wilayah/v0.4.0` (`cac6dfb`, after merging the starter's backup-note slot).
 - [x] Checked on https://wilayah.websiap.my.id/ after the upgrade (Log).
 
-### 11. Area and population (user, 2026-12-13: plan first; not started)
+### 11. Area and population (user, 2026-12-13: go)
 
 Source (checked 2026-12-13 at `cahyadsn/wilayah@1d4becad`, MIT, the repository already credited):
 `db/wilayah_luas.sql` (26 KB; `kode, nama, luas` in km²; BIG letter B-16.10/DIGD-BIG/IGD.04.04/12/2024 of
@@ -150,7 +150,7 @@ provinsi, and row `0` is Indonesia (284,973,643). Area has five codes with a los
 after that repair all 552 are present and every provinsi equals the sum of its regencies (within 0.01 km²; Indonesia
 1,890,179.784 km²). One name differs in spelling (`Kab Timor Tengah Selatan`); our names win.
 
-Design (to confirm with the user before building):
+Design (confirmed by the user, 2026-12-13):
 - Sources: both files join `sources.json` under `wilayah` (same repository and commit), so `wilayah:data` downloads
   and `wilayah:update` watches them with no new code path.
 - Parsing (`parse.ts`): `parseAreas`, `parsePopulation`. Area code repair only where the code is unknown and the name
@@ -176,13 +176,13 @@ Design (to confirm with the user before building):
 - Budget: one more file (11,544 of 19,000); `/regions` adds one 35 KB read (measure with `bench.ts`).
 
 Steps:
-- [ ] 11.1 Sources pinned in `sources.json`; `parseAreas`/`parsePopulation` with tests (the broken codes, the sums,
+- [x] 11.1 Sources pinned in `sources.json`; `parseAreas`/`parsePopulation` with tests (the broken codes, the sums,
       the Indonesia row, the short name) on fixture rows.
-- [ ] 11.2 `generate.ts`: `stats.json`, fingerprint; `generate.test.ts`; `full-data.test.ts` (552 rows, Indonesia
+- [x] 11.2 `generate.ts`: `stats.json`, fingerprint; `generate.test.ts`; `full-data.test.ts` (552 rows, Indonesia
       284,973,643 and 1,890,179.784 km²).
-- [ ] 11.3 `regionDetail` fields; endpoint and MCP tests; bench.
-- [ ] 11.4 Changelog `stats` count (`changes.ts`, `build.ts`, `/perubahan`); new entry from the first build.
-- [ ] 11.5 OpenAPI schemas; `/dokumentasi`, `/atribusi`; SPEC "Files", "Detail", "Data changelog", "Attribution".
+- [x] 11.3 `regionDetail` fields; endpoint and MCP tests; bench.
+- [x] 11.4 Changelog `stats` count (`changes.ts`, `build.ts`, `/perubahan`); new entry from the first build.
+- [x] 11.5 OpenAPI schemas; `/dokumentasi`, `/atribusi`; SPEC "Files", "Detail", "Data changelog", "Attribution".
 - [ ] 11.6 Check, test, release when the user asks.
 
 Islands (`db/wilayah_pulau.sql`, 17,374 islands, Kepmendagri 2430/2025) come after this, as their own phase.
@@ -296,3 +296,9 @@ so while the file's header (and our `version.json` `source`) says 2138.
   `penduduk` in this project as new files and endpoints, not a new usecase; not decided.
 - 2026-12-13: Checked cahyadsn's `luas`, `penduduk`, and `pulau` files (phase 11 has the numbers). The user agreed to
   keep them in this project; area and population first, planned in phase 11, not started.
+- 2026-12-13: Phase 11 built. The tuple parser now reads plain numbers and a note's continuation lines; the existing
+  sources parse as before (committed files regenerate byte for byte apart from the new version). `stats.ts` repairs
+  the five area codes and checks every sum; all 552 rows complete. New data version `20260213-b594e983` (same regions;
+  changelog entry with `stats` 552). `NO_STATS` in `fixture.ts` for tests with their own regions. Bench under heavy
+  machine load (load average 28): region 35.78 with `stats.json` 1.2–5.6 ms cold, 0.04 ms warm; search numbers were
+  2–3× their usual values on unchanged code, so re-measure on an idle machine before release.

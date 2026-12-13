@@ -19,6 +19,7 @@ for (const [path, body] of changelogFiles([
     added: [['35.78.02.1001', 'Jambangan']],
     renamed: [['35.78.01.1001', 'Karangpilang', 'Karang Pilang']],
     postal: [['35.78.01.1004', '60229', '60221']],
+    stats: [['35.78', 'Kota Surabaya']],
   }),
 ])) files.set(path, body)
 let ipCounter = 0
@@ -79,6 +80,8 @@ describe('public pages', () => {
     expect(page).toContain('http://example.com/api/v1/mcp')
     expect(page).toContain('claude mcp add --transport http wilayah http://example.com/api/v1/mcp')
     expect(page).toContain('href="/api/v1/openapi.json"')
+    expect(page).toContain('<code>/api/v1/stats.json</code>')
+    expect(page).toContain('&quot;area_km2&quot;: 4524.751')
     expect(page).toContain('<code>wilayah.search</code>')
     expect(page).toContain('corrected')
   })
@@ -87,6 +90,7 @@ describe('public pages', () => {
     const page = await html('/atribusi')
     expect(page).toContain('Copyright (c) 2017-2025 Cahya DSN')
     expect(page).toContain('Copyright (c) 2024 Cahya DSN')
+    expect(page).toContain('Luas: Badan Informasi Geospasial')
     expect(page).toContain('Kepmendagri No 300.2.2-2138 Tahun 2025')
     const text = await get('/atribusi.txt')
     expect(text.headers.get('Content-Type')).toMatch(/^text\/plain/)
@@ -116,7 +120,7 @@ describe('public pages', () => {
     const index = await html('/perubahan')
     expect(index.indexOf(version)).toBeLessThan(index.indexOf('20260101-0000000a'))
     expect(index).toContain('versi saat ini')
-    expect(index).toContain('1 wilayah baru, 1 berganti nama, 1 berganti kode pos.')
+    expect(index).toContain('1 wilayah baru, 1 berganti nama, 1 berganti kode pos, 1 berganti luas atau penduduk.')
     expect(index).toContain('Versi pertama yang diterbitkan.')
     expect(index).toContain(`href="/perubahan/${version}"`)
 
@@ -125,6 +129,8 @@ describe('public pages', () => {
     expect(page).toContain('Karangpilang → <strong>Karang Pilang</strong>')
     expect(page).toContain('Desa/kelurahan, Karang Pilang, Kota Surabaya, Jawa Timur')
     expect(page).toContain('60229 → <strong>60221</strong>')
+    expect(page).toContain('Berganti luas atau penduduk (1)')
+    expect(page).toContain('Kabupaten/kota, Jawa Timur')
     expect(page).toContain('Wilayah baru (1)')
     expect(page).not.toContain('Wilayah dihapus')
     expect(page).toContain('href="/perubahan/20260101-0000000a"')

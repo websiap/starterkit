@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseSearchQuery, type SearchQuery } from './contract'
-import { input } from './fixture'
+import { input, NO_STATS } from './fixture'
 import { generate } from './generate'
 import { correct, search } from './lookup'
 
 const dataset = generate(input({
+  ...NO_STATS,
   regions: {
     meta: input().regions.meta,
     rows: [
@@ -38,6 +39,7 @@ describe('search ranking', () => {
 
 describe('search with typos', () => {
   const typos = generate(input({
+    ...NO_STATS,
     regions: {
       meta: input().regions.meta,
       rows: [
