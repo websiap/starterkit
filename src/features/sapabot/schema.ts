@@ -94,4 +94,38 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    name: 'sapabot_0002_kb',
+    sql: `
+      CREATE TABLE sb_kb_docs (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        source_url TEXT,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_kb_docs_updated ON sb_kb_docs(updated_at DESC);
+
+      CREATE TABLE sb_kb_chunks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_id TEXT NOT NULL REFERENCES sb_kb_docs(id) ON DELETE CASCADE,
+        heading TEXT NOT NULL,
+        content TEXT NOT NULL,
+        ord INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_kb_chunks_doc ON sb_kb_chunks(doc_id, ord);
+
+      CREATE VIRTUAL TABLE sb_kb_chunks_fts USING fts5(heading, content, tokenize='trigram');
+
+      CREATE TABLE sb_chunk_vectors (
+        chunk_id INTEGER PRIMARY KEY,
+        indexed_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE sb_vector_deletes (
+        chunk_id INTEGER PRIMARY KEY
+      );
+    `,
+  },
 ]

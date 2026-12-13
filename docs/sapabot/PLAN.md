@@ -22,12 +22,12 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 - [x] Tests: provider resolution, tier auto-selection, failover, budget guard, cost accounting
 
 ## Phase 2: Hybrid Knowledge Base & Catalog
-- [ ] Migration `sapabot_0002_kb`: `sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts` (FTS5 storing own text), plus rowless `sb_chunk_vectors` & `sb_vector_deletes`
-- [ ] Chunking & FTS5 search (`kb/docs.ts`, `kb/search.ts`)
-- [ ] Optional Workers AI + Vectorize layer (`kb/vectors.ts`, `kb/semantic.ts`) with `setVectorStoreDouble` and RRF rank fusion (`fuseRanked`, adapted from `usecase/feedback`)
-- [ ] Web crawler (`kb/crawl.ts`) to import business website pages into KB
-- [ ] CRUD API & UI for `/app/kb` (documents, web import, reindex, semantic status card) and `/app/catalog` (products/services)
-- [ ] Tests: KB CRUD, FTS5 search, hybrid rank fusion with vector double, catalog CRUD
+- [x] Migration `sapabot_0002_kb`: `sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts` (FTS5 storing own text), plus rowless `sb_chunk_vectors` & `sb_vector_deletes`
+- [x] Chunking & FTS5 search (`kb/docs.ts`, `kb/search.ts`)
+- [x] Optional Workers AI + Vectorize layer (`kb/vectors.ts`, `kb/semantic.ts`) with `setVectorStoreDouble` and RRF rank fusion (`fuseRanked`, adapted from `usecase/feedback`)
+- [x] Web crawler (`kb/crawl.ts`) to import business website pages into KB
+- [x] CRUD API & UI for `/app/kb` (documents, web import, reindex, semantic status card) and `/app/catalog` (products/services)
+- [x] Tests: KB CRUD, FTS5 search, hybrid rank fusion with vector double, catalog CRUD
 
 ## Phase 3: Agent Engine (`SapaBotAgent`), Tools & MVP Channels (Telegram, WA Cloud, GOWA)
 - [ ] Implement `SapaBotAgent` Durable Object (`agent/agent.ts`):
@@ -79,6 +79,7 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Log
+- **2026-12-13**: Phase 2 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 63 files / 602 passed): migration `sapabot_0002_kb` (`sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts`, rowless `sb_chunk_vectors` & `sb_vector_deletes`), Markdown chunking + FTS5 trigram search + optional Workers AI/Vectorize RRF hybrid search (`kb/docs.ts`, `kb/vectors.ts`, `kb/semantic.ts`), SSRF-safe web crawler (`kb/crawl.ts`), `catalog.ts`, API routes (`/api/sapabot/kb/*`, `/api/sapabot/catalog/*`), `/app/kb` & `/app/catalog` UI, and `kb-catalog.test.ts`.
 - **2026-12-13**: Phase 1 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 62 files / 597 passed): migration `sapabot_0001_core` (`sb_*` core tables + rowless `sb_rate`), encrypted AI settings (`settings.ts`), native-fetch multi-provider LLM client (Anthropic prompt caching + OpenAI-compatible + xAI + failover + tier auto-selector + budget guard + `pricing.ts`), `POST /api/admin/sapabot/ai/test`, `POST /api/sapabot/playground`, `GET /api/sapabot/status`, and `/app/agent` Playground UI.
 - **2026-12-13**: Phase 0 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 61 files / 588 passed). Durable Object classes named `SapabotDb` and `SapabotAgent` (matching `init-project sapabot`).
 - **2026-12-13**: Created `usecase/sapabot` branch & worktree from `origin/main` (`f877acd1a`). Completed repository study of `santmun/forja` and reuse audit of sibling `usecase/*` branches. Scoped MVP channels to Telegram, WhatsApp Cloud API, and GOWA (`go-whatsapp-web-multidevice`), with Meta IG/Messenger in Phase 5 (dropped Twilio/ManyChat/Learn Mode). Wrote `AGENTS.project.md`, `docs/sapabot/SPEC.md`, `docs/sapabot/PLAN.md`, and `docs/sapabot/HANDOFF.md`.

@@ -251,6 +251,13 @@ const declaration = defineSettings({
       label: 'Token Cloudflare AI Gateway (opsional)',
       description: 'Dikirim sebagai header cf-aig-authorization bila Base URL memakai AI Gateway.',
     },
+    'sapabot.semanticSearch': {
+      section: 'sapabot-ai',
+      type: 'boolean',
+      label: 'Aktifkan pencarian semantik (Vectorize)',
+      description: 'Menggabungkan pencarian FTS5 lokal dengan Cloudflare Workers AI & Vectorize. Memerlukan binding remote saat deploy.',
+      default: false,
+    },
   },
 })
 

@@ -104,3 +104,98 @@ export function parsePlaygroundInput(body: unknown): PlaygroundInput | null {
   if (messages[messages.length - 1]?.role !== 'user') return null
   return { messages }
 }
+
+// --- Knowledge Base & Catalog ------------------------------------------------
+
+export const SEMANTIC_DIMENSIONS = 256
+export const MAX_KB_TITLE_CHARS = 200
+export const MAX_KB_CONTENT_CHARS = 25_000
+
+export type KbSourceType = 'manual' | 'web' | 'flywheel'
+
+export interface KbDoc {
+  id: string
+  title: string
+  content: string
+  source_type: KbSourceType
+  source_url: string | null
+  updated_at: number
+  chunk_count?: number
+}
+
+export interface KbDocInput {
+  id?: string
+  title: string
+  content: string
+  sourceType?: KbSourceType
+  sourceUrl?: string | null
+}
+
+export interface KbSearchHit {
+  chunkId: number
+  docId: string
+  docTitle: string
+  heading: string
+  content: string
+  score: number
+}
+
+export interface SemanticStatus {
+  enabled: boolean
+  bindingsReady: boolean
+  totalChunks: number
+  indexedChunks: number
+  pendingDeletes: number
+}
+
+export function parseKbDocInput(body: unknown): KbDocInput | null {
+  if (!body || typeof body !== 'object') return null
+  const b = body as Record<string, unknown>
+  if (typeof b.title !== 'string' || typeof b.content !== 'string') return null
+  const title = b.title.trim()
+  const content = b.content.trim()
+  if (!title || title.length > MAX_KB_TITLE_CHARS) return null
+  if (!content || content.length > MAX_KB_CONTENT_CHARS) return null
+  const id = typeof b.id === 'string' && b.id.trim() ? b.id.trim().slice(0, 100) : undefined
+  const sourceType = b.sourceType === 'web' || b.sourceType === 'flywheel' ? b.sourceType : 'manual'
+  const sourceUrl = typeof b.sourceUrl === 'string' && b.sourceUrl.trim() ? b.sourceUrl.trim().slice(0, 500) : null
+  return { id, title, content, sourceType, sourceUrl }
+}
+
+export interface CatalogItem {
+  id: string
+  sku: string | null
+  name: string
+  description: string
+  price: number
+  currency: string
+  active: boolean
+  updated_at: number
+}
+
+export interface CatalogItemInput {
+  id?: string
+  sku?: string | null
+  name: string
+  description: string
+  price: number
+  currency?: string
+  active?: boolean
+}
+
+export function parseCatalogItemInput(body: unknown): CatalogItemInput | null {
+  if (!body || typeof body !== 'object') return null
+  const b = body as Record<string, unknown>
+  if (typeof b.name !== 'string') return null
+  const name = b.name.trim()
+  if (!name || name.length > 160) return null
+  const description = typeof b.description === 'string' ? b.description.trim().slice(0, 2000) : ''
+  const sku = typeof b.sku === 'string' && b.sku.trim() ? b.sku.trim().slice(0, 64) : null
+  const price = typeof b.price === 'number' ? b.price : Number(b.price ?? 0)
+  if (!Number.isFinite(price) || price < 0 || price > 1_000_000_000_000) return null
+  const currency = typeof b.currency === 'string' && b.currency.trim() ? b.currency.trim().toUpperCase().slice(0, 8) : 'IDR'
+  const active = b.active === undefined ? true : Boolean(b.active)
+  const id = typeof b.id === 'string' && b.id.trim() ? b.id.trim().slice(0, 100) : undefined
+  return { id, sku, name, description, price: Math.round(price), currency, active }
+}
+
