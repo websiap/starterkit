@@ -36,6 +36,7 @@ export type ExecutionRunResult = {
   executionId: number
   status: 'succeeded' | 'filtered' | 'waiting' | 'failed'
   syncResponse?: SyncWebhookResponse
+  lastOutput?: JsonValue
   error?: string | null
 }
 
@@ -157,6 +158,7 @@ export async function runFlowSteps(
   }
 
   let syncResponse: SyncWebhookResponse | undefined
+  let lastOutput: JsonValue = null
 
   for (let i = startIndex; i < steps.length; i++) {
     const step = steps[i]!
@@ -260,6 +262,7 @@ export async function runFlowSteps(
 
       if (result.kind === 'respond') {
         syncResponse = result.response
+        lastOutput = (result.response.body ?? null) as JsonValue
         scopeEntries.push({ stepId: step.id, position: step.position, output: result.output })
         await ctx.write(() => {
           db.recordExecutionStep(ctx.sql, {
@@ -285,6 +288,7 @@ export async function runFlowSteps(
       }
 
       // Normal 'ok' result
+      lastOutput = (result.output ?? null) as JsonValue
       scopeEntries.push({ stepId: step.id, position: step.position, output: result.output })
       await ctx.write(() => {
         db.recordExecutionStep(ctx.sql, {
@@ -335,6 +339,7 @@ export async function runFlowSteps(
   return {
     executionId,
     status: 'succeeded',
+    lastOutput,
     ...(opts.syncWebhook ? { syncResponse: syncResponse ?? { statusCode: 200, headers: {}, body: { ok: true, executionId } } } : {}),
   }
 }

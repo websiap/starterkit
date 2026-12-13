@@ -6,7 +6,7 @@
 - Flowkit ships **17 apps** in a `310.25 kB` gzip Worker bundle (client `/app` `21.44 kB` gzip):
   - **9 Core apps**: `webhook`, `scheduler`, `http` (SSRF-guarded), `filter` (visual rules builder), `formatter`, `delay` (DO `alarm` resume), `datastore`, `expression` (eval-free AST evaluator), `form` (zero-JS SSR public forms at `/f/:token`).
   - **8 External integrations**: `telegram`, `whatsapp` (Cloud API + GOWA), `email` (starter SMTP + custom SMTP via `cloudflare:sockets`), `sheets` (Google Service Account RS256 JWT via WebCrypto), `ai` (OpenAI / Anthropic / OpenRouter direct `fetch`), `rss` (zero-dep RSS 2.0/Atom polling with `flowkit_poll_seen` dedup), `slack`, `discord`.
-- Platform features: starter templates & portable Flow JSON export/import, live execution feed over hibernatable WebSockets (`/api/flowkit/ws`), and MCP tools (`flowkit.listFlows`, `flowkit.listExecutions`, `flowkit.triggerFlow` in `tools.ts`).
+- Platform features: starter templates & portable Flow JSON export/import, live execution feed over hibernatable WebSockets (`/api/flowkit/ws`), and **14 MCP tools** (`tools.ts`: `listApps`, `listConnections`, `listFlows`, `getFlow`, `listExecutions`, `getExecution`, `createFlow`, `updateFlow`, `deleteFlow`, `addStep`, `updateStep`, `deleteStep`, `testStep`, `triggerFlow` with final output) so AI clients can fully design, build, test, debug, and run workflows.
 - Verified with `bun run init-project --check`, `bun run check`, `bun run build`, full `bun run test`, and `ego-browser` QA (desktop + 390 px mobile).
 
 ## Next

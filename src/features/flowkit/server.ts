@@ -554,27 +554,44 @@ export function getPublicForm(sql: SqlStorage, hookToken: string): PublicFormCon
   }
 }
 
-/** Import a flow from portable JSON (or a starter template) as a new draft flow. */
+/** Import or create a flow with steps atomically (used by JSON import, starter templates, and MCP flowkit.createFlow). */
 export function importFlow(
   sql: SqlStorage,
+  storage: DurableObjectStorage,
   userId: number,
-  input: { name: string; steps: StepInput[] },
+  input: { name: string; folder_id?: number | null; steps: StepInput[]; activate?: boolean },
   now = Date.now(),
 ): { flow: FlowDetail } | { error: string; status: number } {
   const maxSteps = getSetting(sql, 'flowkit.maxSteps')
   if (input.steps.length > maxSteps) {
     return { error: `Maksimal ${maxSteps} langkah per alur.`, status: 400 }
   }
+  if (input.folder_id !== undefined && input.folder_id !== null) {
+    const folder = sql.exec<{ id: number }>('SELECT id FROM flowkit_folders WHERE id = ? AND user_id = ?', input.folder_id, userId).toArray()[0]
+    if (!folder) return { error: 'Folder tidak ditemukan.', status: 404 }
+  }
+  let triggerCount = 0
   for (const s of input.steps) {
     if (!getOperation(s.app_key, s.type, s.action_key)) {
       return { error: `Operasi "${s.app_key}.${s.action_key}" tidak dikenal.`, status: 400 }
     }
+    if (s.type === 'trigger') triggerCount++
+    if (s.connection_id !== undefined && s.connection_id !== null) {
+      const conn = getConnectionRow(sql, userId, s.connection_id)
+      if (!conn || conn.app_key !== s.app_key) return { error: 'Koneksi tidak ditemukan.', status: 404 }
+    }
   }
+  if (triggerCount > 1) return { error: 'Alur hanya boleh memiliki satu trigger.', status: 400 }
+  if (input.activate && triggerCount === 0) {
+    return { error: 'Alur harus memiliki langkah trigger sebelum diaktifkan.', status: 400 }
+  }
+
   const hookToken = `wh_${randomHex(16)}`
+  const initialStatus: FlowStatus = input.activate ? 'active' : 'draft'
   sql.exec(
     `INSERT INTO flowkit_flows (user_id, folder_id, name, status, hook_token, hook_secret_enc, created_at, updated_at)
-     VALUES (?, NULL, ?, 'draft', ?, NULL, ?, ?)`,
-    userId, input.name, hookToken, now, now,
+     VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+    userId, input.folder_id ?? null, input.name, initialStatus, hookToken, now, now,
   )
   const flowId = lastInsertId(sql)
 
@@ -584,10 +601,12 @@ export function importFlow(
     const position = s.type === 'trigger' ? 0 : actionPos++
     sql.exec(
       `INSERT INTO flowkit_steps (flow_id, position, type, app_key, action_key, name, connection_id, parameters_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-      flowId, position, s.type, s.app_key, s.action_key, s.name ?? op.name, JSON.stringify(s.parameters ?? {}), now, now,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      flowId, position, s.type, s.app_key, s.action_key, s.name ?? op.name, s.connection_id ?? null, JSON.stringify(s.parameters ?? {}), now, now,
     )
   }
+
+  if (input.activate) syncFlowSchedule(sql, storage, flowId, now)
 
   const detail = getFlowDetail(sql, userId, flowId)!
   return { flow: detail }
