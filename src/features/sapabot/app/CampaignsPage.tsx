@@ -27,6 +27,28 @@ export default function CampaignsPage() {
   const [messageText, setMessageText] = useState('')
   const [sending, setSending] = useState(false)
   const [lastResult, setLastResult] = useState<CampaignResult | null>(null)
+  const [editingCap, setEditingCap] = useState(false)
+  const [capInput, setCapInput] = useState('250')
+  const [savingCap, setSavingCap] = useState(false)
+
+  async function saveCap(e: React.FormEvent) {
+    e.preventDefault()
+    const n = Number(capInput)
+    if (!Number.isInteger(n) || n < 10 || n > 10000) {
+      toast.error('Batas harian harus antara 10 hingga 10.000 pesan.')
+      return
+    }
+    setSavingCap(true)
+    try {
+      await request('/api/admin/settings/sapabot', 'PUT', { changes: { 'sapabot.dailyCampaignCap': n } })
+      toast.success(`Batas siaran harian diubah ke ${n} pesan / 24 jam.`)
+      setEditingCap(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah batas harian.')
+    } finally {
+      setSavingCap(false)
+    }
+  }
 
   async function submitCampaign(e: React.FormEvent) {
     e.preventDefault()
@@ -59,12 +81,42 @@ export default function CampaignsPage() {
       />
 
       {data && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm">
-          <Megaphone className="h-4 w-4 text-primary" />
-          <span>Kuota 24 jam terakhir:</span>
-          <Badge variant={data.sentLast24h >= data.dailyCap ? 'warning' : 'success'}>
-            {data.sentLast24h} / {data.dailyCap} pesan
-          </Badge>
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Megaphone className="h-4 w-4 text-primary" />
+              <span className="font-medium">Batas pengaman siaran (24 jam terakhir):</span>
+              <Badge variant={data.sentLast24h >= data.dailyCap ? 'warning' : 'success'}>
+                {data.sentLast24h} / {data.dailyCap} pesan
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Default 250 pesan/24 jam mengikuti batas awal Tier 1 WhatsApp Business agar nomor aman dari blokir/spam.
+              Bisa disesuaikan jika akun WA Anda sudah terverifikasi atau dominan memakai Telegram.
+            </p>
+          </div>
+          {editingCap ? (
+            <form onSubmit={saveCap} className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={10}
+                max={10000}
+                value={capInput}
+                onChange={e => setCapInput(e.target.value)}
+                className="w-24 rounded-md border bg-background px-2 py-1 text-xs"
+              />
+              <Button type="submit" size="sm" disabled={savingCap}>Simpan</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setEditingCap(false)}>Batal</Button>
+            </form>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => { setCapInput(String(data.dailyCap)); setEditingCap(true) }}
+            >
+              Ubah batas
+            </Button>
+          )}
         </div>
       )}
 

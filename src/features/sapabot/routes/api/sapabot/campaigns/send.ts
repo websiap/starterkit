@@ -1,5 +1,6 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
+import { database } from '@/server/db'
 import { sendCampaign, type SegmentId } from '@/features/sapabot/campaigns'
 
 const VALID_SEGMENTS: SegmentId[] = ['in_window_24h', 'hot_opportunities', 'telegram_all', 'gowa_recent_7d']
@@ -19,6 +20,7 @@ export const POST: Handler<Env> = async (c) => {
     return c.json({ error: 'Segmen, kode kampanye, dan isi pesan wajib diisi.' }, 400)
   }
 
-  const result = await sendCampaign(c.env, { segmentId, campaignKey, messageText })
+  const dailyCap = await database(c.env).sapabotDailyCampaignCap()
+  const result = await sendCampaign(c.env, { segmentId, campaignKey, messageText, dailyCap })
   return c.json(result)
 }

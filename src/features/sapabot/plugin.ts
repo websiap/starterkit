@@ -209,6 +209,7 @@ const plugin = definePlugin({
       campaigns.getSegmentMembers(sql, segmentId, now),
     ),
     sapabotCountCampaignSends24h: read(({ sql }, now?: number) => campaigns.countCampaignSends24h(sql, now)),
+    sapabotDailyCampaignCap: read(({ sql }) => getSetting(sql, 'sapabot.dailyCampaignCap')),
     sapabotClaimCampaignSend: write(
       ({ sql }, campaignKey: string, conversationId: string, kind: 'freeform' | 'template', now?: number) =>
         campaigns.claimCampaignSend(sql, campaignKey, conversationId, kind, now),

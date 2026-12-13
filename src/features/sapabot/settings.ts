@@ -191,6 +191,16 @@ const declaration = defineSettings({
       max: 23,
       integer: true,
     },
+    'sapabot.dailyCampaignCap': {
+      section: 'sapabot',
+      type: 'number',
+      label: 'Batas siaran harian (pesan / 24 jam)',
+      description: 'Batas pengaman pengiriman kampanye (default 250 mengikuti Tier 1 WhatsApp agar nomor aman dari blokir).',
+      default: 250,
+      min: 10,
+      max: 10000,
+      integer: true,
+    },
     'sapabot.followupEnabled': {
       section: 'sapabot',
       type: 'boolean',
