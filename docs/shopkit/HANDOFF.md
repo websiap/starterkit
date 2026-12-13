@@ -20,15 +20,15 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 (`cart-pricing.ts`), and step 3: Pengaturan > Pembayaran at `/admin/settings/payment` (`payment.ts`, `payments.ts`).
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
-Phase 5 steps 1-2 added the staff order list and detail with Catatan staf and the payment actions.
-`check` and `test` are green (684 passed, 7 skipped).
+Phase 5 steps 1-3 added the staff order list and detail with Catatan staf, payment actions, and shipping actions.
+`check` and `test` are green (688 passed, 7 skipped).
 
 ## Next
 
-Phase 5 step 3: shipping actions (Telah Dipacking, Kirim Barang all/partial with courier and resi at
-`/admin/order/fullfill/:number`, Ubah Nomor Resi, Batalkan Pengiriman, Tandai Sampai; stock taken at shipment when
-"Kurangi stok ketika" is Pengiriman Order; resi on the invoice page and in list search; Kirim Barang as a list quick
-action). Then stock actions and expiry in `alarm`, print pages, edit order. Berdu checkout links wait for Phase 9.
+Phase 5 step 4: stock actions on the detail (Kurangi Stok / Kembalikan Stok when the state allows) and order expiry in
+the plugin's `alarm` (expire unpaid orders past `expires_at`, give stock back; the expiry warning and unpaid reminder
+emails wait for Phase 8; region sync also wants this alarm). Then print pages (Invoice, Packing Slip, Thermal), then
+Edit Order. Berdu checkout links wait for Phase 9.
 
 ## Decisions from the user (2026-12-12)
 
@@ -58,7 +58,7 @@ copy, and orders store full region names so code changes cannot break them.
 - Local data is synced to region version 20260213-2cd4808e; store address: Karang Pilang, Kota Surabaya, 60222;
   courier "Kurir Toko" (all Indonesia 30.000/kg, Jawa Timur 15.000/kg, Kota Surabaya flat 10.000); Ambil di Toko on;
   order TB-261213000001 (Kaos L/Putih + 2 Topi, Kurir Toko, transfer, kode unik 130), reported
-  (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar); TB-261213000003 (Dewi) expired;
+  (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar), shipped in two parts (JNE REG resi JNE0012345678/9), Semua Sampai; TB-261213000003 (Dewi) expired;
   payment: BCA and Mandiri accounts, kode unik add up to 500, Bayar di Tempat on;
   dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version

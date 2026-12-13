@@ -6,7 +6,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { applyUniqueCode, type UniqueCodeMode } from './payment'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus } from './order'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type ShipmentView, type ShippingAction } from './order'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
 const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
@@ -43,10 +43,11 @@ const ORDER_LIST: ListSpec = {
   },
 }
 
-// The phone is searchable as written and as bare digits.
+// The phone is searchable as written and as bare digits; resi numbers too.
 const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at,
   (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count,
-  o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '') AS haystack
+  o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '')
+    || ' ' || coalesce((SELECT group_concat(resi, ' ') FROM shopkit_shipments s WHERE s.order_id = o.id), '') AS haystack
   FROM shopkit_orders o)`
 
 /** Midnight at the start of `date` (YYYY-MM-DD) in the store's time zone. Indonesian zones keep one offset all year. */
@@ -89,10 +90,12 @@ type Row = {
 export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | null {
   const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
   if (!row) return null
-  const items = sql.exec<{ product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number }>(
-    `SELECT p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams
+  const shipments = listShipments(sql, row.id)
+  const shippedQty = shippedByPosition(shipments)
+  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number }>(
+    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams
      FROM shopkit_order_items i LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.position`, row.id).toArray()
-    .map((i): AdminOrderItem => ({ productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty }))
+    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty }))
   const costed = items.filter((i) => i.cost !== null)
   const payments = sql.exec<PaymentReportView & { at: number }>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber,
     from_bank AS fromBank, from_name AS fromName, amount, proof, status, created_at AS at FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC`, row.id).toArray()
@@ -108,8 +111,22 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     note: row.note, staffNote: row.staff_note, refundReason: row.refund_reason,
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
-    payments, events,
+    payments, shipments, events,
   }
+}
+
+export function listShipments(sql: SqlStorage, orderId: number): ShipmentView[] {
+  const rows = sql.exec<{ id: number; courier: string; resi: string; actor: string | null; at: number }>(`SELECT s.id, s.courier, s.resi, u.username AS actor, s.created_at AS at
+    FROM shopkit_shipments s LEFT JOIN users u ON u.id = s.actor_id WHERE s.order_id = ? ORDER BY s.created_at, s.id`, orderId).toArray()
+  const items = sql.exec<{ shipment_id: number; position: number; qty: number }>(`SELECT shipment_id, position, qty FROM shopkit_shipment_items
+    WHERE shipment_id IN (SELECT id FROM shopkit_shipments WHERE order_id = ?) ORDER BY position`, orderId).toArray()
+  return rows.map((r) => ({ ...r, items: items.filter((i) => i.shipment_id === r.id).map(({ position, qty }) => ({ position, qty })) }))
+}
+
+const shippedByPosition = (shipments: ShipmentView[]) => {
+  const map = new Map<number, number>()
+  for (const s of shipments) for (const i of s.items) map.set(i.position, (map.get(i.position) ?? 0) + i.qty)
+  return map
 }
 
 /** Catatan staf: replaces the note and records who wrote it. Null for an unknown number. */
@@ -126,6 +143,11 @@ export function saveStaffNote(sql: SqlStorage, actorId: number, number: string, 
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
+const takeStock = (sql: SqlStorage, row: Pick<Row, 'id' | 'number'>, reason: string, actorId: number) => {
+  sql.exec(`UPDATE shopkit_orders SET stock_status = 'reduced' WHERE id = ?`, row.id)
+  moveOrderStock(sql, row.id, row.number, -1, reason, actorId)
+}
+
 export type StaffActionResult = { ok: true } | { status: 409; error: string } | { errors: Record<string, string> } | null
 
 const WAITING: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
@@ -133,7 +155,7 @@ const NOT_SENT = ['unshipped', 'packed']
 
 /**
  * Berdu's payment actions on one order, in one transaction. Stock: an order that becomes paid takes its stock if it
- * has not yet; refusing or expiring it gives taken stock back; rejecting a buyer's report gives back what the report
+ * has not yet (unless the store takes stock at shipment); refusing or expiring it gives taken stock back; rejecting a buyer's report gives back what the report
  * took ("Kurangi stok ketika" is Konfirmasi Pembayaran oleh Pembeli). Null for an unknown number.
  */
 export function paymentAction(storage: Storage, actorId: number, number: string, input: PaymentAction): StaffActionResult {
@@ -160,10 +182,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (!['unpaid', 'confirmable', 'cod', 'expired'].includes(row.payment_status)) return conflict('Order ini tidak bisa ditandai terbayar.')
         setStatus('paid', ', paid_at = ?', now)
         setReports('accepted')
-        if (row.stock_status === 'not_reduced') {
-          sql.exec(`UPDATE shopkit_orders SET stock_status = 'reduced' WHERE id = ?`, row.id)
-          moveOrderStock(sql, row.id, row.number, -1, 'paid', actorId)
-        }
+        if (row.stock_status === 'not_reduced' && getSetting(sql, 'shopkit.reduceStockOn') !== 'shipment') takeStock(sql, row, 'paid', actorId)
         log('paid', row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar')
         return { ok: true }
       }
@@ -220,6 +239,80 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         sql.exec('UPDATE shopkit_orders SET shipping_cost = ?, unique_code = ?, total = ?, payment_status = ?, updated_at = ? WHERE id = ?',
           input.cost, applied.uniqueCode, applied.total, transfer ? 'unpaid' : 'cod', now, row.id)
         log('shipping_cost', rupiah(input.cost))
+        return { ok: true }
+      }
+    }
+  })
+}
+
+/**
+ * Berdu's shipping actions, for paid and Bayar di Tempat orders. Kirim Barang sends all that is left or some items;
+ * the order becomes Terkirim Sebagian until every item has gone. Stock is taken at the first shipment when the store
+ * takes it then (or when nothing took it yet). Null for an unknown number or shipment.
+ */
+export function shippingAction(storage: Storage, actorId: number, number: string, input: ShippingAction): StaffActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): StaffActionResult => {
+    const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+    if (!row) return null
+    const now = Date.now()
+    const conflict = (error: string) => ({ status: 409 as const, error })
+    const log = (type: string, detail = '') => sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, type, detail, actorId, now)
+    const setStatus = (status: string) => sql.exec('UPDATE shopkit_orders SET shipping_status = ?, updated_at = ? WHERE id = ?', status, now, row.id)
+    const payable = row.payment_status === 'paid' || row.payment_status === 'cod'
+
+    switch (input.action) {
+      case 'pack': {
+        if (!payable || row.shipping_status !== 'unshipped') return conflict('Hanya order terbayar atau Bayar di Tempat yang belum dikirim yang bisa dipacking.')
+        setStatus('packed')
+        log('packed')
+        return { ok: true }
+      }
+      case 'ship': {
+        if (!payable || !['unshipped', 'packed', 'partial'].includes(row.shipping_status)) return conflict('Order ini belum bisa dikirim atau sudah terkirim semua.')
+        const items = sql.exec<{ position: number; qty: number; name: string }>('SELECT position, qty, name FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
+        const shipped = shippedByPosition(listShipments(sql, row.id))
+        const left = new Map(items.map((i) => [i.position, i.qty - (shipped.get(i.position) ?? 0)]))
+        const sending = input.items ?? [...left].filter(([, qty]) => qty > 0).map(([position, qty]) => ({ position, qty }))
+        if (input.items) {
+          const seen = new Set<number>()
+          for (const item of input.items) {
+            if (seen.has(item.position) || item.qty > (left.get(item.position) ?? 0)) return { errors: { items: 'Jumlah yang dikirim melebihi sisa barang.' } }
+            seen.add(item.position)
+          }
+        }
+        if (!sending.length) return conflict('Semua barang sudah dikirim.')
+        const { id } = sql.exec<{ id: number }>('INSERT INTO shopkit_shipments (order_id, courier, resi, actor_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+          row.id, input.courier, input.resi, actorId, now, now).one()
+        for (const item of sending) {
+          sql.exec('INSERT INTO shopkit_shipment_items (shipment_id, position, qty) VALUES (?, ?, ?)', id, item.position, item.qty)
+          left.set(item.position, left.get(item.position)! - item.qty)
+        }
+        setStatus([...left.values()].every((qty) => qty <= 0) ? 'shipped' : 'partial')
+        if (row.stock_status === 'not_reduced') takeStock(sql, row, 'shipment', actorId)
+        const names = new Map(items.map((i) => [i.position, i.name]))
+        log('shipped', `${input.courier}${input.resi ? ` ${input.resi}` : ''}: ${sending.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}`)
+        return { ok: true }
+      }
+      case 'resi': {
+        const shipment = sql.exec<{ resi: string }>('SELECT resi FROM shopkit_shipments WHERE id = ? AND order_id = ?', input.shipmentId, row.id).toArray()[0]
+        if (!shipment) return null
+        sql.exec('UPDATE shopkit_shipments SET courier = ?, resi = ?, updated_at = ? WHERE id = ?', input.courier, input.resi, now, input.shipmentId)
+        log('resi', `${shipment.resi || '-'} → ${input.courier} ${input.resi || '-'}`)
+        return { ok: true }
+      }
+      case 'cancel_shipment': {
+        if (!['partial', 'shipped'].includes(row.shipping_status)) return conflict('Tidak ada pengiriman yang bisa dibatalkan.')
+        const resi = listShipments(sql, row.id).map((s) => `${s.courier} ${s.resi}`.trim()).join(', ')
+        sql.exec('DELETE FROM shopkit_shipments WHERE order_id = ?', row.id)
+        setStatus('unshipped')
+        log('shipment_cancelled', resi)
+        return { ok: true }
+      }
+      case 'delivered': {
+        if (row.shipping_status !== 'shipped') return conflict('Hanya order yang sudah terkirim semua yang bisa ditandai sampai.')
+        setStatus('delivered')
+        log('delivered')
         return { ok: true }
       }
     }

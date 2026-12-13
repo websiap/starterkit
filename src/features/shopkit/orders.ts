@@ -147,6 +147,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     payment: sql.exec<PaymentReportView>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber, from_bank AS fromBank,
       from_name AS fromName, amount, proof, status FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`, row.id).toArray()[0] ?? null,
     refundReason: row.refund_reason,
+    shipments: sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray(),
     can: { report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
   }
 }

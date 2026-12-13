@@ -38,7 +38,10 @@ export type OrderSummary = {
 }
 
 export type OrderEvent = { type: string; detail: string; actor: string | null; at: number }
+export type ShipmentView = { id: number; courier: string; resi: string; items: { position: number; qty: number }[]; actor: string | null; at: number }
 export type AdminOrderItem = {
+  /** The item's place in the order; shipments name items by it. */
+  position: number; shipped: number
   productCode: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compareAt: number | null
   cost: number | null; grams: number; subtotal: number
 }
@@ -55,6 +58,7 @@ export type AdminOrder = {
   /** Laba: (harga − modal) × qty over items with a modal price, minus the discount. */
   profit: { total: number; missingCost: number }
   payments: (PaymentReportView & { at: number })[]
+  shipments: ShipmentView[]
   events: OrderEvent[]
 }
 
@@ -66,6 +70,53 @@ export type PaymentAction =
   | { action: 'method'; method: PaymentMethod } | { action: 'total'; total: number } | { action: 'shipping_cost'; cost: number }
 
 export const REJECT_REASON_MAX = 500
+
+/** Shipping actions on the order detail and the Kirim Barang page. `items: null` is Kirim Semua (what is left). */
+export type ShippingAction =
+  | { action: 'pack' } | { action: 'delivered' } | { action: 'cancel_shipment' }
+  | { action: 'ship'; courier: string; resi: string; items: { position: number; qty: number }[] | null }
+  | { action: 'resi'; shipmentId: number; courier: string; resi: string }
+
+export const SHIPMENT_LIMITS = { courier: 60, resi: 60 } as const
+
+export function parseShippingAction(value: unknown): { value: ShippingAction } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const labels = (): { courier: string; resi: string } | FieldErrors | null => {
+    if (typeof v.courier !== 'string' || typeof v.resi !== 'string') return null
+    const courier = v.courier.trim(), resi = v.resi.trim()
+    const errors: Record<string, string> = {}
+    if (!courier || courier.length > SHIPMENT_LIMITS.courier) errors.courier = 'Isi nama kurir.'
+    if (resi.length > SHIPMENT_LIMITS.resi) errors.resi = `Nomor resi paling banyak ${SHIPMENT_LIMITS.resi} karakter.`
+    return Object.keys(errors).length ? { errors } : { courier, resi }
+  }
+  switch (v.action) {
+    case 'pack': case 'delivered': case 'cancel_shipment': return { value: { action: v.action } }
+    case 'ship': {
+      let items: { position: number; qty: number }[] | null = null
+      if (v.items !== null) {
+        if (!Array.isArray(v.items) || v.items.length > 100) return null
+        items = []
+        for (const item of v.items as unknown[]) {
+          const { position, qty } = (item ?? {}) as Record<string, unknown>
+          if (!Number.isInteger(position) || !Number.isInteger(qty) || (position as number) < 0) return null
+          if ((qty as number) > 0) items.push({ position: position as number, qty: qty as number })
+        }
+        if (!items.length) return { errors: { items: 'Pilih barang yang dikirim.' } }
+      }
+      const parsed = labels()
+      if (!parsed || 'errors' in parsed) return parsed
+      return { value: { action: 'ship', ...parsed, items } }
+    }
+    case 'resi': {
+      if (!Number.isInteger(v.shipmentId)) return null
+      const parsed = labels()
+      if (!parsed || 'errors' in parsed) return parsed
+      return { value: { action: 'resi', shipmentId: v.shipmentId as number, ...parsed } }
+    }
+    default: return null
+  }
+}
 
 /** Null for an unknown action or a wrong shape (400); `errors` for a bad value (422). */
 export function parsePaymentAction(value: unknown): { value: PaymentAction } | FieldErrors | null {
@@ -92,6 +143,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   created: 'Pesanan dibuat', payment_reported: 'Pembeli mengirim konfirmasi pembayaran', cancelled: 'Pesanan dibatalkan',
   refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah', paid: 'Pembayaran diterima', report_rejected: 'Konfirmasi pembayaran ditolak (Belum Dibayar)',
   rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
+  packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */
@@ -130,6 +182,7 @@ export type StoreInvoice = {
   /** The buyer's latest payment report. */
   payment: PaymentReportView | null
   refundReason: string | null
+  shipments: { courier: string; resi: string; at: number }[]
   /** What the buyer may do now. */
   can: { report: boolean; cancel: boolean; refund: boolean }
 }

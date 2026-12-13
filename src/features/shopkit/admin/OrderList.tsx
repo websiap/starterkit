@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CircleCheck, Clock, Eye, Truck, XCircle } from 'lucide-react'
+import { CircleCheck, Clock, Eye, PackageCheck, Truck, XCircle } from 'lucide-react'
 import { rupiah } from '@/features/shopkit/format'
 import { ADMIN_PAYMENT_LABELS, ORDER_TABS, type OrderSummary, type PaymentStatus } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
@@ -10,6 +10,7 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
+import { canShip } from './OrderShipping'
 import { PAYMENT_ACTION_LABELS, PaymentActionDialog, paymentChoices, type PaymentDialog } from './OrderPayment'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
@@ -45,7 +46,9 @@ export default function OrderList() {
       // A buyer's report is checked on the detail page, where it is shown.
       icon, hidden: !choices.includes(dialog) || (dialog === 'paid' && order.payment_status === 'confirmable'), onSelect: () => setChosen({ order, dialog }) })
     return <RowActions label={`Aksi untuk ${order.number}`}
-      actions={[{ label: 'Lihat detail', icon: Eye, to: `/admin/order/detail/${encodeURIComponent(order.number)}` }, item('shipping_cost', Truck), item('paid', CircleCheck), item('expire', Clock)]}
+      actions={[{ label: 'Lihat detail', icon: Eye, to: `/admin/order/detail/${encodeURIComponent(order.number)}` },
+        { label: 'Kirim Barang', icon: PackageCheck, to: `/admin/order/fullfill/${encodeURIComponent(order.number)}`, hidden: !canShip(order.payment_status, order.shipping_status) },
+        item('shipping_cost', Truck), item('paid', CircleCheck), item('expire', Clock)]}
       danger={[item('reject', XCircle)]} />
   }
   return <div className="space-y-6">

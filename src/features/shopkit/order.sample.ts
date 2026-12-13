@@ -8,6 +8,14 @@ import { call } from '../../../tests/helpers'
 
 export const BUYER = { email: 'budi@example.com', name: 'Budi', phone: '0812 3456 7890', district: '35.78.01', address: 'Jl. Mawar 1', postalCode: '60221', dropshipper: null, note: '', newsletter: false }
 
+/** A simple product form: one price, one stock, 500 g. */
+export const productInput = (stock: number, extra: Partial<ProductInput> = {}): ProductInput => ({
+    name: 'Kaos', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null, trackStock: true, allowBackorder: false,
+    length: null, width: null, height: null, varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '',
+    seoHidden: false, groups: [], priceRules: [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: null }], stockRules: [{ opts: [], sku: '', stock }],
+    weightRules: [{ opts: [], grams: 500 }], ...extra,
+})
+
 export async function readyStore(admin: string, stock = 5, extra: Partial<ProductInput> = {}) {
   upstream()
   await call('/api/admin/shopkit/regions/sync', { method: 'POST', cookie: admin })
@@ -19,12 +27,7 @@ export async function readyStore(admin: string, stock = 5, extra: Partial<Produc
     bankTransfer: true, instructions: '', uniqueCode: 'add', uniqueCodeMax: 999,
     accounts: [{ id: null, bank: 'BCA', name: 'Toko Berkah', number: '1234567890' }], cod: false, codNote: '',
   } })
-  const product = await (await call('/api/admin/shopkit/products', { method: 'POST', cookie: admin, body: {
-    name: 'Kaos', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null, trackStock: true, allowBackorder: false,
-    length: null, width: null, height: null, varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '',
-    seoHidden: false, groups: [], priceRules: [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: null }], stockRules: [{ opts: [], sku: '', stock }],
-    weightRules: [{ opts: [], grams: 500 }], ...extra,
-  } satisfies ProductInput })).json<Product>()
+  const product = await (await call('/api/admin/shopkit/products', { method: 'POST', cookie: admin, body: productInput(stock, extra) })).json<Product>()
   const order = async (qty = 1, ip = '203.0.113.50') => {
     const response = await call('/api/shopkit/checkout', { method: 'POST', ip, body: {
       ...BUYER, lines: [{ code: product.code, combo: [], qty }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 50_000 * qty + 10_000,

@@ -84,7 +84,7 @@ Rules for every step:
 ### 5. Order management
 - [x] Order list with tabs, search, filters; detail with timeline and Laba.
 - [x] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
-- [ ] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
+- [x] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
 - [ ] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry and reminders in `alarm`.
 - [ ] Print pages: Invoice, Packing Slip, Thermal (bulk).
 - [ ] Edit Order and Duplikat.
@@ -226,3 +226,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   reasons `reported` and `paid` added. Detail page: Pembayaran box with the actions; list rows: Isi Ongkir, Tandai
   Terbayar (not for a buyer report: that is checked on the detail), Tandai Expired, Tolak Order. "Kirim Email"
   options come with Phase 8.
+- 2026-12-13: Phase 5 step 3. Migration `shopkit_0009_shipments` (shipments with courier, resi, staff; items by order
+  position and qty). `shippingAction` in `order-admin.ts` (`POST /orders/:number/shipping`): Telah Dipacking, Kirim
+  Barang (all that is left or some items; Terkirim Sebagian until all have gone; resi optional), Ubah Nomor Resi,
+  Batalkan Pengiriman (deletes every shipment, back to Belum Dikirim, stock unchanged), Tandai Sampai. Only paid or
+  COD orders ship. Stock: taken at the first shipment when not taken yet; with "Kurangi stok ketika" = Pengiriman
+  Order, becoming paid no longer takes it (changed from step 2). Stock history reason `shipment`. Kirim Barang page at
+  Berdu's `/admin/order/fullfill/:number`; Pengiriman box on the detail; list quick action Kirim Barang; resi in list
+  search and on the buyer's invoice page (with Salin resi). `order.sample.ts` exports `productInput`.

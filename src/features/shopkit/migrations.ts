@@ -292,4 +292,26 @@ export const migrations: Migration[] = [
   CREATE INDEX shopkit_order_payments_proof ON shopkit_order_payments(proof);
   ALTER TABLE shopkit_orders ADD COLUMN refund_reason TEXT;`,
   },
+  {
+    // Kirim Barang: each shipment with its courier, resi, and how many of each order item (by position) it carried.
+    // Batalkan Pengiriman deletes them; Riwayat keeps what happened.
+    name: 'shopkit_0009_shipments',
+    sql: `CREATE TABLE shopkit_shipments (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    courier TEXT NOT NULL,
+    resi TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_shipments_order ON shopkit_shipments(order_id, created_at);
+  CREATE INDEX shopkit_shipments_resi ON shopkit_shipments(resi);
+  CREATE TABLE shopkit_shipment_items (
+    shipment_id INTEGER NOT NULL REFERENCES shopkit_shipments(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    qty INTEGER NOT NULL CHECK(qty > 0),
+    PRIMARY KEY (shipment_id, position)
+  );`,
+  },
 ]

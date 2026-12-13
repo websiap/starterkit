@@ -15,6 +15,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { OrderPaymentActions } from './OrderPayment'
+import { OrderShippingBox } from './OrderShipping'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
@@ -32,6 +33,7 @@ export default function OrderDetail() {
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <PaymentBox order={order} />
+        <OrderShippingBox order={order} />
         <Items order={order} />
         {order.payments.length > 0 && <Payments order={order} />}
         <History order={order} />
@@ -84,7 +86,7 @@ function Items({ order }: { order: AdminOrder }) {
           <div className="min-w-0 flex-1">
             {item.productCode ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${item.productCode}`}>{item.name}</Link> : <span className="font-medium">{item.name}</span>}
             <p className="text-xs text-muted-foreground">{[item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
-            <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}</p>
+            <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}{item.shipped > 0 && item.shipped < item.qty && ` · ${item.shipped} terkirim`}</p>
           </div>
           <span className="tabular-nums">{rupiah(item.subtotal)}</span>
         </li>)}

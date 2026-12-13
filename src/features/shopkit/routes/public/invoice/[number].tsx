@@ -72,6 +72,16 @@ export const GET: Handler<Env> = async (c) => {
       <p class="text-sm text-muted-foreground">Alasan: {invoice.refundReason}. Toko akan menghubungimu.</p>
     </section>}
 
+    {invoice.shipments.length > 0 && <section class="space-y-3 rounded-xl border bg-card p-5">
+      <h2 class="font-semibold">{invoice.shippingStatus === 'delivered' ? 'Pesanan sudah sampai' : 'Pesanan dikirim'}</h2>
+      <ul class="space-y-2 text-sm">
+        {invoice.shipments.map((s) => <li class="flex flex-wrap items-center justify-between gap-2">
+          <span>{s.courier}{s.resi ? <> · <span class="font-mono">{s.resi}</span></> : ''} <span class="text-muted-foreground">({when(s.at)})</span></span>
+          {s.resi && copy(s.resi, 'Salin resi')}
+        </li>)}
+      </ul>
+    </section>}
+
     {invoice.paymentStatus === 'cancelled' && <section class="rounded-xl border bg-muted/50 p-5 text-sm">Pesanan ini sudah dibatalkan.</section>}
 
     {(invoice.can.report || invoice.can.cancel || invoice.can.refund) && <Island page="invoice"><span /></Island>}
