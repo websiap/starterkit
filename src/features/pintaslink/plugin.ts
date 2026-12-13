@@ -1,6 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { LinkInput, LinkPatch } from './contract'
 import * as links from './links'
+import type { Visit } from './visit'
+import * as visits from './visits'
 
 // Short links, their QR codes, and visit statistics (docs/pintaslink/SPEC.md).
 const plugin = definePlugin({
@@ -25,6 +27,45 @@ const plugin = definePlugin({
     PRIMARY KEY (link_id, tag)
   ) WITHOUT ROWID;`,
     },
+    {
+      // No index or AUTOINCREMENT on pintaslink_visits: each costs another written row per visit (SPEC 9).
+      name: 'pintaslink_0002_visits',
+      sql: `CREATE TABLE pintaslink_visits (
+    id INTEGER PRIMARY KEY,
+    link_id INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    qr INTEGER NOT NULL CHECK(qr IN (0, 1)),
+    visitor TEXT NOT NULL,
+    country TEXT NOT NULL,
+    city TEXT NOT NULL,
+    device TEXT NOT NULL,
+    browser TEXT NOT NULL,
+    referrer TEXT NOT NULL
+  );
+  CREATE TABLE pintaslink_daily (
+    link_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    clicks INTEGER NOT NULL DEFAULT 0,
+    scans INTEGER NOT NULL DEFAULT 0,
+    visitors INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (link_id, day)
+  ) WITHOUT ROWID;
+  CREATE TABLE pintaslink_breakdown (
+    link_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    dimension TEXT NOT NULL,
+    value TEXT NOT NULL,
+    visits INTEGER NOT NULL,
+    PRIMARY KEY (link_id, day, dimension, value)
+  ) WITHOUT ROWID;
+  CREATE TABLE pintaslink_rollup (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    last_day TEXT NOT NULL,
+    last_id INTEGER NOT NULL
+  );
+  INSERT INTO pintaslink_rollup (id, last_day, last_id) VALUES (1, '', 0);`,
+    },
   ],
   rpc: {
     pintaslinkList: read(({ sql }: RpcContext, search: string) => links.listLinks(sql, search)),
@@ -34,7 +75,13 @@ const plugin = definePlugin({
     pintaslinkCreate: write(({ storage }: RpcContext, input: LinkInput, host: string) => links.createLink(storage, input, host)),
     pintaslinkUpdate: write(({ storage }: RpcContext, id: number, patch: LinkPatch, host: string) => links.updateLink(storage, id, patch, host)),
     pintaslinkDelete: write(({ storage }: RpcContext, id: number) => links.deleteLink(storage, id)),
+    pintaslinkRecordVisit: write(async ({ storage }: RpcContext, linkId: number, visit: Visit) => {
+      const now = Date.now()
+      visits.recordVisit(storage, linkId, visit, now)
+      await visits.scheduleRollup(storage, now)
+    }),
   },
+  alarm: ctx => visits.runAlarm(ctx),
 })
 export default plugin
 

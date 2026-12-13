@@ -1,8 +1,18 @@
-import type { Handler } from 'hono'
+import type { Context, Handler } from 'hono'
 import type { Env } from '@/server/types'
-import { isCode, normalizeCode, RESERVED_CODES } from '@/features/pintaslink/contract'
+import { dayOf, isCode, normalizeCode, RESERVED_CODES, type Zone } from '@/features/pintaslink/contract'
+import { countable, visitOf } from '@/features/pintaslink/visit'
 import { PublicLayout } from '@/public/layout'
 import { database } from '@/server/db'
+
+/** Counts the visit after the answer is sent. Nothing that goes wrong here may reach the visitor. */
+async function record(c: Context<Env>, linkId: number) {
+  try {
+    if (!countable(c.req.method, c.req.raw.headers)) return
+    const zone = (c.get('publicSettings')?.['pintaslink.timezone'] ?? 'Asia/Jakarta') as Zone
+    await database(c.env).pintaslinkRecordVisit(linkId, await visitOf(c.req.raw, c.env.AUTH_PEPPER, linkId, dayOf(Date.now(), zone)))
+  } catch (error) { console.error('pintaslink: visit not recorded', error) }
+}
 
 /**
  * `/:code`. Plugin routes are registered before the starter's /login, /app and /admin, so anything that is not a link
@@ -26,6 +36,7 @@ export const GET: Handler<Env> = async (c, next) => {
       </PublicLayout>
     )
   }
+  c.executionCtx.waitUntil(record(c, link.id))
   // Never 301 or 308: browsers keep those, losing later visits and ignoring a changed destination.
   return c.redirect(link.destination, 302)
 }

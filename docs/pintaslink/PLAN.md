@@ -37,11 +37,11 @@ Result: a printable QR for each link.
 
 Result: numbers are collected correctly, before any chart exists.
 
-- [ ] `visit.ts`, pure: bot and prefetch filter, device, browser, referrer host, day in a time zone, visitor hash. Tests use real user agents, in-app browsers included.
-- [ ] Migration `pintaslink_0002_visits`: visits, daily, breakdown, rollup.
-- [ ] `pintaslinkRecordVisit` through `waitUntil`. Tests: `HEAD`, bots and prefetches not counted, a recording failure does not change the redirect, no IP or user agent in any table, and **2 rows written per visit** (`rowsWritten`).
-- [ ] `alarm`: rollup, watermark, deletion after 7 days. Tests: running twice, several missed days, top 50 and "Lainnya", a visit at midnight, rescheduling after a restore.
-- [ ] Deleting a link removes its statistics.
+- [x] `visit.ts`, pure: bot and prefetch filter, device, browser, referrer host, day in a time zone, visitor hash. Tests use real user agents, in-app browsers included.
+- [x] Migration `pintaslink_0002_visits`: visits, daily, breakdown, rollup.
+- [x] `pintaslinkRecordVisit` through `waitUntil`. Tests: `HEAD`, bots and prefetches not counted, a recording failure does not change the redirect, no IP or user agent in any table, and **2 rows written per visit** (`rowsWritten`).
+- [x] `alarm`: rollup, watermark, deletion after 7 days. Tests: running twice, several missed days, top 50 and "Lainnya", a visit at midnight, rescheduling after a restore.
+- [x] Deleting a link removes its statistics.
 
 ## Phase 4: analytics
 

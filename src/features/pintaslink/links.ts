@@ -132,7 +132,7 @@ export function deleteLink(storage: DurableObjectStorage, id: number): boolean {
     const now = new Date().toISOString()
     const gone = sql.exec(`UPDATE pintaslink_links SET destination = '', title = '', state = 'off', qr_style = '{}', updated_at = ?, deleted_at = ?
       WHERE id = ? AND deleted_at IS NULL RETURNING id`, now, now, id).toArray().length > 0
-    if (gone) sql.exec('DELETE FROM pintaslink_tags WHERE link_id = ?', id)
+    if (gone) for (const table of ['tags', 'visits', 'daily', 'breakdown']) sql.exec(`DELETE FROM pintaslink_${table} WHERE link_id = ?`, id)
     return gone
   })
 }
