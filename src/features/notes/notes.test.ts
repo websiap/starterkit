@@ -3,14 +3,14 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
 import type { Note, NoteSummary } from '@/features/notes/contract'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { bootstrapAdmin, call, cookieOf, secretOf } from '../../../tests/helpers'
 
 /** Admin creates a member who has already replaced the temporary password. */
 async function member(admin: string, username: string) {
-  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role: 'member' } })
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-member-123!' } }))
+  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: secretOf('member'), role: 'member' } })
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: secretOf('member') } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: secretOf('member'), newPassword: secretOf('member', 'Permanent-member-123!') } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: secretOf('member', 'Permanent-member-123!') } }))
 }
 
 async function create(cookie: string, body: Record<string, unknown>) {
