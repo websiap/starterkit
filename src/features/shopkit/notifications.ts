@@ -72,7 +72,7 @@ function orderVars(sql: SqlStorage, order: AdminOrder, notify: Notify): Template
 const validAddress = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
 /** Queues an order template's email to its buyer or to staff. Returns whether anything was queued. */
-export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, notify: Notify | null): boolean {
+export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, notify: Notify | null, extra: TemplateVariables = {}): boolean {
   if (!notify?.email || !mailEnabled(sql)) return false
   const tpl = template(sql, key)
   if (!tpl.enabled) return false
@@ -80,7 +80,7 @@ export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, n
   if (!order) return false
   const to = tpl.to === 'staff' ? staffEmails(sql) : [order.buyer.email].filter(validAddress)
   if (!to.length) return false
-  send(sql, tpl, to, orderVars(sql, order, notify), `shopkit:order:${number}:${key}`)
+  send(sql, tpl, to, { ...orderVars(sql, order, notify), ...extra }, `shopkit:order:${number}:${key}`)
   return true
 }
 
@@ -107,7 +107,7 @@ function sampleOrder(): AdminOrder {
     shipping: { name: 'JNE REG', estimate: '2–3 hari', cost: 12_000, grams: 500, pickup: false }, note: '', staffNote: '', refundReason: null, refund: null,
     items: [{ position: 0, shipped: 0, productCode: null, name: 'Kaos Polos', variant: 'M, Hitam', sku: '', image: null, qty: 2, price: 85_000, compareAt: null, cost: null, grams: 500, subtotal: 170_000 }],
     subtotal: 170_000, discount: 0, discounts: [], uniqueCode: 123, total: 182_123, profit: { total: 0, missingCost: 1 },
-    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', items: [], actor: null, at: now }], return: null, events: [], labels: [],
+    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', items: [], actor: null, at: now }], return: null, events: [], labels: [], digital: null,
     printed: { invoice: false, slip: false, thermal: false },
   }
 }

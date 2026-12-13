@@ -1,6 +1,6 @@
 // Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
 // shipping actions join here step by step (PLAN.md, Phase 5).
-import { markDigitalItems } from './digital'
+import { deliverDigital, markDigitalItems } from './digital'
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
@@ -95,7 +95,7 @@ type Row = {
   district: string; region_label: string; address: string; postal_code: string; note: string; newsletter: number; pickup: number; shipping_name: string; shipping_estimate: string
   shipping_cost: number | null; grams: number; payment_method: AdminOrder['paymentMethod']; unique_code: number; subtotal: number; discount: number; total: number | null
   payment_status: AdminOrder['paymentStatus']; shipping_status: AdminOrder['shippingStatus']; stock_status: AdminOrder['stockStatus']; staff_note: string
-  refund_reason: string | null; refund_amount: number | null; refund_note: string | null; expires_at: number | null; paid_at: number | null; created_at: number
+  refund_reason: string | null; refund_amount: number | null; refund_note: string | null; expires_at: number | null; paid_at: number | null; created_at: number; digital_sent_at: number | null
   printed_invoice: number | null; printed_slip: number | null; printed_thermal: number | null
 }
 
@@ -130,6 +130,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
     payments, shipments, return: getReturn(sql, row.id), events, labels: orderLabels(sql, row.id),
+    digital: sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { sentAt: row.digital_sent_at } : null,
     printed: { invoice: row.printed_invoice !== null, slip: row.printed_slip !== null, thermal: row.printed_thermal !== null },
   }
 }
@@ -218,6 +219,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (row.stock_status === 'not_reduced' && getSetting(sql, 'shopkit.reduceStockOn') !== 'shipment') takeStock(sql, row, 'paid', actorId)
         log('paid', row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar')
         queueOrderMail(sql, 'order_paid', row.number, notify)
+        deliverDigital(sql, { ...row, payment_status: 'paid' }, notify, actorId)
         return { ok: true }
       }
       case 'reject_report': {

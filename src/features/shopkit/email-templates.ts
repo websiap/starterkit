@@ -4,7 +4,7 @@ import type { FieldErrors } from './contract'
 
 export type EmailKey =
   | 'customer_welcome' | 'customer_reset'
-  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid'
+  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital'
   | 'staff_new_order' | 'staff_payment_report'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
 /** `customer` templates get customer variables (and `reset_password_link`); the others an order's. */
@@ -39,6 +39,9 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'order_paid', group: 'Order', label: 'Pembayaran Terkonfirmasi', description: 'Saat staf menandai order terbayar.', to: 'buyer', vars: 'order',
     subject: 'Pembayaran pesanan #{{ order_id }} sudah kami terima',
     body: `Halo {{ customer_name }},\n\nPembayaran pesanan #{{ order_id }} sebesar {{ order_price }} sudah kami terima. Pesananmu segera kami proses.\n\nStatus pesanan: {{ order_link }}${sign}` },
+  { key: 'order_digital', group: 'Order', label: 'Produk Digital', description: 'Saat order berisi produk digital terbayar, dan saat staf mengirim ulang.', to: 'buyer', vars: 'order',
+    subject: 'Produk digital pesanan #{{ order_id }}',
+    body: `Halo {{ customer_name }},\n\nTerima kasih, pembayaran pesanan #{{ order_id }} sudah kami terima. Berikut produk digitalmu:\n\n{{ digital_products }}\n\nSemua file dan link juga bisa dibuka kapan saja di halaman invoice:\n{{ order_link }}${sign}` },
   { key: 'order_shipped', group: 'Order', label: 'Order Dikirim', description: 'Saat staf mengirim barang.', to: 'buyer', vars: 'order',
     subject: 'Pesanan #{{ order_id }} sudah dikirim',
     body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sudah dikirim lewat {{ tracking_code_courier }}.\nNomor resi: {{ tracking_code }}\n\nDikirim ke:\n{{ shipping_address }}, {{ shipping_district }}, {{ shipping_city }}, {{ shipping_province }} {{ shipping_zipcode }}\n\nStatus pesanan: {{ order_link }}${sign}` },
@@ -72,7 +75,7 @@ export const ORDER_VARIABLES = [
   'product_1_name', 'product_1_variation', 'product_1_count', 'product_1_price', 'product_1_total', 'discounts', 'discounts_total',
   'discount_shipping_total', 'shipping_cost', 'shipping_method', 'shipping_status', 'shipping_firstname', 'shipping_lastname', 'shipping_phone',
   'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier',
-  'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'store_name',
+  'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'digital_products', 'store_name',
 ] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'store_name'] as const
 

@@ -127,14 +127,14 @@ Rules for every step:
       the order list, Laporan Penjualan, and the order export.
 - [x] Spesifikasi Produk: named spec tables attached to products, shown on the product page.
 - [x] Turnstile on checkout (copy usecase/donations' widget and server check).
-- [ ] Digital products. Agreed with the user (2026-12-13): files (private in R2) and/or links, plus a note for the
+- [x] Digital products. Agreed with the user (2026-12-13): files (private in R2) and/or links, plus a note for the
       buyer; delivered automatically when the order is Terbayar (email + downloads on the invoice page; staff can
       resend); carts may mix physical and digital (shipping only for physical items; an all-digital order needs no
       address or courier, its shipping is Tidak Perlu, and Bayar di Tempat is not offered); downloads unlimited while
       the order is Terbayar. Steps:
   - [x] 4a. Tipe Produk Fisik/Digital, digital files and links, buyer note (product form, private upload).
   - [x] 4b. Cart and checkout: no shipping for an all-digital order, shipping weight from physical items only.
-  - [ ] 4c. Delivery on Terbayar: email, invoice downloads, download route, staff resend.
+  - [x] 4c. Delivery on Terbayar: email, invoice downloads, download route, staff resend.
 
 ### Later (pick after the core, with the user)
 Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
@@ -444,3 +444,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   'none' (Tidak Perlu). A mixed cart quotes couriers on the physical weight only. Order items snapshot `digital`.
   Drafts and Edit Order mark items with `markDigitalItems` (status 'none' when every item is digital, back to
   'unshipped' when a physical one joins). The checkout page asks for no address and skips the Pengiriman step.
+- 2026-12-13: Phase 12 step 4c, digital delivery. Tandai Terbayar calls `deliverDigital`: it queues the new
+  Produk Digital email (`order_digital`, variable `{{ digital_products }}` with download URLs, links, and notes),
+  stamps `digital_sent_at`, and logs `digital_sent`. Files come from the products as they are now, so an updated
+  file reaches earlier buyers. The invoice shows a Produk Digital section (a promise until paid; downloads, links,
+  and notes once paid); `/invoice/:number/digital/:key?s=` streams a file only for the paid order that holds it
+  (`private, no-store`, attachment). A refund ends access. Order detail has a Produk Digital row with Kirim
+  Ulang. The checkout page skips the Pengiriman step and the shipping line for an all-digital cart.
+  Browser check: product form with file, link and note; two-step checkout; invoice downloads; admin row.

@@ -187,6 +187,7 @@ function Side({ order }: { order: AdminOrder }) {
     <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
     {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
     <StockRow order={order} />
+    {order.digital && <DigitalRow order={order} sentAt={order.digital.sentAt} />}
     <OrderLabelRow order={order} />
     <PrintMarks order={order} />
     {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
@@ -200,6 +201,23 @@ function Side({ order }: { order: AdminOrder }) {
 
 function OrderLabelRow({ order }: { order: AdminOrder }) {
   return order.labels.length ? <Row label="Label"><OrderLabelPicker number={order.number} labels={order.labels} /></Row> : null
+}
+
+function DigitalRow({ order, sentAt }: { order: AdminOrder; sentAt: number | null }) {
+  const [open, setOpen] = useState(false)
+  const paid = order.paymentStatus === 'paid'
+  return <Row label="Produk Digital">
+    <div className="flex items-center justify-between gap-2">
+      <span>{sentAt ? `Dikirim ${time.format(new Date(sentAt))}` : paid ? 'Belum dikirim' : 'Dikirim otomatis saat Terbayar'}</span>
+      {paid && <Button size="sm" variant="ghost" className="h-7" onClick={() => setOpen(true)}>{sentAt ? 'Kirim Ulang' : 'Kirim'}</Button>}
+    </div>
+    <ConfirmDialog open={open} onOpenChange={setOpen} confirmLabel="Kirim Email" title="Kirim produk digital ke pembeli?"
+      description={`Email berisi file, link, dan catatan produk digital dikirim ke ${order.buyer.email || 'pembeli'}. Pembeli juga bisa membukanya kapan saja di halaman invoice.`}
+      onConfirm={async () => {
+        await request(`/api/admin/shopkit/orders/${encodeURIComponent(order.number)}/digital`, 'POST', { sendEmail: true })
+        toast.success('Produk digital dikirim.')
+      }} />
+  </Row>
 }
 
 function StockRow({ order }: { order: AdminOrder }) {

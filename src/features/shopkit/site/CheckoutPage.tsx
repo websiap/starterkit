@@ -190,7 +190,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
       <Step n={1} title="Data Pembeli" step={step} done={step > 1} onEdit={() => setStep(1)}
         brief={<>{form.name} · {form.phone}<br />{digitalOnly ? form.email : <>{form.address}, {form.district?.label}{form.postalCode && ` ${form.postalCode}`}</>}</>}>
         {digitalOnly && <p className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">Semua produkmu digital: tidak perlu alamat. File dan link dikirim ke email ini dan tampil di halaman invoice setelah pembayaran diterima.</p>}
-        {account === null && <p className="mb-4 text-sm text-muted-foreground">Sudah punya akun? <a className="text-primary hover:underline" href="/akun/masuk?next=/checkout">Masuk</a> untuk memakai alamat tersimpan.</p>}
+        {account === null && !digitalOnly && <p className="mb-4 text-sm text-muted-foreground">Sudah punya akun? <a className="text-primary hover:underline" href="/akun/masuk?next=/checkout">Masuk</a> untuk memakai alamat tersimpan.</p>}
         {!digitalOnly && account && account.addresses.length > 0 && <div className="mb-4 space-y-2">
           <p className="text-sm font-medium">Alamat tersimpan</p>
           <div className="flex flex-wrap gap-2">{account.addresses.map((a) => {
@@ -205,7 +205,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
           <F id="email" label="Email" error={errors.email} className="sm:col-span-2" hint="Invoice dan status pesanan dikirim ke email ini.">
             <Input id="email" type="email" autoComplete="email" maxLength={BUYER_LIMITS.email} value={form.email} onChange={(e) => set('email', e.target.value)} aria-invalid={!!errors.email || undefined} />
           </F>
-          <F id="name" label="Nama penerima" error={errors.name}><Input id="name" autoComplete="name" maxLength={BUYER_LIMITS.name} value={form.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!errors.name || undefined} /></F>
+          <F id="name" label={digitalOnly ? 'Nama' : 'Nama penerima'} error={errors.name}><Input id="name" autoComplete="name" maxLength={BUYER_LIMITS.name} value={form.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!errors.name || undefined} /></F>
           <F id="phone" label="Telepon (WhatsApp)" error={errors.phone}><Input id="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={BUYER_LIMITS.phone} value={form.phone} onChange={(e) => set('phone', e.target.value)} aria-invalid={!!errors.phone || undefined} /></F>
           {!digitalOnly && <>
           <F id="district" label="Kecamatan, Kota, Provinsi" error={errors.district} className="sm:col-span-2">
@@ -237,7 +237,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
         <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) setStep(digitalOnly ? 3 : 2) }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
       </Step>
 
-      <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>
+      {!digitalOnly && <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>
         {preview.options.length === 0
           ? <p className="text-sm text-muted-foreground">Belum ada pengiriman ke kecamatan ini. Hubungi toko untuk bantuan.</p>
           : <div role="radiogroup" aria-label="Metode pengiriman" className="space-y-2">{preview.options.map((o) => <Choice key={optionKey(o)} checked={shipping === optionKey(o)} onSelect={() => { setShipping(optionKey(o)); setErrors(({ shipping: _, ...r }) => r) }}
@@ -246,9 +246,9 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
         {option?.cost === null && <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">Ongkos kirim dihitung oleh staf setelah pesanan dibuat. Kamu akan dikabari total yang harus dibayar.</p>}
         {errors.shipping && <p className="mt-2 text-sm text-destructive" role="alert">{errors.shipping}</p>}
         <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" disabled={!option} onClick={() => setStep(3)}>Lanjut ke Pembayaran</Button>
-      </Step>
+      </Step>}
 
-      <Step n={3} title="Pembayaran" step={step} done={false} onEdit={() => setStep(3)} brief="">
+      <Step n={3} label={digitalOnly ? 2 : 3} title="Pembayaran" step={step} done={false} onEdit={() => setStep(3)} brief="">
         <div role="radiogroup" aria-label="Metode pembayaran" className="space-y-2">
           {preview.payments.transfer && <Choice checked={payment === 'transfer'} onSelect={() => setPayment('transfer')} title="Transfer Bank" note="Rekening tujuan tampil di halaman invoice setelah pesanan dibuat." />}
           {preview.payments.cod && <Choice checked={payment === 'cod'} onSelect={() => setPayment('cod')} title="Bayar di Tempat" note={preview.payments.codNote} />}
@@ -268,11 +268,11 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
   </div>
 }
 
-function Step({ n, title, step, done, onEdit, brief, children }: { n: 1 | 2 | 3; title: string; step: number; done: boolean; onEdit: () => void; brief: ReactNode; children: ReactNode }) {
+function Step({ n, label = n, title, step, done, onEdit, brief, children }: { n: 1 | 2 | 3; label?: number; title: string; step: number; done: boolean; onEdit: () => void; brief: ReactNode; children: ReactNode }) {
   const open = step === n
   return <section className={cn('rounded-xl border bg-card', open && 'ring-1 ring-primary/30')} aria-labelledby={`step-${n}`}>
     <header className="flex items-center gap-3 p-4">
-      <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold', done ? 'bg-primary text-primary-foreground' : open ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>{done ? <Check className="size-4" /> : n}</span>
+      <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold', done ? 'bg-primary text-primary-foreground' : open ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>{done ? <Check className="size-4" /> : label}</span>
       <h2 id={`step-${n}`} className={cn('flex-1 font-semibold', !open && !done && 'text-muted-foreground')}>{title}</h2>
       {done && <Button type="button" variant="ghost" size="sm" onClick={onEdit}>Ubah</Button>}
     </header>
@@ -319,8 +319,8 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: 
     {coupon}
     <dl className="space-y-1.5 border-t pt-3 text-sm">
       <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal ({cart.count} item)</dt><dd className="tabular-nums">{rupiah(cart.subtotal)}</dd></div>
-      <div className="flex justify-between"><dt className="text-muted-foreground">Ongkos kirim <span className="text-xs">({formatNumber(Math.round(cart.grams / 10) / 100)} kg)</span></dt>
-        <dd className="tabular-nums">{!option ? '–' : option.cost === null ? 'Dihitung staf' : option.cost === 0 ? 'Gratis' : rupiah(option.cost)}</dd></div>
+      {!cart.digitalOnly && <div className="flex justify-between"><dt className="text-muted-foreground">Ongkos kirim <span className="text-xs">({formatNumber(Math.round(cart.grams / 10) / 100)} kg)</span></dt>
+        <dd className="tabular-nums">{!option ? '–' : option.cost === null ? 'Dihitung staf' : option.cost === 0 ? 'Gratis' : rupiah(option.cost)}</dd></div>}
       {discounts.filter((d) => d.amount > 0).map((d) => <div key={d.id} className="flex justify-between gap-3 text-primary">
         <dt>{d.shipping ? 'Diskon ongkir' : 'Diskon'}: {d.name}</dt><dd className="tabular-nums">−{rupiah(d.amount)}</dd></div>)}
       <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>

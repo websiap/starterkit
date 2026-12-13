@@ -50,7 +50,18 @@ export async function serveImage(c: Context<Env>, key: string): Promise<Response
   return new Response(object.body, { headers })
 }
 
-/** Deletes images the database says nothing uses any more. A failed delete only leaves a stray file. */
+/** A digital file for its buyer: a download under its own name, never cached by others. */
+export async function serveDigital(c: Context<Env>, key: string, name: string): Promise<Response | null> {
+  const object = await c.env.FILES.get(key)
+  if (!object) return null
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  return new Response(object.body, { headers: {
+    'Content-Type': 'application/octet-stream', 'Content-Length': String(object.size),
+    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+  } })
+}
+
 /** Route option for a digital product's file: one file up to DIGITAL_LIMITS.bytes plus the form around it. */
 export const digitalUpload = { maxSize: DIGITAL_LIMITS.bytes + 64 * 1024 }
 
@@ -70,6 +81,7 @@ export async function storeDigitalFile(c: Context<Env>): Promise<{ key: string; 
   return { key, name, size: file.size }
 }
 
+/** Deletes images the database says nothing uses any more. A failed delete only leaves a stray file. */
 export async function removeUnused(env: Cloudflare.Env, keys: string[]) {
   if (keys.length) await env.FILES.delete(keys).catch(() => undefined)
 }

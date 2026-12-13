@@ -68,6 +68,8 @@ export type AdminOrder = {
   shipments: ShipmentView[]
   return: ReturnView | null
   labels: OrderLabel[]
+  /** Null without digital items; otherwise when the Produk Digital email was last sent (null: not yet, until paid). */
+  digital: { sentAt: number | null } | null
   events: OrderEvent[]
   printed: Record<PrintKind, boolean>
 }
@@ -263,7 +265,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
   stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',
   return_sent: 'Retur dikirim', return_received: 'Retur diterima',
-  refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan',
+  refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan', digital_sent: 'Produk digital dikirim',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */
@@ -316,6 +318,11 @@ export type StoreInvoice = {
   shipments: { courier: string; resi: string; at: number }[]
   /** What the buyer may do now. */
   can: { report: boolean; cancel: boolean; refund: boolean }
+  /**
+   * The order's digital products: null without any. Until it is paid only `ready: false`; then each product's
+   * downloads (`url` is this site's download path or the link) and note.
+   */
+  digital: { ready: boolean; products: { name: string; note: string; files: { kind: 'file' | 'link'; name: string; url: string; size: number | null }[] }[] } | null
 }
 
 export type PaymentReport = { transferDate: string; accountId: number; fromBank: string; fromName: string; amount: number }

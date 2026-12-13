@@ -62,6 +62,8 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     tracking_code: latest?.resi ?? '', tracking_code_courier: latest?.courier ?? '',
     customer_notes: order.note, staff_name: ctx.staffName,
     refund_total: order.refund?.amount != null ? rupiah(order.refund.amount) : '', refund_reason: order.refund?.note ?? '',
+    // Filled by the Produk Digital email (see digital.ts), which knows the download links.
+    digital_products: '',
     weight: `${formatNumber(Math.round(order.shipping.grams / 10) / 100)} kg`,
   }
   order.items.forEach((item, i) => {

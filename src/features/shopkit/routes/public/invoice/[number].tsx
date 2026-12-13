@@ -6,6 +6,8 @@ import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, ty
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
 import type { InvoiceIsland } from '@/features/shopkit/site/InvoiceActions'
 
+const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+
 const TONE: Partial<Record<StoreInvoice['paymentStatus'], string>> = {
   unpaid: 'bg-amber-100 text-amber-900', awaiting_shipping_cost: 'bg-amber-100 text-amber-900', confirmable: 'bg-sky-100 text-sky-900',
   paid: 'bg-emerald-100 text-emerald-900', cod: 'bg-emerald-100 text-emerald-900',
@@ -91,6 +93,23 @@ export const GET: Handler<Env> = async (c) => {
 
     {(invoice.can.report || invoice.can.cancel || invoice.can.refund) && <Island page="invoice"><span /></Island>}
 
+    {invoice.digital && <section class="rounded-xl border bg-card p-5" id="produk-digital">
+      <h2 class="font-semibold">Produk Digital</h2>
+      {!invoice.digital.ready
+        ? <p class="mt-1 text-sm text-muted-foreground">File dan link produk digital muncul di sini dan dikirim ke email {invoice.email} begitu pembayaran diterima.</p>
+        : <div class="mt-3 space-y-4">{invoice.digital.products.map((p) => <div class="space-y-2">
+          <p class="text-sm font-medium">{p.name}</p>
+          {p.files.length > 0 && <ul class="space-y-2">{p.files.map((f) => <li>
+            <a href={f.url} class="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm hover:bg-muted" {...(f.kind === 'link' ? { target: '_blank', rel: 'noopener noreferrer' } : { download: '' })}>
+              <span class="min-w-0 truncate">{f.name}</span>
+              <span class="shrink-0 text-xs font-medium text-primary">{f.kind === 'file' ? `Unduh${f.size ? ` (${fileSize(f.size)})` : ''}` : 'Buka link'}</span>
+            </a>
+          </li>)}</ul>}
+          {p.note && <p class="whitespace-pre-line rounded-lg bg-muted px-3 py-2 text-sm">{p.note}</p>}
+        </div>)}
+        <p class="text-xs text-muted-foreground">Halaman ini bisa dibuka kapan saja untuk mengunduh lagi. Jangan bagikan tautannya.</p></div>}
+    </section>}
+
     {invoice.paymentStatus === 'cod' && <section class="rounded-xl border bg-card p-5">
       <h2 class="font-semibold">Bayar di Tempat</h2>
       <p class="mt-1 text-sm text-muted-foreground">Siapkan {rupiah(invoice.total ?? 0)} saat {invoice.pickup ? 'mengambil pesanan di toko' : 'pesanan sampai'}.{invoice.codNote && ` ${invoice.codNote}`}</p>
@@ -108,7 +127,7 @@ export const GET: Handler<Env> = async (c) => {
       </li>)}</ul>
       <dl class="space-y-1.5 border-t p-4 text-sm">
         <div class="flex justify-between"><dt class="text-muted-foreground">Subtotal</dt><dd class="tabular-nums">{rupiah(invoice.subtotal)}</dd></div>
-        <div class="flex justify-between"><dt class="text-muted-foreground">Ongkos kirim ({invoice.shippingName})</dt><dd class="tabular-nums">{invoice.shippingCost === null ? 'Menunggu' : invoice.shippingCost === 0 ? 'Gratis' : rupiah(invoice.shippingCost)}</dd></div>
+        {invoice.shippingStatus !== 'none' && <div class="flex justify-between"><dt class="text-muted-foreground">Ongkos kirim ({invoice.shippingName})</dt><dd class="tabular-nums">{invoice.shippingCost === null ? 'Menunggu' : invoice.shippingCost === 0 ? 'Gratis' : rupiah(invoice.shippingCost)}</dd></div>}
         {invoice.discounts.length > 0 ? invoice.discounts.map((d) => <div class="flex justify-between gap-3"><dt class="text-muted-foreground">{d.shipping ? 'Diskon ongkir' : 'Diskon'}: {d.name}{d.code && ` (${d.code})`}</dt><dd class="tabular-nums text-primary">−{rupiah(d.amount)}</dd></div>)
           : invoice.discount > 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Diskon</dt><dd class="tabular-nums">−{rupiah(invoice.discount)}</dd></div>}
         {invoice.uniqueCode !== 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Kode unik</dt><dd class="tabular-nums">{invoice.uniqueCode > 0 ? '' : '−'}{rupiah(Math.abs(invoice.uniqueCode))}</dd></div>}

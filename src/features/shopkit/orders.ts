@@ -1,6 +1,7 @@
 // Checkout and the buyer's view of an order. Runs only inside the Durable Object. `createOrder` checks stock,
 // prices, the rate, and the kode unik and writes the order in one synchronous transaction: two buyers racing for
 // the last unit cannot both get it.
+import { downloadPath, orderDigital } from './digital'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
 import { priceCart, type CartInputLine, type PricedCart, type PricedLine } from './cart-pricing'
@@ -173,6 +174,16 @@ type OrderRow = {
 }
 
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
+function invoiceDigital(sql: SqlStorage, row: OrderRow): StoreInvoice['digital'] {
+  if (row.payment_status !== 'paid') {
+    return sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { ready: false, products: [] } : null
+  }
+  const products = orderDigital(sql, row.id)
+  return products.length ? { ready: true, products: products.map((p) => ({ name: p.name, note: p.note, files: p.files.map((f) => (f.kind === 'file'
+    ? { kind: f.kind, name: f.name, url: downloadPath(row.number, row.secret, f.key), size: f.size }
+    : { kind: f.kind, name: f.name, url: f.url, size: null })) })) } : null
+}
+
 export function storeInvoice(sql: SqlStorage, number: string, secret: string): StoreInvoice | null {
   const row = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
   if (!row || !secret || row.secret !== secret) return null
@@ -198,6 +209,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     refunded: row.payment_status === 'refunded' ? row.refund_amount : null,
     shipments: sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray(),
     can: { report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
+    digital: invoiceDigital(sql, row),
   }
 }
 

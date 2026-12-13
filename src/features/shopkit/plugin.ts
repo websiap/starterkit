@@ -2,6 +2,7 @@ import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@
 import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
+import * as digital from './digital'
 import * as payments from './payments'
 import * as orders from './orders'
 import * as orderAdmin from './order-admin'
@@ -79,6 +80,8 @@ const plugin = definePlugin({
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string, customerHash: string | null = null) => store.storeProduct(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
     shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice?: CheckoutChoice) => orders.checkoutPreview(sql, lines, district, customerHash, choice)),
     shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string, customerHash: string | null = null, notify: Notify | null = null) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey, customerHash, notify))),
+    shopkitDigitalDownload: read(({ sql }: RpcContext, number: string, secret: string, key: string) => digital.digitalDownload(sql, number, secret, key)),
+    shopkitResendDigital: write(({ sql }: RpcContext, number: string, notify: Notify, actorId: number) => digital.resendDigital(sql, number, notify, actorId)),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
