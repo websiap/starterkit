@@ -328,21 +328,28 @@ function overlayBgVideoBehind(
   void state
 }
 
-type HighlightToken = { text: string; fontFamily: string }
+type HighlightToken = { text: string; fontFamily: string; verseIndex: number }
+type TransWord = { text: string; verseIndex: number }
 
 function toArabicDigits(n: number): string {
   const digits = '٠١٢٣٤٥٦٧٨٩'
   return String(n).replace(/\d/g, (d) => digits[Number(d)] ?? d)
 }
 
-function tokensForVerse(v: VerseData, loadedQcfPages: Set<number>): HighlightToken[] {
-  const canQcf = v.w.length > 0 && v.w.every((w) => loadedQcfPages.has(w[1]))
-  if (canQcf) return v.w.map((w) => ({ text: w[0], fontFamily: qcfFontFamily(w[1]) }))
-  const out = v.u
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => ({ text: word, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif' }))
-  out.push({ text: `﴿${toArabicDigits(v.a)}﴾`, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif' })
+function tokensForAllVerses(tracks: readonly VerseVideoTrack[], loadedQcfPages: Set<number>): HighlightToken[] {
+  const out: HighlightToken[] = []
+  for (let vi = 0; vi < tracks.length; vi++) {
+    const v = tracks[vi].verse
+    const canQcf = v.w.length > 0 && v.w.every((w) => loadedQcfPages.has(w[1]))
+    if (canQcf) {
+      for (const w of v.w) out.push({ text: w[0], fontFamily: qcfFontFamily(w[1]), verseIndex: vi })
+    } else {
+      for (const word of v.u.split(/\s+/).filter(Boolean)) {
+        out.push({ text: word, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif', verseIndex: vi })
+      }
+      out.push({ text: `﴿${toArabicDigits(v.a)}﴾`, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif', verseIndex: vi })
+    }
+  }
   return out
 }
 
@@ -376,27 +383,50 @@ function wrapArabicTokens(
   return lines
 }
 
-function wrapLatin(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean)
-  const lines: string[] = []
-  let cur = ''
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w
-    if (cur && ctx.measureText(next).width > maxWidth) {
-      lines.push(cur)
-      cur = w
-    } else {
-      cur = next
+function transWordsForAllVerses(tracks: readonly VerseVideoTrack[]): TransWord[] {
+  const out: TransWord[] = []
+  for (let vi = 0; vi < tracks.length; vi++) {
+    const v = tracks[vi].verse
+    const text = tracks.length > 1 ? `(${v.a}) ${v.t}` : v.t
+    for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+      out.push({ text: word, verseIndex: vi })
     }
   }
-  if (cur) lines.push(cur)
+  return out
+}
+
+function wrapLatinWords(
+  ctx: CanvasRenderingContext2D,
+  words: TransWord[],
+  maxWidth: number,
+): Array<{ words: TransWord[]; widths: number[]; totalW: number; spaceW: number }> {
+  const spaceW = ctx.measureText(' ').width
+  const lines: Array<{ words: TransWord[]; widths: number[]; totalW: number; spaceW: number }> = []
+  let curW: TransWord[] = []
+  let curWidths: number[] = []
+  let sum = 0
+  for (const w of words) {
+    const width = ctx.measureText(w.text).width
+    const gap = curW.length > 0 ? spaceW : 0
+    if (curW.length > 0 && sum + gap + width > maxWidth) {
+      lines.push({ words: curW, widths: curWidths, totalW: sum, spaceW })
+      curW = [w]
+      curWidths = [width]
+      sum = width
+    } else {
+      curW.push(w)
+      curWidths.push(width)
+      sum += gap + width
+    }
+  }
+  if (curW.length > 0) lines.push({ words: curW, widths: curWidths, totalW: sum, spaceW })
   return lines
 }
 
 /**
- * Renders ALL selected verses stacked on screen:
- * - Active verse (activeIndex): 100% opacity + subtle golden highlight card & glow.
- * - Inactive verses: dimmed to 34% opacity for calm visual context.
+ * Renders ALL selected verses as ONE continuous Mushaf paragraph + ONE continuous translation paragraph:
+ * - Active verse tokens/words: 100% opacity (bright).
+ * - Other verses' tokens/words: dimmed to 34% opacity (no boxes or cards).
  */
 function renderHighlightFrame(
   canvas: HTMLCanvasElement,
@@ -404,7 +434,7 @@ function renderHighlightFrame(
   design: ImageDesign,
   activeIndex: number,
 ): void {
-  // Reuse renderImageToCanvas for background, photo/overlay, logo, social & footer by passing empty verses first
+  // Draw background, photo/overlay, logo, social block, and required source credit footer
   renderImageToCanvas(canvas, {
     surah: state.surah,
     surahName: state.surahName,
@@ -429,134 +459,161 @@ function renderHighlightFrame(
   const preset = BACKGROUND_PRESETS.find((p) => p.key === design.bgPreset)
   const transFontCss = TRANSLATION_FONTS[design.translationFont].css
 
-  const safeTop = Math.round(h * (design.logoMode !== 'none' ? 0.14 : 0.08))
-  const safeBottom = Math.round(h * (design.socialHandle.trim() || design.socialIcons.length ? 0.16 : 0.11))
+  const safeTop = Math.round(h * (design.logoMode !== 'none' ? 0.14 : 0.09))
+  const safeBottom = Math.round(h * (design.socialHandle.trim() || design.socialIcons.length ? 0.15 : 0.11))
   const availableH = h - safeTop - safeBottom
-  const padX = Math.max(56, design.arabicMargin)
-  const cardPadX = 28
-  const cardPadY = 20
-  const maxTextW = Math.max(240, w - padX * 2 - cardPadX * 2)
+  const arabicMaxW = Math.max(240, w - design.arabicMargin * 2)
+  const transMaxW = Math.max(240, w - design.translationMargin * 2)
 
-  // Auto-shrink across all verses so the full stack fits cleanly
+  const arabicTokens = tokensForAllVerses(state.tracks, state.loadedQcfPages)
+  const transWords = design.showTranslation ? transWordsForAllVerses(state.tracks) : []
+
+  // Auto-shrink so the continuous Arabic + translation paragraphs fit inside availableH
   let scale = 1
   let arabicSize = design.arabicSize
   let transSize = design.translationSize
-  let blockGap = 24
-  let measured: Array<{
-    arabicLines: ReturnType<typeof wrapArabicTokens>
-    transLines: string[]
-    blockH: number
-  }> = []
+  let refSize = Math.round(Math.max(24, transSize * 0.72))
+  let calSize = Math.round(Math.max(40, arabicSize * 0.76))
+  let arabicLineH = arabicSize * 1.72
+  let transLineH = transSize * 1.55
+  let arabicLines = wrapArabicTokens(ctx, arabicTokens, arabicSize, arabicMaxW)
+  let transLines: ReturnType<typeof wrapLatinWords> = []
   let totalH = 0
-  let refSize = 26
 
-  for (let attempt = 0; attempt < 14; attempt++) {
-    arabicSize = Math.max(24, Math.round(design.arabicSize * scale))
-    transSize = Math.max(17, Math.round(design.translationSize * scale))
-    refSize = Math.max(18, Math.round(transSize * 0.78))
-    blockGap = Math.max(12, Math.round(24 * scale))
-    const aLineH = arabicSize * 1.65
-    const tLineH = transSize * 1.48
+  for (let attempt = 0; attempt < 12; attempt++) {
+    arabicSize = Math.max(28, Math.round(design.arabicSize * scale))
+    transSize = Math.max(20, Math.round(design.translationSize * scale))
+    refSize = Math.max(20, Math.round(transSize * 0.74))
+    calSize = Math.max(32, Math.round(arabicSize * 0.76))
+    arabicLineH = arabicSize * 1.72
+    transLineH = transSize * 1.55
 
-    measured = state.tracks.map((tr) => {
-      const tokens = tokensForVerse(tr.verse, state.loadedQcfPages)
-      const arabicLines = wrapArabicTokens(ctx, tokens, arabicSize, maxTextW)
-      let transLines: string[] = []
-      if (design.showTranslation && tr.verse.t) {
-        ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
-        const prefix = state.tracks.length > 1 ? `(${tr.verse.a}) ` : ''
-        transLines = wrapLatin(ctx, `${prefix}${tr.verse.t}`, maxTextW)
-      }
-      const aH = arabicLines.length * aLineH
-      const tGap = transLines.length > 0 ? Math.round(arabicSize * 0.35) : 0
-      const tH = transLines.length * tLineH
-      return { arabicLines, transLines, blockH: cardPadY * 2 + aH + tGap + tH }
-    })
+    arabicLines = wrapArabicTokens(ctx, arabicTokens, arabicSize, arabicMaxW)
+    if (transWords.length > 0) {
+      ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
+      transLines = wrapLatinWords(ctx, transWords, transMaxW)
+    } else {
+      transLines = []
+    }
 
-    const stackH = measured.reduce((sum, m) => sum + m.blockH, 0) + Math.max(0, measured.length - 1) * blockGap
-    const refH = design.showReference ? refSize * 1.6 + 18 : 0
-    totalH = stackH + refH
-    if (totalH <= availableH || scale <= 0.36) break
-    scale *= 0.88
+    const calH = design.showSurahCalligraphy && state.surahArabic ? calSize * 1.5 : 0
+    const arabicH = arabicLines.length * arabicLineH
+    const transGap = transLines.length > 0 ? Math.round(arabicSize * 0.55) : 0
+    const transH = transLines.length * transLineH
+    const refGap = design.showReference ? Math.round(transSize * 0.85) : 0
+    const refH = design.showReference ? refSize * 1.4 : 0
+    totalH = calH + arabicH + transGap + transH + refGap + refH
+    if (totalH <= availableH || scale <= 0.45) break
+    scale *= 0.9
   }
 
   let y = safeTop
   if (design.verticalPos === 'center') y = safeTop + Math.max(0, (availableH - totalH) / 2)
   else if (design.verticalPos === 'bottom') y = safeTop + Math.max(0, availableH - totalH)
   y += (design.verticalNudge / 100) * h
-  y = Math.max(safeTop * 0.6, Math.min(h - safeBottom - totalH * 0.5, y))
+  y = Math.max(safeTop * 0.55, Math.min(h - safeBottom - totalH * 0.5, y))
 
-  const aLineH = arabicSize * 1.65
-  const tLineH = transSize * 1.48
-  const isLightBg = preset ? preset.key === 'mist' || preset.key === 'cream' : false
-
-  for (let idx = 0; idx < state.tracks.length; idx++) {
-    const m = measured[idx]
-    const isActive = idx === activeIndex
-
+  // Optional surah calligraphy
+  if (design.showSurahCalligraphy && state.surahArabic) {
     ctx.save()
-    // Highlight pill behind the currently recited verse
-    if (isActive) {
-      ctx.fillStyle = isLightBg ? 'rgba(180, 130, 30, 0.12)' : 'rgba(247, 209, 84, 0.14)'
-      ctx.strokeStyle = isLightBg ? 'rgba(160, 110, 20, 0.45)' : 'rgba(247, 209, 84, 0.52)'
-      ctx.lineWidth = 2.5
-      ctx.beginPath()
-      ctx.roundRect(padX, y, w - padX * 2, m.blockH, 20)
-      ctx.fill()
-      ctx.stroke()
-    }
-
-    ctx.globalAlpha = isActive ? 1 : 0.34
-
-    // Arabic lines (RTL)
-    ctx.fillStyle = design.arabicColor
+    ctx.fillStyle = preset ? preset.defaultAccent : design.arabicColor
+    ctx.globalAlpha = 0.92
+    ctx.font = `${calSize}px "Amiri", "Traditional Arabic", "Geeza Pro", serif`
+    ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.textAlign = 'right'
-    if (isActive) {
-      ctx.shadowColor = isLightBg ? 'rgba(0,0,0,0.12)' : 'rgba(247, 209, 84, 0.38)'
-      ctx.shadowBlur = 18
-    }
-    let lineY = y + cardPadY + aLineH / 2
-    for (const line of m.arabicLines) {
-      let cursorX = w - padX - cardPadX
-      if (design.arabicAlign === 'center') cursorX = w / 2 + line.totalW / 2
-      else if (design.arabicAlign === 'left') cursorX = padX + cardPadX + line.totalW
-      for (let j = 0; j < line.tokens.length; j++) {
-        ctx.font = `${arabicSize}px "${line.tokens[j].fontFamily}", serif`
-        ctx.fillText(line.tokens[j].text, cursorX, lineY)
-        cursorX -= line.widths[j] + line.spaceW
-      }
-      lineY += aLineH
-    }
-    ctx.shadowBlur = 0
+    ctx.fillText(`سُورَةُ ${state.surahArabic}`, w / 2, y + calSize * 0.55)
+    ctx.restore()
+    y += calSize * 1.45
+  }
 
-    // Translation lines
-    if (m.transLines.length > 0) {
-      lineY += Math.round(arabicSize * 0.2)
-      ctx.fillStyle = design.translationColor
-      ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
-      const align = design.translationAlign === 'justify' ? 'left' : design.translationAlign
-      ctx.textAlign = align
-      const tx = align === 'center' ? w / 2 : align === 'right' ? w - padX - cardPadX : padX + cardPadX
-      for (const tLine of m.transLines) {
-        ctx.fillText(tLine, tx, lineY)
-        lineY += tLineH
+  // Continuous RTL Arabic paragraph — highlight only active verse's tokens
+  ctx.save()
+  ctx.fillStyle = design.arabicColor
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'right'
+  y += arabicLineH / 2
+
+  for (let i = 0; i < arabicLines.length; i++) {
+    const line = arabicLines[i]
+    const isLast = i === arabicLines.length - 1
+    let gap = line.spaceW
+    if (design.arabicAlign === 'justify' && !isLast && line.tokens.length > 1) {
+      gap = line.spaceW + (arabicMaxW - line.totalW) / (line.tokens.length - 1)
+    }
+    const lineW =
+      design.arabicAlign === 'justify' && !isLast && line.tokens.length > 1 ? arabicMaxW : line.totalW
+
+    let cursorX = w - design.arabicMargin
+    if (design.arabicAlign === 'center') cursorX = w / 2 + lineW / 2
+    else if (design.arabicAlign === 'left') cursorX = design.arabicMargin + lineW
+
+    for (let j = 0; j < line.tokens.length; j++) {
+      const tok = line.tokens[j]
+      const isActive = tok.verseIndex === activeIndex
+      ctx.globalAlpha = isActive ? 1 : 0.34
+      if (isActive && design.arabicShadow > 0) {
+        ctx.shadowColor = `rgba(0, 0, 0, ${(design.arabicShadow / 100) * 0.78})`
+        ctx.shadowBlur = Math.round((design.arabicShadow / 100) * 26)
+        ctx.shadowOffsetY = Math.round((design.arabicShadow / 100) * 6)
+      } else {
+        ctx.shadowBlur = 0
+        ctx.shadowOffsetY = 0
       }
+      ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+      ctx.fillText(tok.text, cursorX, y)
+      cursorX -= line.widths[j] + gap
+    }
+    y += arabicLineH
+  }
+  ctx.restore()
+
+  // Continuous Latin translation paragraph — highlight only active verse's words
+  if (transLines.length > 0) {
+    y += Math.round(arabicSize * 0.3)
+    ctx.save()
+    ctx.fillStyle = design.translationColor
+    ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'left'
+
+    for (let i = 0; i < transLines.length; i++) {
+      const line = transLines[i]
+      const isLast = i === transLines.length - 1
+      let gap = line.spaceW
+      if (design.translationAlign === 'justify' && !isLast && line.words.length > 1) {
+        gap = line.spaceW + (transMaxW - line.totalW) / (line.words.length - 1)
+      }
+      const lineW =
+        design.translationAlign === 'justify' && !isLast && line.words.length > 1 ? transMaxW : line.totalW
+
+      let cursorX = design.translationMargin
+      if (design.translationAlign === 'center') cursorX = (w - lineW) / 2
+      else if (design.translationAlign === 'right') cursorX = w - design.translationMargin - lineW
+
+      for (let j = 0; j < line.words.length; j++) {
+        const word = line.words[j]
+        ctx.globalAlpha = word.verseIndex === activeIndex ? 1 : 0.34
+        ctx.fillText(word.text, cursorX, y)
+        cursorX += line.widths[j] + gap
+      }
+      y += transLineH
     }
     ctx.restore()
-
-    y += m.blockH + blockGap
   }
 
   // Reference label
   if (design.showReference) {
+    y += Math.round(transSize * 0.5)
     ctx.save()
     ctx.fillStyle = preset ? preset.defaultAccent : design.translationColor
-    ctx.globalAlpha = 0.9
+    ctx.globalAlpha = preset ? 0.95 : 0.8
     ctx.font = `600 ${refSize}px ${transFontCss}`
-    ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(formatReferenceLabel(state.surahName, state.surah, state.from, state.to), w / 2, y + refSize * 0.6)
+    const align = design.translationAlign === 'justify' ? 'center' : design.translationAlign
+    ctx.textAlign = align
+    const refX =
+      align === 'center' ? w / 2 : align === 'right' ? w - design.translationMargin : design.translationMargin
+    ctx.fillText(formatReferenceLabel(state.surahName, state.surah, state.from, state.to), refX, y)
     ctx.restore()
   }
 }
