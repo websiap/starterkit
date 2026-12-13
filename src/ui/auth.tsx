@@ -41,7 +41,7 @@ const NAME_LABEL = LOGIN_LABEL
 const screens = {
   '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${LOGIN_WORD} dan kata sandi ${you('akun Anda', 'akunmu')}.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
   '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
-  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => { const next = nextPath(''); return next ? `/login?${new URLSearchParams({ next })}` : '/login' } },
+  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => nextPath('/login') },
 } as const
 
 /**
