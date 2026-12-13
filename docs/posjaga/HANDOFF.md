@@ -5,7 +5,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 ## Where things stand (2026-12-14)
 
 - Phases 0 to 5 are built: the server, the offline outbox, the officer's app, and the admin's pages. `bun run check`,
-  `bun run test`, and `bun run build` pass. The branch is local: not pushed, nothing deployed.
+  `bun run test`, and `bun run build` pass. The branch is on GitHub; nothing is deployed.
 - M1 and M2 (pull requests 19 and 20) are on `main`, and this branch is synced with it.
 - Browser checks are done (PLAN, log): both areas, offline use and sending afterwards, refused work, a session that ended,
   two officers on one phone, photos, a recording, printing, and deleting reports. The microphone and
@@ -14,7 +14,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 ## Next
 
 1. Real phones (PLAN 6.2).
-2. Push, deploy, or release when the user asks. R2 must be enabled on the Cloudflare account.
+2. Deploy or release when the user asks. R2 must be enabled on the Cloudflare account.
 
 ## Good to know
 
