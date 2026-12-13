@@ -6,6 +6,7 @@ import { chunkDocument, fuseRanked } from './kb/docs'
 import { extractTextFromHtml, validateCrawlUrl } from './kb/crawl'
 import { hybridSearchKb, syncVectors } from './kb/semantic'
 import { setVectorStoreDouble, type VectorStore } from './kb/vectors'
+import { parseActiveCell, parsePriceCell } from './catalog'
 
 afterEach(() => {
   setVectorStoreDouble(null)
@@ -162,5 +163,80 @@ describe('sapabot web crawler & catalog CRUD', () => {
     const del = await call(`/api/sapabot/catalog/${item1.id}`, { method: 'DELETE', cookie })
     expect(del.status).toBe(200)
     expect(await database(env).sapabotSearchCatalog('kopi', 5)).toHaveLength(0)
+  })
+
+  it('parses formatted price & active cells and imports catalog rows in bulk with SKU upsert', async () => {
+    expect(parsePriceCell('Rp 85.000')).toBe(85000)
+    expect(parsePriceCell('120000')).toBe(120000)
+    expect(parsePriceCell('Rp 15.000,00')).toBe(15000)
+    expect(parsePriceCell('')).toBeNull()
+    expect(parsePriceCell('abc')).toBeNull()
+
+    expect(parseActiveCell('')).toBe(true)
+    expect(parseActiveCell('Ya')).toBe(true)
+    expect(parseActiveCell('Tidak')).toBe(false)
+    expect(parseActiveCell('nonaktif')).toBe(false)
+
+    const { cookie } = await bootstrapAdmin()
+
+    // Seed one existing SKU to test case-insensitive upsert
+    const seed = await call('/api/sapabot/catalog', {
+      method: 'POST',
+      cookie,
+      body: { name: 'Kopi Gayo Lama', sku: 'KOP-01', price: 70000, description: 'Lama', active: true },
+    })
+    expect(seed.status).toBe(201)
+
+    // Preview with invalid rows should report cell-level issues (0-based row indices)
+    const badPreview = await call('/api/sapabot/catalog/import/preview', {
+      method: 'POST',
+      cookie,
+      body: {
+        records: [
+          { sku: 'KOP-02', name: '', price: 'Rp 50.000' },
+          { sku: 'KOP-03', name: 'Kopi Toraja', price: 'gratis' },
+          { sku: 'kop-03', name: 'Kopi Duplikat', price: '60000' },
+        ],
+      },
+    })
+    expect(badPreview.status).toBe(200)
+    const badData = (await badPreview.json()) as {
+      issues: Array<{ row: number; field?: string; message: string }>
+    }
+    expect(badData.issues.some(i => i.row === 0 && i.field === 'name')).toBe(true)
+    expect(badData.issues.some(i => i.row === 1 && i.field === 'price')).toBe(true)
+    expect(badData.issues.some(i => i.row === 2 && i.field === 'sku')).toBe(true)
+
+    // Commit valid batch: updates KOP-01 (case-insensitive) and creates KOP-02 + SKU-less item
+    const commitRes = await call('/api/sapabot/catalog/import/commit', {
+      method: 'POST',
+      cookie,
+      body: {
+        records: [
+          { sku: 'kop-01', name: 'Kopi Gayo Baru', price: 'Rp 85.000', description: 'Single origin', active: 'Ya' },
+          { sku: 'KOP-02', name: 'Kopi Robusta', price: '65.000', description: 'Body tebal', active: 'Tidak' },
+          { name: 'Jasa Grinder', price: '10000', description: 'Giling halus' },
+        ],
+      },
+    })
+    expect(commitRes.status).toBe(200)
+    const commitData = (await commitRes.json()) as { ok: boolean; created: number; updated: number }
+    expect(commitData).toEqual({ ok: true, created: 2, updated: 1 })
+
+    const listRes = await call('/api/sapabot/catalog', { cookie })
+    const { items } = (await listRes.json()) as {
+      items: Array<{ sku: string | null; name: string; price: number; active: boolean }>
+    }
+    expect(items).toHaveLength(3)
+    expect(items.find(i => i.sku?.toUpperCase() === 'KOP-01')).toMatchObject({
+      name: 'Kopi Gayo Baru',
+      price: 85000,
+      active: true,
+    })
+    expect(items.find(i => i.sku === 'KOP-02')).toMatchObject({
+      name: 'Kopi Robusta',
+      price: 65000,
+      active: false,
+    })
   })
 })

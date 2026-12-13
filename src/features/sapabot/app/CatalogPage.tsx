@@ -2,15 +2,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Package, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, ClipboardPaste, Package, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
+import { CopyTsv } from '@/ui/CopyTsv'
 import { FormSheet } from '@/ui/FormSheet'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
 import type { CatalogItem } from '../contract'
+import { CatalogImport } from './CatalogImport'
 
 function formatPrice(price: number, currency: string) {
   try {
@@ -27,6 +29,7 @@ export default function CatalogPage() {
   })
 
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState<CatalogItem | null>(null)
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
@@ -115,10 +118,25 @@ export default function CatalogPage() {
         title="Katalog Produk & Layanan"
         description="Daftar produk/jasa dan harga yang dapat dicari otomatis oleh SapaBot lewat tool katalog."
         actions={
-          <Button size="sm" onClick={openNew}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            Tambah Produk
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {items.length > 0 && (
+              <CopyTsv
+                label="Salin ke Sheet"
+                rows={[
+                  ['SKU', 'Nama produk', 'Harga', 'Deskripsi', 'Aktif'],
+                  ...items.map(i => [i.sku ?? '', i.name, i.price, i.description, i.active ? 'Ya' : 'Tidak']),
+                ]}
+              />
+            )}
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <ClipboardPaste className="mr-1.5 h-4 w-4" />
+              Impor dari Sheet
+            </Button>
+            <Button size="sm" onClick={openNew}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Tambah Produk
+            </Button>
+          </div>
         }
       />
 
@@ -130,10 +148,16 @@ export default function CatalogPage() {
           title="Katalog masih kosong"
           description="Tambahkan produk atau paket layanan Anda agar bot bisa menyebutkan harga dan detail dengan akurat."
           action={
-            <Button size="sm" onClick={openNew}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              Tambah Produk Pertama
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+                <ClipboardPaste className="mr-1.5 h-4 w-4" />
+                Impor dari Sheet
+              </Button>
+              <Button size="sm" onClick={openNew}>
+                <Plus className="mr-1.5 h-4 w-4" />
+                Tambah Produk Pertama
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -246,6 +270,8 @@ export default function CatalogPage() {
           setDeleteTarget(null)
         }}
       />
+
+      <CatalogImport open={importOpen} onOpenChange={setImportOpen} />
     </div>
   )
 }

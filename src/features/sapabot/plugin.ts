@@ -79,6 +79,12 @@ const plugin = definePlugin({
     sapabotSaveCatalogItem: write(({ sql }, input: CatalogItemInput) => catalog.upsertCatalogItem(sql, input)),
     sapabotDeleteCatalogItem: write(({ sql }, id: string) => catalog.deleteCatalogItem(sql, id)),
     sapabotSearchCatalog: read(({ sql }, query: string, limit?: number) => catalog.searchCatalog(sql, query, limit)),
+    sapabotPreviewCatalogImport: read((_, records: catalog.CatalogImportRow[]) =>
+      catalog.previewCatalogImport(records),
+    ),
+    sapabotCommitCatalogImport: write(({ storage }, records: catalog.CatalogImportRow[]) =>
+      catalog.commitCatalogImport(storage, records),
+    ),
 
     // Conversations, Inbox, Messages, Spam, Dedupe, Leads, Tickets
     sapabotGetOrCreateConv: write(
