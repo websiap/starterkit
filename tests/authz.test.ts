@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdminRequest } from '@/server/plugin'
 import { definePlugin } from '@/server/plugin'
 import { plugins } from '@/server/plugins'
-import { PASSWORD, SIGNUP_EDITABLE, accountSession, bootstrapAdmin, call, loginName } from './helpers'
+import { PASSWORD, SIGNUP_EDITABLE, accountSession, bootstrapAdmin, call, loginName, secretOf } from './helpers'
 
 /** Admin creates a member who has finished the first-login password change. */
 const member = (admin: string) => accountSession(admin, 'member')
@@ -59,7 +59,7 @@ describe('API access by folder', () => {
 })
 
 describe('registration', () => {
-  const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username: loginName(username), password: PASSWORD } })
+  const register = (username: string, role: 'member' | 'admin' = 'member') => call('/api/auth/register', { method: 'POST', body: { username: loginName(username), password: secretOf(role) } })
   const setPublicSignup = async (cookie: string, value: boolean) =>
     expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': value } } })).status).toBe(200)
 
@@ -84,7 +84,7 @@ describe('registration', () => {
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
       state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
     })
-    expect(await (await register('first')).json()).toMatchObject({ user: { role: 'admin' } })
+    expect(await (await register('first', 'admin')).json()).toMatchObject({ user: { role: 'admin' } })
     expect(await (await register('second')).json()).toMatchObject({ user: { role: 'member' } })
   })
 })
