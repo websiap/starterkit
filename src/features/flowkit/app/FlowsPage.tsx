@@ -2,9 +2,10 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { FolderPlus, Pencil, Plus, Search, Trash2, Workflow } from 'lucide-react'
+import { FolderPlus, Pencil, Plus, Search, Sparkles, Trash2, Upload, Workflow } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Flow, Folder } from '@/features/flowkit/contract'
+import type { Flow, FlowDetail, Folder } from '@/features/flowkit/contract'
+import type { FlowTemplate } from '@/features/flowkit/templates'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
@@ -12,6 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { date, request } from '@/ui/shared'
@@ -33,6 +36,8 @@ export default function FlowsPage() {
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<Flow | null>(null)
   const [removingFolder, setRemovingFolder] = useState<Folder | null>(null)
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false)
+  const [importJson, setImportJson] = useState('')
 
   const flowsUrl = selectedFolder === 'all'
     ? '/api/flowkit/flows'
@@ -40,6 +45,10 @@ export default function FlowsPage() {
 
   const { data: flowsData, isLoading } = useQuery<{ flows: Flow[] }>({ queryKey: [flowsUrl] })
   const { data: foldersData } = useQuery<{ folders: Folder[] }>({ queryKey: ['/api/flowkit/folders'] })
+  const { data: templatesData } = useQuery<{ templates: FlowTemplate[] }>({
+    queryKey: ['/api/flowkit/templates'],
+    enabled: templateDialogOpen,
+  })
 
   const folders = foldersData?.folders ?? []
   const folderNameById = new Map(folders.map(f => [f.id, f.name]))
@@ -99,6 +108,30 @@ export default function FlowsPage() {
     toast.success('Folder dihapus.')
   }
 
+  async function importPayload(payload: unknown) {
+    setBusy(true)
+    try {
+      const { flow } = await request<{ flow: FlowDetail }>('/api/flowkit/flows/import', 'POST', payload)
+      setTemplateDialogOpen(false)
+      setImportJson('')
+      toast.success(`Alur “${flow.name}” berhasil dibuat.`)
+      navigate(`/app/flows/${flow.id}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengimpor alur.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleImportJson() {
+    try {
+      const parsed = JSON.parse(importJson)
+      await importPayload(parsed)
+    } catch {
+      toast.error('JSON tidak valid. Periksa kembali format hasil ekspor alur.')
+    }
+  }
+
   const activeFolderObj = folders.find(f => String(f.id) === selectedFolder) ?? null
 
   return (
@@ -108,6 +141,9 @@ export default function FlowsPage() {
         description="Rangkai trigger dan langkah aksi untuk mengotomatisasi pekerjaan secara berkala atau lewat webhook."
         actions={
           <>
+            <Button variant="outline" onClick={() => setTemplateDialogOpen(true)}>
+              <Sparkles className="size-4" />Template &amp; Impor
+            </Button>
             <Button variant="outline" onClick={() => setCreatingFolder(true)}>
               <FolderPlus className="size-4" />Folder baru
             </Button>
@@ -270,6 +306,55 @@ export default function FlowsPage() {
         description="Alur di dalam folder ini tidak ikut terhapus dan akan dipindahkan ke “Tanpa folder”."
         onConfirm={() => removingFolder && removeFolder(removingFolder)}
       />
+
+      <Dialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Template Siap Pakai &amp; Impor JSON</DialogTitle>
+            <DialogDescription>Mulai lebih cepat dari template otomasi atau impor file JSON hasil ekspor Flowkit.</DialogDescription>
+          </DialogHeader>
+          <Tabs defaultValue="templates" className="pt-1">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="templates"><Sparkles className="size-3.5" />Template</TabsTrigger>
+              <TabsTrigger value="import"><Upload className="size-3.5" />Impor JSON</TabsTrigger>
+            </TabsList>
+            <TabsContent value="templates" className="mt-4 space-y-3">
+              {(templatesData?.templates ?? []).map(tpl => (
+                <Card key={tpl.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                  <div className="space-y-1">
+                    <p className="font-semibold">{tpl.name}</p>
+                    <p className="text-xs text-muted-foreground">{tpl.description}</p>
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {tpl.tags.map(tag => <Badge key={tag} variant="secondary">{tag}</Badge>)}
+                    </div>
+                  </div>
+                  <Button size="sm" disabled={busy} onClick={() => void importPayload({ version: tpl.version, name: tpl.name, steps: tpl.steps })}>
+                    Gunakan
+                  </Button>
+                </Card>
+              ))}
+            </TabsContent>
+            <TabsContent value="import" className="mt-4 space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="import-json">JSON Alur</Label>
+                <Textarea
+                  id="import-json"
+                  rows={8}
+                  className="font-mono text-xs"
+                  placeholder='{"version":1,"name":"Alur saya","steps":[...]}'
+                  value={importJson}
+                  onChange={e => setImportJson(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button disabled={busy || !importJson.trim()} onClick={() => void handleImportJson()}>
+                  <Upload className="size-4" />Impor sebagai draf
+                </Button>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

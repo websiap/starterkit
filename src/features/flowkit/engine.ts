@@ -8,11 +8,13 @@ import { getOperation } from './apps/registry'
 import type { DatastoreAccess } from './apps/types'
 import {
   isPlainObject,
+  type JsonObject,
   type JsonValue,
   type SyncWebhookResponse,
   type WebhookRequestPayload,
 } from './contract'
 import { decryptConnectionCredentials, decryptHookSecret, hmacSha256Hex, timingSafeEqual } from './crypto'
+import { notifyExecutionUpdate } from './live'
 import * as db from './server'
 import { buildScope, resolveValue } from './template'
 
@@ -206,6 +208,7 @@ export async function runFlowSteps(
           })
           db.finishExecution(ctx.sql, executionId, 'filtered', null, finishedAt)
         })
+        notifyExecutionUpdate(ctx.state, userId, { executionId, flowId, status: 'filtered' })
         return {
           executionId,
           status: 'filtered',
@@ -250,7 +253,9 @@ export async function runFlowSteps(
             db.finishExecution(ctx.sql, executionId, 'succeeded', null, finishedAt)
           }
         })
-        return { executionId, status: nextStep ? 'waiting' : 'succeeded' }
+        const nextStatus = nextStep ? 'waiting' : 'succeeded'
+        notifyExecutionUpdate(ctx.state, userId, { executionId, flowId, status: nextStatus })
+        return { executionId, status: nextStatus }
       }
 
       if (result.kind === 'respond') {
@@ -273,6 +278,7 @@ export async function runFlowSteps(
         })
         if (opts.syncWebhook) {
           await ctx.write(() => db.finishExecution(ctx.sql, executionId, 'succeeded', null, finishedAt))
+          notifyExecutionUpdate(ctx.state, userId, { executionId, flowId, status: 'succeeded' })
           return { executionId, status: 'succeeded', syncResponse }
         }
         continue
@@ -314,6 +320,7 @@ export async function runFlowSteps(
         })
         db.finishExecution(ctx.sql, executionId, 'failed', message, finishedAt)
       })
+      notifyExecutionUpdate(ctx.state, userId, { executionId, flowId, status: 'failed' })
       return {
         executionId,
         status: 'failed',
@@ -324,6 +331,7 @@ export async function runFlowSteps(
   }
 
   await ctx.write(() => db.finishExecution(ctx.sql, executionId, 'succeeded', null, Date.now()))
+  notifyExecutionUpdate(ctx.state, userId, { executionId, flowId, status: 'succeeded' })
   return {
     executionId,
     status: 'succeeded',
@@ -627,4 +635,55 @@ export async function runAlarm(ctx: RpcContext, now = Date.now()): Promise<{ pro
   })
 
   return { processed }
+}
+
+/** Handle a public form submission from `POST /f/:token`. */
+export async function handleFormSubmit(
+  ctx: RpcContext,
+  hookToken: string,
+  submittedFields: JsonObject,
+): Promise<{ ok: boolean; executionId?: number; status?: string }> {
+  const form = await ctx.write(() => {
+    if (typeof hookToken !== 'string' || !hookToken) return null
+    return db.getPublicForm(ctx.sql, hookToken)
+  })
+  if (!form) return { ok: false }
+  const result = await runFlowSteps(ctx, {
+    flowId: form.flowId,
+    triggerSource: 'public_form',
+    request: {
+      method: 'POST',
+      headers: {},
+      query: {},
+      body: submittedFields as unknown as JsonValue,
+      rawBody: JSON.stringify(submittedFields),
+    },
+  })
+  return { ok: true, executionId: result?.executionId, status: result?.status }
+}
+
+/** Trigger one of the signed-in user's flows directly (used by MCP `flowkit.triggerFlow`). */
+export async function triggerFlowManually(
+  ctx: RpcContext,
+  userId: number,
+  flowId: number,
+  payload: JsonObject,
+): Promise<ExecutionRunResult | null> {
+  const owned = await ctx.write(() => {
+    if (typeof userId !== 'number' || typeof flowId !== 'number') return false
+    const detail = db.getFlowDetail(ctx.sql, userId, flowId)
+    return Boolean(detail && detail.steps.some(s => s.type === 'trigger'))
+  })
+  if (!owned) return null
+  return runFlowSteps(ctx, {
+    flowId,
+    triggerSource: 'mcp',
+    request: {
+      method: 'POST',
+      headers: {},
+      query: {},
+      body: payload as unknown as JsonValue,
+      rawBody: JSON.stringify(payload),
+    },
+  })
 }

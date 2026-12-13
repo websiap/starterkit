@@ -1,11 +1,15 @@
 import type { AppMeta, StepType } from '../contract'
 import { CORE_APPS } from './core'
 import { DATA_AI_APPS } from './data-ai'
+import { expressionApp } from './expression'
+import { formApp } from './forms'
 import { MESSAGING_APPS } from './messaging'
 import { findOperation, toAppMeta, type AppDefinition, type AppOperation } from './types'
 
 export const APPS: readonly AppDefinition[] = [
   ...CORE_APPS,
+  expressionApp,
+  formApp,
   ...MESSAGING_APPS,
   ...DATA_AI_APPS,
 ]

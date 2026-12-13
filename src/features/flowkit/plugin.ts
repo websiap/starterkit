@@ -9,6 +9,7 @@ import type {
 } from './contract'
 import { encryptConnectionCredentials, encryptHookSecret, maskCredentialsMeta, randomHex } from './crypto'
 import * as engine from './engine'
+import * as live from './live'
 import { FLOWKIT_0001_INIT } from './schema'
 import * as flowkit from './server'
 
@@ -77,6 +78,8 @@ const plugin = definePlugin({
     cors: true,
     error: c => c.json({ ok: false, error: 'Internal webhook error.' }, 500),
   },
+  init: ({ state }) => live.enableAutoPong(state),
+  fetch: ({ state }, request) => live.acceptLiveSocket(state, request),
   alarm: async (ctx: RpcContext) => {
     await engine.runAlarm(ctx)
   },
@@ -107,6 +110,8 @@ const plugin = definePlugin({
       flowkit.updateStep(sql, storage, userId, flowId, stepId, input)),
     flowkitDeleteStep: write(({ sql, storage }: RpcContext, userId: number, flowId: number, stepId: number) => flowkit.deleteStep(sql, storage, userId, flowId, stepId)),
     flowkitReorderSteps: write(({ sql }: RpcContext, userId: number, flowId: number, stepIds: number[]) => flowkit.reorderActionSteps(sql, userId, flowId, stepIds)),
+    flowkitImportFlow: write(({ sql }: RpcContext, userId: number, input: { name: string; steps: StepInput[] }) => flowkit.importFlow(sql, userId, input)),
+    flowkitGetPublicForm: read(({ sql }: RpcContext, hookToken: string) => flowkit.getPublicForm(sql, hookToken)),
 
     // Datastore
     flowkitListDatastore: read(({ sql }: RpcContext, userId: number) => flowkit.listDatastore(sql, userId)),
@@ -122,6 +127,8 @@ const plugin = definePlugin({
     flowkitTestStep: steps((ctx: RpcContext, userId: number, flowId: number, stepId: number, sampleRequest?: WebhookRequestPayload) =>
       engine.testSingleStep(ctx, userId, flowId, stepId, sampleRequest)),
     flowkitRunDueJobs: steps((ctx: RpcContext, now?: number) => engine.runAlarm(ctx, now)),
+    flowkitHandleFormSubmit: steps((ctx: RpcContext, hookToken: string, fields: JsonObject) => engine.handleFormSubmit(ctx, hookToken, fields)),
+    flowkitTriggerFlow: steps((ctx: RpcContext, userId: number, flowId: number, payload: JsonObject) => engine.triggerFlowManually(ctx, userId, flowId, payload)),
   },
 })
 

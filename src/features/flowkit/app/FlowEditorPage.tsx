@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Check, Clock, Copy, History, KeyRound, Play, Plus, Save, Search, Terminal, Trash2, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Clock, Copy, Download, ExternalLink, History, KeyRound, Play, Plus, Save, Search, Terminal, Trash2, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AppFieldDef, AppMeta, AppOperationMeta, Connection, FlowDetail, Step, StepType } from '@/features/flowkit/contract'
+import { buildFlowExport } from '@/features/flowkit/templates'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
@@ -161,6 +162,20 @@ export default function FlowEditorPage() {
   )
 
   const webhookUrl = flow ? `${window.location.origin}/api/hooks/${flow.hook_token}` : ''
+  const publicFormUrl = flow ? `${window.location.origin}/f/${flow.hook_token}` : ''
+
+  function exportFlowJson() {
+    if (!flow) return
+    const text = JSON.stringify(buildFlowExport(flow), null, 2)
+    const blob = new Blob([text], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${flow.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'flow'}.flowkit.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Alur diekspor ke JSON (tanpa rahasia & koneksi).')
+  }
 
   async function saveFlowName() {
     if (!flow || !flowName.trim() || flowName.trim() === flow.name) return
@@ -497,6 +512,7 @@ export default function FlowEditorPage() {
     ? apps.find(a => a.key === triggerStep.app_key)?.triggers.find(t => t.key === triggerStep.action_key)
     : undefined
   const hasWebhookTrigger = triggerOpMeta?.triggerMode === 'webhook'
+  const hasFormTrigger = triggerOpMeta?.triggerMode === 'form'
   const webhookOp = apps.find(a => a.key === 'webhook')?.triggers[0]
   const schedulerOp = apps.find(a => a.key === 'scheduler')?.triggers[0]
 
@@ -536,6 +552,14 @@ export default function FlowEditorPage() {
             <Button size="sm" variant="outline" asChild>
               <Link to={`/app/executions?flowId=${flow.id}`}><History className="size-3.5" />Riwayat</Link>
             </Button>
+            <Button size="sm" variant="outline" onClick={exportFlowJson}>
+              <Download className="size-3.5" />Ekspor JSON
+            </Button>
+            {hasFormTrigger && (
+              <Button size="sm" variant="outline" asChild>
+                <a href={publicFormUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" />Buka formulir</a>
+              </Button>
+            )}
             {hasWebhookTrigger && (
               <>
                 <Button
@@ -675,6 +699,32 @@ export default function FlowEditorPage() {
                 <Input id="step-label" value={stepName} onChange={e => { setStepName(e.target.value); setDirty(true) }} />
               </div>
 
+              {selectedOp.op.triggerMode === 'form' && selectedStep.type === 'trigger' && (
+                <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+                  <Label>URL Formulir Publik</Label>
+                  <div className="flex gap-2">
+                    <Input readOnly className="bg-background font-mono text-xs" value={publicFormUrl} />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(publicFormUrl)
+                        toast.success('URL formulir disalin.')
+                      }}
+                    >
+                      <Copy className="size-3.5" />
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" asChild>
+                      <a href={publicFormUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /></a>
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Aktifkan alur agar pengunjung dapat membuka halaman formulir ini.
+                  </p>
+                </div>
+              )}
+
               {selectedOp.op.triggerMode === 'webhook' && selectedStep.type === 'trigger' && (
                 <div className="space-y-2 rounded-md border bg-muted/20 p-3">
                   <Label>URL Webhook</Label>
@@ -758,6 +808,32 @@ export default function FlowEditorPage() {
               <div className="space-y-4">
                 {selectedOp.op.fields.map(renderField)}
               </div>
+
+              {selectedOp.op.triggerMode === 'form' && selectedStep.type === 'trigger' && (
+                <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+                  <Label>URL Formulir Publik</Label>
+                  <div className="flex gap-2">
+                    <Input readOnly className="bg-background font-mono text-xs" value={publicFormUrl} />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(publicFormUrl)
+                        toast.success('URL formulir disalin.')
+                      }}
+                    >
+                      <Copy className="size-3.5" />
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" asChild>
+                      <a href={publicFormUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /></a>
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Aktifkan alur agar pengunjung dapat membuka halaman formulir ini.
+                  </p>
+                </div>
+              )}
 
               {selectedOp.op.triggerMode === 'webhook' && selectedStep.type === 'trigger' && (
                 <div className="space-y-1.5">

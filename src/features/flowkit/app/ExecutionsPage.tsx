@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Copy, ExternalLink, History, RefreshCw } from 'lucide-react'
@@ -43,7 +43,46 @@ export default function ExecutionsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const flowFilter = searchParams.get('flowId') || 'all'
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [liveConnected, setLiveConnected] = useState(false)
   const view = useViewParam('view')
+
+  // Live execution updates via Durable Object hibernatable WebSocket
+  useEffect(() => {
+    let closed = false
+    let ws: WebSocket | null = null
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let pingTimer: ReturnType<typeof setInterval> | null = null
+
+    function connectWs() {
+      if (closed) return
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+      ws = new WebSocket(`${proto}//${window.location.host}/api/flowkit/ws`)
+      ws.onopen = () => {
+        setLiveConnected(true)
+        pingTimer = setInterval(() => {
+          if (ws?.readyState === WebSocket.OPEN) ws.send('ping')
+        }, 25_000)
+      }
+      ws.onmessage = (event) => {
+        if (event.data === 'pong') return
+        void queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('/api/flowkit/executions') })
+      }
+      ws.onclose = () => {
+        setLiveConnected(false)
+        if (pingTimer) clearInterval(pingTimer)
+        if (!closed) timer = setTimeout(connectWs, 3_000)
+      }
+      ws.onerror = () => ws?.close()
+    }
+
+    connectWs()
+    return () => {
+      closed = true
+      if (timer) clearTimeout(timer)
+      if (pingTimer) clearInterval(pingTimer)
+      ws?.close()
+    }
+  }, [])
 
   function setFlowFilter(next: string) {
     setSearchParams(current => {
@@ -74,9 +113,12 @@ export default function ExecutionsPage() {
         title="Riwayat Eksekusi"
         description="Pantau setiap eksekusi alur beserta input, output JSON, dan galat pada tiap langkah."
         actions={
-          <Button variant="outline" size="sm" onClick={() => void queryClient.invalidateQueries({ queryKey: [listUrl] })} disabled={isFetching}>
-            <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />Muat ulang
-          </Button>
+          <div className="flex items-center gap-2">
+            {liveConnected && <Badge variant="success">● Live</Badge>}
+            <Button variant="outline" size="sm" onClick={() => void queryClient.invalidateQueries({ queryKey: [listUrl] })} disabled={isFetching}>
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />Muat ulang
+            </Button>
+          </div>
         }
       />
 

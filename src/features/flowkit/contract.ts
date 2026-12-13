@@ -116,7 +116,7 @@ export type AppOperationMeta = {
   name: string
   description: string
   type: StepType
-  triggerMode?: 'webhook' | 'schedule' | 'poll'
+  triggerMode?: 'webhook' | 'schedule' | 'poll' | 'form'
   fields: AppFieldDef[]
 }
 

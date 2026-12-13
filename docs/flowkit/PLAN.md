@@ -54,8 +54,9 @@ Contract: [SPEC.md](SPEC.md). Session status: [HANDOFF.md](HANDOFF.md).
 
 ## Phase 4 — Extended Platform Features (Post-MVP)
 
-- [ ] Public Forms trigger (`/f/:slug` SSR page + public submission endpoint).
-- [ ] Flow JSON export/import and starter templates.
-- [ ] Live execution feed via WebSocket (`afterWrite` pattern from `usecase/qris-bridge`).
-- [ ] MCP server tools (`tools.ts`) to trigger selected flows from AI clients.
-- [ ] Safe AST expression action (no `eval`) for lightweight data transformations.
+- [x] **4.1 Public Forms trigger**: Built-in `form` app (`apps/forms.ts`) + zero-JS SSR public form at `/f/:token` (`routes/public/f/[token].tsx`) with server-side validation and direct flow execution (`flowkitHandleFormSubmit`).
+- [x] **4.2 Flow JSON export/import & starter templates**: Portable JSON export (`buildFlowExport`, stripping tokens/secrets/connections), `POST /api/flowkit/flows/import`, 4 curated Indonesian starter templates (`templates.ts`), and **Template & Impor** dialog on `/app/flows` + **Ekspor JSON** button in Flow Editor.
+- [x] **4.3 Live execution updates via WebSocket**: Hibernatable Durable Object WebSockets (`live.ts`, `init`/`fetch` hooks, `/api/flowkit/ws`) pushing `execution_updated` events to `/app/executions` with automatic refresh and `● Live` badge.
+- [x] **4.4 MCP server tools (`tools.ts`)**: Exposes `flowkit.listFlows`, `flowkit.listExecutions`, and `flowkit.triggerFlow` through the starter's MCP server with ownership isolation and Indonesian consent lines.
+- [x] **4.5 Safe AST expression action**: Eval-free recursive-descent parser & evaluator (`apps/expression.ts`) supporting arithmetic, comparisons, logic, ternary, nullish `??`, and pure built-in functions while blocking prototype traversal.
+- [x] **4.6 Verification**: Added `src/features/flowkit/phase4.test.ts`; passed `init-project --check`, `bun run check`, `bun run build` (`310.25 kB` gzip Worker), and full `bun run test`.

@@ -526,6 +526,73 @@ export function saveStepTestOutput(sql: SqlStorage, stepId: number, output: unkn
   sql.exec('UPDATE flowkit_steps SET last_test_json = ?, updated_at = ? WHERE id = ?', truncateJson(output), now, stepId)
 }
 
+export type PublicFormConfig = {
+  flowId: number
+  title: string
+  description: string
+  submitLabel: string
+  successMessage: string
+  fields: JsonValue
+}
+
+/** Public form config for an active flow whose trigger is `form.submission`. */
+export function getPublicForm(sql: SqlStorage, hookToken: string): PublicFormConfig | null {
+  const found = getFlowByHookToken(sql, hookToken)
+  if (!found || found.flow.status !== 'active') return null
+  const trigger = found.steps.find(s => s.type === 'trigger' && s.app_key === 'form' && s.action_key === 'submission')
+  if (!trigger) return null
+  const p = parseJsonSafe<Record<string, unknown>>(trigger.parameters_json, {})
+  return {
+    flowId: found.flow.id,
+    title: typeof p.title === 'string' && p.title.trim() ? p.title.trim() : found.flow.name,
+    description: typeof p.description === 'string' ? p.description : '',
+    submitLabel: typeof p.submitLabel === 'string' && p.submitLabel.trim() ? p.submitLabel.trim() : 'Kirim',
+    successMessage: typeof p.successMessage === 'string' && p.successMessage.trim()
+      ? p.successMessage.trim()
+      : 'Terima kasih! Data Anda telah kami terima.',
+    fields: (p.fields ?? null) as JsonValue,
+  }
+}
+
+/** Import a flow from portable JSON (or a starter template) as a new draft flow. */
+export function importFlow(
+  sql: SqlStorage,
+  userId: number,
+  input: { name: string; steps: StepInput[] },
+  now = Date.now(),
+): { flow: FlowDetail } | { error: string; status: number } {
+  const maxSteps = getSetting(sql, 'flowkit.maxSteps')
+  if (input.steps.length > maxSteps) {
+    return { error: `Maksimal ${maxSteps} langkah per alur.`, status: 400 }
+  }
+  for (const s of input.steps) {
+    if (!getOperation(s.app_key, s.type, s.action_key)) {
+      return { error: `Operasi "${s.app_key}.${s.action_key}" tidak dikenal.`, status: 400 }
+    }
+  }
+  const hookToken = `wh_${randomHex(16)}`
+  sql.exec(
+    `INSERT INTO flowkit_flows (user_id, folder_id, name, status, hook_token, hook_secret_enc, created_at, updated_at)
+     VALUES (?, NULL, ?, 'draft', ?, NULL, ?, ?)`,
+    userId, input.name, hookToken, now, now,
+  )
+  const flowId = lastInsertId(sql)
+
+  let actionPos = 1
+  for (const s of input.steps) {
+    const op = getOperation(s.app_key, s.type, s.action_key)!
+    const position = s.type === 'trigger' ? 0 : actionPos++
+    sql.exec(
+      `INSERT INTO flowkit_steps (flow_id, position, type, app_key, action_key, name, connection_id, parameters_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+      flowId, position, s.type, s.app_key, s.action_key, s.name ?? op.name, JSON.stringify(s.parameters ?? {}), now, now,
+    )
+  }
+
+  const detail = getFlowDetail(sql, userId, flowId)!
+  return { flow: detail }
+}
+
 /* =========================================================================
  * Datastore (per user)
  * ========================================================================= */

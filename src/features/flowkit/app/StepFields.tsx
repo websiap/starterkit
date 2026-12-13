@@ -273,5 +273,12 @@ export function summarizeStep(step: Step): string {
   if (step.app_key === 'discord') {
     return 'Webhook Discord'
   }
+  if (step.app_key === 'expression') {
+    return typeof p.expression === 'string' && p.expression.trim() ? p.expression.trim() : 'Ekspresi belum diisi'
+  }
+  if (step.app_key === 'form') {
+    const count = Array.isArray(p.fields) ? p.fields.length : 0
+    return `${String(p.title ?? 'Formulir Publik')} • ${count} field`
+  }
   return `${step.app_key}.${step.action_key}`
 }
