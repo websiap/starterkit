@@ -1,17 +1,18 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, Globe, Loader2, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { ArrowLeft, CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, Globe, Loader2, Plus, Search, Sparkles } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { kitNamespaceTitle, releaseSize, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
+import { APP_CATEGORIES, kitNamespaceTitle, releaseSize, type AppCategory, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
 import { AppIcon } from './AppIcon'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient, type Cf } from '../deploy/cloudflare'
@@ -19,7 +20,7 @@ import { accountSubdomain, inspectInstalled, install, VECTORIZE_PERMISSION, WORK
 import { vectorizeIndexes } from '../deploy/script'
 import { activeToken, connectionFor, isActive } from '../deploy/connections'
 import { finishOAuth } from '../deploy/oauth'
-import { Connect, download, getJson, isWanted, useAddToken, useConnections, useVault, type Wanted } from './Connect'
+import { Connect, CopyButton, download, getJson, isWanted, useAddToken, useConnections, useVault, type Wanted } from './Connect'
 import { until } from './Accounts'
 import { canVectorize, loadRelease, probeHost, recordInstallation, resourcesNote, StepList, waitingSteps } from './Upgrade'
 import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
@@ -32,13 +33,34 @@ function wantedFromUrl(): Wanted {
   return { app: params.get('app') ?? '', worker: params.get('worker') ?? '', account: params.get('account') ?? undefined }
 }
 
-function Section({ number, title, description, children, active }: { number: number; title: string; description?: string; children: React.ReactNode; active: boolean }) {
-  return <Card className={active ? '' : 'opacity-60'} aria-current={active ? 'step' : undefined}>
-    <CardHeader>
-      <CardTitle className="flex items-center gap-3"><span className="grid size-7 place-items-center rounded-full bg-primary text-sm text-primary-foreground">{number}</span>{title}</CardTitle>
-      {description && <CardDescription>{description}</CardDescription>}
+function Section({ number, title, description, summary, action, children, active, done = false, sectionRef }: {
+  number: number
+  title: string
+  description?: string
+  summary?: ReactNode
+  action?: ReactNode
+  children?: ReactNode
+  active: boolean
+  done?: boolean
+  sectionRef?: RefObject<HTMLDivElement | null>
+}) {
+  return <Card ref={sectionRef} className={`scroll-mt-20 transition-colors ${active ? 'border-primary/40 shadow-xs' : done ? 'bg-muted/20' : 'opacity-60'}`} aria-current={active ? 'step' : undefined}>
+    <CardHeader className={done ? 'py-4' : undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className={`grid size-7 shrink-0 place-items-center rounded-full text-sm font-medium ${done ? 'bg-primary/15 text-primary' : active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+            {done ? <CheckCircle2 className="size-4" /> : number}
+          </span>
+          <div className="min-w-0">
+            <CardTitle className="text-base sm:text-lg">{title}</CardTitle>
+            {done && summary && <div className="mt-0.5 text-sm text-muted-foreground">{summary}</div>}
+          </div>
+        </div>
+        {action}
+      </div>
+      {!done && description && <CardDescription>{description}</CardDescription>}
     </CardHeader>
-    {children}
+    {!done && children}
   </Card>
 }
 
@@ -80,6 +102,8 @@ export default function Installer() {
   const connection = accountId ? connectionFor(accountId) : null
   const adding = useAddToken()
   const [releases, setReleases] = useState<Offer[] | null>(null)
+  const [category, setCategory] = useState<AppCategory | null>(null)
+  const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<Offer | null>(null)
   const [bundle, setBundle] = useState<Bundle | null>(null)
   const [workerName, setWorkerName] = useState('')
@@ -112,6 +136,21 @@ export default function Installer() {
   const kitNeeded = !installed || (!!secrets && Object.keys(secrets).length > 0)
   const ready = !!secrets && (kitSaved || !!kitStored || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
   const stage: Stage = !cf ? 'connect' : !picked || !bundle ? 'choose' : !ready || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
+  const stageRefs: Record<Stage, RefObject<HTMLDivElement | null>> = {
+    connect: useRef<HTMLDivElement>(null),
+    choose: useRef<HTMLDivElement>(null),
+    configure: useRef<HTMLDivElement>(null),
+    install: useRef<HTMLDivElement>(null),
+  }
+  const previousStage = useRef<Stage>(stage)
+  useEffect(() => {
+    const order: Stage[] = ['connect', 'choose', 'configure', 'install']
+    if (order.indexOf(stage) > order.indexOf(previousStage.current)) {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      stageRefs[stage].current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    }
+    previousStage.current = stage
+  }, [stage])
 
   // Closing the tab mid-install would leave Cloudflare half configured until the next retry.
   const installing = stage === 'install' && busy
@@ -263,58 +302,110 @@ export default function Installer() {
   const typedList = bundle ? typedSecrets(bundle.release).filter(secret => !kept.includes(secret.name)) : []
   const generated = bundle ? [...bundle.release.secrets.filter(secret => secret.generate && !kept.includes(secret.name)).map(secret => secret.name), ...(installed ? [] : [SETUP_CODE])] : []
   const upgrading = !!installed
+  const activeError = error || adding.error
+  const categories = useMemo(() => (Object.keys(APP_CATEGORIES) as AppCategory[]).filter(key => releases?.some(entry => entry.category === key)), [releases])
+  const filteredReleases = useMemo(() => {
+    if (!releases) return []
+    const needle = search.trim().toLowerCase()
+    return releases.filter(entry => (!category || entry.category === category)
+      && (!needle || entry.title.toLowerCase().includes(needle) || entry.usecase.toLowerCase().includes(needle) || (entry.description ?? '').toLowerCase().includes(needle)))
+  }, [releases, category, search])
+  const wantedOffer = wanted.app ? releases?.find(entry => entry.usecase === wanted.app) : null
+  const resourceText = bundle && WORKER_NAME.test(workerName) ? resourcesNote(bundle, workerName) : ''
+  const errorBox = activeError && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{activeError}</AlertDescription></Alert>
 
-  return <div className="max-w-3xl space-y-6">
-    <header className="space-y-2">
+  return <div className="max-w-3xl space-y-5">
+    <header className="space-y-1.5">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pasang aplikasi ke akun Cloudflare Anda</h1>
       <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Websiap tidak menyimpan rahasia aplikasi, dan tidak bisa membaca token Anda.</p>
     </header>
 
-    {(error || adding.error) && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{error || adding.error}</AlertDescription></Alert>}
+    {!cf && wanted.app && <Alert>
+      <Sparkles />
+      <AlertTitle>Anda akan memasang {wantedOffer?.title ?? wanted.app}</AlertTitle>
+      <AlertDescription>Hubungkan akun Cloudflare Anda terlebih dahulu, lalu pengaturan aplikasi ini akan terbuka otomatis.</AlertDescription>
+    </Alert>}
+
+    {!config && activeError && errorBox}
     {adding.dialog}
 
-    <Section number={1} title="Hubungkan Cloudflare" active={stage === 'connect'}
-      description={cf && connection && account ? `Terhubung ke akun ${account.name}${connection.via === 'oauth' ? ' (berlaku sampai ' + new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}.` : undefined}>
-      {!config ? <CardContent><Loader2 className="animate-spin" /></CardContent>
-        : !cf ? <CardContent className="space-y-5">
+    <Section number={1} title="Hubungkan Cloudflare" active={stage === 'connect'} done={!!cf} sectionRef={stageRefs.connect}
+      summary={cf && connection && account ? <span>{account.name}{connection.via === 'oauth' ? ` · berlaku sampai ${new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : ''}</span> : undefined}
+      action={cf && !busy && stage !== 'install' ? <Button type="button" variant="outline" size="sm" onClick={() => setAccountId('')}>Ganti akun</Button> : undefined}>
+      {!config ? <CardContent><p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memuat konfigurasi…</p></CardContent>
+        : !cf ? <CardContent className="space-y-4">
+          {activeError && errorBox}
           {accounts.length > 0 ? <>
             <AccountPicker accounts={accounts} onPick={setAccountId} />
-            {connectingOther ? <div className="space-y-3">
-              <p className="text-sm font-medium">Hubungkan akun lain</p>
+            {connectingOther ? <div className="space-y-3 border-t pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">Hubungkan akun lain</p>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setConnectingOther(false)}>Batal</Button>
+              </div>
               {connect}
-            </div> : <Button variant="ghost" size="sm" onClick={() => setConnectingOther(true)}><Plus />Hubungkan akun lain</Button>}
+            </div> : <Button variant="outline" size="sm" onClick={() => setConnectingOther(true)}><Plus />Hubungkan akun lain</Button>}
           </> : connect}
         </CardContent> : null}
-      {cf && !busy && stage !== 'install' && <CardFooter><button type="button" className="text-sm underline" onClick={() => setAccountId('')}>Ganti akun atau token</button></CardFooter>}
     </Section>
 
-    <Section number={2} title="Pilih aplikasi" active={stage === 'choose'}>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
-        {releases === null ? <Loader2 className="animate-spin" />
+    <Section number={2} title="Pilih aplikasi" active={stage === 'choose'} done={!!picked && !!bundle} sectionRef={stageRefs.choose}
+      summary={picked && <span className="flex items-center gap-2"><span className="font-medium text-foreground">{picked.title}</span><span>v{picked.version}</span></span>}
+      action={picked && bundle && !busy && stage !== 'install' ? <Button type="button" variant="outline" size="sm" onClick={() => { setPicked(null); setBundle(null); resetSecrets(); setError('') }}>Ubah</Button> : undefined}>
+      {stage === 'choose' && <CardContent className="space-y-4">
+        {activeError && errorBox}
+        {releases === null ? <div className="grid gap-3 sm:grid-cols-2">
+          {Array.from({ length: 4 }, (_, index) => <div key={index} className="space-y-3 rounded-lg border p-4">
+            <div className="flex items-center gap-3"><Skeleton className="size-9 rounded-xl" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-5 w-12 rounded-full" /></div>
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>)}
+        </div>
           : !releases.length ? <p className="text-sm text-muted-foreground">Belum ada aplikasi yang bisa dipasang.</p>
-          : releases.map(release => {
-            const selected = picked?.usecase === release.usecase
-            return <button key={release.usecase} type="button" disabled={stage === 'connect' || stage === 'install' || busy} onClick={() => void choose(release.usecase)}
-              className={`rounded-lg border p-4 text-left transition enabled:hover:border-primary disabled:cursor-not-allowed ${selected ? 'border-primary ring-2 ring-primary/30' : ''}`}>
-              <span className="flex items-center gap-3"><AppIcon icon={release.icon} className="size-9" /><span className="flex-1 font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
-              {release.description && <span className="mt-1 block text-sm text-muted-foreground">{release.description}</span>}
-              <span className="mt-2 block text-xs text-muted-foreground">{releaseSize(release)}{release.r2Buckets.length ? ' · memakai R2' : ''}{release.vectorize?.length ? ' · memakai Vectorize' : ''}</span>
-              {selected && busy && !bundle && <span className="mt-2 flex items-center gap-2 text-xs"><Loader2 className="size-3 animate-spin" />Mengunduh…</span>}
-            </button>
-          })}
-      </CardContent>
+          : <>
+            {(releases.length >= 4 || categories.length > 1) && <div className="space-y-3">
+              {releases.length >= 4 && <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari aplikasi…" aria-label="Cari aplikasi" className="pl-9" />
+              </div>}
+              {categories.length > 1 && <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <Button type="button" size="sm" variant={category === null ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setCategory(null)}>Semua</Button>
+                {categories.map(key => <Button key={key} type="button" size="sm" variant={category === key ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setCategory(key)}>{APP_CATEGORIES[key]}</Button>)}
+              </div>}
+            </div>}
+            {!filteredReleases.length ? <p className="py-6 text-center text-sm text-muted-foreground">Tidak ada aplikasi yang cocok.</p>
+              : <div className="grid gap-3 sm:grid-cols-2">{filteredReleases.map(release => {
+                const selected = picked?.usecase === release.usecase
+                return <button key={release.usecase} type="button" disabled={busy} onClick={() => void choose(release.usecase)}
+                  className={`flex flex-col rounded-lg border p-4 text-left transition enabled:hover:border-primary disabled:cursor-not-allowed ${selected ? 'border-primary ring-2 ring-primary/30' : ''}`}>
+                  <span className="flex items-center gap-3"><AppIcon icon={release.icon} className="size-9" /><span className="min-w-0 flex-1 truncate font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
+                  {release.description && <span className="mt-2 block text-sm text-muted-foreground">{release.description}</span>}
+                  <span className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {release.category && <Badge variant="outline" className="text-[11px]">{APP_CATEGORIES[release.category]}</Badge>}
+                    {release.r2Buckets.length > 0 && <Badge variant="outline" className="text-[11px]">Perlu R2</Badge>}
+                    {(release.vectorize?.length ?? 0) > 0 && <Badge variant="outline" className="text-[11px]">Pakai AI · Vectorize</Badge>}
+                  </span>
+                  <span className="mt-2 block text-xs text-muted-foreground">{releaseSize(release)}</span>
+                  {selected && busy && !bundle && <span className="mt-2 flex items-center gap-2 text-xs text-primary"><Loader2 className="size-3 animate-spin" />Mengunduh paket rilis…</span>}
+                </button>
+              })}</div>}
+          </>}
+      </CardContent>}
     </Section>
 
-    <Section number={3} title="Atur aplikasi" active={stage === 'configure'}>
-      {bundle && stage !== 'install' && <CardContent className="space-y-5">
+    <Section number={3} title="Atur aplikasi" active={stage === 'configure'} done={stage === 'install'} sectionRef={stageRefs.configure}
+      summary={bundle && <span><code>{workerName}.{subdomain ?? '<subdomain>'}.workers.dev</code></span>}>
+      {bundle && stage === 'configure' && <CardContent className="space-y-5">
         <form className="space-y-4" onSubmit={prepare}>
           <fieldset disabled={busy || !!secrets} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="worker-name">Nama Worker</Label>
-              <Input id="worker-name" value={workerName} onChange={event => setWorkerName(event.target.value.toLowerCase())} pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" required maxLength={63} aria-describedby="worker-name-help" />
-              {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa nama…</p>}
+              <Input id="worker-name" value={workerName} onChange={event => setWorkerName(event.target.value.toLowerCase())} pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" required maxLength={63} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" aria-describedby="worker-name-help" />
+              {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa ketersediaan nama…</p>}
               {nameProblem && <p className="text-xs text-destructive" role="alert">{nameProblem}</p>}
-              <p id="worker-name-help" className="text-xs text-muted-foreground">Menjadi alamat <code>{workerName || 'nama'}.{subdomain ?? '<subdomain>'}.workers.dev</code>.{subdomain === null ? ' Akun ini belum punya subdomain workers.dev; dibuat otomatis saat dipasang.' : ''} Tidak bisa diganti setelah dipasang.{WORKER_NAME.test(workerName) && resourcesNote(bundle, workerName) ? ` ${resourcesNote(bundle, workerName)}` : ''}</p>
+              <div id="worker-name-help" className="space-y-2">
+                <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">Alamat web: <code className="font-medium break-all text-foreground">https://{workerName || 'nama'}.{subdomain ?? '<subdomain>'}.workers.dev</code>{subdomain === null ? ' (subdomain dibuat otomatis saat dipasang).' : '.'} Tidak bisa diganti setelah dipasang.</p>
+                {resourceText && <p className="rounded-md border bg-card px-3 py-2 text-xs text-muted-foreground">{resourceText}</p>}
+              </div>
             </div>
             {typedList.map(secret => {
               const value = typed[secret.name] ?? ''
@@ -336,16 +427,17 @@ export default function Installer() {
                 {picked?.notes && <p className="whitespace-pre-line">Yang baru: {picked.notes}</p>}
               </AlertDescription>
             </Alert>}
-            {!secrets && <Button type="submit" disabled={checking || !!nameProblem}>{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}
+            {activeError && !secrets && errorBox}
+            {!secrets && <Button type="submit" className="w-full sm:w-auto" disabled={checking || !!nameProblem}>{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}
             {!secrets && busy && <p className="text-xs text-muted-foreground">Menyimpan kit pemulihan ke akun Cloudflare Anda…</p>}
           </fieldset>
         </form>
         {secrets && <div className="space-y-3 rounded-lg border p-4">
           {installed && !!installed.newMigrations.length && <div className="space-y-2">
             <p className="text-sm">Versi {bundle.release.version} mengubah struktur database ({installed.newMigrations.join(', ')}). Perubahan ini tidak bisa dibatalkan, jadi buat backup dulu di <a className="underline" href={`https://${installed.host}/admin/backup`} target="_blank" rel="noreferrer">Admin &gt; Backup</a> aplikasi Anda.</p>
-            <div className="flex items-center gap-2">
-              <Checkbox id="backed-up" checked={backedUp} onCheckedChange={checked => setBackedUp(checked === true)} />
-              <Label htmlFor="backed-up">Saya sudah membuat dan menyimpan backup</Label>
+            <div className="flex items-start gap-2">
+              <Checkbox id="backed-up" className="mt-0.5" checked={backedUp} onCheckedChange={checked => setBackedUp(checked === true)} />
+              <Label htmlFor="backed-up" className="font-normal">Saya sudah membuat dan menyimpan backup</Label>
             </div>
           </div>}
           {kitNeeded && kitStored && <div className="space-y-2">
@@ -355,32 +447,36 @@ export default function Installer() {
           {kitNeeded && !kitStored && <>
             <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} Websiap tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
             <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
-            <div className="flex items-center gap-2">
-              <Checkbox id="kit-saved" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
-              <Label htmlFor="kit-saved">Saya sudah menyimpan kit pemulihan di tempat aman</Label>
+            <div className="flex items-start gap-2">
+              <Checkbox id="kit-saved" className="mt-0.5" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
+              <Label htmlFor="kit-saved" className="font-normal">Saya sudah menyimpan kit pemulihan di tempat aman</Label>
             </div>
           </>}
-          <div className="flex gap-2">
-            <Button disabled={!ready || busy} onClick={() => void run()}>{upgrading ? 'Perbarui' : 'Pasang'} {bundle.release.title}</Button>
+          {activeError && errorBox}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button className="flex-1 sm:flex-none" disabled={!ready || busy} onClick={() => void run()}>{upgrading ? 'Perbarui' : 'Pasang'} {bundle.release.title}</Button>
             <Button variant="ghost" onClick={resetSecrets}>Ubah</Button>
           </div>
         </div>}
       </CardContent>}
     </Section>
 
-    <Section number={4} title={upgrading ? 'Perbarui' : 'Pasang'} active={stage === 'install'}>
+    <Section number={4} title={upgrading ? 'Perbarui' : 'Pasang'} active={stage === 'install'} sectionRef={stageRefs.install}>
       {stage === 'install' && <CardContent className="space-y-4">
         <StepList steps={steps} />
         {busy && <p className="text-xs text-muted-foreground">Jangan tutup halaman ini sampai selesai.</p>}
+        {activeError && errorBox}
         {!busy && !result && <Button onClick={() => void run()}>Coba lagi</Button>}
         {result && recordProblem && <Alert><CircleAlert /><AlertTitle>Belum tercatat di Aplikasi saya</AlertTitle><AlertDescription>{recordProblem} Aplikasinya sendiri sudah berjalan; memperbaruinya nanti akan mencatatnya.</AlertDescription></Alert>}
-        {result && !recordProblem && <p className="text-sm text-muted-foreground">Tercatat di <Link className="underline" to="/app">Aplikasi saya</Link>.</p>}
         {result && secrets && installed && <Alert>
           <CheckCircle2 />
           <AlertTitle>{bundle?.release.title} diperbarui ke versi {bundle?.release.version} di {result.host}</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>Akun, data, dan rahasia Anda tidak berubah.</p>
-            <Button asChild><a href={result.url} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi</a></Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild><a href={result.url} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi</a></Button>
+              <CopyButton text={result.url} label="Salin alamat" toastMessage="Alamat aplikasi disalin." size="default" />
+            </div>
           </AlertDescription>
         </Alert>}
         {result && secrets && !installed && <Alert>
@@ -388,12 +484,20 @@ export default function Installer() {
           <AlertTitle>{bundle?.release.title} terpasang di {result.host}</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>Buat admin pertama sekarang. Kode setup sudah diisi otomatis; salinannya ada di kit pemulihan.</p>
-            <Button asChild><a href={`${result.url}/setup#setup=${secrets[SETUP_CODE]}`} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi dan buat admin</a></Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild><a href={`${result.url}/setup#setup=${secrets[SETUP_CODE]}`} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi dan buat admin</a></Button>
+              <CopyButton text={result.url} label="Salin alamat" toastMessage="Alamat aplikasi disalin." size="default" />
+            </div>
           </AlertDescription>
         </Alert>}
-        {result && <Button asChild variant="outline">
-          <Link to={`/app/domain?account=${accountId}&worker=${encodeURIComponent(workerName)}`}><Globe />Pasang domain sendiri</Link>
-        </Button>}
+        {result && <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to={`/app/domain?account=${accountId}&worker=${encodeURIComponent(workerName)}`}><Globe />Pasang domain sendiri</Link>
+          </Button>
+          <Button asChild variant="ghost">
+            <Link to="/app"><ArrowLeft />Kembali ke Aplikasi saya</Link>
+          </Button>
+        </div>}
       </CardContent>}
     </Section>
   </div>

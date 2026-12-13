@@ -4,6 +4,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { Check, ChevronRight, Copy, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
@@ -151,6 +152,7 @@ function Permissions({ oauth }: { oauth: boolean }) {
 export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = false }: { config: InstallerConfig; onConnected: (token: NewToken) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted; apiOnly?: boolean }) {
   const [token, setToken] = useState('')
   const [remember, setRemember] = useState(false)
+  const [showTokenMobile, setShowTokenMobile] = useState(false)
   const vault = useVault()
   const oauth = !!config.oauthClientId && !apiOnly
   function submit(event: FormEvent) {
@@ -160,18 +162,27 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
   const card = 'flex flex-col gap-3 rounded-lg border p-4'
   return <div className="space-y-3">
     <div className={oauth ? 'grid gap-3 md:grid-cols-2' : ''}>
-      {oauth && <div className={card}>
-        <div className="space-y-1">
-          <h3 className="flex items-center gap-2 font-medium"><LogIn className="size-4" />Login Cloudflare</h3>
+      {oauth && <div className={`${card} border-primary/30 bg-primary/[0.02]`}>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="flex items-center gap-2 font-medium"><LogIn className="size-4" />Login Cloudflare</h3>
+            <Badge variant="secondary" className="text-[11px]">Direkomendasikan · 1 klik</Badge>
+          </div>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
             <li>Paling cepat, cukup izinkan di Cloudflare</li>
             <li>Berlaku satu jam, hanya di tab ini</li>
             <li>Alamat di subdomain workers.dev</li>
           </ul>
         </div>
-        <Button className="mt-auto self-start" disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Hubungkan</Button>
+        <Button className="mt-auto w-full sm:w-auto sm:self-start" disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Hubungkan</Button>
       </div>}
-      <form className={card} onSubmit={submit}>
+
+      {oauth && !showTokenMobile && <Button type="button" variant="outline" size="sm" className="w-full justify-between md:hidden" onClick={() => setShowTokenMobile(true)}>
+        <span className="flex items-center gap-2"><KeyRound className="size-4" />Atau pakai API token (domain sendiri / sinkronisasi)</span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </Button>}
+
+      <form className={`${card} ${oauth && !showTokenMobile ? 'hidden md:flex' : ''}`} onSubmit={submit}>
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 font-medium"><KeyRound className="size-4" />API token</h3>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
@@ -180,7 +191,14 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
             <li>Bisa dipakai juga di perangkat lain</li>
           </ul>
         </div>
-        <Button size="sm" variant="outline" className="self-start" asChild><a href={apiTokenLink()} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
+        <div className="space-y-2 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+          <Button size="sm" variant="outline" className="w-full sm:w-auto" asChild><a href={apiTokenLink()} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
+          <ol className="list-decimal space-y-0.5 pl-4">
+            <li>Masuk ke Cloudflare lewat tombol di atas (izin sudah diisi otomatis).</li>
+            <li>Gulir ke bawah, tekan <strong>Continue to summary</strong> lalu <strong>Create Token</strong>.</li>
+            <li>Salin tokennya, lalu kembali ke halaman ini dan tempel di bawah.</li>
+          </ol>
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor="api-token">Tempel token</Label>
           <div className="flex gap-2">

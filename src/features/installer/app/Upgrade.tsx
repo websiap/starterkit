@@ -66,12 +66,29 @@ export const probeHost = (host: string) => getJson<Probe>(`/api/probe?host=${enc
 export type StepState = { state: 'waiting' | 'running' | 'done' | 'failed'; detail?: string }
 export const waitingSteps = () => Object.fromEntries(STEPS.map(step => [step.id, { state: 'waiting' }])) as Record<StepId, StepState>
 
+/** Extracts a determinate upload ratio when `detail` reports `done/total berkas`. */
+function uploadProgress(detail?: string): { done: number; total: number; percent: number } | null {
+  const match = detail?.match(/^(\d+)\/(\d+)\s+berkas$/)
+  if (!match) return null
+  const done = Number(match[1])
+  const total = Number(match[2])
+  if (!total || done > total) return null
+  return { done, total, percent: Math.round((done / total) * 100) }
+}
+
 export function StepList({ steps }: { steps: Record<StepId, StepState> }) {
-  return <ol className="space-y-2">{STEPS.map(step => {
+  return <ol className="space-y-2.5">{STEPS.map(step => {
     const state = steps[step.id]
+    const progress = state.state === 'running' ? uploadProgress(state.detail) : null
     return <li key={step.id} className="flex items-start gap-3 text-sm">
-      {state.state === 'done' ? <CheckCircle2 className="mt-0.5 size-4 text-primary" /> : state.state === 'running' ? <Loader2 className="mt-0.5 size-4 animate-spin" /> : state.state === 'failed' ? <CircleAlert className="mt-0.5 size-4 text-destructive" /> : <Circle className="mt-0.5 size-4 text-muted-foreground" />}
-      <span>{step.label}{state.detail && <span className={`block text-xs ${state.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{state.detail}</span>}</span>
+      {state.state === 'done' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : state.state === 'running' ? <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" /> : state.state === 'failed' ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+      <div className="min-w-0 flex-1 space-y-1">
+        <span>{step.label}</span>
+        {state.detail && <span className={`block text-xs ${state.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{state.detail}{progress ? ` (${progress.percent}%)` : ''}</span>}
+        {progress && <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={step.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
+          <div className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out" style={{ width: `${progress.percent}%` }} />
+        </div>}
+      </div>
     </li>
   })}</ol>
 }
