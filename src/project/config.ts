@@ -3,4 +3,13 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'PosJaga',
+  // The posjaga plugin serves /, /app, and /admin; there are no notes.
+  disabled: ['home', 'notes'],
+  // Officers type a PIN on a phone; admins keep a password.
+  memberPin: 6,
+  roleLabels: { member: 'Petugas', admin: 'Admin' },
+  mobileNav: { primary: ['/app', '/app/guests', '/app/history', '/admin', '/admin/reports', '/admin/guests', '/admin/incidents'] },
+  nav: { rename: { '/admin/users': 'Petugas & akun' } },
+  // `/` only leads to the app.
+  siteLink: false,
 } satisfies ProjectConfig

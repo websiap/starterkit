@@ -7,5 +7,6 @@
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "PosjagaDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PosjagaDb"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PosjagaDb"] }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "posjaga-files" }]
 }
