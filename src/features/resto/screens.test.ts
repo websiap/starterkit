@@ -1,0 +1,176 @@
+import { exports } from 'cloudflare:workers'
+import { describe, expect, it } from 'vitest'
+import { call, ORIGIN } from '../../../tests/helpers'
+import type { CustomerDisplayConfig, KioskCustomerView, KioskKitchenQueue, KioskState, OutletScreen } from './contract'
+import { api, setupCompany } from './test-helpers'
+
+function cookieOf(response: Response): string {
+  const raw = response.headers.get('set-cookie') ?? ''
+  return raw.split(';')[0] ?? ''
+}
+
+async function pairDevice() {
+  const res = await call('/api/kiosk/pair', { method: 'POST', body: {} })
+  expect(res.status).toBe(200)
+  const cookie = cookieOf(res)
+  expect(cookie).toMatch(/^resto_screen=[a-f0-9]{64}$/)
+  const body = await res.json<{ status: string; code: string; expiresAt: string }>()
+  expect(body.code).toMatch(/^\d{6}$/)
+  return { cookie, code: body.code }
+}
+
+describe('kiosk screens and interactive kitchen display', () => {
+  it('pairs a kitchen screen via 6-digit code, filters queue by stations, advances orders, and revokes cleanly', async () => {
+    const w = await setupCompany()
+    const base = `/api/resto/outlets/${w.a}`
+
+    // Create two stations and a product at station 1
+    const st1 = (await api<{ station: { id: number; name: string } }>(`${base}/stations`, w.boss.cookie, 'POST', { name: 'Panas' })).body.station
+    const st2 = (await api<{ station: { id: number; name: string } }>(`${base}/stations`, w.boss.cookie, 'POST', { name: 'Bar' })).body.station
+    const prod1 = (await api<{ product: { id: number } }>(`/api/resto/companies/${w.companyId}/products`, w.boss.cookie, 'POST', { name: 'Nasi Goreng' })).body.product
+    const prod2 = (await api<{ product: { id: number } }>(`/api/resto/companies/${w.companyId}/products`, w.boss.cookie, 'POST', { name: 'Es Kopi' })).body.product
+    await api(`${base}/menu/${prod1.id}`, w.boss.cookie, 'PUT', { price: 20000, published: true, available: true, stationId: st1.id })
+    await api(`${base}/menu/${prod2.id}`, w.boss.cookie, 'PUT', { price: 15000, published: true, available: true, stationId: st2.id })
+
+    // Unpaired device sees status=new, then pending after requesting a code
+    const fresh = await call('/api/kiosk/state')
+    expect(await fresh.json<KioskState>()).toEqual({ status: 'new' })
+
+    const device = await pairDevice()
+    const pending = await (await call('/api/kiosk/state', { cookie: device.cookie })).json<KioskState>()
+    expect(pending.status).toBe('pending')
+
+    // Cashier cannot approve a screen
+    expect((await api(`${base}/screens`, w.staff.cashier.cookie, 'POST', { code: device.code, name: 'TV Panas', kind: 'kitchen', stationIds: [st1.id] })).status).toBe(403)
+
+    // Supervisor approves the screen for station 1 only
+    const approved = await api<{ screen: OutletScreen }>(`${base}/screens`, w.staff.supervisor.cookie, 'POST', {
+      code: device.code,
+      name: 'TV Panas',
+      kind: 'kitchen',
+      stationIds: [st1.id],
+    })
+    expect(approved.status).toBe(201)
+    expect(approved.body.screen).toMatchObject({ name: 'TV Panas', kind: 'kitchen', stationIds: [st1.id], revoked: false })
+    const screenId = approved.body.screen.id
+
+    // Device state is now paired
+    const paired = await (await call('/api/kiosk/state', { cookie: device.cookie })).json<KioskState>()
+    expect(paired).toMatchObject({ status: 'paired', screen: { id: screenId, kind: 'kitchen', name: 'TV Panas', outletId: w.a } })
+
+    // Cashier submits a bill with items at both stations
+    const billRes = await api<{ bill: { id: number } }>(`${base}/bills`, w.staff.cashier.cookie, 'POST', { key: 'kds-bill-0001', serviceType: 'TAKEAWAY', serviceMode: 'POSTPAID' })
+    expect(billRes.status).toBe(201)
+    const bill = billRes.body.bill
+    const add1 = await api<{ bill: { items: { id: number }[] } }>(`${base}/bills/${bill.id}/items`, w.staff.cashier.cookie, 'POST', { productId: prod1.id, qty: 1 })
+    expect(add1.status).toBe(201)
+    const item1Id = add1.body.bill.items.at(-1)!.id
+    const add2 = await api<{ bill: { items: { id: number }[] } }>(`${base}/bills/${bill.id}/items`, w.staff.cashier.cookie, 'POST', { productId: prod2.id, qty: 1 })
+    expect(add2.status).toBe(201)
+    const item2Id = add2.body.bill.items.at(-1)!.id
+    expect((await api(`${base}/bills/${bill.id}/submit`, w.staff.cashier.cookie, 'POST', {})).status).toBe(200)
+
+    // Screen only sees station 1 item
+    const q1 = await call('/api/kiosk/kitchen/queue', { cookie: device.cookie })
+    expect(q1.status).toBe(200)
+    const queue = await q1.json<KioskKitchenQueue>()
+    expect(queue.screenName).toBe('TV Panas')
+    expect(queue.items.map(i => i.id)).toEqual([item1Id])
+
+    // Screen cannot advance station 2 item (403)
+    const forbidden = await call('/api/kiosk/kitchen/advance', {
+      method: 'POST',
+      cookie: device.cookie,
+      body: { to: 'READY', items: [{ id: item2Id, from: 'SENT' }] },
+    })
+    expect(forbidden.status).toBe(403)
+
+    // Screen interactively marks station 1 item as IN_PREP, then READY (two-step default)
+    const start = await call('/api/kiosk/kitchen/advance', {
+      method: 'POST',
+      cookie: device.cookie,
+      body: { to: 'IN_PREP', items: [{ id: item1Id, from: 'SENT' }] },
+    })
+    expect(start.status).toBe(200)
+
+    const ready = await call('/api/kiosk/kitchen/advance', {
+      method: 'POST',
+      cookie: device.cookie,
+      body: { to: 'READY', items: [{ id: item1Id, from: 'IN_PREP' }] },
+    })
+    expect(ready.status).toBe(200)
+
+    // Queue for station 1 is now empty
+    const q2 = await (await call('/api/kiosk/kitchen/queue', { cookie: device.cookie })).json<KioskKitchenQueue>()
+    expect(q2.items).toEqual([])
+
+    // Rename & revoke the screen, then verify device gets 401 and can be deleted
+    expect((await api(`${base}/screens/${screenId}`, w.staff.supervisor.cookie, 'PATCH', { name: 'TV Utama' })).status).toBe(200)
+    expect((await api(`${base}/screens/${screenId}`, w.staff.supervisor.cookie, 'DELETE')).status).toBe(404) // active cannot be deleted
+    expect((await api(`${base}/screens/${screenId}`, w.staff.supervisor.cookie, 'PATCH', { revoked: true })).status).toBe(200)
+
+    expect((await call('/api/kiosk/kitchen/queue', { cookie: device.cookie })).status).toBe(401)
+    expect((await api(`${base}/screens/${screenId}`, w.staff.supervisor.cookie, 'DELETE')).status).toBe(200)
+  })
+
+  it('pairs a customer display, saves config & promo slides, and streams the cashier active bill', async () => {
+    const w = await setupCompany()
+    const base = `/api/resto/outlets/${w.a}`
+
+    const device = await pairDevice()
+    const approved = await api<{ screen: OutletScreen }>(`${base}/screens`, w.staff.supervisor.cookie, 'POST', {
+      code: device.code,
+      name: 'Layar Kasir 1',
+      kind: 'customer',
+    })
+    expect(approved.status).toBe(201)
+
+    // Update customer display settings
+    const updated = await api<{ config: CustomerDisplayConfig }>(`${base}/customer-display`, w.staff.supervisor.cookie, 'PUT', {
+      enabled: true,
+      theme: 'dark',
+      showItems: true,
+      thankYouSeconds: 8,
+      slideSeconds: 10,
+      welcomeText: 'Halo selamat datang!',
+      tickerText: 'Diskon 10% hari ini',
+    })
+    expect(updated.status).toBe(200)
+    expect(updated.body.config).toMatchObject({ theme: 'dark', thankYouSeconds: 8, welcomeText: 'Halo selamat datang!', tickerText: 'Diskon 10% hari ini' })
+
+    // Upload a valid minimal PNG slide (multipart/form-data)
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
+    const form = new FormData()
+    form.append('file', new File([png], 'promo.png', { type: 'image/png' }))
+    const uploadRes = await exports.default.fetch(new Request(`${ORIGIN}${base}/customer-display/slides`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN, Cookie: w.staff.supervisor.cookie },
+      body: form,
+    }))
+    expect(uploadRes.status).toBe(201)
+    const { slide } = await uploadRes.json<{ slide: { id: number } }>()
+
+    // Paired customer screen can fetch the slide image
+    const imgRes = await call(`/api/kiosk/customer/slides/${slide.id}`, { cookie: device.cookie })
+    expect(imgRes.status).toBe(200)
+    expect(imgRes.headers.get('content-type')).toBe('image/png')
+
+    // Cashier creates a bill and sets it as active on customer display
+    const prod = (await api<{ product: { id: number } }>(`/api/resto/companies/${w.companyId}/products`, w.boss.cookie, 'POST', { name: 'Ayam Goreng' })).body.product
+    await api(`${base}/menu/${prod.id}`, w.boss.cookie, 'PUT', { price: 25000, published: true, available: true, skipKitchen: true })
+    const bill = (await api<{ bill: { id: number } }>(`${base}/bills`, w.staff.cashier.cookie, 'POST', { key: 'cds-bill-0001', serviceType: 'TAKEAWAY', serviceMode: 'POSTPAID' })).body.bill
+    expect((await api(`${base}/bills/${bill.id}/items`, w.staff.cashier.cookie, 'POST', { productId: prod.id, qty: 2 })).status).toBe(201)
+    expect((await api(`${base}/customer-display/active`, w.staff.cashier.cookie, 'PUT', { billId: bill.id })).status).toBe(200)
+
+    const viewRes = await call('/api/kiosk/customer/view', { cookie: device.cookie })
+    expect(viewRes.status).toBe(200)
+    const view = await viewRes.json<KioskCustomerView>()
+    expect(view.config.theme).toBe('dark')
+    expect(view.config.slides).toHaveLength(1)
+    expect(view.bill).toMatchObject({ id: bill.id, status: 'OPEN', total: 50000 })
+    expect(view.bill?.items).toHaveLength(1)
+
+    // Delete slide
+    expect((await api(`${base}/customer-display/slides/${slide.id}`, w.staff.supervisor.cookie, 'DELETE')).status).toBe(200)
+  })
+})

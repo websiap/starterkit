@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Skeleton } from '@/ui/components/skeleton'
 import type { Checklist, MeCompany, MeOutlet } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
-import { screenPath } from './navState'
+import ChecklistSheet, { type ChecklistStep } from './ChecklistSheet'
 import { OutletDay } from './Dashboard'
 
 const dismissKey = (outletId: number) => `resto.checklist.dismissed.${outletId}`
@@ -46,11 +46,12 @@ function Home({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
 
 function SetupChecklist({ company, outlet, checklist: c, onDismiss }: { company: MeCompany; outlet: MeOutlet; checklist: Checklist; onDismiss: () => void }) {
   const o = `/app/resto/o/${outlet.id}`
-  const items: { done: boolean; label: string; hint: string; action: string; to: string }[] = [
-    { done: c.menu, label: 'Menu', hint: 'Produk dengan harga yang dijual di outlet ini.', action: 'Tambah menu', to: screenPath('menu', company, outlet) },
-    { done: c.tables, label: 'Meja', hint: 'Lewati bila hanya melayani bawa pulang.', action: 'Atur meja', to: `${o}/config` },
-    { done: c.staff, label: 'Staf', hint: 'Kasir, pelayan, atau dapur yang memakai akun sendiri.', action: 'Tambah staf', to: company.admin ? `/app/resto/c/${company.id}/members` : `${o}/config` },
-    { done: c.receipt, label: 'Teks struk', hint: 'Alamat, nomor telepon, atau ucapan terima kasih di struk.', action: 'Isi teks struk', to: `${o}/config` },
+  const [sheet, setSheet] = useState<ChecklistStep | null>(null)
+  const items: { done: boolean; label: string; hint: string; action: string; sheet?: ChecklistStep; to?: string }[] = [
+    { done: c.menu, label: 'Menu', hint: 'Produk dengan harga yang dijual di outlet ini.', action: 'Tambah menu', sheet: 'menu' },
+    { done: c.tables, label: 'Meja', hint: 'Lewati bila hanya melayani bawa pulang.', action: 'Atur meja', sheet: 'tables' },
+    { done: c.staff, label: 'Staf', hint: 'Kasir, pelayan, atau supervisor yang memakai akun sendiri.', action: 'Tambah staf', sheet: 'staff' },
+    { done: c.receipt, label: 'Teks struk', hint: 'Alamat, nomor telepon, atau ucapan terima kasih di struk.', action: 'Isi teks struk', sheet: 'receipt' },
     { done: c.firstSale, label: 'Penjualan pertama', hint: 'Buka shift, catat pesanan, lalu bayar.', action: 'Buka kasir', to: `${o}/cashier` },
   ]
   const next = items.find((i) => !i.done)
@@ -70,7 +71,9 @@ function SetupChecklist({ company, outlet, checklist: c, onDismiss }: { company:
           {items.map((item) => <li key={item.label} className="flex flex-wrap items-center gap-3 py-3">
             {item.done ? <CheckCircle2 className="size-5 shrink-0 text-primary" aria-label="Selesai" /> : <Circle className="size-5 shrink-0 text-muted-foreground" aria-label="Belum" />}
             <span className="min-w-0 flex-1"><span className={item.done ? 'block font-medium text-muted-foreground' : 'block font-medium'}>{item.label}</span><span className="block text-xs text-muted-foreground">{item.hint}</span></span>
-            {!item.done && <Button asChild size="sm" variant={item === next ? 'default' : 'outline'}><Link to={item.to}>{item.action}</Link></Button>}
+            {!item.done && (item.sheet
+              ? <Button size="sm" variant={item === next ? 'default' : 'outline'} onClick={() => setSheet(item.sheet!)}>{item.action}</Button>
+              : <Button asChild size="sm" variant={item === next ? 'default' : 'outline'}><Link to={item.to!}>{item.action}</Link></Button>)}
           </li>)}
         </ul>
       </CardContent>
@@ -78,5 +81,6 @@ function SetupChecklist({ company, outlet, checklist: c, onDismiss }: { company:
     <div className="flex flex-wrap gap-2">
       <Button variant="ghost" onClick={onDismiss}>Sembunyikan daftar ini</Button>
     </div>
+    <ChecklistSheet step={sheet} company={company} outlet={outlet} onClose={() => setSheet(null)} />
   </div>
 }

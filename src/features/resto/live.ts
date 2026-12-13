@@ -8,6 +8,7 @@ import { access } from './scope'
 
 export const outletTag = (id: number) => `outlet:${id}`
 export const userTag = (id: number) => `user:${id}`
+export const screenTag = (id: number) => `screen:${id}`
 const TAGS_HEADER = 'X-Live-Tags'
 const ORDER: LiveKind[] = ['queue', 'bill', 'table']
 
@@ -52,5 +53,20 @@ export function flush(ctx: DurableObjectState) {
 export function closeUser(ctx: DurableObjectState, userId: number) {
   for (const socket of ctx.getWebSockets(userTag(userId))) {
     try { socket.close(1008, 'Akses berubah') } catch { /* already closed */ }
+  }
+}
+
+/** Closes every socket of a paired screen (when revoked or its stations changed). The screen reconnects and checks its state. */
+export function closeScreen(ctx: DurableObjectState, screenId: number, code = 4001, reason = 'Layar berubah') {
+  for (const socket of ctx.getWebSockets(screenTag(screenId))) {
+    try { socket.close(code, reason) } catch { /* already closed */ }
+  }
+}
+
+/** Sends a live invalidation notice directly to every socket of one outlet (used when customer display settings or active bill change). */
+export function notifyOutlet(ctx: DurableObjectState, outletId: number, kinds: LiveKind[] = ['bill']) {
+  const text = JSON.stringify({ outletId, kinds } satisfies LiveNotice)
+  for (const socket of ctx.getWebSockets(outletTag(outletId))) {
+    try { socket.send(text) } catch { /* closing; client reconnects */ }
   }
 }

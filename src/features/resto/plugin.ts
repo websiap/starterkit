@@ -21,6 +21,8 @@ import * as restoOrders from './orders'
 import * as restoProducts from './products'
 import * as restoWizard from './wizard'
 import * as restoShifts from './shifts'
+import * as restoScreens from './screens'
+import * as restoCustomerDisplay from './customer-display'
 
 /** After a write: push the recorded restaurant changes to open WebSockets. */
 function done<T>(state: DurableObjectState, result: T): T { restoLive.flush(state); return result }
@@ -436,7 +438,64 @@ const plugin = definePlugin({
       name: 'resto_0010_default_station',
       sql: `INSERT INTO resto_stations (outlet_id, name) SELECT o.id, 'Dapur' FROM resto_outlets o WHERE NOT EXISTS (SELECT 1 FROM resto_stations s WHERE s.outlet_id = o.id);`,
     },
+    {
+      // Kiosk displays (kitchen display & customer display) paired via 6-digit code and httpOnly cookie.
+      name: 'resto_0011_screens',
+      sql: `CREATE TABLE resto_screen_pairings (
+    code TEXT PRIMARY KEY CHECK(length(code) = 6 AND code NOT GLOB '*[^0-9]*'),
+    token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash) = 64),
+    expires_at TEXT NOT NULL
+  );
+  CREATE TABLE resto_screens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    kind TEXT NOT NULL CHECK(kind IN ('kitchen', 'customer')),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash) = 64),
+    paired_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    last_seen_at TEXT,
+    revoked_at TEXT,
+    UNIQUE (id, outlet_id)
+  );
+  CREATE INDEX resto_screens_outlet ON resto_screens(outlet_id, revoked_at);
+  CREATE TABLE resto_screen_stations (
+    screen_id INTEGER NOT NULL,
+    outlet_id INTEGER NOT NULL,
+    station_id INTEGER NOT NULL,
+    PRIMARY KEY (screen_id, station_id),
+    FOREIGN KEY (screen_id, outlet_id) REFERENCES resto_screens(id, outlet_id) ON DELETE CASCADE,
+    FOREIGN KEY (station_id, outlet_id) REFERENCES resto_stations(id, outlet_id) ON DELETE CASCADE
+  );
+  CREATE INDEX resto_screen_stations_outlet ON resto_screen_stations(outlet_id, screen_id);`,
+    },
+    {
+      // Customer display settings, active cashier bill pointer, and promo slideshow images per outlet.
+      name: 'resto_0012_customer_display',
+      sql: `CREATE TABLE resto_customer_displays (
+    outlet_id INTEGER PRIMARY KEY REFERENCES resto_outlets(id),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+    theme TEXT NOT NULL DEFAULT 'light' CHECK(theme IN ('light', 'dark')),
+    show_items INTEGER NOT NULL DEFAULT 1 CHECK(show_items IN (0, 1)),
+    thank_you_seconds INTEGER NOT NULL DEFAULT 6 CHECK(thank_you_seconds BETWEEN 1 AND 60),
+    slide_seconds INTEGER NOT NULL DEFAULT 8 CHECK(slide_seconds BETWEEN 3 AND 120),
+    welcome_text TEXT NOT NULL DEFAULT 'Selamat datang! Terima kasih sudah berkunjung.' CHECK(length(welcome_text) <= 200),
+    ticker_text TEXT NOT NULL DEFAULT '' CHECK(length(ticker_text) <= 500),
+    active_bill_id INTEGER REFERENCES resto_bills(id),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE resto_display_slides (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    mime TEXT NOT NULL CHECK(mime IN ('image/jpeg', 'image/png', 'image/webp')),
+    data BLOB NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX resto_display_slides_outlet ON resto_display_slides(outlet_id, sort_order, id);`,
+    },
   ],
+  rowlessTables: ['resto_screen_pairings'],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */
   init: ({ state }) => restoLive.enableAutoPong(state),
   /** WebSocket upgrades built by routes/api/resto/outlets/[outletId]/live.ts, after it checked access. */
@@ -517,6 +576,24 @@ const plugin = definePlugin({
     restoCloseBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoClosure.closeBill(storage, userId, outletId, billId, input))),
     restoReleaseTable: write(({ storage, state }, userId: number, outletId: number, tableId: number, input: unknown) => done(state, restoClosure.releaseTable(storage, userId, outletId, tableId, input))),
     restoOccupiedTables: read(({ sql }, userId: number, outletId: number) => restoClosure.occupiedTables(sql, userId, outletId)),
+    restoRequestPairing: write(({ storage }, tokenHash: string, clientKey: string) => restoScreens.requestPairing(storage, tokenHash, clientKey)),
+    restoScreenState: read(({ sql }, tokenHash: string) => restoScreens.screenState(sql, tokenHash)),
+    restoListScreens: read(({ sql }, userId: number, outletId: number) => restoScreens.listScreens(sql, userId, outletId)),
+    restoApproveScreen: write(({ storage }, userId: number, outletId: number, input: unknown) => restoScreens.approveScreen(storage, userId, outletId, input)),
+    restoUpdateScreen: write(({ storage, state }, userId: number, outletId: number, screenId: number, input: unknown) => restoScreens.updateScreen(storage, state, userId, outletId, screenId, input)),
+    restoDeleteScreen: write(({ storage }, userId: number, outletId: number, screenId: number) => restoScreens.deleteScreen(storage, userId, outletId, screenId)),
+    restoScreenSocket: read(({ sql }, tokenHash: string) => restoScreens.screenSocketInfo(sql, tokenHash)),
+    restoScreenQueue: write(({ storage }, tokenHash: string) => restoScreens.screenKitchenQueue(storage, tokenHash)),
+    restoScreenAdvance: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, restoScreens.screenKitchenAdvance(storage, tokenHash, input))),
+    restoCustomerDisplay: read(({ sql }, userId: number, outletId: number) => restoCustomerDisplay.getCustomerDisplay(sql, userId, outletId)),
+    restoUpdateCustomerDisplay: write(({ storage, state }, userId: number, outletId: number, input: unknown) => restoCustomerDisplay.updateCustomerDisplay(storage, state, userId, outletId, input)),
+    restoSetActiveDisplayBill: write(({ storage, state }, userId: number, outletId: number, input: unknown) => restoCustomerDisplay.setActiveDisplayBill(storage, state, userId, outletId, input)),
+    restoAddDisplaySlide: write(({ storage, state }, userId: number, outletId: number, bytes: Uint8Array) => restoCustomerDisplay.addDisplaySlide(storage, state, userId, outletId, bytes)),
+    restoMoveDisplaySlide: write(({ storage, state }, userId: number, outletId: number, slideId: number, input: unknown) => restoCustomerDisplay.moveDisplaySlide(storage, state, userId, outletId, slideId, input)),
+    restoDeleteDisplaySlide: write(({ storage, state }, userId: number, outletId: number, slideId: number) => restoCustomerDisplay.deleteDisplaySlide(storage, state, userId, outletId, slideId)),
+    restoOutletSlideImage: read(({ sql }, userId: number, outletId: number, slideId: number) => restoCustomerDisplay.readOutletSlideImage(sql, userId, outletId, slideId)),
+    restoScreenSlideImage: read(({ sql }, tokenHash: string, slideId: number) => restoCustomerDisplay.readScreenSlideImage(sql, tokenHash, slideId)),
+    restoScreenCustomerView: write(({ storage }, tokenHash: string) => restoCustomerDisplay.screenCustomerView(storage, tokenHash)),
   },
 })
 export default plugin

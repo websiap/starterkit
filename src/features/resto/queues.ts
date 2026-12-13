@@ -29,6 +29,18 @@ function lines(sql: SqlStorage, where: string, params: SqlStorageValue[], order:
 
 const publicItem = ({ tableId: _tableId, ...item }: QueueItem & { tableId: number | null }): QueueItem => item
 
+/** Kitchen queue for a set of stations (`null` means all active stations of the outlet). Used by both staff and paired KDS screens. */
+export function kitchenQueueForStations(sql: SqlStorage, outletId: number, stationIds: number[] | null): KitchenQueue {
+  const all = sql.exec<{ id: number; name: string }>('SELECT id, name FROM resto_stations WHERE outlet_id = ? AND active = 1 ORDER BY name, id', outletId).toArray()
+  const allowed = stationIds ? new Set(stationIds) : null
+  const stations = allowed ? all.filter(s => allowed.has(s.id)) : all
+  const ids = allowed ? stations.map(s => s.id) : null
+  const { twoStepKitchen } = outletFlow(sql, outletId)
+  if (ids && !ids.length) return { stations, items: [], twoStepKitchen }
+  const where = `i.outlet_id = ? AND i.status IN ('SENT', 'IN_PREP')${ids ? ` AND i.station_id IN (${ids.map(() => '?').join(', ')})` : ''}`
+  return { stations, items: lines(sql, where, [outletId, ...(ids ?? [])], 'COALESCE(i.sent_at, i.created_at), i.id').map(publicItem), twoStepKitchen }
+}
+
 /**
  * Lines that are submitted or in preparation, oldest submission first. Kitchen staff see their assigned stations only;
  * supervisors and admins see every station and may narrow to one with `stationId`. A station of another outlet is a 404,
@@ -37,20 +49,15 @@ const publicItem = ({ tableId: _tableId, ...item }: QueueItem & { tableId: numbe
 export function kitchenQueue(sql: SqlStorage, userId: number, outletId: number, stationId: number | null): KitchenQueue | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'kitchen', 'supervisor')
   if ('error' in scope) return scope
-  const all = sql.exec<{ id: number; name: string }>('SELECT id, name FROM resto_stations WHERE outlet_id = ? AND active = 1 ORDER BY name, id', outletId).toArray()
   const own = scope.role === 'kitchen'
     ? new Set(sql.exec<{ station_id: number }>('SELECT station_id FROM resto_station_staff WHERE outlet_id = ? AND user_id = ?', outletId, userId).toArray().map(r => r.station_id))
     : null
-  const stations = own ? all.filter(s => own.has(s.id)) : all
   if (stationId !== null) {
     if (!sql.exec('SELECT 1 FROM resto_stations WHERE id = ? AND outlet_id = ?', stationId, outletId).toArray().length) return notFound
     if (own && !own.has(stationId)) return forbidden
   }
-  const ids = stationId !== null ? [stationId] : own ? stations.map(s => s.id) : null
-  const { twoStepKitchen } = outletFlow(sql, outletId)
-  if (ids && !ids.length) return { stations, items: [], twoStepKitchen }
-  const where = `i.outlet_id = ? AND i.status IN ('SENT', 'IN_PREP')${ids ? ` AND i.station_id IN (${ids.map(() => '?').join(', ')})` : ''}`
-  return { stations, items: lines(sql, where, [outletId, ...(ids ?? [])], 'COALESCE(i.sent_at, i.created_at), i.id').map(publicItem), twoStepKitchen }
+  const ids = stationId !== null ? [stationId] : own ? [...own] : null
+  return kitchenQueueForStations(sql, outletId, ids)
 }
 
 /**

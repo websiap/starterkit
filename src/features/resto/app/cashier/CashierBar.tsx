@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, ClipboardList, Clock, Plus, Wallet } from 'lucide-react'
+import { ArrowRight, ClipboardList, Clock, Monitor, Plus, Wallet } from 'lucide-react'
 import { Link, matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Skeleton } from '@/ui/components/skeleton'
-import type { BillSummary, MeOutlet, OutletReport } from '../../contract'
+import type { BillSummary, CustomerDisplayConfig, MeOutlet, OutletReport } from '../../contract'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
 import { Disconnected } from '../ActiveOutlet'
@@ -35,6 +35,7 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
   const shift = useCurrentShift(outlet.id)
   const poll = useFallbackInterval()
   const open = useQuery<{ bills: BillSummary[] }>({ queryKey: [`/api/resto/outlets/${outlet.id}/bills`], refetchInterval: poll })
+  const display = useQuery<{ config: CustomerDisplayConfig }>({ queryKey: [`/api/resto/outlets/${outlet.id}/customer-display`] })
   const [cash, setCash] = useState(false)
   const [shown, setShown] = useState<'shift' | 'orders' | 'open-shift' | null>(null)
   const current = shift.data?.recap?.shift ?? null
@@ -49,6 +50,9 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
       <ClipboardList /><span className="hidden md:inline">Pesanan terbuka</span>{unpaid ? <Badge className="ml-0.5 px-1.5">{unpaid}</Badge> : null}
     </Button>
     {current && <Button variant="ghost" size="sm" onClick={() => setCash(true)}><Wallet /><span className="hidden md:inline">Kas</span></Button>}
+    {display.data?.config.enabled && <Button asChild variant="ghost" size="sm">
+      <a href="/layar" target="_blank" rel="noreferrer" title="Buka Layar Pelanggan"><Monitor /><span className="hidden xl:inline">Layar pelanggan</span></a>
+    </Button>}
     {/* The main action, always last; off while the cashier is already on a new order. */}
     <Button size="sm" className="ml-1" disabled={!params.get('bill')} onClick={() => navigate(`${o}/cashier`, { replace: true })}><Plus />Pesanan baru</Button>
     {cash && current && <CashDialog outletId={outlet.id} shiftId={current.id} kind="IN" onClose={() => setCash(false)} />}

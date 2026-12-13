@@ -679,3 +679,134 @@ export function parseTableBatch(value: unknown): TableBatch | null {
   if (prefix === null || area === null || capacity === undefined) return null
   return { labels: batchLabels(prefix, from, to), area, capacity }
 }
+
+// ---- Kiosk screens (kitchen display & customer display) ----
+
+export const SCREEN_KINDS = ['kitchen', 'customer'] as const
+export type ScreenKind = (typeof SCREEN_KINDS)[number]
+export const SCREEN_KIND_LABELS: Record<ScreenKind, string> = { kitchen: 'Layar dapur', customer: 'Layar pelanggan' }
+export const SCREEN_NAME_MAX = 80
+
+export type OutletScreen = {
+  id: number
+  outletId: number
+  kind: ScreenKind
+  name: string
+  stationIds: number[]
+  createdAt: string
+  lastSeenAt: string | null
+  revoked: boolean
+}
+
+export type KioskState =
+  | { status: 'new' }
+  | { status: 'pending'; code: string; expiresAt: string }
+  | { status: 'paired'; screen: { id: number; kind: ScreenKind; name: string; outletId: number; outletName: string; outletCode: string } }
+
+export type KioskKitchenQueue = KitchenQueue & {
+  screenName: string
+  outletName: string
+  outletCode: string
+}
+
+const isScreenKind = (value: unknown): value is ScreenKind => typeof value === 'string' && (SCREEN_KINDS as readonly string[]).includes(value)
+
+function parseOptionalStationIds(value: unknown): number[] | undefined | null {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > 50) return null
+  const ids = value.map(parseId)
+  if (ids.some(id => id === null)) return null
+  return [...new Set(ids as number[])]
+}
+
+export type ApproveScreenInput = { code: string; name: string; kind: ScreenKind; stationIds: number[] }
+export function parseApproveScreen(value: unknown): ApproveScreenInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['code', 'name', 'kind', 'stationIds'])) return null
+  const code = typeof value.code === 'string' ? value.code.replace(/\s+/g, '') : ''
+  const name = text(value.name, 1, SCREEN_NAME_MAX)
+  const kind = value.kind === undefined ? 'kitchen' : value.kind
+  const stationIds = parseOptionalStationIds(value.stationIds)
+  if (!/^\d{6}$/.test(code) || name === null || !isScreenKind(kind) || stationIds === null) return null
+  return { code, name, kind, stationIds: stationIds ?? [] }
+}
+
+export type UpdateScreenInput = { name?: string; stationIds?: number[]; revoked?: boolean }
+export function parseUpdateScreen(value: unknown): UpdateScreenInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['name', 'stationIds', 'revoked'])) return null
+  const out: UpdateScreenInput = {}
+  if ('name' in value) { const name = text(value.name, 1, SCREEN_NAME_MAX); if (name === null) return null; out.name = name }
+  if ('stationIds' in value) { const stationIds = parseOptionalStationIds(value.stationIds); if (!stationIds) return null; out.stationIds = stationIds }
+  if ('revoked' in value) { if (value.revoked !== true) return null; out.revoked = true }
+  return Object.keys(out).length ? out : null
+}
+
+// ---- Customer display (pole display / second screen) ----
+
+export const DISPLAY_THEMES = ['light', 'dark'] as const
+export type DisplayTheme = (typeof DISPLAY_THEMES)[number]
+export const MAX_DISPLAY_SLIDES = 8
+export const SLIDE_MAX_BYTES = 1_500_000
+
+export type CustomerDisplaySlide = { id: number; sortOrder: number }
+
+export type CustomerDisplayConfig = {
+  enabled: boolean
+  theme: DisplayTheme
+  showItems: boolean
+  thankYouSeconds: number
+  slideSeconds: number
+  welcomeText: string
+  tickerText: string
+  slides: CustomerDisplaySlide[]
+}
+
+export type CustomerDisplayBill = {
+  id: number
+  number: string
+  status: 'OPEN' | 'PAID'
+  total: number
+  settledAt: string | null
+  cashChange: number | null
+  items: { id: number; name: string; qty: number; unitPrice: number; lineTotal: number; modifiers: string[] }[]
+}
+
+export type KioskCustomerView = {
+  screenName: string
+  outletName: string
+  outletCode: string
+  config: CustomerDisplayConfig
+  bill: CustomerDisplayBill | null
+}
+
+export type UpdateCustomerDisplayInput = Partial<{
+  enabled: boolean
+  theme: DisplayTheme
+  showItems: boolean
+  thankYouSeconds: number
+  slideSeconds: number
+  welcomeText: string
+  tickerText: string
+}>
+
+export function parseCustomerDisplayConfig(value: unknown): UpdateCustomerDisplayInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['enabled', 'theme', 'showItems', 'thankYouSeconds', 'slideSeconds', 'welcomeText', 'tickerText'])) return null
+  const out: UpdateCustomerDisplayInput = {}
+  const whole = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+  if ('enabled' in value) { if (typeof value.enabled !== 'boolean') return null; out.enabled = value.enabled }
+  if ('theme' in value) { if (value.theme !== 'light' && value.theme !== 'dark') return null; out.theme = value.theme }
+  if ('showItems' in value) { if (typeof value.showItems !== 'boolean') return null; out.showItems = value.showItems }
+  if ('thankYouSeconds' in value) { if (!whole(value.thankYouSeconds, 1, 60)) return null; out.thankYouSeconds = value.thankYouSeconds as number }
+  if ('slideSeconds' in value) { if (!whole(value.slideSeconds, 3, 120)) return null; out.slideSeconds = value.slideSeconds as number }
+  if ('welcomeText' in value) { const t = text(value.welcomeText, 1, 200); if (t === null) return null; out.welcomeText = t }
+  if ('tickerText' in value) { const t = text(value.tickerText, 0, 500); if (t === null) return null; out.tickerText = t }
+  return Object.keys(out).length ? out : null
+}
+
+export function detectSlideMime(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (bytes.length < 12) return null
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png'
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp'
+  return null
+}

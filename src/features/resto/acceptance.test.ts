@@ -1,5 +1,6 @@
+import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { call } from '../../../tests/helpers'
+import { call, ORIGIN } from '../../../tests/helpers'
 import { api, inMain, member, rivalCompany } from './test-helpers'
 import { addItem, base, bill, co, getBill, make, newBill, setStatus, tea, world, type World } from './test-world'
 
@@ -15,8 +16,18 @@ function routes(w: World) {
   const values: Record<string, number> = { outletId: w.a, companyId: w.companyId }
   return Object.entries(files).flatMap(([file, source]) => {
     const path = '/api/resto/' + file.split('/api/resto/')[1].replace(/\.ts$/, '').replace(/\/index$/, '').replace(/\[(\w+)\]/g, (_, name: string) => String(values[name] ?? 1))
-    return METHODS.filter(method => new RegExp(`export const ${method}\\b`).test(source)).map(method => ({ method, path }))
+    const isUpload = /export const upload\b/.test(source)
+    return METHODS.filter(method => new RegExp(`export const ${method}\\b`).test(source)).map(method => ({ method, path, isUpload }))
   })
+}
+
+function send(path: string, method: (typeof METHODS)[number], isUpload: boolean, cookie?: string) {
+  if (isUpload && method !== 'GET' && method !== 'DELETE') {
+    const headers: Record<string, string> = { Origin: ORIGIN }
+    if (cookie) headers.Cookie = cookie
+    return exports.default.fetch(new Request(ORIGIN + path, { method, headers, body: new FormData() }))
+  }
+  return call(path, { method, cookie, body: method === 'GET' || method === 'DELETE' ? undefined : {} })
 }
 
 describe('every restaurant route is closed (AC-15, AC-02)', () => {
@@ -30,8 +41,8 @@ describe('every restaurant route is closed (AC-15, AC-02)', () => {
   it('answers 401 to every route without a session', async () => {
     const w = await world()
     const open = []
-    for (const { method, path } of routes(w)) {
-      const status = (await call(path, { method, body: method === 'GET' || method === 'DELETE' ? undefined : {} })).status
+    for (const { method, path, isUpload } of routes(w)) {
+      const status = (await send(path, method, isUpload)).status
       if (status !== 401) open.push(`${method} ${path} -> ${status}`)
     }
     expect(open).toEqual([])
@@ -42,9 +53,9 @@ describe('every restaurant route is closed (AC-15, AC-02)', () => {
     const rival = await rivalCompany(w.admin)
     const leaks: string[] = []
     for (const cookie of [w.admin, rival.cookie]) {
-      for (const { method, path } of routes(w)) {
+      for (const { method, path, isUpload } of routes(w)) {
         if (path === '/api/resto/me') continue // lists only the caller's own companies, which is none of ours
-        const status = (await call(path, { method, cookie, body: method === 'GET' || method === 'DELETE' ? undefined : {} })).status
+        const status = (await send(path, method, isUpload, cookie)).status
         if (status < 400 || status >= 500) leaks.push(`${method} ${path} -> ${status}`)
       }
     }

@@ -68,7 +68,7 @@ export default function CompanyMembers() {
                     <SelectTrigger id={`role-${m.userId}-${o.id}`} className="w-40" aria-label={`Peran ${m.username} di ${o.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Tidak ada akses</SelectItem>
-                      {OUTLET_ROLES.map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
+                      {OUTLET_ROLES.filter((r) => r !== 'kitchen' || r === role).map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </li>

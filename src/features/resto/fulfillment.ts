@@ -220,3 +220,42 @@ export function advanceItems(storage: Storage, userId: number, outletId: number,
     return { items }
   })
 }
+
+/**
+ * Advances kitchen lines from a paired KDS screen (no logged-in user; actions are recorded under `actorUserId`, the
+ * manager who paired the screen). Only IN_PREP and READY are allowed, and if `allowedStationIds` is non-empty every
+ * line must belong to one of those stations.
+ */
+export function advanceItemsForScreen(
+  storage: Storage,
+  companyId: number,
+  outletId: number,
+  actorUserId: number,
+  allowedStationIds: number[] | null,
+  value: unknown,
+  now = new Date(),
+): { items: { id: number; billId: number; status: ItemStatus }[] } | RestoError {
+  const input = parseAdvance(value)
+  if (!input || (input.to !== 'IN_PREP' && input.to !== 'READY')) {
+    return { error: 'Perubahan status tidak valid: layar dapur hanya dapat menandai mulai atau selesai.', status: 400 }
+  }
+  const allowed = allowedStationIds ? new Set(allowedStationIds) : null
+  const scope: Access & { outletId: number } = { companyId, outletId, role: 'supervisor' }
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const flow = outletFlow(sql, outletId)
+    const steps: Step[] = []
+    const items: { id: number; billId: number; status: ItemStatus }[] = []
+    for (const item of input.items) {
+      const line = loadLine(sql, outletId, item.id)
+      if (!line) return notFound
+      if (allowed && (line.station_id === null || !allowed.has(line.station_id))) return forbidden
+      const planned = plan(sql, actorUserId, scope, flow, line, item.from, input.to, null)
+      if ('error' in planned) return planned
+      steps.push(...planned)
+      items.push({ id: line.id, billId: line.bill_id, status: planned.at(-1)!.rule.to })
+    }
+    if (!carryOut(sql, scope, actorUserId, flow, steps, now)) throw new Error('resto: line changed inside its transaction')
+    return { items }
+  })
+}

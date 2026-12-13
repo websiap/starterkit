@@ -32,14 +32,14 @@ export function activeOutlet(me: Me | null = state.me): { company: MeCompany; ou
   return null
 }
 
-export type Screen = 'cashier' | 'orders' | 'kitchen' | 'waiter' | 'shift' | 'history' | 'menu' | 'report' | 'settings'
+export type Screen = 'cashier' | 'orders' | 'kitchen' | 'waiter' | 'shift' | 'history' | 'menu' | 'report' | 'screens' | 'settings'
 const SELLING: RestoRole[] = ['company_admin', 'supervisor', 'cashier']
 const MANAGING: RestoRole[] = ['company_admin', 'supervisor']
 export const SCREEN_ROLES: Record<Screen, RestoRole[]> = {
   cashier: SELLING, orders: SELLING, shift: SELLING,
   kitchen: ['company_admin', 'supervisor', 'kitchen'],
   waiter: ['company_admin', 'supervisor', 'cashier', 'waiter'],
-  history: MANAGING, menu: MANAGING, report: MANAGING, settings: MANAGING,
+  history: MANAGING, menu: MANAGING, report: MANAGING, screens: MANAGING, settings: MANAGING,
 }
 
 export function screenAllowed(screen: Screen, outlet: MeOutlet) {
@@ -53,6 +53,7 @@ export function screenPath(screen: Screen, company: MeCompany, outlet: MeOutlet)
   switch (screen) {
     case 'history': return `${o}/audit`
     case 'menu': return company.admin ? `/app/resto/c/${company.id}/catalog` : `${o}/menu`
+    case 'screens': return `${o}/screens`
     case 'settings': return `${o}/config`
     default: return `${o}/${screen}`
   }
