@@ -100,9 +100,10 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
 }
 
 function Slip({ order: o, data }: { order: AdminOrder; data: PrintData }) {
-  const shipment = o.shipments.at(-1)
+  const courier = o.shipments.length ? [...new Set(o.shipments.map((s) => s.courier))].join(', ') : o.shipping.pickup ? 'Ambil di Toko' : o.shipping.name
+  const resi = o.shipments.map((s) => s.resi).filter(Boolean)
   return <section class="doc slip">
-    <div class="row"><p class="mono"><strong>#{o.number}</strong></p><p>{shipment ? shipment.courier : o.shipping.pickup ? 'Ambil di Toko' : o.shipping.name}{shipment?.resi && <> · <span class="mono">{shipment.resi}</span></>}</p></div>
+    <div class="row"><p class="mono"><strong>#{o.number}</strong></p><p>{courier}{resi.length > 0 && <> · <span class="mono">{resi.join(', ')}</span></>}</p></div>
     <div class="to"><p class="label">Kepada</p><p><strong>{o.buyer.name}</strong></p><p>{o.buyer.phone}</p><Address o={o} /></div>
     <p class="label">Dari</p>
     {o.dropshipper ? <p>{o.dropshipper.name} · {o.dropshipper.phone}</p> : <><p><strong>{data.store.name}</strong></p><div class="small"><StoreLines store={data.store} /></div></>}

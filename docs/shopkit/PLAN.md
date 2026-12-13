@@ -245,5 +245,5 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   that checks the staff session, like ulaslink's QR sheet; plain CSS with A4 / A6 / 80 mm page sizes; GET never
   writes). Migration `shopkit_0010_print_marks`; the SPA opens the page with `auto=1` and sets the mark
   (`POST /orders/print-marks`); detail has a Print menu and Status Print toggles; the list has row checkboxes with
-  bulk Print and Telah Dipacking. Not yet checked in the browser (usage limit): next session opens the three print
-  pages and tries the list selection.
+  bulk Print and Telah Dipacking. Checked in the browser: the three documents, bulk Packing Slip of two selected orders
+  (new tab, both marked). The slip lists every shipment's resi.
