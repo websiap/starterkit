@@ -183,7 +183,8 @@ Steps:
 - [x] 11.3 `regionDetail` fields; endpoint and MCP tests; bench.
 - [x] 11.4 Changelog `stats` count (`changes.ts`, `build.ts`, `/perubahan`); new entry from the first build.
 - [x] 11.5 OpenAPI schemas; `/dokumentasi`, `/atribusi`; SPEC "Files", "Detail", "Data changelog", "Attribution".
-- [ ] 11.6 Check, test, release when the user asks.
+- [x] 11.6 Check, test; released `wilayah/v0.5.0` on `f1d4e43` (user, 2026-12-13).
+- [ ] After the user upgrades: check `/api/v1/stats.json`, `/regions/35.78`, `/perubahan`, `/atribusi` on https://wilayah.websiap.my.id/.
 
 Islands (`db/wilayah_pulau.sql`, 17,374 islands, Kepmendagri 2430/2025) come after this, as their own phase.
 Before either lands, check whether our `wilayah.sql` is already Kepmendagri 2430 in content: the upstream README says
@@ -302,3 +303,8 @@ so while the file's header (and our `version.json` `source`) says 2138.
   changelog entry with `stats` 552). `NO_STATS` in `fixture.ts` for tests with their own regions. Bench under heavy
   machine load (load average 28): region 35.78 with `stats.json` 1.2–5.6 ms cold, 0.04 ms warm; search numbers were
   2–3× their usual values on unchanged code, so re-measure on an idle machine before release.
+- 2026-12-13: Bench re-run at load average 9: search heaviest warm 5.5 ms, MCP heaviest 6.9 ms, region 35.78 with
+  `stats.json` 2.5 ms cold (the slow numbers of the earlier run were the machine). Tagged `wilayah/v0.5.0` at `f1d4e43`;
+  package checked (`release.json` 0.5.0, title and description, 11,575 files with `stats.json`, Worker 281 KiB, zip
+  about 6 MB); Release run 49096271981 passed. Separately, a subagent made the installer's catalog card show the
+  package (zip) size (`usecase/installer` `3c29e35`, pushed, not released).

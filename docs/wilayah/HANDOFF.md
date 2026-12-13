@@ -3,7 +3,7 @@
 ## Status
 
 Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
-tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.4.0` on 2026-12-13, earlier `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
+tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.5.0` and `wilayah/v0.4.0` on 2026-12-13, earlier `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
 
 Phases 0–11 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,545,
 version `20260213-b594e983`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
@@ -15,11 +15,11 @@ are green (71 files, 686 passed, 9 skipped by design: see PLAN Log, Phase 4).
 
 ## Next
 
-Phase 11 (area and population) is built and committed, not pushed or released: `stats.json`, figures in
-`/regions/{code}` and `wilayah.region`, changelog `stats`, OpenAPI, pages. New data version `20260213-b594e983`.
-Before releasing: re-run `bun scripts/wilayah/bench.ts` on an idle machine (the last run was under heavy load), and
-check `/regions/35.78`, `/api/v1/stats.json`, `/perubahan`, and `/atribusi` in the dev server. Then release 0.5.0 when
-the user asks. After that: islands (PLAN "Later"), and whether our `wilayah.sql` is already Kepmendagri 2430.
+Phase 11 (area and population) is released as `wilayah/v0.5.0`; production runs 0.4.0 until the user upgrades. Then
+check `/api/v1/stats.json`, `/api/v1/regions/35.78` (area and population), `/perubahan` (version
+`20260213-b594e983`, 552 "Berganti luas atau penduduk"), and `/atribusi` (BIG) there. After that: islands (PLAN
+"Later"), and whether our `wilayah.sql` is already Kepmendagri 2430 in content. The catalog description in
+`src/project/installer.json` does not mention area and population yet.
 
 ## Good to know
 
