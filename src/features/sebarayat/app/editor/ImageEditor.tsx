@@ -43,6 +43,7 @@ import {
   type VerseRange,
 } from '../../lib/reference'
 import { loadQcfPages } from '../../editor/qcf'
+import { loadSavedDesign, saveDesign } from '../../editor/designStorage'
 import {
   ASPECT_RATIOS,
   BACKGROUND_PRESETS,
@@ -117,8 +118,10 @@ export default function ImageEditor() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadedPages, setLoadedPages] = useState<Set<number>>(() => new Set())
   const [fontLoading, setFontLoading] = useState(false)
-  const [design, setDesign] = useState<ImageDesign>(() => defaultDesign())
+  const [design, setDesign] = useState<ImageDesign>(() => loadSavedDesign())
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => { saveDesign(design) }, [design])
 
   // Local photo & logo images (never uploaded to server)
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null)
@@ -533,6 +536,20 @@ export default function ImageEditor() {
           </div>
 
           <div className="flex items-center gap-2">
+            <div className="hidden items-center rounded-lg border border-border bg-muted/40 p-0.5 sm:inline-flex" role="tablist" aria-label="Jenis output">
+              <a
+                href={`/${buildQueryString(range)}`}
+                className="rounded-md bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs"
+              >
+                Gambar
+              </a>
+              <a
+                href={`/video${buildQueryString(range)}`}
+                className="rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                Video
+              </a>
+            </div>
             <button
               type="button"
               onClick={toggleLang}
