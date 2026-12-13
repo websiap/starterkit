@@ -67,6 +67,13 @@ export type ClientPlugin = {
   search?: (query: string, area: AreaName) => Promise<SearchResult[]>
   header?: Partial<Record<AreaName, ComponentType>>
   /**
+   * Whether the signed-in user sees the sidebar entry at `path`, any plugin's and the starter's included (an entry's
+   * own `visible` speaks for that entry only): for staff permissions, beside `adminAccess` in plugin.ts. Every client
+   * that has it must agree. It hides the entry from the sidebar, the phone's bar, and the command palette; the page's
+   * API checks access itself. Called on render, after `session`.
+   */
+  navVisible?: (user: AuthUser, path: string) => boolean
+  /**
    * An entry of the account menu, above "Tema" ("Pasang aplikasi", say). `menu`: render a `DropdownMenuItem`; `drawer`
    * (the phone's "Lainnya", `mobileNav`): render a button with `className`. It may render nothing. It unmounts when the
    * menu closes, so it shows what follows a click outside itself (a toast, a page).
@@ -157,15 +164,17 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
 
 /**
  * Sidebar entries of one area: enabled plugins' entries, without `nav.hide` and (given `user`) without those whose
- * `visible` refuses the user, labels from `nav.rename`, groups from `nav.group`, ordered by `nav.order` (paths listed there come first, in that
+ * `visible` or a client's `navVisible` refuses the user, labels from `nav.rename`, groups from `nav.group`, ordered by `nav.order` (paths listed there come first, in that
  * order), then by each entry's `order`. Pure, for tests.
  */
 export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig, user?: AuthUser): NavItem[] {
   const { hide = [], rename = {}, group: regroup = {}, order = [] } = project.nav ?? {}
   const rank = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length)
-  return enabledClients(modules, project)
+  const clients = enabledClients(modules, project)
+  return clients
     .flatMap(client => client.nav ?? [])
-    .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
+    .filter(entry => entry.area === area && !hide.includes(entry.path)
+      && (!user || ((entry.visible?.(user) ?? true) && clients.every(client => client.navVisible?.(user, entry.path) ?? true))))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
     .map(({ path, href: live, label, icon, group: own, shortLabel }) => {
       const group = regroup[path] ?? own
