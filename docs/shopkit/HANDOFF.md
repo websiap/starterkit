@@ -26,9 +26,8 @@ order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7
 
 ## Next
 
-Phase 12 steps 7 (Bundle) and 8 (Hak Akses staf) are done. Step 8 is on the local branch `wip/shopkit-staff`, which
-contains `feat/admin-access` (pull request #17 on `main`, all checks green). Once #17 is merged: run `bun run sync-main` there,
-check `bun run init-project --check`, and fast-forward `usecase/shopkit` to it. Then ask the user what is next.
+Phase 12 steps 7 (Bundle) and 8 (Hak Akses staf) are done. Its starter hooks
+(`adminAccess`, `navVisible`) are on `main` (pull request #17, merged). Ask the user what is next.
 A new `/api/admin/shopkit` route needs a rule in `permissions.ts`. Local staff account `kasir` is a limited one for checks.
 Phase 11 (Import from Berdu) is put
 off by the user. Local data now holds the bundle Paket Outfit Santai, the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer
