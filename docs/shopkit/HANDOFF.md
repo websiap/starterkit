@@ -21,13 +21,13 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 9 steps 1-4 are done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (757 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
+`check` and `test` are green (760 passed, 7 skipped).
 
 ## Next
 
-Phase 9 step 5, the last of Phase 9: `/checkout/new?p[0][id]=…` (a Berdu checkout link becomes a filled cart). Check
-the plan and the research notes for the parameter format before building it.
+Phase 9 is done. Next is Phase 10 (Reports), step 1: Laporan Penjualan (data modes, filters, breakdowns), the
+per-product report, and the Home dashboard figures. Ask the user before starting it.
 
 ## Decisions from the user (2026-12-12)
 
@@ -45,6 +45,8 @@ copy, and orders store full region names so code changes cannot break them.
 
 - Dev server for this worktree: `bun run dev --port 5175 --strictPort` (5173 and 5174 belong to other worktrees).
   Local account `admin` / `Password123!@#`; local store name "Toko Berkah" with an address and prefix `TB-`.
+- `tests/backup-lock.test.ts` (from main) sometimes times out in a full `bun run test` under load; it passes alone
+  (under 1 s) and on a rerun. Rerun before suspecting a lock bug.
 - Berdu trial store used for research: berkah.berdu.pw (the user's trial login; dummy data was created there, listed
   at the end of `research/berdu-notes.md`). Berdu's import sample files were downloaded to a session scratchpad only;
   their columns are written in SPEC.md ("Import and export").

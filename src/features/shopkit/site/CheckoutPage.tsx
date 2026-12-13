@@ -17,6 +17,7 @@ import { formatNumber, rupiah } from '../format'
 import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated, type PaymentMethod } from '../order'
 import type { District } from '../region-data'
 import type { ShippingOption } from '../shipping'
+import { parseCheckoutLink } from '../checkout-link'
 import { readCart, writeCart } from './cart'
 import { DistrictSearch } from './DistrictSearch'
 
@@ -32,6 +33,28 @@ function savedBuyer(): Form {
 
 const addressForm = (f: Form, a: CustomerAddress): Form => ({ ...f, name: a.name || f.name, phone: a.phone || f.phone, address: a.address, postalCode: a.postalCode,
   district: { code: a.district, name: a.region.split(',')[0] ?? '', label: a.region, postalCodes: [] } })
+
+const LINK_COUPON = 'shopkit.linkCoupon'
+
+/**
+ * `/checkout/new?p[0][id]=…` (Berdu's checkout links): the link's items replace the cart, its coupon is applied, and
+ * Checkout opens. Items no longer sold show there as in any cart.
+ */
+export function CheckoutLink() {
+  const [empty, setEmpty] = useState(false)
+  useEffect(() => {
+    const { lines, coupon } = parseCheckoutLink(location.search)
+    if (!lines.length) { setEmpty(true); return }
+    writeCart(lines)
+    if (coupon) sessionStorage.setItem(LINK_COUPON, coupon)
+    location.replace('/checkout')
+  }, [])
+  if (!empty) return <p className="py-16 text-center text-muted-foreground">Menyiapkan keranjang…</p>
+  return <div className="space-y-3 py-16 text-center">
+    <p className="font-medium">Link checkout ini tidak berisi produk.</p>
+    <a className="text-sm text-primary underline" href="/produk">Lihat produk</a>
+  </div>
+}
 
 export function CheckoutPage() {
   const [lines] = useState(() => readCart())
@@ -58,8 +81,10 @@ export function CheckoutPage() {
   }, [])
 
   // Kode kupon: `coupon` is the one applied (sent with the order), `couponText` what is typed.
-  const [coupon, setCoupon] = useState('')
-  const [couponText, setCouponText] = useState('')
+  // A checkout link's coupon (`d`) arrives once, from the page that filled the cart.
+  const [linked] = useState(() => { const code = sessionStorage.getItem(LINK_COUPON) ?? ''; sessionStorage.removeItem(LINK_COUPON); return code })
+  const [coupon, setCoupon] = useState(linked)
+  const [couponText, setCouponText] = useState(linked)
   const load = useCallback(async (district: string | null, choice: { shipping: string; payment: string; coupon: string; email: string } = { shipping: '', payment: '', coupon: '', email: '' }) => {
     try {
       const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district, ...choice }) })

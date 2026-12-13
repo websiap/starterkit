@@ -9,7 +9,7 @@ import { onCartCount } from './cart'
 import { AccountPage, ForgotForm, LoginForm, ResetForm, SignupForm } from './AccountForms'
 import type { Account } from '../customer'
 import { CartPage } from './CartPage'
-import { CheckoutPage } from './CheckoutPage'
+import { CheckoutLink, CheckoutPage } from './CheckoutPage'
 import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
 import { ProductBuy } from './ProductBuy'
 
@@ -45,6 +45,7 @@ if (root) {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
     checkout: () => <CheckoutPage />,
+    'checkout-link': () => <CheckoutLink />,
     invoice: () => <InvoiceActions data={data.invoice!} />,
     lookup: () => <LookupForm />,
     login: () => <LoginForm />,

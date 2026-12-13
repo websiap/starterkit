@@ -111,7 +111,7 @@ Rules for every step:
 - [x] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
 - [x] Draft orders (form, list, Tetapkan Order) with the computed rates.
 - [x] Duplikat order (as a draft; moved from Phase 5).
-- [ ] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
+- [x] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
 
 ### 10. Reports
 - [ ] Laporan Penjualan (data modes, filters, breakdowns), per-product detail report, Home dashboard figures.
@@ -370,3 +370,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   An item keeps its price as an override only when it is neither the normal price nor the customer's price today, so
   a copy follows current prices (and reseller prices) unless staff had set one by hand. Items of deleted products are
   left out and counted. Discounts, kode unik, and notes are not copied.
+- 2026-12-13: Phase 9 step 5, Phase 9 done. `/checkout/new?p[0][id]=…&p[0][v]=g:o,…&p[0][c]=n&d=KUPON` (Berdu's
+  checkout links, `checkout-link.ts`): the page's island replaces the browser's cart with the link's items and opens
+  Checkout with the coupon applied. `v` pairs become the combination by group index (every group from 0 must be
+  there); broken lines are left out, repeats merged, quantities capped at 1000; products or options that no longer
+  exist show as in any cart. Option ids match only when the Berdu import (Phase 11) keeps Berdu's ids.
+- Known: `tests/backup-lock.test.ts` (from main) twice timed out in a full run under load and passed alone (under 1 s)
+  and on the rerun.
