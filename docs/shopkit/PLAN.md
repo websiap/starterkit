@@ -90,7 +90,7 @@ Rules for every step:
 - [x] Edit Order. Duplikat moved to Phase 9 (it makes a draft).
 
 ### 6. Customers and resellers
-- [ ] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
+- [x] Customers admin (list tabs, detail, form, addresses), guest customers created by checkout.
 - [ ] Customer signup/login/logout/forgot password (`/akun/*`), account page, order history, saved addresses.
 - [ ] Login Sebagai Pelanggan, Ubah Password.
 - [ ] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
@@ -255,3 +255,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `order_edit`); buyer, dropshipper, address (kecamatan) or Ambil di Toko, courier name, cost (empty = Menunggu Ongkir),
   estimate, with Cek ongkir on the page. The kode unik stays (a Menunggu Ongkir order gets one when its cost is set).
   `AdminOrder.address.district` added; `validCombo` exported from cart-pricing.
+- 2026-12-13: Phase 6 step 1. Pelanggan: migration `shopkit_0011_customers` (customers with unique non-empty email,
+  saved addresses; `shopkit_orders.customer_id` from 0002 is now filled; existing orders get Tamu customers by email,
+  codes made from ids). `customers.ts`: list (tabs by `type`, search, Order count, Total Belanja from paid orders),
+  detail with orders, save with addresses, delete (orders stay, unlinked); checkout finds the customer by email or
+  makes a Tamu one and saves a new address. Admin pages at `/admin/customer` (list; Berdu's `/admin/customers`
+  redirects, so the sidebar entry stays lit on `/admin/customer/:code/{detail,edit}` and `/admin/customer/new`).
+  Order detail links its customer. `TagsInput` moved to its own file.

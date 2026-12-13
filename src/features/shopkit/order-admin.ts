@@ -112,6 +112,8 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     number: row.number, invoiceUrl: `/invoice/${encodeURIComponent(row.number)}?s=${row.secret}`, createdAt: row.created_at, expiresAt: row.expires_at, paidAt: row.paid_at,
     paymentStatus: row.payment_status, shippingStatus: row.shipping_status, stockStatus: row.stock_status, paymentMethod: row.payment_method,
     buyer: { name: row.name, email: row.email, phone: row.phone, newsletter: !!row.newsletter },
+    customer: sql.exec<{ code: string; name: string; type: 'login' | 'guest' | 'manual' }>(`SELECT c.code, trim(c.first_name || ' ' || c.last_name) AS name, c.type
+      FROM shopkit_customers c JOIN shopkit_orders o ON o.customer_id = c.id WHERE o.id = ?`, row.id).toArray()[0] ?? null,
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null,
     address: row.pickup ? null : { district: row.district, line: row.address, region: row.region_label, postalCode: row.postal_code },
     shipping: { name: row.shipping_name, estimate: row.shipping_estimate, cost: row.shipping_cost, grams: row.grams, pickup: !!row.pickup },

@@ -321,4 +321,46 @@ export const migrations: Migration[] = [
   ALTER TABLE shopkit_orders ADD COLUMN printed_slip INTEGER;
   ALTER TABLE shopkit_orders ADD COLUMN printed_thermal INTEGER;`,
   },
+  {
+    // Pelanggan: customers (Tamu from guest checkouts, Manual from staff, Bisa Login once they have a password) and
+    // their saved addresses; each order points at its customer (`shopkit_orders.customer_id`, there since 0002). Existing orders get Tamu customers by email, with
+    // codes made from their ids (new codes are random and checked against these).
+    name: 'shopkit_0011_customers',
+    sql: `CREATE TABLE shopkit_customers (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    newsletter INTEGER NOT NULL DEFAULT 0,
+    type TEXT NOT NULL CHECK(type IN ('login', 'guest', 'manual')),
+    password_hash TEXT,
+    tags TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX shopkit_customers_email ON shopkit_customers(email) WHERE email <> '';
+  CREATE TABLE shopkit_customer_addresses (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    district TEXT NOT NULL,
+    address TEXT NOT NULL,
+    postal_code TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX shopkit_customer_addresses_customer ON shopkit_customer_addresses(customer_id, position);
+  CREATE INDEX shopkit_orders_customer ON shopkit_orders(customer_id, created_at);
+  INSERT INTO shopkit_customers (code, first_name, email, phone, newsletter, type, created_at, updated_at)
+    SELECT 'tmp-' || o.id, o.name, lower(o.email), o.phone, o.newsletter, 'guest', o.created_at, o.created_at FROM shopkit_orders o
+    WHERE o.email <> '' AND o.id = (SELECT max(id) FROM shopkit_orders x WHERE lower(x.email) = lower(o.email));
+  UPDATE shopkit_customers SET code = 'C-' || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', ((id / 1) % 62) + 1, 1) || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', ((id / 62) % 62) + 1, 1) || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', ((id / 3844) % 62) + 1, 1) || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', ((id / 238328) % 62) + 1, 1) || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', ((id / 14776336) % 62) + 1, 1) WHERE code LIKE 'tmp-%';
+  UPDATE shopkit_orders SET customer_id = (SELECT c.id FROM shopkit_customers c WHERE c.email = lower(shopkit_orders.email)) WHERE email <> '';
+  INSERT INTO shopkit_customer_addresses (customer_id, position, name, phone, district, address, postal_code)
+    SELECT o.customer_id, 0, o.name, o.phone, o.district, o.address, o.postal_code FROM shopkit_orders o
+    WHERE o.customer_id IS NOT NULL AND o.pickup = 0 AND o.id = (SELECT max(id) FROM shopkit_orders x WHERE x.customer_id = o.customer_id AND x.pickup = 0);`,
+  },
 ]

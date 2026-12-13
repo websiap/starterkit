@@ -21,14 +21,15 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done.
-`check` and `test` are green (699 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 6 step 1 (customers admin, Tamu customers from checkout) is done.
+`check` and `test` are green (702 passed, 7 skipped).
 
 ## Next
 
-Phase 6 (customers and resellers): read PLAN.md Phase 6 and the Pelanggan notes in research/berdu-notes.md, then
-start with the customers admin (list tabs, detail, form, addresses) and guest customers created by checkout. Ask the
-user before starting a phase. Duplikat and Berdu checkout links wait for Phase 9.
+Phase 6 step 2: customer accounts on the storefront (`/akun/masuk`, `/akun/daftar`, `/akun/lupa-password`, `/akun`
+with profile, saved addresses, orders, password), with its own session cookie and the starter's password, attempt,
+and session helpers (SPEC "Pelanggan"); checkout prefilled for a signed-in customer. Then step 3 (Login Sebagai
+Pelanggan, Ubah Password) and step 4 (reseller groups and prices).
 
 ## Decisions from the user (2026-12-12)
 

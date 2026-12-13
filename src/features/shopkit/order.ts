@@ -50,6 +50,7 @@ export type AdminOrder = {
   number: string; invoiceUrl: string; createdAt: number; expiresAt: number | null; paidAt: number | null
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus; stockStatus: 'reduced' | 'not_reduced'; paymentMethod: PaymentMethod
   buyer: { name: string; email: string; phone: string; newsletter: boolean }
+  customer: { code: string; name: string; type: 'login' | 'guest' | 'manual' } | null
   dropshipper: { name: string; phone: string } | null
   address: { district: string; line: string; region: string; postalCode: string } | null
   shipping: { name: string; estimate: string; cost: number | null; grams: number; pickup: boolean }

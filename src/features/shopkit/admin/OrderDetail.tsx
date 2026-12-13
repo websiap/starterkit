@@ -167,7 +167,8 @@ function Side({ order }: { order: AdminOrder }) {
       </div>
     </Row>
     <Row label="Pelanggan">
-      <p className="font-medium">{order.buyer.name}</p>
+      {order.customer ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/customer/${order.customer.code}/detail`}>{order.buyer.name}</Link>
+        : <p className="font-medium">{order.buyer.name}</p>}
       <p className="break-all">{order.buyer.email}</p>
       <p>{wa ? <a className="hover:underline" href={wa} target="_blank" rel="noopener">{order.buyer.phone}</a> : order.buyer.phone}</p>
     </Row>

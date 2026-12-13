@@ -6,6 +6,8 @@ import * as payments from './payments'
 import * as orders from './orders'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
+import * as customers from './customers'
+import type { CustomerInput } from './customer'
 import type { CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
@@ -66,6 +68,10 @@ const plugin = definePlugin({
     shopkitPrintData: read(({ sql }: RpcContext, numbers: string[]) => orderAdmin.printData(sql, numbers)),
     shopkitMarkPrinted: write(({ sql }: RpcContext, numbers: string[], kind: PrintKind, printed: boolean) => orderAdmin.markPrinted(sql, numbers, kind, printed)),
     shopkitEditOrder: write((ctx: RpcContext, actorId: number, number: string, input: OrderEdit) => expiry.rescheduled(ctx, orderAdmin.editOrder(ctx.storage, actorId, number, input))),
+    shopkitListCustomers: read(({ sql }: RpcContext, search: string) => customers.listCustomers(sql, search)),
+    shopkitGetCustomer: read(({ sql }: RpcContext, code: string) => customers.getCustomer(sql, code)),
+    shopkitSaveCustomer: write(({ storage }: RpcContext, input: CustomerInput, code: string | null) => customers.saveCustomer(storage, input, code)),
+    shopkitDeleteCustomer: write(({ sql }: RpcContext, code: string) => customers.deleteCustomer(sql, code)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey))),
     shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),

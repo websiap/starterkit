@@ -20,6 +20,7 @@ import { request, RequestError } from '@/ui/shared'
 import { CombinationsPanel } from './CombinationsPanel'
 import { Field, Select } from './fields'
 import { ImagesField } from './ImagesField'
+import { TagsInput } from './TagsInput'
 import { NumberInput } from './NumberInput'
 import { PriceTab, StockTab, WeightTab } from './RulesTab'
 import { VariationsTab } from './VariationsTab'
@@ -49,12 +50,6 @@ function ExistingProduct({ code }: { code: string }) {
   return data ? <ProductForm product={data} /> : <p role="status">Memuat produk…</p>
 }
 
-function TagsInput({ id, value, onChange }: { id: string; value: string[]; onChange: (tags: string[]) => void }) {
-  const [text, setText] = useState(value.join(', '))
-  useEffect(() => { setText((current) => (split(current).join() === value.join() ? current : value.join(', '))) }, [value])
-  return <Input id={id} placeholder="mis. kaos, katun" value={text} onChange={(e) => { setText(e.target.value); onChange(split(e.target.value)) }} />
-}
-const split = (text: string) => [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))]
 
 function ProductForm({ product }: { product?: Product }) {
   const initial = product ? draftOf(product) : emptyDraft()

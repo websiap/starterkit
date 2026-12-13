@@ -1,0 +1,62 @@
+// Pelanggan (pure: no database): types, labels, and the staff form's checks. Types as in Berdu: Bisa Login (has a
+// password), Tamu (made by a guest checkout), Manual (added by staff).
+import type { FieldErrors } from './contract'
+import { validPhone } from './order'
+
+export type CustomerType = 'login' | 'guest' | 'manual'
+export const CUSTOMER_TYPE_LABELS: Record<CustomerType, string> = { login: 'Bisa Login', guest: 'Tamu', manual: 'Manual' }
+export const CUSTOMER_TABS = [{ value: '', label: 'Semua' }, { value: 'login', label: 'Bisa Login' }, { value: 'guest', label: 'Tamu' }, { value: 'manual', label: 'Manual' }] as const
+
+export const CUSTOMER_CODE = /^C-[A-Za-z0-9]{5}$/
+export const CUSTOMER_LIMITS = { name: 80, email: 120, phone: 20, tags: 20, tag: 40, notes: 2000, addresses: 10, address: 300 } as const
+
+export type CustomerAddress = { id: number; name: string; phone: string; district: string; region: string; address: string; postalCode: string }
+export type CustomerAddressInput = { id: number | null; name: string; phone: string; district: string; address: string; postalCode: string }
+
+export type CustomerSummary = {
+  id: number; code: string; name: string; email: string; phone: string; type: CustomerType; order_count: number; total_spent: number; created_at: number
+}
+export type CustomerOrder = { number: string; total: number | null; payment_status: string; shipping_status: string; created_at: number }
+export type Customer = {
+  code: string; firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
+  tags: string[]; notes: string; addresses: CustomerAddress[]; createdAt: number
+  orderCount: number; totalSpent: number; orders: CustomerOrder[]
+}
+/** The staff form. Bisa Login comes from a password (the customer's signup or Ubah Password), not from this form. */
+export type CustomerInput = {
+  firstName: string; lastName: string; email: string; phone: string; newsletter: boolean; type: CustomerType
+  tags: string[]; notes: string; addresses: CustomerAddressInput[]
+}
+
+const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
+export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= CUSTOMER_LIMITS.email
+
+export function parseCustomer(value: unknown): { value: CustomerInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  if (!Array.isArray(v.addresses) || !Array.isArray(v.tags)) return null
+  const L = CUSTOMER_LIMITS
+  const errors: Record<string, string> = {}
+  const firstName = text(v.firstName), lastName = text(v.lastName), email = text(v.email).toLowerCase(), phone = text(v.phone), notes = text(v.notes)
+  if (!firstName || firstName.length > L.name) errors.firstName = 'Isi nama depan.'
+  if (lastName.length > L.name) errors.lastName = `Paling banyak ${L.name} karakter.`
+  if (email && !validEmail(email)) errors.email = 'Isi email yang benar.'
+  if (phone && !validPhone(phone)) errors.phone = 'Isi nomor telepon yang benar.'
+  if (notes.length > L.notes) errors.notes = `Catatan paling banyak ${L.notes} karakter.`
+  const type = v.type === 'guest' || v.type === 'login' ? v.type : 'manual'
+  const tags = [...new Set((v.tags as unknown[]).map(text).filter(Boolean))]
+  if (tags.length > L.tags || tags.some((t) => t.length > L.tag)) errors.tags = `Paling banyak ${L.tags} tag, masing-masing ${L.tag} karakter.`
+  const addresses: CustomerAddressInput[] = []
+  if (v.addresses.length > L.addresses) errors.addresses = `Paling banyak ${L.addresses} alamat.`
+  for (const raw of (v.addresses as unknown[]).slice(0, L.addresses)) {
+    const a = (raw ?? {}) as Record<string, unknown>
+    const id = a.id === null || a.id === undefined ? null : Number.isInteger(a.id) ? a.id as number : NaN
+    if (Number.isNaN(id)) return null
+    const entry = { id, name: text(a.name), phone: text(a.phone), district: text(a.district), address: text(a.address), postalCode: text(a.postalCode) }
+    if (!entry.name || entry.name.length > L.name || !/^\d{2}\.\d{2}\.\d{2}$/.test(entry.district) || !entry.address || entry.address.length > L.address
+      || (entry.phone && !validPhone(entry.phone)) || (entry.postalCode && !/^\d{5}$/.test(entry.postalCode))) errors.addresses = 'Lengkapi setiap alamat: nama, kecamatan, dan alamat.'
+    addresses.push(entry)
+  }
+  if (Object.keys(errors).length) return { errors }
+  return { value: { firstName, lastName, email, phone, newsletter: v.newsletter === true, type, tags, notes, addresses } }
+}
