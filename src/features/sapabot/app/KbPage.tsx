@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Globe, Plus, RefreshCw, Trash2, Pencil } from 'lucide-react'
+import { BookOpen, Globe, Package, Plus, RefreshCw, Trash2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
@@ -122,8 +123,35 @@ export default function KbPage() {
   const docs = data?.docs ?? []
   const semantic = data?.semantic
 
+  async function toggleSemantic() {
+    if (!semantic) return
+    try {
+      await request('/api/admin/settings/sapabot-ai', 'PUT', {
+        changes: { 'sapabot.semanticSearch': !semantic.enabled },
+      })
+      toast.success(!semantic.enabled ? 'Pencarian semantik (Vectorize) diaktifkan.' : 'Pencarian semantik dinonaktifkan.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah pengaturan Vectorize.')
+    }
+  }
+
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-1 border-b pb-2">
+        <Button asChild size="sm" variant="secondary">
+          <Link to="/app/kb">
+            <BookOpen className="mr-1.5 h-4 w-4" />
+            Basis Pengetahuan
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="ghost">
+          <Link to="/app/catalog">
+            <Package className="mr-1.5 h-4 w-4" />
+            Katalog Produk
+          </Link>
+        </Button>
+      </div>
+
       <PageHeader
         title="Basis Pengetahuan"
         description="FAQ, kebijakan toko, dan panduan yang dipakai SapaBot saat menjawab pelanggan."
@@ -151,15 +179,20 @@ export default function KbPage() {
                 Vectorize: {semantic.indexedChunks}/{semantic.totalChunks} terindeks
               </Badge>
             ) : (
-              <Badge variant="secondary">Vectorize nonaktif (opsional di Pengaturan)</Badge>
+              <Badge variant="secondary">Vectorize nonaktif</Badge>
             )}
           </div>
-          {semantic.enabled && (
-            <Button variant="outline" size="sm" onClick={runReindex} disabled={reindexing}>
-              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
-              {reindexing ? 'Menyinkronkan…' : 'Sinkronkan Vektor'}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={toggleSemantic}>
+              {semantic.enabled ? 'Matikan Vectorize' : 'Aktifkan Vectorize'}
             </Button>
-          )}
+            {semantic.enabled && (
+              <Button variant="outline" size="sm" onClick={runReindex} disabled={reindexing}>
+                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
+                {reindexing ? 'Menyinkronkan…' : 'Sinkronkan Vektor'}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 

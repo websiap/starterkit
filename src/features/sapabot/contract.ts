@@ -20,6 +20,9 @@ export interface SapabotStatus {
   conversations: number
   openTickets: number
   leads: number
+  kbDocs: number
+  catalogItems: number
+  connectedChannels: number
 }
 
 export interface AiPriceRow {
@@ -301,10 +304,36 @@ export interface CalcomConfig {
 }
 
 export interface ChannelsSummary {
-  telegram: { configured: boolean; ownerAlertReady: boolean }
-  whatsapp: { configured: boolean }
-  gowa: { configured: boolean; baseUrl: string; deviceId: string }
-  calcom: { configured: boolean; timeZone: string }
+  telegram: {
+    configured: boolean
+    ownerAlertReady: boolean
+    hasBotToken: boolean
+    hasWebhookSecret: boolean
+    ownerTelegramChatId: string
+  }
+  whatsapp: {
+    configured: boolean
+    phoneNumberId: string
+    hasAccessToken: boolean
+    hasVerifyToken: boolean
+    hasAppSecret: boolean
+  }
+  gowa: {
+    configured: boolean
+    baseUrl: string
+    username: string
+    deviceId: string
+    hasPassword: boolean
+    hasWebhookSecret: boolean
+  }
+  calcom: {
+    configured: boolean
+    hasApiKey: boolean
+    eventTypeId: string
+    eventTypesJson: string
+    timeZone: string
+  }
+  ownerEmail: string
   ownerAlertChannels: string[]
 }
 

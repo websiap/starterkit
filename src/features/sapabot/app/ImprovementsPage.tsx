@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, RefreshCw, Wand2, X } from 'lucide-react'
+import { BarChart3, Check, RefreshCw, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
@@ -74,6 +75,21 @@ export default function ImprovementsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-1 border-b pb-2">
+        <Button asChild size="sm" variant="ghost">
+          <Link to="/app/insights">
+            <BarChart3 className="mr-1.5 h-4 w-4" />
+            Wawasan Percakapan
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="secondary">
+          <Link to="/app/improvements">
+            <Wand2 className="mr-1.5 h-4 w-4" />
+            Perbaikan Otomatis
+          </Link>
+        </Button>
+      </div>
+
       <PageHeader
         title="Perbaikan Otomatis (Flywheel)"
         description="SapaBot mendeteksi celah Basis Pengetahuan dan pelajaran dari intervensi tim agar makin pintar dari waktu ke waktu."

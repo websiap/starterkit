@@ -1,20 +1,62 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, CheckCircle2, AlertTriangle, ArrowRight, Pause, Play, Send, RotateCcw, Settings, Sparkles, Wrench } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  Pause,
+  Pencil,
+  Play,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Wrench,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
+import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
 import type { AgentBehaviorConfig, PlaygroundMessage, PlaygroundResult, SapabotStatus } from '../contract'
+
+interface AgentConfigPayload {
+  behavior: AgentBehaviorConfig
+  followupEnabled: boolean
+  ai: {
+    provider: string
+    baseUrl: string
+    hasApiKey: boolean
+    modelFast: string
+    modelSmart: string
+    modelOverride: string
+    temperature: number
+    monthlyBudgetUsd: number
+    fallbackProvider: string
+    hasFallbackApiKey: boolean
+  }
+  allTools: string[]
+}
+
+const TOOL_META: Record<string, { label: string; hint: string }> = {
+  searchKb: { label: 'Cari KB', hint: 'Mencari jawaban di Basis Pengetahuan sebelum membalas' },
+  catalogQuery: { label: 'Cari Katalog', hint: 'Mencari produk/jasa dan harga dari Katalog' },
+  captureLead: { label: 'Catat Prospek', hint: 'Menyimpan data calon pelanggan yang berminat' },
+  scheduleAppointment: { label: 'Jadwal Cal.com', hint: 'Cek slot kosong dan booking jadwal Cal.com' },
+  handoffHuman: { label: 'Eskalasi Tim', hint: 'Membuat tiket dan mengirim alert ke pemilik' },
+  pauseBot: { label: 'Jeda Bot', hint: 'Menghentikan balasan bot sementara pada percakapan' },
+  snoozeUser: { label: 'Snooze', hint: 'Mengistirahatkan percakapan sesuai permintaan pelanggan' },
+}
 
 interface TurnItem {
   role: 'user' | 'assistant'
   content: string
   meta?: Omit<PlaygroundResult, 'reply'>
 }
+
+type NodeDrawer = null | 'buffer' | 'brain' | 'model' | 'reply'
 
 export default function AgentPage() {
   const { data: status } = useQuery({
@@ -23,8 +65,129 @@ export default function AgentPage() {
   })
   const { data: agentCfg } = useQuery({
     queryKey: ['sapabot', 'agent-config'],
-    queryFn: () => request<{ behavior: AgentBehaviorConfig; allTools: string[] }>('/api/sapabot/agent/config'),
+    queryFn: () => request<AgentConfigPayload>('/api/sapabot/agent/config'),
   })
+
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [turns, setTurns] = useState<TurnItem[]>([])
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+
+  // Inline node editing drawer state
+  const [drawer, setDrawer] = useState<NodeDrawer>(null)
+  const [savingNode, setSavingNode] = useState(false)
+
+  // Node 1: Buffer + Followup
+  const [bufferSeconds, setBufferSeconds] = useState('15')
+  const [followupEnabled, setFollowupEnabled] = useState(false)
+
+  // Node 2: Brain & Persona
+  const [botName, setBotName] = useState('')
+  const [businessName, setBusinessName] = useState('')
+  const [niche, setNiche] = useState('umum')
+  const [tone, setTone] = useState('ramah')
+  const [botLanguage, setBotLanguage] = useState('id')
+  const [businessContext, setBusinessContext] = useState('')
+  const [customInstructions, setCustomInstructions] = useState('')
+  const [escalationKeywords, setEscalationKeywords] = useState('')
+
+  // Node 3: Model AI
+  const [aiProvider, setAiProvider] = useState('auto')
+  const [aiBaseUrl, setAiBaseUrl] = useState('')
+  const [aiApiKey, setAiApiKey] = useState('')
+  const [aiModelFast, setAiModelFast] = useState('')
+  const [aiModelSmart, setAiModelSmart] = useState('')
+  const [aiModelOverride, setAiModelOverride] = useState('auto')
+  const [aiTemperature, setAiTemperature] = useState('0.4')
+
+  // Node 4: Reply chunks
+  const [maxChunks, setMaxChunks] = useState('3')
+  const [interChunkDelayMs, setInterChunkDelayMs] = useState('800')
+
+  function openNode(kind: Exclude<NodeDrawer, null>) {
+    if (!agentCfg) return
+    const b = agentCfg.behavior
+    const a = agentCfg.ai
+    if (kind === 'buffer') {
+      setBufferSeconds(String(b.bufferSeconds))
+      setFollowupEnabled(agentCfg.followupEnabled)
+    } else if (kind === 'brain') {
+      setBotName(b.botName)
+      setBusinessName(b.businessName)
+      setNiche(b.niche)
+      setTone(b.tone)
+      setBotLanguage(b.botLanguage)
+      setBusinessContext(b.businessContext)
+      setCustomInstructions(b.customInstructions)
+      setEscalationKeywords(b.escalationKeywords.join(', '))
+    } else if (kind === 'model') {
+      setAiProvider(a.provider)
+      setAiBaseUrl(a.baseUrl)
+      setAiApiKey('')
+      setAiModelFast(a.modelFast)
+      setAiModelSmart(a.modelSmart)
+      setAiModelOverride(a.modelOverride)
+      setAiTemperature(String(a.temperature))
+    } else if (kind === 'reply') {
+      setMaxChunks(String(b.maxChunks))
+      setInterChunkDelayMs(String(b.interChunkDelayMs))
+    }
+    setDrawer(kind)
+  }
+
+  async function saveNode() {
+    if (!drawer) return
+    setSavingNode(true)
+    try {
+      if (drawer === 'buffer') {
+        await request('/api/admin/settings/sapabot', 'PUT', {
+          changes: {
+            'sapabot.bufferSeconds': Number(bufferSeconds) || 15,
+            'sapabot.followupEnabled': followupEnabled,
+          },
+        })
+      } else if (drawer === 'brain') {
+        await request('/api/admin/settings/sapabot', 'PUT', {
+          changes: {
+            'sapabot.botName': botName.trim() || 'SapaBot',
+            'sapabot.businessName': businessName.trim(),
+            'sapabot.niche': niche,
+            'sapabot.tone': tone,
+            'sapabot.botLanguage': botLanguage,
+            'sapabot.businessContext': businessContext.trim(),
+            'sapabot.customInstructions': customInstructions.trim(),
+            'sapabot.escalationKeywords': escalationKeywords.trim(),
+          },
+        })
+      } else if (drawer === 'model') {
+        const changes: Record<string, unknown> = {
+          'sapabot.aiProvider': aiProvider,
+          'sapabot.aiBaseUrl': aiBaseUrl.trim(),
+          'sapabot.aiModelFast': aiModelFast.trim(),
+          'sapabot.aiModelSmart': aiModelSmart.trim(),
+          'sapabot.aiModelOverride': aiModelOverride,
+          'sapabot.aiTemperature': Number(aiTemperature),
+        }
+        if (aiApiKey.trim()) changes['sapabot.aiApiKey'] = aiApiKey.trim()
+        await request('/api/admin/settings/sapabot-ai', 'PUT', { changes })
+      } else if (drawer === 'reply') {
+        await request('/api/admin/settings/sapabot', 'PUT', {
+          changes: {
+            'sapabot.maxChunks': Number(maxChunks) || 3,
+            'sapabot.interChunkDelayMs': Number(interChunkDelayMs) || 800,
+          },
+        })
+      }
+      toast.success('Konfigurasi agen disimpan.')
+      setDrawer(null)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi.')
+    } finally {
+      setSavingNode(false)
+    }
+  }
 
   async function toggleGlobalPause() {
     if (!status) return
@@ -39,18 +202,11 @@ export default function AgentPage() {
   async function toggleTool(tool: string) {
     try {
       await request('/api/sapabot/agent/tools/toggle', 'POST', { tool })
-      toast.success(`Status tool ${tool} diperbarui.`)
+      toast.success(`Tool "${TOOL_META[tool]?.label ?? tool}" diperbarui.`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengubah status tool.')
     }
   }
-
-  const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
-  const [turns, setTurns] = useState<TurnItem[]>([])
-  const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  const [sendError, setSendError] = useState<string | null>(null)
 
   async function runConnectionTest() {
     setTesting(true)
@@ -101,98 +257,25 @@ export default function AgentPage() {
     <div className="space-y-6">
       <PageHeader
         title="Agen Saya"
-        description="Uji koneksi penyedia AI dan simulasikan percakapan pelanggan sebelum menghubungkan kanal."
+        description="Klik node mana saja pada alur kerja untuk mengatur perilaku bot secara langsung, lalu uji di Playground."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={runConnectionTest} disabled={testing}>
               <Sparkles className="mr-1.5 h-4 w-4" />
-              {testing ? 'Menguji…' : 'Uji koneksi AI'}
+              {testing ? 'Menguji…' : 'Uji Koneksi AI'}
             </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/admin/settings">
-                <Settings className="mr-1.5 h-4 w-4" />
-                Pengaturan AI
-              </Link>
-            </Button>
+            {status && (
+              <Button size="sm" variant={status.botPaused ? 'default' : 'outline'} onClick={toggleGlobalPause}>
+                {status.botPaused ? (
+                  <><Play className="mr-1.5 h-3.5 w-3.5" />Aktifkan Bot</>
+                ) : (
+                  <><Pause className="mr-1.5 h-3.5 w-3.5" />Jeda Global</>
+                )}
+              </Button>
+            )}
           </div>
         }
       />
-
-      {status && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <Bot className="h-5 w-5 text-primary" />
-            <span className="font-medium">{status.botName}</span>
-            {status.aiConfigured ? (
-              <Badge variant="success">AI siap</Badge>
-            ) : (
-              <Badge variant="warning">API key AI belum diisi</Badge>
-            )}
-            {status.botPaused && <Badge variant="warning">Bot dijeda global</Badge>}
-            {status.monthlyBudgetUsd > 0 && (
-              <span className="text-muted-foreground">
-                Biaya bulan ini: ${status.monthSpentUsd.toFixed(4)} / ${status.monthlyBudgetUsd.toFixed(2)}
-              </span>
-            )}
-          </div>
-          <Button size="sm" variant={status.botPaused ? 'default' : 'outline'} onClick={toggleGlobalPause}>
-            {status.botPaused ? (
-              <><Play className="mr-1.5 h-3.5 w-3.5" />Aktifkan Bot</>
-            ) : (
-              <><Pause className="mr-1.5 h-3.5 w-3.5" />Jeda Global</>
-            )}
-          </Button>
-        </div>
-      )}
-
-      {agentCfg && (
-        <div className="space-y-4 rounded-lg border bg-card p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Alur Kerja Agen (Pipeline)</h2>
-            <span className="text-xs text-muted-foreground">Klik tool di bawah untuk aktifkan / nonaktifkan</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="rounded-md border bg-muted/40 px-3 py-2">
-              <p className="font-semibold">1. Buffer</p>
-              <p className="text-muted-foreground">{agentCfg.behavior.bufferSeconds} detik</p>
-            </div>
-            <ArrowRight className="h-4 w-4 text-muted-foreground" />
-            <div className="rounded-md border bg-muted/40 px-3 py-2">
-              <p className="font-semibold">2. Otak & Gaya</p>
-              <p className="text-muted-foreground">{agentCfg.behavior.tone} · {agentCfg.behavior.niche}</p>
-            </div>
-            <ArrowRight className="h-4 w-4 text-muted-foreground" />
-            <div className="rounded-md border bg-muted/40 px-3 py-2">
-              <p className="font-semibold">3. Tools Aktif</p>
-              <p className="text-muted-foreground">
-                {agentCfg.allTools.length - agentCfg.behavior.disabledTools.length}/{agentCfg.allTools.length} tool
-              </p>
-            </div>
-            <ArrowRight className="h-4 w-4 text-muted-foreground" />
-            <div className="rounded-md border bg-muted/40 px-3 py-2">
-              <p className="font-semibold">4. Balasan</p>
-              <p className="text-muted-foreground">Maks {agentCfg.behavior.maxChunks} gelembung</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {agentCfg.allTools.map(tool => {
-              const disabled = agentCfg.behavior.disabledTools.includes(tool)
-              return (
-                <Button
-                  key={tool}
-                  size="sm"
-                  variant={disabled ? 'outline' : 'secondary'}
-                  onClick={() => toggleTool(tool)}
-                  className={disabled ? 'opacity-50' : ''}
-                >
-                  <Wrench className="mr-1.5 h-3.5 w-3.5" />
-                  {tool}
-                </Button>
-              )
-            })}
-          </div>
-        </div>
-      )}
 
       {testResult && (
         <div
@@ -209,12 +292,113 @@ export default function AgentPage() {
         </div>
       )}
 
+      {agentCfg && (
+        <div className="space-y-4 rounded-lg border bg-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bot className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-semibold">Alur Kerja Agen (Klik untuk Edit)</h2>
+              {status?.aiConfigured ? (
+                <Badge variant="success">AI siap</Badge>
+              ) : (
+                <Badge variant="warning">API key belum diisi</Badge>
+              )}
+            </div>
+            <span className="text-xs text-muted-foreground">Perubahan langsung berlaku tanpa pindah halaman</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => openNode('buffer')}
+              className="group rounded-md border bg-muted/30 px-3.5 py-2.5 text-left transition hover:border-primary hover:bg-primary/5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">1. Buffer</p>
+                <Pencil className="h-3 w-3 opacity-40 group-hover:opacity-100" />
+              </div>
+              <p className="text-muted-foreground">
+                {agentCfg.behavior.bufferSeconds} detik · Follow-up {agentCfg.followupEnabled ? 'aktif' : 'off'}
+              </p>
+            </button>
+            <ArrowRight className="h-4 w-4 text-muted-foreground" />
+            <button
+              type="button"
+              onClick={() => openNode('brain')}
+              className="group rounded-md border bg-muted/30 px-3.5 py-2.5 text-left transition hover:border-primary hover:bg-primary/5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">2. Otak & Profil</p>
+                <Pencil className="h-3 w-3 opacity-40 group-hover:opacity-100" />
+              </div>
+              <p className="text-muted-foreground">
+                {agentCfg.behavior.botName} · {agentCfg.behavior.tone} · {agentCfg.behavior.niche}
+              </p>
+            </button>
+            <ArrowRight className="h-4 w-4 text-muted-foreground" />
+            <button
+              type="button"
+              onClick={() => openNode('model')}
+              className="group rounded-md border bg-muted/30 px-3.5 py-2.5 text-left transition hover:border-primary hover:bg-primary/5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">3. Model AI</p>
+                <Pencil className="h-3 w-3 opacity-40 group-hover:opacity-100" />
+              </div>
+              <p className="text-muted-foreground">
+                {agentCfg.ai.provider} · tier {agentCfg.ai.modelOverride}
+              </p>
+            </button>
+            <ArrowRight className="h-4 w-4 text-muted-foreground" />
+            <button
+              type="button"
+              onClick={() => openNode('reply')}
+              className="group rounded-md border bg-muted/30 px-3.5 py-2.5 text-left transition hover:border-primary hover:bg-primary/5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">4. Balasan</p>
+                <Pencil className="h-3 w-3 opacity-40 group-hover:opacity-100" />
+              </div>
+              <p className="text-muted-foreground">
+                Maks {agentCfg.behavior.maxChunks} gelembung · {agentCfg.behavior.interChunkDelayMs} ms
+              </p>
+            </button>
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            <p className="text-xs font-medium text-muted-foreground">
+              Kemampuan (Tools) aktif — klik untuk menyalakan/mematikan:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {agentCfg.allTools.map(tool => {
+                const disabled = agentCfg.behavior.disabledTools.includes(tool)
+                const meta = TOOL_META[tool]
+                return (
+                  <Button
+                    key={tool}
+                    size="sm"
+                    variant={disabled ? 'outline' : 'secondary'}
+                    onClick={() => toggleTool(tool)}
+                    title={meta?.hint ?? tool}
+                    className={disabled ? 'opacity-50 line-through' : ''}
+                  >
+                    <Wrench className="mr-1.5 h-3.5 w-3.5" />
+                    {meta?.label ?? tool}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Playground */}
       <div className="rounded-lg border bg-card">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">Uji bot (Playground)</h2>
+            <h2 className="text-sm font-semibold">Uji Bot (Playground)</h2>
             <p className="text-xs text-muted-foreground">
-              Menggunakan profil bisnis, gaya bahasa, pemilihan tier, dan batas biaya yang aktif di Pengaturan.
+              Simulasikan chat pelanggan menggunakan profil bisnis, gaya bahasa, dan model AI yang aktif.
             </p>
           </div>
           {turns.length > 0 && (
@@ -225,9 +409,9 @@ export default function AgentPage() {
           )}
         </div>
 
-        <div className="max-h-[420px] min-h-[240px] space-y-3 overflow-y-auto p-4">
+        <div className="max-h-[400px] min-h-[220px] space-y-3 overflow-y-auto p-4">
           {turns.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">
+            <p className="py-10 text-center text-sm text-muted-foreground">
               Kirim pesan seperti pelanggan (mis. &ldquo;Halo, buka jam berapa?&rdquo;) untuk melihat respons bot.
             </p>
           ) : (
@@ -277,6 +461,180 @@ export default function AgentPage() {
           </Button>
         </form>
       </div>
+
+      {/* Inline Node Drawers */}
+      <FormSheet
+        open={drawer === 'buffer'}
+        onOpenChange={open => { if (!open) setDrawer(null) }}
+        title="Atur Buffer & Follow-up"
+        description="Menggabungkan pesan beruntun pelanggan sebelum diproses AI."
+        dirty={true}
+        busy={savingNode}
+        onSubmit={saveNode}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="node-buf">Jeda gabung pesan (1–60 detik)</label>
+            <input
+              id="node-buf"
+              type="number"
+              min={1}
+              max={60}
+              value={bufferSeconds}
+              onChange={e => setBufferSeconds(e.target.value)}
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={followupEnabled}
+              onChange={e => setFollowupEnabled(e.target.checked)}
+            />
+            Aktifkan tindak lanjut (follow-up) otomatis untuk prospek hangat (3–20 jam)
+          </label>
+        </div>
+      </FormSheet>
+
+      <FormSheet
+        open={drawer === 'brain'}
+        onOpenChange={open => { if (!open) setDrawer(null) }}
+        title="Otak & Profil Bisnis"
+        description="Identitas, gaya bahasa, dan konteks utama yang selalu diketahui SapaBot."
+        dirty={true}
+        busy={savingNode}
+        onSubmit={saveNode}
+        wide
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="b-bot">Nama Asisten</label>
+              <input id="b-bot" type="text" value={botName} onChange={e => setBotName(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="b-biz">Nama Bisnis</label>
+              <input id="b-biz" type="text" value={businessName} onChange={e => setBusinessName(e.target.value)} placeholder="Contoh: Kopi Nusantara" className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="b-niche">Bidang Usaha</label>
+              <select id="b-niche" value={niche} onChange={e => setNiche(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm">
+                <option value="umum">Umum / Toko</option>
+                <option value="kuliner">Kuliner / Kafe</option>
+                <option value="klinik">Klinik / Kesehatan</option>
+                <option value="properti">Properti</option>
+                <option value="jasa">Jasa / Agensi</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="b-tone">Gaya Bahasa</label>
+              <select id="b-tone" value={tone} onChange={e => setTone(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm">
+                <option value="ramah">Ramah</option>
+                <option value="profesional">Profesional</option>
+                <option value="santai">Santai</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="b-lang">Bahasa</label>
+              <select id="b-lang" value={botLanguage} onChange={e => setBotLanguage(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm">
+                <option value="id">Indonesia</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="b-ctx">Profil & Konteks Bisnis</label>
+            <textarea id="b-ctx" rows={5} value={businessContext} onChange={e => setBusinessContext(e.target.value)} placeholder="Jam buka, alamat, layanan utama, kebijakan pengiriman…" className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="b-inst">Instruksi Tambahan</label>
+            <textarea id="b-inst" rows={3} value={customInstructions} onChange={e => setCustomInstructions(e.target.value)} placeholder="Contoh: Selalu tanyakan kota tujuan untuk cek ongkir." className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="b-esc">Kata Kunci Eskalasi (pisahkan koma)</label>
+            <input id="b-esc" type="text" value={escalationKeywords} onChange={e => setEscalationKeywords(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+        </div>
+      </FormSheet>
+
+      <FormSheet
+        open={drawer === 'model'}
+        onOpenChange={open => { if (!open) setDrawer(null) }}
+        title="Penyedia & Model AI"
+        description="Gunakan API key Anda sendiri (Anthropic, OpenAI / kompatibel, atau xAI)."
+        dirty={true}
+        busy={savingNode}
+        onSubmit={saveNode}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="m-prov">Penyedia AI Utama</label>
+            <select id="m-prov" value={aiProvider} onChange={e => setAiProvider(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm">
+              <option value="auto">Otomatis</option>
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="openai">OpenAI / Kompatibel</option>
+              <option value="xai">xAI (Grok)</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="m-url">Base URL (opsional)</label>
+            <input id="m-url" type="url" value={aiBaseUrl} onChange={e => setAiBaseUrl(e.target.value)} placeholder="https://api.openai.com/v1" className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="m-key">
+              API Key Utama {agentCfg?.ai.hasApiKey && <Badge variant="success" className="ml-1 text-[10px]">Tersimpan</Badge>}
+            </label>
+            <input id="m-key" type="password" value={aiApiKey} onChange={e => setAiApiKey(e.target.value)} placeholder={agentCfg?.ai.hasApiKey ? 'Kosongkan untuk pertahankan key lama' : 'sk-…'} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="m-fast">Model Hemat (opsional)</label>
+              <input id="m-fast" type="text" value={aiModelFast} onChange={e => setAiModelFast(e.target.value)} placeholder="default penyedia" className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="m-smart">Model Pintar (opsional)</label>
+              <input id="m-smart" type="text" value={aiModelSmart} onChange={e => setAiModelSmart(e.target.value)} placeholder="default penyedia" className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="m-ov">Mode Tier</label>
+              <select id="m-ov" value={aiModelOverride} onChange={e => setAiModelOverride(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-2 text-sm">
+                <option value="auto">Otomatis</option>
+                <option value="fast">Selalu hemat</option>
+                <option value="smart">Selalu pintar</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="m-temp">Temperature (0–1)</label>
+              <input id="m-temp" type="number" step="0.1" min={0} max={1} value={aiTemperature} onChange={e => setAiTemperature(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            </div>
+          </div>
+        </div>
+      </FormSheet>
+
+      <FormSheet
+        open={drawer === 'reply'}
+        onOpenChange={open => { if (!open) setDrawer(null) }}
+        title="Gaya Pengiriman Balasan"
+        description="Pecah jawaban panjang menjadi beberapa gelembung chat agar terasa natural."
+        dirty={true}
+        busy={savingNode}
+        onSubmit={saveNode}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="r-chunks">Maksimum gelembung (1–5)</label>
+            <input id="r-chunks" type="number" min={1} max={5} value={maxChunks} onChange={e => setMaxChunks(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="r-delay">Jeda antar gelembung (0–5000 ms)</label>
+            <input id="r-delay" type="number" min={0} max={5000} step={100} value={interChunkDelayMs} onChange={e => setInterChunkDelayMs(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </div>
+        </div>
+      </FormSheet>
     </div>
   )
 }

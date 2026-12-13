@@ -1,7 +1,17 @@
 /** @jsxImportSource react */
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Bot, CheckCircle2, Inbox, LifeBuoy, MessageSquare, Users, DollarSign } from 'lucide-react'
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  Circle,
+  DollarSign,
+  Inbox,
+  LifeBuoy,
+  MessageSquare,
+  Users,
+} from 'lucide-react'
 import { PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { Button } from '@/ui/components/button'
@@ -16,6 +26,9 @@ export default function Overview() {
     queryKey: ['sapabot', 'status'],
     queryFn: () => request<SapabotStatus>('/api/sapabot/status'),
   })
+
+  const setupDone = Boolean(status && status.aiConfigured && status.connectedChannels > 0 && status.kbDocs + status.catalogItems > 0)
+  const readyForCustomers = Boolean(status && status.aiConfigured && !status.botPaused && status.connectedChannels > 0)
 
   return (
     <div className="space-y-6">
@@ -47,13 +60,13 @@ export default function Overview() {
       {status && (
         <div
           className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm ${
-            status.aiConfigured && !status.botPaused
+            readyForCustomers
               ? 'border-emerald-500/30 bg-emerald-500/5'
               : 'border-amber-500/40 bg-amber-500/10'
           }`}
         >
           <div className="flex items-center gap-2">
-            {status.aiConfigured && !status.botPaused ? (
+            {readyForCustomers ? (
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             ) : (
               <AlertTriangle className="h-4 w-4 text-amber-600" />
@@ -63,13 +76,20 @@ export default function Overview() {
                 ? 'API key penyedia AI belum diatur — bot belum dapat membalas otomatis.'
                 : status.botPaused
                   ? 'Bot sedang dijeda secara global.'
-                  : `${status.botName} aktif dan siap melayani pelanggan.`}
+                  : status.connectedChannels === 0
+                    ? 'AI sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang terhubung.'
+                    : `${status.botName} aktif di ${status.connectedChannels} kanal dan siap melayani pelanggan.`}
             </span>
           </div>
           <div className="flex items-center gap-2">
             {!status.aiConfigured && (
               <Button asChild size="sm" variant="outline">
-                <Link to="/admin/settings">Atur Penyedia AI</Link>
+                <Link to="/app/agent">Atur Model AI</Link>
+              </Button>
+            )}
+            {status.aiConfigured && status.connectedChannels === 0 && (
+              <Button asChild size="sm" variant="outline">
+                <Link to="/admin/sapabot/channels">Hubungkan Kanal</Link>
               </Button>
             )}
             {status.botPaused && <Badge variant="warning">Dijeda</Badge>}
@@ -77,16 +97,86 @@ export default function Overview() {
         </div>
       )}
 
+      {status && !setupDone && (
+        <div className="space-y-3 rounded-lg border bg-card p-5">
+          <h2 className="text-sm font-semibold">Langkah Cepat Mulai Pakai SapaBot</h2>
+          <div className="grid gap-3 md:grid-cols-3">
+            <Link
+              to="/app/agent"
+              className="flex items-start gap-2.5 rounded-md border p-3 text-sm transition hover:border-primary hover:bg-primary/5"
+            >
+              {status.aiConfigured ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <div>
+                <p className="font-medium">1. Atur Penyedia AI</p>
+                <p className="text-xs text-muted-foreground">
+                  {status.aiConfigured ? 'API key AI sudah tersimpan.' : 'Isi API key AI & uji langsung di Agen Saya.'}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              to="/app/kb"
+              className="flex items-start gap-2.5 rounded-md border p-3 text-sm transition hover:border-primary hover:bg-primary/5"
+            >
+              {status.kbDocs + status.catalogItems > 0 ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <div>
+                <p className="font-medium">2. Isi Pengetahuan & Katalog</p>
+                <p className="text-xs text-muted-foreground">
+                  {status.kbDocs + status.catalogItems > 0
+                    ? `${status.kbDocs} dokumen KB · ${status.catalogItems} produk.`
+                    : 'Tambah FAQ, impor halaman web, atau daftar harga produk.'}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              to="/admin/sapabot/channels"
+              className="flex items-start gap-2.5 rounded-md border p-3 text-sm transition hover:border-primary hover:bg-primary/5"
+            >
+              {status.connectedChannels > 0 ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <div>
+                <p className="font-medium">3. Hubungkan Kanal</p>
+                <p className="text-xs text-muted-foreground">
+                  {status.connectedChannels > 0
+                    ? `${status.connectedChannels} kanal aktif terhubung.`
+                    : 'Sambungkan Telegram, WhatsApp Cloud API, atau GOWA.'}
+                </p>
+              </div>
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Total Percakapan" value={String(status?.conversations ?? 0)} icon={MessageSquare} />
-        <StatCard label="Prospek Tercatat" value={String(status?.leads ?? 0)} icon={Users} />
-        <StatCard label="Tiket Terbuka" value={String(status?.openTickets ?? 0)} icon={LifeBuoy} />
-        <StatCard
-          label="Biaya AI Bulan Ini"
-          value={`$${(status?.monthSpentUsd ?? 0).toFixed(4)}`}
-          hint={status && status.monthlyBudgetUsd > 0 ? `Batas: $${status.monthlyBudgetUsd.toFixed(2)}` : 'Tanpa batas'}
-          icon={DollarSign}
-        />
+        <Link to="/app/inbox" className="block transition hover:opacity-90">
+          <StatCard label="Total Percakapan" value={String(status?.conversations ?? 0)} icon={MessageSquare} />
+        </Link>
+        <Link to="/app/leads" className="block transition hover:opacity-90">
+          <StatCard label="Prospek Tercatat" value={String(status?.leads ?? 0)} icon={Users} />
+        </Link>
+        <Link to="/app/tickets" className="block transition hover:opacity-90">
+          <StatCard label="Tiket Terbuka" value={String(status?.openTickets ?? 0)} icon={LifeBuoy} />
+        </Link>
+        <Link to="/admin/sapabot/costs" className="block transition hover:opacity-90">
+          <StatCard
+            label="Biaya AI Bulan Ini"
+            value={`$${(status?.monthSpentUsd ?? 0).toFixed(4)}`}
+            hint={status && status.monthlyBudgetUsd > 0 ? `Batas: $${status.monthlyBudgetUsd.toFixed(2)}` : 'Tanpa batas'}
+            icon={DollarSign}
+          />
+        </Link>
       </div>
     </div>
   )

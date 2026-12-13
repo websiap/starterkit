@@ -142,21 +142,34 @@ export default function CostsPage() {
 
       <div className="space-y-4 rounded-lg border bg-card p-4">
         <h2 className="text-sm font-semibold">Tarif Model Kustom (USD per 1 juta token)</h2>
-        <form onSubmit={addPrice} className="grid gap-2 sm:grid-cols-5">
-          <input
-            type="text"
-            value={modelId}
-            onChange={e => setModelId(e.target.value)}
-            placeholder="ID model (mis. gpt-4o-mini)"
-            className="rounded-md border bg-background px-2.5 py-1.5 text-sm sm:col-span-2"
-          />
-          <input type="number" step="0.01" value={inRate} onChange={e => setInRate(e.target.value)} placeholder="Input" className="rounded-md border bg-background px-2.5 py-1.5 text-sm" />
-          <input type="number" step="0.01" value={cachedRate} onChange={e => setCachedRate(e.target.value)} placeholder="Cached" className="rounded-md border bg-background px-2.5 py-1.5 text-sm" />
-          <div className="flex gap-1.5">
-            <input type="number" step="0.01" value={outRate} onChange={e => setOutRate(e.target.value)} placeholder="Output" className="w-full rounded-md border bg-background px-2.5 py-1.5 text-sm" />
-            <Button type="submit" size="sm">
-              <Plus className="h-4 w-4" />
-            </Button>
+        <form onSubmit={addPrice} className="grid gap-3 sm:grid-cols-5">
+          <div className="space-y-1 sm:col-span-2">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="p-model">ID Model</label>
+            <input
+              id="p-model"
+              type="text"
+              value={modelId}
+              onChange={e => setModelId(e.target.value)}
+              placeholder="mis. gpt-4o-mini"
+              className="w-full rounded-md border bg-background px-2.5 py-1.5 text-sm"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="p-in">Input / 1jt ($)</label>
+            <input id="p-in" type="number" step="0.01" value={inRate} onChange={e => setInRate(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-1.5 text-sm" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="p-cache">Cached / 1jt ($)</label>
+            <input id="p-cache" type="number" step="0.01" value={cachedRate} onChange={e => setCachedRate(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-1.5 text-sm" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="p-out">Output / 1jt ($)</label>
+            <div className="flex gap-1.5">
+              <input id="p-out" type="number" step="0.01" value={outRate} onChange={e => setOutRate(e.target.value)} className="w-full rounded-md border bg-background px-2.5 py-1.5 text-sm" />
+              <Button type="submit" size="sm" aria-label="Tambah tarif model">
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </form>
 

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
+import { BarChart3, ExternalLink, RefreshCw, Sparkles, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
@@ -52,6 +52,21 @@ export default function InsightsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-1 border-b pb-2">
+        <Button asChild size="sm" variant="secondary">
+          <Link to="/app/insights">
+            <BarChart3 className="mr-1.5 h-4 w-4" />
+            Wawasan Percakapan
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="ghost">
+          <Link to="/app/improvements">
+            <Wand2 className="mr-1.5 h-4 w-4" />
+            Perbaikan Otomatis
+          </Link>
+        </Button>
+      </div>
+
       <PageHeader
         title="Wawasan Percakapan"
         description="Audit otomatis kualitas jawaban bot, sentimen pelanggan, celah Basis Pengetahuan, dan peluang penjualan."

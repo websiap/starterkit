@@ -6,5 +6,11 @@ export default {
   areas: 'combined',
   disabled: ['home', 'notes'],
   roleLabels: { admin: 'Pemilik', member: 'Tim CS' },
-  nav: { order: ['/app'] },
+  nav: {
+    order: ['/app', '/app/inbox', '/app/leads', '/app/tickets'],
+    hide: ['/app/mcp'],
+  },
+  mobileNav: {
+    primary: ['/app', '/app/inbox', '/app/leads', '/app/agent'],
+  },
 } satisfies ProjectConfig

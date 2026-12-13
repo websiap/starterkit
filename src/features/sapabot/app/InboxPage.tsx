@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, Inbox, Pause, Play, Send, Sparkles, User } from 'lucide-react'
 import { toast } from 'sonner'
@@ -202,8 +202,24 @@ export default function InboxPage() {
             <div className="flex flex-1 items-center justify-center p-8">
               <EmptyState
                 icon={Inbox}
-                title="Pilih percakapan"
-                description="Pilih salah satu percakapan di sebelah kiri untuk membaca riwayat chat dan membalas pelanggan."
+                title={items.length === 0 ? 'Kotak masuk masih kosong' : 'Pilih percakapan'}
+                description={
+                  items.length === 0
+                    ? 'Hubungkan Telegram, WhatsApp Cloud API, atau GOWA agar chat pelanggan masuk ke sini secara realtime.'
+                    : 'Pilih salah satu percakapan di sebelah kiri untuk membaca riwayat chat dan membalas pelanggan.'
+                }
+                action={
+                  items.length === 0 ? (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button asChild size="sm">
+                        <Link to="/admin/sapabot/channels">Hubungkan Kanal</Link>
+                      </Button>
+                      <Button asChild size="sm" variant="outline">
+                        <Link to="/app/agent">Coba di Playground</Link>
+                      </Button>
+                    </div>
+                  ) : undefined
+                }
               />
             </div>
           ) : (

@@ -88,10 +88,16 @@ export function getAgentBehavior(sql: SqlStorage): AgentBehaviorConfig {
 
 export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<SapabotStatus> {
   const { sql, storage, env } = ctx
-  const apiKey = await getSecret(storage, env, 'sapabot.aiApiKey')
+  const [apiKey, ch] = await Promise.all([getSecret(storage, env, 'sapabot.aiApiKey'), getChannelConfig(ctx)])
   const conversations = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_conversations').toArray()[0]?.n ?? 0
   const openTickets = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sb_tickets WHERE status = 'open'").toArray()[0]?.n ?? 0
   const leads = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_leads').toArray()[0]?.n ?? 0
+  const kbDocs = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_kb_docs').toArray()[0]?.n ?? 0
+  const catalogItems = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_catalog').toArray()[0]?.n ?? 0
+  const connectedChannels =
+    (ch.telegramBotToken ? 1 : 0) +
+    (ch.waPhoneNumberId && ch.waAccessToken && ch.waAppSecret ? 1 : 0) +
+    (ch.gowaBaseUrl && ch.gowaWebhookSecret ? 1 : 0)
 
   return {
     ok: true,
@@ -105,6 +111,9 @@ export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>
     conversations,
     openTickets,
     leads,
+    kbDocs,
+    catalogItems,
+    connectedChannels,
   }
 }
 
@@ -165,10 +174,36 @@ export async function getChannelsSummary(ctx: Pick<RpcContext, 'sql' | 'storage'
   if (ch.ownerEmail) ownerAlertChannels.push('Email')
 
   return {
-    telegram: { configured: telegramConfigured, ownerAlertReady },
-    whatsapp: { configured: Boolean(ch.waPhoneNumberId && ch.waAccessToken && ch.waAppSecret) },
-    gowa: { configured: Boolean(ch.gowaBaseUrl && ch.gowaWebhookSecret), baseUrl: ch.gowaBaseUrl, deviceId: ch.gowaDeviceId },
-    calcom: { configured: Boolean(cal.apiKey && (cal.eventTypeId || cal.eventTypesJson)), timeZone: cal.timeZone },
+    telegram: {
+      configured: telegramConfigured,
+      ownerAlertReady,
+      hasBotToken: Boolean(ch.telegramBotToken),
+      hasWebhookSecret: Boolean(ch.telegramWebhookSecret),
+      ownerTelegramChatId: ch.ownerTelegramChatId,
+    },
+    whatsapp: {
+      configured: Boolean(ch.waPhoneNumberId && ch.waAccessToken && ch.waAppSecret),
+      phoneNumberId: ch.waPhoneNumberId,
+      hasAccessToken: Boolean(ch.waAccessToken),
+      hasVerifyToken: Boolean(ch.waVerifyToken),
+      hasAppSecret: Boolean(ch.waAppSecret),
+    },
+    gowa: {
+      configured: Boolean(ch.gowaBaseUrl && ch.gowaWebhookSecret),
+      baseUrl: ch.gowaBaseUrl,
+      username: ch.gowaUsername,
+      deviceId: ch.gowaDeviceId,
+      hasPassword: Boolean(ch.gowaPassword),
+      hasWebhookSecret: Boolean(ch.gowaWebhookSecret),
+    },
+    calcom: {
+      configured: Boolean(cal.apiKey && (cal.eventTypeId || cal.eventTypesJson)),
+      hasApiKey: Boolean(cal.apiKey),
+      eventTypeId: cal.eventTypeId,
+      eventTypesJson: cal.eventTypesJson,
+      timeZone: cal.timeZone,
+    },
+    ownerEmail: ch.ownerEmail,
     ownerAlertChannels,
   }
 }
