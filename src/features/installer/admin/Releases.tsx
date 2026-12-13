@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CircleAlert, ImageUp, Loader2, Star, Trash2 } from 'lucide-react'
+import { CircleAlert, ExternalLink, ImageUp, Search, Star, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -10,22 +10,27 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/ui/components/sheet'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
+import { FormSheet } from '@/ui/FormSheet'
 import { queryClient, request } from '@/ui/shared'
-import { APP_CATEGORIES, APP_LIMITS, isAppCategory, screenshotUrl, type AdminApp, type AppInput } from '../contract'
+import { APP_CATEGORIES, APP_LIMITS, isAppCategory, screenshotUrl, type AdminApp, type AppInput, type InstallationsSummary } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, type AppIconKey } from '../icons'
 import { AppIcon } from '../app/AppIcon'
 
 // `/admin/rilis`: what members see of each usecase in the RELEASES bucket. New usecases stay hidden until published.
 
 const ENDPOINT = '/api/admin/releases'
+type Filter = 'all' | 'visible' | 'draft' | 'behind'
 
 function status(app: AdminApp): { label: string; variant: 'default' | 'secondary' | 'outline' } {
   if (!app.settings) return { label: 'Baru, belum diterbitkan', variant: 'outline' }
   return app.settings.visible ? { label: 'Tampil', variant: 'default' } : { label: 'Tersembunyi', variant: 'secondary' }
 }
+
+const offeredOf = (app: AdminApp) => app.settings?.follow_latest ? app.latestCompleteVersion : app.settings?.offered_version ?? null
+const hasNewer = (app: AdminApp) => !app.settings?.follow_latest && !!offeredOf(app) && offeredOf(app) !== app.versions[0]
 
 const draftOf = (app: AdminApp): AppInput => app.settings
   ? { visible: app.settings.visible, offered_version: app.settings.offered_version, follow_latest: app.settings.follow_latest, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, category: app.settings.category }
@@ -42,19 +47,33 @@ async function sendScreenshot(usecase: string, file: File | null) {
   await queryClient.invalidateQueries()
 }
 
-function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
-  const [draft, setDraft] = useState<AppInput>(() => draftOf(app))
+function ReleaseEditorSheet({ app, onClose }: { app: AdminApp | null; onClose: () => void }) {
+  const initialDraft = useMemo(() => app ? draftOf(app) : null, [app?.usecase, app?.settings?.updated_at])
+  const [draft, setDraft] = useState<AppInput | null>(initialDraft)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const version = draft.follow_latest ? app.latestCompleteVersion : draft.offered_version
-  const needsVersion = (draft.visible || draft.follow_latest) && !version
-  // The notes field follows the version chosen.
-  useEffect(() => { setNotes(version ? app.notes[version] ?? '' : '') }, [version, app.notes])
-  const set = <K extends keyof AppInput>(key: K, value: AppInput[K]) => setDraft(old => ({ ...old, [key]: value }))
 
-  async function save(event: FormEvent) {
-    event.preventDefault()
+  useEffect(() => {
+    setDraft(initialDraft)
+  }, [initialDraft])
+
+  const version = app && draft ? (draft.follow_latest ? app.latestCompleteVersion : draft.offered_version) : null
+  const initialNotes = app && version ? app.notes[version] ?? '' : ''
+
+  // The notes field follows the version chosen.
+  useEffect(() => { setNotes(initialNotes) }, [app?.usecase, version, initialNotes])
+
+  const needsVersion = !!draft && (draft.visible || draft.follow_latest) && !version
+  const dirty = !!draft && !!initialDraft && (JSON.stringify(draft) !== JSON.stringify(initialDraft) || notes.trim() !== initialNotes.trim())
+  const set = <K extends keyof AppInput>(key: K, value: AppInput[K]) => setDraft(old => old ? ({ ...old, [key]: value }) : old)
+
+  async function save() {
+    if (!app || !draft) return
+    if (needsVersion) {
+      toast.error(draft.follow_latest ? 'Belum ada rilis lengkap untuk ditawarkan.' : 'Pilih versi sebelum menampilkan aplikasi.')
+      return
+    }
     setBusy(true)
     try {
       await request(`${ENDPOINT}/${app.usecase}`, 'PUT', draft)
@@ -69,14 +88,19 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
   }
 
   async function screenshot(chosen: File | null) {
+    if (!app) return
     setBusy(true)
     try { await sendScreenshot(app.usecase, chosen); toast.success(chosen ? 'Gambar disimpan.' : 'Gambar dihapus.') }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan gambar.') }
     finally { setBusy(false); if (file.current) file.current.value = '' }
   }
 
-  return <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
-    <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4">
+  return <FormSheet open={app !== null} onOpenChange={open => { if (!open) onClose() }}
+    title={app ? (app.settings?.title ?? app.latest.title ?? app.usecase) : ''}
+    description={app ? `${app.usecase} · ${app.versions.length} versi di bucket` : undefined}
+    dirty={dirty} busy={busy} onSubmit={() => void save()} submitLabel={busy ? 'Menyimpan…' : 'Simpan'}
+    footer={app?.settings?.visible ? <Button type="button" variant="ghost" size="sm" asChild><a href="/#aplikasi" target="_blank" rel="noreferrer"><ExternalLink />Halaman depan</a></Button> : undefined}>
+    {app && draft && <>
       <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
         <div className="space-y-0.5">
           <Label htmlFor="visible">Tampilkan ke pengguna</Label>
@@ -144,13 +168,13 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
 
       <div className="space-y-2">
         <Label>Screenshot</Label>
-        {app.settings?.screenshot_key && <img src={screenshotUrl(app.usecase, app.settings.screenshot_key)} alt="" className="aspect-video w-full rounded-lg border object-cover object-top" />}
+        {app.settings?.screenshot_key && <img src={screenshotUrl(app.usecase, app.settings.screenshot_key)} alt="" className="aspect-[16/10] w-full rounded-lg border object-cover object-top" />}
         <div className="flex flex-wrap gap-2">
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={event => { const chosen = event.target.files?.[0]; if (chosen) void screenshot(chosen) }} />
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => file.current?.click()}><ImageUp />{app.settings?.screenshot_key ? 'Ganti gambar' : 'Unggah gambar'}</Button>
           {app.settings?.screenshot_key && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void screenshot(null)}><Trash2 />Hapus</Button>}
         </div>
-        <p className="text-xs text-muted-foreground">PNG, JPEG, atau WebP, maksimal 2 MB. Sebaiknya 16:9. Tanpa gambar, halaman depan menampilkan ikon.</p>
+        <p className="text-xs text-muted-foreground">PNG, JPEG, atau WebP, maksimal 2 MB. Rasio 16:10 (sama dengan kartu di halaman depan). Tanpa gambar, halaman depan menampilkan ikon.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
@@ -164,17 +188,53 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
         </div>
       </div>
       {needsVersion && <Alert variant="destructive"><CircleAlert /><AlertDescription>{draft.follow_latest ? 'Belum ada rilis lengkap untuk ditawarkan.' : 'Pilih versi sebelum menampilkan aplikasi.'}</AlertDescription></Alert>}
-    </div>
-    <SheetFooter className="border-t">
-      <Button type="submit" disabled={busy || needsVersion}>{busy && <Loader2 className="animate-spin" />}Simpan</Button>
-    </SheetFooter>
-  </form>
+    </>}
+  </FormSheet>
+}
+
+function ReleasesSkeleton() {
+  return <div className="grid gap-3 sm:grid-cols-2">
+    {Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-start gap-3 rounded-xl border bg-card p-4">
+      <Skeleton className="size-10 rounded-xl" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-3 w-3/4" />
+      </div>
+      <Skeleton className="h-5 w-16 rounded-full" />
+    </div>)}
+  </div>
 }
 
 export default function Releases() {
   const { data, error } = useQuery<{ apps: AdminApp[] }>({ queryKey: [ENDPOINT] })
+  const installations = useQuery<{ summary: InstallationsSummary }>({ queryKey: ['/api/admin/installations'] })
   const [editing, setEditing] = useState<string | null>(null)
-  const app = data?.apps.find(entry => entry.usecase === editing) ?? null
+  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useState('')
+  const apps = data?.apps ?? []
+  const app = apps.find(entry => entry.usecase === editing) ?? null
+
+  const counts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const row of installations.data?.summary ?? []) map.set(row.usecase, (map.get(row.usecase) ?? 0) + row.count)
+    return map
+  }, [installations.data?.summary])
+
+  const behindCount = useMemo(() => apps.filter(hasNewer).length, [apps])
+  const visibleCount = useMemo(() => apps.filter(entry => entry.settings?.visible).length, [apps])
+  const draftCount = apps.length - visibleCount
+
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return apps.filter(entry => {
+      if (filter === 'visible' && !entry.settings?.visible) return false
+      if (filter === 'draft' && entry.settings?.visible) return false
+      if (filter === 'behind' && !hasNewer(entry)) return false
+      if (!needle) return true
+      const title = (entry.settings?.title ?? entry.latest.title ?? '').toLowerCase()
+      return title.includes(needle) || entry.usecase.toLowerCase().includes(needle)
+    })
+  }, [apps, filter, search])
 
   return <div className="max-w-5xl space-y-6">
     <header className="space-y-1">
@@ -182,35 +242,41 @@ export default function Releases() {
       <p className="text-muted-foreground">Rilis diunggah oleh alur kerja rilis ke bucket R2 installer. Di sini Anda memilih yang tampil ke pengguna, versi yang ditawarkan, dan cara menampilkannya.</p>
     </header>
     {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error.message}</AlertDescription></Alert>
-      : !data ? <Loader2 className="animate-spin" />
-      : !data.apps.length ? <Card><CardHeader><CardTitle>Belum ada rilis</CardTitle><CardDescription>Jalankan alur kerja rilis untuk sebuah usecase; hasilnya muncul di sini.</CardDescription></CardHeader></Card>
-      : <div className="grid gap-3 sm:grid-cols-2">{data.apps.map(entry => {
-          const badge = status(entry)
-          const automatic = entry.settings?.follow_latest
-          const offered = automatic ? entry.latestCompleteVersion : entry.settings?.offered_version
-          return <button key={entry.usecase} type="button" onClick={() => setEditing(entry.usecase)} className="rounded-xl border bg-card p-4 text-left transition hover:border-primary">
-            <span className="flex items-start gap-3">
-              <AppIcon icon={entry.settings?.icon ?? DEFAULT_ICON} />
-              <span className="min-w-0 flex-1 space-y-1">
-                <span className="flex items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
-                <span className="block text-xs text-muted-foreground">{entry.settings?.category ? `${APP_CATEGORIES[entry.settings.category]} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}</span>
-                {automatic ? <span className="block text-xs text-muted-foreground">Ikuti rilis terbaru</span> : offered && offered !== entry.versions[0] && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
+      : !data ? <ReleasesSkeleton />
+      : !apps.length ? <Card><CardHeader><CardTitle>Belum ada rilis</CardTitle><CardDescription>Jalankan alur kerja rilis untuk sebuah usecase; hasilnya muncul di sini.</CardDescription></CardHeader></Card>
+      : <>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <Button type="button" size="sm" variant={filter === 'all' ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setFilter('all')}>Semua ({apps.length})</Button>
+            <Button type="button" size="sm" variant={filter === 'visible' ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setFilter('visible')}>Tampil ({visibleCount})</Button>
+            <Button type="button" size="sm" variant={filter === 'draft' ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setFilter('draft')}>Belum diterbitkan ({draftCount})</Button>
+            {behindCount > 0 && <Button type="button" size="sm" variant={filter === 'behind' ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setFilter('behind')}>Ada versi baru ({behindCount})</Button>}
+          </div>
+          {apps.length >= 4 && <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari aplikasi…" aria-label="Cari aplikasi" className="pl-9" />
+          </div>}
+        </div>
+        {!filtered.length ? <p className="py-6 text-center text-sm text-muted-foreground">Tidak ada aplikasi yang cocok dengan filter.</p>
+          : <div className="grid gap-3 sm:grid-cols-2">{filtered.map(entry => {
+            const badge = status(entry)
+            const automatic = entry.settings?.follow_latest
+            const offered = offeredOf(entry)
+            const installedCount = counts.get(entry.usecase) ?? 0
+            return <button key={entry.usecase} type="button" onClick={() => setEditing(entry.usecase)} className="rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary">
+              <span className="flex items-start gap-3">
+                <AppIcon icon={entry.settings?.icon ?? DEFAULT_ICON} />
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="flex flex-wrap items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
+                  <span className="block text-xs text-muted-foreground">{entry.settings?.category ? `${APP_CATEGORIES[entry.settings.category]} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}{installedCount > 0 ? ` · ${installedCount} terpasang` : ''}</span>
+                  {automatic ? <span className="block text-xs text-muted-foreground">Ikuti rilis terbaru</span> : hasNewer(entry) && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
+                </span>
+                <Badge variant={badge.variant}>{badge.label}</Badge>
               </span>
-              <Badge variant={badge.variant}>{badge.label}</Badge>
-            </span>
-          </button>
-        })}</div>}
+            </button>
+          })}</div>}
+      </>}
 
-    <Sheet open={app !== null} onOpenChange={open => { if (!open) setEditing(null) }}>
-      <SheetContent className="flex w-full flex-col gap-0 sm:max-w-lg">
-        {app && <>
-          <SheetHeader>
-            <SheetTitle>{app.settings?.title ?? app.latest.title ?? app.usecase}</SheetTitle>
-            <SheetDescription>{app.usecase} · {app.versions.length} versi di bucket</SheetDescription>
-          </SheetHeader>
-          <Editor key={app.usecase} app={app} onClose={() => setEditing(null)} />
-        </>}
-      </SheetContent>
-    </Sheet>
+    <ReleaseEditorSheet app={app} onClose={() => setEditing(null)} />
   </div>
 }
