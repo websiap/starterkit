@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import type { Env } from '@/server/types'
-import { accountRoleLabel, areaLayout, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -281,6 +281,18 @@ describe('pageRoutes and navItems', () => {
     expect(slots).toEqual([A, B, P])
   })
 
+  it('gives the enabled clients in hook order, for slots such as backupNote', () => {
+    const [A, B, P] = [() => null, () => null, () => null]
+    const notes = clientHooks({
+      '/src/project/client.tsx': { default: { backupNote: P } },
+      '/src/features/zeta/client.tsx': { default: { backupNote: B } },
+      '/src/features/alpha/client.tsx': { default: { backupNote: A } },
+      '/src/features/off/client.tsx': { default: { backupNote: A } },
+      '/src/features/plain/client.tsx': { default: {} },
+    }, { disabled: ['off'] }).flatMap(client => client.backupNote ? [client.backupNote] : [])
+    expect(notes).toEqual([A, B, P])
+  })
+
   it('takes an area\'s own layout from one enabled client, and refuses two', () => {
     const [A, B] = [() => null, () => null]
     const layouts = {
@@ -359,6 +371,12 @@ describe('pageRoutes and navItems', () => {
     expect(shape(navGroups('app', { ...userAs('member'), id: 7 }, visibleModules, {}))).toEqual(['Menu: /app /app/queue'])
     expect(shape(navGroups('app', userAs('admin'), visibleModules, combined))).toEqual(['Menu: /app /app/queue', 'Pengelolaan: /admin'])
     expect(navItems('admin', visibleModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/jobs'])
+
+    // A client's `navVisible` speaks for every entry, other plugins' too; without a user it is not asked.
+    const limited = { ...visibleModules, '/src/features/z/client.ts': { default: { navVisible: (user: AuthUser, path: string) => user.id !== 7 || path !== '/app' } } }
+    expect(shape(navGroups('app', { ...userAs('member'), id: 7 }, limited, {}))).toEqual(['Menu: /app/queue'])
+    expect(shape(navGroups('app', userAs('member'), limited, {}))).toEqual(['Menu: /app'])
+    expect(navItems('app', limited, {}).map(i => i.path)).toEqual(['/app', '/app/queue'])
 
     const [A, B] = [() => null, () => null]
     const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
