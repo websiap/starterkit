@@ -85,12 +85,16 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
     try { await resetVault() } catch (reason) { setResetting(false); throw reason }
     setResetting(false)
   }
-  // Locked (a new device) above the accounts, where the member looks first; open, below them; none shows a brief intro below.
-  if (vault.state === 'loading' || (vault.state === 'open') === top || (vault.state === 'none' && top)) return null
-  if (vault.state === 'none') return <section className="space-y-1.5 rounded-lg border border-dashed bg-muted/20 p-4">
-    <h2 className="flex items-center gap-2 text-sm font-medium"><RefreshCw className="size-4 text-muted-foreground" />Sinkronisasi token antar perangkat</h2>
-    <p className="text-sm text-muted-foreground">{VAULT_ABOUT} Aktifkan dari tombol <strong>Pakai juga di perangkat lain</strong> pada akun yang terhubung dengan API token.</p>
-  </section>
+  // Locked/error above the accounts (where the member looks first); open or none intro below them.
+  if (vault.state === 'loading') return null
+  if (vault.state === 'none') {
+    if (top) return null
+    return <section className="space-y-1.5 rounded-lg border border-dashed bg-muted/20 p-4">
+      <h2 className="flex items-center gap-2 text-sm font-medium"><RefreshCw className="size-4 text-muted-foreground" />Sinkronisasi token antar perangkat</h2>
+      <p className="text-sm text-muted-foreground">{VAULT_ABOUT} Aktifkan dari tombol <strong>Pakai juga di perangkat lain</strong> pada akun yang terhubung dengan API token.</p>
+    </section>
+  }
+  if ((vault.state === 'open') === top) return null
   return <section className="space-y-4 rounded-lg border p-4">
     <div className="space-y-1">
       <h2 className="flex items-center gap-2 font-medium"><RefreshCw className="size-4" />Sinkronisasi token</h2>

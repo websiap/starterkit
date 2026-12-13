@@ -177,8 +177,8 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
         <Button className="mt-auto w-full sm:w-auto sm:self-start" disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Hubungkan</Button>
       </div>}
 
-      {oauth && !showTokenMobile && <Button type="button" variant="outline" size="sm" className="w-full justify-between md:hidden" onClick={() => setShowTokenMobile(true)}>
-        <span className="flex items-center gap-2"><KeyRound className="size-4" />Atau pakai API token (domain sendiri / sinkronisasi)</span>
+      {oauth && !showTokenMobile && <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 w-full justify-between py-2.5 text-left whitespace-normal md:hidden" onClick={() => setShowTokenMobile(true)}>
+        <span className="flex min-w-0 items-center gap-2"><KeyRound className="size-4 shrink-0" /><span>Atau pakai API token (domain sendiri / sinkronisasi)</span></span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </Button>}
 

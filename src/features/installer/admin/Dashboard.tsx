@@ -49,10 +49,10 @@ export default function Dashboard() {
     </header>
 
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatCard label="Aplikasi tampil" value={visibleApps} hint={hiddenApps ? `${hiddenApps} belum tampil` : 'Semua tampil'} icon={Rocket} loading={releases.isPending} />
+      <StatCard label="Aplikasi tampil" value={visibleApps} hint={!apps.length ? 'Belum ada rilis' : hiddenApps ? `${hiddenApps} belum tampil` : 'Semua tampil'} icon={Rocket} loading={releases.isPending} />
       <StatCard label="Total pemasangan" value={totalInstallations} hint={activeUsecases ? `di ${activeUsecases} aplikasi` : 'Belum ada'} icon={Boxes} loading={installations.isPending} />
-      <StatCard label="Versi baru di bucket" value={behindReleases} hint={behindReleases ? 'Rilis manual tertinggal' : 'Semua mutakhir'} icon={ArrowUpCircle} loading={releases.isPending} />
-      <StatCard label="Pemasangan versi lama" value={outdatedInstallations} hint={outdatedInstallations ? 'Bisa diperbarui pengguna' : 'Semua versi terbaru'} icon={ShieldCheck} loading={loadingStats} />
+      <StatCard label="Versi baru di bucket" value={behindReleases} hint={!apps.length ? 'Belum ada rilis' : behindReleases ? 'Rilis manual tertinggal' : 'Semua mutakhir'} icon={ArrowUpCircle} loading={releases.isPending} />
+      <StatCard label="Pemasangan versi lama" value={outdatedInstallations} hint={!totalInstallations ? 'Belum ada' : outdatedInstallations ? 'Bisa diperbarui pengguna' : 'Semua versi terbaru'} icon={ShieldCheck} loading={loadingStats} />
     </div>
 
     <Card>
