@@ -44,12 +44,13 @@ describe('Pengaturan General', () => {
     expect((await call(API, { method: 'PUT', cookie: admin, body: { ...initial, expireAfter: 'never', expiryWarning: '1440' } })).status).toBe(200)
   })
 
-  it('is for staff (admins) only, and stays off the starter’s settings page', async () => {
+  it('is for staff (admins) only, and stays off the starter’s settings page (but for Captcha Checkout)', async () => {
     const member = await accountSession(admin, 'kasir')
     expect((await call(API, { cookie: member })).status).toBe(403)
     expect((await call(API, { method: 'PUT', cookie: member, body: {} })).status).toBe(403)
     const page = await (await call('/api/admin/settings', { cookie: admin })).json<{ settings: Record<string, unknown> }>()
-    expect(Object.keys(page.settings).filter((key) => key.startsWith('shopkit.'))).toEqual([])
+    // Captcha Checkout sits there on purpose: that page stores its secret encrypted and never shows it again.
+    expect(Object.keys(page.settings).filter((key) => key.startsWith('shopkit.'))).toEqual(['shopkit.turnstileSiteKey', 'shopkit.turnstileSecret'])
   })
 })
 

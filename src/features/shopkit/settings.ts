@@ -1,5 +1,5 @@
 // Store settings. All are edited on Shopkit's own pages (Pengaturan > General, like Berdu), not on the starter's
-// settings page, so all are hidden there. Pure: the admin bundle and the Durable Object both import this file.
+// settings page, so they are hidden there; except Captcha Checkout, which uses that page for its encrypted secret. Pure: the admin bundle and the Durable Object both import this file.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
 import { DEFAULT_REGION_SOURCE } from './region-data'
@@ -9,8 +9,22 @@ import { UNIQUE_CODE_MODES } from './payment'
 const section = 'shopkit'
 
 const declaration = defineSettings({
-  sections: [{ id: section, title: 'Toko', order: 50 }],
+  sections: [
+    { id: section, title: 'Toko', order: 50 },
+    {
+      id: 'shopkit-captcha', title: 'Captcha Checkout (Cloudflare Turnstile)', order: 51,
+      description: 'Menahan bot yang membuat pesanan palsu. Isi kedua kunci dari dasbor Cloudflare Turnstile; kosongkan site key untuk mematikannya.',
+    },
+  ],
   settings: {
+    'shopkit.turnstileSiteKey': {
+      section: 'shopkit-captcha', type: 'text', label: 'Site key', default: '', maxLength: 64, public: true,
+      description: 'Tampil di halaman checkout. Kunci uji Cloudflare 1x00000000000000000000AA selalu lolos.',
+    },
+    'shopkit.turnstileSecret': {
+      section: 'shopkit-captcha', type: 'secret', label: 'Secret key', maxLength: 128, clearOn: ['shopkit.turnstileSiteKey'],
+      description: 'Diperiksa di server setiap pesanan dibuat. Disimpan terenkripsi; nilai yang tersimpan tidak ditampilkan kembali.',
+    },
     'shopkit.timezone': { section, type: 'select', label: 'Zona Waktu', default: 'Asia/Jakarta', options: TIMEZONES, hidden: true },
     'shopkit.storeAddress': { section, type: 'textarea', label: 'Alamat', default: '', maxLength: 500, hidden: true },
     'shopkit.storeDistrict': {

@@ -126,7 +126,7 @@ Rules for every step:
 - [x] Order Custom Labels: label sets of coloured statuses with a default; picked on the order, shown and filtered in
       the order list, Laporan Penjualan, and the order export.
 - [x] Spesifikasi Produk: named spec tables attached to products, shown on the product page.
-- [ ] Turnstile on checkout (copy usecase/donations' widget and server check).
+- [x] Turnstile on checkout (copy usecase/donations' widget and server check).
 - [ ] Digital products (Tipe Digital, delivery after payment); scope agreed with the user first.
 
 ### Later (pick after the core, with the user)
@@ -418,3 +418,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   (tables of label/value rows; `shopkit_products.spec_table_id`, set null when a table is deleted). Page Produk >
   Spesifikasi (`/admin/product/specs`); the product form picks one under Kategori (`specTableId`, optional in
   `ProductInput`, so older callers still type-check); the product page shows it under Deskripsi.
+- 2026-12-13: Phase 12 step 3, Captcha Checkout. Settings `shopkit.turnstileSiteKey` (public) and
+  `shopkit.turnstileSecret` (type `secret`: encrypted, never shown again, cleared with the site key) in a section of
+  the starter's Pengaturan aplikasi page; the only shopkit settings shown there, on purpose. The checkout route checks
+  the token in the Worker before `shopkitCreateOrder` (`turnstile.ts`, from usecase/donations; Cloudflare's test
+  secrets answer offline); an unreadable secret logs and leaves checkout open. `site/turnstile.ts` is the widget as a
+  React hook with a callback ref (the Pembayaran step mounts later); Buat Pesanan waits for the token, and a failed
+  order resets it. Checked in the browser with Cloudflare's test site key; keys removed afterwards.

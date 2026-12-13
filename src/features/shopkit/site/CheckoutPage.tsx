@@ -20,6 +20,7 @@ import type { ShippingOption } from '../shipping'
 import { parseCheckoutLink } from '../checkout-link'
 import { readCart, writeCart } from './cart'
 import { DistrictSearch } from './DistrictSearch'
+import { useTurnstile } from './turnstile'
 
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
 const BUYER_KEY = 'shopkit.buyer'
@@ -56,7 +57,8 @@ export function CheckoutLink() {
   </div>
 }
 
-export function CheckoutPage() {
+export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
+  const captcha = useTurnstile(turnstileKey)
   const [lines] = useState(() => readCart())
   const [form, setForm] = useState<Form>(savedBuyer)
   const [preview, setPreview] = useState<CheckoutPreview | null>(null)
@@ -138,10 +140,11 @@ export function CheckoutPage() {
       localStorage.setItem(BUYER_KEY, JSON.stringify({ ...buyer, dropship, dropName, dropPhone, newsletter }))
       const response = await fetch('/api/shopkit/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         ...buyer, district: form.district!.code, note, newsletter, dropshipper: dropship ? { name: dropName, phone: dropPhone } : null,
-        lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon,
+        lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon, ...(captcha.enabled ? { turnstile: captcha.token } : {}),
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
       if (response.status === 201 && body.url) { writeCart([]); window.location.href = body.url; return }
+      captcha.reset()
       if (body.errors) {
         setErrors(body.errors)
         setStep(Math.min(...Object.keys(body.errors).map((k) => STEP_OF[k] ?? 1)) as 1 | 2 | 3)
@@ -246,7 +249,11 @@ export function CheckoutPage() {
           {!preview.payments.transfer && !preview.payments.cod && <p className="text-sm text-muted-foreground">Toko belum menyiapkan metode pembayaran.</p>}
         </div>
         {errors.payment && <p className="mt-2 text-sm text-destructive" role="alert">{errors.payment}</p>}
-        <Button type="button" size="lg" className="mt-5 h-12 w-full" disabled={busy || !payment} onClick={() => void submit()}>
+        {captcha.enabled && <div className="mt-5 space-y-1.5">
+          <div ref={captcha.ref} className="min-h-[65px]" />
+          {!captcha.token && <p className="text-xs text-muted-foreground">Menunggu verifikasi keamanan…</p>}
+        </div>}
+        <Button type="button" size="lg" className="mt-5 h-12 w-full" disabled={busy || !payment || (captcha.enabled && !captcha.token)} onClick={() => void submit()}>
           {busy ? <><Loader2 className="animate-spin" />Membuat pesanan…</> : `Buat Pesanan · ${rupiah(total)}`}
         </Button>
       </Step>

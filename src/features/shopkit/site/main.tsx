@@ -40,11 +40,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
 
 const root = document.getElementById('shopkit-root')
 if (root) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account }
+  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account; turnstile?: string }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
-    checkout: () => <CheckoutPage />,
+    checkout: () => <CheckoutPage turnstileKey={data.turnstile ?? ''} />,
     'checkout-link': () => <CheckoutLink />,
     invoice: () => <InvoiceActions data={data.invoice!} />,
     lookup: () => <LookupForm />,

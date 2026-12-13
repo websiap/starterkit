@@ -35,6 +35,7 @@ import * as products from './products'
 import * as regions from './regions'
 import type { CourierInput } from './shipping'
 import type { CartInputLine } from './cart-pricing'
+import { getSecret } from '@/features/settings/server'
 
 const plugin = definePlugin({
   name: 'shopkit',
@@ -81,6 +82,11 @@ const plugin = definePlugin({
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
+    /** The Turnstile secret for the checkout route (server only), or null when none is set or it cannot be read. */
+    shopkitTurnstileSecret: read(async ({ storage, env }: RpcContext) => getSecret(storage, env, 'shopkit.turnstileSecret').catch((error: unknown) => {
+      console.error('shopkit: Turnstile secret unreadable, checkout runs without it:', error instanceof Error ? error.message : error)
+      return null
+    })),
     shopkitListSpecTables: read(({ sql }: RpcContext) => specs.listSpecTables(sql)),
     shopkitSaveSpecTable: write(({ sql }: RpcContext, input: SpecTableInput, id?: number) => specs.saveSpecTable(sql, input, id)),
     shopkitDeleteSpecTable: write(({ sql }: RpcContext, id: number) => specs.deleteSpecTable(sql, id)),

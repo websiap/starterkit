@@ -7,4 +7,4 @@ export const GET: Handler<Env> = (c) => storePage(c, { title: 'Checkout', path: 
   <h1 class="text-2xl font-semibold tracking-tight">Checkout</h1>
   <Island page="checkout"><p class="py-16 text-center text-muted-foreground">Memuat checkout…</p></Island>
   <noscript><p class="text-center text-sm">Aktifkan JavaScript untuk checkout.</p></noscript>
-</div>, { data: {} })
+</div>, { data: { turnstile: String(c.get('publicSettings')?.['shopkit.turnstileSiteKey'] ?? '') } })
