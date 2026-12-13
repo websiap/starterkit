@@ -37,7 +37,7 @@ Dewi Lestari (dewi.reseller@example.com / Dewi-Reseller-2026), approved into gro
 ## Decisions from the user (2026-12-12)
 
 Manual courier rates first (no provider API), bank transfer only (no gateway), physical products only (no digital
-delivery yet), every staff admin has full access.
+delivery yet), every staff admin has full access (until limited in Hak Akses, since 2026-12-13).
 
 Region data (2026-12-12): the source is cahyadsn's data (github.com/cahyadsn/wilayah for names and
 github.com/cahyadsn/wilayah_kodepos for postal codes, both MIT, Kepmendagri No 300.2.2-2138 Tahun 2025; checked:

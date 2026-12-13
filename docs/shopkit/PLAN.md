@@ -489,7 +489,7 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   the cart page turns them into ordinary lines. Order items keep `bundle_name` and `bundle_key`. Reseller prices
   count before the bundle's cut. Drafts and Edit Order cannot add a bundle.
 - 2026-12-13: Phase 12 step 8, Hak Akses staf. Sistem > Hak Akses gives each staff account full access or a list of
-  permissions per action (`permissions.ts`, 31 in 6 groups); `shopkit_staff_access` (migration 0029) holds the limited
+  permissions per action (`permissions.ts`, 32 in 6 groups); `shopkit_staff_access` (migration 0029) holds the limited
   ones, so an account without a row is full. The starter's new `adminAccess` hook asks `routeAccess` for every
   `/api/admin` request: a route without a rule is refused to limited staff (a test checks every shopkit route has one),
   which closes Staf, Pengaturan aplikasi, Logo, Backup, and the admin MCP tools. Payment actions and exports check more
