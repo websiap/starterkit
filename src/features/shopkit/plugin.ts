@@ -7,6 +7,8 @@ import type { Access } from './permissions'
 import * as staff from './staff'
 import { adminAccess } from './staff-access'
 import * as bundles from './bundles'
+import type { PageInput } from './page'
+import * as pages from './pages'
 import type { BundleInput } from './bundle'
 import type { AbandonedInput } from './abandoned-cart'
 import * as digital from './digital'
@@ -133,6 +135,13 @@ const plugin = definePlugin({
     shopkitBundles: read(({ sql }: RpcContext) => bundles.listBundles(sql)),
     shopkitGetBundle: read(({ sql }: RpcContext, code: string) => bundles.getBundle(sql, code)),
     shopkitSaveBundle: write(({ storage }: RpcContext, input: BundleInput, code: string | null) => bundles.saveBundle(storage, input, code)),
+    shopkitPages: read(({ sql }: RpcContext) => pages.listPages(sql)),
+    shopkitGetPage: read(({ sql }: RpcContext, id: number) => pages.getPage(sql, id)),
+    shopkitSavePage: write(({ sql }: RpcContext, input: PageInput, id: number | null) => pages.savePage(sql, input, id)),
+    shopkitDeletePage: write(({ sql }: RpcContext, id: number) => pages.deletePage(sql, id)),
+    shopkitOrderPages: write(({ storage }: RpcContext, ids: number[]) => pages.orderPages(storage, ids)),
+    shopkitFooterPages: read(({ sql }: RpcContext) => pages.footerPages(sql)),
+    shopkitStorePage: read(({ sql }: RpcContext, slug: string) => pages.storePageBySlug(sql, slug)),
     shopkitDeleteBundle: write(({ sql }: RpcContext, code: string) => bundles.deleteBundle(sql, code)),
     shopkitStoreBundle: read(({ sql }: RpcContext, slug: string, customerHash: string | null) => bundles.storeBundle(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
     shopkitStoreBundles: read(({ sql }: RpcContext) => bundles.storeBundles(sql)),

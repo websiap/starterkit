@@ -22,7 +22,8 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
   const settings = c.get('publicSettings')
   const store = siteTitle(settings)
   const { logo } = brandOf(settings)
-  const general = await database(c.env).shopkitGeneral()
+  const db = database(c.env)
+  const [general, pages] = await Promise.all([db.shopkitGeneral(), db.shopkitFooterPages()])
   const title = meta.title === store ? store : `${meta.title} · ${store}`
   const url = new URL(meta.path, c.req.url).toString()
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
@@ -77,11 +78,14 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
       </header>
       <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-8">{body}</main>
       <footer class="border-t bg-muted/40">
-        <div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm text-muted-foreground sm:grid-cols-2">
+        <div class={`mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm text-muted-foreground ${pages.length ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <div class="space-y-1">
             <p class="font-semibold text-foreground">{store}</p>
             {general.storeAddress && <p class="whitespace-pre-line">{general.storeAddress}</p>}
           </div>
+          {pages.length > 0 && <nav aria-label="Informasi toko"><ul class="space-y-1">
+            {pages.map((p) => <li><a href={`/halaman/${p.slug}`} class="hover:text-foreground">{p.title}</a></li>)}
+          </ul></nav>}
           <div class="space-y-1 sm:text-right">
             {whatsapp && <p><a href={whatsapp} target="_blank" rel="noopener" class="hover:text-foreground">WhatsApp {general.storePhone}</a></p>}
             <p><a href="/produk" class="hover:text-foreground">Semua produk</a> · <a href="/konfirmasi" class="hover:text-foreground">Konfirmasi Pembayaran</a>{settings?.['shopkit.resellerSignup'] && <> · <a href="/daftar-reseller" class="hover:text-foreground">Daftar Reseller</a></>}</p>

@@ -42,6 +42,7 @@ export const PERMISSION_GROUPS = [
     { key: 'data.export', label: 'Export data', hint: 'Untuk data yang boleh dilihat.' },
   ] },
   { label: 'Tampilan dan pengaturan', items: [
+    { key: 'design.pages', label: 'Halaman Tambahan' },
     { key: 'design.templates', label: 'Template email dan WhatsApp' },
     { key: 'settings.general', label: 'Pengaturan general' },
     { key: 'settings.payment', label: 'Pengaturan pembayaran', hint: 'Termasuk rekening tujuan transfer.' },
@@ -99,7 +100,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['PUT', 'products/*', ['product.edit']], ['DELETE', 'products/*', ['product.delete']],
   ['POST', 'products/*/duplicate', ['product.create']], ['POST', 'products/*/restore', ['product.edit']],
   ['POST', 'digital-files', ['product.create', 'product.edit']],
-  ['POST', 'media', ['product.create', 'product.edit', 'product.bundle', 'settings.shipping']],
+  ['POST', 'media', ['product.create', 'product.edit', 'product.bundle', 'settings.shipping', 'design.pages']],
   ['GET', 'inventory', ['product.view']], ['POST', 'inventory/*', ['product.stock']],
   ['GET', 'categories', 'staff'], ['POST', 'categories', ['product.organize']], ['POST', 'categories/order', ['product.organize']], ['PUT DELETE', 'categories/*', ['product.organize']],
   ['GET', 'catalogs', 'staff'], ['POST', 'catalogs', ['product.organize']], ['POST', 'catalogs/preview', ['product.organize']], ['GET PUT DELETE', 'catalogs/*', ['product.organize']],
@@ -114,6 +115,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'discounts/*', ['discount.view']], ['PUT', 'discounts/*', ['discount.edit']], ['DELETE', 'discounts/*', ['discount.delete']],
   ['GET', 'reports/sales', ['report.sales']], ['GET', 'stock-history', ['report.stock']],
   ['GET', 'email-log', ['report.email']], ['GET', 'email-log/*', ['report.email']], ['GET', 'export/*', ['data.export']],
+  ['GET POST', 'pages', ['design.pages']], ['POST', 'pages/order', ['design.pages']], ['GET PUT DELETE', 'pages/*', ['design.pages']],
   ['GET', 'email-templates', ['design.templates']], ['PUT DELETE', 'email-templates/*', ['design.templates']], ['POST', 'email-templates/*/test', ['design.templates']],
   ['GET', 'whatsapp-templates', 'staff'], ['POST', 'whatsapp-templates', ['design.templates']], ['PUT DELETE', 'whatsapp-templates/*', ['design.templates']],
   ['GET', 'general', 'staff'], ['PUT', 'general', ['settings.general']],
@@ -159,7 +161,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
   '/admin/report/sales': ['report.sales'], '/admin/product/stock/all/all': ['report.stock'], '/admin/report/email': ['report.email'],
-  '/admin/design/email': ['design.templates'], '/admin/design/whatsapp': ['design.templates'],
+  '/admin/design/page': ['design.pages'], '/admin/design/email': ['design.templates'], '/admin/design/whatsapp': ['design.templates'],
   '/admin/settings/general': ['settings.general'], '/admin/settings/payment': ['settings.payment'], '/admin/settings/shipping': ['settings.shipping'],
 }
 /** The sidebar entries that stand for several pages, in tab order. */
@@ -168,7 +170,7 @@ const MENUS: Record<string, string[]> = {
   '/admin/product': ['/admin/product/list'],
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/product/stock/all/all', '/admin/report/email'],
-  '/admin/design': ['/admin/design/email'],
+  '/admin/design': ['/admin/design/page', '/admin/design/email'],
   '/admin/settings/general': ['/admin/settings/general', '/admin/settings/payment', '/admin/settings/shipping'],
 }
 /** Whether a page is open to this access; one not listed (Staf, Backup, Hak Akses) needs full access. */

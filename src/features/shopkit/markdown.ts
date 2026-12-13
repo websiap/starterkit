@@ -1,6 +1,7 @@
 // Copied from usecase/lms. Markdown from admins (product descriptions) to HTML, Worker side. No raw HTML: markdown-it escapes
 // tags. Links must be http(s) or mailto; images are off (an image could load any outside URL).
 import MarkdownIt from 'markdown-it'
+import { MEDIA_KEY } from './contract'
 
 const md = new MarkdownIt({ html: false, linkify: true, typographer: false })
 md.disable('image')
@@ -13,6 +14,19 @@ md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
 }
 
 export const renderMarkdown = (source: string) => md.render(source)
+
+// Halaman Tambahan: the same, plus links inside the store (`/produk`, same tab) and images uploaded to it.
+const pageMd = new MarkdownIt({ html: false, linkify: true, typographer: false })
+const inStore = (url: string) => /^\/(?![/\\])/.test(url)
+pageMd.validateLink = (url: string) => md.validateLink(url) || inStore(url.trim())
+pageMd.renderer.rules.link_open = (tokens, index, options, env, self) =>
+  inStore(String(tokens[index]!.attrGet('href') ?? '')) ? self.renderToken(tokens, index, options) : md.renderer.rules.link_open!(tokens, index, options, env, self)
+pageMd.renderer.rules.image = (tokens, index) => {
+  const src = String(tokens[index]!.attrGet('src') ?? '')
+  const alt = pageMd.utils.escapeHtml(tokens[index]!.content)
+  return src.startsWith('/media/') && MEDIA_KEY.test(src.slice(7)) ? `<img src="${src}" alt="${alt}" loading="lazy">` : alt
+}
+export const renderPage = (source: string) => pageMd.render(source)
 
 /** Plain text of markdown for a meta description: marks removed, whitespace folded, cut at a word. */
 export function plainText(source: string, limit = 160): string {

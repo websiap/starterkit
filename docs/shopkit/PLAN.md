@@ -147,6 +147,7 @@ Rules for every step:
 - [x] Staff permissions (step 8). Agreed with the user (2026-12-13): per action, like Berdu (not per menu). The starter's system
       pages (Staf, Pengaturan aplikasi, Logo & aplikasi, Backup) are closed to limited staff through a new admin-access
       filter on `main` (default: today's behaviour), made first in a pull request (ask before pushing).
+- [x] Halaman Tambahan (step 9): the store's own Markdown pages, linked in the footer.
 
 ### Later (pick after the core, with the user)
 Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
@@ -496,3 +497,8 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   in their route; `/admin/order/print` checks itself. Without `product.cost`, cost prices and profit are removed from
   answers, and saving a product keeps the stored cost. The browser hides menus (`navVisible`), tabs, and buttons. Nobody
   can limit their own account; when no full account is left, the oldest active staff account counts as full.
+- 2026-12-13: Phase 12 step 9, Halaman Tambahan. Tampilan > Halaman Tambahan holds text pages (`shopkit_pages`, migration
+  0030; `page.ts`, `pages.ts`) shown at `/halaman/:slug`: in the footer, only by link (noindex), or hidden. The body is
+  Markdown with a formatting bar, preview, and three sample texts whose `[...]` the store fills in. `renderPage` allows
+  links inside the store and images uploaded to it, nothing from outside. Permission `design.pages`. `unusedMedia` uses
+  EXISTS terms now: SQLite in a Durable Object refuses more than five terms in a compound SELECT.

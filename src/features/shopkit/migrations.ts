@@ -703,4 +703,18 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
   );`,
   },
+  {
+    // Halaman Tambahan: the store's own text pages (about, how to order, returns), in Markdown.
+    name: 'shopkit_0030_pages',
+    sql: `CREATE TABLE shopkit_pages (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    body TEXT NOT NULL,
+    visibility TEXT NOT NULL CHECK(visibility IN ('public', 'hidden', 'link')),
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
+  },
 ]

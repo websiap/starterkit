@@ -11,5 +11,6 @@
 .prose-store ul { list-style: disc; padding-left: 1.25rem; } .prose-store ol { list-style: decimal; padding-left: 1.25rem; }
 .prose-store a { color: var(--primary); text-decoration: underline; }
 .prose-store blockquote { border-left: 3px solid var(--border); padding-left: 0.75rem; color: var(--muted-foreground); }
+.prose-store img { max-width: 100%; height: auto; border-radius: 0.75rem; }
 .prose-store code { background: var(--muted); border-radius: 0.25rem; padding: 0.1em 0.3em; font-size: 0.9em; }
 .prose-store table { width: 100%; border-collapse: collapse; } .prose-store td, .prose-store th { border: 1px solid var(--border); padding: 0.25rem 0.5rem; }

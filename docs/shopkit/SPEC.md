@@ -60,7 +60,8 @@ Some return as later options (PLAN.md, "Later").
 | Afiliasi, Saldo Pelanggan, Poin Loyalitas, Smart Notif, Checkout Tertinggal, Order Custom Labels, Spesifikasi Produk | Later | |
 | Laporan Penjualan, Laba, per-product report | Yes | Page View: a simple counter later. |
 | Staff with granular permissions | Partly | All staff are starter admins at first (full access). Per-action permissions later. |
-| Newsletter, Blog, extra pages | Later | Extra pages and blog as Markdown. |
+| Extra pages (Halaman Tambahan) | Yes | Markdown, at `/halaman/:slug`, linked in the footer. |
+| Newsletter, Blog | Later | Blog as Markdown. |
 | Import Excel in Berdu's format | Yes | |
 | Export | Yes | Own CSV/XLSX; Berdu's export format is unknown (download did not work on the trial). |
 | Berdu public API import | Later | Needs the seller's Berdu app id/secret; optional. |

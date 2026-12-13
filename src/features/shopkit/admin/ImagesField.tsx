@@ -6,7 +6,7 @@ import { PRODUCT_LIMITS } from '@/features/shopkit/contract'
 import { compressImage } from '@/features/shopkit/image'
 import { Button } from '@/ui/components/button'
 
-async function upload(file: File): Promise<string> {
+export async function uploadImage(file: File): Promise<string> {
   const blob = await compressImage(file)
   const form = new FormData()
   form.append('file', blob, blob.type === 'image/webp' ? 'image.webp' : 'image.jpg')
@@ -28,7 +28,7 @@ export function ImagesField({ value, onChange, disabled, error, max = PRODUCT_LI
     setUploading(chosen.length)
     const keys: string[] = []
     for (const file of chosen) {
-      try { keys.push(await upload(file)) } catch (failure) { toast.error(`${file.name}: ${failure instanceof Error ? failure.message : 'gagal diunggah.'}`) }
+      try { keys.push(await uploadImage(file)) } catch (failure) { toast.error(`${file.name}: ${failure instanceof Error ? failure.message : 'gagal diunggah.'}`) }
       setUploading((n) => n - 1)
     }
     onChange([...value, ...keys])

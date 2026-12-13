@@ -37,6 +37,7 @@ export const PRODUCT_LINKS: SectionLink[] = [
 
 /** Tampilan's pages. */
 export const DESIGN_LINKS: SectionLink[] = [
+  { to: '/admin/design/page', label: 'Halaman Tambahan' },
   { to: '/admin/design/email', label: 'Template Email' },
   { to: '/admin/design/whatsapp', label: 'Template WhatsApp' },
 ]
