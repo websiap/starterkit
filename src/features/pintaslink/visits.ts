@@ -3,19 +3,16 @@
 // carries. The alarm sums up each finished day and then drops raw visits older than a week.
 import { getSetting } from '@/features/settings/read'
 import type { RpcContext } from '@/server/plugin'
-import { addDays, dayOf, dayStart, type Zone } from './contract'
+import { addDays, dayOf, dayStart, DIMENSIONS, OTHER, type Zone } from './contract'
 import type { Visit } from './visit'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'getAlarm' | 'setAlarm'>
 
-export const DIMENSIONS = ['country', 'city', 'device', 'browser', 'referrer'] as const
-export type Dimension = typeof DIMENSIONS[number]
 /** Values kept per link, day and dimension; the rest are summed under OTHER. */
 export const TOP_VALUES = 50
-export const OTHER = '~other'
 export const KEEP_RAW_DAYS = 7
 
-const zoneOf = (sql: SqlStorage) => getSetting(sql, 'pintaslink.timezone') as Zone
+export const zoneOf = (sql: SqlStorage) => getSetting(sql, 'pintaslink.timezone') as Zone
 /** The last finished day summed up, and the last visit it covers. Days and visit ids only grow, so the two agree. */
 export const rolledUp = (sql: SqlStorage) => sql.exec<{ last_day: string; last_id: number }>('SELECT last_day, last_id FROM pintaslink_rollup WHERE id = 1').one()
 

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, Copy, CornerDownRight, ExternalLink, Pencil, Plus, Power, PowerOff, QrCode, Trash2 } from 'lucide-react'
+import { Link as RouterLink, useSearchParams } from 'react-router-dom'
+import { Archive, ArchiveRestore, ChartColumn, Copy, CornerDownRight, ExternalLink, Pencil, Plus, Power, PowerOff, QrCode, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Link, LinkState } from '@/features/pintaslink/contract'
 import { Badge } from '@/ui/components/badge'
@@ -17,6 +17,7 @@ import { LinkSheet } from './LinkSheet'
 import { QrSheet } from './QrSheet'
 import { ReadyDialog } from './ReadyDialog'
 import { API, copy, STATE_LABELS, useBase, withoutScheme } from './shared'
+import { number } from './StatsView'
 
 const FACETS: Facet[] = [{ id: 'state', title: 'Status', options: Object.entries(STATE_LABELS).map(([value, label]) => ({ value, label })) }]
 const FACET_IDS = ['state']
@@ -42,8 +43,9 @@ export default function LinkList() {
   }
 
   const columns: Column<Link>[] = [
-    { id: 'title', header: 'Link', sortable: true, className: 'max-w-[18rem] sm:max-w-md', cell: (link) => <div className="space-y-1">
-      <div className="truncate font-medium">{link.title}</div>
+    { id: 'title', header: 'Link', sortable: true, className: 'max-w-[11rem] sm:max-w-md', cell: (link) => <div className="space-y-1">
+      <RouterLink to={`/app/links/${link.id}`} className="block truncate font-medium hover:text-primary hover:underline">{link.title}</RouterLink>
+      {link.state !== 'active' && <Badge variant="secondary" className="sm:hidden">{STATE_LABELS[link.state]}</Badge>}
       <div className="flex items-center gap-1">
         <span className="truncate text-primary">{withoutScheme(base)}/{link.code}</span>
         <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Salin link ${link.code}`} onClick={() => void copy(`${base}/${link.code}`)}><Copy /></Button>
@@ -51,8 +53,9 @@ export default function LinkList() {
       <div className="flex items-center gap-1 text-xs text-muted-foreground"><CornerDownRight className="size-3 shrink-0" /><span className="truncate" title={link.destination}>{link.destination}</span></div>
       {link.tags.length > 0 && <div className="flex flex-wrap gap-1 pt-0.5">{link.tags.map((tag) => <Badge key={tag} variant="outline">{tag}</Badge>)}</div>}
     </div> },
-    { id: 'state', header: 'Status', cell: (link) => <Badge variant={link.state === 'active' ? 'default' : 'secondary'}>{STATE_LABELS[link.state]}</Badge> },
-    { id: 'created_at', header: 'Dibuat', sortable: true, cell: (link) => <span className="whitespace-nowrap text-muted-foreground">{date.format(new Date(link.created_at))}</span> },
+    { id: 'state', header: 'Status', className: 'hidden sm:table-cell', cell: (link) => <Badge variant={link.state === 'active' ? 'default' : 'secondary'}>{STATE_LABELS[link.state]}</Badge> },
+    { id: 'visits', header: 'Kunjungan', sortable: true, cell: (link) => <div className="whitespace-nowrap tabular-nums">{number.format(link.clicks + link.scans)}{link.scans > 0 && <span className="block text-xs text-muted-foreground">{number.format(link.scans)} scan QR</span>}</div> },
+    { id: 'created_at', header: 'Dibuat', sortable: true, className: 'hidden sm:table-cell', cell: (link) => <span className="whitespace-nowrap text-muted-foreground">{date.format(new Date(link.created_at))}</span> },
   ]
 
   return <div className="space-y-6">
@@ -63,6 +66,7 @@ export default function LinkList() {
       empty="Belum ada link di sini. Link yang diarsipkan tampil lewat filter Status."
       actions={(link) => <RowActions label={`Aksi untuk ${link.title}`}
         actions={[
+          { label: 'Statistik', icon: ChartColumn, to: `/app/links/${link.id}` },
           { label: 'Edit', icon: Pencil, onSelect: () => setEditing(link) },
           { label: 'QR Code', icon: QrCode, onSelect: () => setShowing(link) },
           { label: 'Buka link', icon: ExternalLink, to: `${base}/${link.code}`, external: true, hidden: link.state === 'off' },

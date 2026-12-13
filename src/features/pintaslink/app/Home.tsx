@@ -14,6 +14,8 @@ import { request } from '@/ui/shared'
 import { QrSheet } from './QrSheet'
 import { ReadyDialog } from './ReadyDialog'
 import { API, copy, useBase, withoutScheme } from './shared'
+import { StatsView } from './StatsView'
+import { TopLinks } from './TopLinks'
 
 export default function Home() {
   const [destination, setDestination] = useState('')
@@ -37,7 +39,7 @@ export default function Home() {
     <PageHeader title="Beranda" />
     <Card><CardContent>
       <form onSubmit={shorten} className="space-y-3">
-        <label htmlFor="quick-destination" className="font-medium">Pendekkan link</label>
+        <label htmlFor="quick-destination" className="block font-medium">Pendekkan link</label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input id="quick-destination" required inputMode="url" autoCapitalize="none" autoComplete="off" placeholder="Tempel alamat yang panjang di sini" value={destination} onChange={(event) => setDestination(event.target.value)} />
           <Button type="submit" disabled={busy}>{busy ? 'Membuat…' : 'Pendekkan'}</Button>
@@ -46,12 +48,16 @@ export default function Home() {
         <p className="text-sm text-muted-foreground">Ingin kode, judul, atau tag sendiri? <RouterLink to="/app/links?baru=1" className="text-primary underline-offset-4 hover:underline">Pakai form lengkap</RouterLink>.</p>
       </form>
     </CardContent></Card>
+    <section className="space-y-4" aria-label="Kunjungan 30 hari terakhir">
+      <div className="flex items-center justify-between"><h2 className="font-semibold">30 hari terakhir</h2><Button variant="ghost" size="sm" asChild><RouterLink to="/app/analytics">Lihat analytics</RouterLink></Button></div>
+      <StatsView compact endpoint={`${API}/stats`}>{(stats) => stats.top.length > 0 && <TopLinks top={stats.top.slice(0, 5)} />}</StatsView>
+    </section>
     <Card>
       <CardHeader className="flex flex-row items-center justify-between"><CardTitle>Link terbaru</CardTitle><Button variant="ghost" size="sm" asChild><RouterLink to="/app/links">Semua link</RouterLink></Button></CardHeader>
       <CardContent>
         {recent?.items.length === 0 && <p className="text-sm text-muted-foreground">Belum ada link. Tempel alamat pertama Anda di atas.</p>}
         <ul className="divide-y">{recent?.items.map((link) => <li key={link.id} className="flex items-center gap-3 py-2.5">
-          <div className="min-w-0 flex-1"><p className="truncate font-medium">{link.title}</p><p className="truncate text-sm text-primary">{withoutScheme(base)}/{link.code}</p></div>
+          <div className="min-w-0 flex-1"><RouterLink to={`/app/links/${link.id}`} className="block truncate font-medium hover:text-primary">{link.title}</RouterLink><p className="truncate text-sm text-primary">{withoutScheme(base)}/{link.code}</p></div>
           <Button variant="ghost" size="icon" aria-label={`Salin link ${link.code}`} onClick={() => void copy(`${base}/${link.code}`)}><Copy /></Button>
         </li>)}</ul>
       </CardContent>

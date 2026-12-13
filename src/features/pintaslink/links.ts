@@ -12,13 +12,15 @@ type Row = Omit<Link, 'tags' | 'qr'> & { tags: string; qr_style: string }
 
 // `char(31)` (unit separator) never appears in a tag typed in a form field.
 const SOURCE = `(SELECT l.*, l.code || ' ' || l.title || ' ' || l.destination AS haystack,
-  coalesce((SELECT group_concat(tag, char(31)) FROM pintaslink_tags WHERE link_id = l.id), '') AS tags
-  FROM pintaslink_links l WHERE l.deleted_at IS NULL)`
-const COLUMNS = 'id, code, destination, title, state, tags, qr_style, created_at, updated_at'
+  coalesce((SELECT group_concat(tag, char(31)) FROM pintaslink_tags WHERE link_id = l.id), '') AS tags,
+  coalesce(d.clicks, 0) AS clicks, coalesce(d.scans, 0) AS scans, coalesce(d.clicks + d.scans, 0) AS visits
+  FROM pintaslink_links l LEFT JOIN (SELECT link_id, sum(clicks) AS clicks, sum(scans) AS scans FROM pintaslink_daily GROUP BY link_id) d ON d.link_id = l.id
+  WHERE l.deleted_at IS NULL)`
+const COLUMNS = 'id, code, destination, title, state, tags, qr_style, clicks, scans, created_at, updated_at'
 
 const LIST: ListSpec = {
   search: 'haystack',
-  sort: { title: 'title COLLATE NOCASE', code: 'code', created_at: 'created_at' },
+  sort: { title: 'title COLLATE NOCASE', code: 'code', created_at: 'created_at', visits: 'visits' },
   defaultSort: '-created_at',
   facets: { state: { column: 'state', values: { active: 'active', archived: 'archived', off: 'off' } } },
 }

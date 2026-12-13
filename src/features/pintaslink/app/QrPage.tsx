@@ -13,6 +13,7 @@ import { LinkFilters } from './LinkFilters'
 import { QrImage } from './QrImage'
 import { QrSheet } from './QrSheet'
 import { API, useBase } from './shared'
+import { number } from './StatsView'
 
 const FACETS = ['state']
 const EXTRA = ['tag', 'from', 'to']
@@ -40,7 +41,7 @@ export default function QrPage() {
       {data?.items.map((link) => <button key={link.id} type="button" onClick={() => setOpen(link)}
         className="space-y-3 rounded-lg border bg-card p-3 text-left transition-colors outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring">
         <QrImage base={base} code={link.code} style={link.qr} className="w-full rounded" />
-        <div className="min-w-0"><p className="truncate font-medium">{link.title}</p><p className="truncate text-sm text-muted-foreground">/{link.code}</p></div>
+        <div className="min-w-0"><p className="truncate font-medium">{link.title}</p><p className="truncate text-sm text-muted-foreground">/{link.code} · {number.format(link.scans)} scan</p></div>
       </button>)}
     </div>
     {pages > 1 && <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">

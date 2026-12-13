@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { LinkInput, LinkPatch } from './contract'
 import * as links from './links'
+import * as stats from './stats'
 import type { Visit } from './visit'
 import * as visits from './visits'
 
@@ -75,6 +76,7 @@ const plugin = definePlugin({
     pintaslinkCreate: write(({ storage }: RpcContext, input: LinkInput, host: string) => links.createLink(storage, input, host)),
     pintaslinkUpdate: write(({ storage }: RpcContext, id: number, patch: LinkPatch, host: string) => links.updateLink(storage, id, patch, host)),
     pintaslinkDelete: write(({ storage }: RpcContext, id: number) => links.deleteLink(storage, id)),
+    pintaslinkStats: read(({ sql }: RpcContext, linkId: number | null, from: string | null, to: string | null) => stats.readStats(sql, linkId, from, to, Date.now())),
     pintaslinkRecordVisit: write(async ({ storage }: RpcContext, linkId: number, visit: Visit) => {
       const now = Date.now()
       visits.recordVisit(storage, linkId, visit, now)

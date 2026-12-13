@@ -11,6 +11,8 @@ export type Link = {
   state: LinkState
   tags: string[]
   qr: QrStyle
+  clicks: number
+  scans: number
   created_at: string
   updated_at: string
 }
@@ -150,6 +152,30 @@ export function parseLinkPatch(value: unknown): Parsed<LinkPatch> {
 
 /** The host shown for a link without a title. */
 export const hostOf = (destination: string) => { try { return new URL(destination).host.replace(/^www\./, '') } catch { return destination } }
+
+// --- Statistics ---
+
+export const DIMENSIONS = ['country', 'city', 'device', 'browser', 'referrer'] as const
+export type Dimension = typeof DIMENSIONS[number]
+/** The value the visits outside the top ones are summed under. '' stands for an unknown value. */
+export const OTHER = '~other'
+export const STATS_MAX_DAYS = 366
+export const STATS_DEFAULT_DAYS = 30
+
+/** `visitors` are distinct per link and day: summed over days, a person who comes back counts again. */
+export type Totals = { clicks: number; scans: number; visitors: number }
+export type DayStats = Totals & { day: string }
+export type Share = { value: string; visits: number }
+export type Stats = {
+  from: string
+  to: string
+  today: string
+  totals: Totals
+  days: DayStats[]
+  breakdown: Record<Dimension, Share[]>
+  /** The most visited links of the period; empty for one link's statistics. */
+  top: { id: number; code: string; title: string; visits: number }[]
+}
 
 // --- Days. The time zones offered have no daylight saving, so a fixed offset is exact. ---
 

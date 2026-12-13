@@ -22,7 +22,7 @@ Result: create a link, share it, change its destination.
 - [x] `settings.ts` (SPEC 10).
 - [x] `/app/links` list and form, with the starter's data table, `FormSheet` and `ConfirmDialog`.
 - [x] Replace the starter pages: `disabled: ['home', 'notes']`, `areas: 'combined'`, the Users entry hidden, and the plugin's `/`, `/app` and `/admin`. Do this together with the pages, not earlier.
-- [ ] Browser check, desktop and phone.
+- [x] Browser check, desktop and phone.
 
 ## Phase 2: QR codes
 
@@ -47,11 +47,11 @@ Result: numbers are collected correctly, before any chart exists.
 
 Result: the owner sees what works.
 
-- [ ] Statistics reads that combine rolled-up and raw days. Tests: the same totals before and after a rollup, ranges.
-- [ ] `/api/pintaslink/stats` and `links/:id/stats`.
-- [ ] `/app/analytics` and `/app/links/:id` with `BarChart`, `StatCard` and `PeriodPicker`. `PERIOD_PRESETS` on `main` has no "last 7/30/90 days" and `BarChart` draws one series: solve both inside the plugin (range buttons; clicks and scans in the tooltip) unless another project needs them too, then change `main` first.
-- [ ] Visit counts and sort by visits in the link list; `/app` shows totals, recent links and quick create.
-- [ ] Load check: 1,000 links and 100,000 visits, timing the overview for 90 days.
+- [x] Statistics reads that combine rolled-up and raw days. Tests: the same totals before and after a rollup, ranges.
+- [x] `/api/pintaslink/stats` and `links/:id/stats`.
+- [x] `/app/analytics` and `/app/links/:id` with `BarChart`, `StatCard` and `PeriodPicker`. `PERIOD_PRESETS` on `main` has no "last 7/30/90 days" and `BarChart` draws one series: solve both inside the plugin (range buttons; clicks and scans in the tooltip) unless another project needs them too, then change `main` first.
+- [x] Visit counts and sort by visits in the link list; `/app` shows totals, recent links and quick create.
+- [x] Load check: 1,000 links and 100,000 visits, timing the overview for 90 days.
 
 ## Phase 5: go live
 
