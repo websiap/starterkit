@@ -96,7 +96,7 @@ Rules for every step:
 - [x] Reseller groups and the product Reseller tab; reseller prices on storefront and checkout.
 
 ### 7. Discounts
-- [ ] Pure evaluation (`discounts.ts`) of all 7 types and conditions, with tests.
+- [x] Pure evaluation (`discounts.ts`) of all 7 types and conditions, with tests.
 - [ ] Admin list and form; checkout coupon field with matching coupons; limits enforced in the order write.
 
 ### 8. Notifications
@@ -284,3 +284,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   as harga coret; the cost stays the normal rule's. Applied to the product page (`resellerRules` in the island data,
   only the member's group), the cart, the checkout preview, and the order write (the group comes from the customer
   session). Not yet: list and catalog cards show normal prices; Edit Order adds products at the normal price.
+- 2026-12-13: Phase 7 step 1. `discounts.ts` (pure): the seven types (Potongan Harga, % Diskon Produk with a
+  maximum, Potongan Harga per Produk, Dapat produk gratis, Gratis Ongkir with an optional maximum, Potongan Ongkir,
+  % Ongkir), conditions (Total Pembelian over the whole cart, Kuantitas over the chosen products, Metode Pembayaran,
+  Pelanggan Terpilih by customer or reseller group, Produk Terpilih by product, katalog, or kategori, Jadwal, Aktif,
+  Penggunaan Maksimal, Maksimal per Pelanggan), buyer-facing reasons (`whyNot`), and stacking: one coupon; a coupon
+  that does not stack stands alone; without a coupon, the better of all stackable automatic discounts or the best
+  single non-stacking one. Product discounts together stop at the products total, shipping ones at the shipping cost
+  (nothing while the cost is unknown).

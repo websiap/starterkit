@@ -21,13 +21,15 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (712 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 step 1 (pure discount evaluation) is done. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
+`check` and `test` are green (724 passed, 7 skipped).
 
 ## Next
 
-Phase 7 (discounts): read PLAN.md Phase 7 and the Diskon notes in SPEC and research/berdu-notes.md. Ask the user
-before starting a phase.
+Phase 7 step 2: discounts in storage (`/admin/discount/new|edit/I-...` and a list), the checkout coupon field with
+matching coupons (`couponChoices`), the preview and the order write calling `applyDiscounts` (usage counted from
+orders that are not cancelled, expired, or rejected; free products added at price 0), and the discounts shown on the
+invoice and the order detail.
 
 ## Decisions from the user (2026-12-12)
 
