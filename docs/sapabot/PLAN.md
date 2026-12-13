@@ -1,0 +1,82 @@
+# SapaBot — Implementation Plan
+
+Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
+Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
+
+---
+
+## Phase 0: Project Setup & Skeleton
+- [ ] Run `bun install` and `bun run init-project sapabot` in `../websiap-starterkit-sapabot`
+- [ ] Configure `src/project/config.ts`: `appName: 'SapaBot'`, `areas: 'combined'`, disable starter `home` and `notes`
+- [ ] Configure `src/durable-objects.ts`: export `Db as SapaBotDb` and `SapaBotAgent`
+- [ ] Configure `wrangler.jsonc`: `SapaBotDb` (v1), `SapaBotAgent` (v2), optional `AI` and `VECTORS` bindings
+- [ ] Add `src/project/env.d.ts` and `src/project/installer.json` (with Indonesian title & description + Vectorize index shape)
+- [ ] Create skeleton `src/features/sapabot/{plugin.ts,client.ts,contract.ts,server.ts,settings.ts}` and placeholder `/app` + public landing page
+- [ ] Verify `bun run check`, `bun run test`, and `bun run init-project --check`
+
+## Phase 1: Core Data, Settings, LLM Client & Playground
+- [ ] Migration `sapabot_0001_core`: `sb_conversations`, `sb_messages`, `sb_leads`, `sb_tickets`, `sb_catalog`, `sb_ai_prices`, `sb_rate`
+- [ ] Settings (`settings.ts`): Identitas & Niche, Penyedia AI (Anthropic / OpenAI-compatible / xAI + encrypted API key + optional AI Gateway + monthly budget), Bot behavior (tone, bufferSeconds, maxChunks, interChunkDelayMs, temperature, botPaused, disabledTools, customInstructions, systemPromptOverride, escalationKeywords)
+- [ ] Multi-provider LLM client (`agent/client.ts` & `agent/provider.ts`): Anthropic (with prompt caching), OpenAI-compatible, xAI, tier auto-selector (`fast`/`smart` with Indonesian & English frustration keywords), jittered retry + cross-provider failover, Budget Guard, token cost calculation (`pricing.ts`)
+- [ ] Connection test endpoint (`POST /api/admin/sapabot/ai/test`) & Playground ("Uji bot") in `/app/agent` (reusing `usecase/feedback` `AiPlayground` pattern)
+- [ ] Tests: provider resolution, tier auto-selection, failover, budget guard, cost accounting
+
+## Phase 2: Hybrid Knowledge Base & Catalog
+- [ ] Migration `sapabot_0002_kb`: `sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts` (FTS5 storing own text), plus rowless `sb_chunk_vectors` & `sb_vector_deletes`
+- [ ] Chunking & FTS5 search (`kb/docs.ts`, `kb/search.ts`)
+- [ ] Optional Workers AI + Vectorize layer (`kb/vectors.ts`, `kb/semantic.ts`) with `setVectorStoreDouble` and RRF rank fusion (`fuseRanked`, adapted from `usecase/feedback`)
+- [ ] Web crawler (`kb/crawl.ts`) to import business website pages into KB
+- [ ] CRUD API & UI for `/app/kb` (documents, web import, reindex, semantic status card) and `/app/catalog` (products/services)
+- [ ] Tests: KB CRUD, FTS5 search, hybrid rank fusion with vector double, catalog CRUD
+
+## Phase 3: Agent Engine (`SapaBotAgent`), Tools & MVP Channels (Telegram, WA Cloud, GOWA)
+- [ ] Implement `SapaBotAgent` Durable Object (`agent/agent.ts`):
+  - Per-user debounce buffer (`pendingMessages` + `setAlarm` + stranded-alarm rescue)
+  - Owner intervention pause (1h) & anti-spam guard (3x repeat → 1h cooldown, daily cap → polite farewell + 12h cooldown)
+  - Media preprocessing: Whisper voice transcription (`@cf/openai/whisper-large-v3-turbo` via `env.AI`) + multimodal image input
+  - Multi-round tool loop (max 6 steps), customer facts injection, learned lessons injection, natural reply chunker (`replies/chunker.ts`)
+- [ ] Implement 7 tools (`agent/tools/`): `searchKb`, `captureLead`, `scheduleAppointment` (Cal.com API + Indonesian/English natural date resolver), `handoffHuman` (ticket + owner notify via Telegram & starter `mail`), `pauseBot`, `snoozeUser`, `catalogQuery`
+- [ ] Register `serverApi: { prefix: '/api/webhooks' }` in `plugin.ts` and shared `ChannelAdapter` contract (`channels/shared.ts`)
+- [ ] Implement MVP Channel Adapters (#1, #2, #3):
+  - **Telegram** (`channels/telegram.ts`): webhook + secret token + token masking on file URLs + admin connect/test flow adapted from `usecase/mailbox`
+  - **WhatsApp Cloud API** (`channels/whatsapp.ts`): GET/POST webhook with HMAC-SHA256 verification + signed media proxy `/api/webhooks/whatsapp/media/:id`
+  - **GOWA (`go-whatsapp-web-multidevice`)** (`channels/gowa.ts`): POST webhook with `X-Webhook-Signature-256` (`<timestamp>.<rawBody>`) anti-replay + `X-Webhook-Request-Id` dedupe, ignore `@g.us` groups, map `is_from_me` → owner takeover pause (1h), alert owner on `device.disconnected` / `device.logged_out` / `device.temporary_ban`, send via `POST /send/message` (Basic Auth + optional `X-Device-Id`)
+- [ ] Channels management page (`/admin/channels`): status badges (terhubung / belum dikonfigurasi), webhook URLs with copy button, test connection buttons for Telegram, WA Cloud, GOWA, and Cal.com
+- [ ] Tests: agent debounce/buffer, anti-spam, reply chunking, all 7 tools, Cal.com date resolver, Telegram/WA Cloud/GOWA webhook parsing, signature verification, GOWA `is_from_me` takeover & device disconnect alert
+
+## Phase 4: Realtime Live Inbox, Leads, Tickets & Overview
+- [ ] WebSocket live updates (`live.ts`, `fetch` + `webSocket*` + `afterWrite` hooks in `plugin.ts`, adapted from `usecase/feedback`)
+- [ ] Live Inbox (`/app/inbox`): 2-pane realtime view, filters (`Semua`, `Perlu manusia`, `Dijeda`, per kanal), search, tool-call chips, human reply (sends via channel adapter + auto-pause 1h), 1-click "Kembalikan ke bot" (+ optional context note), AI Co-pilot "Sarankan balasan"
+- [ ] Niche Packs (`niches/`): `umum`, `kuliner`, `klinik`, `properti`, `jasa`
+- [ ] Leads (`/app/leads`): `DataTable`, niche-aware pipeline status & metadata columns, `DetailDrawer`, CSV export (`GET /api/sapabot/leads/export.csv`)
+- [ ] Tickets (`/app/tickets`): open/resolved list, resolve action linked to `users` (`ON DELETE SET NULL`), jump to inbox thread
+- [ ] Overview (`/app`): KPI `StatCard`s, bot health banner (handoff alert check, active channels, pending items)
+- [ ] Tests: inbox reply/pause/resume/suggest, WebSocket change events, leads CRUD + CSV export, tickets resolve
+
+## Phase 5: Optional Channel Expansion (Meta Official IG & Messenger)
+- [ ] **Meta Official** (`channels/meta.ts`): Facebook Messenger & Instagram DM via `/api/webhooks/meta`, dual App Secret check, `IG_OFFICIAL` kill switch
+- [ ] Add Meta IG/Messenger card to `/admin/channels`
+- [ ] Tests: Meta signature & event parsing (Messenger + Instagram DM)
+
+## Phase 6: Durable Jobs, Insights, Flywheel, Follow-up & Watchdog
+- [ ] Migration `sapabot_0003_automation`: `sb_jobs`, `sb_conversation_insights`, `sb_customer_facts`, `sb_improvement_suggestions`, `sb_followup_sends`
+- [ ] Durable Job Runner (`jobs.ts` via plugin `alarm` hook, adapted from `usecase/donations` with atomic `transactionSync` alarm, leases, retry backoff, dispatch fence)
+- [ ] **Insights Analyzer** (`insights/analyzer.ts`): grades idle ≥ 3h conversations (`sentiment`, `resolution`, `bot_score`, `topics`, `summary`, `missed_kb`, `sale_opportunity`, `customer_facts`) + `/app/insights` UI & "Analisis sekarang" button
+- [ ] **Self-Improvement Flywheel** (`flywheel/detect.ts`, `flywheel/apply.ts`): KB gap drafts + owner takeover lesson distillation (deduped by fingerprint), Manual vs Copilot mode + `/app/improvements` UI
+- [ ] **Automated Follow-up** (`followup/run.ts`): 3–20h window, hot/active criteria, single-send PK claim, daily cap
+- [ ] **Watchdog** (`watchdog.ts`): ≥ 3 failures in 30m → owner alert (6h throttle)
+- [ ] **Auto-Purge**: nightly deletion of `sb_messages` older than 90 days
+- [ ] Tests: `alarm-proof.test.ts`, insights grading/parsing, flywheel detect/apply/autonomy, follow-up eligibility/caps, watchdog throttle, 90-day purge
+
+## Phase 7: Broadcast Campaigns, Visual Agent Canvas, Costs & Control-Plane API
+- [ ] Migration `sapabot_0004_campaigns`: `sb_tracked_links`, `sb_keyword_hits`, `sb_conv_labels`, `sb_template_sends`
+- [ ] Segments & Broadcast Campaigns (`campaigns.ts`, `segments.ts`): 24h window free-form vs Meta WA Cloud template out-of-window (plus strict rate-limited delayed send for GOWA), daily quota cap, anti-duplicate `UNIQUE(campaign_key, conversation_id)`, tracked link redirect (`/l/:code`), `/app/campaigns` UI
+- [ ] Visual Agent Canvas in `/app/agent`: interactive node diagram (Buffer → Otak → Model → Tools → Balasan) with node settings drawers & tool toggles
+- [ ] Stats & Costs (`/admin/costs`): token usage breakdown, editable model prices, monthly budget cap form
+- [ ] Optional Control-Plane API (`/api/control/health`, `/api/control/metrics?range=7d|30d|all`, fail-closed Bearer token)
+- [ ] End-to-end verification pass: `bun run check`, `bun run test`, `bun run build`, `bun run init-project --check`, full desktop + mobile QA
+
+---
+
+## Log
+- **2026-12-13**: Created `usecase/sapabot` branch & worktree from `origin/main` (`f877acd1a`). Completed repository study of `santmun/forja` and reuse audit of sibling `usecase/*` branches. Scoped MVP channels to Telegram, WhatsApp Cloud API, and GOWA (`go-whatsapp-web-multidevice`), with Meta IG/Messenger in Phase 5 (dropped Twilio/ManyChat/Learn Mode). Wrote `AGENTS.project.md`, `docs/sapabot/SPEC.md`, `docs/sapabot/PLAN.md`, and `docs/sapabot/HANDOFF.md`.

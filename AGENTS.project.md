@@ -1,0 +1,28 @@
+# SapaBot: project notes
+
+Rules for this project branch (`usecase/sapabot`). `AGENTS.md` (from `main`) still applies.
+
+## Reading order
+
+1. `docs/sapabot/HANDOFF.md`: where the work stands and what is next.
+2. `docs/sapabot/SPEC.md`: what we build, reuse map, data model, and architecture decisions.
+3. `docs/sapabot/PLAN.md`: phased implementation checklist and log.
+
+## Rules
+
+- **Reuse before building**: before designing or implementing any piece, check `main` and the sibling `usecase/*` branches listed in `SPEC.md` ("Reuse map") using `git grep <pattern> origin/usecase/<name>`. Import what `main` provides; copy another branch's approach and tests into `src/features/sapabot/` (never import across branches).
+- **Attribution**: SapaBot is inspired by [Forja](https://github.com/santmun/forja) (MIT). Any prompt rules or tool descriptions adapted from it carry the MIT notice in a file header comment. Never use Forja's brand name, logos, or Spanish UI copy in the product.
+- **Language**: UI text, default bot persona, system prompts, and API error messages are in **Indonesian** (with bot language configurable per workspace). Code, comments, commit messages, and docs are in **English**.
+- **Plugin boundary**: one project plugin `src/features/sapabot/`. RPC methods are prefixed `sapabot` (`sapabotListConversations`); tables are prefixed `sb_`; migrations are named `sapabot_NNNN_<what>`. Never edit starter files outside `SHARED_FILES`.
+- **Single-tenant deploy**: one Worker deploy serves one business (its channels, KB, catalog, inbox, leads, tickets, campaigns). Staff accounts use starter `auth` (`admin` + `member`); `areas: 'combined'` shows one unified sidebar.
+- **Durable Objects**:
+  - `Db` (exported as `SapaBotDb` in `src/durable-objects.ts`) owns all SQLite tables, WebSocket fan-out for the Live Inbox, and the durable job queue (`sb_jobs`) driven by the plugin's `alarm` hook.
+  - `SapaBotAgent` (exported in `src/durable-objects.ts`, one instance per `channel:channelUserId`) owns inbound message debouncing/buffering and LLM turn execution. It never reads `Db`'s SQLite directly—it calls `database(env).sapabot*()` RPC methods.
+- **Never call the network or LLM inside `Db` `write(...)`**: LLM calls, channel API deliveries, Cal.com calls, and Workers AI/Vectorize calls happen in `SapaBotAgent`, route handlers, or outside-the-lock job stages (`ctx.write(...)` per step).
+- **Webhooks**: all external channel webhooks live under `serverApi: { prefix: '/api/webhooks' }` so starter session/Origin/JSON middleware skips them; each webhook handler verifies its provider signature/secret (fail-closed) before routing to `SapaBotAgent`.
+- **Encrypted secrets**: LLM API keys, channel tokens/secrets, and Cal.com keys live in starter `settings` (`type: 'secret'`, encrypted with `SETTINGS_KEY`), never in plaintext tables and never returned by APIs. Telegram file URLs must mask the bot token before persistence.
+- **Hybrid Knowledge Base**: SQLite FTS5 (`sb_kb_chunks_fts`, storing its own text, no `content=`) is always active so local dev and Free-plan deploys work out of the box. Cloudflare Workers AI + Vectorize semantic search is an optional runtime layer with a test double (`setVectorStoreDouble`).
+- **Rowless tables**: `sb_chunk_vectors`, `sb_vector_deletes`, and `sb_rate` are listed in `rowlessTables` (derived/ephemeral data left out of backups).
+- **WebSockets**: `fetch` and `webSocket*` hooks never write. Every mutation goes through an HTTP route + `write(...)`; `afterWrite` broadcasts lightweight change notifications (conversation/ticket/lead IDs and sequence), never raw secret/message payloads.
+- **Foreign keys to `users`**: always `ON DELETE SET NULL` so deleting a staff account never fails.
+- **Privacy defaults**: audio notes and inbound images are transcribed/described and not stored permanently; messages older than 90 days are purged by the nightly job (leads and tickets remain until deleted).
