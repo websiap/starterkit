@@ -50,9 +50,13 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
   return <FormDialog title={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} description={`Akun baru memakai ${secretWord(role)} sementara yang wajib diganti saat masuk pertama kali.`}
     submit={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} busyLabel="Menambah…" onClose={onClose}
     onSubmit={async (data) => {
-      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role })
+      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role, display_name: data.get('display_name') })
       onDone(`Pengguna ${data.get('username')} ditambahkan.`)
     }}>
+    <div className="space-y-2">
+      <Label htmlFor="new-display-name">Nama (opsional)</Label>
+      <Input id="new-display-name" name="display_name" maxLength={200} autoComplete="off" />
+    </div>
     <div className="space-y-2">
       {LOGIN === 'email' ? <>
         <Label htmlFor="new-username">Email</Label>
@@ -75,6 +79,22 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
         <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
       </Select>
     </div>}
+  </FormDialog>
+}
+
+/** The name shown instead of the login name. Its owner may change it on their profile. */
+export function RenameUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
+  return <FormDialog title={`Ubah nama ${user.display_name || user.username}`} description={`Nama yang tampil di aplikasi. Pengguna tetap masuk dengan ${user.username}.`}
+    submit="Simpan nama" busyLabel="Menyimpan…" onClose={onClose}
+    onSubmit={async (data) => {
+      await request(`/api/admin/users/${user.id}`, 'PUT', { display_name: data.get('display_name') })
+      onDone(`Nama ${user.username} disimpan.`)
+    }}>
+    <div className="space-y-2">
+      <Label htmlFor="display-name">Nama</Label>
+      <Input id="display-name" name="display_name" defaultValue={user.display_name} maxLength={200} autoComplete="off" aria-describedby="display-name-help" />
+      <p id="display-name-help" className="text-xs text-muted-foreground">Kosongkan untuk menampilkan {user.username}.</p>
+    </div>
   </FormDialog>
 }
 
