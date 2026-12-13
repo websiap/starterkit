@@ -50,20 +50,22 @@ export function suggestArabicPhrases(words: readonly PhraseWord[], maxWords = 4)
     }
   }
 
-  // Split clauses longer than `cap` evenly
+  // Split clauses longer than `cap` evenly (ignore verse-end medallion when counting spoken words)
   for (const clause of clauses) {
-    const len = clause.end - clause.start + 1
-    if (len <= cap) {
+    const endsWithMarker = Boolean(words[clause.end]?.isEnd)
+    const spokenLen = clause.end - clause.start + 1 - (endsWithMarker ? 1 : 0)
+    if (spokenLen <= cap) {
       phrases.push({ startWord: clause.start, endWord: clause.end })
       continue
     }
-    const parts = Math.ceil(len / cap)
-    const baseSize = Math.floor(len / parts)
-    const extra = len % parts
+    const parts = Math.ceil(spokenLen / cap)
+    const baseSize = Math.floor(spokenLen / parts)
+    const extra = spokenLen % parts
     let cursor = clause.start
     for (let p = 0; p < parts; p++) {
       const size = baseSize + (p < extra ? 1 : 0)
-      const end = Math.min(clause.end, cursor + size - 1)
+      const isLastPart = p === parts - 1
+      const end = isLastPart ? clause.end : Math.min(clause.end, cursor + size - 1)
       phrases.push({ startWord: cursor, endWord: end })
       cursor = end + 1
     }

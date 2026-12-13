@@ -347,13 +347,19 @@ function renderPhraseFrame(
   const pDur = Math.max(300, pEnd - pStart)
   const hasNext = activePhraseIdx < phrases.length - 1 || verseIndex < state.tracks.length - 1
 
-  // Smooth phrase-level fade-in / fade-out
-  const fadeInMs = Math.min(220, pDur * 0.25)
-  const fadeOutMs = Math.min(220, pDur * 0.22)
+  // Smooth phrase-level fade-in / fade-out (never swallow a short final word in the phrase!)
+  const lastSpokenIdx =
+    phrase.endWord > phrase.startWord && v.w[phrase.endWord]?.[3] === 1
+      ? phrase.endWord - 1
+      : phrase.endWord
+  const lastWordStart = timings[lastSpokenIdx]?.startMs ?? pStart
+  const fadeInMs = Math.min(200, pDur * 0.25)
+  const maxSafeFadeOut = Math.max(0, pEnd - lastWordStart - 60)
+  const fadeOutMs = Math.min(180, pDur * 0.2, maxSafeFadeOut)
   let phraseAlpha = 1
-  if (localMs - pStart < fadeInMs) {
+  if (fadeInMs > 0 && localMs - pStart < fadeInMs) {
     phraseAlpha = smoothstep((localMs - pStart) / fadeInMs)
-  } else if (hasNext && pEnd - localMs < fadeOutMs) {
+  } else if (hasNext && fadeOutMs > 0 && pEnd - localMs < fadeOutMs) {
     phraseAlpha = smoothstep((pEnd - localMs) / fadeOutMs)
   }
 
@@ -496,13 +502,15 @@ function renderPhraseFrame(
       const wStart = timing?.startMs ?? pStart
       const wEnd = timing?.endMs ?? pEnd
 
-      // Per-word reveal opacity (locked position — invisible before wStart when wordByWord is on)
+      // Per-word reveal opacity (locked position; short words like "مِّن" fade in fast so they are always legible)
+      const wordDur = Math.max(60, wEnd - wStart)
+      const wordFadeMs = Math.min(160, Math.max(40, wordDur * 0.45))
       let wordAlpha = 1
       if (state.wordByWord) {
         if (localMs < wStart) {
           wordAlpha = 0
         } else {
-          wordAlpha = smoothstep((localMs - wStart) / 180)
+          wordAlpha = smoothstep((localMs - wStart) / wordFadeMs)
         }
       }
 

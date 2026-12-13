@@ -34,6 +34,16 @@ describe('video phrase & timing helpers', () => {
       { startWord: 0, endWord: 3 },
       { startWord: 4, endWord: 7 },
     ])
+
+    // 4 spoken words + 1 verse-end medallion must stay ONE phrase when maxWords = 4 (e.g. Taha 20:27)
+    const taha27 = [
+      { uthmani: 'وَٱحْلُلْ' },
+      { uthmani: 'عُقْدَةًۭ' },
+      { uthmani: 'مِّن' },
+      { uthmani: 'لِّسَانِى' },
+      { uthmani: '', isEnd: true },
+    ]
+    expect(suggestArabicPhrases(taha27, 4)).toEqual([{ startWord: 0, endWord: 4 }])
   })
 
   it('balances translation segments across phrase count', () => {
