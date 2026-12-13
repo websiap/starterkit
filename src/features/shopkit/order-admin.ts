@@ -3,7 +3,10 @@
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentReportView } from './order'
+import { rupiah } from './format'
+import { moveOrderStock, takeUniqueCode } from './orders'
+import { applyUniqueCode, type UniqueCodeMode } from './payment'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus } from './order'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
 const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
@@ -41,7 +44,7 @@ const ORDER_LIST: ListSpec = {
 }
 
 // The phone is searchable as written and as bare digits.
-const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.created_at,
+const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at,
   (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count,
   o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '') AS haystack
   FROM shopkit_orders o)`
@@ -119,4 +122,106 @@ export function saveStaffNote(sql: SqlStorage, actorId: number, number: string, 
   sql.exec('UPDATE shopkit_orders SET staff_note = ?, updated_at = ? WHERE id = ?', text, now, row.id)
   sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, 'note', text, actorId, now)
   return { ok: true }
+}
+
+type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
+
+export type StaffActionResult = { ok: true } | { status: 409; error: string } | { errors: Record<string, string> } | null
+
+const WAITING: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
+const NOT_SENT = ['unshipped', 'packed']
+
+/**
+ * Berdu's payment actions on one order, in one transaction. Stock: an order that becomes paid takes its stock if it
+ * has not yet; refusing or expiring it gives taken stock back; rejecting a buyer's report gives back what the report
+ * took ("Kurangi stok ketika" is Konfirmasi Pembayaran oleh Pembeli). Null for an unknown number.
+ */
+export function paymentAction(storage: Storage, actorId: number, number: string, input: PaymentAction): StaffActionResult {
+  const { sql } = storage
+  return storage.transactionSync((): StaffActionResult => {
+    const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+    if (!row) return null
+    const now = Date.now()
+    const conflict = (error: string) => ({ status: 409 as const, error })
+    const log = (type: string, detail = '') => sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, type, detail, actorId, now)
+    const setReports = (status: 'accepted' | 'rejected') => sql.exec(`UPDATE shopkit_order_payments SET status = ? WHERE order_id = ? AND status = 'pending'`, status, row.id)
+    const giveBack = () => {
+      if (row.stock_status !== 'reduced') return
+      sql.exec(`UPDATE shopkit_orders SET stock_status = 'not_reduced' WHERE id = ?`, row.id)
+      moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
+    }
+    const setStatus = (status: PaymentStatus, extra = '', ...values: SqlStorageValue[]) =>
+      sql.exec(`UPDATE shopkit_orders SET payment_status = ?, updated_at = ?${extra} WHERE id = ?`, status, now, ...values, row.id)
+    const base = (cost: number | null) => row.subtotal - row.discount + (cost ?? 0)
+
+    switch (input.action) {
+      case 'paid': {
+        if (row.payment_status === 'awaiting_shipping_cost') return conflict('Isi ongkos kirim dulu.')
+        if (!['unpaid', 'confirmable', 'cod', 'expired'].includes(row.payment_status)) return conflict('Order ini tidak bisa ditandai terbayar.')
+        setStatus('paid', ', paid_at = ?', now)
+        setReports('accepted')
+        if (row.stock_status === 'not_reduced') {
+          sql.exec(`UPDATE shopkit_orders SET stock_status = 'reduced' WHERE id = ?`, row.id)
+          moveOrderStock(sql, row.id, row.number, -1, 'paid', actorId)
+        }
+        log('paid', row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar')
+        return { ok: true }
+      }
+      case 'reject_report': {
+        if (row.payment_status !== 'confirmable') return conflict('Tidak ada konfirmasi pembayaran yang menunggu.')
+        setStatus('unpaid')
+        setReports('rejected')
+        if (getSetting(sql, 'shopkit.reduceStockOn') === 'buyer_confirm') giveBack()
+        log('report_rejected')
+        return { ok: true }
+      }
+      case 'reject': {
+        const open = WAITING.includes(row.payment_status) || row.payment_status === 'cod'
+        if (!open || !NOT_SENT.includes(row.shipping_status)) return conflict('Order ini tidak bisa ditolak lagi.')
+        setStatus('rejected')
+        setReports('rejected')
+        giveBack()
+        log('rejected', input.reason)
+        return { ok: true }
+      }
+      case 'expire': {
+        if (!WAITING.includes(row.payment_status)) return conflict('Hanya order yang belum dibayar yang bisa ditandai expired.')
+        setStatus('expired')
+        setReports('rejected')
+        giveBack()
+        log('expired')
+        return { ok: true }
+      }
+      case 'method': {
+        if (!['unpaid', 'cod'].includes(row.payment_status) || !NOT_SENT.includes(row.shipping_status) || row.shipping_cost === null) return conflict('Metode pembayaran order ini tidak bisa diubah.')
+        if (row.payment_method === input.method) return conflict('Order ini sudah memakai metode itu.')
+        if (input.method === 'cod') {
+          sql.exec(`UPDATE shopkit_orders SET payment_method = 'cod', payment_status = 'cod', unique_code = 0, total = ?, expires_at = NULL, updated_at = ? WHERE id = ?`, base(row.shipping_cost), now, row.id)
+          log('method', 'Transfer Bank → Bayar di Tempat')
+        } else {
+          const applied = applyUniqueCode(base(row.shipping_cost), takeUniqueCode(sql), getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode)
+          const expireAfter = getSetting(sql, 'shopkit.expireAfter')
+          sql.exec(`UPDATE shopkit_orders SET payment_method = 'transfer', payment_status = 'unpaid', unique_code = ?, total = ?, expires_at = ?, updated_at = ? WHERE id = ?`,
+            applied.uniqueCode, applied.total, expireAfter === 'never' ? null : now + Number(expireAfter) * 60_000, now, row.id)
+          log('method', 'Bayar di Tempat → Transfer Bank')
+        }
+        return { ok: true }
+      }
+      case 'total': {
+        if (!['unpaid', 'confirmable', 'cod'].includes(row.payment_status) || row.total === null) return conflict('Total order ini tidak bisa diubah.')
+        sql.exec('UPDATE shopkit_orders SET total = ?, updated_at = ? WHERE id = ?', input.total, now, row.id)
+        log('total', `${rupiah(row.total)} → ${rupiah(input.total)}`)
+        return { ok: true }
+      }
+      case 'shipping_cost': {
+        if (row.shipping_cost !== null || !['awaiting_shipping_cost', 'cod'].includes(row.payment_status)) return conflict('Ongkos kirim order ini sudah diisi.')
+        const transfer = row.payment_method === 'transfer'
+        const applied = transfer ? applyUniqueCode(base(input.cost), takeUniqueCode(sql), getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode) : { uniqueCode: 0, total: base(input.cost) }
+        sql.exec('UPDATE shopkit_orders SET shipping_cost = ?, unique_code = ?, total = ?, payment_status = ?, updated_at = ? WHERE id = ?',
+          input.cost, applied.uniqueCode, applied.total, transfer ? 'unpaid' : 'cod', now, row.id)
+        log('shipping_cost', rupiah(input.cost))
+        return { ok: true }
+      }
+    }
+  })
 }

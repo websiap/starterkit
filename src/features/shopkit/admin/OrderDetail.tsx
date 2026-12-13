@@ -14,6 +14,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
+import { OrderPaymentActions } from './OrderPayment'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
@@ -30,6 +31,7 @@ export default function OrderDetail() {
       actions={<div className="flex flex-wrap gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /></div>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
+        <PaymentBox order={order} />
         <Items order={order} />
         {order.payments.length > 0 && <Payments order={order} />}
         <History order={order} />
@@ -43,6 +45,22 @@ function Box({ title, children, className, action }: { title: string; children: 
   return <section className={cn('rounded-xl border bg-card', className)}>
     <div className="flex items-center justify-between gap-2 border-b px-4 py-3"><h2 className="font-medium">{title}</h2>{action}</div>
     <div className="p-4">{children}</div>
+  </section>
+}
+
+function PaymentBox({ order }: { order: AdminOrder }) {
+  const s = order.paymentStatus
+  const text = s === 'awaiting_shipping_cost' || (s === 'cod' && order.shipping.cost === null) ? `Pembeli memilih ${order.shipping.name}; isi ongkos kirimnya supaya pembeli bisa membayar.`
+    : s === 'confirmable' ? 'Pembeli sudah mengirim konfirmasi pembayaran. Cek mutasi rekening, lalu konfirmasi atau tolak.'
+    : s === 'unpaid' ? `Menunggu transfer ${order.total === null ? '' : rupiah(order.total)}${order.expiresAt ? `, expired ${time.format(new Date(order.expiresAt))}` : ''}.`
+    : s === 'cod' ? `Dibayar saat barang diterima${order.total === null ? '' : ` (${rupiah(order.total)})`}.`
+    : s === 'paid' ? `Dibayar${order.paidAt ? ` ${time.format(new Date(order.paidAt))}` : ''}.`
+    : null
+  return <section className="space-y-3 rounded-xl border bg-card p-4">
+    <div className="flex flex-wrap items-center gap-2"><h2 className="font-medium">Pembayaran</h2><PaymentBadge status={s} />
+      <span className="text-sm text-muted-foreground">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}</span></div>
+    {text && <p className="text-sm text-muted-foreground">{text}</p>}
+    <OrderPaymentActions order={order} />
   </section>
 }
 

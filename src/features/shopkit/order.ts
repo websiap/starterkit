@@ -34,7 +34,7 @@ export const ORDER_TABS = [
 /** A row of the staff order list. */
 export type OrderSummary = {
   id: number; number: string; name: string; email: string; phone: string; total: number | null; payment_status: PaymentStatus; shipping_status: ShippingStatus
-  payment_method: PaymentMethod; item_count: number; created_at: number
+  payment_method: PaymentMethod; shipping_cost: number | null; item_count: number; created_at: number
 }
 
 export type OrderEvent = { type: string; detail: string; actor: string | null; at: number }
@@ -60,10 +60,38 @@ export type AdminOrder = {
 
 export const STAFF_NOTE_MAX = 2000
 
+/** Payment actions on the order detail (Berdu's): what the route accepts. */
+export type PaymentAction =
+  | { action: 'paid' } | { action: 'reject_report' } | { action: 'expire' } | { action: 'reject'; reason: string }
+  | { action: 'method'; method: PaymentMethod } | { action: 'total'; total: number } | { action: 'shipping_cost'; cost: number }
+
+export const REJECT_REASON_MAX = 500
+
+/** Null for an unknown action or a wrong shape (400); `errors` for a bad value (422). */
+export function parsePaymentAction(value: unknown): { value: PaymentAction } | FieldErrors | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  switch (v.action) {
+    case 'paid': case 'reject_report': case 'expire': return { value: { action: v.action } }
+    case 'reject': {
+      if (typeof v.reason !== 'string') return null
+      const reason = v.reason.trim()
+      return reason.length < 3 || reason.length > REJECT_REASON_MAX ? { errors: { reason: `Tulis alasan penolakan (3 sampai ${REJECT_REASON_MAX} karakter).` } } : { value: { action: 'reject', reason } }
+    }
+    case 'method': return v.method === 'transfer' || v.method === 'cod' ? { value: { action: 'method', method: v.method } } : null
+    case 'total': return !Number.isInteger(v.total) ? { errors: { total: 'Isi total yang benar.' } }
+      : (v.total as number) < 0 || (v.total as number) > 10_000_000_000 ? { errors: { total: 'Isi total yang benar.' } } : { value: { action: 'total', total: v.total as number } }
+    case 'shipping_cost': return !Number.isInteger(v.cost) || (v.cost as number) < 0 || (v.cost as number) > 100_000_000
+      ? { errors: { cost: 'Isi ongkos kirim yang benar.' } } : { value: { action: 'shipping_cost', cost: v.cost as number } }
+    default: return null
+  }
+}
+
 /** Riwayat lines, by event type. */
 export const ORDER_EVENT_LABELS: Record<string, string> = {
   created: 'Pesanan dibuat', payment_reported: 'Pembeli mengirim konfirmasi pembayaran', cancelled: 'Pesanan dibatalkan',
-  refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah',
+  refund_requested: 'Pembeli meminta refund', note: 'Catatan staf diubah', paid: 'Pembayaran diterima', report_rejected: 'Konfirmasi pembayaran ditolak (Belum Dibayar)',
+  rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */

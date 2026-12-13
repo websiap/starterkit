@@ -83,7 +83,7 @@ Rules for every step:
 
 ### 5. Order management
 - [x] Order list with tabs, search, filters; detail with timeline and Laba.
-- [ ] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
+- [x] Payment actions (Tandai Terbayar, Konfirmasi Pembayaran, Tolak, Expired, Ubah Metode, Ubah Total).
 - [ ] Shipping actions (Telah Dipacking, Kirim Barang all/partial with resi, Ubah Resi, Batalkan, Tandai Sampai).
 - [ ] Stock moments per "Kurangi stok ketika", Kurangi/Kembalikan Stok; expiry and reminders in `alarm`.
 - [ ] Print pages: Invoice, Packing Slip, Thermal (bulk).
@@ -216,3 +216,13 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   WhatsApp link, dropshipper, address or Ambil di Toko, courier, payment, expiry, stock status, buyer note, refund
   reason, Catatan staf saved with an event). Code in `order-admin.ts`; admin labels `ADMIN_PAYMENT_LABELS` (Ingin
   Refund). Report events now read "Rp… dari BANK a.n. NAME".
+- 2026-12-13: Phase 5 step 2. `paymentAction` in `order-admin.ts` (one route, `POST /orders/:number/payment` with
+  `{ action }`): Tandai Terbayar / Konfirmasi Pembayaran (unpaid, Bisa Dikonfirmasi, COD, expired → paid, `paid_at`,
+  pending reports accepted), Belum Dibayar (rejects the report, back to unpaid; gives back stock the report took when
+  "Kurangi stok ketika" is buyer confirmation), Tolak Order (reason, before shipping), Tandai Expired, Ubah Metode
+  (to COD drops the kode unik; to transfer takes a new one and a new expiry), Ubah Total, Isi Ongkir for Menunggu
+  Ongkir (and COD with a staff-priced courier). Stock: becoming paid takes stock not yet taken (covers "Konfirmasi
+  Pembayaran oleh Staf" and paying an expired order); refusing or expiring gives taken stock back. Stock history
+  reasons `reported` and `paid` added. Detail page: Pembayaran box with the actions; list rows: Isi Ongkir, Tandai
+  Terbayar (not for a buyer report: that is checked on the detail), Tandai Expired, Tolak Order. "Kirim Email"
+  options come with Phase 8.

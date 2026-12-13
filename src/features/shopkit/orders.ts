@@ -86,12 +86,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const cost = option!.cost
     const status: PaymentStatus = input.payment === 'cod' ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
     const mode = getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode
-    let code: number | null = null
-    if (input.payment === 'transfer' && mode !== 'off') {
-      const taken = new Set(sql.exec<{ code: number }>(`SELECT abs(unique_code) AS code FROM shopkit_orders
-        WHERE unique_code != 0 AND payment_status IN (SELECT value FROM json_each(?))`, JSON.stringify(HOLDS_CODE)).toArray().map((r) => r.code))
-      code = pickUniqueCode(taken, getSetting(sql, 'shopkit.uniqueCodeMax'))
-    }
+    const code = input.payment === 'transfer' ? takeUniqueCode(sql) : null
     const applied = applyUniqueCode(cart.subtotal + (cost ?? 0), code, mode)
     const expireAfter = getSetting(sql, 'shopkit.expireAfter')
     const expiresAt = status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
@@ -163,15 +158,23 @@ const cancellable = (row: Pick<OrderRow, 'payment_status' | 'shipping_status'>) 
  * Moves an order's items in or out of stock (`direction` -1 takes, +1 gives back), with a stock history line per
  * item. Items whose stock rule is gone or whose product no longer tracks stock are skipped.
  */
-function moveOrderStock(sql: SqlStorage, orderId: number, number: string, direction: -1 | 1, reason: string) {
+export function moveOrderStock(sql: SqlStorage, orderId: number, number: string, direction: -1 | 1, reason: string, actorId: number | null = null) {
   const items = sql.exec<{ product_id: number; stock_rule_id: number; qty: number; variant: string; name: string }>(`SELECT i.product_id, i.stock_rule_id, i.qty, i.variant, i.name
     FROM shopkit_order_items i JOIN shopkit_products p ON p.id = i.product_id AND p.track_stock = 1 WHERE i.order_id = ? AND i.stock_rule_id IS NOT NULL ORDER BY i.position`, orderId).toArray()
   for (const item of items) {
     const row = sql.exec<{ stock: number }>('UPDATE shopkit_stock_rules SET stock = stock + ? WHERE id = ? AND product_id = ? RETURNING stock', direction * item.qty, item.stock_rule_id, item.product_id).toArray()[0]
     if (!row) continue
-    writeHistory(sql, { productId: item.product_id, ruleId: item.stock_rule_id, productName: item.name, rule: item.variant || '*', change: direction * item.qty, final: row.stock, reason, ref: number, actorId: null })
+    writeHistory(sql, { productId: item.product_id, ruleId: item.stock_rule_id, productName: item.name, rule: item.variant || '*', change: direction * item.qty, final: row.stock, reason, ref: number, actorId })
   }
   for (const id of new Set(items.map((i) => i.product_id))) refreshStockTotal(sql, id)
+}
+
+/** A kode unik no waiting order holds, or null when the store does not use them. */
+export function takeUniqueCode(sql: SqlStorage): number | null {
+  if (getSetting(sql, 'shopkit.uniqueCode') === 'off') return null
+  const taken = new Set(sql.exec<{ code: number }>(`SELECT abs(unique_code) AS code FROM shopkit_orders
+    WHERE unique_code != 0 AND payment_status IN (SELECT value FROM json_each(?))`, JSON.stringify(HOLDS_CODE)).toArray().map((r) => r.code))
+  return pickUniqueCode(taken, getSetting(sql, 'shopkit.uniqueCodeMax'))
 }
 
 /** Answers of the buyer's actions, as HTTP statuses for the routes. */
@@ -212,7 +215,7 @@ export function reportPayment(storage: Storage, number: string, secret: string, 
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, input.transferDate, account.id, account.bank, account.name, account.number, input.fromBank, input.fromName, input.amount, proof, now)
     const reduce = row.stock_status === 'not_reduced' && getSetting(sql, 'shopkit.reduceStockOn') === 'buyer_confirm'
     sql.exec(`UPDATE shopkit_orders SET payment_status = 'confirmable', stock_status = ?, updated_at = ? WHERE id = ?`, reduce ? 'reduced' : row.stock_status, now, row.id)
-    if (reduce) moveOrderStock(sql, row.id, row.number, -1, 'checkout')
+    if (reduce) moveOrderStock(sql, row.id, row.number, -1, 'reported')
     event(sql, row.id, 'payment_reported', `${rupiah(input.amount)} dari ${input.fromBank} a.n. ${input.fromName}`)
     return { ok: true }
   })

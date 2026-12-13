@@ -5,7 +5,7 @@ import * as couriers from './couriers'
 import * as payments from './payments'
 import * as orders from './orders'
 import * as orderAdmin from './order-admin'
-import type { CheckoutInput, PaymentReport } from './order'
+import type { CheckoutInput, PaymentAction, PaymentReport } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
 import type { ProductInput } from './contract'
@@ -59,6 +59,7 @@ const plugin = definePlugin({
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
     shopkitSaveStaffNote: write(({ sql }: RpcContext, actorId: number, number: string, note: string) => orderAdmin.saveStaffNote(sql, actorId, number, note)),
+    shopkitOrderPaymentAction: write(({ storage }: RpcContext, actorId: number, number: string, action: PaymentAction) => orderAdmin.paymentAction(storage, actorId, number, action)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write(({ storage }: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => orders.reportPayment(storage, number, secret, input, proof, clientKey)),
     shopkitCancelOrder: write(({ storage }: RpcContext, number: string, secret: string, clientKey: string) => orders.cancelOrder(storage, number, secret, clientKey)),
