@@ -7,6 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
+import { Skeleton } from '@/ui/components/skeleton'
 import { PasswordInput } from '@/ui/PasswordInput'
 import type { Installation, MyInstallations } from '../contract'
 import { changeVaultPassphrase, createVault, forgetAccount, rememberAccount, resetVault, unlockVault, type Account } from '../deploy/connections'
@@ -26,8 +27,11 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { lab
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const short = confirm && passphrase.length > 0 && passphrase.length < MIN_PASSPHRASE
+  const mismatch = confirm && again.length > 0 && passphrase !== again
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (confirm && passphrase.length < MIN_PASSPHRASE) return setError(`Sandi minimal ${MIN_PASSPHRASE} karakter.`)
     if (confirm && passphrase !== again) return setError('Kedua sandi tidak sama.')
     setBusy(true)
     setError('')
@@ -37,16 +41,20 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { lab
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
-        <Label htmlFor="vault-passphrase">Sandi sinkronisasi</Label>
-        <PasswordInput id="vault-passphrase" autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required value={passphrase} onChange={event => setPassphrase(event.target.value)} />
+        <div className="flex items-baseline justify-between gap-2">
+          <Label htmlFor="vault-passphrase">Sandi sinkronisasi</Label>
+          {confirm && <span className={`text-xs tabular-nums ${passphrase.length >= MIN_PASSPHRASE ? 'text-primary' : 'text-muted-foreground'}`}>{passphrase.length}/{MIN_PASSPHRASE} karakter</span>}
+        </div>
+        <PasswordInput id="vault-passphrase" autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required aria-invalid={short || undefined} value={passphrase} onChange={event => setPassphrase(event.target.value)} />
       </div>
       {confirm && <div className="space-y-1.5">
         <Label htmlFor="vault-passphrase-again">Ulangi sandi</Label>
-        <PasswordInput id="vault-passphrase-again" autoComplete="new-password" required value={again} onChange={event => setAgain(event.target.value)} />
+        <PasswordInput id="vault-passphrase-again" autoComplete="new-password" required aria-invalid={mismatch || undefined} value={again} onChange={event => setAgain(event.target.value)} />
+        {mismatch && <p className="text-xs text-destructive">Kedua sandi belum sama.</p>}
       </div>}
     </div>
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}{busy ? busyLabel : label}</Button>
+      <Button type="submit" disabled={busy || short || mismatch}>{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}{busy ? busyLabel : label}</Button>
       {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Batal</Button>}
     </div>
   </form>
@@ -77,8 +85,12 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
     try { await resetVault() } catch (reason) { setResetting(false); throw reason }
     setResetting(false)
   }
-  // Locked (a new device) above the accounts, where the member looks first; open, below them.
-  if (vault.state === 'loading' || vault.state === 'none' || (vault.state === 'open') === top) return null
+  // Locked (a new device) above the accounts, where the member looks first; open, below them; none shows a brief intro below.
+  if (vault.state === 'loading' || (vault.state === 'open') === top || (vault.state === 'none' && top)) return null
+  if (vault.state === 'none') return <section className="space-y-1.5 rounded-lg border border-dashed bg-muted/20 p-4">
+    <h2 className="flex items-center gap-2 text-sm font-medium"><RefreshCw className="size-4 text-muted-foreground" />Sinkronisasi token antar perangkat</h2>
+    <p className="text-sm text-muted-foreground">{VAULT_ABOUT} Aktifkan dari tombol <strong>Pakai juga di perangkat lain</strong> pada akun yang terhubung dengan API token.</p>
+  </section>
   return <section className="space-y-4 rounded-lg border p-4">
     <div className="space-y-1">
       <h2 className="flex items-center gap-2 font-medium"><RefreshCw className="size-4" />Sinkronisasi token</h2>
@@ -142,6 +154,17 @@ function AccountRow({ account, apps }: { account: Account; apps: Installation[] 
   </li>
 }
 
+function AccountsSkeleton() {
+  return <ul className="space-y-3">
+    {Array.from({ length: 2 }, (_, index) => <li key={index} className="space-y-3 rounded-lg border p-4">
+      <div className="flex items-center justify-between gap-2"><Skeleton className="h-5 w-40" /><Skeleton className="h-5 w-24 rounded-full" /></div>
+      <Skeleton className="h-3 w-52" />
+      <div className="flex flex-wrap gap-1.5"><Skeleton className="h-5 w-28 rounded-full" /><Skeleton className="h-5 w-24 rounded-full" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+      <div className="flex gap-2"><Skeleton className="h-8 w-32 rounded-md" /><Skeleton className="h-8 w-24 rounded-md" /></div>
+    </li>)}
+  </ul>
+}
+
 export default function AccountsPage() {
   const installations = useQuery<MyInstallations>({ queryKey: ['/api/installations'] })
   const list = useConnections()
@@ -156,12 +179,12 @@ export default function AccountsPage() {
   if (viewed) {
     const account = accounts.find(entry => entry.id === viewed)
     return <div className="max-w-4xl space-y-6">
-      <Button variant="link" size="sm" className="h-auto p-0" asChild><Link to="/app/akun"><ArrowLeft />Semua akun</Link></Button>
+      <Button variant="ghost" size="sm" className="-ml-2 min-h-11" asChild><Link to="/app/akun"><ArrowLeft />Semua akun</Link></Button>
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{account?.name ?? 'Akun Cloudflare'}</h1>
         <p className="text-muted-foreground">Pemakaian sumber daya akun ini.</p>
       </header>
-      {installations.isPending ? <Loader2 className="animate-spin" /> : account ? <AccountUsage accountId={account.id} />
+      {installations.isPending ? <AccountsSkeleton /> : account ? <AccountUsage accountId={account.id} />
         : <Alert><CircleAlert /><AlertDescription>Akun ini tidak ada di daftar Anda. <Link className="underline" to="/app/akun">Kembali ke daftar akun</Link>.</AlertDescription></Alert>}
     </div>
   }
@@ -172,7 +195,7 @@ export default function AccountsPage() {
     </header>
     <VaultPanel remembered={remembered} top />
     {installations.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>}
-    {installations.isPending ? <Loader2 className="animate-spin" /> : <ul className="space-y-3">
+    {installations.isPending ? <AccountsSkeleton /> : <ul className="space-y-3">
       {accounts.map(account => <AccountRow key={account.id} account={account} apps={apps.filter(app => app.account_id === account.id)} />)}
     </ul>}
     {adding ? <div className="rounded-lg border p-4"><ConnectNew onDone={() => setAdding(false)} onCancel={() => setAdding(false)} /></div>

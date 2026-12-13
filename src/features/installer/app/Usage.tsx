@@ -2,9 +2,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CircleAlert, KeyRound, Loader2, RefreshCw } from 'lucide-react'
+import { CheckCircle2, CircleAlert, KeyRound, Loader2, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
+import { Skeleton } from '@/ui/components/skeleton'
 import { FREE_ALLOWANCE, type UsageKey, type UsageReport } from '../contract'
 import { activeToken } from '../deploy/connections'
 import { ConnectNew, accountStatus } from './Accounts'
@@ -45,20 +46,64 @@ export function bytes(value: number) {
 const amount = (key: UsageKey, value: number) => key === 'doBytes' || key === 'r2Bytes' ? bytes(value)
   : key === 'workerCpuP99Ms' ? `${decimal.format(value)} ms` : value < 100 && !Number.isInteger(value) ? decimal.format(value) : integer.format(value)
 
-/** One figure, with a bar against its free allowance. */
+const shareOf = (key: UsageKey, value: number | null) => {
+  const limit = FREE_ALLOWANCE[key]
+  return value !== null && limit ? value / limit : null
+}
+
+/** One figure, with a bar and percentage against its free allowance. */
 function Meter({ label, usageKey, value, note }: { label: string; usageKey: UsageKey; value: number | null; note?: string }) {
   const limit = FREE_ALLOWANCE[usageKey]
-  const share = value !== null && limit ? value / limit : null
+  const share = shareOf(usageKey, value)
+  const pct = share !== null ? Math.round(share * 100) : null
   return <li className="space-y-1.5">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
       <span>{label}</span>
-      <span className="tabular-nums">{value === null ? '–' : amount(usageKey, value)}{limit ? <span className="text-muted-foreground"> / {amount(usageKey, limit)}</span> : null}</span>
+      <span className="tabular-nums">
+        {value === null ? '–' : amount(usageKey, value)}
+        {limit ? <span className="text-muted-foreground"> / {amount(usageKey, limit)}</span> : null}
+        {pct !== null && <span className={`ml-1.5 text-xs ${share! >= 1 ? 'font-medium text-destructive' : share! >= 0.8 ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}>({pct}%)</span>}
+      </span>
     </div>
     {share !== null && <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(share, 1) * 100)}>
       <div className={`h-full rounded-full ${share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${Math.min(share, 1) * 100}%` }} />
     </div>}
     {note && <p className="text-xs text-muted-foreground">{note}</p>}
   </li>
+}
+
+/** Plain-Indonesian overview above the meters so non-technical users see their quota health at a glance. */
+function UsageSummary({ entries }: { entries: [UsageKey, number | null][] }) {
+  const shares = entries.map(([key, value]) => shareOf(key, value)).filter((value): value is number => value !== null)
+  const highest = shares.length ? Math.max(...shares) : 0
+  const pct = Math.round(highest * 100)
+  if (highest >= 1) return <Alert variant="destructive">
+    <CircleAlert />
+    <AlertDescription>Ada pemakaian yang sudah mencapai kuota gratis ({pct}%). Di paket Workers Free, layanan berhenti sementara sampai kuota pulih.</AlertDescription>
+  </Alert>
+  if (highest >= 0.8) return <Alert>
+    <TriangleAlert className="text-amber-600 dark:text-amber-400" />
+    <AlertDescription>Pemakaian mendekati batas kuota gratis Cloudflare (tertinggi {pct}%).</AlertDescription>
+  </Alert>
+  return <Alert>
+    <CheckCircle2 className="text-primary" />
+    <AlertDescription>{highest === 0 ? 'Belum ada pemakaian yang tercatat pada periode ini.' : `Pemakaian masih aman (tertinggi ${pct}% dari kuota gratis Cloudflare).`}</AlertDescription>
+  </Alert>
+}
+
+function UsageSkeleton() {
+  return <div className="space-y-5">
+    <Skeleton className="h-12 w-full rounded-lg" />
+    <div className="grid gap-6 md:grid-cols-2">
+      {Array.from({ length: 2 }, (_, group) => <div key={group} className="space-y-3">
+        <Skeleton className="h-4 w-36" />
+        {Array.from({ length: 3 }, (_, row) => <div key={row} className="space-y-1.5">
+          <div className="flex justify-between gap-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-4 w-24" /></div>
+          <Skeleton className="h-1.5 w-full rounded-full" />
+        </div>)}
+      </div>)}
+    </div>
+  </div>
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -81,13 +126,15 @@ function UsageState({ returnTo, usage, children }: { returnTo: string; usage: Re
       <ConnectNew returnTo={returnTo} />
     </div> : <Button size="sm" variant="outline" onClick={() => void usage.refetch()}><RefreshCw />Coba lagi</Button>}
   </div>
-  if (!usage.data) return <Loader2 aria-label="Memuat pemakaian" className="animate-spin" />
+  if (!usage.data) return <UsageSkeleton />
   return <>{children(usage.data)}</>
 }
 
-/** Reload, above the figures. */
+/** Reload and last-updated timestamp above the figures. */
 function Reload({ usage }: { usage: ReturnType<typeof useUsage> }) {
-  return <div className="flex justify-end">
+  const updated = usage.dataUpdatedAt ? new Date(usage.dataUpdatedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''
+  return <div className="flex flex-wrap items-center justify-between gap-2">
+    <span className="text-xs text-muted-foreground">{updated ? `Dimuat pukul ${updated}` : ''}</span>
     <Button size="sm" variant="outline" disabled={usage.isFetching} onClick={() => void usage.refetch()}>{usage.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}Muat ulang</Button>
   </div>
 }
@@ -102,12 +149,21 @@ function Footer({ report }: { report: UsageReport }) {
 const th = 'py-1 pr-3 text-right font-normal last:pr-0'
 const td = 'py-1.5 pr-3 text-right last:pr-0'
 
-/** A per-item table: the name column, then numbers. */
+/** A per-item breakdown: stacked cards on phones, aligned table on wider screens. */
 function Table({ title, head, rows }: { title: string; head: string[]; rows: { key: string; name: string; cells: string[] }[] }) {
   if (!rows.length) return null
   return <section className="space-y-2">
     <h3 className="text-sm font-medium">{title}</h3>
-    <div className="overflow-x-auto"><table className="w-full text-sm">
+    <ul className="space-y-2 md:hidden">{rows.map(row => <li key={row.key} className="space-y-2 rounded-lg border bg-card p-3">
+      <p className="font-mono text-xs font-medium break-all">{row.name || '–'}</p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+        {head.slice(1).map((label, index) => <div key={label} className="min-w-0">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="font-medium tabular-nums">{row.cells[index]}</dd>
+        </div>)}
+      </dl>
+    </li>)}</ul>
+    <div className="hidden overflow-x-auto md:block"><table className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1 pr-3 font-normal">{head[0]}</th>{head.slice(1).map(label => <th key={label} className={th}>{label}</th>)}</tr></thead>
       <tbody className="tabular-nums">{rows.map(row => <tr key={row.key} className="border-t">
         <td className="py-1.5 pr-3 font-mono text-xs">{row.name || '–'}</td>
@@ -122,6 +178,13 @@ export function AccountUsage({ accountId }: { accountId: string }) {
   const usage = useUsage(accountId)
   return <UsageState returnTo={`/app/akun?id=${accountId}`} usage={usage}>{report => <div className="space-y-6">
     <Reload usage={usage} />
+    <UsageSummary entries={[
+      ['workerRequests', report.daily.workerRequests], ['workerCpuP99Ms', report.daily.workerCpuP99Ms],
+      ['doRequests', report.daily.doRequests], ['doGbSeconds', report.daily.doGbSeconds],
+      ['doRowsRead', report.daily.doRowsRead], ['doRowsWritten', report.daily.doRowsWritten], ['doBytes', report.stored.doBytes],
+      ['r2Bytes', report.stored.r2Bytes], ['r2ClassA', report.monthly.r2ClassA], ['r2ClassB', report.monthly.r2ClassB],
+      ['aiNeurons', report.daily.aiNeurons], ['vectorizeQueried', report.monthly.vectorizeQueried], ['vectorizeDimensions', report.stored.vectorizeDimensions],
+    ]} />
     <div className="grid gap-6 md:grid-cols-2">
       <Group title="Workers (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={report.daily.workerRequests} note={report.daily.workerErrors ? `${integer.format(report.daily.workerErrors)} error` : undefined} />
@@ -166,6 +229,10 @@ export function WorkerUsage({ accountId, workerName, returnTo }: { accountId: st
     const worker = report.workers.find(entry => entry.name === workerName) ?? { requests: 0, errors: 0, cpuP99Ms: null, doRequests: 0, doBytes: 0 }
     return <div className="space-y-6">
       <Reload usage={usage} />
+      <UsageSummary entries={[
+        ['workerRequests', worker.requests], ['workerCpuP99Ms', worker.cpuP99Ms],
+        ['doRequests', worker.doRequests], ['doBytes', worker.doBytes],
+      ]} />
       <Group title="Worker ini (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={worker.requests} note={worker.errors ? `${integer.format(worker.errors)} error` : undefined} />
         <Meter label="CPU per request (P99)" usageKey="workerCpuP99Ms" value={worker.cpuP99Ms} />

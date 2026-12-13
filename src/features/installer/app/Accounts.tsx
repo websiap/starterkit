@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CircleAlert, Cloud, KeyRound, Loader2 } from 'lucide-react'
+import { Check, CircleAlert, Cloud, KeyRound, Loader2, X } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -39,7 +39,12 @@ export function TokenBadge({ status }: { status: AccountStatus }) {
 export function Permissions({ can }: { can: Can | null }) {
   if (!can) return null
   return <ul className="flex flex-wrap gap-1.5 text-xs">{(Object.keys(CAN_LABELS) as (keyof Can)[]).map(key =>
-    <li key={key} className={can[key] ? 'text-foreground' : 'text-muted-foreground line-through'}>{CAN_LABELS[key]}</li>)}</ul>
+    <li key={key} className={can[key]
+      ? 'inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-foreground'
+      : 'inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5 text-muted-foreground line-through'}>
+      {can[key] ? <Check className="size-3 shrink-0 text-primary" aria-hidden="true" /> : <X className="size-3 shrink-0" aria-hidden="true" />}
+      <span>{CAN_LABELS[key]}</span>
+    </li>)}</ul>
 }
 
 /**
