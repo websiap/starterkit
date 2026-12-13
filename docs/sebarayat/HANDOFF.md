@@ -3,17 +3,16 @@
 ## Status
 
 - Worktree: `/Users/fadlee/Projects/websiap-starterkit-sebarayat` on `usecase/sebarayat` (branched from `main` at `2103a7da9`), **not pushed** yet.
-- Phase 0 (`9f2ba09e6`) and **Phase 1 (Image Mode MVP)** complete and verified (`init-project --check`, `bun run check`, `bun run test` 62/62 files, `bun run build`, and live browser QA on `localhost:5184`).
-- Static Quran dataset built into `public/data/` (114 surahs + `surahs.json`, 6,236 verses, Kemenag RI + Uthmani + per-word QCF v2 glyphs & page numbers, 4.97 MB total). Public editor live at `/` via `spaPage`.
+- Phases 0 (`9f2ba09e6`), 1 (`a74e339cb`), and **Phase 2 (Image Mode full features & PWA)** complete and verified (`init-project --check`, `bun run check`, `bun run test` 63/63 files, `bun run build`, and live browser QA on `localhost:5184`).
+- Static Quran dataset in `public/data/` (114 surahs, 6,236 verses, Kemenag RI + Uthmani + QCF v2 glyphs, 4.97 MB). Full 3-step Image Mode editor live at `/` with curated verses, word-range excerpts, 7 templates, local photo background, Social & Logo block, Web Share, `ID | EN`, and `public/sebarayat-sw.js`.
 
 ## Next
 
-1. Start **Phase 2 (Image Mode full features & PWA)**:
-   - 2.1 Curated verses & themes API + seed + "Acak ayat" & "Pilih dari daftar" modal.
-   - 2.2 Word-range excerpt selector with waqf/mid-clause warning.
-   - 2.3 Quick templates (7 presets) + local photo background (zoom/pan/overlay area) + surah name calligraphy.
-   - 2.4 Step 3: Social media block & Logo above verse.
-   - 2.5 Web Share with caption, floating mobile mini preview, `ID | EN` toggle, and Service Worker PWA.
+1. Start **Phase 3 (Admin Console)**:
+   - 3.1 Admin CRUD for curated verses (`/admin/sebarayat/ayat`) with `DataTable`, `FormSheet`, `ConfirmDialog`, and bulk-seed button.
+   - 3.2 Admin CRUD for reciters (`/admin/sebarayat/qari`) and review `/admin/settings`.
+   - 3.3 Usage counters (`POST /api/sebarayat/hit`) and `StatCard` summary on `/app` & `/admin`.
+2. Then **Phase 4 (Video Mode `/video`)**: reciter audio player, phrase splitting & word timing, moving background/cover, and client-side WebCodecs encoder.
 
 ## Good to know
 

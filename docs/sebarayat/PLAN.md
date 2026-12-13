@@ -33,11 +33,11 @@ Reuse map (copy the approach and its tests, never import across branches):
 
 ## Phase 2: Image Mode full features & PWA
 
-- [ ] 2.1 **Curated verses & themes**: API (`GET /api/sebarayat/curated`), initial seed of curated verses across 7 themes, "Acak ayat" by theme, and "Pilih dari daftar" modal.
-- [ ] 2.2 **Word-range excerpt selector**: tap start/end word in Arabic and translation, waqf/sentence-boundary detection with mid-clause warning (pure module + tests + UI).
-- [ ] 2.3 **Quick templates & photo background**: 7 templates, local photo upload (`URL.createObjectURL`), zoom & pan (slider + canvas drag), overlay opacity & area (*Atas*, *Tengah*, *Bawah*, *Penuh*, *Ikuti ayat*), Arabic text shadow, surah name calligraphy.
-- [ ] 2.4 **Step 3: Social & Logo**: handle, 9 platform icons, 4 icon styles, 2 display modes, reorder/remove, size/position/nudge; default logo, custom PNG upload (persisted locally), alignment/size/nudge.
-- [ ] 2.5 **Web Share, mobile UX, theme, i18n, & PWA**: Share button with file + auto-caption (Arabic + translation + link), draggable floating mini preview on mobile, Dark/Light mode, `ID | EN` switcher, and Service Worker caching shell + visited QCF fonts.
+- [x] 2.1 **Curated verses & themes**: API (`GET /api/sebarayat/curated`), initial seed of 37 curated verses across 7 themes, "Acak ayat" by theme, and "Pilih dari daftar" modal.
+- [x] 2.2 **Word-range excerpt selector**: tap start/end word in Arabic and translation, waqf/sentence-boundary detection with mid-clause warning (pure module + tests + UI).
+- [x] 2.3 **Quick templates & photo background**: 7 templates, local photo upload (`URL.createObjectURL`), zoom & pan (slider + canvas drag), overlay opacity & area (*Atas*, *Tengah*, *Bawah*, *Penuh*, *Ikuti ayat*), Arabic text shadow, surah name calligraphy.
+- [x] 2.4 **Step 3: Social & Logo**: handle, 9 platform icons, 4 icon styles, 2 display modes, reorder/remove, size/position/nudge; default logo, custom PNG upload (persisted locally), alignment/size/nudge.
+- [x] 2.5 **Web Share, mobile UX, theme, i18n, & PWA**: Share button with file + auto-caption (Arabic + translation + link), floating mini preview on mobile, Dark/Light mode, `ID | EN` switcher, and Service Worker caching `/data/*` + visited QCF fonts.
 
 ## Phase 3: Admin Console
 
@@ -68,3 +68,4 @@ Reuse map (copy the approach and its tests, never import across branches):
 
 - 2026-12-13: Explored `qtt.web.id/share-ayat/` (Image & Video modes), analyzed starterkit compatibility, created `usecase/sebarayat` from `main` at `2103a7da9`, ran `init-project`, and drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md`.
 - 2026-12-13: Completed Phase 0 (`9f2ba09e6`) and Phase 1 (Image Mode MVP): generated 114 static Kemenag RI + QCF v2 surah JSON files (`public/data/`, 4.97 MB), built `reference.ts`, `qcf.ts`, `renderImage.ts`, and `ImageEditor.tsx` at `/`. Verified `init-project --check`, `bun run check`, `bun run test` (62 files, 591 passed), `bun run build`, and live browser QA in ego-browser (`qcf2-p74` & `qcf2-p597` loaded, PNG export clean).
+- 2026-12-13: Completed Phase 2 (Image Mode full features & PWA): curated verses API + 37-verse 7-theme seed + random & list modal, waqf-aware word-range excerpt selector (`excerpt.ts` + tests), 7 quick templates, local photo background (zoom, drag-pan, overlay tone/opacity/area), surah name calligraphy, Step 3 Social (9 vector icons, 4 styles, 2 display modes, reorder/nudge) & Logo (default/custom PNG), Web Share API + auto-caption, mobile floating mini preview, `ID | EN` toggle, and `public/sebarayat-sw.js`. Verified `init-project --check`, `bun run check`, `bun run test` (63 files, 595 passed), `bun run build`, and live browser QA.

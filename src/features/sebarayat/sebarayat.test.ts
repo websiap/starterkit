@@ -40,4 +40,12 @@ describe('sebarayat plugin', () => {
       videoExports: 1,
     })
   })
+
+  it('serves built-in curated verses publicly when table is empty', async () => {
+    const res = await call('/api/sebarayat/curated')
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { items: Array<{ surah: number; theme: string; title: string }> }
+    expect(body.items.length).toBeGreaterThanOrEqual(30)
+    expect(new Set(body.items.map((i) => i.theme)).size).toBe(7)
+  })
 })

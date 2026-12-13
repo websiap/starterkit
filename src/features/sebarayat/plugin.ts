@@ -42,6 +42,7 @@ const plugin = definePlugin({
   rowlessTables: ['sebarayat_hits'],
   rpc: {
     sebarayatSummary: read(({ sql }: RpcContext) => sebarayat.summary(sql)),
+    sebarayatListCurated: read(({ sql }: RpcContext, onlyActive?: boolean) => sebarayat.listCurated(sql, onlyActive)),
     sebarayatRecordHit: write(({ sql }: RpcContext, kind: HitKind, day?: string) => sebarayat.recordHit(sql, kind, day)),
   },
 })
