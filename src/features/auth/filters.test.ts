@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setFilters, type FilterFns } from '@/server/filters'
 import { hashPassword } from '@/features/auth/server'
 import { LOGIN } from '@/app.config'
-import { STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf, loginName } from '../../../tests/helpers'
+import { STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf, loginName, secretOf } from '../../../tests/helpers'
 
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 /** An account as an import from another system would leave it: no forced password change. */
@@ -53,7 +53,7 @@ describe('auth filters', () => {
 describe.skipIf(!STARTER_ACCOUNTS)('deleting an account that other data still points at', () => {
   it('answers 409 and deletes nothing', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'kasir', password: 'Initial-password-123!', role: 'member' } })
+    const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'kasir', password: secretOf('member'), role: 'member' } })
     const { user } = await created.json<{ user: { id: number } }>()
     // A feature's history that must outlive nobody: a reference without ON DELETE.
     await inMain(sql => { sql.exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, cashier_id INTEGER NOT NULL REFERENCES users(id))'); sql.exec('INSERT INTO orders (cashier_id) VALUES (?)', user.id) })
@@ -61,6 +61,6 @@ describe.skipIf(!STARTER_ACCOUNTS)('deleting an account that other data still po
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.' })
     expect(await inMain(sql => sql.exec('SELECT id FROM users WHERE id = ?', user.id).toArray().length)).toBe(1)
-    expect(cookieOf(await login('kasir', 'Initial-password-123!'))).not.toBe('')
+    expect(cookieOf(await login('kasir', secretOf('member')))).not.toBe('')
   })
 })
