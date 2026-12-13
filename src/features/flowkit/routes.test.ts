@@ -65,7 +65,7 @@ describe('Flowkit management API routes & public landing', () => {
     expect(fmtRes.status).toBe(201)
     const { step: fmtStep } = await fmtRes.json<{ step: Step }>()
 
-    await call(`/api/flowkit/flows/${flow.id}/steps`, {
+    const respondRes = await call(`/api/flowkit/flows/${flow.id}/steps`, {
       method: 'POST',
       cookie: ownerCookie,
       body: {
@@ -75,6 +75,24 @@ describe('Flowkit management API routes & public landing', () => {
         parameters: { statusCode: 200, body: { upper: '{{step1.result}}' } },
       },
     })
+    const { step: respondStep } = await respondRes.json<{ step: Step }>()
+
+    // Reorder action steps and restore order
+    const swapRes = await call(`/api/flowkit/flows/${flow.id}/steps/reorder`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { stepIds: [respondStep.id, fmtStep.id] },
+    })
+    expect(swapRes.status).toBe(200)
+    const swapped = await swapRes.json<{ steps: Step[] }>()
+    expect(swapped.steps.map(s => s.id)).toEqual([triggerStep.id, respondStep.id, fmtStep.id])
+
+    const restoreRes = await call(`/api/flowkit/flows/${flow.id}/steps/reorder`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { stepIds: [fmtStep.id, respondStep.id] },
+    })
+    expect(restoreRes.status).toBe(200)
 
     // Test trigger & formatter step via API
     const testTrig = await call(`/api/flowkit/flows/${flow.id}/steps/${triggerStep.id}/test`, {

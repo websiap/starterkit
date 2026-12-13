@@ -1,8 +1,10 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { History, RefreshCw } from 'lucide-react'
-import type { Execution, ExecutionDetail, Flow } from '@/features/flowkit/contract'
+import { Copy, ExternalLink, History, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import type { Execution, ExecutionDetail, ExecutionStep, Flow } from '@/features/flowkit/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -20,6 +22,14 @@ const STATUS_META: Record<Execution['status'], { label: string; variant: 'succes
   failed: { label: 'Gagal', variant: 'destructive' },
 }
 
+const STEP_STATUS_LABEL: Record<ExecutionStep['status'], { label: string; variant: 'success' | 'warning' | 'destructive' | 'default' }> = {
+  succeeded: { label: 'Berhasil', variant: 'success' },
+  filtered: { label: 'Disaring', variant: 'warning' },
+  waiting: { label: 'Menunggu', variant: 'default' },
+  running: { label: 'Berjalan', variant: 'default' },
+  failed: { label: 'Gagal', variant: 'destructive' },
+}
+
 const timeFmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'medium' })
 
 function formatDuration(started: number, finished: number | null): string {
@@ -30,9 +40,19 @@ function formatDuration(started: number, finished: number | null): string {
 }
 
 export default function ExecutionsPage() {
-  const [flowFilter, setFlowFilter] = useState<string>('all')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const flowFilter = searchParams.get('flowId') || 'all'
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const view = useViewParam('view')
+
+  function setFlowFilter(next: string) {
+    setSearchParams(current => {
+      const copy = new URLSearchParams(current)
+      if (next === 'all') copy.delete('flowId')
+      else copy.set('flowId', next)
+      return copy
+    })
+  }
 
   const listUrl = flowFilter === 'all'
     ? '/api/flowkit/executions?limit=50'
@@ -127,6 +147,13 @@ export default function ExecutionsPage() {
         title={detail ? `${detail.flow_name ?? `Alur #${detail.flow_id}`} (#${detail.id})` : 'Detail eksekusi'}
         subtitle={detail ? `${detail.trigger_source} • ${timeFmt.format(new Date(detail.started_at))}` : undefined}
         status={detail ? <Badge variant={STATUS_META[detail.status].variant}>{STATUS_META[detail.status].label}</Badge> : undefined}
+        actions={
+          detail && (
+            <Button size="sm" variant="outline" asChild>
+              <Link to={`/app/flows/${detail.flow_id}`}><ExternalLink className="size-3.5" />Buka editor alur</Link>
+            </Button>
+          )
+        }
       >
         {detail && (
           <div className="space-y-4">
@@ -136,34 +163,49 @@ export default function ExecutionsPage() {
               </div>
             )}
             <div className="space-y-3">
-              {detail.steps.map(step => (
-                <div key={step.id} className="space-y-2 rounded-lg border p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-mono text-xs font-semibold">
-                      Langkah {step.position} • {step.app_key}.{step.action_key}
+              {detail.steps.map(step => {
+                const stMeta = STEP_STATUS_LABEL[step.status]
+                return (
+                  <div key={step.id} className="space-y-2 rounded-lg border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-mono text-xs font-semibold">
+                        Langkah {step.position} • {step.app_key}.{step.action_key}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">{formatDuration(step.started_at, step.finished_at)}</span>
+                        <Badge variant={stMeta.variant}>{stMeta.label}</Badge>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">{formatDuration(step.started_at, step.finished_at)}</span>
-                      <Badge variant={step.status === 'succeeded' ? 'success' : step.status === 'failed' ? 'destructive' : 'warning'}>
-                        {step.status}
-                      </Badge>
-                    </div>
+                    {step.error && <p className="text-xs text-destructive">{step.error}</p>}
+                    {step.input !== null && (
+                      <div>
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">Input</p>
+                        <pre className="max-h-40 overflow-auto rounded bg-muted p-2 text-xs">{JSON.stringify(step.input, null, 2)}</pre>
+                      </div>
+                    )}
+                    {step.output !== null && (
+                      <div>
+                        <div className="mb-1 flex items-center justify-between">
+                          <p className="text-xs font-medium text-muted-foreground">Output</p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-2 text-xs"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(JSON.stringify(step.output, null, 2))
+                              toast.success('Output JSON disalin.')
+                            }}
+                          >
+                            <Copy className="size-3" />Salin
+                          </Button>
+                        </div>
+                        <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-xs">{JSON.stringify(step.output, null, 2)}</pre>
+                      </div>
+                    )}
                   </div>
-                  {step.error && <p className="text-xs text-destructive">{step.error}</p>}
-                  {step.input !== null && (
-                    <div>
-                      <p className="mb-1 text-xs font-medium text-muted-foreground">Input</p>
-                      <pre className="max-h-40 overflow-auto rounded bg-muted p-2 text-xs">{JSON.stringify(step.input, null, 2)}</pre>
-                    </div>
-                  )}
-                  {step.output !== null && (
-                    <div>
-                      <p className="mb-1 text-xs font-medium text-muted-foreground">Output</p>
-                      <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-xs">{JSON.stringify(step.output, null, 2)}</pre>
-                    </div>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         )}

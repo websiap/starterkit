@@ -485,6 +485,43 @@ export function deleteStep(
   return true
 }
 
+export function reorderActionSteps(
+  sql: SqlStorage,
+  userId: number,
+  flowId: number,
+  orderedStepIds: number[],
+  now = Date.now(),
+): { steps: Step[] } | { error: string; status: number } {
+  const flow = sql.exec<FlowRow>('SELECT * FROM flowkit_flows WHERE id = ? AND user_id = ?', flowId, userId).toArray()[0]
+  if (!flow) return { error: 'Alur tidak ditemukan.', status: 404 }
+
+  const actions = sql.exec<StepRow>(
+    "SELECT * FROM flowkit_steps WHERE flow_id = ? AND type = 'action' ORDER BY position ASC",
+    flowId,
+  ).toArray()
+
+  if (orderedStepIds.length !== actions.length) {
+    return { error: 'Daftar urutan langkah tidak cocok.', status: 400 }
+  }
+  const existingSet = new Set(actions.map(a => a.id))
+  const uniqueRequested = new Set(orderedStepIds)
+  if (uniqueRequested.size !== actions.length || orderedStepIds.some(id => !existingSet.has(id))) {
+    return { error: 'Daftar urutan langkah tidak valid.', status: 400 }
+  }
+
+  // Offset first to avoid UNIQUE(flow_id, position) collisions
+  for (let i = 0; i < orderedStepIds.length; i++) {
+    sql.exec('UPDATE flowkit_steps SET position = ? WHERE id = ? AND flow_id = ?', 1000 + i, orderedStepIds[i]!, flowId)
+  }
+  for (let i = 0; i < orderedStepIds.length; i++) {
+    sql.exec('UPDATE flowkit_steps SET position = ?, updated_at = ? WHERE id = ? AND flow_id = ?', i + 1, now, orderedStepIds[i]!, flowId)
+  }
+  sql.exec('UPDATE flowkit_flows SET updated_at = ? WHERE id = ?', now, flowId)
+
+  const updated = sql.exec<StepRow>('SELECT * FROM flowkit_steps WHERE flow_id = ? ORDER BY position ASC', flowId).toArray()
+  return { steps: updated.map(mapStep) }
+}
+
 export function saveStepTestOutput(sql: SqlStorage, stepId: number, output: unknown, now = Date.now()): void {
   sql.exec('UPDATE flowkit_steps SET last_test_json = ?, updated_at = ? WHERE id = ?', truncateJson(output), now, stepId)
 }

@@ -32,6 +32,7 @@ export default function FlowsPage() {
   const [newFolderName, setNewFolderName] = useState('')
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<Flow | null>(null)
+  const [removingFolder, setRemovingFolder] = useState<Folder | null>(null)
 
   const flowsUrl = selectedFolder === 'all'
     ? '/api/flowkit/flows'
@@ -92,6 +93,14 @@ export default function FlowsPage() {
     toast.success('Alur dihapus.')
   }
 
+  async function removeFolder(folder: Folder) {
+    await request(`/api/flowkit/folders/${folder.id}`, 'DELETE')
+    if (selectedFolder === String(folder.id)) setSelectedFolder('all')
+    toast.success('Folder dihapus.')
+  }
+
+  const activeFolderObj = folders.find(f => String(f.id) === selectedFolder) ?? null
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -127,6 +136,17 @@ export default function FlowsPage() {
               {folder.name}
             </Button>
           ))}
+          {activeFolderObj && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground hover:text-destructive"
+              aria-label={`Hapus folder ${activeFolderObj.name}`}
+              onClick={() => setRemovingFolder(activeFolderObj)}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          )}
         </div>
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -239,6 +259,16 @@ export default function FlowsPage() {
         title={`Hapus “${removing?.name ?? ''}”?`}
         description="Seluruh langkah, riwayat eksekusi, dan antrean jadwal untuk alur ini akan ikut dihapus permanen."
         onConfirm={() => removing && removeFlow(removing)}
+      />
+
+      <ConfirmDialog
+        open={removingFolder !== null}
+        onOpenChange={(open) => { if (!open) setRemovingFolder(null) }}
+        destructive
+        confirmLabel="Hapus folder"
+        title={`Hapus folder “${removingFolder?.name ?? ''}”?`}
+        description="Alur di dalam folder ini tidak ikut terhapus dan akan dipindahkan ke “Tanpa folder”."
+        onConfirm={() => removingFolder && removeFolder(removingFolder)}
       />
     </div>
   )

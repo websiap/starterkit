@@ -106,6 +106,7 @@ const plugin = definePlugin({
     flowkitUpdateStep: write(({ sql, storage }: RpcContext, userId: number, flowId: number, stepId: number, input: Partial<StepInput>) =>
       flowkit.updateStep(sql, storage, userId, flowId, stepId, input)),
     flowkitDeleteStep: write(({ sql, storage }: RpcContext, userId: number, flowId: number, stepId: number) => flowkit.deleteStep(sql, storage, userId, flowId, stepId)),
+    flowkitReorderSteps: write(({ sql }: RpcContext, userId: number, flowId: number, stepIds: number[]) => flowkit.reorderActionSteps(sql, userId, flowId, stepIds)),
 
     // Datastore
     flowkitListDatastore: read(({ sql }: RpcContext, userId: number) => flowkit.listDatastore(sql, userId)),
