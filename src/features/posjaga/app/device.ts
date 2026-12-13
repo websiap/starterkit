@@ -66,7 +66,12 @@ export function useSpeech(value: string, onChange: (value: string) => void) {
   const active = useRef<Recognition | null>(null)
   const change = useRef(onChange)
   change.current = onChange
-  const stop = () => { active.current?.stop(); active.current = null; setListening(false) }
+  const stop = () => {
+    const current = active.current
+    active.current = null // first: its `onend` may run within stop()
+    current?.stop()
+    setListening(false)
+  }
   useEffect(() => {
     const update = () => setOnline(navigator.onLine)
     window.addEventListener('online', update)

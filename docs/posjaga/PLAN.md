@@ -86,7 +86,7 @@ Independent of phases 1–3; must be done before phase 6.
 - [x] 6.1 All of SPEC 13 checked, backup and restore included (AC 10)
 - [ ] 6.2 Real phones: Android Chrome and iPhone Safari (camera, microphone, speech, installed app, airplane mode). The
   old app never finished this check
-- [ ] 6.3 Default name, icon, `src/project/installer.json`, project section in README.md
+- [x] 6.3 Default name, icon, `src/project/installer.json`, project section in README.md
 - [ ] 6.4 Deploy or release when the user asks; R2 must be enabled on that Cloudflare account
 
 ## Log
@@ -99,4 +99,5 @@ Independent of phases 1–3; must be done before phase 6.
 - 2026-12-14: Browser checks in ego-browser done, on a production build with the server switched off for the offline parts.
   They found and led to fixes for: notices over the bottom bar and the save button, a refused entry that lost the
   guest's name, date filters that could not be typed in, unreadable prints in dark mode, and filters wider than a phone.
-  The recorder was checked with a generated sound, not a microphone; speech-to-text was not checked.
+  The recorder and speech-to-text were checked with made-up input, not a microphone; the camera button opens the camera
+  chooser.
