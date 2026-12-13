@@ -14,9 +14,12 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { request, type Workspace } from '@/ui/shared'
+import { clients } from '@/ui/clients'
 
 const ENDPOINT = '/api/admin/backup'
 const number = new Intl.NumberFormat('id-ID')
+/** Notes from plugins (`backupNote` in a client): what this file leaves out, such as uploaded files. */
+const notes = clients.flatMap(client => client.backupNote ? [client.backupNote] : [])
 
 function size(bytes: number) {
   if (bytes < 1024) return `${number.format(bytes)} B`
@@ -139,6 +142,8 @@ export default function Backup() {
         </fieldset></form>
       </CardContent>
     </Card>
+
+    {notes.map((Note, index) => <Note key={index} />)}
 
     <Alert role="note">
       <Info aria-hidden />
