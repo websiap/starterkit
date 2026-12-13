@@ -25,7 +25,7 @@ import { useTurnstile } from './turnstile'
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
 const BUYER_KEY = 'shopkit.buyer'
 const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3, coupon: 3 }
-const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : `courier:${o.courierId}`)
+const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : o.courierId === null ? 'digital' : `courier:${o.courierId}`)
 
 function savedBuyer(): Form {
   const empty: Form = { email: '', name: '', phone: '', district: null, address: '', postalCode: '', dropship: false, dropName: '', dropPhone: '', note: '', newsletter: false }
@@ -117,15 +117,17 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
   const discount = preview.discounts.products + preview.discounts.shipping
   const total = preview.cart.subtotal - discount + (option?.cost ?? 0)
   const couponError = coupon && preview.discounts.coupon?.code === coupon.toUpperCase() ? preview.discounts.coupon.error : null
+  // Only digital products: no address, courier, or dropshipper; step 2 is skipped.
+  const digitalOnly = preview.cart.digitalOnly
 
   function checkBuyer(): boolean {
     const e: Record<string, string> = {}
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = 'Isi email yang benar.'
     if (!form.name.trim()) e.name = 'Isi nama penerima.'
     if (form.phone.replace(/\D/g, '').length < 9) e.phone = 'Isi nomor telepon/WhatsApp yang benar.'
-    if (!form.district) e.district = 'Pilih kecamatan dari daftar.'
-    if (form.address.trim().length < 5) e.address = 'Isi alamat lengkap (nama jalan, nomor rumah, RT/RW).'
-    if (form.dropship && (!form.dropName.trim() || form.dropPhone.replace(/\D/g, '').length < 9)) e.dropshipper = 'Isi nama dan nomor telepon dropshipper.'
+    if (!digitalOnly && !form.district) e.district = 'Pilih kecamatan dari daftar.'
+    if (!digitalOnly && form.address.trim().length < 5) e.address = 'Isi alamat lengkap (nama jalan, nomor rumah, RT/RW).'
+    if (!digitalOnly && form.dropship && (!form.dropName.trim() || form.dropPhone.replace(/\D/g, '').length < 9)) e.dropshipper = 'Isi nama dan nomor telepon dropshipper.'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -139,7 +141,8 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
       const { note, newsletter, dropship, dropName, dropPhone, ...buyer } = form
       localStorage.setItem(BUYER_KEY, JSON.stringify({ ...buyer, dropship, dropName, dropPhone, newsletter }))
       const response = await fetch('/api/shopkit/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        ...buyer, district: form.district!.code, note, newsletter, dropshipper: dropship ? { name: dropName, phone: dropPhone } : null,
+        ...buyer, district: digitalOnly ? '' : form.district!.code, address: digitalOnly ? '' : buyer.address, note, newsletter,
+        dropshipper: dropship && !digitalOnly ? { name: dropName, phone: dropPhone } : null,
         lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon, ...(captcha.enabled ? { turnstile: captcha.token } : {}),
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
@@ -185,9 +188,10 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
     </details>
     <div className="space-y-4">
       <Step n={1} title="Data Pembeli" step={step} done={step > 1} onEdit={() => setStep(1)}
-        brief={<>{form.name} · {form.phone}<br />{form.address}, {form.district?.label}{form.postalCode && ` ${form.postalCode}`}</>}>
+        brief={<>{form.name} · {form.phone}<br />{digitalOnly ? form.email : <>{form.address}, {form.district?.label}{form.postalCode && ` ${form.postalCode}`}</>}</>}>
+        {digitalOnly && <p className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">Semua produkmu digital: tidak perlu alamat. File dan link dikirim ke email ini dan tampil di halaman invoice setelah pembayaran diterima.</p>}
         {account === null && <p className="mb-4 text-sm text-muted-foreground">Sudah punya akun? <a className="text-primary hover:underline" href="/akun/masuk?next=/checkout">Masuk</a> untuk memakai alamat tersimpan.</p>}
-        {account && account.addresses.length > 0 && <div className="mb-4 space-y-2">
+        {!digitalOnly && account && account.addresses.length > 0 && <div className="mb-4 space-y-2">
           <p className="text-sm font-medium">Alamat tersimpan</p>
           <div className="flex flex-wrap gap-2">{account.addresses.map((a) => {
             const chosen = form.district?.code === a.district && form.address === a.address
@@ -203,6 +207,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
           </F>
           <F id="name" label="Nama penerima" error={errors.name}><Input id="name" autoComplete="name" maxLength={BUYER_LIMITS.name} value={form.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!errors.name || undefined} /></F>
           <F id="phone" label="Telepon (WhatsApp)" error={errors.phone}><Input id="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={BUYER_LIMITS.phone} value={form.phone} onChange={(e) => set('phone', e.target.value)} aria-invalid={!!errors.phone || undefined} /></F>
+          {!digitalOnly && <>
           <F id="district" label="Kecamatan, Kota, Provinsi" error={errors.district} className="sm:col-span-2">
             <DistrictSearch id="district" value={form.district} invalid={!!errors.district} onChange={(district) => { set('district', district); set('postalCode', district?.postalCodes.length === 1 ? district.postalCodes[0]! : '') }} />
           </F>
@@ -223,12 +228,13 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
               {errors.dropshipper && <p className="text-sm text-destructive sm:col-span-2" role="alert">{errors.dropshipper}</p>}
             </div>}
           </div>
+          </>}
           <F id="note" label="Catatan (opsional)" error={errors.note} className="sm:col-span-2">
             <Textarea id="note" rows={2} maxLength={BUYER_LIMITS.note} value={form.note} onChange={(e) => set('note', e.target.value)} />
           </F>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.newsletter} onCheckedChange={(on) => set('newsletter', on === true)} />Kabari saya promo dan produk baru lewat email</label>
         </div>
-        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) setStep(2) }}>Lanjut ke Pengiriman</Button>
+        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) setStep(digitalOnly ? 3 : 2) }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
       </Step>
 
       <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>

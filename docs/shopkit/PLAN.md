@@ -133,7 +133,7 @@ Rules for every step:
       address or courier, its shipping is Tidak Perlu, and Bayar di Tempat is not offered); downloads unlimited while
       the order is Terbayar. Steps:
   - [x] 4a. Tipe Produk Fisik/Digital, digital files and links, buyer note (product form, private upload).
-  - [ ] 4b. Cart and checkout: no shipping for an all-digital order, shipping weight from physical items only.
+  - [x] 4b. Cart and checkout: no shipping for an all-digital order, shipping weight from physical items only.
   - [ ] 4c. Delivery on Terbayar: email, invoice downloads, download route, staff resend.
 
 ### Later (pick after the core, with the user)
@@ -438,3 +438,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   dropped or deleted files leave R2 like images. Form: Tipe Produk Fisik/Digital in the sidebar; Digital swaps the
   Pengiriman card for a Produk Digital card (files, links, note), hides the Berat tab, and sets weight 0 and no stock
   tracking. Browser check comes with 4c.
+- 2026-12-13: Phase 12 step 4b, digital checkout. Priced lines carry `digital` (0 grams); `cart.digitalOnly` swaps
+  the courier list for one "Produk Digital" option (`shipping: 'digital'`, cost 0), drops Bayar di Tempat, and lets
+  `parseCheckout` take no address. Such an order keeps no address or dropshipper, and its shipping status is
+  'none' (Tidak Perlu). A mixed cart quotes couriers on the physical weight only. Order items snapshot `digital`.
+  Drafts and Edit Order mark items with `markDigitalItems` (status 'none' when every item is digital, back to
+  'unshipped' when a physical one joins). The checkout page asks for no address and skips the Pengiriman step.

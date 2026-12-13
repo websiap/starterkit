@@ -181,7 +181,7 @@ function Side({ order }: { order: AdminOrder }) {
     </Row>
     {order.dropshipper && <Row label="Dropshipper">{order.dropshipper.name} · {order.dropshipper.phone}</Row>}
     <Row label={order.address ? 'Alamat' : 'Pengiriman'}>
-      {order.address ? <><p>{order.address.line}</p><p className="text-muted-foreground">{order.address.region}{order.address.postalCode && ` ${order.address.postalCode}`}</p></> : <p>Ambil di Toko</p>}
+      {order.address ? <><p>{order.address.line}</p><p className="text-muted-foreground">{order.address.region}{order.address.postalCode && ` ${order.address.postalCode}`}</p></> : <p>{order.shippingStatus === 'none' ? 'Produk digital, tanpa pengiriman' : 'Ambil di Toko'}</p>}
     </Row>
     {order.address && <Row label="Kurir">{order.shipping.name}{order.shipping.estimate && ` · ${order.shipping.estimate}`} · {formatNumber(order.shipping.grams)} g</Row>}
     <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>

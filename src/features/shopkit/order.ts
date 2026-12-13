@@ -360,21 +360,23 @@ export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldE
   if (!name || name.length > L.name) errors.name = 'Isi nama penerima.'
   const phone = text(value.phone)
   if (!validPhone(phone)) errors.phone = 'Isi nomor telepon/WhatsApp yang benar.'
-  const district = text(value.district)
-  if (!/^\d{2}\.\d{2}\.\d{2}$/.test(district)) errors.district = 'Pilih kecamatan dari daftar.'
-  const address = text(value.address)
-  if (address.length < 5 || address.length > L.address) errors.address = 'Isi alamat lengkap (nama jalan, nomor rumah, RT/RW).'
-  const postalCode = text(value.postalCode)
+  // An all-digital order (`shipping: 'digital'`) has nowhere to go: no address is asked or kept.
+  const digital = value.shipping === 'digital'
+  const district = digital ? '' : text(value.district)
+  if (!digital && !/^\d{2}\.\d{2}\.\d{2}$/.test(district)) errors.district = 'Pilih kecamatan dari daftar.'
+  const address = digital ? '' : text(value.address)
+  if (!digital && (address.length < 5 || address.length > L.address)) errors.address = 'Isi alamat lengkap (nama jalan, nomor rumah, RT/RW).'
+  const postalCode = digital ? '' : text(value.postalCode)
   if (postalCode && !/^\d{5}$/.test(postalCode)) errors.postalCode = 'Pilih kode pos dari daftar.'
   const note = text(value.note)
   if (note.length > L.note) errors.note = `Catatan maks. ${L.note} karakter.`
   let dropshipper: Buyer['dropshipper'] = null
-  if (isRecord(value.dropshipper)) {
+  if (!digital && isRecord(value.dropshipper)) {
     dropshipper = { name: text(value.dropshipper.name), phone: text(value.dropshipper.phone) }
     if (!dropshipper.name || dropshipper.name.length > L.name || !validPhone(dropshipper.phone)) errors.dropshipper = 'Isi nama dan nomor telepon dropshipper.'
   }
   const shipping = text(value.shipping)
-  if (!/^(courier:\d+|pickup)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
+  if (!/^(courier:\d+|pickup|digital)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
   const payment = value.payment === 'transfer' || value.payment === 'cod' ? value.payment : null
   if (!payment) errors.payment = 'Pilih metode pembayaran.'
   const coupon = text(value.coupon).slice(0, 40)

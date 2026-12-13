@@ -1,7 +1,9 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DigitalFile, Product } from './contract'
-import { productInput } from './order.sample'
+import { emptyDraft, type DraftSaved } from './draft'
+import type { AdminOrder, CheckoutPreview, OrderCreated } from './order'
+import { BUYER, productInput, readyStore } from './order.sample'
 import { bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
 
 let admin = ''
@@ -54,5 +56,64 @@ describe('digital products', () => {
     // Deleting the product (no orders) deletes its files.
     expect((await call(`${api}/${saved.code}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
     expect(await env.FILES.get(one.key)).toBeNull()
+  })
+})
+
+describe('digital checkout', () => {
+  const setup = async () => {
+    const store = await readyStore(admin, 10)
+    await call('/api/admin/shopkit/payment', { method: 'PUT', cookie: admin, body: {
+      bankTransfer: true, instructions: '', uniqueCode: 'off', uniqueCodeMax: 999,
+      accounts: [{ id: null, bank: 'BCA', name: 'Toko Berkah', number: '1234567890' }], cod: true, codNote: '',
+    } })
+    const ebook = await (await call('/api/admin/shopkit/products', { method: 'POST', cookie: admin,
+      body: { ...digitalProduct([{ kind: 'link', name: 'Unduh', url: 'https://drive.example.com/ebook' }]), priceRules: [{ opts: [], minQty: 1, price: 30_000, compareAt: null, cost: null }] } })).json<Product>()
+    return { ...store, ebook }
+  }
+  const preview = (lines: unknown[]) => call('/api/shopkit/checkout/preview', { method: 'POST', body: { lines, district: null, shipping: '', payment: '', coupon: '', email: '' } })
+    .then((r) => r.json<CheckoutPreview>())
+  const detail = async (number: string) => (await call(`/api/admin/shopkit/orders/${number}`, { cookie: admin })).json<AdminOrder>()
+
+  it('an all-digital order needs no address or courier, ships nothing, and cannot be COD', async () => {
+    const { ebook } = await setup()
+    const lines = [{ code: ebook.code, combo: [], qty: 1 }]
+    const shown = await preview(lines)
+    expect(shown.cart).toMatchObject({ digitalOnly: true, grams: 0, lines: [{ digital: true }] })
+    expect(shown.options).toEqual([expect.objectContaining({ name: 'Produk Digital', cost: 0, courierId: null })])
+    expect(shown.payments).toMatchObject({ transfer: true, cod: false })
+
+    const body = { ...BUYER, district: '', address: '', postalCode: '', lines, shipping: 'digital', payment: 'transfer', expectedTotal: 30_000 }
+    expect((await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.80', body: { ...body, payment: 'cod' } })).status).toBe(422)
+    expect((await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.81', body: { ...body, shipping: 'pickup' } })).status).toBe(422)
+    const created = await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.82', body })
+    expect(created.status).toBe(201)
+    const order = await detail((await created.json<OrderCreated>()).number)
+    expect(order).toMatchObject({ shippingStatus: 'none', address: null, total: 30_000, shipping: { name: 'Produk Digital', cost: 0, grams: 0 } })
+  })
+
+  it('a mixed cart ships the physical items only and keeps its courier', async () => {
+    const { ebook, product, courier } = await setup()
+    const lines = [{ code: ebook.code, combo: [], qty: 1 }, { code: product.code, combo: [], qty: 1 }]
+    const shown = await preview(lines)
+    expect(shown.cart).toMatchObject({ digitalOnly: false, grams: 500 })
+    const body = { ...BUYER, lines, payment: 'transfer', expectedTotal: 30_000 + 50_000 + 10_000 }
+    expect((await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.83', body: { ...body, shipping: 'digital' } })).status).toBe(422)
+    const created = await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.84', body: { ...body, shipping: `courier:${courier.id}` } })
+    expect(created.status).toBe(201)
+    const order = await detail((await created.json<OrderCreated>()).number)
+    expect(order).toMatchObject({ shippingStatus: 'unshipped', shipping: { grams: 500 } })
+    expect((await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.85', body: { ...body, shipping: `courier:${courier.id}`, payment: 'cod' } })).status).toBe(201)
+  })
+
+  it('a staff draft of digital items only ships nothing', async () => {
+    const { ebook, product } = await setup()
+    const draft = async (codes: string[]) => {
+      const saved = await (await call('/api/admin/shopkit/drafts', { method: 'POST', cookie: admin, body: { ...emptyDraft(), name: 'Siti', phone: '0813 2222 1111', pickup: true,
+        items: codes.map((code) => ({ code, combo: [], qty: 1, price: null })) } })).json<DraftSaved>()
+      const done = await call(`/api/admin/shopkit/drafts/${saved.number}/finalize`, { method: 'POST', cookie: admin, body: { email: '', phone: '0813 2222 1111', reduceStock: false } })
+      return detail((await done.json<{ number: string }>()).number)
+    }
+    expect(await draft([ebook.code])).toMatchObject({ shippingStatus: 'none' })
+    expect(await draft([ebook.code, product.code])).toMatchObject({ shippingStatus: 'unshipped' })
   })
 })

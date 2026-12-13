@@ -118,9 +118,9 @@ export const GET: Handler<Env> = async (c) => {
 
     <section class="grid gap-4 sm:grid-cols-2">
       <div class="rounded-xl border bg-card p-4 text-sm">
-        <h2 class="mb-2 font-semibold">{invoice.pickup ? 'Pemesan' : 'Dikirim ke'}</h2>
+        <h2 class="mb-2 font-semibold">{invoice.pickup || !invoice.regionLabel ? 'Pemesan' : 'Dikirim ke'}</h2>
         <p class="font-medium">{invoice.name}</p><p>{invoice.phone}</p>
-        {!invoice.pickup && <p class="mt-1 text-muted-foreground">{invoice.address}<br />{invoice.regionLabel}{invoice.postalCode && ` ${invoice.postalCode}`}</p>}
+        {!invoice.pickup && invoice.regionLabel && <p class="mt-1 text-muted-foreground">{invoice.address}<br />{invoice.regionLabel}{invoice.postalCode && ` ${invoice.postalCode}`}</p>}
         {invoice.dropshipper && <p class="mt-2 text-xs text-muted-foreground">Dropshipper: {invoice.dropshipper.name} ({invoice.dropshipper.phone})</p>}
       </div>
       <div class="rounded-xl border bg-card p-4 text-sm">

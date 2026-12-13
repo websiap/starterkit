@@ -70,7 +70,7 @@ const StoreLines = ({ store }: { store: PrintData['store'] }) => <>
 </>
 const Address = ({ o }: { o: AdminOrder }) => o.address
   ? <><p>{o.address.line}</p><p>{o.address.region}{o.address.postalCode && ` ${o.address.postalCode}`}</p></>
-  : <p>Ambil di Toko</p>
+  : <p>{o.shippingStatus === 'none' ? 'Produk digital, tanpa pengiriman' : 'Ambil di Toko'}</p>
 
 function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
   const unpaid = o.paymentMethod === 'transfer' && ['unpaid', 'confirmable'].includes(o.paymentStatus)

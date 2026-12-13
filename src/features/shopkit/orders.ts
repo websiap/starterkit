@@ -44,8 +44,13 @@ function paymentsOffered(sql: SqlStorage): CheckoutPreview['payments'] {
 }
 
 const NO_CHOICE: CheckoutChoice = { shipping: null, payment: null, coupon: '', email: '' }
+/** The only "shipping" of an all-digital order: nothing is sent, the buyer downloads after paying. */
+export const DIGITAL_OPTION: ShippingOption = {
+  courierId: null, name: 'Produk Digital', note: 'Tanpa pengiriman: file dan link dikirim lewat email dan halaman invoice setelah dibayar.',
+  image: null, cost: 0, estimate: '', pickup: false,
+}
 const optionFor = (options: ShippingOption[], key: string | null) =>
-  key === 'pickup' ? options.find((o) => o.pickup) : key?.startsWith('courier:') ? options.find((o) => o.courierId === Number(key.slice('courier:'.length))) : undefined
+  key === 'digital' ? options.find((o) => o === DIGITAL_OPTION) : key === 'pickup' ? options.find((o) => o.pickup) : key?.startsWith('courier:') ? options.find((o) => o.courierId === Number(key.slice('courier:'.length))) : undefined
 
 /** The buyer facts discounts look at: who is signed in, their reseller group, and the email typed. */
 function discountBuyer(sql: SqlStorage, customerHash: string | null, email: string): Buyer {
@@ -65,10 +70,12 @@ export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], distric
   const find = productFinder(sql)
   const group = resellerGroupOf(sql, customerHash)
   const cart = priceCart(find, lines, group)
-  const options = district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
+  const options = cart.digitalOnly ? [DIGITAL_OPTION] : district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
   const option = optionFor(options, choice.shipping)
   const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
-  return { cart, options, payments: paymentsOffered(sql), discounts: result, gifts: giftLines(find, lines, result.free, group), coupons: choices }
+  const payments = paymentsOffered(sql)
+  // Bayar di Tempat needs a courier at the door: not for an order with nothing to deliver.
+  return { cart, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly }, discounts: result, gifts: giftLines(find, lines, result.free, group), coupons: choices }
 }
 
 export type CheckoutResult =
@@ -86,16 +93,17 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const group = resellerGroupOf(sql, customerHash)
     const cart = priceCart(find, input.lines, group)
     const errors: Record<string, string> = {}
-    const district = isDistrict(sql, input.district)
+    const digitalOnly = cart.digitalOnly
+    const district = digitalOnly || isDistrict(sql, input.district)
     if (!district) errors.district = 'Pilih kecamatan dari daftar.'
     else if (input.postalCode && !sql.exec('SELECT 1 FROM shopkit_postal_codes WHERE district = ? AND code = ?', input.district, input.postalCode).toArray().length) {
       errors.postalCode = 'Pilih kode pos dari daftar.'
     }
     const payments = paymentsOffered(sql)
-    if (input.payment === 'transfer' ? !payments.transfer : !payments.cod) errors.payment = 'Pilih metode pembayaran yang tersedia.'
-    const options = district ? quoteShipping(sql, input.district, cart.grams) : []
+    if (input.payment === 'transfer' ? !payments.transfer : !payments.cod || digitalOnly) errors.payment = 'Pilih metode pembayaran yang tersedia.'
+    const options = digitalOnly ? [DIGITAL_OPTION] : district ? quoteShipping(sql, input.district, cart.grams) : []
     const option = optionFor(options, input.shipping)
-    if (district && !option) errors.shipping = 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
+    if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
     const { result: discounts } = option ? priceDiscounts(sql, cart, option.cost, input.payment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
       : { result: null }
     if (discounts?.coupon?.error) errors.coupon = discounts.coupon.error
@@ -122,17 +130,17 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const expireAfter = getSetting(sql, 'shopkit.expireAfter')
     const expiresAt = status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
     const reduce = getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
-    const region = sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ?', input.district).one().label
+    const region = digitalOnly ? '' : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ?', input.district).one().label
 
     const orderId = sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, secret, email, name, phone, district, region_label, address, postal_code,
       dropship_name, dropship_phone, note, newsletter, courier_id, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method,
       unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, expires_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unshipped', ?, ?, ?, ?) RETURNING id`,
-    number, secret, input.email, input.name, input.phone, input.district, region, input.address, input.postalCode,
-    input.dropshipper?.name ?? null, input.dropshipper?.phone ?? null, input.note, +input.newsletter, option!.courierId, +option!.pickup,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    number, secret, input.email, input.name, input.phone, digitalOnly ? '' : input.district, region, digitalOnly ? '' : input.address, digitalOnly ? '' : input.postalCode,
+    digitalOnly ? null : input.dropshipper?.name ?? null, digitalOnly ? null : input.dropshipper?.phone ?? null, input.note, +input.newsletter, option!.courierId, +option!.pickup,
     option!.name, option!.estimate, cost, cart.grams + gifts.reduce((sum, g) => sum + g.grams, 0), input.payment, applied.uniqueCode, cart.subtotal, discount,
     cost === null ? null : applied.total,
-    status, reduce ? 'reduced' : 'not_reduced', expiresAt, now, now).one().id
+    status, digitalOnly ? 'none' : 'unshipped', reduce ? 'reduced' : 'not_reduced', expiresAt, now, now).one().id
 
     discounts!.applied.forEach((d, position) => sql.exec(`INSERT INTO shopkit_order_discounts (order_id, position, discount_id, name, code, type, amount, shipping)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, d.id, d.name, d.code, d.type, d.amount, d.shipping ? 1 : 0))
@@ -141,12 +149,12 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       const ruleIndex = product.stockRules.findIndex((rule) => matches(rule.opts, line.combo))
       const rule = ruleIndex < 0 ? null : product.stockRules[ruleIndex]!
       const price = priceFor(product.priceRules, line.combo, line.qty) // the cost stays the normal rule's
-      sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
-      rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty)
+      sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, digital)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
+      rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital)
     })
     if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
-    const customerId = checkoutCustomer(sql, input, option!.pickup ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
+    const customerId = checkoutCustomer(sql, input, option!.pickup || digitalOnly ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)
     if (notify) sql.exec('UPDATE shopkit_orders SET origin = ? WHERE id = ?', notify.origin, orderId)

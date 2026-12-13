@@ -22,13 +22,12 @@ Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.t
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
 order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 10 is done (Laporan Penjualan, per-product report, Home figures, CSV/XLSX export); products that orders name are archived instead of deleted. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (774 passed, 7 skipped).
+`check` and `test` are green (777 passed, 7 skipped).
 
 ## Next
 
-Phase 12 step 4 (digital products), scope agreed with the user and written in PLAN.md: 4a done; next 4b (cart and
-checkout without shipping for all-digital orders), then 4c (delivery on Terbayar) and one browser check of the whole
-flow. Phase 11 (Import from Berdu) is put off by the user.
+Phase 12 step 4 (digital products), scope agreed with the user and written in PLAN.md: 4a and 4b done; next 4c (delivery on
+Terbayar: email, invoice downloads, staff resend) and one browser check of the whole flow. Phase 11 (Import from Berdu) is put off by the user.
 
 ## Decisions from the user (2026-12-12)
 

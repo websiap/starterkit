@@ -1,5 +1,6 @@
 // Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
 // shipping actions join here step by step (PLAN.md, Phase 5).
+import { markDigitalItems } from './digital'
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
@@ -120,7 +121,8 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     customer: sql.exec<{ code: string; name: string; type: 'login' | 'guest' | 'manual' }>(`SELECT c.code, trim(c.first_name || ' ' || c.last_name) AS name, c.type
       FROM shopkit_customers c JOIN shopkit_orders o ON o.customer_id = c.id WHERE o.id = ?`, row.id).toArray()[0] ?? null,
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null,
-    address: row.pickup ? null : { district: row.district, line: row.address, region: row.region_label, postalCode: row.postal_code },
+    // Null when nothing is delivered to the buyer: Ambil di Toko, or an all-digital order.
+    address: row.pickup || !row.district ? null : { district: row.district, line: row.address, region: row.region_label, postalCode: row.postal_code },
     shipping: { name: row.shipping_name, estimate: row.shipping_estimate, cost: row.shipping_cost, grams: row.grams, pickup: !!row.pickup },
     note: row.note, staffNote: row.staff_note, refundReason: row.refund_reason,
     refund: row.refund_amount !== null || row.refund_note !== null ? { amount: row.refund_amount, note: row.refund_note ?? '' } : null,
@@ -541,6 +543,7 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     sql.exec('DELETE FROM shopkit_order_items WHERE order_id = ?', row.id)
     items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty))
+    markDigitalItems(sql, row.id)
     if (reduced) moveOrderStock(sql, row.id, row.number, -1, 'order_edit', actorId)
 
     const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0)

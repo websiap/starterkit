@@ -13,13 +13,17 @@ export type LineProblem = 'gone' | 'sold_out' | 'qty' | null
 export type PricedLine = CartInputLine & {
   slug: string | null; name: string; variant: string; image: string | null
   price: number; compareAt: number | null; subtotal: number; grams: number
+  /** A digital product: weighs nothing, ships nothing; delivered once the order is paid. */
+  digital: boolean
   /** The most this line may hold now; null without a limit. */
   maxQty: number | null; minQty: number
   problem: LineProblem; message: string | null
 }
 
 /** `ready`: something to buy and nothing that must be removed first. Totals leave out `gone` and `sold_out` lines. */
-export type PricedCart = { lines: PricedLine[]; subtotal: number; grams: number; count: number; ready: boolean }
+export type PricedCart = { lines: PricedLine[]; subtotal: number; grams: number; count: number; ready: boolean
+  /** Every line is a digital product: no address, courier, or shipping cost. */
+  digitalOnly: boolean }
 
 export function parseCartLines(value: unknown): CartInputLine[] | null {
   const lines = value && typeof value === 'object' ? (value as { lines?: unknown }).lines : undefined
@@ -48,9 +52,9 @@ export function priceCart(find: (code: string) => Product | null, input: CartInp
   const used = new Map<string, number>()
   const lines = input.map((line): PricedLine => {
     const product = find(line.code)
-    const empty = { ...line, slug: null, name: 'Produk tidak tersedia', variant: '', image: null, price: 0, compareAt: null, subtotal: 0, grams: 0, maxQty: null, minQty: 1 }
+    const empty = { ...line, slug: null, name: 'Produk tidak tersedia', variant: '', image: null, price: 0, compareAt: null, subtotal: 0, grams: 0, maxQty: null, minQty: 1, digital: false }
     if (!product || product.visibility === 'hidden') return { ...empty, problem: 'gone', message: 'Produk ini tidak lagi dijual.' }
-    const base = { ...empty, slug: product.slug, name: product.name, image: product.images[0] ?? null, minQty: product.minQty }
+    const base = { ...empty, slug: product.slug, name: product.name, image: product.images[0] ?? null, minQty: product.minQty, digital: !!product.digital }
     if (!validCombo(product, line.combo) || !priceFor(product.priceRules, line.combo)) return { ...base, problem: 'gone', message: 'Variasi ini tidak lagi tersedia.' }
     const variant = comboLabel(product.groups, line.combo)
     const limited = product.trackStock && !product.allowBackorder
@@ -71,7 +75,7 @@ export function priceCart(find: (code: string) => Product | null, input: CartInp
     const rule = buyerPrice(product.priceRules, memberRules(product, resellerGroup), line.combo, qty)!
     return {
       ...base, variant, qty, price: rule.price, compareAt: rule.compareAt, subtotal: rule.price * qty,
-      grams: lineGrams(weightFor(product.weightRules, line.combo) ?? 0, product, qty),
+      grams: product.digital ? 0 : lineGrams(weightFor(product.weightRules, line.combo) ?? 0, product, qty),
       maxQty: Number.isFinite(max) ? max : null, problem: message ? 'qty' : null, message,
     }
   })
@@ -82,5 +86,6 @@ export function priceCart(find: (code: string) => Product | null, input: CartInp
     grams: buyable.reduce((sum, line) => sum + line.grams, 0),
     count: buyable.reduce((sum, line) => sum + line.qty, 0),
     ready: buyable.length > 0 && buyable.length === lines.length,
+    digitalOnly: buyable.length > 0 && buyable.every((line) => line.digital),
   }
 }
