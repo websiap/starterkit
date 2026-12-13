@@ -16,7 +16,8 @@ import { checkoutCustomer } from './customers'
 import { queueOrderMail, type Notify } from './notifications'
 import { nextInvoiceNumber } from './general'
 import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
-import { applyUniqueCode, pickUniqueCode, type UniqueCodeMode } from './payment'
+import { onlineReady } from './duitku'
+import { applyUniqueCode, ONLINE_MIN, pickUniqueCode, type UniqueCodeMode } from './payment'
 import { rupiah } from './format'
 import { listBankAccounts } from './payments'
 import { matches, priceFor } from './pricing'
@@ -40,6 +41,7 @@ const isDistrict = (sql: SqlStorage, code: string) => sql.exec('SELECT 1 FROM sh
 function paymentsOffered(sql: SqlStorage): CheckoutPreview['payments'] {
   return {
     transfer: getSetting(sql, 'shopkit.bankTransfer') && listBankAccounts(sql).length > 0,
+    online: onlineReady(sql),
     cod: getSetting(sql, 'shopkit.cod'),
     codNote: getSetting(sql, 'shopkit.codNote'),
     uniqueCode: getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode,
@@ -103,7 +105,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       errors.postalCode = 'Pilih kode pos dari daftar.'
     }
     const payments = paymentsOffered(sql)
-    if (input.payment === 'transfer' ? !payments.transfer : !payments.cod || digitalOnly) errors.payment = 'Pilih metode pembayaran yang tersedia.'
+    if (!payments[input.payment] || (input.payment === 'cod' && digitalOnly)) errors.payment = 'Pilih metode pembayaran yang tersedia.'
     const options = digitalOnly ? [DIGITAL_OPTION] : district ? quoteShipping(sql, input.district, cart.grams) : []
     const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
@@ -119,6 +121,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     if (cart.subtotal - discount + (option!.cost ?? 0) !== input.expectedTotal) {
       return { conflict: { error: 'Harga atau ongkos kirim berubah. Periksa lagi sebelum membuat pesanan.', cart, options } }
     }
+    if (input.payment === 'online' && option!.cost !== null && input.expectedTotal < ONLINE_MIN) return { errors: { payment: `Pembayaran Online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain.` } }
     const limited = reserveAttemptKeys(sql, [[`shopkit-checkout:${clientKey}`, CHECKOUT_LIMIT]])
     if (limited) return { limited: 'Terlalu banyak pesanan dari perangkat ini. Coba lagi nanti.' }
 
@@ -212,7 +215,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     refundReason: row.refund_reason,
     refunded: row.payment_status === 'refunded' ? row.refund_amount : null,
     shipments: sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray(),
-    can: { report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
+    can: { pay: row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
     digital: invoiceDigital(sql, row),
   }
 }

@@ -1,5 +1,5 @@
 // Store settings. All are edited on Shopkit's own pages (Pengaturan > General, like Berdu), not on the starter's
-// settings page, so they are hidden there; except Captcha Checkout, which uses that page for its encrypted secret. Pure: the admin bundle and the Durable Object both import this file.
+// settings page, so they are hidden there; except Captcha Checkout and Duitku, which use that page for their encrypted secrets. Pure: the admin bundle and the Durable Object both import this file.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { ABANDONED_REMINDER, EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
 import { DEFAULT_REGION_SOURCE } from './region-data'
@@ -15,8 +15,26 @@ const declaration = defineSettings({
       id: 'shopkit-captcha', title: 'Captcha Checkout (Cloudflare Turnstile)', order: 51,
       description: 'Menahan bot yang membuat pesanan palsu. Isi kedua kunci dari dasbor Cloudflare Turnstile; kosongkan site key untuk mematikannya.',
     },
+    {
+      id: 'shopkit-duitku', title: 'Pembayaran Online (Duitku)', order: 52,
+      description: 'Kunci untuk menerima QRIS, virtual account, dan e-wallet. Aktifkan metodenya dan uji koneksi di Pengaturan > Pembayaran.',
+    },
   ],
   settings: {
+    'shopkit.duitkuMerchantCode': {
+      section: 'shopkit-duitku', type: 'text', label: 'Merchant code', default: '', maxLength: 20, pattern: /^[A-Za-z0-9]*$/,
+      description: 'Dari dasbor Duitku, menu Proyek Saya.',
+    },
+    'shopkit.duitkuApiKey': {
+      section: 'shopkit-duitku', type: 'secret', label: 'API key', maxLength: 128, clearOn: ['shopkit.duitkuMerchantCode'],
+      description: 'API key proyek yang sama. Disimpan terenkripsi; nilai yang tersimpan tidak ditampilkan kembali.',
+    },
+    'shopkit.duitkuMode': {
+      section: 'shopkit-duitku', type: 'select', label: 'Mode', default: 'sandbox',
+      options: [{ value: 'sandbox', label: 'Sandbox (uji coba)' }, { value: 'production', label: 'Produksi (uang sungguhan)' }],
+      description: 'Sandbox dan produksi punya merchant code dan API key masing-masing.',
+    },
+    'shopkit.online': { section, type: 'boolean', label: 'Pembayaran Online', default: false, hidden: true },
     'shopkit.turnstileSiteKey': {
       section: 'shopkit-captcha', type: 'text', label: 'Site key', default: '', maxLength: 64, public: true,
       description: 'Tampil di halaman checkout. Kunci uji Cloudflare 1x00000000000000000000AA selalu lolos.',

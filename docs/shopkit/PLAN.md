@@ -148,9 +148,11 @@ Rules for every step:
       pages (Staf, Pengaturan aplikasi, Logo & aplikasi, Backup) are closed to limited staff through a new admin-access
       filter on `main` (default: today's behaviour), made first in a pull request (ask before pushing).
 - [x] Halaman Tambahan (step 9): the store's own Markdown pages, linked in the footer.
+- [x] Pembayaran Online with Duitku (step 10): hosted payment page, callback, status checks. A real sandbox payment is
+      still to be tried with the user's own keys.
 
 ### Later (pick after the core, with the user)
-Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
+Courier rate provider API (Biteship or another), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
 Formulir Data and reseller signup form, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Checkout
 Tertinggal, Order Custom Labels, Spesifikasi Produk, Segmen, Newsletter, Blog and extra pages (Markdown), page-view
 counter, provider online booking and tracking, Berdu API import, Turnstile on checkout.
@@ -502,3 +504,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   Markdown with a formatting bar, preview, and three sample texts whose `[...]` the store fills in. `renderPage` allows
   links inside the store and images uploaded to it, nothing from outside. Permission `design.pages`. `unusedMedia` uses
   EXISTS terms now: SQLite in a Durable Object refuses more than five terms in a compound SELECT.
+- 2026-12-13: Phase 12 step 10, Pembayaran Online (Duitku POP). Payment method `online` (migration 0031 copies
+  `payment_method` to a column with a wider CHECK; transactions in `shopkit_online_payments`). `duitku.ts` holds the API
+  (from Duitku's official WooCommerce plugin: its docs site refuses automated reads), `online.ts` the flow: open a page,
+  callback `/api/webhook/duitku` (`serverApi`; HMAC-SHA256 or the older MD5), the buyer's return, and the alarm for lost
+  callbacks. Only Duitku's `transactionStatus` settles an order. A wrong amount becomes Bisa Dikonfirmasi, a payment on a
+  cancelled order Ingin Refund, a second payment an event. Keys on Pengaturan aplikasi, on/off and Uji Koneksi on
+  Pengaturan > Pembayaran. Tested with a mocked Duitku; the real sandbox was only asked with a fake merchant code
+  ("Merchant not found").

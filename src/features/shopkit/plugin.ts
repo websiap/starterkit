@@ -15,6 +15,7 @@ import * as digital from './digital'
 import * as resellerSignups from './reseller-signups'
 import type { ApplicationDecision, ApplicationInput, ApplicationStatus, SignupForm } from './reseller-signup'
 import * as payments from './payments'
+import * as online from './online'
 import * as orders from './orders'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
@@ -193,6 +194,10 @@ const plugin = definePlugin({
     shopkitRequestRefund: write(({ storage }: RpcContext, number: string, secret: string, reason: string, clientKey: string) => orders.requestRefund(storage, number, secret, reason, clientKey)),
     shopkitFindOrderLink: write(({ storage }: RpcContext, number: string, contact: string, clientKey: string) => orders.findOrderLink(storage, number, contact, clientKey)),
     shopkitPaymentSettings: read(({ sql }: RpcContext) => payments.paymentSettings(sql)),
+    shopkitStartOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string, origin: string) => online.startOnline(ctx, number, secret, clientKey, origin)),
+    shopkitCheckOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string) => online.checkOnline(ctx, number, secret, clientKey)),
+    shopkitDuitkuCallback: steps((ctx: RpcContext, fields: Record<string, string>) => online.duitkuCallback(ctx, fields)),
+    shopkitTestDuitku: read((ctx: RpcContext) => online.testDuitku(ctx)),
     shopkitSavePaymentSettings: write(({ storage }: RpcContext, actorId: number, input: PaymentSettings) => payments.savePaymentSettings(storage, actorId, input)),
     shopkitListCouriers: read(({ sql }: RpcContext) => couriers.listCouriers(sql)),
     shopkitGetCourier: read(({ sql }: RpcContext, id: number) => couriers.getCourier(sql, id)),
@@ -204,6 +209,8 @@ const plugin = definePlugin({
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
+  // Duitku's payment callback: signed, from its servers.
+  serverApi: { prefix: '/api/webhook/duitku' },
   alarm: (ctx) => expiry.runAlarm(ctx),
   adminAccess: (env, user, request) => adminAccess(env, user, request),
 })

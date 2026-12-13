@@ -1,5 +1,7 @@
 // Draft orders in the Durable Object: Buat Draft, the draft list, and Tetapkan Order, which turns a draft into an
 // order with the next order number (and deletes the draft).
+import { onlineReady } from './duitku'
+import type { PaymentMethod } from './payment'
 import { markDigitalItems } from './digital'
 import { getSetting } from '@/features/settings/server'
 import { checkoutCustomer } from './customers'
@@ -97,6 +99,7 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
     if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }
     const customer = draft.customer ? sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', draft.customer).toArray()[0] : undefined
     if (draft.customer && !customer) return { errors: { customer: 'Pelanggan tidak ditemukan.' } }
+    if (draft.payment === 'online' && !onlineReady(sql)) return { errors: { payment: 'Pembayaran Online belum aktif. Pilih metode lain.' } }
     const built = orderItems(sql, input.items, [], groupOf(sql, draft.customer))
     if ('errors' in built) return built
     const items = built.items
@@ -110,7 +113,7 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
     const grams = draft.grams ?? items.reduce((sum, i) => sum + i.grams, 0)
     const cost = input.shippingCost
     const transfer = draft.payment === 'transfer'
-    const status = !transfer ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
+    const status = draft.payment === 'cod' ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
     const applied = transfer && cost !== null
       ? applyUniqueCode(subtotal + cost, takeUniqueCode(sql), getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode)
       : { uniqueCode: 0, total: subtotal + (cost ?? 0) }
@@ -148,7 +151,7 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
  */
 export function duplicateOrder(sql: SqlStorage, actorId: number, number: string): (DraftSaved & { skipped: number }) | null {
   const o = sql.exec<{ id: number; email: string; name: string; phone: string; pickup: number; district: string; address: string; postal_code: string
-    shipping_name: string; shipping_cost: number | null; shipping_estimate: string; courier_id: number | null; payment_method: 'transfer' | 'cod'
+    shipping_name: string; shipping_cost: number | null; shipping_estimate: string; courier_id: number | null; payment_method: PaymentMethod
     dropship_name: string | null; dropship_phone: string | null; customer: string | null }>(`SELECT o.*, c.code AS customer FROM shopkit_orders o
     LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE o.number = ?`, number).toArray()[0]
   if (!o) return null

@@ -717,4 +717,30 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     updated_at INTEGER NOT NULL
   );`,
   },
+  {
+    // Pembayaran Online (Duitku). `payment_method` gets a new value: SQLite cannot change a CHECK, and rebuilding the
+    // orders table would cascade to its items, so the column is copied to a new one that takes its name. Each attempt
+    // to pay is one Duitku transaction; `check_at` is when the alarm asks Duitku about it (null: nothing to ask).
+    name: 'shopkit_0031_online_payment',
+    sql: `ALTER TABLE shopkit_orders ADD COLUMN payment_method_new TEXT NOT NULL DEFAULT 'transfer' CHECK(payment_method_new IN ('transfer', 'cod', 'online'));
+  UPDATE shopkit_orders SET payment_method_new = payment_method;
+  ALTER TABLE shopkit_orders DROP COLUMN payment_method;
+  ALTER TABLE shopkit_orders RENAME COLUMN payment_method_new TO payment_method;
+  CREATE TABLE shopkit_online_payments (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    merchant_order_id TEXT NOT NULL UNIQUE,
+    amount INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'paid', 'failed', 'expired')),
+    reference TEXT NOT NULL DEFAULT '',
+    payment_url TEXT NOT NULL DEFAULT '',
+    expires_at INTEGER NOT NULL,
+    check_at INTEGER,
+    checks INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    paid_at INTEGER
+  );
+  CREATE INDEX shopkit_online_payments_order ON shopkit_online_payments(order_id);
+  CREATE INDEX shopkit_online_payments_check ON shopkit_online_payments(check_at);`,
+  },
 ]

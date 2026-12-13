@@ -5,7 +5,7 @@ import type { FieldErrors } from './contract'
 export type EmailKey =
   | 'customer_welcome' | 'customer_reset' | 'customer_reseller_approved' | 'customer_reseller_rejected'
   | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital' | 'cart_abandoned'
-  | 'staff_new_order' | 'staff_payment_report' | 'staff_reseller_application'
+  | 'staff_new_order' | 'staff_payment_report' | 'staff_online_paid' | 'staff_reseller_application'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
 /** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's; the others an order's. */
 export type EmailDefinition = {
@@ -41,8 +41,8 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
     body: `Halo {{ customer_name }},\n\nTerima kasih sudah mendaftar sebagai reseller. Mohon maaf, pendaftaranmu belum bisa kami terima.\nAlasan: {{ reject_reason }}\n\nKamu bisa mendaftar lagi kapan saja:\n{{ signup_link }}${sign}` },
   { key: 'order_invoice', group: 'Order', label: 'Invoice', description: 'Setelah pembeli membuat pesanan.', to: 'buyer', vars: 'order',
     subject: 'Invoice pesanan #{{ order_id }}',
-    body: `Halo {{ customer_name }},\n\nTerima kasih, pesanan #{{ order_id }} sudah kami terima ({{ order_date }} pukul {{ order_time }}).\n\n${summary}\n\nPembayaran: {{ payment_method }}. Lihat invoice, rekening tujuan, dan konfirmasi pembayaran di:\n{{ order_link }}${sign}` },
-  { key: 'order_paid', group: 'Order', label: 'Pembayaran Terkonfirmasi', description: 'Saat staf menandai order terbayar.', to: 'buyer', vars: 'order',
+    body: `Halo {{ customer_name }},\n\nTerima kasih, pesanan #{{ order_id }} sudah kami terima ({{ order_date }} pukul {{ order_time }}).\n\n${summary}\n\nPembayaran: {{ payment_method }}. Lihat invoice dan cara membayar di:\n{{ order_link }}${sign}` },
+  { key: 'order_paid', group: 'Order', label: 'Pembayaran Terkonfirmasi', description: 'Saat staf menandai order terbayar, atau pembayaran online diterima.', to: 'buyer', vars: 'order',
     subject: 'Pembayaran pesanan #{{ order_id }} sudah kami terima',
     body: `Halo {{ customer_name }},\n\nPembayaran pesanan #{{ order_id }} sebesar {{ order_price }} sudah kami terima. Pesananmu segera kami proses.\n\nStatus pesanan: {{ order_link }}${sign}` },
   { key: 'order_digital', group: 'Order', label: 'Produk Digital', description: 'Saat order berisi produk digital terbayar, dan saat staf mengirim ulang.', to: 'buyer', vars: 'order',
@@ -75,6 +75,9 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'staff_payment_report', group: 'Staf', label: 'Konfirmasi Pembayaran', description: 'Ke staf saat pembeli mengirim konfirmasi pembayaran.', to: 'staff', vars: 'order',
     subject: 'Konfirmasi pembayaran #{{ order_id }}',
     body: `{{ customer_name }} mengirim konfirmasi pembayaran untuk order #{{ order_id }} ({{ order_price }}). Cek transfernya lalu tandai terbayar.` },
+  { key: 'staff_online_paid', group: 'Staf', label: 'Dibayar Online', description: 'Ke staf saat pembayaran online (Duitku) diterima.', to: 'staff', vars: 'order',
+    subject: 'Pembayaran online #{{ order_id }}',
+    body: `Pembayaran online untuk order #{{ order_id }} dari {{ customer_name }} sudah diterima.\n\nTotal order: {{ order_price }}\nStatus sekarang: {{ payment_status }}\n\n${summary}` },
   { key: 'staff_reseller_application', group: 'Staf', label: 'Pendaftaran Reseller', description: 'Ke staf saat pelanggan mendaftar jadi reseller.', to: 'staff', vars: 'customer',
     subject: 'Pendaftaran reseller dari {{ customer_name }}',
     body: `{{ customer_name }} ({{ customer_email }}) mendaftar jadi reseller. Periksa lalu setujui atau tolak:\n{{ application_link }}` },

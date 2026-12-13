@@ -1,7 +1,8 @@
 // Email and WhatsApp templates (pure): `{{ variable }}` filling, and the order variables under Berdu's names so a
 // template written for Berdu can be pasted in. Unknown names stay as typed, so a typo shows in the message.
+import { PAYMENT_METHOD_LABELS } from './payment'
 import { formatNumber, rupiah } from './format'
-import { PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type AdminOrder, type PaymentMethod } from './order'
+import { PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type AdminOrder } from './order'
 
 export type TemplateVariables = Record<string, string>
 const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g
@@ -20,7 +21,6 @@ export function renderTemplate(template: string, vars: TemplateVariables, { html
   })
 }
 
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = { transfer: 'Transfer Bank', cod: 'Bayar di Tempat' }
 
 /** `origin` makes links absolute; `staffName` is the staff member acting, or '' for a message the shop sends itself. */
 export type TemplateContext = { origin: string; timeZone: string; staffName: string }

@@ -52,7 +52,7 @@ describe('checkout', () => {
     const before = await preview(lines)
     expect(before.cart).toMatchObject({ subtotal: 170_000, grams: 1200, ready: true })
     expect(before.options.map((o) => [o.name, o.cost])).toEqual([['Kurir Kota', 30_000], ['Ekspedisi Luar Pulau', null]])
-    expect(before.payments).toEqual({ transfer: true, cod: false, codNote: '', uniqueCode: 'add' })
+    expect(before.payments).toEqual({ transfer: true, online: false, cod: false, codNote: '', uniqueCode: 'add' })
 
     const response = await checkout({ ...buyer, lines, shipping: `courier:${kurir.id}`, payment: 'transfer', expectedTotal: 200_000 })
     expect(response.status).toBe(201)

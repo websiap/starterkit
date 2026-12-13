@@ -1,3 +1,4 @@
+import { isPaymentMethod } from '@/features/shopkit/payment'
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
@@ -14,6 +15,6 @@ export const POST: Handler<Env> = async (c) => {
   const { district, shipping, payment, coupon, email } = (body ?? {}) as Record<string, unknown>
   if (!lines || (district !== null && district !== undefined && typeof district !== 'string')) return invalidRequest(c)
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
-  const choice = { shipping: str(shipping, 30) || null, payment: payment === 'transfer' || payment === 'cod' ? payment as 'transfer' | 'cod' : null, coupon: str(coupon, 40), email: str(email, 120) }
+  const choice = { shipping: str(shipping, 30) || null, payment: isPaymentMethod(payment) ? payment : null, coupon: str(coupon, 40), email: str(email, 120) }
   return c.json(await database(c.env).shopkitCheckoutPreview(lines, typeof district === 'string' ? district.slice(0, 20) : null, await customerHash(c), choice), 200, { 'Cache-Control': 'no-store' })
 }

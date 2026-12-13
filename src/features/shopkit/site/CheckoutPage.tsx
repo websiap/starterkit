@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 // `/checkout`: Data Pembeli → Pengiriman → Pembayaran on one page, with the order summary beside it. The server
 // prices everything again when the order is made; this page shows what it will charge.
+import { openPayment } from './online'
+import { ONLINE_MIN, PAYMENT_METHODS, type PaymentMethod } from '../payment'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,7 +16,7 @@ import type { PricedCart, PricedLine } from '../cart-pricing'
 import type { AppliedDiscount } from '../discounts'
 import type { Account, CustomerAddress } from '../customer'
 import { formatNumber, rupiah } from '../format'
-import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated, type PaymentMethod } from '../order'
+import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated } from '../order'
 import type { District } from '../region-data'
 import type { ShippingOption } from '../shipping'
 import { parseCheckoutLink } from '../checkout-link'
@@ -120,7 +122,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
       setPreview(next)
       setLoadError('')
       setShipping((current) => (next.options.some((o) => optionKey(o) === current) ? current : next.options.length === 1 ? optionKey(next.options[0]!) : ''))
-      setPayment((current) => (current && next.payments[current] ? current : next.payments.transfer && !next.payments.cod ? 'transfer' : !next.payments.transfer && next.payments.cod ? 'cod' : current))
+      setPayment((current) => (current && next.payments[current] ? current : PAYMENT_METHODS.filter((m) => next.payments[m]).length === 1 ? PAYMENT_METHODS.find((m) => next.payments[m])! : current))
     } catch { setLoadError('Gagal memuat checkout. Periksa koneksi, lalu muat ulang halaman.') }
   }, [lines])
   const reload = () => load(form.district?.code ?? null, { shipping, payment, coupon, email: form.email })
@@ -172,7 +174,12 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
         abandoned: localStorage.getItem(ABANDONED_KEY) ?? undefined,
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
-      if (response.status === 201 && body.url) { writeCart([]); localStorage.removeItem(ABANDONED_KEY); window.location.href = body.url; return }
+      if (response.status === 201 && body.url) { writeCart([]); localStorage.removeItem(ABANDONED_KEY)
+        // Straight on to Duitku; when that fails, the invoice has Bayar Sekarang.
+        const pay = payment === 'online' && option.cost !== null ? await openPayment(body.number!, body.secret!).catch(() => null) : null
+        window.location.href = pay ?? body.url
+        return
+      }
       captcha.reset()
       if (body.errors) {
         setErrors(body.errors)
@@ -206,7 +213,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
     </div>}
   </div>
   const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} coupon={couponBox}
-    uniqueCode={payment !== 'cod' && preview.payments.uniqueCode !== 'off'} />
+    uniqueCode={(payment === 'transfer' || (!payment && preview.payments.transfer)) && preview.payments.uniqueCode !== 'off'} />
   return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
     <details className="rounded-xl border bg-card lg:hidden">
       <summary className="flex cursor-pointer items-center justify-between p-4 text-sm font-medium">Ringkasan pesanan<span className="tabular-nums">{rupiah(total)}</span></summary>
@@ -276,9 +283,10 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
 
       <Step n={3} label={digitalOnly ? 2 : 3} title="Pembayaran" step={step} done={false} onEdit={() => setStep(3)} brief="">
         <div role="radiogroup" aria-label="Metode pembayaran" className="space-y-2">
+          {preview.payments.online && <Choice checked={payment === 'online'} onSelect={() => setPayment('online')} title="Pembayaran Online" note={total < ONLINE_MIN && option?.cost !== null ? `Minimal ${rupiah(ONLINE_MIN)}.` : 'QRIS, virtual account, atau e-wallet. Terkonfirmasi otomatis.'} />}
           {preview.payments.transfer && <Choice checked={payment === 'transfer'} onSelect={() => setPayment('transfer')} title="Transfer Bank" note="Rekening tujuan tampil di halaman invoice setelah pesanan dibuat." />}
           {preview.payments.cod && <Choice checked={payment === 'cod'} onSelect={() => setPayment('cod')} title="Bayar di Tempat" note={preview.payments.codNote} />}
-          {!preview.payments.transfer && !preview.payments.cod && <p className="text-sm text-muted-foreground">Toko belum menyiapkan metode pembayaran.</p>}
+          {!PAYMENT_METHODS.some((m) => preview.payments[m]) && <p className="text-sm text-muted-foreground">Toko belum menyiapkan metode pembayaran.</p>}
         </div>
         {errors.payment && <p className="mt-2 text-sm text-destructive" role="alert">{errors.payment}</p>}
         {captcha.enabled && <div className="mt-5 space-y-1.5">

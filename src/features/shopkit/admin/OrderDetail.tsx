@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
+import { PAYMENT_METHOD_LABELS } from '../payment'
 import { allowed } from '../access-client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -61,14 +62,15 @@ function Box({ title, children, className, action }: { title: string; children: 
 function PaymentBox({ order }: { order: AdminOrder }) {
   const s = order.paymentStatus
   const text = s === 'awaiting_shipping_cost' || (s === 'cod' && order.shipping.cost === null) ? `Pembeli memilih ${order.shipping.name}; isi ongkos kirimnya supaya pembeli bisa membayar.`
+    : s === 'confirmable' && !order.payments.some((p) => p.status === 'pending') ? 'Pembayaran online masuk, tetapi jumlahnya tidak sama dengan total order. Lihat Riwayat, lalu tandai terbayar atau hubungi pembeli.'
     : s === 'confirmable' ? 'Pembeli sudah mengirim konfirmasi pembayaran. Cek mutasi rekening, lalu konfirmasi atau tolak.'
-    : s === 'unpaid' ? `Menunggu transfer ${order.total === null ? '' : rupiah(order.total)}${order.expiresAt ? `, expired ${time.format(new Date(order.expiresAt))}` : ''}.`
+    : s === 'unpaid' ? `Menunggu ${order.paymentMethod === 'online' ? 'pembayaran online' : 'transfer'} ${order.total === null ? '' : rupiah(order.total)}${order.expiresAt ? `, expired ${time.format(new Date(order.expiresAt))}` : ''}.`
     : s === 'cod' ? `Dibayar saat barang diterima${order.total === null ? '' : ` (${rupiah(order.total)})`}.`
     : s === 'paid' ? `Dibayar${order.paidAt ? ` ${time.format(new Date(order.paidAt))}` : ''}.`
     : null
   return <section className="space-y-3 rounded-xl border bg-card p-4">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-medium">Pembayaran</h2><PaymentBadge status={s} />
-      <span className="text-sm text-muted-foreground">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}</span></div>
+      <span className="text-sm text-muted-foreground">{PAYMENT_METHOD_LABELS[order.paymentMethod]}</span></div>
     {text && <p className="text-sm text-muted-foreground">{text}</p>}
     <OrderPaymentActions order={order} />
   </section>
@@ -185,7 +187,7 @@ function Side({ order }: { order: AdminOrder }) {
       {order.address ? <><p>{order.address.line}</p><p className="text-muted-foreground">{order.address.region}{order.address.postalCode && ` ${order.address.postalCode}`}</p></> : <p>{order.shippingStatus === 'none' ? 'Produk digital, tanpa pengiriman' : 'Ambil di Toko'}</p>}
     </Row>
     {order.address && <Row label="Kurir">{order.shipping.name}{order.shipping.estimate && ` · ${order.shipping.estimate}`} · {formatNumber(order.shipping.grams)} g</Row>}
-    <Row label="Pembayaran">{order.paymentMethod === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
+    <Row label="Pembayaran">{PAYMENT_METHOD_LABELS[order.paymentMethod]}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
     {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
     <StockRow order={order} />
     {order.digital && <DigitalRow order={order} sentAt={order.digital.sentAt} />}

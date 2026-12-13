@@ -119,7 +119,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'email-templates', ['design.templates']], ['PUT DELETE', 'email-templates/*', ['design.templates']], ['POST', 'email-templates/*/test', ['design.templates']],
   ['GET', 'whatsapp-templates', 'staff'], ['POST', 'whatsapp-templates', ['design.templates']], ['PUT DELETE', 'whatsapp-templates/*', ['design.templates']],
   ['GET', 'general', 'staff'], ['PUT', 'general', ['settings.general']],
-  ['GET', 'payment', 'staff'], ['PUT', 'payment', ['settings.payment']],
+  ['GET', 'payment', 'staff'], ['PUT', 'payment', ['settings.payment']], ['POST', 'payment/test', ['settings.payment']],
   ['GET', 'shipping', 'staff'], ['PUT', 'shipping', ['settings.shipping']], ['GET', 'shipping/quote', 'staff'],
   ['GET', 'couriers', 'staff'], ['POST', 'couriers', ['settings.shipping']], ['GET PUT DELETE', 'couriers/*', ['settings.shipping']],
   ['GET', 'regions', 'staff'], ['PUT', 'regions', ['settings.shipping']], ['POST', 'regions/sync', ['settings.shipping', 'settings.general']],

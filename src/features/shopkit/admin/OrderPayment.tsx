@@ -2,6 +2,7 @@
 // Payment actions on an order (Berdu's): Tandai Terbayar, Konfirmasi Pembayaran / Belum Dibayar for a buyer's report,
 // Tolak Order, Tandai Expired, Ubah Metode, Ubah Total, and the rate of a Menunggu Ongkir order. The server decides
 // what each state allows; `paymentChoices` only hides what it would refuse.
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from '../payment'
 import { paymentPermission } from '../permissions'
 import { allowed } from '../access-client'
 import { useState } from 'react'
@@ -56,8 +57,9 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
   const [amount, setAmount] = useState<number | null>(null)
   const [email, setEmail] = useState(true)
   const [mode, setMode] = useState<RefundMode>('total')
+  const [method, setMethod] = useState<PaymentMethod | null>(null)
   const open = dialog !== null
-  const close = (next: boolean) => { if (!next) { onClose(); setReason(''); setAmount(null); setEmail(true); setMode('total') } }
+  const close = (next: boolean) => { if (!next) { onClose(); setReason(''); setAmount(null); setEmail(true); setMode('total'); setMethod(null) } }
   const done = (message: string) => toast.success(message)
   const confirmable = facts.payment_status === 'confirmable'
   const total = facts.total
@@ -89,11 +91,18 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
       <SendEmailTick checked={email} onChange={setEmail} />
     </ConfirmDialog>
     case 'method': {
-      const next = facts.payment_method === 'cod' ? 'transfer' : 'cod'
+      const others = PAYMENT_METHODS.filter((m) => m !== facts.payment_method)
+      const next = method && others.includes(method) ? method : others[0]!
       return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Ubah Metode"
-        title={`Ubah ke ${next === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}?`}
-        description={next === 'cod' ? 'Kode unik dilepas dan total menjadi tanpa kode unik.' : 'Order mendapat kode unik baru (kalau toko memakainya) dan batas waktu bayar dihitung ulang.'}
-        onConfirm={async () => { await send(number, { action: 'method', method: next }); done('Metode pembayaran diubah.') }} />
+        title="Ubah metode pembayaran" description={`Sekarang ${PAYMENT_METHOD_LABELS[facts.payment_method]}.`}
+        onConfirm={async () => { await send(number, { action: 'method', method: next }); done('Metode pembayaran diubah.') }}>
+        <div className="space-y-1.5"><Label htmlFor="new-method">Metode baru</Label>
+          <select id="new-method" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={next} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+            {others.map((value) => <option key={value} value={value}>{PAYMENT_METHOD_LABELS[value]}</option>)}
+          </select>
+          <p className="text-xs text-muted-foreground">{next === 'transfer' ? 'Order mendapat kode unik baru (kalau toko memakainya) dan batas waktu bayar dihitung ulang.'
+            : next === 'online' ? 'Kode unik dilepas dan batas waktu bayar dihitung ulang. Pembeli membayar lewat halaman invoice.' : 'Kode unik dilepas dan order tidak expired.'}</p></div>
+      </ConfirmDialog>
     }
     case 'total': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Simpan Total"
       title="Ubah total order" description={`Total sekarang ${total === null ? '-' : rupiah(total)}. Total baru tampil di invoice pembeli.`}

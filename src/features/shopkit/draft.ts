@@ -1,8 +1,9 @@
 // Draft order (Berdu's Order > Draft): an order staff put together by hand, saved as a form until Tetapkan Order turns
 // it into a real order. Pure: shared by the admin pages, the routes, and the Durable Object.
+import { isPaymentMethod, type PaymentMethod } from './payment'
 import type { FieldErrors } from './contract'
 import { CUSTOMER_CODE } from './customer'
-import { parseOrderEdit, REJECT_REASON_MAX, SHIPMENT_LIMITS, type OrderEdit, type PaymentMethod } from './order'
+import { parseOrderEdit, REJECT_REASON_MAX, SHIPMENT_LIMITS, type OrderEdit } from './order'
 
 export type DraftItem = { code: string; combo: number[]; qty: number; price: number | null }
 /** Expired Setelah: the store's setting, never, or minutes after Tetapkan Order. */
@@ -57,7 +58,7 @@ const int = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v 
 export function parseDraft(value: unknown): { value: DraftInput } | FieldErrors | null {
   if (!value || typeof value !== 'object') return null
   const v = value as Record<string, unknown>
-  if (!Array.isArray(v.items) || v.items.length > 100 || typeof v.pickup !== 'boolean' || (v.payment !== 'transfer' && v.payment !== 'cod')) return null
+  if (!Array.isArray(v.items) || v.items.length > 100 || typeof v.pickup !== 'boolean' || !isPaymentMethod(v.payment)) return null
   for (const key of ['name', 'phone', 'email', 'district', 'address', 'postalCode', 'shippingName', 'shippingEstimate', 'staffNote']) if (!str(v[key], 500)) return null
   const errors: Record<string, string> = {}
   const items: DraftItem[] = []

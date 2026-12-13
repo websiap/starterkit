@@ -50,7 +50,7 @@ describe('Pengaturan General', () => {
     expect((await call(API, { method: 'PUT', cookie: member, body: {} })).status).toBe(403)
     const page = await (await call('/api/admin/settings', { cookie: admin })).json<{ settings: Record<string, unknown> }>()
     // Captcha Checkout sits there on purpose: that page stores its secret encrypted and never shows it again.
-    expect(Object.keys(page.settings).filter((key) => key.startsWith('shopkit.'))).toEqual(['shopkit.turnstileSiteKey', 'shopkit.turnstileSecret'])
+    expect(Object.keys(page.settings).filter((key) => key.startsWith('shopkit.'))).toEqual(['shopkit.duitkuMerchantCode', 'shopkit.duitkuApiKey', 'shopkit.duitkuMode', 'shopkit.turnstileSiteKey', 'shopkit.turnstileSecret'])
   })
 })
 

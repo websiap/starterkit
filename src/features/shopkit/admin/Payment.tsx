@@ -1,5 +1,7 @@
 /** @jsxImportSource react */
 // Pengaturan > Pembayaran: Transfer Bank (Manual) with accounts, instruksi, and kode unik; Bayar di Tempat.
+import { Link } from 'react-router-dom'
+import { currentAccess } from '../access-client'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
@@ -13,7 +15,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { PageHeader } from '@/ui/page'
 import { request, RequestError, useUnsaved } from '@/ui/shared'
 import { rupiah } from '../format'
-import { applyUniqueCode, BANKS, PAYMENT_LIMITS, UNIQUE_CODE_MODES, type BankAccount, type PaymentSettings, type UniqueCodeMode } from '../payment'
+import { applyUniqueCode, BANKS, ONLINE_MIN, PAYMENT_LIMITS, UNIQUE_CODE_MODES, type BankAccount, type PaymentSettings, type PaymentSettingsView, type UniqueCodeMode } from '../payment'
 import { Field, Select, Side } from './fields'
 import { NumberInput } from './NumberInput'
 import { SectionNav, SETTINGS_LINKS } from './SectionNav'
@@ -21,7 +23,7 @@ import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 const API = '/api/admin/shopkit/payment'
 
 export default function PaymentRoute() {
-  const { data, error } = useQuery<PaymentSettings>({ queryKey: [API], gcTime: 0, refetchOnWindowFocus: false })
+  const { data, error } = useQuery<PaymentSettingsView>({ queryKey: [API], gcTime: 0, refetchOnWindowFocus: false })
   return <div className="space-y-6">
     <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
@@ -29,10 +31,10 @@ export default function PaymentRoute() {
   </div>
 }
 
-type Form = Omit<PaymentSettings, 'uniqueCodeMax'> & { uniqueCodeMax: number | null }
+type Form = Omit<PaymentSettingsView, 'uniqueCodeMax'> & { uniqueCodeMax: number | null }
 const blank: BankAccount = { id: null, bank: '', name: '', number: '' }
 
-function PaymentForm({ initial }: { initial: PaymentSettings }) {
+function PaymentForm({ initial }: { initial: PaymentSettingsView }) {
   const [form, setForm] = useState<Form>(initial)
   const [baseline, setBaseline] = useState<Form>(initial)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -48,7 +50,7 @@ function PaymentForm({ initial }: { initial: PaymentSettings }) {
     if (busy) return
     setBusy(true); setErrors({})
     try {
-      const saved = await request<PaymentSettings>(API, 'PUT', form)
+      const saved = await request<PaymentSettingsView>(API, 'PUT', form)
       setForm(saved); setBaseline(saved)
       toast.success('Pengaturan pembayaran tersimpan.')
     } catch (error) {
@@ -99,6 +101,14 @@ function PaymentForm({ initial }: { initial: PaymentSettings }) {
 
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3">
+            <div className="space-y-1.5"><CardTitle>Pembayaran Online (Duitku)</CardTitle><CardDescription>QRIS, virtual account, dan e-wallet. Order jadi Terbayar sendiri setelah dibayar.</CardDescription></div>
+            <label className="flex items-center gap-2 text-sm"><Switch checked={form.online} onCheckedChange={(on) => set('online', on)} aria-label="Pembayaran Online aktif" />Aktif</label>
+          </CardHeader>
+          {form.online && <CardContent><OnlineSetup mode={form.duitku} /></CardContent>}
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div className="space-y-1.5"><CardTitle>Bayar di Tempat</CardTitle><CardDescription>Pembeli membayar saat barang diantar kurir toko atau saat diambil di toko.</CardDescription></div>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.cod} onCheckedChange={(on) => set('cod', on)} aria-label="Bayar di Tempat aktif" />Aktif</label>
           </CardHeader>
@@ -124,4 +134,22 @@ function PaymentForm({ initial }: { initial: PaymentSettings }) {
       </aside>
     </div>
   </form>
+}
+
+/** Whether Duitku is set up (its key is on Pengaturan aplikasi, full access only), and a live test of it. */
+function OnlineSetup({ mode }: { mode: PaymentSettingsView['duitku'] }) {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const settings = currentAccess().full ? <Link to="/admin/settings" className="underline">Pengaturan aplikasi</Link> : 'Pengaturan aplikasi (staf dengan akses penuh)'
+  if (!mode) return <Alert><AlertDescription><p>Belum tampil di checkout. Isi merchant code dan API key Duitku di {settings}, bagian Pembayaran Online (Duitku).</p></AlertDescription></Alert>
+  return <div className="space-y-3 text-sm">
+    <p>{mode === 'sandbox' ? 'Mode sandbox: pembayaran hanya simulasi, jangan dipakai untuk pembeli sungguhan.' : 'Mode produksi: pembayaran memakai uang sungguhan.'} Ubah di {settings}.</p>
+    <p className="text-muted-foreground">Order di bawah {rupiah(ONLINE_MIN)} tidak bisa dibayar online. Biaya Duitku per transaksi dipotong dari dana yang Anda terima.</p>
+    <Button type="button" variant="outline" size="sm" disabled={busy} onClick={async () => {
+      setBusy(true); setResult(null)
+      try { setResult(await request<{ ok: boolean; message: string }>(`${API}/test`, 'POST')) }
+      catch (error) { setResult({ ok: false, message: error instanceof Error ? error.message : 'Gagal menguji koneksi.' }) } finally { setBusy(false) }
+    }}>{busy ? 'Menguji…' : 'Uji Koneksi'}</Button>
+    {result && <p role="status" className={result.ok ? 'text-emerald-700' : 'text-destructive'}>{result.message}</p>}
+  </div>
 }

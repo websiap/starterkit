@@ -4,11 +4,10 @@ import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
 import type { DiscountResult, DiscountType } from './discounts'
 import { parseCartLines } from './cart-pricing'
 import type { FieldErrors } from './contract'
-import type { UniqueCodeMode } from './payment'
+import { isPaymentMethod, type PaymentMethod, type UniqueCodeMode } from './payment'
 import type { ShippingOption } from './shipping'
 import type { OrderLabel } from './label'
 
-export type PaymentMethod = 'transfer' | 'cod'
 export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'failed' | 'paid' | 'rejected' | 'cancelled' | 'expired'
   | 'refund_requested' | 'refunded' | 'refund_rejected' | 'awaiting_shipping_cost'
 export type ShippingStatus = 'unshipped' | 'packed' | 'partial' | 'shipped' | 'delivered' | 'none' | 'return_sent' | 'return_received'
@@ -234,7 +233,7 @@ export function parsePaymentAction(value: unknown): { value: PaymentAction } | F
       const reason = v.reason.trim()
       return reason.length < 3 || reason.length > REJECT_REASON_MAX ? { errors: { reason: `Tulis alasan penolakan (3 sampai ${REJECT_REASON_MAX} karakter).` } } : { value: { action: 'reject', reason } }
     }
-    case 'method': return v.method === 'transfer' || v.method === 'cod' ? { value: { action: 'method', method: v.method } } : null
+    case 'method': return isPaymentMethod(v.method) ? { value: { action: 'method', method: v.method } } : null
     case 'total': return !Number.isInteger(v.total) ? { errors: { total: 'Isi total yang benar.' } }
       : (v.total as number) < 0 || (v.total as number) > 10_000_000_000 ? { errors: { total: 'Isi total yang benar.' } } : { value: { action: 'total', total: v.total as number } }
     case 'shipping_cost': return !Number.isInteger(v.cost) || (v.cost as number) < 0 || (v.cost as number) > 100_000_000
@@ -268,6 +267,8 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',
   return_sent: 'Retur dikirim', return_received: 'Retur diterima',
   refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan', digital_sent: 'Produk digital dikirim',
+  online_failed: 'Halaman pembayaran online gagal dibuka', online_mismatch: 'Pembayaran online tidak sesuai total', online_late: 'Dibayar online setelah order dibatalkan',
+  online_extra: 'Pembayaran online diterima lagi: kembalikan ke pembeli',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */
@@ -291,7 +292,7 @@ export type CheckoutPreview = {
   cart: PricedCart
   /** Empty without a valid kecamatan. */
   options: ShippingOption[]
-  payments: { transfer: boolean; cod: boolean; codNote: string; uniqueCode: UniqueCodeMode }
+  payments: { transfer: boolean; online: boolean; cod: boolean; codNote: string; uniqueCode: UniqueCodeMode }
   /** For the chosen shipping and payment; `gifts` are the free products, priced 0. */
   discounts: DiscountResult
   gifts: PricedLine[]
@@ -321,7 +322,7 @@ export type StoreInvoice = {
   refunded: number | null
   shipments: { courier: string; resi: string; at: number }[]
   /** What the buyer may do now. */
-  can: { report: boolean; cancel: boolean; refund: boolean }
+  can: { pay: boolean; report: boolean; cancel: boolean; refund: boolean }
   /**
    * The order's digital products: null without any. Until it is paid only `ready: false`; then each product's
    * downloads (`url` is this site's download path or the link) and note.
@@ -388,7 +389,7 @@ export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldE
   }
   const shipping = text(value.shipping)
   if (!/^(courier:\d+|pickup|digital)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
-  const payment = value.payment === 'transfer' || value.payment === 'cod' ? value.payment : null
+  const payment = isPaymentMethod(value.payment) ? value.payment : null
   if (!payment) errors.payment = 'Pilih metode pembayaran.'
   const coupon = text(value.coupon).slice(0, 40)
   if (Object.keys(errors).length) return { errors }

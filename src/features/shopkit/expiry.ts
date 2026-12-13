@@ -8,6 +8,7 @@ import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import { abandonedDue, sendAbandonedReminders } from './abandoned'
 import { queueOrderMail } from './notifications'
+import { checkDue, onlineDue } from './online'
 import { moveOrderStock } from './orders'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'getAlarm' | 'setAlarm' | 'deleteAlarm'>
@@ -58,7 +59,7 @@ export function sendReminders(storage: Storage, now: number) {
 /** Points the alarm at the next expiry, reminder, or mail due, or clears it when nothing is. Shopkit owns the object's alarm. */
 export async function scheduleAlarm(storage: Storage) {
   const expiry = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM shopkit_orders WHERE payment_status IN ${EXPIRING} AND expires_at IS NOT NULL`).one().at
-  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
+  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), onlineDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
   const next = due.length ? Math.min(...due) : null
   const current = await storage.getAlarm()
   if (next === null) { if (current !== null) await storage.deleteAlarm(); return }
@@ -81,8 +82,9 @@ export function expireDue(storage: Storage, now: number): number {
   })
 }
 
-/** The plugin's alarm: expiry and reminders in one step under the write lock, then mail delivery (which takes the lock per step). */
+/** The plugin's alarm: overdue online payments (asking Duitku), expiry and reminders in one step under the write lock, then mail delivery (which takes the lock per step). */
 export async function runAlarm(ctx: RpcContext) {
+  await checkDue(ctx) // first: a payment found now keeps its order from expiring
   await ctx.write(() => {
     const now = Date.now()
     expireDue(ctx.storage, now)

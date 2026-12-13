@@ -1,6 +1,13 @@
-// Payment methods: bank transfer with kode unik, and Bayar di Tempat. Pure: the settings form, its check, and the kode
+// Payment methods: bank transfer with kode unik, Pembayaran Online (Duitku), and Bayar di Tempat. Pure: the settings form, its check, and the kode
 // unik the order write picks.
 import type { FieldErrors } from './contract'
+
+export type PaymentMethod = 'transfer' | 'online' | 'cod'
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = { transfer: 'Transfer Bank', online: 'Pembayaran Online', cod: 'Bayar di Tempat' }
+export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]
+export const isPaymentMethod = (value: unknown): value is PaymentMethod => PAYMENT_METHODS.includes(value as PaymentMethod)
+/** The least Duitku takes, in rupiah. */
+export const ONLINE_MIN = 10_000
 
 export type UniqueCodeMode = 'add' | 'subtract' | 'off'
 export const UNIQUE_CODE_MODES: { value: UniqueCodeMode; label: string }[] = [
@@ -18,7 +25,11 @@ export type PaymentSettings = {
   accounts: BankAccount[]
   cod: boolean
   codNote: string
+  /** Pembayaran Online is offered, once Duitku is set up. */
+  online: boolean
 }
+/** With what the store's Duitku settings are: the mode, or null when the code or key is missing. Never the key. */
+export type PaymentSettingsView = PaymentSettings & { duitku: 'sandbox' | 'production' | null }
 
 export const PAYMENT_LIMITS = { accounts: 10, bank: 40, name: 80, number: 30, instructions: 1000, codNote: 300, uniqueCodeMax: 999 } as const
 export const BANKS = ['BCA', 'BRI', 'BNI', 'Mandiri', 'BSI', 'CIMB Niaga', 'Permata', 'BTN', 'Danamon', 'OCBC', 'Bank Jago', 'SeaBank', 'blu by BCA Digital', 'Jenius']
@@ -51,7 +62,7 @@ export function parsePaymentSettings(value: unknown): { value: PaymentSettings }
   }
   if (!errors.accounts && bankTransfer && accounts.length === 0) errors.accounts = 'Tambahkan paling tidak satu rekening, atau matikan Transfer Bank.'
   if (Object.keys(errors).length) return { errors }
-  return { value: { bankTransfer, instructions, uniqueCode: uniqueCode!, uniqueCodeMax: max as number, accounts, cod: value.cod === true, codNote } }
+  return { value: { bankTransfer, instructions, uniqueCode: uniqueCode!, uniqueCodeMax: max as number, accounts, cod: value.cod === true, codNote, online: value.online === true } }
 }
 
 /**

@@ -4,7 +4,7 @@ import { getSetting } from '@/features/settings/server'
 import type { Product } from './contract'
 import { dayStart } from './report'
 import { ADMIN_PAYMENT_LABELS, SHIPPING_STATUS_LABELS, type PaymentStatus } from './order'
-import { PAYMENT_METHOD_LABELS } from './templates'
+import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './payment'
 import { hasLabelSql, orderLabelsSql } from './labels'
 import { TABS } from './order-admin'
 import type { Group, Opts } from './pricing'
@@ -73,7 +73,7 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
   if (filter.from) { where.push('o.created_at >= ?'); args.push(dayStart(filter.from, timeZone)) }
   if (filter.to) { where.push('o.created_at < ?'); args.push(dayStart(filter.to, timeZone) + 86_400_000) }
   if (filter.label !== null) { where.push(hasLabelSql('o.id')); args.push(filter.label) }
-  type Row = { id: number; number: string; created_at: number; payment_status: PaymentStatus; shipping_status: string; payment_method: 'transfer' | 'cod'
+  type Row = { id: number; number: string; created_at: number; payment_status: PaymentStatus; shipping_status: string; payment_method: PaymentMethod
     name: string; email: string; phone: string; address: string; region_label: string; postal_code: string; pickup: number; shipping_name: string
     subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; refund_amount: number | null
     note: string; staff_note: string; dropship_name: string | null; customer: string | null; items: string | null; qty: number | null; resi: string | null; labels: string | null }

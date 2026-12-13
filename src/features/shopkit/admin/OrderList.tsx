@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
 import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -28,7 +29,7 @@ const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
 
 const FACET_OPTIONS: Facet[] = [
   { id: 'payment', title: 'Status Pembayaran', options: (Object.keys(ADMIN_PAYMENT_LABELS) as PaymentStatus[]).map((value) => ({ value, label: ADMIN_PAYMENT_LABELS[value] })) },
-  { id: 'method', title: 'Metode', options: [{ value: 'transfer', label: 'Transfer Bank' }, { value: 'cod', label: 'Bayar di Tempat' }] },
+  { id: 'method', title: 'Metode', options: PAYMENT_METHODS.map((value) => ({ value, label: PAYMENT_METHOD_LABELS[value] })) },
 ]
 
 const baseColumns: Column<OrderSummary>[] = [

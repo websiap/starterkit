@@ -2,6 +2,7 @@
 // Order > Draft > Buat Draft / Edit Draft (`/admin/order/draft/new`, `/admin/order/draft/edit/:number`): items with a
 // price override, the customer (from the list or typed), the address, Berat, the shipping rate (computed, Gratis
 // Ongkir, or typed), payment, Jadwal, and a staff note. Tetapkan Order turns the saved draft into an order.
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -177,9 +178,10 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
 
     <Card title="Pembayaran dan Jadwal">
       <div role="radiogroup" aria-label="Metode Pembayaran" className="flex gap-2">
-        {([['transfer', 'Transfer Bank'], ['cod', 'Bayar di Tempat']] as const).map(([value, label]) => <Button key={value} type="button" role="radio" aria-checked={form.payment === value}
-          size="sm" variant={form.payment === value ? 'secondary' : 'ghost'} onClick={() => set('payment', value)}>{label}</Button>)}
+        {PAYMENT_METHODS.map((value) => <Button key={value} type="button" role="radio" aria-checked={form.payment === value}
+          size="sm" variant={form.payment === value ? 'secondary' : 'ghost'} onClick={() => set('payment', value)}>{PAYMENT_METHOD_LABELS[value]}</Button>)}
       </div>
+      {errors.payment && <p className="text-sm text-destructive">{errors.payment}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="expire" label="Expired Setelah" error={errors.expireAfter} hint={form.payment === 'cod' ? 'Order Bayar di Tempat tidak expired.' : undefined}>
           <select id="expire" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={String(form.expireAfter)}

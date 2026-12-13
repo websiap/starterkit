@@ -1,5 +1,6 @@
 // The staff form of a Diskon (pure): its input, what the list and form read back, and the checks.
 import type { FieldErrors } from './contract'
+import { isPaymentMethod } from './payment'
 import { DISCOUNT_TYPE_LABELS, SHIPPING_TYPES, type Discount, type DiscountType } from './discounts'
 
 export type DiscountInput = Omit<Discount, 'id'> & { tags: string[]; notes: string }
@@ -43,7 +44,7 @@ export function parseDiscount(value: unknown): { value: DiscountInput } | FieldE
   const minTotal = optional(value.minTotal, 1, L.money), minQty = optional(value.minQty, 1, L.qty)
   if (minTotal === undefined) errors.minTotal = 'Isi total pembelian yang benar.'
   if (minQty === undefined) errors.minQty = 'Isi kuantitas yang benar.'
-  const payment = value.payment === 'transfer' || value.payment === 'cod' ? value.payment : null
+  const payment = isPaymentMethod(value.payment) ? value.payment : null
   const lists = { customerIds: ids(value.customerIds), groupIds: ids(value.groupIds), productIds: ids(value.productIds), catalogIds: ids(value.catalogIds), categoryIds: ids(value.categoryIds) }
   if (Object.values(lists).some((l) => l === null)) return null
   const startsAt = time(value.startsAt), endsAt = time(value.endsAt)

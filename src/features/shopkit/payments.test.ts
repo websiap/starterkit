@@ -26,11 +26,11 @@ describe('payment settings', () => {
   const settings: PaymentSettings = {
     bankTransfer: true, instructions: 'Transfer sesuai total, termasuk kode unik.', uniqueCode: 'add', uniqueCodeMax: 500,
     accounts: [{ id: null, bank: 'BCA', name: 'Toko Berkah', number: '123 456 7890' }, { id: null, bank: 'Mandiri', name: 'Toko Berkah', number: '1300012345678' }],
-    cod: true, codNote: 'Bayar tunai saat barang sampai.',
+    cod: true, online: false, codNote: 'Bayar tunai saat barang sampai.',
   }
 
   it('starts with bank transfer on and no accounts, and saves accounts keeping their ids', async () => {
-    expect(await (await call(P, { cookie: admin })).json()).toEqual({ bankTransfer: true, instructions: '', uniqueCode: 'add', uniqueCodeMax: 999, accounts: [], cod: false, codNote: '' })
+    expect(await (await call(P, { cookie: admin })).json()).toEqual({ bankTransfer: true, instructions: '', uniqueCode: 'add', uniqueCodeMax: 999, accounts: [], cod: false, codNote: '', online: false, duitku: null })
     const saved = await (await call(P, { method: 'PUT', cookie: admin, body: settings })).json<PaymentSettings>()
     expect(saved).toMatchObject({ ...settings, accounts: settings.accounts.map((a) => ({ ...a, id: expect.any(Number) })) })
     const [bca, mandiri] = saved.accounts

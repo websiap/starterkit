@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The invoice page's actions: Konfirmasi Pembayaran (with an optional proof image), Batalkan Pesanan, Minta Refund.
-import { useRef, useState, type ReactNode } from 'react'
+import { checkPayment, openPayment } from './online'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -12,15 +13,18 @@ import { compressImage } from '../image'
 import { REFUND_REASON_MAX, type StoreInvoice } from '../order'
 import { BANKS } from '../payment'
 
-export type InvoiceIsland = Pick<StoreInvoice, 'number' | 'can' | 'accounts' | 'total'> & { secret: string; today: string }
+export type InvoiceIsland = Pick<StoreInvoice, 'number' | 'can' | 'accounts' | 'total'> & { secret: string; today: string
+  /** The buyer just came back from Duitku's page. */
+  returned: boolean }
 
 type Answer = { ok?: true; error?: string; errors?: Record<string, string> }
 const done = (message: string) => { toast.success(message); setTimeout(() => window.location.reload(), 700) }
 
 export function InvoiceActions({ data }: { data: InvoiceIsland }) {
   const [open, setOpen] = useState<'report' | 'cancel' | 'refund' | null>(null)
-  if (!data.can.report && !data.can.cancel && !data.can.refund) return null
+  if (!data.can.pay && !data.can.report && !data.can.cancel && !data.can.refund) return null
   return <div className="space-y-3">
+    {data.can.pay && <PayOnline data={data} />}
     <div className="flex flex-wrap gap-2">
       {data.can.report && <Button size="lg" className="h-11 flex-1 sm:flex-none" variant={open === 'report' ? 'secondary' : 'default'} onClick={() => setOpen(open === 'report' ? null : 'report')}>Konfirmasi Pembayaran</Button>}
       {data.can.refund && <Button size="lg" variant="outline" className="h-11" onClick={() => setOpen(open === 'refund' ? null : 'refund')}>Minta Refund</Button>}
@@ -29,6 +33,45 @@ export function InvoiceActions({ data }: { data: InvoiceIsland }) {
     {open === 'report' && <ReportForm data={data} onClose={() => setOpen(null)} />}
     {open === 'cancel' && <CancelBox data={data} onClose={() => setOpen(null)} />}
     {open === 'refund' && <RefundForm data={data} onClose={() => setOpen(null)} />}
+  </div>
+}
+
+/** Bayar Sekarang opens Duitku's page. Back from it, the page asks a few times whether the payment arrived, then reloads. */
+function PayOnline({ data }: { data: InvoiceIsland }) {
+  const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState(data.returned)
+  const paid = () => { const url = new URL(window.location.href); url.search = `?s=${encodeURIComponent(data.secret)}`; window.location.replace(url) }
+
+  useEffect(() => {
+    if (!data.returned) return
+    let stop = false
+    void (async () => {
+      for (let i = 0; i < 5 && !stop; i++) {
+        if (await checkPayment(data.number, data.secret).catch(() => false)) return paid()
+        await new Promise((r) => setTimeout(r, 4000))
+      }
+      if (!stop) setChecking(false)
+    })()
+    return () => { stop = true }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function pay() {
+    setBusy(true)
+    try { window.location.href = await openPayment(data.number, data.secret) }
+    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal membuka halaman pembayaran.'); setBusy(false) }
+  }
+  async function check() {
+    setChecking(true)
+    try { if (await checkPayment(data.number, data.secret)) return paid(); toast.info('Pembayaran belum kami terima. Kalau baru saja membayar, tunggu sebentar lalu cek lagi.') }
+    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal mengecek status.') }
+    setChecking(false)
+  }
+  return <div className="space-y-2">
+    <div className="flex flex-wrap gap-2">
+      <Button size="lg" className="h-11 flex-1 sm:flex-none" disabled={busy} onClick={() => void pay()}>{busy && <Loader2 className="animate-spin" />}Bayar Sekarang</Button>
+      <Button size="lg" variant="outline" className="h-11" disabled={checking} onClick={() => void check()}>{checking && <Loader2 className="animate-spin" />}Cek Status</Button>
+    </div>
+    {checking && <p role="status" className="text-sm text-muted-foreground">Mengecek pembayaranmu…</p>}
   </div>
 }
 

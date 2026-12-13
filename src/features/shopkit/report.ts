@@ -1,5 +1,6 @@
 // Laporan Penjualan: the query, the answer, and the labels. Pure: shared by the admin page, the routes, and the
 // Durable Object (reports.ts).
+import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './payment'
 
 /** Data (Berdu's): Produk dikurangi Diskon / Harga Total / Laba dikurangi Diskon / Jumlah Order. */
 export type ReportData = 'products' | 'total' | 'profit' | 'orders'
@@ -14,8 +15,8 @@ export type ReportShipping = 'all' | 'unshipped' | 'shipped' | 'delivered' | 're
 export const REPORT_SHIPPING_LABELS: Record<ReportShipping, string> = {
   all: 'Semua', unshipped: 'Belum Dikirim', shipped: 'Terkirim', delivered: 'Semua Sampai', returned: 'Retur',
 }
-export type ReportMethod = 'all' | 'transfer' | 'cod'
-export const REPORT_METHOD_LABELS: Record<ReportMethod, string> = { all: 'Semua metode', transfer: 'Transfer Bank', cod: 'Bayar di Tempat' }
+export type ReportMethod = 'all' | PaymentMethod
+export const REPORT_METHOD_LABELS: Record<ReportMethod, string> = { all: 'Semua metode', ...PAYMENT_METHOD_LABELS }
 
 /** Payment statuses that count as a failed order, left out of "Semua kecuali gagal" and of Home's sales. */
 export const FAILED_STATUSES = ['failed', 'rejected', 'cancelled', 'expired', 'refunded'] as const

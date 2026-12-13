@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Diskon > Tambah / Edit (`/admin/discount/new`, `/admin/discount/edit/I-xxxxx`): Jenis Diskon, Batasi dengan Kondisi,
 // Jadwal, and Batas Penggunaan. A code makes it a kupon; without one it applies by itself when its conditions hold.
+import { isPaymentMethod, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
 import { allowed } from '../access-client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -141,8 +142,8 @@ function DiscountForm({ discount }: { discount?: DiscountDetail }) {
             <Field id="minTotal" label="Total pembelian minimal (Rp)" error={errors.minTotal}><NumberInput id="minTotal" value={form.minTotal} onChange={(v) => set('minTotal', v)} /></Field>
             <Field id="minQty" label="Kuantitas minimal" error={errors.minQty}><NumberInput id="minQty" value={form.minQty} onChange={(v) => set('minQty', v)} /></Field>
             <Field id="payment" label="Metode pembayaran">
-              <Select id="payment" value={form.payment ?? ''} onChange={(v) => set('payment', v === 'transfer' || v === 'cod' ? v : null)}
-                options={[{ value: '', label: 'Semua metode' }, { value: 'transfer', label: 'Transfer Bank' }, { value: 'cod', label: 'Bayar di Tempat' }]} />
+              <Select id="payment" value={form.payment ?? ''} onChange={(v) => set('payment', isPaymentMethod(v) ? v : null)}
+                options={[{ value: '', label: 'Semua metode' }, ...PAYMENT_METHODS.map((value) => ({ value, label: PAYMENT_METHOD_LABELS[value] }))]} />
             </Field>
           </div>
           <Group label="Pelanggan terpilih" hint="Hanya pelanggan atau grup reseller ini yang mendapat diskon.">

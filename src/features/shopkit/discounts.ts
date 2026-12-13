@@ -1,5 +1,6 @@
 // Diskon (pure): which discounts a cart gets and how much, as Berdu's seven types and conditions. The order write
 // and the checkout preview call it with the same facts, so the buyer sees what the order will charge.
+import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './payment'
 import { rupiah } from './format'
 
 export type DiscountType = 'amount' | 'percent' | 'per_item' | 'free_product' | 'free_shipping' | 'shipping_amount' | 'shipping_percent'
@@ -23,7 +24,7 @@ export type Discount = {
   // Batasi dengan Kondisi. Empty lists mean no limit.
   minTotal: number | null
   minQty: number | null
-  payment: 'transfer' | 'cod' | null
+  payment: PaymentMethod | null
   customerIds: number[]
   groupIds: number[]
   productIds: number[]
@@ -45,7 +46,7 @@ export type DiscountContext = {
   lines: DiscountLine[]
   /** Null while it is not known (no kecamatan yet, or Menunggu Ongkir): shipping discounts take nothing. */
   shippingCost: number | null
-  payment: 'transfer' | 'cod' | null
+  payment: PaymentMethod | null
   customerId: number | null
   groupId: number | null
   now: number
@@ -86,7 +87,7 @@ export function whyNot(d: Discount, ctx: DiscountContext): string | null {
   const total = ctx.lines.reduce((sum, l) => sum + l.price * l.qty, 0)
   if (d.minTotal !== null && total < d.minTotal) return `Kupon ini berlaku untuk pembelian minimal ${rupiah(d.minTotal)}.`
   if (d.minQty !== null && lines.reduce((sum, l) => sum + l.qty, 0) < d.minQty) return `Kupon ini berlaku untuk minimal ${d.minQty} barang.`
-  if (d.payment !== null && ctx.payment !== d.payment) return `Kupon ini hanya untuk pembayaran ${d.payment === 'cod' ? 'Bayar di Tempat' : 'Transfer Bank'}.`
+  if (d.payment !== null && ctx.payment !== d.payment) return `Kupon ini hanya untuk pembayaran ${PAYMENT_METHOD_LABELS[d.payment]}.`
   return null
 }
 

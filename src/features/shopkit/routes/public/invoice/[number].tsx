@@ -27,7 +27,7 @@ export const GET: Handler<Env> = async (c) => {
   const waiting = invoice.paymentStatus === 'unpaid'
   const whatsapp = whatsappLink(general.storePhone, `Halo, saya mau tanya pesanan #${invoice.number}.`)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: general.timezone }).format(Date.now())
-  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, today }
+  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, today, returned: c.req.query('bayar') !== undefined }
   const report = invoice.payment
   const copy = (value: string, label = 'Salin') => <button type="button" data-copy={value} class="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">{label}</button>
 
@@ -46,10 +46,17 @@ export const GET: Handler<Env> = async (c) => {
 
     {invoice.paymentStatus === 'awaiting_shipping_cost' && <section class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
       <h2 class="font-semibold">Menunggu ongkos kirim</h2>
-      <p class="mt-1 text-sm">Staf toko sedang menghitung ongkos kirim. Setelah itu total pembayaran dan rekening tujuan tampil di halaman ini.</p>
+      <p class="mt-1 text-sm">Staf toko sedang menghitung ongkos kirim. Setelah itu total dan cara membayar tampil di halaman ini.</p>
     </section>}
 
-    {waiting && invoice.total !== null && <section class="space-y-4 rounded-xl border bg-card p-5">
+    {waiting && invoice.total !== null && invoice.paymentMethod === 'online' && <section class="space-y-1 rounded-xl border bg-card p-5">
+      <p class="text-sm text-muted-foreground">Total yang harus dibayar</p>
+      <p class="text-3xl font-semibold tabular-nums">{rupiah(invoice.total)}</p>
+      {invoice.expiresAt && <p class="text-sm font-medium text-amber-700">Bayar sebelum {when(invoice.expiresAt)}</p>}
+      <p class="text-sm text-muted-foreground">{invoice.can.pay ? 'Pilih QRIS, virtual account, atau e-wallet di halaman pembayaran Duitku. Status pesanan berubah sendiri setelah dibayar.' : 'Pembayaran online sedang tidak tersedia. Hubungi toko untuk cara membayar lain.'}</p>
+    </section>}
+
+    {waiting && invoice.total !== null && invoice.paymentMethod === 'transfer' && <section class="space-y-4 rounded-xl border bg-card p-5">
       <div class="space-y-1">
         <p class="text-sm text-muted-foreground">Total yang harus ditransfer</p>
         <div class="flex flex-wrap items-center gap-3"><p class="text-3xl font-semibold tabular-nums">{rupiah(invoice.total)}</p>{copy(String(invoice.total), 'Salin jumlah')}</div>
@@ -67,6 +74,11 @@ export const GET: Handler<Env> = async (c) => {
       <h2 class="font-semibold">Konfirmasi pembayaran terkirim</h2>
       <p class="text-sm">Toko sedang mengecek transfer {rupiah(report.amount)} dari {report.fromBank} a.n. {report.fromName} ke {report.toBank} {report.toNumber} ({report.transferDate}). Status pesanan berubah setelah pembayaran dikonfirmasi.</p>
       {report.proof && <a href={mediaUrl(report.proof)} target="_blank" rel="noopener" class="inline-block text-sm underline">Lihat bukti transfer</a>}
+    </section>}
+
+    {invoice.paymentStatus === 'confirmable' && !report && <section class="rounded-xl border border-sky-200 bg-sky-50 p-5 text-sm text-sky-950">
+      <h2 class="text-base font-semibold">Pembayaran sedang dicek</h2>
+      <p class="mt-1">Pembayaranmu sudah masuk, tetapi jumlahnya berbeda dari total pesanan. Toko akan mengeceknya.</p>
     </section>}
 
     {invoice.paymentStatus === 'refund_requested' && <section class="space-y-1 rounded-xl border bg-card p-5">
@@ -91,7 +103,7 @@ export const GET: Handler<Env> = async (c) => {
 
     {invoice.paymentStatus === 'cancelled' && <section class="rounded-xl border bg-muted/50 p-5 text-sm">Pesanan ini sudah dibatalkan.</section>}
 
-    {(invoice.can.report || invoice.can.cancel || invoice.can.refund) && <Island page="invoice"><span /></Island>}
+    {(invoice.can.pay || invoice.can.report || invoice.can.cancel || invoice.can.refund) && <Island page="invoice"><span /></Island>}
 
     {invoice.digital && <section class="rounded-xl border bg-card p-5" id="produk-digital">
       <h2 class="font-semibold">Produk Digital</h2>

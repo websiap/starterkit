@@ -46,7 +46,7 @@ Some return as later options (PLAN.md, "Later").
 | Online booking, pickup, live tracking, AWB print for JNE | Later / partly | Provider order API is possible later; tracking link per courier first. |
 | COD | Later | Only as "Bayar di Tempat" marked by staff (own delivery); no courier COD. |
 | Bank transfer with kode unik, buyer "Konfirmasi Pembayaran" with proof, staff confirm | Yes | Core. |
-| Payment gateway (Duitku/Midtrans/iPaymu) | Later | Duitku first, copying `usecase/event`'s pattern. |
+| Payment gateway (Duitku/Midtrans/iPaymu) | Done (Duitku) | Pembayaran Online: Duitku's hosted page (QRIS, VA, e-wallet). |
 | Automatic transfer check (cekmutasi) | Later | Option: a QRIS bridge like `usecase/qris-bridge`. |
 | Order statuses (payment, shipping, stock, print), history, expiry, reminders | Yes | Same names. |
 | Kirim Barang (all/partial), resi, Retur, Refund, refund requests from buyers | Yes | |
@@ -340,8 +340,9 @@ Decided 2026-12-12: bank transfer only in the core (plus Bayar di Tempat for own
   unpaid orders in the same write that creates the order.
 - **Buyer confirmation** moves the order to Bisa Dikonfirmasi; staff confirm (Terbayar) or reject the report (back to
   Belum Dibayar).
-- **Later**: Duitku (copy `usecase/event`'s and `usecase/infaqlink`'s pattern: signed callback through `serverApi`,
-  amount check, status check), automatic matching with a QRIS bridge.
+- **Pembayaran Online** (Duitku, `duitku.ts`, `online.ts`): no kode unik, at least Rp10.000. A signed callback, the buyer's
+  return, or the alarm leads to a status question to Duitku; only its answer marks the order Terbayar.
+- **Later**: automatic matching with a QRIS bridge.
 
 ## Import and export (migration from Berdu)
 
@@ -394,7 +395,7 @@ the store's time zone. Public codes (`P-…`, `C-…`) are random base-62 string
 ## Server shape
 
 - One plugin `src/features/shopkit/`: migrations `shopkit_000N_*`, RPC methods `shopkit*`, `alarm` (expiry,
-  reminders, mail retries via `deliverDue`), `serverApi` later for gateway callbacks. Topic files: `products.ts`,
+  reminders, mail retries via `deliverDue`), `serverApi` (`/api/webhook/duitku`, payment callbacks). Topic files: `products.ts`,
   `pricing.ts` (pure), `stock.ts`, `customers.ts`, `cart.ts`/`checkout.ts`, `orders.ts`, `discounts.ts` (pure
   evaluation + storage), `shipping.ts`, `regions.ts`, `templates.ts` (pure rendering), `reports.ts`, `imports.ts`.
 - Admin pages under `routes/admin/…` (URL shapes above), storefront under `routes/public/…`, customer and checkout
