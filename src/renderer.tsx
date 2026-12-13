@@ -29,7 +29,7 @@ export const renderer = jsxRenderer(({ children }) => {
     <html lang="id">
       <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
         <title>{siteTitle(c.get('publicSettings'))}</title>
         {spa && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
         <ViteClient />
