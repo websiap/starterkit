@@ -12,7 +12,8 @@ Updated 2026-12-13.
 
 1. The owner chooses the short domain. It is inside every QR code, so this comes before printing.
 2. With the owner's OK: push the branch, `bun run deploy`, add the custom domain, set **Pengaturan → Link pendek**.
-3. Check what local workerd cannot show: city and country on a real phone, a WhatsApp preview not being counted, a scan with an Android phone and an iPhone, and the rows written in the Cloudflare dashboard.
+3. Turn on MCP and connect Claude: only the MCP Inspector has been tried (it passed), and the starter has never been verified with the real Claude or ChatGPT.
+4. Check what local workerd cannot show: city and country on a real phone, a WhatsApp preview not being counted, a scan with an Android phone and an iPhone, and the rows written in the Cloudflare dashboard.
 
 ## What exists
 

@@ -68,3 +68,4 @@ Expiry and passwords, CSV import and export, UTM builder, QR logo, QR batches, p
 
 - 2026-12-13: project named and created; routing and write cost proven with a temporary plugin (removed); documents written. The owner narrowed the scope to personal use, so ownership rules and the release to the installer were dropped.
 - 2026-12-13: phases 1 to 4 built, and phase 5 up to the deploy. The write-cost test caught a third row per visit from `AUTOINCREMENT`; ids are now worked out by the code.
+- 2026-12-13: MCP checked with the real Inspector (2.16.0) over HTTP: consent, the four tools, a conflict shown as a tool error, and a revoked connection refused. `short_url` now falls back to the MCP address, because a bare path is useless to an AI app. Claude itself is not checked yet; it needs the deployed HTTPS address.

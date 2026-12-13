@@ -15,8 +15,11 @@ const run = (who: ToolCaller, name: string, args: unknown = {}) => callTool(tool
 it('creates, lists, edits and measures links', async () => {
   const { cookie } = await bootstrapAdmin()
   const me = await callerOf(cookie)
+  // MCP cannot be on without its own address, which short links fall back to until a short domain is set.
+  const saved = await call('/api/admin/settings/mcp', { method: 'PUT', cookie, body: { changes: { 'mcp.baseUrl': 'https://app.contoh.id' } } })
+  expect(saved.status).toBe(200)
   const created = await run(me, 'pintaslink.create', { destination: 'example.org/a', code: 'Promo', tags: ['ig'] })
-  expect(created).toMatchObject({ ok: true, data: { code: 'promo', short_url: '/promo', destination: 'https://example.org/a', tags: ['ig'] } })
+  expect(created).toMatchObject({ ok: true, data: { code: 'promo', short_url: 'https://app.contoh.id/promo', destination: 'https://example.org/a', tags: ['ig'] } })
   const { id } = (created as unknown as { data: { id: number } }).data
 
   await call('/api/admin/settings/pintaslink', { method: 'PUT', cookie, body: { changes: { 'pintaslink.baseUrl': 'https://go.contoh.id' } } })

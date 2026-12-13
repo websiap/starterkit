@@ -70,6 +70,7 @@ const plugin = definePlugin({
   ],
   rpc: {
     pintaslinkList: read(({ sql }: RpcContext, search: string) => links.listLinks(sql, search)),
+    pintaslinkBase: read(({ sql }: RpcContext) => links.shortBase(sql)),
     pintaslinkTags: read(({ sql }: RpcContext) => links.listTags(sql)),
     pintaslinkGet: read(({ sql }: RpcContext, id: number) => links.getLink(sql, id)),
     pintaslinkResolve: read(({ sql }: RpcContext, code: string) => links.resolve(sql, code)),

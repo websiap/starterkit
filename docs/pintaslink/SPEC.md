@@ -159,7 +159,7 @@ All need a session (the starter's default).
 | `GET /api/pintaslink/stats` | overview |
 | `GET /api/pintaslink/tags` | tags in use |
 
-MCP tools, for the admin only: `pintaslink.list`, `create`, `update`, `stats`. Deleting stays in the app, because it ends printed QR codes and cannot be undone.
+MCP tools, for the admin only: `pintaslink.list`, `create`, `update`, `stats`. Their `short_url` uses `pintaslink.baseUrl`, else the MCP address (`mcp.baseUrl`). Deleting stays in the app, because it ends printed QR codes and cannot be undone.
 
 RPC methods are prefixed `pintaslink`. Listing, resolve and statistics are `read`; creating, editing, deleting and recording are `write`.
 

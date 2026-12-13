@@ -8,9 +8,8 @@ import { DIMENSIONS, isDay, LINK_LIMITS, LINK_STATES, parseLinkInput, parseLinkP
 type LinkView = Pick<Link, 'id' | 'code' | 'destination' | 'title' | 'state' | 'tags' | 'clicks' | 'scans' | 'created_at'> & { short_url: string }
 type Database = Parameters<ReturnType<typeof defineTool>['run']>[0]
 
-/** Short links start with the domain setting; without one only the path is known here. */
 const viewer = async (db: Database) => {
-  const base = String((await db.publicSettings())['pintaslink.baseUrl'] ?? '')
+  const base = await db.pintaslinkBase()
   return ({ id, code, destination, title, state, tags, clicks, scans, created_at }: Link): LinkView =>
     ({ id, code, short_url: `${base}/${code}`, destination, title, state, tags: [...tags], clicks, scans, created_at })
 }
@@ -18,7 +17,7 @@ const viewer = async (db: Database) => {
 const linkProperties = {
   id: { type: 'integer' },
   code: { type: 'string' },
-  short_url: { type: 'string', description: 'The short link. Only a path such as "/promo" when the owner has not set a short domain.' },
+  short_url: { type: 'string', description: 'The short link to share.' },
   destination: { type: 'string' },
   title: { type: 'string' },
   state: { type: 'string', enum: LINK_STATES },

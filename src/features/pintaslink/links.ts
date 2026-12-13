@@ -77,9 +77,12 @@ export function randomCode(): string {
 
 const taken = (sql: SqlStorage, code: string) => sql.exec('SELECT 1 FROM pintaslink_links WHERE code = ?', code).toArray().length > 0
 
+/** The address short links start with, for callers outside a page (MCP): the setting, else the app's own MCP address. */
+export const shortBase = (sql: SqlStorage) => getSetting(sql, 'pintaslink.baseUrl') || getSetting(sql, 'mcp.baseUrl').replace(/\/$/, '')
+
 /** A link to this app's own short domain could lead to itself, over and over. `host` is the one the request came to. */
 function ownAddress(sql: SqlStorage, destination: string, host: string): boolean {
-  const base = getSetting(sql, 'pintaslink.baseUrl')
+  const base = shortBase(sql)
   const target = new URL(destination).host
   return target === host || (base !== '' && target === new URL(base).host)
 }
