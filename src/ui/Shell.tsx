@@ -29,7 +29,8 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { clientModules, clients } from '@/ui/clients'
+import { accountRoleLabel, areaLayout, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -41,10 +42,7 @@ type Area = {
   routes: RouteObject[]
 }
 
-const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
-/** The enabled clients' hooks (start, session, offlineUser, logout, roleLabel), in order. */
-const clients = clientHooks(clientModules, PROJECT)
 const accountItems = clients.flatMap(client => client.account ? [client.account] : [])
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
