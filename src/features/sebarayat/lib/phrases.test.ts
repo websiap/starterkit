@@ -53,13 +53,15 @@ describe('video phrase & timing helpers', () => {
     expect(est[3].endMs).toBe(4000)
 
     const parsed = parseQuranComSegments(
-      [[1, 0, 900], [2, 900, 1700], [3, 1700, 3200]],
+      [[0, 1, 80, 900], [1, 2, 900, 1700], [2, 3, 1700, 3200]],
       words,
       4000,
     )
-    expect(parsed[0]).toEqual({ startMs: 0, endMs: 900 })
+    expect(parsed[0]).toEqual({ startMs: 80, endMs: 900 })
     expect(parsed[2]).toEqual({ startMs: 1700, endMs: 3200 })
-    expect(parsed[3].endMs).toBeGreaterThanOrEqual(3200)
+    // End medallion inherits final spoken word's startMs so they appear together
+    expect(parsed[3].startMs).toBe(1700)
+    expect(parsed[3].endMs).toBe(4000)
   })
 
   it('resolves cover and verse timestamps accurately', () => {

@@ -265,45 +265,61 @@ export default function VideoEditor() {
       const durations: number[] = []
       const timings: WordTiming[][] = []
 
-      // Optional Quran.com word segments lookup
-      let qcomSegmentsByKey = new Map<string, number[][]>()
+      // Optional Quran.com word segments + matching Quran.com MP3 URL so audio & timestamps match 100%
+      const qcomByKey = new Map<string, { segments?: number[][]; url?: string }>()
       if (timingSource === 'quran_com' && activeReciter.quranComId) {
         try {
-          const url = `https://api.quran.com/api/v4/recitations/${activeReciter.quranComId}/by_chapter/${range.surah}?per_page=300`
-          const r = await fetch(url)
-          if (r.ok) {
+          let page = 1
+          while (page <= 6) {
+            const url = `https://api.quran.com/api/v4/recitations/${activeReciter.quranComId}/by_chapter/${range.surah}?fields=segments&per_page=50&page=${page}`
+            const r = await fetch(url)
+            if (!r.ok) break
             const j = (await r.json()) as {
-              audio_files?: Array<{ verse_key: string; segments?: number[][] }>
+              audio_files?: Array<{ verse_key: string; url?: string; segments?: number[][] }>
+              pagination?: { next_page: number | null }
             }
             for (const f of j.audio_files ?? []) {
-              if (f.segments) qcomSegmentsByKey.set(f.verse_key, f.segments)
+              const fullUrl = f.url
+                ? f.url.startsWith('http')
+                  ? f.url
+                  : `https://verses.quran.com/${f.url.replace(/^\/+/, '')}`
+                : undefined
+              qcomByKey.set(f.verse_key, { segments: f.segments, url: fullUrl })
             }
+            if (!j.pagination?.next_page) break
+            page = j.pagination.next_page
           }
-        } catch { /* fallback to estimate */ }
+        } catch { /* fallback to EveryAyah + estimate */ }
       }
 
       for (let i = 0; i < selectedVerses.length; i++) {
         if (!active) break
         const v = selectedVerses[i]
-        const mp3Url = buildVerseAudioUrl(activeReciter.audioBaseUrl, range.surah, v.a)
+        const qcom = qcomByKey.get(`${range.surah}:${v.a}`)
+        const candidates = [
+          ...(qcom?.url ? [qcom.url] : []),
+          buildVerseAudioUrl(activeReciter.audioBaseUrl, range.surah, v.a),
+        ]
         let buf: AudioBuffer | null = null
-        try {
-          const res = await fetch(mp3Url)
-          if (res.ok) {
-            const arr = await res.arrayBuffer()
-            buf = await ctx.decodeAudioData(arr)
-          }
-        } catch { /* fallback to estimated duration */ }
+        for (const mp3Url of candidates) {
+          try {
+            const res = await fetch(mp3Url)
+            if (res.ok) {
+              const arr = await res.arrayBuffer()
+              buf = await ctx.decodeAudioData(arr)
+              break
+            }
+          } catch { /* try next candidate */ }
+        }
 
         const durMs = buf ? Math.round(buf.duration * 1000) : Math.max(3500, v.w.length * 650)
         decoded.push(buf)
         durations.push(durMs)
 
         const phraseWords = v.w.map((w) => ({ uthmani: w[2], isEnd: w[3] === 1 }))
-        const segs = qcomSegmentsByKey.get(`${range.surah}:${v.a}`)
         timings.push(
-          timingSource === 'quran_com' && segs
-            ? parseQuranComSegments(segs, phraseWords, durMs)
+          timingSource === 'quran_com' && qcom?.segments
+            ? parseQuranComSegments(qcom.segments, phraseWords, durMs)
             : estimateWordTimings(phraseWords, durMs),
         )
         if (active) setAudioStatus(`Memuat murottal ${activeReciter.name}… ${i + 1}/${selectedVerses.length} ayat`)
@@ -962,7 +978,7 @@ export default function VideoEditor() {
                       </label>
                       <label className="inline-flex items-center gap-2">
                         <input type="checkbox" checked={wordGlow} onChange={(e) => setWordGlow(e.target.checked)} />
-                        Indikator emas progres bacaan
+                        Kata yang sedang dibaca menyala emas
                       </label>
                       <label className="inline-flex items-center gap-2">
                         <input type="checkbox" checked={perPhraseTranslation} onChange={(e) => setPerPhraseTranslation(e.target.checked)} />

@@ -221,87 +221,8 @@ function verseFadeOpacity(localMs: number, durationMs: number, hasNext: boolean)
     return
   }
 
-  // Mode C: Phrases follow recitation (Reel style + optional word-by-word reveal & golden glow)
-  const phrases = track.phrases.length > 0 ? track.phrases : [{ startWord: 0, endWord: Math.max(0, track.verse.w.length - 1) }]
-  const timings = track.wordTimings
-
-  // Determine active word index & active phrase index
-  let activeWordIdx = 0
-  for (let i = 0; i < timings.length; i++) {
-    if (frame.localMs >= timings[i].startMs) activeWordIdx = i
-  }
-
-  let activePhraseIdx = 0
-  if (track.phraseStartMs && track.phraseStartMs.length === phrases.length) {
-    for (let i = 0; i < track.phraseStartMs.length; i++) {
-      if (frame.localMs >= track.phraseStartMs[i]) activePhraseIdx = i
-    }
-  } else {
-    for (let i = 0; i < phrases.length; i++) {
-      if (activeWordIdx >= phrases[i].startWord && activeWordIdx <= phrases[i].endWord) {
-        activePhraseIdx = i
-        break
-      }
-    }
-  }
-
-  const phrase = phrases[activePhraseIdx] ?? phrases[0]
-  const transSeg = state.perPhraseTranslation
-    ? (track.transSegments[activePhraseIdx] ?? null)
-    : null
-
-  // If wordByWord is on, reveal words progressively up to activeWordIdx inside the phrase
-  const visibleEnd = state.wordByWord
-    ? Math.max(phrase.startWord, Math.min(phrase.endWord, activeWordIdx))
-    : phrase.endWord
-
-  renderImageToCanvas(canvas, {
-    surah: state.surah,
-    surahName: state.surahName,
-    surahArabic: state.surahArabic,
-    from: track.verse.a,
-    to: track.verse.a,
-    verses: [track.verse],
-    loadedQcfPages,
-    sourceCredit: state.sourceCredit,
-    siteTitle: state.siteTitle,
-    design: animatedDesign,
-    bgImage,
-    logoImage,
-    arabicExcerpt: { start: phrase.startWord, end: visibleEnd },
-    translationExcerpt: transSeg ? { start: transSeg.startWord, end: transSeg.endWord } : null,
-  })
-
-  // Optional golden glow overlay on the active word when wordGlow is enabled
-  if (state.wordGlow && activeWordIdx >= phrase.startWord && activeWordIdx <= visibleEnd) {
-    const ctx = canvas.getContext('2d')
-    const wObj = track.verse.w[activeWordIdx]
-    if (ctx && wObj) {
-      const hasQcf = loadedQcfPages.has(wObj[1])
-      ctx.save()
-      ctx.fillStyle = '#f7d154'
-      ctx.shadowColor = 'rgba(247, 209, 84, 0.75)'
-      ctx.shadowBlur = 18
-      ctx.font = `600 24px system-ui, sans-serif`
-      ctx.textAlign = 'center'
-      ctx.globalAlpha = 0.85
-      // Subtle golden progress bar at the bottom of the verse block
-      const barW = Math.round(canvas.width * 0.28)
-      const barX = (canvas.width - barW) / 2
-      const barY = canvas.height - 102
-      ctx.fillStyle = 'rgba(255,255,255,0.16)'
-      ctx.beginPath()
-      ctx.roundRect(barX, barY, barW, 5, 3)
-      ctx.fill()
-      ctx.fillStyle = '#f7d154'
-      ctx.beginPath()
-      ctx.roundRect(barX, barY, Math.max(8, barW * frame.verseProgress), 5, 3)
-      ctx.fill()
-      if (!hasQcf) ctx.restore()
-      else ctx.restore()
-    }
-  }
-
+  // Mode C: Phrases follow recitation (locked layout, smooth word fade-in + golden glow, smooth phrase transitions)
+  renderPhraseFrame(canvas, state, animatedDesign, track, frame.verseIndex, frame.localMs)
   applyMovingShimmerAndBgVideo(canvas, state, globalProgress)
 }
 
@@ -331,6 +252,332 @@ function applyMovingShimmerAndBgVideo(
   ctx.fillStyle = g
   ctx.fillRect(0, 0, w, h)
   ctx.restore()
+}
+
+function parseHexColor(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim()
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16) || 255,
+      parseInt(clean[1] + clean[1], 16) || 255,
+      parseInt(clean[2] + clean[2], 16) || 255,
+    ]
+  }
+  if (clean.length >= 6) {
+    return [
+      parseInt(clean.slice(0, 2), 16) || 255,
+      parseInt(clean.slice(2, 4), 16) || 255,
+      parseInt(clean.slice(4, 6), 16) || 255,
+    ]
+  }
+  return [255, 255, 255]
+}
+
+function lerpColor(baseHex: string, targetRgb: [number, number, number], t: number): string {
+  const c = Math.max(0, Math.min(1, t))
+  const [r0, g0, b0] = parseHexColor(baseHex)
+  const r = Math.round(r0 + (targetRgb[0] - r0) * c)
+  const g = Math.round(g0 + (targetRgb[1] - g0) * c)
+  const b = Math.round(b0 + (targetRgb[2] - b0) * c)
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t))
+  return c * c * (3 - 2 * c)
+}
+
+/**
+ * Renders Reel-style "Phrases follow recitation" with:
+ * - Locked layout for the entire phrase (zero horizontal jump as words appear)
+ * - Per-word smooth fade-in (180ms) at its exact timing
+ * - Per-word golden glow & smooth color blend while recited
+ * - Smooth phrase-level fade-in/fade-out between phrases and verses
+ */
+function renderPhraseFrame(
+  canvas: HTMLCanvasElement,
+  state: VideoRenderState,
+  design: ImageDesign,
+  track: VerseVideoTrack,
+  verseIndex: number,
+  localMs: number,
+): void {
+  // Steady background, photo/overlay, logo, social block, and required source footer
+  renderImageToCanvas(canvas, {
+    surah: state.surah,
+    surahName: state.surahName,
+    surahArabic: state.surahArabic,
+    from: track.verse.a,
+    to: track.verse.a,
+    verses: [],
+    loadedQcfPages: state.loadedQcfPages,
+    sourceCredit: state.sourceCredit,
+    siteTitle: state.siteTitle,
+    design: { ...design, showReference: false, showSurahCalligraphy: false },
+    bgImage: state.bgImage,
+    logoImage: state.logoImage,
+    arabicExcerpt: null,
+    translationExcerpt: null,
+  })
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  const v = track.verse
+  const phrases = track.phrases.length > 0 ? track.phrases : [{ startWord: 0, endWord: Math.max(0, v.w.length - 1) }]
+  const timings = track.wordTimings
+
+  // Compute start/end window for each phrase
+  const phraseStarts = phrases.map((p, idx) => {
+    if (track.phraseStartMs && track.phraseStartMs.length === phrases.length) return track.phraseStartMs[idx]
+    return timings[p.startWord]?.startMs ?? 0
+  })
+  const phraseEnds = phrases.map((_, idx) =>
+    idx < phrases.length - 1 ? phraseStarts[idx + 1] : track.durationMs,
+  )
+
+  let activePhraseIdx = 0
+  for (let i = 0; i < phrases.length; i++) {
+    if (localMs >= phraseStarts[i]) activePhraseIdx = i
+  }
+
+  const phrase = phrases[activePhraseIdx] ?? phrases[0]
+  const pStart = phraseStarts[activePhraseIdx] ?? 0
+  const pEnd = phraseEnds[activePhraseIdx] ?? track.durationMs
+  const pDur = Math.max(300, pEnd - pStart)
+  const hasNext = activePhraseIdx < phrases.length - 1 || verseIndex < state.tracks.length - 1
+
+  // Smooth phrase-level fade-in / fade-out
+  const fadeInMs = Math.min(220, pDur * 0.25)
+  const fadeOutMs = Math.min(220, pDur * 0.22)
+  let phraseAlpha = 1
+  if (localMs - pStart < fadeInMs) {
+    phraseAlpha = smoothstep((localMs - pStart) / fadeInMs)
+  } else if (hasNext && pEnd - localMs < fadeOutMs) {
+    phraseAlpha = smoothstep((pEnd - localMs) / fadeOutMs)
+  }
+
+  const w = canvas.width
+  const h = canvas.height
+  const preset = BACKGROUND_PRESETS.find((p) => p.key === design.bgPreset)
+  const transFontCss = TRANSLATION_FONTS[design.translationFont].css
+  const safeTop = Math.round(h * (design.logoMode !== 'none' ? 0.14 : 0.09))
+  const safeBottom = Math.round(h * (design.socialHandle.trim() || design.socialIcons.length ? 0.15 : 0.11))
+  const availableH = h - safeTop - safeBottom
+  const arabicMaxW = Math.max(240, w - design.arabicMargin * 2)
+  const transMaxW = Math.max(240, w - design.translationMargin * 2)
+
+  // Build ALL tokens of the active phrase upfront so layout is 100% locked
+  const canQcf = v.w.length > 0 && v.w.every((word) => state.loadedQcfPages.has(word[1]))
+  const allTokens: Array<{ text: string; fontFamily: string; wordIndex: number }> = []
+  if (canQcf) {
+    for (let wi = phrase.startWord; wi <= phrase.endWord && wi < v.w.length; wi++) {
+      allTokens.push({ text: v.w[wi][0], fontFamily: qcfFontFamily(v.w[wi][1]), wordIndex: wi })
+    }
+  } else {
+    const rawWords = v.u.split(/\s+/).filter(Boolean)
+    rawWords.push(`﴿${toArabicDigits(v.a)}﴾`)
+    for (let wi = phrase.startWord; wi <= phrase.endWord && wi < rawWords.length; wi++) {
+      allTokens.push({
+        text: rawWords[wi],
+        fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif',
+        wordIndex: wi,
+      })
+    }
+  }
+
+  // Translation segment for active phrase
+  const allTransWords = v.t.trim().split(/\s+/).filter(Boolean)
+  const transSeg = state.perPhraseTranslation ? track.transSegments[activePhraseIdx] : null
+  const transText = design.showTranslation
+    ? (transSeg ? allTransWords.slice(transSeg.startWord, transSeg.endWord + 1).join(' ') : v.t.trim())
+    : ''
+
+  // Auto-shrink once for the FULL phrase
+  let scale = 1
+  let arabicSize = design.arabicSize
+  let transSize = design.translationSize
+  let refSize = Math.round(Math.max(24, transSize * 0.72))
+  let arabicLineH = arabicSize * 1.72
+  let transLineH = transSize * 1.55
+  let arabicLines: Array<{ tokens: typeof allTokens; widths: number[]; totalW: number; spaceW: number }> = []
+  let transLines: string[] = []
+  let totalH = 0
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    arabicSize = Math.max(28, Math.round(design.arabicSize * scale))
+    transSize = Math.max(20, Math.round(design.translationSize * scale))
+    refSize = Math.max(20, Math.round(transSize * 0.74))
+    arabicLineH = arabicSize * 1.72
+    transLineH = transSize * 1.55
+
+    // Wrap locked phrase tokens
+    const spaceW = arabicSize * 0.2
+    arabicLines = []
+    let curT: typeof allTokens = []
+    let curW: number[] = []
+    let sum = 0
+    for (const tok of allTokens) {
+      ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+      const tw = ctx.measureText(tok.text).width
+      const gap = curT.length > 0 ? spaceW : 0
+      if (curT.length > 0 && sum + gap + tw > arabicMaxW) {
+        arabicLines.push({ tokens: curT, widths: curW, totalW: sum, spaceW })
+        curT = [tok]
+        curW = [tw]
+        sum = tw
+      } else {
+        curT.push(tok)
+        curW.push(tw)
+        sum += gap + tw
+      }
+    }
+    if (curT.length > 0) arabicLines.push({ tokens: curT, widths: curW, totalW: sum, spaceW })
+
+    if (transText) {
+      ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
+      const words = transText.split(/\s+/).filter(Boolean)
+      transLines = []
+      let cur = ''
+      for (const word of words) {
+        const next = cur ? `${cur} ${word}` : word
+        if (cur && ctx.measureText(next).width > transMaxW) {
+          transLines.push(cur)
+          cur = word
+        } else {
+          cur = next
+        }
+      }
+      if (cur) transLines.push(cur)
+    } else {
+      transLines = []
+    }
+
+    const arabicH = arabicLines.length * arabicLineH
+    const transGap = transLines.length > 0 ? Math.round(arabicSize * 0.55) : 0
+    const transH = transLines.length * transLineH
+    const refGap = design.showReference ? Math.round(transSize * 0.85) : 0
+    const refH = design.showReference ? refSize * 1.4 : 0
+    totalH = arabicH + transGap + transH + refGap + refH
+    if (totalH <= availableH || scale <= 0.45) break
+    scale *= 0.9
+  }
+
+  let y = safeTop
+  if (design.verticalPos === 'center') y = safeTop + Math.max(0, (availableH - totalH) / 2)
+  else if (design.verticalPos === 'bottom') y = safeTop + Math.max(0, availableH - totalH)
+  y += (design.verticalNudge / 100) * h
+  y = Math.max(safeTop * 0.55, Math.min(h - safeBottom - totalH * 0.5, y))
+
+  // Draw Arabic phrase tokens in their LOCKED positions with per-word fade-in & golden glow
+  const GOLD_RGB: [number, number, number] = [245, 207, 110]
+  ctx.save()
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'right'
+  y += arabicLineH / 2
+
+  for (let i = 0; i < arabicLines.length; i++) {
+    const line = arabicLines[i]
+    const isLast = i === arabicLines.length - 1
+    let gap = line.spaceW
+    if (design.arabicAlign === 'justify' && !isLast && line.tokens.length > 1) {
+      gap = line.spaceW + (arabicMaxW - line.totalW) / (line.tokens.length - 1)
+    }
+    const lineW =
+      design.arabicAlign === 'justify' && !isLast && line.tokens.length > 1 ? arabicMaxW : line.totalW
+
+    let cursorX = w - design.arabicMargin
+    if (design.arabicAlign === 'center') cursorX = w / 2 + lineW / 2
+    else if (design.arabicAlign === 'left') cursorX = design.arabicMargin + lineW
+
+    for (let j = 0; j < line.tokens.length; j++) {
+      const tok = line.tokens[j]
+      const timing = timings[tok.wordIndex]
+      const wStart = timing?.startMs ?? pStart
+      const wEnd = timing?.endMs ?? pEnd
+
+      // Per-word reveal opacity (locked position — invisible before wStart when wordByWord is on)
+      let wordAlpha = 1
+      if (state.wordByWord) {
+        if (localMs < wStart) {
+          wordAlpha = 0
+        } else {
+          wordAlpha = smoothstep((localMs - wStart) / 180)
+        }
+      }
+
+      const finalAlpha = wordAlpha * phraseAlpha
+      if (finalAlpha > 0.005) {
+        // Smooth golden glow while the word is actively recited, then gentle decay back to base color
+        let glow = 0
+        if (state.wordGlow && localMs >= wStart) {
+          if (localMs <= wEnd) {
+            glow = smoothstep((localMs - wStart) / 110)
+          } else if (localMs < wEnd + 240) {
+            glow = 1 - smoothstep((localMs - wEnd) / 240)
+          }
+        }
+
+        ctx.globalAlpha = finalAlpha
+        ctx.fillStyle = glow > 0.01 ? lerpColor(design.arabicColor, GOLD_RGB, glow) : design.arabicColor
+
+        if (glow > 0.01) {
+          ctx.shadowColor = `rgba(245, 207, 110, ${(0.72 * glow).toFixed(2)})`
+          ctx.shadowBlur = Math.round(22 * glow)
+          ctx.shadowOffsetY = 0
+        } else if (design.arabicShadow > 0) {
+          ctx.shadowColor = `rgba(0, 0, 0, ${(design.arabicShadow / 100) * 0.78})`
+          ctx.shadowBlur = Math.round((design.arabicShadow / 100) * 26)
+          ctx.shadowOffsetY = Math.round((design.arabicShadow / 100) * 6)
+        } else {
+          ctx.shadowBlur = 0
+          ctx.shadowOffsetY = 0
+        }
+
+        ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+        ctx.fillText(tok.text, cursorX, y)
+      }
+
+      cursorX -= line.widths[j] + gap
+    }
+    y += arabicLineH
+  }
+  ctx.restore()
+
+  // Translation segment (fades smoothly with phrase)
+  if (transLines.length > 0 && phraseAlpha > 0.005) {
+    y += Math.round(arabicSize * 0.3)
+    ctx.save()
+    ctx.fillStyle = design.translationColor
+    ctx.globalAlpha = phraseAlpha
+    ctx.font = `${design.translationWeight} ${transSize}px ${transFontCss}`
+    ctx.textBaseline = 'middle'
+    const align = design.translationAlign === 'justify' ? 'left' : design.translationAlign
+    ctx.textAlign = align
+    const transX =
+      align === 'center' ? w / 2 : align === 'right' ? w - design.translationMargin : design.translationMargin
+    for (const line of transLines) {
+      ctx.fillText(line, transX, y)
+      y += transLineH
+    }
+    ctx.restore()
+  }
+
+  // Reference label
+  if (design.showReference && phraseAlpha > 0.005) {
+    y += Math.round(transSize * 0.5)
+    ctx.save()
+    ctx.fillStyle = preset ? preset.defaultAccent : design.translationColor
+    ctx.globalAlpha = (preset ? 0.95 : 0.8) * phraseAlpha
+    ctx.font = `600 ${refSize}px ${transFontCss}`
+    ctx.textBaseline = 'middle'
+    const align = design.translationAlign === 'justify' ? 'center' : design.translationAlign
+    ctx.textAlign = align
+    const refX =
+      align === 'center' ? w / 2 : align === 'right' ? w - design.translationMargin : design.translationMargin
+    ctx.fillText(formatReferenceLabel(state.surahName, state.surah, track.verse.a, track.verse.a), refX, y)
+    ctx.restore()
+  }
 }
 
 function overlayBgVideoBehind(

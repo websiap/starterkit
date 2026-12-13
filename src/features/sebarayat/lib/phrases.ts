@@ -129,8 +129,9 @@ export function estimateWordTimings(words: readonly PhraseWord[], durationMs: nu
 }
 
 /**
- * Parses Quran.com audio segments `[wordPosition1Based, startMs, endMs]` into 0-based WordTiming[].
- * Falls back to `estimateWordTimings` if segments are missing or malformed.
+ * Parses Quran.com audio segments into 0-based WordTiming[].
+ * Supports both 4-tuple `[idx0, pos1, startMs, endMs]` (Quran.com v4 recitations?fields=segments)
+ * and 3-tuple `[pos1, startMs, endMs]`. Falls back to `estimateWordTimings` if missing.
  */
 export function parseQuranComSegments(
   segments: ReadonlyArray<readonly number[]> | undefined,
@@ -142,7 +143,15 @@ export function parseQuranComSegments(
   }
   const byPos = new Map<number, WordTiming>()
   for (const seg of segments) {
-    if (seg.length >= 3) {
+    if (seg.length >= 4) {
+      const pos = Math.trunc(seg[1]) - 1
+      const startMs = Math.max(0, Math.round(seg[2]))
+      const endMs = Math.max(startMs, Math.round(seg[3]))
+      if (pos >= 0 && pos < words.length) {
+        const prev = byPos.get(pos)
+        byPos.set(pos, prev ? { startMs: Math.min(prev.startMs, startMs), endMs: Math.max(prev.endMs, endMs) } : { startMs, endMs })
+      }
+    } else if (seg.length === 3) {
       const pos = Math.trunc(seg[0]) - 1
       const startMs = Math.max(0, Math.round(seg[1]))
       const endMs = Math.max(startMs, Math.round(seg[2]))
@@ -155,7 +164,12 @@ export function parseQuranComSegments(
 
   const fallback = estimateWordTimings(words, durationMs)
   let lastEnd = 0
-  return words.map((_, i) => {
+  return words.map((w, i) => {
+    // Verse-end medallion shares timing with the final spoken word so it appears & glows together
+    if (w.isEnd && i > 0) {
+      const prev = byPos.get(i - 1)
+      if (prev) return { startMs: prev.startMs, endMs: Math.max(prev.endMs, durationMs) }
+    }
     const found = byPos.get(i)
     if (found) {
       lastEnd = Math.max(lastEnd, found.endMs)
