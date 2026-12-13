@@ -2,7 +2,8 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { clientKey } from '@/features/auth/http'
 import { imageUpload, removeUnused, storeImageFile } from '@/features/shopkit/media'
-import { buyerAnswer } from '@/features/shopkit/http'
+import { buyerAnswer, mailDeliverSoon } from '@/features/shopkit/http'
+import { notifyBuyer } from '@/features/shopkit/notifications'
 import { parsePaymentReport } from '@/features/shopkit/order'
 import { database } from '@/server/db'
 
@@ -27,7 +28,8 @@ export const POST: Handler<Env> = async (c) => {
     if ('error' in stored) return stored.error
     proof = stored.key
   }
-  const result = await db.shopkitReportPayment(number, secret, parsed.value, proof, clientKey(c))
+  const result = await db.shopkitReportPayment(number, secret, parsed.value, proof, clientKey(c), notifyBuyer(new URL(c.req.url).origin))
   if (!('ok' in result) && proof) await removeUnused(c.env, [proof])
+  if ('ok' in result) mailDeliverSoon(c)
   return buyerAnswer(c, result)
 }

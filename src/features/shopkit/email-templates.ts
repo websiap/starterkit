@@ -1,0 +1,85 @@
+// Template Email (pure): the emails the store sends, Berdu's list, with default texts. A template saved by staff
+// replaces its default; deleting it brings the default back. Bodies are plain text with `{{ variables }}`.
+import type { FieldErrors } from './contract'
+
+export type EmailKey =
+  | 'customer_welcome' | 'customer_reset'
+  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_expiring' | 'order_unpaid'
+  | 'staff_new_order' | 'staff_payment_report'
+export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
+/** `customer` templates get customer variables (and `reset_password_link`); the others an order's. */
+export type EmailDefinition = {
+  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer'
+  subject: string; body: string
+  /** Sent even when turned off: Reset Password is how a buyer gets back in. */
+  required?: boolean
+}
+export type EmailTemplateView = Omit<EmailDefinition, 'required'> & { required: boolean; enabled: boolean; custom: boolean }
+export type EmailTemplateInput = { subject: string; body: string; enabled: boolean }
+export const EMAIL_LIMITS = { subject: 200, body: 20_000 } as const
+
+const sign = '\n\nSalam,\n{{ store_name }}'
+const summary = `Pesanan:
+{{ products_with_total }}
+
+Subtotal: {{ products_total }}
+Ongkos kirim ({{ shipping_method }}): {{ shipping_cost }}
+Total: {{ order_price }}`
+
+export const EMAIL_TEMPLATES: EmailDefinition[] = [
+  { key: 'customer_welcome', group: 'Pelanggan', label: 'Selamat Sudah Mendaftar', description: 'Setelah pembeli membuat akun.', to: 'buyer', vars: 'customer',
+    subject: 'Selamat datang di {{ store_name }}',
+    body: `Halo {{ customer_name }},\n\nTerima kasih sudah mendaftar. Lewat akunmu kamu bisa melihat riwayat pesanan dan menyimpan alamat pengiriman:\n{{ account_link }}${sign}` },
+  { key: 'customer_reset', group: 'Pelanggan', label: 'Reset Password', description: 'Saat pembeli meminta Lupa Password. Selalu dikirim.', to: 'buyer', vars: 'customer', required: true,
+    subject: 'Atur password akun {{ store_name }}',
+    body: `Halo {{ customer_name }},\n\nBuka tautan ini untuk membuat password baru (berlaku 60 menit):\n{{ reset_password_link }}\n\nAbaikan email ini bila kamu tidak memintanya.${sign}` },
+  { key: 'order_invoice', group: 'Order', label: 'Invoice', description: 'Setelah pembeli membuat pesanan.', to: 'buyer', vars: 'order',
+    subject: 'Invoice pesanan #{{ order_id }}',
+    body: `Halo {{ customer_name }},\n\nTerima kasih, pesanan #{{ order_id }} sudah kami terima ({{ order_date }} pukul {{ order_time }}).\n\n${summary}\n\nPembayaran: {{ payment_method }}. Lihat invoice, rekening tujuan, dan konfirmasi pembayaran di:\n{{ order_link }}${sign}` },
+  { key: 'order_paid', group: 'Order', label: 'Pembayaran Terkonfirmasi', description: 'Saat staf menandai order terbayar.', to: 'buyer', vars: 'order',
+    subject: 'Pembayaran pesanan #{{ order_id }} sudah kami terima',
+    body: `Halo {{ customer_name }},\n\nPembayaran pesanan #{{ order_id }} sebesar {{ order_price }} sudah kami terima. Pesananmu segera kami proses.\n\nStatus pesanan: {{ order_link }}${sign}` },
+  { key: 'order_shipped', group: 'Order', label: 'Order Dikirim', description: 'Saat staf mengirim barang.', to: 'buyer', vars: 'order',
+    subject: 'Pesanan #{{ order_id }} sudah dikirim',
+    body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sudah dikirim lewat {{ tracking_code_courier }}.\nNomor resi: {{ tracking_code }}\n\nDikirim ke:\n{{ shipping_address }}, {{ shipping_district }}, {{ shipping_city }}, {{ shipping_province }} {{ shipping_zipcode }}\n\nStatus pesanan: {{ order_link }}${sign}` },
+  { key: 'order_rejected', group: 'Order', label: 'Order Ditolak', description: 'Saat staf menolak order.', to: 'buyer', vars: 'order',
+    subject: 'Pesanan #{{ order_id }} dibatalkan',
+    body: `Halo {{ customer_name }},\n\nMohon maaf, pesanan #{{ order_id }} tidak bisa kami proses dan sudah dibatalkan. Hubungi kami bila ada pertanyaan.${sign}` },
+  { key: 'order_expiring', group: 'Order', label: 'Order Akan Expired', description: 'Sebelum batas waktu bayar habis (Peringatan Expired di Pengaturan General).', to: 'buyer', vars: 'order',
+    subject: 'Pesanan #{{ order_id }} segera kedaluwarsa',
+    body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sebesar {{ order_price }} belum dibayar dan akan dibatalkan otomatis bila belum dibayar sebelum batas waktunya.\n\nBayar atau konfirmasi pembayaran di:\n{{ confirm_payment_link }}${sign}` },
+  { key: 'order_unpaid', group: 'Order', label: 'Peringatan Belum Dibayar', description: 'Pengingat untuk order yang belum dibayar (Kirim Pengingat di Pengaturan General).', to: 'buyer', vars: 'order',
+    subject: 'Pengingat pembayaran pesanan #{{ order_id }}',
+    body: `Halo {{ customer_name }},\n\nKami masih menunggu pembayaran pesanan #{{ order_id }} sebesar {{ order_price }}.\n\n{{ products }}\n\nBayar atau konfirmasi pembayaran di:\n{{ confirm_payment_link }}${sign}` },
+  { key: 'staff_new_order', group: 'Staf', label: 'Order Baru', description: 'Ke staf setiap ada pesanan baru.', to: 'staff', vars: 'order',
+    subject: 'Order baru #{{ order_id }} dari {{ customer_name }}',
+    body: `Order baru #{{ order_id }} ({{ order_date }} {{ order_time }}).\n\nPembeli: {{ customer_name }} · {{ phone }} · {{ customer_email }}\nPembayaran: {{ payment_method }}\n\n${summary}\n\nCatatan: {{ customer_notes }}` },
+  { key: 'staff_payment_report', group: 'Staf', label: 'Konfirmasi Pembayaran', description: 'Ke staf saat pembeli mengirim konfirmasi pembayaran.', to: 'staff', vars: 'order',
+    subject: 'Konfirmasi pembayaran #{{ order_id }}',
+    body: `{{ customer_name }} mengirim konfirmasi pembayaran untuk order #{{ order_id }} ({{ order_price }}). Cek transfernya lalu tandai terbayar.` },
+]
+
+/** Variables a template of this kind can use, for the editor's list. */
+export const ORDER_VARIABLES = [
+  'customer_name', 'customer_email', 'phone', 'order_id', 'order_date', 'order_time', 'order_link', 'confirm_payment_link', 'order_price',
+  'payment_method', 'payment_status', 'processing_fee', 'products', 'products_with_total', 'products_total', 'products_minus_discounts',
+  'product_1_name', 'product_1_variation', 'product_1_count', 'product_1_price', 'product_1_total', 'discounts', 'discounts_total',
+  'discount_shipping_total', 'shipping_cost', 'shipping_method', 'shipping_status', 'shipping_firstname', 'shipping_lastname', 'shipping_phone',
+  'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier',
+  'customer_notes', 'staff_name', 'weight', 'store_name',
+] as const
+export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'store_name'] as const
+
+export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null
+
+export function parseEmailTemplate(value: unknown): { value: EmailTemplateInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  if (typeof v.subject !== 'string' || typeof v.body !== 'string') return null
+  const subject = v.subject.trim(), body = v.body.replace(/\r\n/g, '\n').trim()
+  const errors: Record<string, string> = {}
+  if (!subject || subject.length > EMAIL_LIMITS.subject) errors.subject = `Isi subjek (maks. ${EMAIL_LIMITS.subject} karakter).`
+  if (!body || body.length > EMAIL_LIMITS.body) errors.body = `Isi email (maks. ${EMAIL_LIMITS.body.toLocaleString('id-ID')} karakter).`
+  if (Object.keys(errors).length) return { errors }
+  return { value: { subject, body, enabled: v.enabled !== false } }
+}

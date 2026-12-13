@@ -1,0 +1,131 @@
+// Email notifications (Durable Object only): the Template Email pages' storage, and queueing a template's email in
+// the transaction that writes what it is about. The starter's `mail` outbox delivers it (`mailDeliver` after the
+// write). Nothing is queued while mail is off; staff emails go to every active staff account's profile email.
+import { enqueueMail, mailEnabled } from '@/features/mail/server'
+import { getSetting } from '@/features/settings/server'
+import type { FieldErrors } from './contract'
+import { EMAIL_TEMPLATES, emailDefinition, type EmailDefinition, type EmailKey, type EmailTemplateInput, type EmailTemplateView } from './email-templates'
+import { general } from './general'
+import type { AdminOrder } from './order'
+import { getAdminOrder } from './order-admin'
+import { orderVariables, renderTemplate, type TemplateVariables } from './templates'
+
+/** Who acts and where the store lives: links in emails need the origin. `email: false` is Kirim Email unticked. */
+export type Notify = { origin: string; actorId: number | null; email: boolean }
+export const notifyBuyer = (origin: string): Notify => ({ origin, actorId: null, email: true })
+
+type Row = { key: string; subject: string; body: string; enabled: number }
+
+function view(def: EmailDefinition, row: Row | undefined): EmailTemplateView {
+  return { ...def, required: !!def.required, subject: row?.subject ?? def.subject, body: row?.body ?? def.body, enabled: def.required ? true : row ? !!row.enabled : true, custom: !!row }
+}
+
+export function listEmailTemplates(sql: SqlStorage): { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] } {
+  const rows = new Map(sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates').toArray().map((r) => [r.key, r]))
+  return { templates: EMAIL_TEMPLATES.map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
+}
+
+function template(sql: SqlStorage, key: EmailKey): EmailTemplateView {
+  return view(emailDefinition(key)!, sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates WHERE key = ?', key).toArray()[0])
+}
+
+/** Null for an unknown template. */
+export function saveEmailTemplate(sql: SqlStorage, key: string, input: EmailTemplateInput): EmailTemplateView | null {
+  const def = emailDefinition(key)
+  if (!def) return null
+  sql.exec(`INSERT INTO shopkit_email_templates (key, subject, body, enabled, updated_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (key) DO UPDATE SET subject = excluded.subject, body = excluded.body, enabled = excluded.enabled, updated_at = excluded.updated_at`,
+  key, input.subject, input.body, input.enabled || def.required ? 1 : 0, Date.now())
+  return template(sql, def.key)
+}
+
+/** Kembalikan ke bawaan. Null for an unknown template. */
+export function resetEmailTemplate(sql: SqlStorage, key: string): EmailTemplateView | null {
+  const def = emailDefinition(key)
+  if (!def) return null
+  sql.exec('DELETE FROM shopkit_email_templates WHERE key = ?', key)
+  return template(sql, def.key)
+}
+
+function staffEmails(sql: SqlStorage): string[] {
+  return sql.exec<{ email: string }>("SELECT DISTINCT lower(profile_email) AS email FROM users WHERE active = 1 AND profile_email <> '' ORDER BY id").toArray().map((r) => r.email)
+}
+
+const staffName = (sql: SqlStorage, actorId: number | null) => actorId === null ? ''
+  : sql.exec<{ name: string }>("SELECT CASE WHEN display_name <> '' THEN display_name ELSE username END AS name FROM users WHERE id = ?", actorId).toArray()[0]?.name ?? ''
+
+const storeName = (sql: SqlStorage) => general(sql).storeName || 'Toko'
+
+function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: TemplateVariables, ref: string, subjectPrefix = '') {
+  const subject = (subjectPrefix + renderTemplate(tpl.subject, vars).replace(/\s+/g, ' ').trim()).slice(0, 300)
+  const text = renderTemplate(tpl.body, vars)
+  for (const address of to) enqueueMail(sql, { to: address, subject, text, ref })
+}
+
+function orderVars(sql: SqlStorage, order: AdminOrder, notify: Notify): TemplateVariables {
+  return { ...orderVariables(order, { origin: notify.origin, timeZone: getSetting(sql, 'shopkit.timezone') as string, staffName: staffName(sql, notify.actorId) }), store_name: storeName(sql) }
+}
+
+const validAddress = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+
+/** Queues an order template's email to its buyer or to staff. Returns whether anything was queued. */
+export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, notify: Notify | null): boolean {
+  if (!notify?.email || !mailEnabled(sql)) return false
+  const tpl = template(sql, key)
+  if (!tpl.enabled) return false
+  const order = getAdminOrder(sql, number)
+  if (!order) return false
+  const to = tpl.to === 'staff' ? staffEmails(sql) : [order.buyer.email].filter(validAddress)
+  if (!to.length) return false
+  send(sql, tpl, to, orderVars(sql, order, notify), `shopkit:order:${number}:${key}`)
+  return true
+}
+
+/** Queues a customer template's email (Selamat Sudah Mendaftar, Reset Password). */
+export function queueCustomerMail(sql: SqlStorage, key: EmailKey, customerId: number, origin: string, extra: TemplateVariables = {}): boolean {
+  if (!mailEnabled(sql)) return false
+  const tpl = template(sql, key)
+  if (!tpl.enabled) return false
+  const c = sql.exec<{ first_name: string; last_name: string; email: string }>('SELECT first_name, last_name, email FROM shopkit_customers WHERE id = ?', customerId).toArray()[0]
+  if (!c || !validAddress(c.email)) return false
+  const vars = { customer_name: `${c.first_name} ${c.last_name}`.trim(), customer_email: c.email, account_link: `${origin}/akun`, store_name: storeName(sql), ...extra }
+  send(sql, tpl, [c.email], vars, `shopkit:customer:${key}:${customerId}`)
+  return true
+}
+
+/** A made-up order for a test email from a store with no orders yet. */
+function sampleOrder(): AdminOrder {
+  const now = Date.now()
+  return {
+    number: 'CONTOH-0001', invoiceUrl: '/invoice/CONTOH-0001?s=contoh', createdAt: now, expiresAt: null, paidAt: null,
+    paymentStatus: 'unpaid', shippingStatus: 'unshipped', stockStatus: 'reduced', paymentMethod: 'transfer',
+    buyer: { name: 'Budi Santoso', email: 'budi@example.com', phone: '0812 3456 7890', newsletter: false }, customer: null, dropshipper: null,
+    address: { district: '', line: 'Jl. Mawar 1', region: 'Coblong, Kota Bandung, Jawa Barat', postalCode: '40132' },
+    shipping: { name: 'JNE REG', estimate: '2–3 hari', cost: 12_000, grams: 500, pickup: false }, note: '', staffNote: '', refundReason: null,
+    items: [{ position: 0, shipped: 0, productCode: null, name: 'Kaos Polos', variant: 'M, Hitam', sku: '', image: null, qty: 2, price: 85_000, compareAt: null, cost: null, grams: 500, subtotal: 170_000 }],
+    subtotal: 170_000, discount: 0, discounts: [], uniqueCode: 123, total: 182_123, profit: { total: 0, missingCost: 1 },
+    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', items: [], actor: null, at: now }], events: [],
+    printed: { invoice: false, slip: false, thermal: false },
+  }
+}
+
+/**
+ * Kirim test email: the template filled from the newest order (or made-up values when there is none) to `to`, with
+ * "[Tes]" before the subject. Sent even while the template is turned off.
+ */
+export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify: Notify): { ok: true } | FieldErrors | { error: string; status: 404 | 503 } {
+  const def = emailDefinition(key)
+  if (!def) return { error: 'Template tidak ditemukan.', status: 404 }
+  if (typeof to !== 'string' || !validAddress(to.trim()) || to.length > 254) return { errors: { to: 'Isi alamat email yang benar.' } }
+  if (!mailEnabled(sql)) return { error: 'Email belum aktif. Atur SMTP di Pengaturan aplikasi dulu.', status: 503 }
+  const tpl = template(sql, def.key)
+  const latest = sql.exec<{ number: string }>('SELECT number FROM shopkit_orders ORDER BY id DESC LIMIT 1').toArray()[0]
+  const order = latest ? getAdminOrder(sql, latest.number) : null
+  const sample: TemplateVariables = {
+    customer_name: 'Budi Santoso', customer_email: 'budi@example.com', account_link: `${notify.origin}/akun`,
+    reset_password_link: `${notify.origin}/akun/reset?token=contoh`, store_name: storeName(sql),
+  }
+  const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
+  send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')
+  return { ok: true }
+}

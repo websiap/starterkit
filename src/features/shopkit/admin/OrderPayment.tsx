@@ -12,6 +12,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
 import { NumberInput } from './NumberInput'
+import { SendEmailTick } from './fields'
 
 export type PaymentDialog = 'paid' | 'reject_report' | 'reject' | 'expire' | 'method' | 'total' | 'shipping_cost'
 type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total'> & { shipping_cost?: number | null }
@@ -37,7 +38,7 @@ export const PAYMENT_ACTION_LABELS: Record<PaymentDialog, string> = {
   paid: 'Tandai Terbayar', reject_report: 'Belum Dibayar', reject: 'Tolak Order', expire: 'Tandai Expired', method: 'Ubah Metode', total: 'Ubah Total', shipping_cost: 'Isi Ongkir',
 }
 
-const send = (number: string, action: PaymentAction) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/payment`, 'POST', action)
+const send = (number: string, action: PaymentAction, sendEmail?: boolean) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/payment`, 'POST', { ...action, sendEmail })
 
 /** One dialog for whichever action was chosen. `order` is the list row or the detail. */
 export function PaymentActionDialog({ number, facts, dialog, report, onClose }: {
@@ -45,8 +46,9 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
 }) {
   const [reason, setReason] = useState('')
   const [amount, setAmount] = useState<number | null>(null)
+  const [email, setEmail] = useState(true)
   const open = dialog !== null
-  const close = (next: boolean) => { if (!next) { onClose(); setReason(''); setAmount(null) } }
+  const close = (next: boolean) => { if (!next) { onClose(); setReason(''); setAmount(null); setEmail(true) } }
   const done = (message: string) => toast.success(message)
   const confirmable = facts.payment_status === 'confirmable'
   const total = facts.total
@@ -57,8 +59,9 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
       description={confirmable && report
         ? `Pembeli melaporkan transfer ${rupiah(report.amount)} dari ${report.fromBank} a.n. ${report.fromName} ke ${report.toBank} ${report.toNumber} (${report.transferDate}). Pastikan dana sudah masuk ke rekening.`
         : `Total ${total === null ? '' : rupiah(total)}. Pastikan pembayaran sudah diterima.`}
-      onConfirm={async () => { await send(number, { action: 'paid' }); done('Order terbayar.') }}>
+      onConfirm={async () => { await send(number, { action: 'paid' }, email); done('Order terbayar.') }}>
       {confirmable && report && total !== null && report.amount !== total && <p className="text-sm font-medium text-destructive">Jumlah yang dilaporkan berbeda dari total order ({rupiah(total)}).</p>}
+      <SendEmailTick checked={email} onChange={setEmail} />
     </ConfirmDialog>
     case 'reject_report': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Belum Dibayar" destructive
       title="Tolak konfirmasi pembayaran ini?" description="Status kembali ke Belum Dibayar, dan pembeli bisa mengirim konfirmasi lagi."
@@ -70,10 +73,11 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
       title="Tolak order ini?" description="Stok yang sudah dikurangi dikembalikan. Alasan dicatat di Riwayat."
       onConfirm={async () => {
         if (reason.trim().length < 3) throw new Error('Tulis alasan penolakan.')
-        await send(number, { action: 'reject', reason }); done('Order ditolak.')
+        await send(number, { action: 'reject', reason }, email); done('Order ditolak.')
       }}>
       <div className="space-y-1.5"><Label htmlFor="reject-reason">Alasan</Label>
         <Textarea id="reject-reason" rows={3} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+      <SendEmailTick checked={email} onChange={setEmail} />
     </ConfirmDialog>
     case 'method': {
       const next = facts.payment_method === 'cod' ? 'transfer' : 'cod'

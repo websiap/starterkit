@@ -2,6 +2,7 @@
 // Form pieces shared by Shopkit's admin pages.
 import type { ReactNode } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 
 export type Option = { value: string; label: string }
@@ -30,3 +31,7 @@ export function Side({ title, children }: { title: string; children: ReactNode }
   </Card>
 }
 
+/** Kirim Email: whether a staff action emails the buyer (sent as `sendEmail`). Ticked by default. */
+export function SendEmailTick({ checked, onChange, label = 'Kirim email ke pembeli' }: { checked: boolean; onChange: (checked: boolean) => void; label?: string }) {
+  return <label className="flex items-center gap-2 text-sm"><Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />{label}</label>
+}

@@ -21,13 +21,14 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 8 step 1 (template rendering, `templates.ts`) is done. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (732 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 8 steps 1–2 are done: template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
+`check` and `test` are green (738 passed, 7 skipped).
 
 ## Next
 
-Phase 8 step 2: email templates (stored, with Berdu's defaults) sent through the `mail` outbox for each order and
-customer event, a "Kirim Email" tick on staff actions, and "Kirim test email". `templates.ts` already renders them.
+Phase 8 step 3: the alarm also sends Order Akan Expired (Peringatan Expired) and Peringatan Belum Dibayar (Kirim
+Pengingat) once per order, and runs `deliverDue` for mail retries (`nextMailDue`). Then step 4: Riwayat Email, and
+step 5: WhatsApp templates.
 
 ## Decisions from the user (2026-12-12)
 

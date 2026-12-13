@@ -15,6 +15,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { cn } from '@/ui/utils'
 import { NumberInput } from './NumberInput'
 import { canShip, sendShipping } from './OrderShipping'
+import { SendEmailTick } from './fields'
 
 export default function OrderFulfill() {
   const { number = '' } = useParams()
@@ -25,6 +26,7 @@ export default function OrderFulfill() {
   const [qty, setQty] = useState<Record<number, number | null>>({})
   const [courier, setCourier] = useState('')
   const [resi, setResi] = useState('')
+  const [email, setEmail] = useState(true)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function OrderFulfill() {
   async function submit() {
     setBusy(true); setErrors({})
     try {
-      await sendShipping(number, { action: 'ship', courier, resi, items: all ? null : left.map((i) => ({ position: i.position, qty: qty[i.position] ?? 0 })) })
+      await sendShipping(number, { action: 'ship', courier, resi, items: all ? null : left.map((i) => ({ position: i.position, qty: qty[i.position] ?? 0 })) }, email)
       toast.success('Barang dikirim.')
       await navigate(detailPath)
     } catch (failure) {
@@ -77,6 +79,7 @@ export default function OrderFulfill() {
           <Input id="resi" maxLength={SHIPMENT_LIMITS.resi} placeholder="Boleh dikosongkan" value={resi} className={cn('font-mono')} onChange={(e) => setResi(e.target.value)} />
           {errors.resi && <p className="text-sm text-destructive">{errors.resi}</p>}</div>
       </div>
+      <SendEmailTick checked={email} onChange={setEmail} label="Kirim email Order Dikirim ke pembeli" />
     </section>
     <div className="flex gap-2">
       <Button disabled={busy} onClick={() => void submit()}>{busy && <Loader2 className="animate-spin" />}Kirim Barang</Button>

@@ -24,8 +24,8 @@ const order = (patch: Partial<AdminOrder> = {}): AdminOrder => ({
   shipping: { name: 'Kurir Toko', estimate: '1 hari', cost: 10_000, grams: 1_250, pickup: false },
   note: 'Bungkus rapi', staffNote: '', refundReason: null,
   items: [
-    { position: 0, shipped: 0, productCode: 'P-1', name: 'Kaos', variant: 'M, Hitam', sku: '', image: null, qty: 2, price: 50_000, compareAt: null, cost: null },
-    { position: 1, shipped: 0, productCode: 'P-2', name: 'Stiker', variant: '', sku: '', image: null, qty: 1, price: 0, compareAt: null, cost: null },
+    { position: 0, shipped: 0, productCode: 'P-1', name: 'Kaos', variant: 'M, Hitam', sku: '', image: null, qty: 2, price: 50_000, compareAt: null, cost: null, grams: 1000, subtotal: 100_000 },
+    { position: 1, shipped: 0, productCode: 'P-2', name: 'Stiker', variant: '', sku: '', image: null, qty: 1, price: 0, compareAt: null, cost: null, grams: 250, subtotal: 0 },
   ],
   subtotal: 100_000, discount: 20_000,
   discounts: [{ name: 'Buka Toko', code: 'BUKA10', amount: 10_000, shipping: false }, { name: 'Gratis Ongkir', code: '', amount: 10_000, shipping: true }],

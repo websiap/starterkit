@@ -13,7 +13,7 @@ import { request } from '@/ui/shared'
 import { ShippingBadge } from './OrderStatus'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-export const sendShipping = (number: string, action: ShippingAction) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/shipping`, 'POST', action)
+export const sendShipping = (number: string, action: ShippingAction, sendEmail?: boolean) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/shipping`, 'POST', { ...action, sendEmail })
 
 /** Whether Kirim Barang is open for an order in this state. */
 export const canShip = (payment: string, shipping: string) => (payment === 'paid' || payment === 'cod') && ['unshipped', 'packed', 'partial'].includes(shipping)

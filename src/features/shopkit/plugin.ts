@@ -7,6 +7,9 @@ import * as orders from './orders'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
 import * as customers from './customers'
+import type { EmailTemplateInput } from './email-templates'
+import * as notifications from './notifications'
+import type { Notify } from './notifications'
 import * as discountAdmin from './discount-admin'
 import type { DiscountInput } from './discount-form'
 import * as customerAuth from './customer-auth'
@@ -62,14 +65,14 @@ const plugin = definePlugin({
     shopkitStoreHome: read(({ sql }: RpcContext) => store.storeHome(sql)),
     shopkitStoreProduct: read(({ sql }: RpcContext, slug: string, customerHash: string | null = null) => store.storeProduct(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
     shopkitCheckoutPreview: read(({ sql }: RpcContext, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice?: CheckoutChoice) => orders.checkoutPreview(sql, lines, district, customerHash, choice)),
-    shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string, customerHash: string | null = null) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey, customerHash))),
+    shopkitCreateOrder: write((ctx: RpcContext, input: CheckoutInput, clientKey: string, customerHash: string | null = null, notify: Notify | null = null) => expiry.rescheduled(ctx, orders.createOrder(ctx.storage, input, clientKey, customerHash, notify))),
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
     shopkitSaveStaffNote: write(({ sql }: RpcContext, actorId: number, number: string, note: string) => orderAdmin.saveStaffNote(sql, actorId, number, note)),
-    shopkitOrderPaymentAction: write((ctx: RpcContext, actorId: number, number: string, action: PaymentAction) => expiry.rescheduled(ctx, orderAdmin.paymentAction(ctx.storage, actorId, number, action))),
+    shopkitOrderPaymentAction: write((ctx: RpcContext, actorId: number, number: string, action: PaymentAction, notify: Notify | null = null) => expiry.rescheduled(ctx, orderAdmin.paymentAction(ctx.storage, actorId, number, action, notify))),
     shopkitOrderStockAction: write(({ storage }: RpcContext, actorId: number, number: string, action: 'reduce' | 'restore') => orderAdmin.stockAction(storage, actorId, number, action)),
-    shopkitOrderShippingAction: write(({ storage }: RpcContext, actorId: number, number: string, action: ShippingAction) => orderAdmin.shippingAction(storage, actorId, number, action)),
+    shopkitOrderShippingAction: write(({ storage }: RpcContext, actorId: number, number: string, action: ShippingAction, notify: Notify | null = null) => orderAdmin.shippingAction(storage, actorId, number, action, notify)),
     shopkitPrintData: read(({ sql }: RpcContext, numbers: string[]) => orderAdmin.printData(sql, numbers)),
     shopkitMarkPrinted: write(({ sql }: RpcContext, numbers: string[], kind: PrintKind, printed: boolean) => orderAdmin.markPrinted(sql, numbers, kind, printed)),
     shopkitEditOrder: write((ctx: RpcContext, actorId: number, number: string, input: OrderEdit) => expiry.rescheduled(ctx, orderAdmin.editOrder(ctx.storage, actorId, number, input))),
@@ -77,7 +80,7 @@ const plugin = definePlugin({
     shopkitGetCustomer: read(({ sql }: RpcContext, code: string) => customers.getCustomer(sql, code)),
     shopkitSaveCustomer: write(({ storage }: RpcContext, input: CustomerInput, code: string | null) => customers.saveCustomer(storage, input, code)),
     shopkitDeleteCustomer: write(({ sql }: RpcContext, code: string) => customers.deleteCustomer(sql, code)),
-    shopkitSignup: write(({ storage, env }: RpcContext, input: SignupInput, clientKey: string) => customerAuth.signup(storage, env.AUTH_PEPPER, input, clientKey)),
+    shopkitSignup: write(({ storage, env }: RpcContext, input: SignupInput, clientKey: string, origin = '') => customerAuth.signup(storage, env.AUTH_PEPPER, input, clientKey, origin)),
     shopkitLogin: write(({ storage, env }: RpcContext, email: unknown, password: unknown, clientKey: string) => customerAuth.login(storage, env.AUTH_PEPPER, email, password, clientKey)),
     shopkitLogout: write(({ sql }: RpcContext, hash: string | null) => customerAuth.logout(sql, hash)),
     shopkitAccount: read(({ sql }: RpcContext, hash: string | null) => customerAuth.getAccount(sql, hash)),
@@ -95,7 +98,11 @@ const plugin = definePlugin({
     shopkitSaveDiscount: write(({ sql }: RpcContext, input: DiscountInput, publicId: string | null) => discountAdmin.saveDiscount(sql, input, publicId)),
     shopkitDeleteDiscount: write(({ sql }: RpcContext, publicId: string) => discountAdmin.deleteDiscount(sql, publicId)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
-    shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey))),
+    shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string, notify: Notify | null = null) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey, notify))),
+    shopkitListEmailTemplates: read(({ sql }: RpcContext) => notifications.listEmailTemplates(sql)),
+    shopkitSaveEmailTemplate: write(({ sql }: RpcContext, key: string, input: EmailTemplateInput) => notifications.saveEmailTemplate(sql, key, input)),
+    shopkitResetEmailTemplate: write(({ sql }: RpcContext, key: string) => notifications.resetEmailTemplate(sql, key)),
+    shopkitSendTestEmail: write(({ sql }: RpcContext, key: string, to: unknown, notify: Notify) => notifications.sendTestEmail(sql, key, to, notify)),
     shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),
     shopkitRequestRefund: write(({ storage }: RpcContext, number: string, secret: string, reason: string, clientKey: string) => orders.requestRefund(storage, number, secret, reason, clientKey)),
     shopkitFindOrderLink: write(({ storage }: RpcContext, number: string, contact: string, clientKey: string) => orders.findOrderLink(storage, number, contact, clientKey)),

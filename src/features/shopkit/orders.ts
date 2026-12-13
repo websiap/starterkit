@@ -10,6 +10,7 @@ import { customerIdOf, resellerGroupOf } from './customer-auth'
 import { priceDiscounts, type Buyer } from './discount-admin'
 import type { FreeProduct } from './discounts'
 import { checkoutCustomer } from './customers'
+import { queueOrderMail, type Notify } from './notifications'
 import { nextInvoiceNumber } from './general'
 import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { applyUniqueCode, pickUniqueCode, type UniqueCodeMode } from './payment'
@@ -78,7 +79,7 @@ export type CheckoutResult =
 
 const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, customerHash: string | null = null, now = Date.now()): CheckoutResult {
+export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, customerHash: string | null = null, notify: Notify | null = null, now = Date.now()): CheckoutResult {
   const { sql } = storage
   return storage.transactionSync((): CheckoutResult => {
     const find = productFinder(sql)
@@ -148,6 +149,8 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const customerId = checkoutCustomer(sql, input, option!.pickup ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)
+    queueOrderMail(sql, 'order_invoice', number, notify)
+    queueOrderMail(sql, 'staff_new_order', number, notify)
     return { created: { number, secret, url: `/invoice/${encodeURIComponent(number)}?s=${secret}` } }
   })
 }
@@ -238,7 +241,7 @@ export function canReportPayment(sql: SqlStorage, number: string, secret: string
   return !!row && row.payment_method === 'transfer' && row.payment_status === 'unpaid'
 }
 
-export function reportPayment(storage: Storage, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string): BuyerActionResult {
+export function reportPayment(storage: Storage, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string, notify: Notify | null = null): BuyerActionResult {
   const { sql } = storage
   return storage.transactionSync((): BuyerActionResult => {
     if (reserveAttemptKeys(sql, [[`shopkit-report:${clientKey}`, REPORT_LIMIT]])) return TOO_MANY
@@ -254,6 +257,7 @@ export function reportPayment(storage: Storage, number: string, secret: string, 
     sql.exec(`UPDATE shopkit_orders SET payment_status = 'confirmable', stock_status = ?, updated_at = ? WHERE id = ?`, reduce ? 'reduced' : row.stock_status, now, row.id)
     if (reduce) moveOrderStock(sql, row.id, row.number, -1, 'reported')
     event(sql, row.id, 'payment_reported', `${rupiah(input.amount)} dari ${input.fromBank} a.n. ${input.fromName}`)
+    queueOrderMail(sql, 'staff_payment_report', row.number, notify)
     return { ok: true }
   })
 }

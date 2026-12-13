@@ -13,6 +13,7 @@ import { comboLabel, matches, priceFor, weightFor } from './pricing'
 import { getProduct } from './products'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
+import { queueOrderMail, type Notify } from './notifications'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
 const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
@@ -169,7 +170,7 @@ const NOT_SENT = ['unshipped', 'packed']
  * has not yet (unless the store takes stock at shipment); refusing or expiring it gives taken stock back; rejecting a buyer's report gives back what the report
  * took ("Kurangi stok ketika" is Konfirmasi Pembayaran oleh Pembeli). Null for an unknown number.
  */
-export function paymentAction(storage: Storage, actorId: number, number: string, input: PaymentAction): StaffActionResult {
+export function paymentAction(storage: Storage, actorId: number, number: string, input: PaymentAction, notify: Notify | null = null): StaffActionResult {
   const { sql } = storage
   return storage.transactionSync((): StaffActionResult => {
     const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
@@ -195,6 +196,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         setReports('accepted')
         if (row.stock_status === 'not_reduced' && getSetting(sql, 'shopkit.reduceStockOn') !== 'shipment') takeStock(sql, row, 'paid', actorId)
         log('paid', row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar')
+        queueOrderMail(sql, 'order_paid', row.number, notify)
         return { ok: true }
       }
       case 'reject_report': {
@@ -212,6 +214,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         setReports('rejected')
         giveBack()
         log('rejected', input.reason)
+        queueOrderMail(sql, 'order_rejected', row.number, notify)
         return { ok: true }
       }
       case 'expire': {
@@ -261,7 +264,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
  * the order becomes Terkirim Sebagian until every item has gone. Stock is taken at the first shipment when the store
  * takes it then (or when nothing took it yet). Null for an unknown number or shipment.
  */
-export function shippingAction(storage: Storage, actorId: number, number: string, input: ShippingAction): StaffActionResult {
+export function shippingAction(storage: Storage, actorId: number, number: string, input: ShippingAction, notify: Notify | null = null): StaffActionResult {
   const { sql } = storage
   return storage.transactionSync((): StaffActionResult => {
     const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
@@ -303,6 +306,7 @@ export function shippingAction(storage: Storage, actorId: number, number: string
         if (row.stock_status === 'not_reduced') takeStock(sql, row, 'shipment', actorId)
         const names = new Map(items.map((i) => [i.position, i.name]))
         log('shipped', `${input.courier}${input.resi ? ` ${input.resi}` : ''}: ${sending.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}`)
+        queueOrderMail(sql, 'order_shipped', row.number, notify)
         return { ok: true }
       }
       case 'resi': {

@@ -101,7 +101,8 @@ Rules for every step:
 
 ### 8. Notifications
 - [x] Template rendering (Berdu variable names, optional spaces) with tests.
-- [ ] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
+- [x] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
+- [ ] Scheduled emails (Order Akan Expired, Peringatan Belum Dibayar) and mail retries in the alarm.
 - [ ] Riwayat Email page (from `mailStatus`/outbox metadata).
 - [ ] WhatsApp templates and `wa.me` buttons on order detail.
 
@@ -312,3 +313,15 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `confirm_payment_link` is the invoice link (the confirmation form is there), the address parts come from the
   region label, `tracking_code`/`tracking_code_courier` from the latest shipment, `weight` in kg. No template code
   existed on main or another branch to reuse.
+- 2026-12-13: Phase 8 step 2. Migration `shopkit_0016_email_templates` (a row only for a template staff changed).
+  `email-templates.ts`: Berdu's ten emails (Pelanggan: Selamat Sudah Mendaftar, Reset Password; Order: Invoice,
+  Pembayaran Terkonfirmasi, Order Dikirim, Order Ditolak, Order Akan Expired, Peringatan Belum Dibayar; Staf: Order
+  Baru, Konfirmasi Pembayaran) with Indonesian default texts, plain text with `{{ variables }}`. `notifications.ts`
+  queues a template's email in the same transaction as the write it is about (checkout, buyer payment report, paid,
+  reject, ship, signup, Lupa Password) and routes call `mailDeliver` after answering. Nothing is queued while mail is
+  off or the template is off (Reset Password is always sent). Staff emails go to every active staff account's profile
+  email. Staff actions take `sendEmail` (Kirim Email tick, on by default) for paid, reject, and ship. Tampilan > Template
+  Email (`/admin/design/email`): list by group, editor with on/off, variables inserted at the cursor, Kembalikan ke
+  bawaan, Kirim test email (the newest order's values, or a made-up order; "[Tes]" subject). Refund emails come with
+  Phase 9; the expiring and unpaid emails need the alarm (next step). Today a failed send is retried only when another
+  mail is delivered.

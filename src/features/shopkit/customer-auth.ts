@@ -2,11 +2,11 @@
 // and Lupa Password by email. Passwords, attempt limits, and session hashing reuse the starter's helpers; sessions and
 // reset links live in Shopkit's own short-lived tables, apart from staff sessions.
 import { clearAttemptKeys, hashPassword, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
-import { enqueueMail, mailEnabled } from '@/features/mail/server'
+import { mailEnabled } from '@/features/mail/server'
 import type { FieldErrors } from './contract'
 import { validEmail, validNewPassword, type Account, type AccountInput, type CustomerAddress, type SignupInput } from './customer'
 import { newCustomerCode, saveAddresses, unknownDistrict } from './customers'
-import { general } from './general'
+import { queueCustomerMail } from './notifications'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { error: string; status: 400 | 401 | 422 | 429 | 503 }
@@ -39,7 +39,7 @@ export function resellerGroupOf(sql: SqlStorage, hash: string | null): number | 
   return id === null ? null : sql.exec<{ g: number | null }>('SELECT reseller_group_id AS g FROM shopkit_customers WHERE id = ?', id).toArray()[0]?.g ?? null
 }
 
-export async function signup(storage: Storage, pepper: string, input: SignupInput, clientKey: string): Promise<Signed | FieldErrors | Failure> {
+export async function signup(storage: Storage, pepper: string, input: SignupInput, clientKey: string, origin = ''): Promise<Signed | FieldErrors | Failure> {
   const { sql } = storage
   const taken = (): FieldErrors | Failure | null => {
     const limited = reserveAttemptKeys(sql, [[`shopkit-signup:${clientKey}`, 10]])
@@ -59,6 +59,7 @@ export async function signup(storage: Storage, pepper: string, input: SignupInpu
     const id = sql.exec<{ id: number }>(`INSERT INTO shopkit_customers (code, first_name, last_name, email, newsletter, type, password_hash, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 'login', ?, ?, ?) RETURNING id`, newCustomerCode(sql), input.firstName, input.lastName, input.email, input.newsletter ? 1 : 0, hash, now, now).one().id
     addSession(sql, id, tokenHash, now)
+    if (origin) queueCustomerMail(sql, 'customer_welcome', id, origin)
     return { token }
   })
 }
@@ -160,10 +161,7 @@ export async function requestReset(storage: Storage, emailInput: unknown, client
     const now = Date.now()
     sql.exec('DELETE FROM shopkit_customer_resets WHERE expires_at <= ? OR customer_id = ?', now, row.id)
     sql.exec('INSERT INTO shopkit_customer_resets (hash, customer_id, expires_at) VALUES (?, ?, ?)', hash, row.id, now + RESET_MINUTES * 60_000)
-    const store = general(sql).storeName || 'Toko'
-    const link = `${origin}/akun/reset?token=${token}`
-    enqueueMail(sql, { to: email, subject: `Atur password akun ${store}`, ref: `shopkit:reset:${row.id}`,
-      text: `Halo ${row.first_name},\n\nBuka tautan ini untuk membuat password baru (berlaku ${RESET_MINUTES} menit):\n${link}\n\nAbaikan email ini bila kamu tidak memintanya.\n\n${store}` })
+    queueCustomerMail(sql, 'customer_reset', row.id, origin, { reset_password_link: `${origin}/akun/reset?token=${token}` })
     return { ok: true as const }
   })
 }

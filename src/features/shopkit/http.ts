@@ -6,6 +6,7 @@ import { sessionHash } from '@/features/auth/server'
 import { SESSION_DAYS } from './customer-auth'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
+import type { Notify } from './notifications'
 
 export const PRODUCT_CODE = /^P-[A-Za-z0-9]{5}$/
 
@@ -39,3 +40,8 @@ export function accountAnswer(c: Context<Env>, result: { token: string } | { ok:
 }
 /** Delivers queued mail after the answer, without making it wait. */
 export const mailDeliverSoon = (c: Context<Env>) => c.executionCtx.waitUntil(database(c.env).mailDeliver().catch(() => undefined))
+
+/** For a staff action that may email the buyer: Kirim Email is `sendEmail` in the body, ticked unless it is `false`. */
+export const staffNotify = (c: Context<Env>, body: unknown): Notify => ({
+  origin: new URL(c.req.url).origin, actorId: c.get('user').id, email: (body as { sendEmail?: unknown } | null)?.sendEmail !== false,
+})
