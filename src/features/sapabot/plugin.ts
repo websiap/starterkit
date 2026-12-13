@@ -6,13 +6,21 @@ import * as kbSemantic from './kb/semantic'
 import * as catalog from './catalog'
 import * as convs from './conversations'
 import * as live from './live'
+import * as autoDb from './automation/db'
+import { runAlarm } from './automation/runner'
+import { ensureRecurringJobs } from './jobs'
+import { getSetting } from '@/features/settings/read'
 import type {
   AppendMessageInput,
+  AutonomyLevel,
   CatalogItemInput,
   ChannelId,
   KbDocInput,
   LeadInput,
   LeadStatus,
+  Resolution,
+  Sentiment,
+  SuggestionPayload,
   TicketInput,
 } from './contract'
 
@@ -37,6 +45,9 @@ const plugin = definePlugin({
   },
   afterWrite({ state }, method) {
     live.broadcastAfterWrite(state, method)
+  },
+  alarm(ctx) {
+    return runAlarm(ctx)
   },
   rpc: {
     sapabotStatus: read(ctx => sapabot.getStatus(ctx)),
@@ -101,6 +112,75 @@ const plugin = definePlugin({
     sapabotListTickets: read(({ sql }, status?: string) => convs.listTickets(sql, status)),
     sapabotResolveTicket: write(({ sql }, id: string, userId: number | null) =>
       convs.resolveTicket(sql, id, userId),
+    ),
+
+    // Automation: Insights, Customer Facts, Flywheel, Follow-up, Watchdog, Purge, Jobs
+    sapabotEnsureJobs: write(({ storage }) => ensureRecurringJobs(storage)),
+    sapabotPickPendingInsights: read(({ sql }, now?: number, limit?: number) =>
+      autoDb.pickPendingInsights(sql, now, limit),
+    ),
+    sapabotCountPendingInsights: read(({ sql }, now?: number) => autoDb.countPendingInsights(sql, now)),
+    sapabotUpsertInsight: write(
+      (
+        { sql },
+        input: {
+          conversationId: string
+          analyzedAt: number
+          sentiment: Sentiment
+          resolution: Resolution
+          botScore: number
+          topics: string[]
+          summary: string
+          missedKb: string | null
+          saleOpportunity: boolean
+          customerFacts: string[]
+        },
+      ) => autoDb.upsertInsight(sql, input),
+    ),
+    sapabotListInsights: read(({ sql }, limit?: number) => autoDb.listInsights(sql, limit)),
+    sapabotCustomerFacts: read(({ sql }, conversationId: string, limit?: number) =>
+      autoDb.getCustomerFacts(sql, conversationId, limit),
+    ),
+    sapabotListMissedKb: read(({ sql }, sinceMs: number, limit?: number) =>
+      autoDb.listMissedKbQuestions(sql, sinceMs, limit),
+    ),
+    sapabotListRecentTakeovers: read(({ sql }, sinceMs: number, limit?: number) =>
+      autoDb.listRecentTakeoverConvs(sql, sinceMs, limit),
+    ),
+    sapabotCreateSuggestion: write(
+      (
+        { sql },
+        input: {
+          kind: 'kb_entry' | 'leccion'
+          fingerprint: string
+          title: string
+          payload: SuggestionPayload
+          evidence?: string
+        },
+      ) => autoDb.createSuggestionIfNew(sql, input),
+    ),
+    sapabotListSuggestions: read(({ sql }, status?: string) => autoDb.listSuggestions(sql, status)),
+    sapabotGetSuggestion: read(({ sql }, id: string) => autoDb.getSuggestion(sql, id)),
+    sapabotSetSuggestionStatus: write(({ sql }, id: string, status: 'applied' | 'dismissed') =>
+      autoDb.setSuggestionStatus(sql, id, status),
+    ),
+    sapabotGetLessons: read(({ sql }) => autoDb.getLearnedLessons(sql)),
+    sapabotSaveLessons: write(({ sql }, lessons: string[]) => autoDb.saveLearnedLessons(sql, lessons)),
+    sapabotGetAutonomy: read(({ sql }) => autoDb.getAutonomyLevel(sql)),
+    sapabotSetAutonomy: write(({ sql }, level: AutonomyLevel) => autoDb.setAutonomyLevel(sql, level)),
+    sapabotIsFollowupEnabled: read(({ sql }) => getSetting(sql, 'sapabot.followupEnabled')),
+    sapabotPickFollowups: read(({ sql }, now?: number, limit?: number) =>
+      autoDb.pickFollowupCandidates(sql, now, limit),
+    ),
+    sapabotCountFollowups24h: read(({ sql }, now?: number) => autoDb.countFollowupsSentLast24h(sql, now)),
+    sapabotClaimFollowup: write(({ sql }, conversationId: string, reason: 'hot' | 'active', now?: number) =>
+      autoDb.claimFollowupSend(sql, conversationId, reason, now),
+    ),
+    sapabotCountBotFailures: read(({ sql }, windowMs?: number, now?: number) =>
+      autoDb.countRecentBotFailures(sql, windowMs, now),
+    ),
+    sapabotPurgeOldMessages: write(({ sql }, now?: number, maxAgeMs?: number) =>
+      autoDb.purgeOldMessages(sql, now, maxAgeMs),
     ),
   },
 })

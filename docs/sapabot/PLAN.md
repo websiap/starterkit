@@ -59,14 +59,14 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 - [ ] Tests: Meta signature & event parsing (Messenger + Instagram DM)
 
 ## Phase 6: Durable Jobs, Insights, Flywheel, Follow-up & Watchdog
-- [ ] Migration `sapabot_0003_automation`: `sb_jobs`, `sb_conversation_insights`, `sb_customer_facts`, `sb_improvement_suggestions`, `sb_followup_sends`
-- [ ] Durable Job Runner (`jobs.ts` via plugin `alarm` hook, adapted from `usecase/donations` with atomic `transactionSync` alarm, leases, retry backoff, dispatch fence)
-- [ ] **Insights Analyzer** (`insights/analyzer.ts`): grades idle ≥ 3h conversations (`sentiment`, `resolution`, `bot_score`, `topics`, `summary`, `missed_kb`, `sale_opportunity`, `customer_facts`) + `/app/insights` UI & "Analisis sekarang" button
-- [ ] **Self-Improvement Flywheel** (`flywheel/detect.ts`, `flywheel/apply.ts`): KB gap drafts + owner takeover lesson distillation (deduped by fingerprint), Manual vs Copilot mode + `/app/improvements` UI
-- [ ] **Automated Follow-up** (`followup/run.ts`): 3–20h window, hot/active criteria, single-send PK claim, daily cap
-- [ ] **Watchdog** (`watchdog.ts`): ≥ 3 failures in 30m → owner alert (6h throttle)
-- [ ] **Auto-Purge**: nightly deletion of `sb_messages` older than 90 days
-- [ ] Tests: `alarm-proof.test.ts`, insights grading/parsing, flywheel detect/apply/autonomy, follow-up eligibility/caps, watchdog throttle, 90-day purge
+- [x] Migration `sapabot_0003_automation`: `sb_jobs`, `sb_conversation_insights`, `sb_customer_facts`, `sb_improvement_suggestions`, `sb_followup_sends`
+- [x] Durable Job Runner (`jobs.ts` + `automation/runner.ts` via plugin `alarm` hook, adapted from `usecase/donations` with atomic `transactionSync` alarm, leases, retry backoff)
+- [x] **Insights Analyzer** (`automation/insights.ts`): grades idle ≥ 3h conversations (`sentiment`, `resolution`, `bot_score`, `topics`, `summary`, `missed_kb`, `sale_opportunity`, `customer_facts`) + `/app/insights` UI & "Analisis sekarang" button
+- [x] **Self-Improvement Flywheel** (`automation/flywheel.ts`): KB gap drafts + owner takeover lesson distillation (deduped by fingerprint), Manual vs Copilot mode + `/app/improvements` UI
+- [x] **Automated Follow-up** (`automation/followup.ts`): 3–20h window, hot/active criteria, single-send PK claim, daily cap
+- [x] **Watchdog** (`automation/watchdog.ts`): ≥ 3 failures in 30m → owner alert (6h throttle)
+- [x] **Auto-Purge**: nightly deletion of `sb_messages` older than 90 days
+- [x] Tests: insights grading/parsing, flywheel detect/apply/copilot safety, follow-up eligibility/single-send, watchdog throttle, 90-day purge (`automation.test.ts`)
 
 ## Phase 7: Broadcast Campaigns, Visual Agent Canvas, Costs & Control-Plane API
 - [ ] Migration `sapabot_0004_campaigns`: `sb_tracked_links`, `sb_keyword_hits`, `sb_conv_labels`, `sb_template_sends`
@@ -79,6 +79,7 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Log
+- **2026-12-13**: Phase 6 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 66 files / 616 passed): migration `sapabot_0003_automation` (`sb_jobs`, `sb_conversation_insights`, `sb_customer_facts`, `sb_improvement_suggestions`, `sb_followup_sends`), durable job runner via `alarm` (`jobs.ts`, `automation/runner.ts`), Insights Analyzer (`automation/insights.ts`, `/app/insights`), Self-Improvement Flywheel (`automation/flywheel.ts`, Manual vs Copilot, `/app/improvements`), Automated Follow-up (`automation/followup.ts`), Watchdog (`automation/watchdog.ts`), 90-day message auto-purge, customer memory + learned lessons wired into `SapabotAgent`, and `automation.test.ts`.
 - **2026-12-13**: Phase 4 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 65 files / 612 passed): WebSocket live fan-out (`live.ts`, `init`/`fetch`/`webSocketMessage`/`afterWrite`, `/api/sapabot/live`, `useLiveInbox.ts`), realtime 2-pane Live Inbox (`/app/inbox` with human reply + 1h pause, 1-click resume + optional context note, AI Co-pilot suggest reply), Niche Packs (`niches.ts`: `umum`, `kuliner`, `klinik`, `properti`, `jasa`), Leads (`/app/leads` + formula-safe CSV export), Tickets (`/app/tickets`), upgraded Overview (`/app`), and `inbox-crm.test.ts`.
 - **2026-12-13**: Phase 3 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 64 files / 609 passed): `SapabotAgent` DO (debounce buffer + stranded-alarm rescue + anti-spam + Whisper audio + 6-round tool loop + reply chunker), all 7 tools (`searchKb`, `catalogQuery`, `captureLead`, `scheduleAppointment`/Cal.com + ID/EN natural date resolver, `handoffHuman` + Telegram/SMTP owner notify, `pauseBot`, `snoozeUser`), 3 MVP channel adapters (`telegram`, `whatsapp` + signed media proxy, `gowa` with anti-replay HMAC, request-id dedupe, `is_from_me` takeover, & device disconnect alerts), `serverApi` webhooks, `/admin/sapabot/channels` UI, and `channels-agent.test.ts`.
 - **2026-12-13**: Phase 2 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 63 files / 602 passed): migration `sapabot_0002_kb` (`sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts`, rowless `sb_chunk_vectors` & `sb_vector_deletes`), Markdown chunking + FTS5 trigram search + optional Workers AI/Vectorize RRF hybrid search (`kb/docs.ts`, `kb/vectors.ts`, `kb/semantic.ts`), SSRF-safe web crawler (`kb/crawl.ts`), `catalog.ts`, API routes (`/api/sapabot/kb/*`, `/api/sapabot/catalog/*`), `/app/kb` & `/app/catalog` UI, and `kb-catalog.test.ts`.

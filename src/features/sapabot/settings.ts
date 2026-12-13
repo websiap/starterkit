@@ -170,6 +170,32 @@ const declaration = defineSettings({
       maxLength: 500,
       hidden: true,
     },
+    'sapabot.autonomyLevel': {
+      section: 'sapabot',
+      type: 'select',
+      label: 'Mode otonomi perbaikan AI',
+      description: 'Manual menunggu persetujuan Anda; Kopilot otomatis menerapkan perbaikan aman tiap malam.',
+      default: 'manual',
+      options: [
+        { value: 'manual', label: 'Manual (tinjau dulu)' },
+        { value: 'copilot', label: 'Kopilot (otomatis terapkan yang aman)' },
+      ],
+    },
+    'sapabot.followupEnabled': {
+      section: 'sapabot',
+      type: 'boolean',
+      label: 'Aktifkan tindak lanjut (follow-up) otomatis',
+      description: 'Mengirim maksimal 1 pesan singkat ke prospek hangat yang diam 3–20 jam.',
+      default: false,
+    },
+    'sapabot.learnedLessons': {
+      section: 'sapabot',
+      type: 'textarea',
+      label: 'Pelajaran operasional aktif (JSON)',
+      default: '[]',
+      maxLength: 8000,
+      hidden: true,
+    },
 
     'sapabot.aiProvider': {
       section: 'sapabot-ai',

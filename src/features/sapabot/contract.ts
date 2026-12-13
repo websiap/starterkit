@@ -343,4 +343,44 @@ export interface TicketRow {
   created_at: number
 }
 
+// --- Automation: Insights, Flywheel, Follow-up -------------------------------
+
+export type Sentiment = 'positive' | 'neutral' | 'frustrated' | 'angry'
+export type Resolution = 'resolved' | 'unresolved' | 'escalated' | 'abandoned'
+export type AutonomyLevel = 'manual' | 'copilot'
+
+export interface InsightRow {
+  conversation_id: string
+  display_name: string | null
+  channel: string
+  analyzed_at: number
+  sentiment: Sentiment
+  resolution: Resolution
+  bot_score: number
+  topics: string[]
+  summary: string
+  missed_kb: string | null
+  sale_opportunity: boolean
+}
+
+export interface SuggestionPayload {
+  question?: string
+  title?: string
+  content?: string
+  lesson?: string
+  conversationId?: string
+}
+
+export interface ImprovementSuggestion {
+  id: string
+  kind: 'kb_entry' | 'leccion'
+  fingerprint: string
+  title: string
+  payload: SuggestionPayload
+  evidence: string | null
+  status: 'proposed' | 'applied' | 'dismissed'
+  created_at: number
+  applied_at: number | null
+}
+
 

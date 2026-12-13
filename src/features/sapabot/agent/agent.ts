@@ -178,11 +178,13 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
     await db.sapabotAppendMessage({ conversationId: convId, role: 'user', content: combined })
 
-    const [history, aiCfg, behavior, channelCfg] = await Promise.all([
+    const [history, aiCfg, behavior, channelCfg, customerFacts, learnedLessons] = await Promise.all([
       db.sapabotLastMessages(convId, 20),
       db.sapabotAiConfig(),
       db.sapabotAgentBehavior(),
       db.sapabotChannelConfig(),
+      db.sapabotCustomerFacts(convId, 8),
+      db.sapabotGetLessons(),
     ])
 
     let tier: ModelTier =
@@ -210,7 +212,14 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const tools = enabledToolDefinitions(behavior.disabledTools)
     const systemPrompt = buildSystemPrompt(behavior, {
       enabledTools: tools.map(t => t.function.name),
+      learnedLessons,
     })
+    const systemBlocks = [systemPrompt]
+    if (customerFacts.length > 0) {
+      systemBlocks.push(
+        `<memori_pelanggan>\nFakta pelanggan dari percakapan sebelumnya:\n${customerFacts.map(f => `- ${f}`).join('\n')}\n</memori_pelanggan>`,
+      )
+    }
 
     const chatMessages: ChatMessage[] = history.map(m => ({
       role: (m.role === 'owner' ? 'assistant' : m.role === 'tool' ? 'user' : m.role) as 'user' | 'assistant',
@@ -231,7 +240,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
           primary,
           fallback,
           {
-            system: [systemPrompt],
+            system: systemBlocks,
             messages: chatMessages,
             tools,
             temperature: aiCfg.temperature,

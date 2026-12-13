@@ -1,0 +1,406 @@
+// SQLite helpers for Phase 6 automation (insights, customer facts, flywheel suggestions, follow-ups, watchdog, purge).
+// Runs inside Durable Object `Db`.
+import { getSetting } from '@/features/settings/read'
+import type { AutonomyLevel, ImprovementSuggestion, InsightRow, Resolution, Sentiment, SuggestionPayload } from '../contract'
+
+export const IDLE_FOR_INSIGHTS_MS = 3 * 60 * 60 * 1000 // 3h
+export const FOLLOWUP_MIN_IDLE_MS = 3 * 60 * 60 * 1000 // 3h
+export const FOLLOWUP_MAX_IDLE_MS = 20 * 60 * 60 * 1000 // 20h
+export const PURGE_AGE_MS = 90 * 24 * 60 * 60 * 1000 // 90 days
+export const MAX_LESSONS = 15
+
+// --- Insights & Customer Facts ----------------------------------------------
+
+export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 10): { id: string; open_tickets: number }[] {
+  return sql
+    .exec<{ id: string; open_tickets: number }>(
+      `SELECT c.id,
+              (SELECT COUNT(*) FROM sb_tickets t WHERE t.conversation_id = c.id AND t.status != 'resolved') AS open_tickets
+       FROM sb_conversations c
+       LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
+       WHERE c.last_message_at < ?
+         AND (i.conversation_id IS NULL OR i.analyzed_at < c.last_message_at)
+         AND (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) >= 2
+       ORDER BY c.last_message_at DESC
+       LIMIT ?`,
+      now - IDLE_FOR_INSIGHTS_MS,
+      limit,
+    )
+    .toArray()
+}
+
+export function countPendingInsights(sql: SqlStorage, now = Date.now()): number {
+  return (
+    sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n
+         FROM sb_conversations c
+         LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
+         WHERE c.last_message_at < ?
+           AND (i.conversation_id IS NULL OR i.analyzed_at < c.last_message_at)
+           AND (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) >= 2`,
+        now - IDLE_FOR_INSIGHTS_MS,
+      )
+      .toArray()[0]?.n ?? 0
+  )
+}
+
+export function upsertInsight(
+  sql: SqlStorage,
+  input: {
+    conversationId: string
+    analyzedAt: number
+    sentiment: Sentiment
+    resolution: Resolution
+    botScore: number
+    topics: string[]
+    summary: string
+    missedKb: string | null
+    saleOpportunity: boolean
+    customerFacts: string[]
+  },
+) {
+  sql.exec(
+    `INSERT INTO sb_conversation_insights
+       (conversation_id, analyzed_at, sentiment, resolution, bot_score, topics_json, summary, missed_kb, sale_opportunity)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(conversation_id) DO UPDATE SET
+       analyzed_at = excluded.analyzed_at,
+       sentiment = excluded.sentiment,
+       resolution = excluded.resolution,
+       bot_score = excluded.bot_score,
+       topics_json = excluded.topics_json,
+       summary = excluded.summary,
+       missed_kb = excluded.missed_kb,
+       sale_opportunity = excluded.sale_opportunity`,
+    input.conversationId,
+    input.analyzedAt,
+    input.sentiment,
+    input.resolution,
+    input.botScore,
+    JSON.stringify(input.topics),
+    input.summary,
+    input.missedKb,
+    input.saleOpportunity ? 1 : 0,
+  )
+  for (const fact of input.customerFacts) {
+    const clean = fact.trim().slice(0, 200)
+    if (!clean) continue
+    sql.exec(
+      'INSERT OR IGNORE INTO sb_customer_facts (conversation_id, fact, learned_at) VALUES (?, ?, ?)',
+      input.conversationId,
+      clean,
+      input.analyzedAt,
+    )
+  }
+}
+
+export function listInsights(sql: SqlStorage, limit = 50): InsightRow[] {
+  const rows = sql
+    .exec<{
+      conversation_id: string
+      display_name: string | null
+      channel: string
+      analyzed_at: number
+      sentiment: string
+      resolution: string
+      bot_score: number
+      topics_json: string | null
+      summary: string | null
+      missed_kb: string | null
+      sale_opportunity: number
+    }>(
+      `SELECT i.*, c.display_name, c.channel
+       FROM sb_conversation_insights i
+       JOIN sb_conversations c ON c.id = i.conversation_id
+       ORDER BY i.analyzed_at DESC
+       LIMIT ?`,
+      limit,
+    )
+    .toArray()
+  return rows.map(r => {
+    let topics: string[] = []
+    if (r.topics_json) {
+      try {
+        const parsed = JSON.parse(r.topics_json)
+        if (Array.isArray(parsed)) topics = parsed.filter(t => typeof t === 'string')
+      } catch {
+        topics = []
+      }
+    }
+    return {
+      conversation_id: r.conversation_id,
+      display_name: r.display_name,
+      channel: r.channel,
+      analyzed_at: r.analyzed_at,
+      sentiment: (r.sentiment as Sentiment) || 'neutral',
+      resolution: (r.resolution as Resolution) || 'resolved',
+      bot_score: r.bot_score ?? 3,
+      topics,
+      summary: r.summary ?? '',
+      missed_kb: r.missed_kb,
+      sale_opportunity: r.sale_opportunity === 1,
+    }
+  })
+}
+
+export function getCustomerFacts(sql: SqlStorage, conversationId: string, limit = 8): string[] {
+  return sql
+    .exec<{ fact: string }>(
+      'SELECT fact FROM sb_customer_facts WHERE conversation_id = ? ORDER BY learned_at DESC LIMIT ?',
+      conversationId,
+      limit,
+    )
+    .toArray()
+    .map(r => r.fact)
+}
+
+export function listMissedKbQuestions(sql: SqlStorage, sinceMs: number, limit = 10): { question: string; n: number }[] {
+  return sql
+    .exec<{ question: string; n: number }>(
+      `SELECT missed_kb AS question, COUNT(*) AS n
+       FROM sb_conversation_insights
+       WHERE missed_kb IS NOT NULL AND TRIM(missed_kb) != '' AND analyzed_at >= ?
+       GROUP BY missed_kb
+       ORDER BY n DESC
+       LIMIT ?`,
+      sinceMs,
+      limit,
+    )
+    .toArray()
+}
+
+export function listRecentTakeoverConvs(sql: SqlStorage, sinceMs: number, limit = 10): { conversation_id: string; display_name: string | null }[] {
+  return sql
+    .exec<{ conversation_id: string; display_name: string | null }>(
+      `SELECT DISTINCT m.conversation_id, c.display_name
+       FROM sb_messages m
+       LEFT JOIN sb_conversations c ON c.id = m.conversation_id
+       WHERE m.role = 'owner' AND m.created_at >= ?
+       ORDER BY m.created_at DESC
+       LIMIT ?`,
+      sinceMs,
+      limit,
+    )
+    .toArray()
+}
+
+// --- Flywheel Suggestions & Learned Lessons ---------------------------------
+
+export function suggestionExists(sql: SqlStorage, kind: 'kb_entry' | 'leccion', fingerprint: string): boolean {
+  return (
+    sql
+      .exec<{ id: string }>('SELECT id FROM sb_improvement_suggestions WHERE kind = ? AND fingerprint = ?', kind, fingerprint)
+      .toArray().length > 0
+  )
+}
+
+export function createSuggestionIfNew(
+  sql: SqlStorage,
+  input: {
+    kind: 'kb_entry' | 'leccion'
+    fingerprint: string
+    title: string
+    payload: SuggestionPayload
+    evidence?: string
+  },
+): string | null {
+  if (suggestionExists(sql, input.kind, input.fingerprint)) return null
+  const id = crypto.randomUUID()
+  sql.exec(
+    `INSERT OR IGNORE INTO sb_improvement_suggestions
+       (id, kind, fingerprint, title, payload_json, evidence, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'proposed', ?)`,
+    id,
+    input.kind,
+    input.fingerprint,
+    input.title.slice(0, 200),
+    JSON.stringify(input.payload),
+    input.evidence ?? null,
+    Date.now(),
+  )
+  return id
+}
+
+export function listSuggestions(sql: SqlStorage, status?: string): ImprovementSuggestion[] {
+  const clause = status && ['proposed', 'applied', 'dismissed'].includes(status) ? 'WHERE status = ?' : ''
+  const params = clause ? [status] : []
+  return sql
+    .exec<{
+      id: string
+      kind: string
+      fingerprint: string
+      title: string
+      payload_json: string
+      evidence: string | null
+      status: string
+      created_at: number
+      applied_at: number | null
+    }>(`SELECT * FROM sb_improvement_suggestions ${clause} ORDER BY created_at DESC LIMIT 100`, ...params)
+    .toArray()
+    .map(r => {
+      let payload: SuggestionPayload = {}
+      try {
+        payload = JSON.parse(r.payload_json) as SuggestionPayload
+      } catch {
+        payload = {}
+      }
+      return {
+        id: r.id,
+        kind: r.kind === 'leccion' ? 'leccion' : 'kb_entry',
+        fingerprint: r.fingerprint,
+        title: r.title,
+        payload,
+        evidence: r.evidence,
+        status: (r.status as ImprovementSuggestion['status']) || 'proposed',
+        created_at: r.created_at,
+        applied_at: r.applied_at,
+      }
+    })
+}
+
+export function getSuggestion(sql: SqlStorage, id: string): ImprovementSuggestion | null {
+  return listSuggestions(sql).find(s => s.id === id) ?? null
+}
+
+export function setSuggestionStatus(sql: SqlStorage, id: string, status: 'applied' | 'dismissed'): boolean {
+  const exists = sql.exec<{ id: string }>('SELECT id FROM sb_improvement_suggestions WHERE id = ?', id).toArray()[0]
+  if (!exists) return false
+  sql.exec(
+    'UPDATE sb_improvement_suggestions SET status = ?, applied_at = ? WHERE id = ?',
+    status,
+    status === 'applied' ? Date.now() : null,
+    id,
+  )
+  return true
+}
+
+export function getLearnedLessons(sql: SqlStorage): string[] {
+  try {
+    const raw = getSetting(sql, 'sapabot.learnedLessons')
+    const parsed = JSON.parse(raw || '[]')
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function saveLearnedLessons(sql: SqlStorage, lessons: string[]) {
+  const trimmed = [...new Set(lessons.map(l => l.trim()).filter(Boolean))].slice(-MAX_LESSONS)
+  const value = JSON.stringify(JSON.stringify(trimmed))
+  sql.exec(
+    `INSERT INTO settings (key, value, updated_at, updated_by)
+     VALUES ('sapabot.learnedLessons', ?, datetime('now'), NULL)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    value,
+  )
+}
+
+export function getAutonomyLevel(sql: SqlStorage): AutonomyLevel {
+  return getSetting(sql, 'sapabot.autonomyLevel') === 'copilot' ? 'copilot' : 'manual'
+}
+
+export function setAutonomyLevel(sql: SqlStorage, level: AutonomyLevel) {
+  sql.exec(
+    `INSERT INTO settings (key, value, updated_at, updated_by)
+     VALUES ('sapabot.autonomyLevel', ?, datetime('now'), NULL)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    JSON.stringify(level),
+  )
+}
+
+// --- Follow-up, Watchdog, & 90-day Purge ------------------------------------
+
+export interface FollowupCandidate {
+  id: string
+  channel: string
+  channel_user_id: string
+  display_name: string | null
+  reason: 'hot' | 'active'
+}
+
+export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit = 6): FollowupCandidate[] {
+  const rows = sql
+    .exec<{
+      id: string
+      channel: string
+      channel_user_id: string
+      display_name: string | null
+      sale_opportunity: number | null
+      user_msgs: number
+    }>(
+      `SELECT * FROM (
+         SELECT c.id, c.channel, c.channel_user_id, c.display_name,
+                i.sale_opportunity,
+                (SELECT MAX(created_at) FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user') AS last_user_at,
+                (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user') AS user_msgs,
+                (SELECT role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_role
+         FROM sb_conversations c
+         LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
+         LEFT JOIN sb_followup_sends f ON f.conversation_id = c.id
+         WHERE f.conversation_id IS NULL
+           AND (c.paused_until IS NULL OR c.paused_until < ?)
+       )
+       WHERE last_user_at IS NOT NULL
+         AND last_user_at <= ? AND last_user_at >= ?
+         AND last_role = 'assistant'
+         AND (COALESCE(sale_opportunity, 0) = 1 OR user_msgs >= 4)
+       ORDER BY COALESCE(sale_opportunity, 0) DESC, user_msgs DESC
+       LIMIT ?`,
+      now,
+      now - FOLLOWUP_MIN_IDLE_MS,
+      now - FOLLOWUP_MAX_IDLE_MS,
+      limit,
+    )
+    .toArray()
+  return rows.map(r => ({
+    id: r.id,
+    channel: r.channel,
+    channel_user_id: r.channel_user_id,
+    display_name: r.display_name,
+    reason: r.sale_opportunity === 1 ? 'hot' : 'active',
+  }))
+}
+
+export function countFollowupsSentLast24h(sql: SqlStorage, now = Date.now()): number {
+  return (
+    sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_followup_sends WHERE sent_at >= ?', now - 24 * 60 * 60 * 1000)
+      .toArray()[0]?.n ?? 0
+  )
+}
+
+export function claimFollowupSend(sql: SqlStorage, conversationId: string, reason: 'hot' | 'active', now = Date.now()): boolean {
+  const exists = sql
+    .exec<{ conversation_id: string }>('SELECT conversation_id FROM sb_followup_sends WHERE conversation_id = ?', conversationId)
+    .toArray()[0]
+  if (exists) return false
+  sql.exec(
+    'INSERT OR IGNORE INTO sb_followup_sends (conversation_id, reason, sent_at) VALUES (?, ?, ?)',
+    conversationId,
+    reason,
+    now,
+  )
+  return true
+}
+
+export function countRecentBotFailures(sql: SqlStorage, windowMs = 30 * 60 * 1000, now = Date.now()): number {
+  return (
+    sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM sb_messages WHERE role = 'assistant' AND content LIKE 'Maaf, terjadi gangguan sementara%' AND created_at >= ?",
+        now - windowMs,
+      )
+      .toArray()[0]?.n ?? 0
+  )
+}
+
+export function purgeOldMessages(sql: SqlStorage, now = Date.now(), maxAgeMs = PURGE_AGE_MS): number {
+  const cutoff = now - maxAgeMs
+  const count =
+    sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_messages WHERE created_at < ?', cutoff).toArray()[0]?.n ?? 0
+  if (count > 0) {
+    sql.exec('DELETE FROM sb_messages WHERE created_at < ?', cutoff)
+  }
+  return count
+}

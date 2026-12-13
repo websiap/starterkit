@@ -128,4 +128,64 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    name: 'sapabot_0003_automation',
+    sql: `
+      CREATE TABLE sb_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        entity TEXT,
+        payload_json TEXT,
+        state TEXT NOT NULL DEFAULT 'pending',
+        run_at INTEGER NOT NULL,
+        lease_until INTEGER,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        max_attempts INTEGER NOT NULL DEFAULT 3,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_sb_jobs_due ON sb_jobs(state, run_at);
+
+      CREATE TABLE sb_conversation_insights (
+        conversation_id TEXT PRIMARY KEY REFERENCES sb_conversations(id) ON DELETE CASCADE,
+        analyzed_at INTEGER NOT NULL,
+        sentiment TEXT,
+        resolution TEXT,
+        bot_score INTEGER,
+        topics_json TEXT,
+        summary TEXT,
+        missed_kb TEXT,
+        sale_opportunity INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX idx_sb_insights_analyzed ON sb_conversation_insights(analyzed_at DESC);
+
+      CREATE TABLE sb_customer_facts (
+        conversation_id TEXT NOT NULL REFERENCES sb_conversations(id) ON DELETE CASCADE,
+        fact TEXT NOT NULL,
+        learned_at INTEGER NOT NULL,
+        PRIMARY KEY (conversation_id, fact)
+      );
+
+      CREATE TABLE sb_improvement_suggestions (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        title TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        evidence TEXT,
+        status TEXT NOT NULL DEFAULT 'proposed',
+        created_at INTEGER NOT NULL,
+        applied_at INTEGER
+      );
+      CREATE INDEX idx_sb_sugg_status ON sb_improvement_suggestions(status, created_at DESC);
+      CREATE UNIQUE INDEX idx_sb_sugg_fp ON sb_improvement_suggestions(kind, fingerprint);
+
+      CREATE TABLE sb_followup_sends (
+        conversation_id TEXT PRIMARY KEY REFERENCES sb_conversations(id) ON DELETE CASCADE,
+        reason TEXT NOT NULL,
+        sent_at INTEGER NOT NULL
+      );
+    `,
+  },
 ]
