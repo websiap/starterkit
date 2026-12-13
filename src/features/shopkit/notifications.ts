@@ -1,10 +1,12 @@
 // Email notifications (Durable Object only): the Template Email pages' storage, and queueing a template's email in
 // the transaction that writes what it is about. The starter's `mail` outbox delivers it (`mailDeliver` after the
 // write). Nothing is queued while mail is off; staff emails go to every active staff account's profile email.
+import type { ListPage } from '@/features/list/contract'
 import { enqueueMail, mailEnabled } from '@/features/mail/server'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { getSetting } from '@/features/settings/server'
 import type { FieldErrors } from './contract'
-import { EMAIL_TEMPLATES, emailDefinition, type EmailDefinition, type EmailKey, type EmailTemplateInput, type EmailTemplateView } from './email-templates'
+import { EMAIL_TEMPLATES, emailDefinition, type EmailDefinition, type EmailKey, type EmailLogDetail, type EmailLogRow, type EmailTemplateInput, type EmailTemplateView } from './email-templates'
 import { general } from './general'
 import type { AdminOrder } from './order'
 import { getAdminOrder } from './order-admin'
@@ -128,4 +130,36 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')
   return { ok: true }
+}
+
+type LogRow = Record<string, SqlStorageValue> & {
+  id: number; to_address: string; subject: string; status: EmailLogRow['status']; ref: string | null; attempts: number; created_at: number; sent_at: number | null
+}
+const LOG: ListSpec = {
+  search: "(to_address || ' ' || subject)", sort: { created_at: 'id' }, defaultSort: '-created_at',
+  facets: { status: { column: "CASE WHEN status = 'sending' THEN 'pending' ELSE status END", values: { pending: 'pending', sent: 'sent', failed: 'failed' } } },
+}
+
+function logRow(r: LogRow): EmailLogRow {
+  // shopkit:order:<number>:<key>, shopkit:customer:<key>:<id>, shopkit:test:<key>
+  const [app, scope, a, b] = (r.ref ?? '').split(':')
+  const key = app !== 'shopkit' ? null : scope === 'order' ? b : scope === 'customer' || scope === 'test' ? a : null
+  const def = key ? emailDefinition(key) : null
+  const kind: EmailLogRow['kind'] = scope === 'test' && app === 'shopkit' ? 'test' : def ? def.to === 'staff' ? 'staff' : 'buyer' : 'other'
+  return {
+    id: r.id, to: r.to_address, subject: r.subject, status: r.status, kind, template: def?.label ?? null,
+    order: app === 'shopkit' && scope === 'order' ? a ?? null : null, attempts: r.attempts, createdAt: r.created_at, sentAt: r.sent_at,
+  }
+}
+
+/** The outbox keeps sent and failed mail for 30 days (`mail` plugin). */
+export function listEmailLog(sql: SqlStorage, search: string): ListPage<EmailLogRow> {
+  const page = listPage<LogRow>(sql, 'mail_outbox', 'id, to_address, subject, status, ref, attempts, created_at, sent_at', LOG, parseListQuery(new URLSearchParams(search), LOG))
+  return { total: page.total, items: page.items.map(logRow) }
+}
+
+export function getEmailLog(sql: SqlStorage, id: number): EmailLogDetail | null {
+  const r = sql.exec<LogRow & { text_body: string; last_error: string | null }>(
+    'SELECT id, to_address, subject, status, ref, attempts, created_at, sent_at, text_body, last_error FROM mail_outbox WHERE id = ?', id).toArray()[0]
+  return r ? { ...logRow(r), text: r.text_body, lastError: r.last_error } : null
 }

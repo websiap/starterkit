@@ -83,3 +83,10 @@ export function parseEmailTemplate(value: unknown): { value: EmailTemplateInput 
   if (Object.keys(errors).length) return { errors }
   return { value: { subject, body, enabled: v.enabled !== false } }
 }
+
+/** Riwayat Email: one row of the outbox. `kind` from its ref: to staff, to a buyer, a test, or another feature's mail. */
+export type EmailLogRow = {
+  id: number; to: string; subject: string; status: 'pending' | 'sending' | 'sent' | 'failed'; kind: 'staff' | 'buyer' | 'test' | 'other'
+  template: string | null; order: string | null; attempts: number; createdAt: number; sentAt: number | null
+}
+export type EmailLogDetail = EmailLogRow & { text: string; lastError: string | null }

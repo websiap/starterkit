@@ -103,7 +103,7 @@ Rules for every step:
 - [x] Template rendering (Berdu variable names, optional spaces) with tests.
 - [x] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
 - [x] Scheduled emails (Order Akan Expired, Peringatan Belum Dibayar) and mail retries in the alarm.
-- [ ] Riwayat Email page (from `mailStatus`/outbox metadata).
+- [x] Riwayat Email page (from `mailStatus`/outbox metadata).
 - [ ] WhatsApp templates and `wa.me` buttons on order detail.
 
 ### 9. Refunds, returns, drafts
@@ -332,3 +332,8 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   orders from before this step); a warning due before the order existed is skipped because it would arrive with the
   invoice. Only Belum Dibayar orders get reminders (not Menunggu Ongkir or Bisa Dikonfirmasi). After each delivery
   the routes point the alarm at a retry (`shopkitScheduleAlarm`). The expiry-only alarm tests turn the warning off.
+- 2026-12-13: Phase 8 step 4. Laporan > Riwayat Email (`/admin/report/email`): the `mail_outbox` rows (the `mail`
+  plugin keeps sent and failed mail 30 days, outside backups), tabs Semua / Terkirim / Menunggu / Gagal, search by
+  recipient or subject, the kind from the ref (STAF, TES, buyer), the template and order, and a side sheet with the
+  message, attempts, and last error. No shopkit table: the outbox is the record. Laporan's first page; Penjualan and
+  others come in Phase 10.

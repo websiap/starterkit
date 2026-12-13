@@ -195,3 +195,28 @@ describe('scheduled emails (alarm)', () => {
     expect(await at()).toBe(retry)
   })
 })
+
+describe('Riwayat Email', () => {
+  it('lists sent mail with its kind and status, filters, searches, and opens one', async () => {
+    await mailOn()
+    const { order } = await readyStore(admin)
+    const placed = await order(1)
+    await inMain((sql) => { sql.exec("UPDATE mail_outbox SET status = 'failed', last_error = 'SMTP 550', attempts = 6 WHERE to_address = 'owner@toko.id'") })
+    type Row = { id: number; to: string; subject: string; status: string; kind: string; order: string | null; template: string | null; attempts: number }
+    const list = await (await call('/api/admin/shopkit/email-log', { cookie: admin })).json<{ total: number; items: Row[] }>()
+    expect(list.total).toBe(2)
+    expect(list.items.map((m) => [m.to, m.kind, m.template, m.order])).toEqual([
+      ['owner@toko.id', 'staff', 'Order Baru', placed.number],
+      ['budi@example.com', 'buyer', 'Invoice', placed.number],
+    ])
+    const failed = await (await call('/api/admin/shopkit/email-log?status=failed', { cookie: admin })).json<{ items: Row[] }>()
+    expect(failed.items.map((m) => m.to)).toEqual(['owner@toko.id'])
+    const found = await (await call('/api/admin/shopkit/email-log?q=budi%40example', { cookie: admin })).json<{ items: Row[] }>()
+    expect(found.items.map((m) => m.to)).toEqual(['budi@example.com'])
+    const one = await (await call(`/api/admin/shopkit/email-log/${failed.items[0]!.id}`, { cookie: admin })).json<Row & { text: string; lastError: string }>()
+    expect(one).toMatchObject({ status: 'failed', lastError: 'SMTP 550', attempts: 6 })
+    expect(one.text).toContain(placed.number)
+    expect((await call('/api/admin/shopkit/email-log/999999', { cookie: admin })).status).toBe(404)
+    expect((await call('/api/admin/shopkit/email-log')).status).toBe(401)
+  })
+})
