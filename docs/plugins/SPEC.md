@@ -27,7 +27,7 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `roleLabel`, `commands`, `search`); slots (`header`, `account`, `backupNote`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`, `adminAccess`) and browser hooks (`navVisible`, `start`, `session`, `offlineUser`, `logout`, `roleLabel`, `commands`, `search`); slots (`header`, `account`, `backupNote`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
@@ -95,6 +95,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `webSocketMessage`, `webSocketClose`, `webSocketError` | The Durable Object's WebSocket handlers, for the sockets the plugin accepted with its name as a tag. They must not write. |
 | `alarm` | The Durable Object's alarm, for background work (polling, retries). It runs outside the lock and takes it per step with `ctx.write(...)`. One enabled plugin at most; it schedules the alarm itself. |
 | `serverApi` | `{ prefix, cors?, error? }`: API paths external clients call (signed server requests or token-protected APIs), inside `/api` but not `/api/auth` or `/api/admin`. The browser checks (same Origin, JSON body) and the session check skip them; the plugin's routes check their own credentials. Set `cors: true` to answer `OPTIONS` preflight and attach CORS headers (including on error responses). `error(c)` answers an uncaught error there. |
+| `adminAccess` | Narrows what an account with role `admin` may do, for staff permissions: asked in the Worker, after the session and role checks, for every `/api/admin/**` request (method and path, unknown paths too) and once per MCP request of an admin (`POST /mcp`; a refusal hides the admin tools). Null allows; a string is the 403's message. Every plugin with the hook must allow. It never widens access, and it is not asked about the `/admin` pages (they hold no data; hide their entries with `navVisible`) or about a plugin's own `routes/public`. |
 | `userDeleted` | Runs in the Worker after an admin deleted an account (its rows are gone through `ON DELETE CASCADE`), in plugin order: remove what the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). One that throws answers with a 500, after the account was deleted. |
 | `email` | The Worker's `email` handler: each message Cloudflare Email Routing sends to the Worker (a catch-all or a "Send to a Worker" rule). It runs in the Worker and stores through RPC methods. `message.setReject(reason)` refuses a message; an error it throws fails the delivery. One enabled plugin at most (the build refuses two); without one, the Worker exports no `email` handler. |
 | `afterWrite` | Runs after every write RPC method of any enabled plugin, inside the write lock, with the method's name and result (error results included): tell open sockets that data changed. Synchronous; it may read and write. |
@@ -188,6 +189,7 @@ export default defineClient({
   - `session(user, area)`: after `/api/auth/me` answered, before the redirects; `user` is null when signed out.
   - `offlineUser(area)`: when `/api/auth/me` fails with a network error, a user to go on with offline, or null. The first user returned wins; the redirects (password change, admin only) still apply to it. Without one, the page shows its load error as before.
   - `logout(user, next)`: wraps logout. Return `next()` to go on (true once signed out), or false to stay signed in. The first client wraps the others.
+  - `navVisible(user, path)`: false hides the sidebar entry at `path`, whichever plugin declared it, from this user (also from the phone's bar and the command palette). Every client with it must agree. With the server's `adminAccess` it makes staff permissions.
   - `roleLabel(user)`: the name of the user's role in the account menu and on the profile, for a plugin that keeps its own roles (two member accounts that are a cashier and a guardian). Called on render, after `session`; the first non-null answer wins, else ProjectConfig `roleLabels`. Pages read the result as `roleLabel` in the outlet context (`Workspace`).
 - `client.ts` and pages are browser code. They never import `plugin.ts` or server files.
 
