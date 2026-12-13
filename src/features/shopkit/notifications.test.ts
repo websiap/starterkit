@@ -1,8 +1,9 @@
-import { env, runInDurableObject } from 'cloudflare:test'
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { putSetting } from '@/features/settings/server'
 import type { EmailTemplateView } from './email-templates'
+import { scheduleAlarm } from './expiry'
 import type { OrderCreated } from './order'
 import { readyStore } from './order.sample'
 import { bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
@@ -125,5 +126,72 @@ describe('email templates admin', () => {
     expect(test).toMatchObject({ to_address: 'qa@toko.id', ref: 'shopkit:test:order_invoice' })
     expect(test!.subject).toMatch(/^\[Tes\] /)
     expect(test!.text_body).not.toMatch(/\{\{ ?(customer_name|order_id) ?\}\}/)
+  })
+})
+
+describe('scheduled emails (alarm)', () => {
+  const main = () => env.DB.get(env.DB.idFromName('main'))
+  const set = (o: OrderCreated, sql: string, ...values: (number | null)[]) => inMain((db) => { db.exec(`UPDATE shopkit_orders SET ${sql} WHERE number = ?`, ...values, o.number) })
+  const alarm = async () => {
+    await runInDurableObject(main(), (_, state) => state.storage.setAlarm(Date.now()))
+    expect(await runDurableObjectAlarm(main())).toBe(true)
+  }
+  const refs = async () => (await outbox()).map((m) => m.ref.split(':').at(-1))
+
+  it('sends Order Akan Expired once before the payment deadline', async () => {
+    const { order } = await readyStore(admin)
+    const placed = await order(1)
+    await mailOn()
+    await clearOutbox()
+    await set(placed, 'created_at = ?, expires_at = ?', Date.now() - 10 * 86_400_000, Date.now() + 3_600_000) // warning (7 days before) is due
+    await alarm()
+    expect(await refs()).toEqual(['order_expiring'])
+    expect((await outbox())[0]!.text_body).toContain(`${ORIGIN}/invoice/${placed.number}`)
+    await alarm()
+    expect(await refs()).toEqual(['order_expiring'])
+  })
+
+  it('skips a warning that would come with the invoice, and orders from before origins were kept', async () => {
+    const { order } = await readyStore(admin)
+    const fresh = await order(1)
+    const old = await order(1, '203.0.113.51')
+    await mailOn()
+    await clearOutbox()
+    await set(fresh, 'expires_at = ?', Date.now() + 3_600_000) // made an hour ago in effect: the warning would be due at once
+    await set(old, 'origin = NULL, created_at = ?, expires_at = ?', Date.now() - 10 * 86_400_000, Date.now() + 3_600_000)
+    await alarm()
+    expect(await outbox()).toEqual([])
+    const handled = await inMain((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_orders WHERE expiry_warned_at IS NOT NULL').one().n)
+    expect(handled).toBe(2)
+  })
+
+  it('sends Peringatan Belum Dibayar once, after Kirim Pengingat, only while unpaid', async () => {
+    const { order } = await readyStore(admin)
+    const unpaid = await order(1)
+    const paid = await order(1, '203.0.113.51')
+    await call(`/api/admin/shopkit/orders/${paid.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'paid', sendEmail: false } })
+    await inMain((sql) => putSetting(sql, 'shopkit.unpaidReminder', '60', null))
+    await mailOn()
+    await clearOutbox()
+    await set(unpaid, 'created_at = ?', Date.now() - 2 * 3_600_000)
+    await set(paid, 'created_at = ?', Date.now() - 2 * 3_600_000)
+    await alarm()
+    expect((await outbox()).map((m) => m.ref)).toEqual([`shopkit:order:${unpaid.number}:order_unpaid`])
+    await alarm()
+    expect(await refs()).toEqual(['order_unpaid'])
+  })
+
+  it('wakes for the next reminder or mail retry, not only for expiry', async () => {
+    const { order } = await readyStore(admin)
+    const placed = await order(1)
+    const expires = await inMain((sql) => sql.exec<{ e: number; c: number }>('SELECT expires_at AS e, created_at AS c FROM shopkit_orders WHERE number = ?', placed.number).one())
+    const at = () => runInDurableObject(main(), async (_, state) => { await scheduleAlarm(state.storage); return state.storage.getAlarm() })
+    expect(await at()).toBe(expires.e - 7 * 86_400_000) // Peringatan Expired: 7 days before
+    await inMain((sql) => putSetting(sql, 'shopkit.unpaidReminder', '60', null))
+    expect(await at()).toBe(expires.c + 3_600_000)
+    await mailOn()
+    const retry = Date.now() + 120_000
+    await inMain((sql) => { sql.exec(`INSERT INTO mail_outbox (to_address, subject, text_body, status, attempts, next_attempt_at, created_at) VALUES ('a@b.id', 's', 't', 'pending', 1, ?, ?)`, retry, Date.now()) })
+    expect(await at()).toBe(retry)
   })
 })

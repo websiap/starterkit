@@ -1,16 +1,63 @@
-// Order expiry (Durable Object only): unpaid orders past `expires_at` become Expired and give their stock back. The
-// plugin's alarm wakes at the next order due; writes that change an order's expiry point it again. Orders the buyer
-// has reported a transfer for (Bisa Dikonfirmasi) never expire by themselves: staff check them.
+// The plugin's alarm (Durable Object only). Unpaid orders past `expires_at` become Expired and give their stock back;
+// orders the buyer has reported a transfer for (Bisa Dikonfirmasi) never expire by themselves: staff check them. The
+// alarm also sends Order Akan Expired (Peringatan Expired before the deadline) and Peringatan Belum Dibayar (Kirim
+// Pengingat after the order), once each, and delivers mail that is due again after a failed attempt. It wakes at the
+// earliest of these; writes that change an order's expiry point it again.
+import { deliverDue, nextMailDue } from '@/features/mail/server'
+import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
+import { queueOrderMail } from './notifications'
 import { moveOrderStock } from './orders'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'getAlarm' | 'setAlarm' | 'deleteAlarm'>
 
 const EXPIRING = `('unpaid', 'awaiting_shipping_cost')`
 
-/** Points the alarm at the next order to expire, or clears it when none will. Shopkit owns the object's alarm. */
+const minutes = (sql: SqlStorage, key: 'shopkit.expiryWarning' | 'shopkit.unpaidReminder') => { const v = getSetting(sql, key) as string; return v === 'never' ? null : Number(v) * 60_000 }
+
+/** When the next Order Akan Expired and Peringatan Belum Dibayar are due (ms), or null. */
+function remindersDue(sql: SqlStorage): number | null {
+  const warn = minutes(sql, 'shopkit.expiryWarning'), remind = minutes(sql, 'shopkit.unpaidReminder')
+  const at: (number | null)[] = []
+  if (warn !== null) at.push(sql.exec<{ at: number | null }>(`SELECT min(expires_at - ?) AS at FROM shopkit_orders
+    WHERE payment_status = 'unpaid' AND expires_at IS NOT NULL AND expiry_warned_at IS NULL`, warn).one().at)
+  if (remind !== null) at.push(sql.exec<{ at: number | null }>(`SELECT min(created_at + ?) AS at FROM shopkit_orders
+    WHERE payment_status = 'unpaid' AND reminded_at IS NULL`, remind).one().at)
+  const known = at.filter((v): v is number => v !== null)
+  return known.length ? Math.min(...known) : null
+}
+
+/**
+ * Sends the reminders due by `now`, in one transaction. A reminder is handled once even when nothing is sent (mail
+ * off, template off, an order from before origins were kept), and an expiry warning due before the order existed is
+ * skipped: it would come with the invoice.
+ */
+export function sendReminders(storage: Storage, now: number) {
+  const { sql } = storage
+  const warn = minutes(sql, 'shopkit.expiryWarning'), remind = minutes(sql, 'shopkit.unpaidReminder')
+  storage.transactionSync(() => {
+    if (warn !== null) {
+      for (const o of sql.exec<{ id: number; number: string; origin: string | null; created_at: number; expires_at: number }>(`SELECT id, number, origin, created_at, expires_at
+        FROM shopkit_orders WHERE payment_status = 'unpaid' AND expires_at IS NOT NULL AND expiry_warned_at IS NULL AND expires_at - ? <= ?`, warn, now).toArray()) {
+        if (o.origin && o.expires_at - warn > o.created_at && o.expires_at > now) queueOrderMail(sql, 'order_expiring', o.number, { origin: o.origin, actorId: null, email: true })
+        sql.exec('UPDATE shopkit_orders SET expiry_warned_at = ? WHERE id = ?', now, o.id)
+      }
+    }
+    if (remind !== null) {
+      for (const o of sql.exec<{ id: number; number: string; origin: string | null }>(`SELECT id, number, origin FROM shopkit_orders
+        WHERE payment_status = 'unpaid' AND reminded_at IS NULL AND created_at + ? <= ?`, remind, now).toArray()) {
+        if (o.origin) queueOrderMail(sql, 'order_unpaid', o.number, { origin: o.origin, actorId: null, email: true })
+        sql.exec('UPDATE shopkit_orders SET reminded_at = ? WHERE id = ?', now, o.id)
+      }
+    }
+  })
+}
+
+/** Points the alarm at the next expiry, reminder, or mail due, or clears it when nothing is. Shopkit owns the object's alarm. */
 export async function scheduleAlarm(storage: Storage) {
-  const next = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM shopkit_orders WHERE payment_status IN ${EXPIRING} AND expires_at IS NOT NULL`).one().at
+  const expiry = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM shopkit_orders WHERE payment_status IN ${EXPIRING} AND expires_at IS NOT NULL`).one().at
+  const due = [expiry, remindersDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
+  const next = due.length ? Math.min(...due) : null
   const current = await storage.getAlarm()
   if (next === null) { if (current !== null) await storage.deleteAlarm(); return }
   if (current !== next) await storage.setAlarm(next)
@@ -32,12 +79,16 @@ export function expireDue(storage: Storage, now: number): number {
   })
 }
 
-/** The plugin's alarm: one step under the write lock. */
+/** The plugin's alarm: expiry and reminders in one step under the write lock, then mail delivery (which takes the lock per step). */
 export async function runAlarm(ctx: RpcContext) {
-  await ctx.write(async () => {
-    expireDue(ctx.storage, Date.now())
-    await scheduleAlarm(ctx.storage)
+  await ctx.write(() => {
+    const now = Date.now()
+    expireDue(ctx.storage, now)
+    sendReminders(ctx.storage, now)
   })
+  const due = nextMailDue(ctx.storage.sql)
+  if (due !== null && due <= Date.now()) await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)
+  await ctx.write(() => scheduleAlarm(ctx.storage))
 }
 
 /** For write RPC methods that change an order's expiry: point the alarm again before answering. */

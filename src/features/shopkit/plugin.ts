@@ -99,6 +99,7 @@ const plugin = definePlugin({
     shopkitDeleteDiscount: write(({ sql }: RpcContext, publicId: string) => discountAdmin.deleteDiscount(sql, publicId)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string, notify: Notify | null = null) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey, notify))),
+    shopkitScheduleAlarm: write(({ storage }: RpcContext) => expiry.scheduleAlarm(storage)),
     shopkitListEmailTemplates: read(({ sql }: RpcContext) => notifications.listEmailTemplates(sql)),
     shopkitSaveEmailTemplate: write(({ sql }: RpcContext, key: string, input: EmailTemplateInput) => notifications.saveEmailTemplate(sql, key, input)),
     shopkitResetEmailTemplate: write(({ sql }: RpcContext, key: string) => notifications.resetEmailTemplate(sql, key)),

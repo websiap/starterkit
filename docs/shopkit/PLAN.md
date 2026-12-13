@@ -102,7 +102,7 @@ Rules for every step:
 ### 8. Notifications
 - [x] Template rendering (Berdu variable names, optional spaces) with tests.
 - [x] Email templates via `mail` outbox for each order event and customer event; "Kirim Email" ticks; test send.
-- [ ] Scheduled emails (Order Akan Expired, Peringatan Belum Dibayar) and mail retries in the alarm.
+- [x] Scheduled emails (Order Akan Expired, Peringatan Belum Dibayar) and mail retries in the alarm.
 - [ ] Riwayat Email page (from `mailStatus`/outbox metadata).
 - [ ] WhatsApp templates and `wa.me` buttons on order detail.
 
@@ -323,5 +323,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   email. Staff actions take `sendEmail` (Kirim Email tick, on by default) for paid, reject, and ship. Tampilan > Template
   Email (`/admin/design/email`): list by group, editor with on/off, variables inserted at the cursor, Kembalikan ke
   bawaan, Kirim test email (the newest order's values, or a made-up order; "[Tes]" subject). Refund emails come with
-  Phase 9; the expiring and unpaid emails need the alarm (next step). Today a failed send is retried only when another
-  mail is delivered.
+  Phase 9; the expiring and unpaid emails need the alarm (next step). 
+- 2026-12-13: Phase 8 step 3. Migration `shopkit_0017_order_reminders` (`origin`, kept from the checkout request so the
+  alarm can write links; `expiry_warned_at`, `reminded_at`). The alarm (`expiry.ts`) wakes at the earliest of the next
+  expiry, the next Order Akan Expired (Peringatan Expired before `expires_at`), the next Peringatan Belum Dibayar
+  (Kirim Pengingat after `created_at`), and the next mail due (`nextMailDue`); it expires and sends reminders under
+  the lock, then runs `deliverDue`. Each reminder is handled once, sent or not (mail off, template off, no origin on
+  orders from before this step); a warning due before the order existed is skipped because it would arrive with the
+  invoice. Only Belum Dibayar orders get reminders (not Menunggu Ongkir or Bisa Dikonfirmasi). After each delivery
+  the routes point the alarm at a retry (`shopkitScheduleAlarm`). The expiry-only alarm tests turn the warning off.

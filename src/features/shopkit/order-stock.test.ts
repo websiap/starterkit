@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { putSetting } from '@/features/settings/server'
 import type { Product } from './contract'
 import type { AdminOrder, OrderCreated } from './order'
 import { readyStore } from './order.sample'
@@ -47,6 +48,9 @@ describe('stock actions (staff)', () => {
 })
 
 describe('order expiry (alarm)', () => {
+  // Only expiry here: Peringatan Expired would wake the alarm earlier (notifications.test.ts).
+  beforeEach(() => runInDurableObject(main(), (instance) => { putSetting(sqlOf(instance), 'shopkit.expiryWarning', 'never', null) }))
+
   it('points the alarm at the next order to expire', async () => {
     const store = await readyStore(admin, 10)
     const first = await store.order(1)

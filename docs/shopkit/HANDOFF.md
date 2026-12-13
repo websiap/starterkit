@@ -21,14 +21,13 @@ per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same 
 Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 8 steps 1–2 are done: template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (738 passed, 7 skipped).
+order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 8 steps 1–3 are done (step 3: scheduled reminders and mail retries in the alarm): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
+`check` and `test` are green (742 passed, 7 skipped).
 
 ## Next
 
-Phase 8 step 3: the alarm also sends Order Akan Expired (Peringatan Expired) and Peringatan Belum Dibayar (Kirim
-Pengingat) once per order, and runs `deliverDue` for mail retries (`nextMailDue`). Then step 4: Riwayat Email, and
-step 5: WhatsApp templates.
+Phase 8 step 4: Riwayat Email (from the `mail_outbox` rows with `shopkit:` refs: recipient, STAF tag, status, subject,
+time, detail). Then step 5: WhatsApp templates and `wa.me` buttons on the order detail.
 
 ## Decisions from the user (2026-12-12)
 

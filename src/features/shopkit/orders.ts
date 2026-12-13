@@ -149,6 +149,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const customerId = checkoutCustomer(sql, input, option!.pickup ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)
+    if (notify) sql.exec('UPDATE shopkit_orders SET origin = ? WHERE id = ?', notify.origin, orderId)
     queueOrderMail(sql, 'order_invoice', number, notify)
     queueOrderMail(sql, 'staff_new_order', number, notify)
     return { created: { number, secret, url: `/invoice/${encodeURIComponent(number)}?s=${secret}` } }

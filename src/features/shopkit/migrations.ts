@@ -473,4 +473,12 @@ export const migrations: Migration[] = [
     updated_at INTEGER NOT NULL
   ) WITHOUT ROWID;`,
   },
+  {
+    // Scheduled emails: where the order was placed (links in emails the alarm sends) and when its Order Akan Expired and
+    // Peringatan Belum Dibayar were handled (sent, or skipped), so each goes once.
+    name: 'shopkit_0017_order_reminders',
+    sql: `ALTER TABLE shopkit_orders ADD COLUMN origin TEXT;
+  ALTER TABLE shopkit_orders ADD COLUMN expiry_warned_at INTEGER;
+  ALTER TABLE shopkit_orders ADD COLUMN reminded_at INTEGER;`,
+  },
 ]

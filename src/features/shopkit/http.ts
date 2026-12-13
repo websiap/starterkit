@@ -38,8 +38,12 @@ export function accountAnswer(c: Context<Env>, result: { token: string } | { ok:
   if ('errors' in result) return c.json(result, 422)
   return c.json({ error: result.error }, result.status)
 }
-/** Delivers queued mail after the answer, without making it wait. */
-export const mailDeliverSoon = (c: Context<Env>) => c.executionCtx.waitUntil(database(c.env).mailDeliver().catch(() => undefined))
+/** Delivers queued mail after the answer, without making it wait, then points the alarm at any retry. */
+export const mailDeliverSoon = (c: Context<Env>) => {
+  const db = database(c.env)
+  // A failed send waits for a retry: point the alarm at it.
+  c.executionCtx.waitUntil(db.mailDeliver().catch(() => undefined).then(() => db.shopkitScheduleAlarm()).catch(() => undefined))
+}
 
 /** For a staff action that may email the buyer: Kirim Email is `sendEmail` in the body, ticked unless it is `false`. */
 export const staffNotify = (c: Context<Env>, body: unknown): Notify => ({
