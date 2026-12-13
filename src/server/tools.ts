@@ -97,13 +97,13 @@ export function consentLines(registry: ToolRegistry, scopes: readonly McpScope[]
   })
 }
 
-/** Who is calling: what `mcpAuthenticate` answered for this request. */
-export type ToolCaller = { user: AuthUser; grantId: number; scopes: readonly McpScope[] }
+/** Who is calling: what `mcpAuthenticate` answered for this request. `adminTools` is false for an admin a plugin's `adminAccess` refused. */
+export type ToolCaller = { user: AuthUser; grantId: number; scopes: readonly McpScope[]; adminTools?: boolean }
 
 /** Why the caller may not use `tool`, or null when it may. `insufficient_scope` is an OAuth challenge, `forbidden` is not. */
 export function denial(tool: RegisteredTool, caller: ToolCaller): 'insufficient_scope' | 'forbidden' | null {
   if (!caller.scopes.includes(tool.scope)) return 'insufficient_scope'
-  return tool.access === 'admin' && caller.user.role !== 'admin' ? 'forbidden' : null
+  return tool.access === 'admin' && (caller.user.role !== 'admin' || caller.adminTools === false) ? 'forbidden' : null
 }
 
 export type ToolOutcome = { ok: true; data: unknown } | { ok: false; code: string; message: string }
