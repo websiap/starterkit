@@ -105,10 +105,10 @@ export function CommandPalette({ area, commands, search, inArea }: {
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} placeholder="Cari halaman, perintah, atau dokumen…"
             role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={rows.length ? `${listId}-${active}` : undefined}
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+            className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm" />
           {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
         </div>
-        <div id={listId} role="listbox" className="max-h-[min(60vh,26rem)] overflow-y-auto p-1">
+        <div id={listId} role="listbox" className="max-h-[min(60vh,26rem)] overflow-y-auto overscroll-contain p-1">
           {rows.map((row, index) => {
             const heading = row.group !== lastGroup ? row.group : null
             lastGroup = row.group
@@ -128,7 +128,7 @@ export function CommandPalette({ area, commands, search, inArea }: {
           })}
           {!rows.length && !loading && <div className="px-2 py-8 text-center text-sm text-muted-foreground">Tidak ada yang cocok.</div>}
         </div>
-        <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+        <div className="hidden items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground sm:flex">
           <span>↑↓ pilih · Enter buka · Esc tutup</span>
           <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => { setOpen(false); setHelp(true) }}><Keyboard className="size-3.5" />Pintasan</button>
         </div>
