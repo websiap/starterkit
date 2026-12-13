@@ -22,13 +22,13 @@ Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.t
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
 order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 10 is done (Laporan Penjualan, per-product report, Home figures, CSV/XLSX export); products that orders name are archived instead of deleted. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (782 passed, 7 skipped).
+`check` and `test` are green (785 passed, 7 skipped).
 
 ## Next
 
-Phase 12 step 5 (Pendaftaran Reseller) is done; next is step 6, Checkout Tertinggal (scope in PLAN.md). Phase 11 (Import from Berdu) is put
+Phase 12 steps 5 (Pendaftaran Reseller) and 6 (Checkout Tertinggal) are done. Ask the user what is next. Phase 11 (Import from Berdu) is put
 off by the user. Local data now holds the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer
-Dewi Lestari (dewi.reseller@example.com / Dewi-Reseller-2026), approved into group Agen; reseller signup is open.
+Dewi Lestari (dewi.reseller@example.com / Dewi-Reseller-2026), approved into group Agen; reseller signup is open; one Checkout Tertinggal record (Rina Wati, the ebook).
 
 ## Decisions from the user (2026-12-12)
 

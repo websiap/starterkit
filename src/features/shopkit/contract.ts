@@ -41,6 +41,9 @@ export const EXPIRY_WARNING: Option[] = [{ value: 'never', label: 'Tidak dikirim
 export const UNPAID_REMINDER: Option[] = [{ value: 'never', label: 'Tidak dikirim' },
   ...minutes([HOUR, 2 * HOUR, 3 * HOUR, 4 * HOUR, 6 * HOUR, 12 * HOUR, 18 * HOUR, DAY, 2 * DAY, 3 * DAY, 4 * DAY, 5 * DAY, 6 * DAY, 7 * DAY, 10 * DAY, 14 * DAY, 21 * DAY, 28 * DAY, 35 * DAY, 42 * DAY])]
 
+/** Checkout Tertinggal's reminder email: minutes after the buyer's last change. */
+export const ABANDONED_REMINDER: Option[] = [{ value: 'never', label: 'Tidak dikirim' }, ...minutes([HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY])]
+
 export const INVOICE_FORMAT_OPTIONS: Option[] = INVOICE_FORMATS.map((value) => ({ value, label: value }))
 
 /** Pengaturan > General. `storeName` is the starter's `site.title`; the rest are `shopkit.*` settings. */

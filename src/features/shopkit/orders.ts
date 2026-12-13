@@ -1,6 +1,7 @@
 // Checkout and the buyer's view of an order. Runs only inside the Durable Object. `createOrder` checks stock,
 // prices, the rate, and the kode unik and writes the order in one synchronous transaction: two buyers racing for
 // the last unit cannot both get it.
+import { clearAbandoned } from './abandoned'
 import { downloadPath, orderDigital } from './digital'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
@@ -28,7 +29,7 @@ export const CHECKOUT_LIMIT = 10
 /** Statuses whose kode unik is still waiting to be matched with a transfer. */
 const HOLDS_CODE: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
 
-function productFinder(sql: SqlStorage) {
+export function productFinder(sql: SqlStorage) {
   const cache = new Map<string, Product | null>()
   return (code: string) => { if (!cache.has(code)) cache.set(code, getProduct(sql, code)); return cache.get(code)! }
 }
@@ -155,6 +156,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital)
     })
     if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
+    clearAbandoned(sql, input.abandoned, input.email)
     const customerId = checkoutCustomer(sql, input, option!.pickup || digitalOnly ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)

@@ -1,7 +1,7 @@
 // Store settings. All are edited on Shopkit's own pages (Pengaturan > General, like Berdu), not on the starter's
 // settings page, so they are hidden there; except Captcha Checkout, which uses that page for its encrypted secret. Pure: the admin bundle and the Durable Object both import this file.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
-import { EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
+import { ABANDONED_REMINDER, EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
 import { DEFAULT_REGION_SOURCE } from './region-data'
 import { WEIGHT_ROUNDING } from './shipping'
 import { UNIQUE_CODE_MODES } from './payment'
@@ -65,6 +65,7 @@ const declaration = defineSettings({
     'shopkit.invoiceStart': { section, type: 'number', label: 'Nomor mulai', default: 1, min: 1, max: 999_999_999, integer: true, hidden: true },
     'shopkit.unpaidReminder': { section, type: 'select', label: 'Kirim Pengingat (1)', default: 'never', options: UNPAID_REMINDER, hidden: true },
     // Pendaftaran Reseller is open (its page and the footer link). Public: the footer reads it. Edited on Reseller > Formulir.
+    'shopkit.abandonedReminder': { section, type: 'select', label: 'Email Checkout Tertinggal', default: '180', options: ABANDONED_REMINDER, hidden: true },
     'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
   },
 })

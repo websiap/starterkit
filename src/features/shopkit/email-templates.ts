@@ -4,12 +4,12 @@ import type { FieldErrors } from './contract'
 
 export type EmailKey =
   | 'customer_welcome' | 'customer_reset' | 'customer_reseller_approved' | 'customer_reseller_rejected'
-  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital'
+  | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital' | 'cart_abandoned'
   | 'staff_new_order' | 'staff_payment_report' | 'staff_reseller_application'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
-/** `customer` templates get customer variables (and `reset_password_link`); the others an order's. */
+/** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's; the others an order's. */
 export type EmailDefinition = {
-  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer'
+  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer' | 'cart'
   subject: string; body: string
   /** Sent even when turned off: Reset Password is how a buyer gets back in. */
   required?: boolean
@@ -66,6 +66,9 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'order_unpaid', group: 'Order', label: 'Peringatan Belum Dibayar', description: 'Pengingat untuk order yang belum dibayar (Kirim Pengingat di Pengaturan General).', to: 'buyer', vars: 'order',
     subject: 'Pengingat pembayaran pesanan #{{ order_id }}',
     body: `Halo {{ customer_name }},\n\nKami masih menunggu pembayaran pesanan #{{ order_id }} sebesar {{ order_price }}.\n\n{{ products }}\n\nBayar atau konfirmasi pembayaran di:\n{{ confirm_payment_link }}${sign}` },
+  { key: 'cart_abandoned', group: 'Order', label: 'Checkout Tertinggal', description: 'Sekali, setelah pembeli mengisi checkout tetapi tidak jadi memesan (atur waktunya di Order > Tertinggal).', to: 'buyer', vars: 'cart',
+    subject: 'Pesananmu belum selesai di {{ store_name }}',
+    body: `Halo {{ customer_name }},\n\nKamu belum menyelesaikan pesanan ini:\n{{ products }}\n\nSubtotal: {{ products_total }}\n\nLanjutkan checkout dari keranjangmu yang tersimpan:\n{{ recover_link }}\n\nAbaikan email ini bila sudah tidak berminat.${sign}` },
   { key: 'staff_new_order', group: 'Staf', label: 'Order Baru', description: 'Ke staf setiap ada pesanan baru.', to: 'staff', vars: 'order',
     subject: 'Order baru #{{ order_id }} dari {{ customer_name }}',
     body: `Order baru #{{ order_id }} ({{ order_date }} {{ order_time }}).\n\nPembeli: {{ customer_name }} · {{ phone }} · {{ customer_email }}\nPembayaran: {{ payment_method }}\n\n${summary}\n\nCatatan: {{ customer_notes }}` },
@@ -86,6 +89,7 @@ export const ORDER_VARIABLES = [
   'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier',
   'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'digital_products', 'store_name',
 ] as const
+export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'products_total', 'recover_link', 'store_name'] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null

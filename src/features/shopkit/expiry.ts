@@ -2,10 +2,11 @@
 // orders the buyer has reported a transfer for (Bisa Dikonfirmasi) never expire by themselves: staff check them. The
 // alarm also sends Order Akan Expired (Peringatan Expired before the deadline) and Peringatan Belum Dibayar (Kirim
 // Pengingat after the order), once each, and delivers mail that is due again after a failed attempt. It wakes at the
-// earliest of these; writes that change an order's expiry point it again.
+// earliest of these; writes that change an order's expiry point it again. Checkout Tertinggal's one reminder rides along.
 import { deliverDue, nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
+import { abandonedDue, sendAbandonedReminders } from './abandoned'
 import { queueOrderMail } from './notifications'
 import { moveOrderStock } from './orders'
 
@@ -50,13 +51,14 @@ export function sendReminders(storage: Storage, now: number) {
         sql.exec('UPDATE shopkit_orders SET reminded_at = ? WHERE id = ?', now, o.id)
       }
     }
+    sendAbandonedReminders(sql, now)
   })
 }
 
 /** Points the alarm at the next expiry, reminder, or mail due, or clears it when nothing is. Shopkit owns the object's alarm. */
 export async function scheduleAlarm(storage: Storage) {
   const expiry = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM shopkit_orders WHERE payment_status IN ${EXPIRING} AND expires_at IS NOT NULL`).one().at
-  const due = [expiry, remindersDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
+  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
   const next = due.length ? Math.min(...due) : null
   const current = await storage.getAlarm()
   if (next === null) { if (current !== null) await storage.deleteAlarm(); return }

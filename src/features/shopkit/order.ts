@@ -279,7 +279,9 @@ export type Buyer = {
 }
 
 /** `shipping`: `courier:<id>` or `pickup`. `expectedTotal`: subtotal minus discounts plus shipping the buyer saw, before kode unik. */
-export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number; coupon: string }
+export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number; coupon: string
+  /** The browser's Checkout Tertinggal token: ordering removes that record. */
+  abandoned?: string }
 /** The checkout's choices so far, for the preview's discounts. */
 export type CheckoutChoice = { shipping: string | null; payment: PaymentMethod | null; coupon: string; email: string }
 
@@ -388,5 +390,6 @@ export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldE
   if (!payment) errors.payment = 'Pilih metode pembayaran.'
   const coupon = text(value.coupon).slice(0, 40)
   if (Object.keys(errors).length) return { errors }
-  return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number, coupon } }
+  return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number, coupon,
+    abandoned: typeof value.abandoned === 'string' && /^[0-9a-f]{32}$/.test(value.abandoned) ? value.abandoned : undefined } }
 }

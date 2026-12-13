@@ -98,6 +98,14 @@ export function queueCustomerMail(sql: SqlStorage, key: EmailKey, customerId: nu
   return true
 }
 
+/** A template that is not about an order or a customer (Checkout Tertinggal), rendered; null when turned off. */
+export function renderOrderlessTemplate(sql: SqlStorage, key: EmailKey, vars: TemplateVariables): { subject: string; text: string } | null {
+  const tpl = template(sql, key)
+  if (!tpl.enabled) return null
+  const all = { store_name: storeName(sql), ...vars }
+  return { subject: renderTemplate(tpl.subject, all).replace(/\s+/g, ' ').trim().slice(0, 300), text: renderTemplate(tpl.body, all) }
+}
+
 /** A made-up order for a test email from a store with no orders yet. */
 function sampleOrder(): AdminOrder {
   const now = Date.now()
@@ -129,6 +137,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
   const sample: TemplateVariables = {
     customer_name: 'Budi Santoso', customer_email: 'budi@example.com', account_link: `${notify.origin}/akun`,
     reset_password_link: `${notify.origin}/akun/reset?token=contoh`, store_name: storeName(sql),
+    products: '2 × Kaos Polos (M, Hitam)', products_total: 'Rp170.000', recover_link: `${notify.origin}/checkout/pulihkan/contoh`,
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')
@@ -144,9 +153,9 @@ const LOG: ListSpec = {
 }
 
 function logRow(r: LogRow): EmailLogRow {
-  // shopkit:order:<number>:<key>, shopkit:customer:<key>:<id>, shopkit:test:<key>
+  // shopkit:order:<number>:<key>, shopkit:customer:<key>:<id>, shopkit:cart:<key>:<id>, shopkit:test:<key>
   const [app, scope, a, b] = (r.ref ?? '').split(':')
-  const key = app !== 'shopkit' ? null : scope === 'order' ? b : scope === 'customer' || scope === 'test' ? a : null
+  const key = app !== 'shopkit' ? null : scope === 'order' ? b : scope === 'customer' || scope === 'cart' || scope === 'test' ? a : null
   const def = key ? emailDefinition(key) : null
   const kind: EmailLogRow['kind'] = scope === 'test' && app === 'shopkit' ? 'test' : def ? def.to === 'staff' ? 'staff' : 'buyer' : 'other'
   return {

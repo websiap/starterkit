@@ -18,12 +18,37 @@ import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated, type PaymentMeth
 import type { District } from '../region-data'
 import type { ShippingOption } from '../shipping'
 import { parseCheckoutLink } from '../checkout-link'
-import { readCart, writeCart } from './cart'
+import { readCart, writeCart, type CartLine } from './cart'
 import { DistrictSearch } from './DistrictSearch'
 import { useTurnstile } from './turnstile'
 
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
 const BUYER_KEY = 'shopkit.buyer'
+/** This browser's Checkout Tertinggal record (abandoned-cart.ts). */
+const ABANDONED_KEY = 'shopkit.abandoned'
+
+/** Records the checkout in progress, so staff (and one reminder email) can follow up if no order comes. Best effort. */
+function recordAbandoned(form: { email: string; name: string; phone: string }, lines: CartLine[]) {
+  void fetch('/api/shopkit/checkout/abandoned', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: localStorage.getItem(ABANDONED_KEY), email: form.email, name: form.name, phone: form.phone, lines }) })
+    .then((r) => (r.ok ? r.json() as Promise<{ token: string | null }> : null))
+    .then((answer) => { if (!answer) return; if (answer.token) localStorage.setItem(ABANDONED_KEY, answer.token); else localStorage.removeItem(ABANDONED_KEY) })
+    .catch(() => undefined)
+}
+
+/** A Checkout Tertinggal link: puts the cart and contact back in this browser, then opens Checkout. */
+export function RecoverCart({ data }: { data: { token: string; lines: CartLine[]; email: string; name: string; phone: string } }) {
+  useEffect(() => {
+    writeCart(data.lines)
+    let saved: Record<string, unknown> = {}
+    try { saved = JSON.parse(localStorage.getItem(BUYER_KEY) ?? '{}') as Record<string, unknown> } catch { /* start fresh */ }
+    const contact = Object.fromEntries(Object.entries({ email: data.email, name: data.name, phone: data.phone }).filter(([, v]) => v))
+    localStorage.setItem(BUYER_KEY, JSON.stringify({ ...saved, ...contact }))
+    localStorage.setItem(ABANDONED_KEY, data.token)
+    location.replace('/checkout')
+  }, [data])
+  return <p className="py-16 text-center text-muted-foreground">Menyiapkan keranjang…</p>
+}
 const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3, coupon: 3 }
 const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : o.courierId === null ? 'digital' : `courier:${o.courierId}`)
 
@@ -144,9 +169,10 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
         ...buyer, district: digitalOnly ? '' : form.district!.code, address: digitalOnly ? '' : buyer.address, note, newsletter,
         dropshipper: dropship && !digitalOnly ? { name: dropName, phone: dropPhone } : null,
         lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon, ...(captcha.enabled ? { turnstile: captcha.token } : {}),
+        abandoned: localStorage.getItem(ABANDONED_KEY) ?? undefined,
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
-      if (response.status === 201 && body.url) { writeCart([]); window.location.href = body.url; return }
+      if (response.status === 201 && body.url) { writeCart([]); localStorage.removeItem(ABANDONED_KEY); window.location.href = body.url; return }
       captcha.reset()
       if (body.errors) {
         setErrors(body.errors)
@@ -234,7 +260,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
           </F>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.newsletter} onCheckedChange={(on) => set('newsletter', on === true)} />Kabari saya promo dan produk baru lewat email</label>
         </div>
-        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) setStep(digitalOnly ? 3 : 2) }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
+        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) { recordAbandoned(form, lines); setStep(digitalOnly ? 3 : 2) } }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
       </Step>
 
       {!digitalOnly && <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>

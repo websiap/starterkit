@@ -2,6 +2,8 @@ import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@
 import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
+import * as abandoned from './abandoned'
+import type { AbandonedInput } from './abandoned-cart'
 import * as digital from './digital'
 import * as resellerSignups from './reseller-signups'
 import type { ApplicationDecision, ApplicationInput, ApplicationStatus, SignupForm } from './reseller-signup'
@@ -45,7 +47,7 @@ const plugin = definePlugin({
   after: ['auth', 'settings'],
   migrations,
   // Customer sessions and Lupa Password links: short-lived, left out of backups.
-  rowlessTables: ['shopkit_customer_sessions', 'shopkit_customer_resets'],
+  rowlessTables: ['shopkit_customer_sessions', 'shopkit_customer_resets', 'shopkit_abandoned_checkouts'],
   rpc: {
     shopkitGeneral: read(({ sql }: RpcContext) => general.general(sql)),
     shopkitSaveGeneral: write(({ storage }: RpcContext, actorId: number, input: unknown) => general.saveGeneral(storage, actorId, input)),
@@ -120,6 +122,13 @@ const plugin = definePlugin({
     shopkitResetPassword: write(({ storage, env }: RpcContext, token: unknown, password: unknown) => customerAuth.resetPassword(storage, env.AUTH_PEPPER, token, password)),
     shopkitLoginAs: write(({ storage }: RpcContext, staffId: number, code: string) => customerAuth.loginAs(storage, staffId, code)),
     shopkitSetCustomerPassword: write(({ storage, env }: RpcContext, staffId: number, code: string, password: unknown) => customerAuth.setPassword(storage, env.AUTH_PEPPER, staffId, code, password)),
+    shopkitRecordAbandoned: write((ctx: RpcContext, input: AbandonedInput, clientKey: string, customerHash: string | null, origin: string) =>
+      expiry.rescheduled(ctx, abandoned.recordAbandoned(ctx.sql, input, clientKey, customerHash, origin))),
+    shopkitAbandoned: read(({ sql }: RpcContext) => abandoned.listAbandoned(sql)),
+    shopkitAbandonedReminder: read(({ sql }: RpcContext) => abandoned.abandonedReminder(sql)),
+    shopkitDeleteAbandoned: write(({ sql }: RpcContext, id: number) => abandoned.deleteAbandoned(sql, id)),
+    shopkitAbandonedCart: read(({ sql }: RpcContext, token: string) => abandoned.abandonedCart(sql, token)),
+    shopkitSetAbandonedReminder: write((ctx: RpcContext, value: string) => expiry.rescheduled(ctx, abandoned.setAbandonedReminder(ctx.sql, value))),
     shopkitResellerForm: read(({ sql }: RpcContext) => resellerSignups.signupForm(sql)),
     shopkitSaveResellerForm: write(({ sql }: RpcContext, form: SignupForm) => resellerSignups.saveSignupForm(sql, form)),
     shopkitResellerSignupPage: read(({ sql }: RpcContext, hash: string | null) => resellerSignups.signupPage(sql, hash)),

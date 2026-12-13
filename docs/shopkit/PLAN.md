@@ -138,7 +138,7 @@ Rules for every step:
 - [x] Reseller signup. Agreed with the user (2026-12-13): a dedicated page `/daftar-reseller` (not a general form
       builder) with fixed fields (phone, kecamatan) and questions staff can edit; the buyer must sign in to a customer
       account first; staff approve (choosing the group) or reject with a reason, and the buyer is told by email.
-- [ ] Checkout Tertinggal. Agreed with the user (2026-12-13): recorded when a buyer fills email/phone at checkout and
+- [x] Checkout Tertinggal. Agreed with the user (2026-12-13): recorded when a buyer fills email/phone at checkout and
       does not order; staff see Order > Tertinggal (WhatsApp button, recovery link); one automatic reminder email
       after N hours (setting) with a link that restores the cart; removed once the buyer orders.
 
@@ -466,3 +466,12 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   `shopkit.resellerSignup`, so the footer shows "Daftar Reseller" without a query. Reseller menu gains tabs Grup /
   Pendaftaran / Formulir. Approving sets the customer's group. Emails: Reseller Disetujui, Reseller Ditolak, and
   staff's Pendaftaran Reseller (`queueCustomerMail` now sends staff templates to staff).
+- 2026-12-13: Phase 12 step 6, Checkout Tertinggal. The checkout page posts `/api/shopkit/checkout/abandoned` when
+  the buyer passes Data Pembeli (email or phone required); the record is keyed by a random token kept in the
+  browser (`shopkit.abandoned`), updated in place, and removed when an order is made with that token or the same
+  email. New records are throttled per visitor (20 per attempts window). Table `shopkit_abandoned_checkouts`
+  (migration `shopkit_0027_abandoned_checkouts`) is a rowless table (left out of backups) and drops records after 30
+  days. One reminder email (`cart_abandoned`, template kind `cart` with its own variables) goes out from the
+  plugin's alarm after the delay in `shopkit.abandonedReminder` (default 3 hours, chosen on the Tertinggal page).
+  `/checkout/pulihkan/:token` puts the cart and contact back and opens Checkout. Order gains a Tertinggal tab with
+  WhatsApp, copy-link and delete.

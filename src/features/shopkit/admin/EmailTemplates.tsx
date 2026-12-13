@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Loader2, Mail, RotateCcw, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { CUSTOMER_VARIABLES, EMAIL_LIMITS, ORDER_VARIABLES, type EmailGroup, type EmailTemplateView } from '@/features/shopkit/email-templates'
+import { CART_VARIABLES, CUSTOMER_VARIABLES, EMAIL_LIMITS, ORDER_VARIABLES, type EmailGroup, type EmailTemplateView } from '@/features/shopkit/email-templates'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -103,7 +103,7 @@ function Editor({ template, staffEmails, mailEnabled }: { template: EmailTemplat
     } finally { setTesting(false) }
   }
 
-  const variables = template.vars === 'order' ? ORDER_VARIABLES : CUSTOMER_VARIABLES
+  const variables = template.vars === 'order' ? ORDER_VARIABLES : template.vars === 'cart' ? CART_VARIABLES : CUSTOMER_VARIABLES
   return <section aria-labelledby="template-title" className="space-y-5 rounded-xl border bg-card p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>

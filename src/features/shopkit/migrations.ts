@@ -638,4 +638,25 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   CREATE UNIQUE INDEX shopkit_reseller_applications_waiting ON shopkit_reseller_applications(customer_id) WHERE status = 'pending';
   CREATE INDEX shopkit_reseller_applications_status ON shopkit_reseller_applications(status, created_at);`,
   },
+  {
+    // Checkout Tertinggal: checkouts with an email or phone that did not become orders (rowless: short-lived).
+    name: 'shopkit_0027_abandoned_checkouts',
+    sql: `CREATE TABLE shopkit_abandoned_checkouts (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    lines TEXT NOT NULL,
+    items TEXT NOT NULL,
+    subtotal INTEGER NOT NULL,
+    customer_id INTEGER REFERENCES shopkit_customers(id) ON DELETE SET NULL,
+    origin TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    reminded_at INTEGER
+  );
+  CREATE INDEX shopkit_abandoned_checkouts_email ON shopkit_abandoned_checkouts(email);
+  CREATE INDEX shopkit_abandoned_checkouts_updated ON shopkit_abandoned_checkouts(updated_at);`,
+  },
 ]

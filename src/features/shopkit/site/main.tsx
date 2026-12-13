@@ -9,7 +9,7 @@ import { onCartCount } from './cart'
 import { AccountPage, ForgotForm, LoginForm, ResetForm, SignupForm } from './AccountForms'
 import type { Account } from '../customer'
 import { CartPage } from './CartPage'
-import { CheckoutLink, CheckoutPage } from './CheckoutPage'
+import { CheckoutLink, CheckoutPage, RecoverCart } from './CheckoutPage'
 import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
 import { ProductBuy } from './ProductBuy'
 import { ResellerSignup, type ResellerIsland } from './ResellerSignup'
@@ -41,12 +41,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
 
 const root = document.getElementById('shopkit-root')
 if (root) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland }
+  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; recover?: Parameters<typeof RecoverCart>[0]['data'] }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
     checkout: () => <CheckoutPage turnstileKey={data.turnstile ?? ''} />,
     'checkout-link': () => <CheckoutLink />,
+    recover: () => <RecoverCart data={data.recover!} />,
     invoice: () => <InvoiceActions data={data.invoice!} />,
     lookup: () => <LookupForm />,
     login: () => <LoginForm />,
