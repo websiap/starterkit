@@ -4,10 +4,18 @@ import { database } from '@/server/db'
 
 export const GET: Handler<Env> = async (c) => {
   const db = database(c.env)
-  const [suggestions, lessons, autonomy] = await Promise.all([
+  await db.sapabotEnsureJobs()
+  const [suggestions, lessons, autonomy, schedule] = await Promise.all([
     db.sapabotListSuggestions(),
     db.sapabotGetLessons(),
     db.sapabotGetAutonomy(),
+    db.sapabotNightlySchedule(),
   ])
-  return c.json({ suggestions, lessons, autonomy })
+  return c.json({
+    suggestions,
+    lessons,
+    autonomy,
+    nightlyHourWib: schedule.nightlyHourWib,
+    nextNightlyAt: schedule.nextNightlyAt,
+  })
 }

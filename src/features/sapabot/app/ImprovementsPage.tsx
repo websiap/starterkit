@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, Check, RefreshCw, Wand2, X } from 'lucide-react'
+import { BarChart3, Check, Clock, RefreshCw, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
@@ -14,9 +14,13 @@ export default function ImprovementsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'improvements'],
     queryFn: () =>
-      request<{ suggestions: ImprovementSuggestion[]; lessons: string[]; autonomy: AutonomyLevel }>(
-        '/api/sapabot/improvements',
-      ),
+      request<{
+        suggestions: ImprovementSuggestion[]
+        lessons: string[]
+        autonomy: AutonomyLevel
+        nightlyHourWib: number
+        nextNightlyAt: number | null
+      }>('/api/sapabot/improvements'),
   })
   const [running, setRunning] = useState(false)
 
@@ -59,6 +63,15 @@ export default function ImprovementsPage() {
     }
   }
 
+  async function setNightlyHour(hour: number) {
+    try {
+      await request('/api/sapabot/improvements/autonomy', 'PUT', { nightlyHourWib: hour })
+      toast.success(`Jadwal harian diubah ke ${String(hour).padStart(2, '0')}:00 WIB.`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah jam jadwal.')
+    }
+  }
+
   async function removeLesson(lesson: string) {
     try {
       await request('/api/sapabot/improvements/lessons/remove', 'POST', { lesson })
@@ -72,6 +85,17 @@ export default function ImprovementsPage() {
   const proposed = suggestions.filter(s => s.status === 'proposed')
   const lessons = data?.lessons ?? []
   const autonomy = data?.autonomy ?? 'manual'
+  const nightlyHourWib = data?.nightlyHourWib ?? 2
+  const nextRunLabel = data?.nextNightlyAt
+    ? new Date(data.nextNightlyAt).toLocaleString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }) + ' WIB'
+    : `${String(nightlyHourWib).padStart(2, '0')}:00 WIB`
 
   return (
     <div className="space-y-6">
@@ -101,14 +125,34 @@ export default function ImprovementsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
-        <div>
-          <p className="font-medium">Mode Otonomi Malam Hari</p>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-4 text-sm">
+        <div className="space-y-1">
+          <p className="font-medium">Mode Otonomi & Jadwal Harian</p>
           <p className="text-xs text-muted-foreground">
-            Manual menunggu klik Anda. Kopilot otomatis menerapkan pelajaran & draf KB yang sudah lengkap tiap malam.
+            Manual menunggu persetujuan Anda. Kopilot otomatis menerapkan pelajaran & draf KB yang sudah lengkap sesuai jadwal harian.
+          </p>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock className="h-3.5 w-3.5" />
+            <span>
+              Jadwal otomatis berikutnya: <strong className="text-foreground">{nextRunLabel}</strong>
+            </span>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>Jam:</span>
+            <select
+              value={nightlyHourWib}
+              onChange={e => setNightlyHour(Number(e.target.value))}
+              className="rounded-md border bg-background px-2 py-1 text-xs text-foreground"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, '0')}:00 WIB
+                </option>
+              ))}
+            </select>
+          </label>
           <Button size="sm" variant={autonomy === 'manual' ? 'default' : 'outline'} onClick={() => setAutonomy('manual')}>
             Manual
           </Button>

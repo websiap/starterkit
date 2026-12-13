@@ -2,12 +2,13 @@
 // finishes jobs under ctx.write, and re-enqueues recurring maintenance schedules.
 import type { RpcContext } from '@/server/plugin'
 import { database } from '@/server/db'
+import { getSetting } from '@/features/settings/read'
 import {
   claimDueJobs,
   enqueueJob,
   finishJob,
   FOLLOWUP_INTERVAL_MS,
-  NIGHTLY_INTERVAL_MS,
+  nextDailyRunAt,
   WATCHDOG_INTERVAL_MS,
   type JobRow,
 } from '../jobs'
@@ -48,7 +49,12 @@ export async function runAlarm(ctx: RpcContext): Promise<void> {
         } else if (job.kind === 'followup_sweep') {
           enqueueJob(ctx.storage, { kind: 'followup_sweep', entity: 'recurring', runAt: doneAt + FOLLOWUP_INTERVAL_MS }, doneAt)
         } else if (job.kind === 'nightly_maintenance') {
-          enqueueJob(ctx.storage, { kind: 'nightly_maintenance', entity: 'recurring', runAt: doneAt + NIGHTLY_INTERVAL_MS }, doneAt)
+          const hourWib = getSetting(ctx.sql, 'sapabot.nightlyHourWib')
+          enqueueJob(
+            ctx.storage,
+            { kind: 'nightly_maintenance', entity: 'recurring', runAt: nextDailyRunAt(hourWib, doneAt) },
+            doneAt,
+          )
         }
       })
     } catch (err) {

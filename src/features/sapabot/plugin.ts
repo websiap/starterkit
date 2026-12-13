@@ -8,7 +8,7 @@ import * as convs from './conversations'
 import * as live from './live'
 import * as autoDb from './automation/db'
 import { runAlarm } from './automation/runner'
-import { ensureRecurringJobs } from './jobs'
+import { ensureRecurringJobs, getNextNightlyRunAt, rescheduleNightlyJob } from './jobs'
 import * as campaigns from './campaigns'
 import * as costs from './costs'
 import { getSetting } from '@/features/settings/read'
@@ -118,7 +118,24 @@ const plugin = definePlugin({
     ),
 
     // Automation: Insights, Customer Facts, Flywheel, Follow-up, Watchdog, Purge, Jobs
-    sapabotEnsureJobs: write(({ storage }) => ensureRecurringJobs(storage)),
+    sapabotEnsureJobs: write(({ storage, sql }) =>
+      ensureRecurringJobs(storage, getSetting(sql, 'sapabot.nightlyHourWib')),
+    ),
+    sapabotNightlySchedule: read(({ sql }) => ({
+      nightlyHourWib: getSetting(sql, 'sapabot.nightlyHourWib'),
+      nextNightlyAt: getNextNightlyRunAt(sql),
+    })),
+    sapabotSetNightlyHour: write(({ storage, sql }, hourWib: number) => {
+      const clamped = Math.max(0, Math.min(23, Math.floor(Number.isFinite(hourWib) ? hourWib : 2)))
+      sql.exec(
+        `INSERT INTO settings (key, value, updated_at, updated_by)
+         VALUES ('sapabot.nightlyHourWib', ?, datetime('now'), NULL)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        JSON.stringify(clamped),
+      )
+      const nextNightlyAt = rescheduleNightlyJob(storage, clamped)
+      return { nightlyHourWib: clamped, nextNightlyAt }
+    }),
     sapabotPickPendingInsights: read(({ sql }, now?: number, limit?: number) =>
       autoDb.pickPendingInsights(sql, now, limit),
     ),

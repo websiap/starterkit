@@ -174,12 +174,22 @@ const declaration = defineSettings({
       section: 'sapabot',
       type: 'select',
       label: 'Mode otonomi perbaikan AI',
-      description: 'Manual menunggu persetujuan Anda; Kopilot otomatis menerapkan perbaikan aman tiap malam.',
+      description: 'Manual menunggu persetujuan Anda; Kopilot otomatis menerapkan perbaikan aman sesuai jam jadwal harian.',
       default: 'manual',
       options: [
         { value: 'manual', label: 'Manual (tinjau dulu)' },
         { value: 'copilot', label: 'Kopilot (otomatis terapkan yang aman)' },
       ],
+    },
+    'sapabot.nightlyHourWib': {
+      section: 'sapabot',
+      type: 'number',
+      label: 'Jam jadwal harian (WIB, 0–23)',
+      description: 'Jam (UTC+7) untuk analisis wawasan, deteksi perbaikan, auto-terapkan Kopilot, dan hapus pesan >90 hari.',
+      default: 2,
+      min: 0,
+      max: 23,
+      integer: true,
     },
     'sapabot.followupEnabled': {
       section: 'sapabot',

@@ -18,9 +18,20 @@ export interface JobRow {
 }
 
 const LEASE_MS = 5 * 60 * 1000 // 5 minutes
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000 // UTC+7
 export const WATCHDOG_INTERVAL_MS = 15 * 60 * 1000
 export const FOLLOWUP_INTERVAL_MS = 30 * 60 * 1000
 export const NIGHTLY_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+/** Computes the next UTC epoch ms for `hourWib:00` in WIB (UTC+7). */
+export function nextDailyRunAt(hourWib: number, now = Date.now()): number {
+  const h = Math.max(0, Math.min(23, Math.floor(Number.isFinite(hourWib) ? hourWib : 2)))
+  const wibNow = new Date(now + WIB_OFFSET_MS)
+  let targetUtc =
+    Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate(), h, 0, 0, 0) - WIB_OFFSET_MS
+  if (targetUtc <= now) targetUtc += NIGHTLY_INTERVAL_MS
+  return targetUtc
+}
 
 /** Recomputes the earliest due alarm from `sb_jobs` inside the current transaction. */
 export function syncJobAlarm(storage: DurableObjectStorage) {
@@ -169,8 +180,44 @@ export function finishJob(
 }
 
 /** Ensures the 3 recurring SapaBot maintenance schedules exist. */
-export function ensureRecurringJobs(storage: DurableObjectStorage, now = Date.now()) {
+export function ensureRecurringJobs(storage: DurableObjectStorage, nightlyHourWib = 2, now = Date.now()) {
   enqueueJob(storage, { kind: 'watchdog_check', entity: 'recurring', runAt: now + WATCHDOG_INTERVAL_MS }, now)
   enqueueJob(storage, { kind: 'followup_sweep', entity: 'recurring', runAt: now + FOLLOWUP_INTERVAL_MS }, now)
-  enqueueJob(storage, { kind: 'nightly_maintenance', entity: 'recurring', runAt: now + NIGHTLY_INTERVAL_MS }, now)
+  enqueueJob(storage, { kind: 'nightly_maintenance', entity: 'recurring', runAt: nextDailyRunAt(nightlyHourWib, now) }, now)
+}
+
+/** Updates the pending nightly_maintenance job to the new WIB hour (or creates it). */
+export function rescheduleNightlyJob(storage: DurableObjectStorage, hourWib: number, now = Date.now()): number {
+  const nextAt = nextDailyRunAt(hourWib, now)
+  storage.transactionSync(() => {
+    const sql = storage.sql
+    const existing = sql
+      .exec<{ id: number }>(
+        "SELECT id FROM sb_jobs WHERE kind = 'nightly_maintenance' AND entity = 'recurring' AND state = 'pending' LIMIT 1",
+      )
+      .toArray()[0]
+    if (existing) {
+      sql.exec('UPDATE sb_jobs SET run_at = ?, updated_at = ? WHERE id = ?', nextAt, now, existing.id)
+    } else {
+      sql.exec(
+        `INSERT INTO sb_jobs (kind, entity, payload_json, state, run_at, max_attempts, created_at, updated_at)
+         VALUES ('nightly_maintenance', 'recurring', NULL, 'pending', ?, 3, ?, ?)`,
+        nextAt,
+        now,
+        now,
+      )
+    }
+    syncJobAlarm(storage)
+  })
+  return nextAt
+}
+
+export function getNextNightlyRunAt(sql: SqlStorage): number | null {
+  return (
+    sql
+      .exec<{ run_at: number }>(
+        "SELECT run_at FROM sb_jobs WHERE kind = 'nightly_maintenance' AND state IN ('pending', 'leased') ORDER BY run_at ASC LIMIT 1",
+      )
+      .toArray()[0]?.run_at ?? null
+  )
 }
