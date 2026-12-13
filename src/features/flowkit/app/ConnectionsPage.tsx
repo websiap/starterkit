@@ -31,7 +31,7 @@ export default function ConnectionsPage() {
   const [removing, setRemoving] = useState<Connection | null>(null)
 
   const connections = data?.connections ?? []
-  const apps = catalog?.apps ?? []
+  const apps = (catalog?.apps ?? []).filter(a => a.authFields.length > 0 || a.key === 'http')
   const selectedApp = apps.find(a => a.key === appKey)
   const authFields = selectedApp?.authFields ?? []
 

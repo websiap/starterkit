@@ -809,32 +809,6 @@ export default function FlowEditorPage() {
                 {selectedOp.op.fields.map(renderField)}
               </div>
 
-              {selectedOp.op.triggerMode === 'form' && selectedStep.type === 'trigger' && (
-                <div className="space-y-2 rounded-md border bg-muted/20 p-3">
-                  <Label>URL Formulir Publik</Label>
-                  <div className="flex gap-2">
-                    <Input readOnly className="bg-background font-mono text-xs" value={publicFormUrl} />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(publicFormUrl)
-                        toast.success('URL formulir disalin.')
-                      }}
-                    >
-                      <Copy className="size-3.5" />
-                    </Button>
-                    <Button type="button" variant="outline" size="sm" asChild>
-                      <a href={publicFormUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /></a>
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Aktifkan alur agar pengunjung dapat membuka halaman formulir ini.
-                  </p>
-                </div>
-              )}
-
               {selectedOp.op.triggerMode === 'webhook' && selectedStep.type === 'trigger' && (
                 <div className="space-y-1.5">
                   <Label>Contoh Payload Uji (JSON)</Label>
