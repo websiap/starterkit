@@ -57,6 +57,20 @@ const declaration = defineSettings({
       default: '',
       maxLength: 120,
     },
+    'sapabot.niche': {
+      section: 'sapabot',
+      type: 'select',
+      label: 'Jenis usaha (Niche Pack)',
+      description: 'Menyesuaikan label prospek dan panduan perilaku bot dengan jenis usaha Anda.',
+      default: 'umum',
+      options: [
+        { value: 'umum', label: 'Umum / Toko Online' },
+        { value: 'kuliner', label: 'Kuliner / Restoran / Kafe' },
+        { value: 'klinik', label: 'Klinik / Kesehatan / Kecantikan' },
+        { value: 'properti', label: 'Properti / Agen Rumah' },
+        { value: 'jasa', label: 'Jasa / Agensi / Servis' },
+      ],
+    },
     'sapabot.businessContext': {
       section: 'sapabot',
       type: 'textarea',

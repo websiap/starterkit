@@ -5,12 +5,14 @@ import * as kbDocs from './kb/docs'
 import * as kbSemantic from './kb/semantic'
 import * as catalog from './catalog'
 import * as convs from './conversations'
+import * as live from './live'
 import type {
   AppendMessageInput,
   CatalogItemInput,
   ChannelId,
   KbDocInput,
   LeadInput,
+  LeadStatus,
   TicketInput,
 } from './contract'
 
@@ -22,6 +24,19 @@ const plugin = definePlugin({
   serverApi: {
     prefix: '/api/webhooks',
     error: c => c.json({ ok: false, error: 'internal_error' }, 500),
+  },
+  init({ state }) {
+    state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+  },
+  fetch({ state, sql }, request) {
+    if (new URL(request.url).pathname !== live.LIVE_PATH) return null
+    return live.connectStaff(state, sql, request.headers.get(live.SESSION_HASH_HEADER))
+  },
+  webSocketMessage({ sql }, socket) {
+    live.receiveStaff(sql, socket)
+  },
+  afterWrite({ state }, method) {
+    live.broadcastAfterWrite(state, method)
   },
   rpc: {
     sapabotStatus: read(ctx => sapabot.getStatus(ctx)),
@@ -51,12 +66,15 @@ const plugin = definePlugin({
     sapabotDeleteCatalogItem: write(({ sql }, id: string) => catalog.deleteCatalogItem(sql, id)),
     sapabotSearchCatalog: read(({ sql }, query: string, limit?: number) => catalog.searchCatalog(sql, query, limit)),
 
-    // Conversations, Messages, Spam, Dedupe, Leads, Tickets
+    // Conversations, Inbox, Messages, Spam, Dedupe, Leads, Tickets
     sapabotGetOrCreateConv: write(
       ({ sql }, channel: ChannelId, channelUserId: string, displayName?: string) =>
         convs.getOrCreateConversation(sql, channel, channelUserId, displayName),
     ),
     sapabotGetConv: read(({ sql }, id: string) => convs.getConversationById(sql, id)),
+    sapabotListConvs: read(({ sql }, opts?: { q?: string; filter?: string; channel?: string; limit?: number }) =>
+      convs.listConversations(sql, opts),
+    ),
     sapabotSetConvPaused: write(({ sql }, id: string, pausedUntil: number | null) =>
       convs.setConversationPausedUntil(sql, id, pausedUntil),
     ),
@@ -73,7 +91,17 @@ const plugin = definePlugin({
       convs.claimWebhookRequestId(sql, key, ttlMs),
     ),
     sapabotCreateLead: write(({ sql }, input: LeadInput) => convs.createLead(sql, input)),
+    sapabotListLeads: read(({ sql }, opts?: { q?: string; status?: string }) => convs.listLeads(sql, opts)),
+    sapabotUpdateLeadStatus: write(({ sql }, id: string, status: LeadStatus) =>
+      convs.updateLeadStatus(sql, id, status),
+    ),
+    sapabotDeleteLead: write(({ sql }, id: string) => convs.deleteLead(sql, id)),
+    sapabotExportLeadsCsv: read(({ sql }) => convs.exportLeadsCsv(sql)),
     sapabotCreateTicket: write(({ sql }, input: TicketInput) => convs.createTicket(sql, input)),
+    sapabotListTickets: read(({ sql }, status?: string) => convs.listTickets(sql, status)),
+    sapabotResolveTicket: write(({ sql }, id: string, userId: number | null) =>
+      convs.resolveTicket(sql, id, userId),
+    ),
   },
 })
 

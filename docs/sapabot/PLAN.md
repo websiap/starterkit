@@ -45,13 +45,13 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 - [x] Tests: agent debounce/buffer, anti-spam, reply chunking, all 7 tools, Cal.com date resolver, Telegram/WA Cloud/GOWA webhook parsing, signature verification, GOWA `is_from_me` takeover & device disconnect alert
 
 ## Phase 4: Realtime Live Inbox, Leads, Tickets & Overview
-- [ ] WebSocket live updates (`live.ts`, `fetch` + `webSocket*` + `afterWrite` hooks in `plugin.ts`, adapted from `usecase/feedback`)
-- [ ] Live Inbox (`/app/inbox`): 2-pane realtime view, filters (`Semua`, `Perlu manusia`, `Dijeda`, per kanal), search, tool-call chips, human reply (sends via channel adapter + auto-pause 1h), 1-click "Kembalikan ke bot" (+ optional context note), AI Co-pilot "Sarankan balasan"
-- [ ] Niche Packs (`niches/`): `umum`, `kuliner`, `klinik`, `properti`, `jasa`
-- [ ] Leads (`/app/leads`): `DataTable`, niche-aware pipeline status & metadata columns, `DetailDrawer`, CSV export (`GET /api/sapabot/leads/export.csv`)
-- [ ] Tickets (`/app/tickets`): open/resolved list, resolve action linked to `users` (`ON DELETE SET NULL`), jump to inbox thread
-- [ ] Overview (`/app`): KPI `StatCard`s, bot health banner (handoff alert check, active channels, pending items)
-- [ ] Tests: inbox reply/pause/resume/suggest, WebSocket change events, leads CRUD + CSV export, tickets resolve
+- [x] WebSocket live updates (`live.ts`, `fetch` + `webSocket*` + `afterWrite` hooks in `plugin.ts`, adapted from `usecase/feedback`)
+- [x] Live Inbox (`/app/inbox`): 2-pane realtime view, filters (`Semua`, `Perlu manusia`, `Dijeda`, per kanal), search, tool-call chips, human reply (sends via channel adapter + auto-pause 1h), 1-click "Kembalikan ke bot" (+ optional context note), AI Co-pilot "Sarankan balasan"
+- [x] Niche Packs (`niches.ts`): `umum`, `kuliner`, `klinik`, `properti`, `jasa`
+- [x] Leads (`/app/leads`): niche-aware pipeline status, search/filter, CSV export (`GET /api/sapabot/leads/export`)
+- [x] Tickets (`/app/tickets`): open/resolved list, resolve action linked to `users` (`ON DELETE SET NULL`), jump to inbox thread
+- [x] Overview (`/app`): KPI `StatCard`s, bot health banner (AI status, pause state, budget)
+- [x] Tests: inbox reply/pause/resume/suggest, WebSocket live hooks, leads CRUD + formula-safe CSV export, tickets resolve
 
 ## Phase 5: Optional Channel Expansion (Meta Official IG & Messenger)
 - [ ] **Meta Official** (`channels/meta.ts`): Facebook Messenger & Instagram DM via `/api/webhooks/meta`, dual App Secret check, `IG_OFFICIAL` kill switch
@@ -79,6 +79,7 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 ---
 
 ## Log
+- **2026-12-13**: Phase 4 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 65 files / 612 passed): WebSocket live fan-out (`live.ts`, `init`/`fetch`/`webSocketMessage`/`afterWrite`, `/api/sapabot/live`, `useLiveInbox.ts`), realtime 2-pane Live Inbox (`/app/inbox` with human reply + 1h pause, 1-click resume + optional context note, AI Co-pilot suggest reply), Niche Packs (`niches.ts`: `umum`, `kuliner`, `klinik`, `properti`, `jasa`), Leads (`/app/leads` + formula-safe CSV export), Tickets (`/app/tickets`), upgraded Overview (`/app`), and `inbox-crm.test.ts`.
 - **2026-12-13**: Phase 3 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 64 files / 609 passed): `SapabotAgent` DO (debounce buffer + stranded-alarm rescue + anti-spam + Whisper audio + 6-round tool loop + reply chunker), all 7 tools (`searchKb`, `catalogQuery`, `captureLead`, `scheduleAppointment`/Cal.com + ID/EN natural date resolver, `handoffHuman` + Telegram/SMTP owner notify, `pauseBot`, `snoozeUser`), 3 MVP channel adapters (`telegram`, `whatsapp` + signed media proxy, `gowa` with anti-replay HMAC, request-id dedupe, `is_from_me` takeover, & device disconnect alerts), `serverApi` webhooks, `/admin/sapabot/channels` UI, and `channels-agent.test.ts`.
 - **2026-12-13**: Phase 2 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 63 files / 602 passed): migration `sapabot_0002_kb` (`sb_kb_docs`, `sb_kb_chunks`, `sb_kb_chunks_fts`, rowless `sb_chunk_vectors` & `sb_vector_deletes`), Markdown chunking + FTS5 trigram search + optional Workers AI/Vectorize RRF hybrid search (`kb/docs.ts`, `kb/vectors.ts`, `kb/semantic.ts`), SSRF-safe web crawler (`kb/crawl.ts`), `catalog.ts`, API routes (`/api/sapabot/kb/*`, `/api/sapabot/catalog/*`), `/app/kb` & `/app/catalog` UI, and `kb-catalog.test.ts`.
 - **2026-12-13**: Phase 1 built and verified (`bun run check`, `bun run init-project --check`, `bun run test` 62 files / 597 passed): migration `sapabot_0001_core` (`sb_*` core tables + rowless `sb_rate`), encrypted AI settings (`settings.ts`), native-fetch multi-provider LLM client (Anthropic prompt caching + OpenAI-compatible + xAI + failover + tier auto-selector + budget guard + `pricing.ts`), `POST /api/admin/sapabot/ai/test`, `POST /api/sapabot/playground`, `GET /api/sapabot/status`, and `/app/agent` Playground UI.

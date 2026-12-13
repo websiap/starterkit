@@ -1,6 +1,7 @@
 // System prompt builder for SapaBot (Indonesian-first, with optional English mode).
 // Prompt design inspired by santmun/forja (MIT).
 import type { AgentBehaviorConfig } from '../contract'
+import { getNichePack } from '../niches'
 
 const TONE_GUIDANCE_ID: Record<AgentBehaviorConfig['tone'], string> = {
   ramah: 'Gunakan bahasa Indonesia yang ramah, hangat, sopan, dan ringkas seperti CS toko yang membantu.',
@@ -46,6 +47,11 @@ export function buildSystemPrompt(
         '- Jika pelanggan bertanya apakah kamu bot/AI, jawab jujur bahwa kamu asisten AI.',
         '- Jika pelanggan meminta berbicara dengan manusia atau mengajukan komplain/refund sensitif, bantu eskalasi ke tim.',
       ]
+
+  const niche = getNichePack(cfg.niche)
+  if (niche.playbook) {
+    sections.push(isEn ? `Playbook: ${niche.playbook}` : `Panduan bidang usaha (${niche.label}): ${niche.playbook}`)
+  }
 
   if (cfg.businessContext.trim()) {
     sections.push(

@@ -71,6 +71,7 @@ export function getAgentBehavior(sql: SqlStorage): AgentBehaviorConfig {
   return {
     botName: getSetting(sql, 'sapabot.botName'),
     businessName: getSetting(sql, 'sapabot.businessName'),
+    niche: getSetting(sql, 'sapabot.niche'),
     businessContext: getSetting(sql, 'sapabot.businessContext'),
     tone: getSetting(sql, 'sapabot.tone') as BotTone,
     botLanguage: getSetting(sql, 'sapabot.botLanguage') as BotLanguage,

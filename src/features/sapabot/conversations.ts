@@ -1,6 +1,18 @@
 // Conversations, messages, leads, tickets, anti-spam, and webhook dedupe DB operations.
 // Runs inside Durable Object `Db` (synchronous SQLite).
-import type { AppendMessageInput, ChannelId, ConversationRow, LeadInput, MessageRow, TicketInput } from './contract'
+import type {
+  AppendMessageInput,
+  ChannelId,
+  ConversationRow,
+  InboxConversationItem,
+  LeadInput,
+  LeadRow,
+  LeadStatus,
+  MessageRow,
+  TicketCategory,
+  TicketInput,
+  TicketRow,
+} from './contract'
 
 export const SPAM_SNOOZE_MS = 60 * 60 * 1000 // 1 hour
 export const DAILY_CAP_SNOOZE_MS = 12 * 60 * 60 * 1000 // 12 hours
@@ -220,4 +232,187 @@ export function createTicket(sql: SqlStorage, input: TicketInput): string {
     setOpenTicket(sql, input.conversationId, id)
   }
   return id
+}
+
+// --- Inbox, Leads, and Tickets queries ---------------------------------------
+
+type RawInboxItem = RawConv & {
+  last_message: string | null
+  last_role: string | null
+  message_count: number
+}
+
+export function listConversations(
+  sql: SqlStorage,
+  opts: { q?: string; filter?: string; channel?: string; limit?: number } = {},
+  now = Date.now(),
+): InboxConversationItem[] {
+  const where: string[] = []
+  const params: unknown[] = []
+
+  if (opts.channel && ['telegram', 'whatsapp', 'gowa'].includes(opts.channel)) {
+    where.push('c.channel = ?')
+    params.push(opts.channel)
+  }
+  if (opts.filter === 'paused') {
+    where.push('c.paused_until IS NOT NULL AND c.paused_until > ?')
+    params.push(now)
+  } else if (opts.filter === 'escalated') {
+    where.push('c.open_ticket_id IS NOT NULL')
+  }
+  if (opts.q?.trim()) {
+    const pat = `%${opts.q.trim().toLowerCase().replace(/[\\%_]/g, ch => `\\${ch}`)}%`
+    where.push("(LOWER(COALESCE(c.display_name, '')) LIKE ? ESCAPE '\\' OR LOWER(c.channel_user_id) LIKE ? ESCAPE '\\')")
+    params.push(pat, pat)
+  }
+
+  const limit = Math.max(1, Math.min(100, opts.limit ?? 50))
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const rows = sql
+    .exec<RawInboxItem>(
+      `SELECT c.*,
+              (SELECT m.content FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
+              (SELECT m.role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_role,
+              (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) AS message_count
+       FROM sb_conversations c
+       ${clause}
+       ORDER BY c.last_message_at DESC
+       LIMIT ?`,
+      ...params,
+      limit,
+    )
+    .toArray()
+
+  return rows.map(r => ({
+    ...toConv(r),
+    last_message: r.last_message,
+    last_role: r.last_role,
+    message_count: Number(r.message_count ?? 0),
+    is_paused: Boolean(r.paused_until && r.paused_until > now),
+    has_open_ticket: Boolean(r.open_ticket_id),
+  }))
+}
+
+type RawLead = {
+  id: string
+  conversation_id: string | null
+  name: string | null
+  contact: string | null
+  channel_user_id: string | null
+  intent: string
+  notes: string | null
+  status: string
+  metadata_json: string | null
+  created_at: number
+  updated_at: number
+}
+
+export function listLeads(sql: SqlStorage, opts: { q?: string; status?: string } = {}): LeadRow[] {
+  const where: string[] = []
+  const params: unknown[] = []
+  if (opts.status && ['new', 'contacted', 'sold', 'lost'].includes(opts.status)) {
+    where.push('status = ?')
+    params.push(opts.status)
+  }
+  if (opts.q?.trim()) {
+    const pat = `%${opts.q.trim().toLowerCase().replace(/[\\%_]/g, ch => `\\${ch}`)}%`
+    where.push(
+      "(LOWER(COALESCE(name, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(contact, '')) LIKE ? ESCAPE '\\' OR LOWER(intent) LIKE ? ESCAPE '\\')",
+    )
+    params.push(pat, pat, pat)
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  return sql
+    .exec<RawLead>(`SELECT * FROM sb_leads ${clause} ORDER BY created_at DESC LIMIT 200`, ...params)
+    .toArray()
+    .map(r => ({ ...r, status: r.status as LeadStatus }))
+}
+
+export function updateLeadStatus(sql: SqlStorage, id: string, status: LeadStatus): boolean {
+  const exists = sql.exec<{ id: string }>('SELECT id FROM sb_leads WHERE id = ?', id).toArray()[0]
+  if (!exists) return false
+  sql.exec('UPDATE sb_leads SET status = ?, updated_at = ? WHERE id = ?', status, Date.now(), id)
+  return true
+}
+
+export function deleteLead(sql: SqlStorage, id: string): boolean {
+  const exists = sql.exec<{ id: string }>('SELECT id FROM sb_leads WHERE id = ?', id).toArray()[0]
+  if (!exists) return false
+  sql.exec('DELETE FROM sb_leads WHERE id = ?', id)
+  return true
+}
+
+function csvCell(val: string | number | null | undefined): string {
+  const s = val == null ? '' : String(val)
+  // Guard against spreadsheet formula injection (=, +, -, @)
+  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+
+export function exportLeadsCsv(sql: SqlStorage): string {
+  const leads = listLeads(sql)
+  const header = ['id', 'nama', 'kontak', 'kebutuhan', 'status', 'catatan', 'dibuat_pada'].join(',')
+  const lines = leads.map(l =>
+    [
+      csvCell(l.id),
+      csvCell(l.name),
+      csvCell(l.contact || l.channel_user_id),
+      csvCell(l.intent),
+      csvCell(l.status),
+      csvCell(l.notes),
+      csvCell(new Date(l.created_at).toISOString()),
+    ].join(','),
+  )
+  return [header, ...lines].join('\r\n')
+}
+
+type RawTicket = {
+  id: string
+  conversation_id: string | null
+  category: string
+  summary: string
+  transcript: string
+  status: string
+  resolved_at: number | null
+  resolved_by_user_id: number | null
+  resolved_by_name: string | null
+  created_at: number
+}
+
+export function listTickets(sql: SqlStorage, status?: string): TicketRow[] {
+  const clause = status === 'open' || status === 'resolved' ? 'WHERE t.status = ?' : ''
+  const params = clause ? [status] : []
+  return sql
+    .exec<RawTicket>(
+      `SELECT t.*, COALESCE(NULLIF(u.display_name, ''), u.username) AS resolved_by_name
+       FROM sb_tickets t
+       LEFT JOIN users u ON u.id = t.resolved_by_user_id
+       ${clause}
+       ORDER BY CASE WHEN t.status = 'open' THEN 0 ELSE 1 END, t.created_at DESC
+       LIMIT 200`,
+      ...params,
+    )
+    .toArray()
+    .map(r => ({
+      ...r,
+      category: r.category as TicketCategory,
+      status: r.status === 'resolved' ? 'resolved' : 'open',
+    }))
+}
+
+export function resolveTicket(sql: SqlStorage, id: string, userId: number | null): boolean {
+  const row = sql
+    .exec<{ id: string; conversation_id: string | null }>('SELECT id, conversation_id FROM sb_tickets WHERE id = ?', id)
+    .toArray()[0]
+  if (!row) return false
+  sql.exec(
+    "UPDATE sb_tickets SET status = 'resolved', resolved_at = ?, resolved_by_user_id = ? WHERE id = ?",
+    Date.now(),
+    userId,
+    id,
+  )
+  if (row.conversation_id) {
+    sql.exec('UPDATE sb_conversations SET open_ticket_id = NULL WHERE id = ? AND open_ticket_id = ?', row.conversation_id, id)
+  }
+  return true
 }

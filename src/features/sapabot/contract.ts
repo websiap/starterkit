@@ -49,6 +49,7 @@ export interface ResolvedAiConfig {
 export interface AgentBehaviorConfig {
   botName: string
   businessName: string
+  niche: string
   businessContext: string
   tone: BotTone
   botLanguage: BotLanguage
@@ -305,6 +306,41 @@ export interface ChannelsSummary {
   gowa: { configured: boolean; baseUrl: string; deviceId: string }
   calcom: { configured: boolean; timeZone: string }
   ownerAlertChannels: string[]
+}
+
+export interface InboxConversationItem extends ConversationRow {
+  last_message: string | null
+  last_role: string | null
+  message_count: number
+  is_paused: boolean
+  has_open_ticket: boolean
+}
+
+export interface LeadRow {
+  id: string
+  conversation_id: string | null
+  name: string | null
+  contact: string | null
+  channel_user_id: string | null
+  intent: string
+  notes: string | null
+  status: LeadStatus
+  metadata_json: string | null
+  created_at: number
+  updated_at: number
+}
+
+export interface TicketRow {
+  id: string
+  conversation_id: string | null
+  category: TicketCategory
+  summary: string
+  transcript: string
+  status: 'open' | 'resolved'
+  resolved_at: number | null
+  resolved_by_user_id: number | null
+  resolved_by_name: string | null
+  created_at: number
 }
 
 

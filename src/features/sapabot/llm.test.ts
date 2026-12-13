@@ -198,6 +198,7 @@ describe('sapabot prompt & API routes', () => {
       {
         botName: 'SapaBot',
         businessName: 'Kopi Nusantara',
+        niche: 'umum',
         businessContext: 'Buka setiap hari 08.00-22.00 WIB.',
         tone: 'ramah',
         botLanguage: 'id',
