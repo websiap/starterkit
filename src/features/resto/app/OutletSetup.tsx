@@ -1,61 +1,111 @@
 /** @jsxImportSource react */
+import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { ROLE_LABELS, type StaffAssignment } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
-import FlowPanel from './setup/FlowPanel'
+import { MembersPanel } from './CompanyMembers'
+import { OutletsPanel } from './CompanyOutlets'
+import { FlowOptionCard, flowSummary, useOutletFlow } from './setup/FlowPanel'
 import ReceiptPanel from './setup/ReceiptPanel'
 import TablesPanel from './setup/TablesPanel'
 
-const SETUP_TABS = ['flow', 'tables', 'receipt'] as const
+const SETUP_TABS = ['tables', 'receipt', 'staff', 'outlets'] as const
 type SetupTab = (typeof SETUP_TABS)[number]
-const isSetupTab = (value: string | null): value is SetupTab => SETUP_TABS.includes(value as SetupTab)
 
-/** Outlet setup for supervisors and company admins: order flow, tables, receipt identity. */
+function parseTab(raw: string | null, admin: boolean): SetupTab {
+  if (raw === 'outlets' && !admin) return 'tables'
+  return SETUP_TABS.includes(raw as SetupTab) ? (raw as SetupTab) : 'tables'
+}
+
+function TablesAndAutoCloseTab({ outletId }: { outletId: number }) {
+  const { flow } = useOutletFlow(outletId)
+  return <div className="space-y-6">
+    <div className="space-y-3">
+      <FlowOptionCard outletId={outletId} option="autoClose" />
+      {flow && <p className="max-w-xl rounded-lg bg-muted p-3 text-sm">
+        <span className="font-medium">Alur saat ini:</span> {flowSummary(flow)}{' '}
+        <Link to={`/app/resto/o/${outletId}/screens?tab=kitchen`} className="underline underline-offset-4 hover:text-foreground">Atur layar dapur &amp; pelayan</Link>
+      </p>}
+    </div>
+    <TablesPanel outletId={outletId} />
+  </div>
+}
+
+function OutletStaffReadOnly({ outletId }: { outletId: number }) {
+  const staff = useQuery<{ staff: StaffAssignment[] }>({ queryKey: [`/api/resto/outlets/${outletId}/staff`] })
+  return <section className="space-y-4">
+    <p className="text-sm text-muted-foreground">Staf yang ditugaskan di outlet ini. Hubungi admin perusahaan untuk menambah atau mengubah peran staf.</p>
+    {staff.isPending && <Skeleton className="h-32 w-full" />}
+    {staff.isError && <Alert variant="destructive" role="alert"><AlertDescription>{staff.error.message}</AlertDescription></Alert>}
+    {staff.data && <Table>
+      <TableHeader><TableRow><TableHead>Staf</TableHead><TableHead>Peran</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+      <TableBody>
+        {!staff.data.staff.length && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Belum ada staf terdaftar di outlet ini.</TableCell></TableRow>}
+        {staff.data.staff.map((m) => <TableRow key={m.userId}>
+          <TableCell className="font-medium">{m.username}</TableCell>
+          <TableCell>{ROLE_LABELS[m.role]}</TableCell>
+          <TableCell><Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
+        </TableRow>)}
+      </TableBody>
+    </Table>}
+  </section>
+}
+
+/** Outlet & company settings: tables & auto-close, receipt identity, staff & access, and branches. */
 export default function OutletSetup() {
   const outletId = useOutletId()
   const me = useMe()
   const [params, setParams] = useSearchParams()
-  const raw = params.get('tab')
-  const tab: SetupTab = isSetupTab(raw) ? raw : 'flow'
+  const company = me.data?.companies.find((c) => c.outlets.some((o) => o.id === outletId))
+  const outlet = company?.outlets.find((o) => o.id === outletId)
+  const admin = !!company?.admin
+  const tab = parseTab(params.get('tab'), admin)
 
   function setTab(next: string) {
     const updated = new URLSearchParams(params)
-    if (next === 'flow') updated.delete('tab')
+    if (next === 'tables') updated.delete('tab')
     else updated.set('tab', next)
     setParams(updated, { replace: true })
   }
 
   if (me.isPending) return <Skeleton className="h-24 w-full" />
   if (me.isError) return <Alert variant="destructive" role="alert"><AlertDescription>{me.error.message}</AlertDescription></Alert>
-  const outlet = me.data.companies.flatMap((c) => c.outlets).find((o) => o.id === outletId)
   const allowed = outlet && (outlet.role === 'company_admin' || outlet.role === 'supervisor')
-  if (outletId === null || !allowed) return <div className="space-y-4">
+  if (outletId === null || !company || !outlet || !allowed) return <div className="space-y-4">
     <Alert variant="destructive" role="alert"><AlertDescription>{outlet ? 'Hanya supervisor dan admin perusahaan yang dapat mengatur outlet.' : 'Outlet ini tidak tersedia untuk akun Anda. Pilih outlet lain.'}</AlertDescription></Alert>
     <Button asChild variant="outline"><Link to="/app/resto">Pilih outlet</Link></Button>
   </div>
-  return <div className="space-y-6">
+
+  return <div className="max-w-5xl space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Pengaturan {outlet.name}</h1>
-      <p className="text-sm text-muted-foreground">Alur pesanan, meja, dan teks struk untuk outlet {outlet.code}.</p>
+      <p className="text-sm text-muted-foreground">Meja, teks struk, dan akses staf untuk outlet {outlet.code}.</p>
     </div>
-    <Tabs value={tab} onValueChange={setTab} className="gap-6">
+    <Tabs value={tab} onValueChange={setTab} className="gap-5">
       <TabsList className="max-w-full overflow-x-auto">
-        <TabsTrigger value="flow">Alur pesanan</TabsTrigger>
         <TabsTrigger value="tables">Meja</TabsTrigger>
         <TabsTrigger value="receipt">Struk</TabsTrigger>
+        <TabsTrigger value="staff">Staf</TabsTrigger>
+        {admin && <TabsTrigger value="outlets">Outlet</TabsTrigger>}
       </TabsList>
-      <TabsContent value="flow">
-        <FlowPanel outletId={outletId} />
-      </TabsContent>
       <TabsContent value="tables">
-        <TablesPanel outletId={outletId} />
+        <TablesAndAutoCloseTab outletId={outletId} />
       </TabsContent>
       <TabsContent value="receipt">
-        <ReceiptPanel outletId={outletId} />
+        <ReceiptPanel outletId={outletId} hideHeading />
       </TabsContent>
+      <TabsContent value="staff">
+        {admin ? <MembersPanel companyId={company.id} hideHeading /> : <OutletStaffReadOnly outletId={outletId} />}
+      </TabsContent>
+      {admin && <TabsContent value="outlets">
+        <OutletsPanel companyId={company.id} activeOutletId={outletId} hideHeading />
+      </TabsContent>}
     </Tabs>
   </div>
 }

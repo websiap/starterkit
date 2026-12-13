@@ -20,8 +20,12 @@ import { OUTLET_ROLES, ROLE_LABELS, type Member, type Outlet, type OutletRole } 
 const NONE = 'none'
 const fail = (error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.')
 
-export default function CompanyMembers() {
-  const { companyId } = useParams()
+/** Reusable staff & access panel for both Pengaturan → Staf tab and the standalone company members page. */
+export function MembersPanel({ companyId, hideHeading = false, showOutletsLink = false }: {
+  companyId: number | string
+  hideHeading?: boolean
+  showOutletsLink?: boolean
+}) {
   const base = `/api/resto/companies/${companyId}`
   const members = useQuery<{ members: Member[] }>({ queryKey: [`${base}/members`] })
   const outlets = useQuery<{ outlets: Outlet[] }>({ queryKey: [`${base}/outlets`] })
@@ -39,18 +43,21 @@ export default function CompanyMembers() {
   }
 
   const error = members.error ?? outlets.error
-  return <div className="space-y-6">
+  return <section className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Anggota</h1><p className="text-sm text-muted-foreground">Admin perusahaan mengakses semua outlet. Anggota lain memegang satu peran per outlet.</p></div>
+      <div className="space-y-1">
+        {!hideHeading && <h1 className="text-2xl font-semibold tracking-tight">Staf & akses</h1>}
+        <p className="text-sm text-muted-foreground">Admin perusahaan mengakses semua outlet. Staf lain memegang satu peran per outlet.</p>
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/outlets`}><Store />Outlet</Link></Button>
-        <Button onClick={() => setAdding(true)} disabled={!members.data}><Plus />Tambah anggota</Button>
+        {showOutletsLink && <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/outlets`}><Store />Outlet</Link></Button>}
+        <Button onClick={() => setAdding(true)} disabled={!members.data}><Plus />Tambah staf</Button>
       </div>
     </div>
     {(members.isPending || outlets.isPending) && !error && <Skeleton className="h-40 w-full" />}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {members.data && outlets.data && <Table>
-      <TableHeader><TableRow><TableHead>Anggota</TableHead><TableHead>Status</TableHead><TableHead>Peran per outlet</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>Staf</TableHead><TableHead>Status</TableHead><TableHead>Peran per outlet</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
       <TableBody>
         {members.data.members.map((m) => <TableRow key={m.userId}>
           <TableCell className="font-medium">{m.username}</TableCell>
@@ -92,22 +99,28 @@ export default function CompanyMembers() {
       </TableBody>
     </Table>}
 
-    {adding && <FormDialog title="Tambah anggota" description="Isi username akun yang sudah ada, atau isi juga kata sandi sementara untuk membuat akun baru. Kata sandi akun yang sudah ada tidak pernah terlihat atau berubah."
-      submit="Tambah anggota" busyLabel="Menambah…" onClose={() => setAdding(false)}
+    {adding && <FormDialog title="Tambah staf" description="Isi username akun yang sudah ada, atau isi juga kata sandi sementara untuk membuat akun baru. Kata sandi akun yang sudah ada tidak pernah terlihat atau berubah."
+      submit="Tambah staf" busyLabel="Menambah…" onClose={() => setAdding(false)}
       onSubmit={async (data) => {
         const password = String(data.get('password') ?? '')
         await request(`${base}/members`, 'POST', password ? { username: data.get('username'), password } : { username: data.get('username') })
         toast.success(`${data.get('username')} ditambahkan.`); setAdding(false)
       }}>
-      <div className="space-y-2">
+      <div className="grid gap-2">
         <Label htmlFor="member-username">Nama pengguna</Label>
         <Input id="member-username" name="username" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" autoComplete="off" />
       </div>
-      <div className="space-y-2">
+      <div className="grid gap-2">
         <Label htmlFor="member-password">Kata sandi sementara (akun baru saja)</Label>
         <Input id="member-password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="member-password-help" />
         <p id="member-password-help" className="text-xs text-muted-foreground">Kosongkan bila akun sudah ada. Akun baru wajib menggantinya saat masuk pertama kali.</p>
       </div>
     </FormDialog>}
-  </div>
+  </section>
+}
+
+export default function CompanyMembers() {
+  const { companyId } = useParams()
+  if (!companyId) return null
+  return <div className="max-w-5xl"><MembersPanel companyId={companyId} showOutletsLink /></div>
 }

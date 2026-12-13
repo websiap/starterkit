@@ -18,21 +18,31 @@ import type { Outlet } from '../contract'
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; outlet: Outlet }
 
-export default function CompanyOutlets() {
-  const { companyId } = useParams()
+/** Reusable branches/outlets panel for Pengaturan → Cabang tab and the standalone company outlets page. */
+export function OutletsPanel({ companyId, activeOutletId, hideHeading = false, showCompanyLinks = false }: {
+  companyId: number | string
+  activeOutletId?: number
+  hideHeading?: boolean
+  showCompanyLinks?: boolean
+}) {
   const base = `/api/resto/companies/${companyId}`
   const outlets = useQuery<{ outlets: Outlet[] }>({ queryKey: [`${base}/outlets`] })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const done = (message: string) => { toast.success(message); setDialog(null) }
 
-  return <div className="space-y-6">
+  return <section className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Outlet</h1><p className="text-sm text-muted-foreground">Setiap outlet punya kode unik di perusahaan ini. Kode tidak bisa diubah setelah dibuat.</p></div>
+      <div className="space-y-1">
+        {!hideHeading && <h1 className="text-2xl font-semibold tracking-tight">Outlet</h1>}
+        <p className="text-sm text-muted-foreground">Setiap outlet punya kode unik pada nomor nota. Kode tidak bisa diubah setelah dibuat.</p>
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/report`}><BarChart3 />Laporan</Link></Button>
-        <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/audit`}><History />Riwayat</Link></Button>
-        <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/catalog`}><BookOpen />Katalog</Link></Button>
-        <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/members`}><Users />Anggota</Link></Button>
+        {showCompanyLinks && <>
+          <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/report`}><BarChart3 />Laporan</Link></Button>
+          <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/audit`}><History />Riwayat</Link></Button>
+          <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/catalog`}><BookOpen />Katalog</Link></Button>
+          <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/members`}><Users />Staf</Link></Button>
+        </>}
         <Button onClick={() => setDialog({ kind: 'create' })} disabled={!outlets.data}><Plus />Tambah outlet</Button>
       </div>
     </div>
@@ -44,7 +54,12 @@ export default function CompanyOutlets() {
         {!outlets.data.outlets.length && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Belum ada outlet.</TableCell></TableRow>}
         {outlets.data.outlets.map((o) => <TableRow key={o.id}>
           <TableCell className="font-mono">{o.code}</TableCell>
-          <TableCell className="font-medium"><Link className="inline-block py-2 underline-offset-4 hover:underline" to={`/app/resto/o/${o.id}`}>{o.name}</Link></TableCell>
+          <TableCell className="font-medium">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link className="inline-block py-1 underline-offset-4 hover:underline" to={`/app/resto/o/${o.id}`}>{o.name}</Link>
+              {activeOutletId === o.id && <Badge variant="secondary">Sedang dibuka</Badge>}
+            </div>
+          </TableCell>
           <TableCell className="text-muted-foreground">{o.address || '—'}</TableCell>
           <TableCell>{o.timezone}</TableCell>
           <TableCell><Badge variant={o.active ? 'outline' : 'secondary'}>{o.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
@@ -58,22 +73,22 @@ export default function CompanyOutlets() {
         await request(`${base}/outlets`, 'POST', { code: data.get('code'), name: data.get('name'), address: data.get('address') })
         done(`${data.get('name')} ditambahkan.`)
       }}>
-      <div className="space-y-2">
+      <div className="grid gap-2">
         <Label htmlFor="outlet-code">Kode</Label>
         <Input id="outlet-code" name="code" required minLength={2} maxLength={8} pattern="[A-Za-z0-9]{2,8}" autoComplete="off" className="uppercase" aria-describedby="outlet-code-help" />
         <p id="outlet-code-help" className="text-xs text-muted-foreground">2–8 huruf atau angka, misalnya MLG1.</p>
       </div>
-      <div className="space-y-2"><Label htmlFor="outlet-name">Nama</Label><Input id="outlet-name" name="name" required maxLength={100} autoComplete="off" /></div>
-      <div className="space-y-2"><Label htmlFor="outlet-address">Alamat</Label><Input id="outlet-address" name="address" maxLength={300} autoComplete="off" /></div>
+      <div className="grid gap-2"><Label htmlFor="outlet-name">Nama</Label><Input id="outlet-name" name="name" required maxLength={100} autoComplete="off" /></div>
+      <div className="grid gap-2"><Label htmlFor="outlet-address">Alamat</Label><Input id="outlet-address" name="address" maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
     {dialog?.kind === 'edit' && <FormDialog title={`Ubah ${dialog.outlet.name}`} description={`Kode ${dialog.outlet.code} tetap.`} submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
       onSubmit={async (data) => {
         await request(`${base}/outlets/${dialog.outlet.id}`, 'PUT', { name: data.get('name'), address: data.get('address'), timezone: data.get('timezone'), active: data.get('active') !== null })
         done('Outlet disimpan.')
       }}>
-      <div className="space-y-2"><Label htmlFor="edit-name">Nama</Label><Input id="edit-name" name="name" required maxLength={100} defaultValue={dialog.outlet.name} autoComplete="off" /></div>
-      <div className="space-y-2"><Label htmlFor="edit-address">Alamat</Label><Input id="edit-address" name="address" maxLength={300} defaultValue={dialog.outlet.address} autoComplete="off" /></div>
-      <div className="space-y-2">
+      <div className="grid gap-2"><Label htmlFor="edit-name">Nama</Label><Input id="edit-name" name="name" required maxLength={100} defaultValue={dialog.outlet.name} autoComplete="off" /></div>
+      <div className="grid gap-2"><Label htmlFor="edit-address">Alamat</Label><Input id="edit-address" name="address" maxLength={300} defaultValue={dialog.outlet.address} autoComplete="off" /></div>
+      <div className="grid gap-2">
         <Label htmlFor="edit-timezone">Zona waktu</Label>
         <Input id="edit-timezone" name="timezone" required maxLength={64} list="zones" defaultValue={dialog.outlet.timezone} autoComplete="off" aria-describedby="edit-timezone-help" />
         <datalist id="zones"><option value="Asia/Jakarta" /><option value="Asia/Makassar" /><option value="Asia/Jayapura" /></datalist>
@@ -84,5 +99,11 @@ export default function CompanyOutlets() {
         <Label htmlFor="edit-active">Outlet aktif</Label>
       </div>
     </FormDialog>}
-  </div>
+  </section>
+}
+
+export default function CompanyOutlets() {
+  const { companyId } = useParams()
+  if (!companyId) return null
+  return <div className="max-w-5xl"><OutletsPanel companyId={companyId} showCompanyLinks /></div>
 }

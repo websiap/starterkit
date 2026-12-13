@@ -53,7 +53,7 @@ export default function OutletSwitcher({ brand }: SidebarHeaderProps) {
             <span className="min-w-0 flex-1"><span className="block truncate">{outlet.name}</span><span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[outlet.role]}{outlet.active ? '' : ' · nonaktif'}</span></span>
             {shown?.outlet.id === outlet.id && <Check className="size-4" aria-label="Aktif" />}
           </DropdownMenuItem>)}
-          {company.admin && <DropdownMenuItem asChild className="gap-2 text-muted-foreground"><Link to={`/app/resto/c/${company.id}/outlets`}><Plus className="size-4" />Kelola outlet</Link></DropdownMenuItem>}
+          {company.admin && <DropdownMenuItem asChild className="gap-2 text-muted-foreground"><Link to={shown?.company.id === company.id ? `/app/resto/o/${shown.outlet.id}/config?tab=outlets` : `/app/resto/c/${company.id}/outlets`}><Plus className="size-4" />Kelola outlet</Link></DropdownMenuItem>}
         </DropdownMenuGroup>)}
       </DropdownMenuContent>
     </DropdownMenu>

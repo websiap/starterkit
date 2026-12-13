@@ -167,7 +167,7 @@ describe('kiosk screens and interactive kitchen display', () => {
     const view = await viewRes.json<KioskCustomerView>()
     expect(view.config.theme).toBe('dark')
     expect(view.config.slides).toHaveLength(1)
-    expect(view.bill).toMatchObject({ id: bill.id, status: 'OPEN', total: 50000 })
+    expect(view.bill).toMatchObject({ id: bill.id, status: 'OPEN', serviceType: 'TAKEAWAY', tableLabel: null, total: 50000 })
     expect(view.bill?.items).toHaveLength(1)
 
     // Delete slide

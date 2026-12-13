@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { request } from '@/ui/shared'
 import { PAYMENT_METHODS, type Bill, type PaymentMethod } from '../../contract'
 import { rupiah } from '../format'
+import MoneyInput from '../MoneyInput'
 import { OpenShiftDialog, useCurrentShift } from '../shift/ShiftDialogs'
 
 export const METHOD_LABELS: Record<PaymentMethod, string> = { CASH: 'Tunai', QRIS: 'QRIS', TRANSFER: 'Transfer', DEBIT: 'Debit', CREDIT: 'Kredit', OTHER: 'Lainnya' }
@@ -58,13 +59,13 @@ function Payment({ outletId, bill, onDone, onClose }: { outletId: number; bill: 
             <SelectTrigger id={`pm-${r.id}`} className="w-full data-[size=default]:h-10"><SelectValue /></SelectTrigger>
             <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{METHOD_LABELS[m]}</SelectItem>)}</SelectContent>
           </Select></div>
-        <div className="space-y-1"><Label htmlFor={`pa-${r.id}`}>Jumlah</Label><Input id={`pa-${r.id}`} className="h-10" inputMode="numeric" value={r.amount} onChange={(e) => edit(r.id, { amount: e.target.value })} autoComplete="off" /></div>
+        <div className="space-y-1"><Label htmlFor={`pa-${r.id}`}>Jumlah</Label><MoneyInput id={`pa-${r.id}`} className="h-10" value={r.amount} onValueChange={(amount) => edit(r.id, { amount })} /></div>
         <Button type="button" variant="ghost" size="icon" className="mt-[1.125rem] size-10" aria-label={`Hapus alokasi ${n + 1}`} onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))}><X /></Button>
         {r.method !== 'CASH' && <div className="col-span-3 space-y-1"><Label htmlFor={`pr-${r.id}`}>Referensi (opsional)</Label><Input id={`pr-${r.id}`} maxLength={100} value={r.reference} onChange={(e) => edit(r.id, { reference: e.target.value })} autoComplete="off" /></div>}
       </div>)}
       {total > 0 && rows.length < 10 && <Button type="button" variant="outline" onClick={() => setRows((r) => [...r, { id: next.current++, method: 'QRIS', amount: String(Math.max(total - allocated, 0)), reference: '' }])}><Plus />Tambah metode</Button>}
     </div>
-    {cash > 0 && <div className="space-y-1"><Label htmlFor="pay-tendered">Uang tunai diterima (opsional)</Label><Input id="pay-tendered" inputMode="numeric" value={tendered} placeholder={String(cash)} onChange={(e) => setTendered(e.target.value)} autoComplete="off" />
+    {cash > 0 && <div className="space-y-1"><Label htmlFor="pay-tendered">Uang tunai diterima (opsional)</Label><MoneyInput id="pay-tendered" value={tendered} placeholder={String(cash)} onValueChange={setTendered} />
       {given !== null && given >= cash && <p className="text-sm text-muted-foreground">Kembalian {rupiah(given - cash)}. Kembalian bukan pendapatan.</p>}</div>}
     <p className={`text-sm ${allocated === total ? 'text-muted-foreground' : 'text-destructive'}`} role="status">{allocated === total ? 'Jumlah pas.' : allocated < total ? `Kurang ${rupiah(total - allocated)}.` : `Lebih ${rupiah(allocated - total)}.`}</p>
   </FormDialog>

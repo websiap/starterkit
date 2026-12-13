@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Printer } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -9,8 +9,10 @@ import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
 import { PAYMENT_METHODS, type Bill, type PaymentMethod } from '../../contract'
 import { rupiah } from '../format'
+import MoneyInput from '../MoneyInput'
 import { OpenShiftDialog, useCurrentShift, whole } from '../shift/ShiftDialogs'
 import PaymentDialog, { METHOD_LABELS } from './PaymentDialog'
+import { ReceiptSheet } from './ReceiptPage'
 
 /** Cash amounts a customer is likely to hand over: the exact total, then the next round banknote amounts above it. */
 export function quickCash(total: number): number[] {
@@ -68,11 +70,11 @@ function Single({ outletId, bill, onSplit, onDone, onClose }: { outletId: number
           </div>
           {method === 'CASH' ? <div className="space-y-2">
             <Label htmlFor="pay-given">Uang diterima</Label>
-            <Input id="pay-given" inputMode="numeric" autoComplete="off" autoFocus className="h-12 text-lg" value={given} onChange={(e) => setGiven(e.target.value)} onFocus={(e) => e.target.select()} />
+            <MoneyInput id="pay-given" autoFocus className="h-12 text-lg" value={given} onValueChange={setGiven} onFocus={(e) => e.target.select()} />
             <div className="flex flex-wrap gap-2">{quickCash(total).map((n) => <Button key={n} type="button" variant="outline" onClick={() => setGiven(String(n))}>{n === total ? 'Uang pas' : rupiah(n)}</Button>)}</div>
             <div className="rounded-lg bg-muted p-3 text-center" role="status" aria-live="polite">
               <div className="text-sm text-muted-foreground">{change !== null && change < 0 ? 'Kurang' : 'Kembalian'}</div>
-              <div className={`text-3xl font-semibold ${change !== null && change < 0 ? 'text-destructive' : ''}`}>{change === null ? '—' : rupiah(Math.abs(change))}</div>
+              <div className={`text-3xl font-semibold tabular-nums ${change !== null && change < 0 ? 'text-destructive' : ''}`}>{change === null ? '—' : rupiah(Math.abs(change))}</div>
             </div>
           </div> : <div className="space-y-2"><Label htmlFor="pay-ref">Referensi (opsional)</Label><Input id="pay-ref" maxLength={100} autoComplete="off" value={reference} onChange={(e) => setReference(e.target.value)} />
             <p className="text-sm text-muted-foreground">Pastikan pembayaran {METHOD_LABELS[method]} sudah berhasil sebelum dicatat.</p></div>}
@@ -89,12 +91,16 @@ function Single({ outletId, bill, onSplit, onDone, onClose }: { outletId: number
 }
 
 function Success({ outletId, done, onNext }: { outletId: number; done: Done; onNext: () => void }) {
+  const [showReceipt, setShowReceipt] = useState(false)
+  if (showReceipt) {
+    return <ReceiptSheet outletId={outletId} billId={done.bill.id} onClose={onNext} />
+  }
   return <Dialog open onOpenChange={(open) => { if (!open) onNext() }}>
     <DialogContent className="sm:max-w-md">
       <DialogHeader><DialogTitle>Lunas</DialogTitle><DialogDescription>{done.bill.number} sudah dibayar{done.bill.items.some((i) => i.status === 'SENT') ? ' dan dikirim ke dapur' : ''}.</DialogDescription></DialogHeader>
-      {done.change !== null && <div className="rounded-lg bg-muted p-4 text-center"><div className="text-sm text-muted-foreground">Kembalian</div><div className="text-4xl font-semibold">{rupiah(done.change)}</div></div>}
+      {done.change !== null && <div className="rounded-lg bg-muted p-4 text-center"><div className="text-sm text-muted-foreground">Kembalian</div><div className="text-4xl font-semibold tabular-nums">{rupiah(done.change)}</div></div>}
       <DialogFooter className="gap-2">
-        <Button asChild variant="outline"><Link to={`/app/resto/o/${outletId}/cashier/receipt/${done.bill.id}`}>Cetak struk</Link></Button>
+        <Button type="button" variant="outline" onClick={() => setShowReceipt(true)}><Printer />Cetak struk</Button>
         <Button autoFocus onClick={onNext}>Pesanan baru</Button>
       </DialogFooter>
     </DialogContent>

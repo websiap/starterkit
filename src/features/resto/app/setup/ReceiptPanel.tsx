@@ -65,14 +65,17 @@ function ReceiptForm({ outlet, url, stacked, onSaved }: { outlet: OutletDetail; 
 }
 
 /** Text printed above and below every receipt of this outlet. Receipts already issued keep the text they were issued with. */
-export default function ReceiptPanel({ outletId, hideHeading = false, onSaved }: { outletId: number; hideHeading?: boolean; onSaved?: () => void }) {
+export default function ReceiptPanel({ outletId, hideHeading = false, stacked = false, onSaved }: { outletId: number; hideHeading?: boolean; stacked?: boolean; onSaved?: () => void }) {
   const url = `/api/resto/outlets/${outletId}`
   const outlet = useQuery<{ outlet: OutletDetail }>({ queryKey: [url] })
   const o = outlet.data?.outlet
   return <section className="space-y-3" aria-labelledby={hideHeading ? undefined : 'receipt-title'}>
-    {!hideHeading && <div className="space-y-1"><h2 id="receipt-title" className="text-lg font-semibold">Identitas struk</h2><p className="text-sm text-muted-foreground">Nama dan alamat outlet dicetak otomatis. Tambahkan teks pembuka dan penutup di bawah ini.</p></div>}
+    <div className="space-y-1">
+      {!hideHeading && <h2 id="receipt-title" className="text-lg font-semibold">Identitas struk</h2>}
+      <p className="text-sm text-muted-foreground">Nama dan alamat outlet dicetak otomatis. Tambahkan teks pembuka dan penutup di bawah ini.</p>
+    </div>
     {outlet.isPending && <Skeleton className="h-32 w-full" />}
     {outlet.isError && <Alert variant="destructive" role="alert"><AlertDescription>{outlet.error.message}</AlertDescription></Alert>}
-    {o && <ReceiptForm key={`${o.receiptHeader}\u0000${o.receiptFooter}`} outlet={o} url={url} stacked={hideHeading} onSaved={onSaved} />}
+    {o && <ReceiptForm key={`${o.receiptHeader}\u0000${o.receiptFooter}`} outlet={o} url={url} stacked={stacked} onSaved={onSaved} />}
   </section>
 }

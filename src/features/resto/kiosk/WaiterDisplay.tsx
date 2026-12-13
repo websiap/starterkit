@@ -8,6 +8,7 @@ import { Button } from '@/ui/components/button'
 import { PING, type KioskWaiterView, type OccupiedTable, type QueueItem, type ReadyGroup } from '../contract'
 import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
 import { timeOf } from '../app/fulfillment/status'
+import { useWakeLock } from './useWakeLock'
 
 const MUTE_KEY = 'resto.kiosk.waiter.muted'
 
@@ -54,6 +55,8 @@ export default function WaiterDisplay({ screenName, outletName, outletCode, onRe
   const [muted, setMuted] = useState(() => { try { return localStorage.getItem(MUTE_KEY) === '1' } catch { return false } })
   const [fullscreen, setFullscreen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+
+  useWakeLock()
 
   const load = useCallback(async () => {
     try {
@@ -145,6 +148,30 @@ export default function WaiterDisplay({ screenName, outletName, outletCode, onRe
     }
   }
 
+  async function deliverGroup(group: ReadyGroup) {
+    const ids = group.items.map((i) => i.id)
+    setBusy((b) => { const n = new Set(b); ids.forEach((id) => n.add(id)); return n })
+    let ok = 0
+    try {
+      for (const item of group.items) {
+        const res = await fetch('/api/kiosk/waiter/deliver', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemId: item.id }),
+        })
+        if (res.status === 401) { onRevoked(); return }
+        if (res.ok) ok++
+      }
+      if (ok > 0) toast.success(`${ok} item untuk ${groupTitle(group)} diantar.`)
+      else toast.error('Gagal menandai sudah diantar.')
+      await load()
+    } catch {
+      toast.error('Tidak dapat terhubung ke server.')
+    } finally {
+      setBusy((b) => { const n = new Set(b); ids.forEach((id) => n.delete(id)); return n })
+    }
+  }
+
   async function release(table: OccupiedTable) {
     setBusy((b) => new Set(b).add(-table.id))
     try {
@@ -208,7 +235,7 @@ export default function WaiterDisplay({ screenName, outletName, outletCode, onRe
     <main className="flex-1 space-y-8 p-4">
       {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
       {!view ? <p className="py-16 text-center text-muted-foreground">Memuat daftar siap antar…</p> : <>
-        {!view.waiterScreen && <Alert role="status"><AlertDescription>Outlet ini belum mengaktifkan <strong>Pakai layar pelayan</strong> di <strong>Pengaturan outlet → Alur pesanan</strong>. Pesanan selesai dari dapur langsung dianggap sudah diantar.</AlertDescription></Alert>}
+        {!view.waiterScreen && <Alert role="status"><AlertDescription>Outlet ini belum mengaktifkan <strong>Pakai layar pelayan</strong> di <strong>Layar → Layar pelayan</strong>. Pesanan selesai dari dapur langsung dianggap sudah diantar.</AlertDescription></Alert>}
 
         {view.waiterScreen && <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -221,25 +248,33 @@ export default function WaiterDisplay({ screenName, outletName, outletCode, onRe
               <p className="mt-1 text-sm text-muted-foreground">Pesanan yang selesai dari dapur akan muncul otomatis di sini.</p>
             </div>
             : <ul className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-              {view.groups.map((group) => <li key={group.key} className="space-y-3 rounded-xl border bg-card p-4 shadow-xs">
-                <h3 className="text-lg font-semibold">{groupTitle(group)}</h3>
-                <ul className="divide-y">
-                  {group.items.map((item) => <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="text-lg font-semibold">{item.qty} × {item.name}</div>
-                      {item.modifiers.length > 0 && <div className="text-sm text-muted-foreground">{item.modifiers.join(', ')}</div>}
-                      {item.note && <div className="text-sm font-medium text-amber-700 dark:text-amber-400">Catatan: {item.note}</div>}
-                      <div className="text-xs text-muted-foreground">
-                        {group.kind === 'TABLE' && <span className="font-mono">{item.billNumber} · </span>}
-                        {item.stationName ?? 'Tanpa dapur'} · siap {timeOf(item.statusChangedAt)}
+              {view.groups.map((group) => {
+                const groupBusy = group.items.some((i) => busy.has(i.id))
+                return <li key={group.key} className="space-y-3 rounded-xl border bg-card p-4 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-lg font-semibold">{groupTitle(group)}</h3>
+                    {group.items.length >= 2 && <Button size="sm" variant="secondary" disabled={groupBusy} onClick={() => void deliverGroup(group)}>
+                      {groupBusy ? 'Memproses…' : `Antar semua (${group.items.length})`}
+                    </Button>}
+                  </div>
+                  <ul className="divide-y">
+                    {group.items.map((item) => <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="text-lg font-semibold">{item.qty} × {item.name}</div>
+                        {item.modifiers.length > 0 && <div className="text-sm text-muted-foreground">{item.modifiers.join(', ')}</div>}
+                        {item.note && <div className="text-sm font-medium text-amber-700 dark:text-amber-400">Catatan: {item.note}</div>}
+                        <div className="text-xs text-muted-foreground">
+                          {group.kind === 'TABLE' && <span className="font-mono">{item.billNumber} · </span>}
+                          {item.stationName ?? 'Tanpa dapur'} · siap {timeOf(item.statusChangedAt)}
+                        </div>
                       </div>
-                    </div>
-                    <Button className="h-11 shrink-0 text-base sm:min-w-36" disabled={busy.has(item.id)} onClick={() => void deliver(item)}>
-                      {busy.has(item.id) ? 'Memproses…' : 'Sudah diantar'}
-                    </Button>
-                  </li>)}
-                </ul>
-              </li>)}
+                      <Button className="h-11 shrink-0 text-base sm:min-w-36" disabled={busy.has(item.id)} onClick={() => void deliver(item)}>
+                        {busy.has(item.id) ? 'Memproses…' : 'Sudah diantar'}
+                      </Button>
+                    </li>)}
+                  </ul>
+                </li>
+              })}
             </ul>}
         </section>}
 

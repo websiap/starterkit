@@ -17,7 +17,7 @@ type Item = { id: number; name: string; active: boolean }
 type Dialog = { kind: 'create' } | { kind: 'edit'; item: Item }
 
 /** Name-only catalog records (categories, modifiers): add, rename, archive and restore. */
-export default function NamedPanel({ url, listKey, title, description, noun }: { url: string; listKey: 'categories' | 'modifiers'; title: string; description: string; noun: string }) {
+export default function NamedPanel({ url, listKey, title, description, noun, hideHeading = false }: { url: string; listKey: 'categories' | 'modifiers'; title: string; description: string; noun: string; hideHeading?: boolean }) {
   const list = useQuery<Record<string, Item[]>>({ queryKey: [url] })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const items = list.data?.[listKey]
@@ -25,9 +25,12 @@ export default function NamedPanel({ url, listKey, title, description, noun }: {
     try { await request(`${url}/${item.id}`, 'PUT', { active }); toast.success(active ? `${item.name} diaktifkan kembali.` : `${item.name} diarsipkan.`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.') }
   }
-  return <section className="space-y-3" aria-labelledby={`${listKey}-title`}>
+  return <section className="space-y-3" aria-labelledby={hideHeading ? undefined : `${listKey}-title`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-1"><h2 id={`${listKey}-title`} className="text-lg font-semibold">{title}</h2><p className="text-sm text-muted-foreground">{description}</p></div>
+      <div className="space-y-1">
+        {!hideHeading && <h2 id={`${listKey}-title`} className="text-lg font-semibold">{title}</h2>}
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
       <Button onClick={() => setDialog({ kind: 'create' })} disabled={!items}><Plus />Tambah {noun}</Button>
     </div>
     {list.isPending && <Skeleton className="h-24 w-full" />}

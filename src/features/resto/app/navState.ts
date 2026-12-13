@@ -36,23 +36,30 @@ export type Screen = 'cashier' | 'orders' | 'kitchen' | 'waiter' | 'shift' | 'hi
 const SELLING: RestoRole[] = ['company_admin', 'supervisor', 'cashier']
 const MANAGING: RestoRole[] = ['company_admin', 'supervisor']
 export const SCREEN_ROLES: Record<Screen, RestoRole[]> = {
-  cashier: SELLING, orders: SELLING, shift: SELLING,
+  cashier: SELLING,
+  orders: ['company_admin', 'supervisor', 'cashier', 'waiter', 'kitchen'],
+  shift: SELLING,
   kitchen: ['company_admin', 'supervisor', 'kitchen'],
   waiter: ['company_admin', 'supervisor', 'cashier', 'waiter'],
-  history: MANAGING, menu: MANAGING, report: MANAGING, screens: MANAGING, settings: MANAGING,
+  history: MANAGING,
+  menu: MANAGING,
+  report: MANAGING,
+  screens: MANAGING,
+  settings: MANAGING,
 }
 
 export function screenAllowed(screen: Screen, outlet: MeOutlet) {
   if (screen === 'waiter' && !outlet.flow.waiterScreen) return false
+  if (screen === 'orders' && outlet.role === 'waiter' && !outlet.flow.waiterScreen) return false
   return SCREEN_ROLES[screen].includes(outlet.role)
 }
 
-/** Where a screen of the active outlet lives. Menu is the company catalog for company admins, the outlet menu otherwise. */
-export function screenPath(screen: Screen, company: MeCompany, outlet: MeOutlet) {
+/** Where a screen of the active outlet lives. Menu stays inside the outlet context for all managers. */
+export function screenPath(screen: Screen, _company: MeCompany, outlet: MeOutlet) {
   const o = `/app/resto/o/${outlet.id}`
   switch (screen) {
-    case 'history': return `${o}/audit`
-    case 'menu': return company.admin ? `/app/resto/c/${company.id}/catalog` : `${o}/menu`
+    case 'history': return `${o}/report?tab=audit`
+    case 'menu': return `${o}/menu`
     case 'screens': return `${o}/screens`
     case 'settings': return `${o}/config`
     default: return `${o}/${screen}`

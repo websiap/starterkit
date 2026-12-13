@@ -1,4 +1,4 @@
-import { BarChart3, ChefHat, ClipboardList, HandPlatter, History, Monitor, Receipt, Settings2, UtensilsCrossed, Wallet } from 'lucide-react'
+import { BarChart3, ClipboardList, Monitor, Receipt, Settings2, UtensilsCrossed, Wallet } from 'lucide-react'
 import { defineClient, type NavEntry } from '@/ui/pages'
 import ActiveOutlet from './app/ActiveOutlet'
 import OutletSwitcher from './app/OutletSwitcher'
@@ -10,15 +10,12 @@ import type { Me } from './contract'
 // screen of the outlet last opened (livePath), or to /app/resto/go/<screen> when no outlet is open yet.
 const screens: [Screen, string, NavEntry['icon'], string, string?][] = [
   ['cashier', 'Kasir', Receipt, 'Operasional'],
-  ['orders', 'Pesanan terbuka', ClipboardList, 'Operasional', 'Pesanan'],
-  ['kitchen', 'Dapur', ChefHat, 'Operasional'],
-  ['waiter', 'Pelayan', HandPlatter, 'Operasional'],
+  ['orders', 'Pantau pesanan', ClipboardList, 'Operasional', 'Pesanan'],
   ['shift', 'Shift', Wallet, 'Operasional'],
-  ['report', 'Laporan', BarChart3, 'Laporan'],
-  ['history', 'Riwayat transaksi', History, 'Laporan', 'Riwayat'],
-  ['menu', 'Daftar menu', UtensilsCrossed, 'Pengelolaan Outlet', 'Menu'],
-  ['screens', 'Layar', Monitor, 'Pengelolaan Outlet'],
-  ['settings', 'Pengaturan outlet', Settings2, 'Pengelolaan Outlet', 'Pengaturan'],
+  ['menu', 'Menu', UtensilsCrossed, 'Pengelolaan'],
+  ['screens', 'Layar', Monitor, 'Pengelolaan'],
+  ['report', 'Laporan', BarChart3, 'Pengelolaan'],
+  ['settings', 'Pengaturan', Settings2, 'Pengelolaan'],
 ]
 
 export default defineClient({

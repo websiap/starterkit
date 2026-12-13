@@ -223,6 +223,8 @@ export function screenCustomerView(storage: Storage, tokenHash: string): KioskCu
             id: loaded.id,
             number: loaded.number,
             status: loaded.status,
+            serviceType: loaded.serviceType,
+            tableLabel: loaded.tableLabel,
             total: loaded.total,
             settledAt: loaded.settlement?.settledAt ?? null,
             cashChange: loaded.settlement?.cashChange ?? null,

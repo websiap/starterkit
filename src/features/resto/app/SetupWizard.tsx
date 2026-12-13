@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -11,7 +12,9 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
 import type { Me } from '../contract'
+import MoneyInput from './MoneyInput'
 import { rememberOutlet } from './navState'
+import { SAMPLE_MENU } from './OutletMenu'
 
 // The first-run wizard (SPEC "Onboarding and navigation", rev 2): business, outlet, menu, tables, then the cashier.
 // Each step saves through the server at once and is safe to repeat, so where it stands is kept in localStorage only to
@@ -121,23 +124,41 @@ const blank = (): Row => ({ name: '', category: '', price: '', skipKitchen: fals
 
 function Menu({ outletId, onDone }: { outletId: number; onDone: () => void }) {
   const [rows, setRows] = useState<Row[]>([blank(), blank(), blank()])
+  const [seeding, setSeeding] = useState(false)
   const set = (i: number, patch: Partial<Row>) => setRows(old => old.map((r, j) => j === i ? { ...r, ...patch } : r))
-  return <StepCard title="Menu" description="Isi beberapa menu dulu; sisanya bisa ditambah kapan saja. Centang “Langsung siap” untuk yang tidak perlu dimasak, seperti minuman kemasan." submit="Simpan menu"
-    extra={<Button type="button" variant="ghost" onClick={onDone}>Lewati</Button>}
+
+  async function seedSample() {
+    setSeeding(true)
+    try {
+      const { count } = await request<{ count: number }>(`/api/resto/outlets/${outletId}/quick-menu`, 'POST', { items: SAMPLE_MENU })
+      toast.success(`${count} contoh menu ditambahkan.`)
+      onDone()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menambahkan contoh menu.')
+    } finally {
+      setSeeding(false)
+    }
+  }
+
+  return <StepCard title="Menu" description="Isi beberapa menu dulu atau pakai contoh menu siap pakai. Centang “Langsung siap” untuk yang tidak perlu dimasak, seperti minuman kemasan." submit="Simpan menu"
+    extra={<>
+      <Button type="button" variant="outline" disabled={seeding} onClick={() => void seedSample()}><Sparkles />{seeding ? 'Menambahkan…' : `Isi ${SAMPLE_MENU.length} contoh menu`}</Button>
+      <Button type="button" variant="ghost" disabled={seeding} onClick={onDone}>Lewati</Button>
+    </>}
     onSubmit={async () => {
       const filled = rows.filter(r => r.name.trim())
-      if (!filled.length) throw new Error('Isi minimal satu menu, atau pilih Lewati.')
+      if (!filled.length) throw new Error('Isi minimal satu menu, pakai contoh menu, atau pilih Lewati.')
       const missing = filled.find(r => !r.price)
       if (missing) throw new Error(`Isi harga ${missing.name.trim()}.`)
       const items = filled.map(r => ({ name: r.name.trim(), category: r.category.trim() || null, price: Number(r.price), skipKitchen: r.skipKitchen }))
       await request(`/api/resto/outlets/${outletId}/quick-menu`, 'POST', { items })
       onDone()
     }}>
-    <div className="hidden gap-2 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[1fr_9rem_8rem_7rem_2.5rem]"><span>Nama</span><span>Kategori</span><span>Harga</span><span>Langsung siap</span><span /></div>
-    <ul className="grid gap-3">{rows.map((r, i) => <li key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_9rem_8rem_7rem_2.5rem] sm:items-center">
+    <div className="hidden gap-2 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[1fr_9rem_9rem_7rem_2.5rem]"><span>Nama</span><span>Kategori</span><span>Harga</span><span>Langsung siap</span><span /></div>
+    <ul className="grid gap-3">{rows.map((r, i) => <li key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_9rem_9rem_7rem_2.5rem] sm:items-center">
       <Input aria-label={`Nama menu ${i + 1}`} className="col-span-2 sm:col-span-1" maxLength={100} value={r.name} onChange={e => set(i, { name: e.target.value })} placeholder={['Nasi goreng', 'Ayam bakar', 'Es teh'][i] ?? 'Nama menu'} autoComplete="off" />
       <Input aria-label={`Kategori menu ${i + 1}`} maxLength={50} value={r.category} onChange={e => set(i, { category: e.target.value })} placeholder={['Makanan', 'Makanan', 'Minuman'][i] ?? 'Kategori'} autoComplete="off" />
-      <Input aria-label={`Harga menu ${i + 1}`} inputMode="numeric" value={r.price} onChange={e => set(i, { price: e.target.value.replace(/\D/g, '') })} placeholder="Rp" autoComplete="off" />
+      <MoneyInput aria-label={`Harga menu ${i + 1}`} value={r.price} onValueChange={price => set(i, { price })} placeholder="0" />
       <span className="flex items-center gap-2"><Checkbox id={`wz-ready-${i}`} checked={r.skipKitchen} onCheckedChange={v => set(i, { skipKitchen: v === true })} /><Label htmlFor={`wz-ready-${i}`} className="sm:sr-only">Langsung siap<span className="sr-only"> untuk menu {i + 1}</span></Label></span>
       <Button type="button" variant="ghost" size="icon" aria-label={`Hapus baris ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows(old => old.filter((_, j) => j !== i))}><Trash2 /></Button>
     </li>)}</ul>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Minus, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { Minus, MoreHorizontal, Pencil, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -50,9 +50,9 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const [tabling, setTabling] = useState(false)
   const [category, setCategory] = useState<number | 'all'>('all')
   const [choosing, setChoosing] = useState<MenuProduct | null>(null)
+  const [editingNote, setEditingNote] = useState<BillItem | null>(null)
   const [paying, setPaying] = useState(false)
   const [detail, setDetail] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const startKey = useRef(crypto.randomUUID())
   const searchRef = useRef<HTMLInputElement>(null)
@@ -114,6 +114,14 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     void run(() => request(`${base}/bills/${current.id}`, 'PUT', patch), 'Gagal mengubah pesanan.')
   }
   const next = () => { setPaying(false); setBillId(null); setDraft(EMPTY); setSearch(''); searchRef.current?.focus() }
+  const saveToKitchen = () => {
+    if (!current || !fresh || busy) return
+    void run(async () => {
+      await request(`${base}/bills/${current.id}/save`, 'POST', {})
+      toast.success(`${current.number} disimpan dan dikirim ke dapur.`)
+      next()
+    }, 'Gagal mengirim pesanan ke dapur.')
+  }
 
   // Keyboard: "/" focuses the search, F9 opens payment.
   useEffect(() => {
@@ -140,9 +148,12 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
       <section className="space-y-3" aria-label="Menu">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input ref={searchRef} className="h-11 pl-9" placeholder="Cari menu (tekan /)" aria-label="Cari menu" value={search} onChange={(e) => setSearch(e.target.value)}
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input ref={searchRef} className="h-11 pr-10 pl-9" placeholder="Cari menu (tekan /)" aria-label="Cari menu" value={search} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); tap(shown[0]) } }} />
+          {search && <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 size-9 -translate-y-1/2" aria-label="Hapus pencarian" onClick={() => { setSearch(''); searchRef.current?.focus() }}>
+            <X className="size-4" />
+          </Button>}
         </div>
         {categories.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Kategori">
           <Button size="sm" variant={category === 'all' ? 'default' : 'outline'} aria-pressed={category === 'all'} onClick={() => setCategory('all')}>Semua</Button>
@@ -156,7 +167,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
             const count = counts.get(p.productId)
             return <li key={p.productId}>
               <button type="button" disabled={out || !editable || busy || !outletActive} onClick={() => tap(p)}
-                className={`relative flex h-full min-h-20 w-full flex-col justify-between rounded-lg border p-3 text-left transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${n === 0 && search ? 'ring-2 ring-primary' : ''}`}>
+                className={`relative flex h-full min-h-20 w-full flex-col justify-between rounded-lg border p-3 text-left transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${count ? 'border-primary bg-primary/5' : ''} ${n === 0 && search ? 'ring-2 ring-primary' : ''}`}>
                 <span className="font-medium leading-tight">{p.name}</span>
                 <span className="text-sm text-muted-foreground">{out ? 'Habis' : rupiah(p.entry!.price)}{hasChoices(p) ? ' · pilihan' : ''}</span>
                 {count ? <Badge className="absolute right-2 top-2" aria-label={`${count} di pesanan`}>{count}</Badge> : null}
@@ -197,23 +208,37 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
         {billId !== null && bill.isPending && <Skeleton className="h-20 w-full" />}
         {!current && billId === null && <p className="py-6 text-center text-sm text-muted-foreground">Ketuk menu di kiri untuk mulai.</p>}
         {current && <ul className="divide-y">
-          {current.items.filter((i) => i.status !== 'CANCELED').map((i) => <li key={i.id} className="flex items-start justify-between gap-2 py-2">
-            <div className="min-w-0">
-              <div className={`font-medium ${i.status === 'VOID' ? 'line-through text-muted-foreground' : ''}`}>{i.name}</div>
-              {(i.modifiers.length > 0 || i.note) && <div className="text-xs text-muted-foreground">{[...i.modifiers.map((m) => m.name), i.note].filter(Boolean).join(', ')}</div>}
-              <div className="text-xs text-muted-foreground">{rupiah(i.lineTotal)}{STATUS_WORDS[i.status] ? ` · ${STATUS_WORDS[i.status]}` : ''}</div>
-            </div>
-            {i.status === 'ADDED' && current.status === 'OPEN' ? <div className="flex shrink-0 items-center gap-1">
-              <Button size="icon" variant="outline" className="size-8" aria-label={`Kurangi ${i.name}`} disabled={busy} onClick={() => void step(i, -1)}><Minus /></Button>
-              <span className="w-6 text-center tabular-nums">{i.qty}</span>
-              <Button size="icon" variant="outline" className="size-8" aria-label={`Tambah ${i.name}`} disabled={busy} onClick={() => void step(i, 1)}><Plus /></Button>
-            </div> : <span className="shrink-0 tabular-nums">×{i.qty}</span>}
-          </li>)}
+          {current.items.filter((i) => i.status !== 'CANCELED').map((i) => {
+            const canEditLine = i.status === 'ADDED' && current.status === 'OPEN'
+            return <li key={i.id} className="flex items-start justify-between gap-2 py-2.5">
+              <div className="min-w-0 flex-1">
+                {canEditLine ? <button type="button" onClick={() => setEditingNote(i)} className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-ring">
+                  <div className="flex items-center gap-1.5 font-medium group-hover:underline">
+                    <span className="truncate">{i.name}</span>
+                    <Pencil className="size-3 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100" aria-hidden />
+                  </div>
+                  {(i.modifiers.length > 0 || i.note) && <div className="text-xs text-muted-foreground">{[...i.modifiers.map((m) => m.name), i.note].filter(Boolean).join(', ')}</div>}
+                  <div className="text-xs text-muted-foreground tabular-nums">{rupiah(i.lineTotal)}{!i.note ? ' · tambah catatan' : ''}</div>
+                </button> : <>
+                  <div className={`font-medium ${i.status === 'VOID' ? 'line-through text-muted-foreground' : ''}`}>{i.name}</div>
+                  {(i.modifiers.length > 0 || i.note) && <div className="text-xs text-muted-foreground">{[...i.modifiers.map((m) => m.name), i.note].filter(Boolean).join(', ')}</div>}
+                  <div className="text-xs text-muted-foreground tabular-nums">{rupiah(i.lineTotal)}{STATUS_WORDS[i.status] ? ` · ${STATUS_WORDS[i.status]}` : ''}</div>
+                </>}
+              </div>
+              {canEditLine ? <div className="flex shrink-0 items-center gap-1">
+                <Button size="icon" variant="outline" className="size-9" aria-label={`Kurangi ${i.name}`} disabled={busy} onClick={() => void step(i, -1)}><Minus className="size-4" /></Button>
+                <span className="w-6 text-center tabular-nums">{i.qty}</span>
+                <Button size="icon" variant="outline" className="size-9" aria-label={`Tambah ${i.name}`} disabled={busy} onClick={() => void step(i, 1)}><Plus className="size-4" /></Button>
+              </div> : <span className="shrink-0 tabular-nums">×{i.qty}</span>}
+            </li>
+          })}
         </ul>}
         <div className="flex items-baseline justify-between border-t pt-2"><span className="text-muted-foreground">Total</span><span className="text-2xl font-semibold" aria-live="polite">{rupiah(current?.total ?? 0)}</span></div>
         {current && current.status !== 'OPEN' && <Alert role="status"><AlertDescription>{current.status === 'PAID' ? 'Pesanan ini sudah lunas.' : 'Pesanan ini dibatalkan.'}</AlertDescription></Alert>}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="h-12" disabled={busy || !current || current.status !== 'OPEN' || !fresh} onClick={() => setSaving(true)} title="Kirim ke dapur, bayar nanti">Simpan</Button>
+          <Button variant="outline" className="h-12" disabled={busy || !current || current.status !== 'OPEN' || !fresh} onClick={saveToKitchen} title="Kirim ke dapur, bayar nanti">
+            {fresh > 0 ? `Simpan & kirim (${fresh})` : 'Simpan'}
+          </Button>
           <Button className="h-12" disabled={busy || !current || current.status !== 'OPEN' || !live} onClick={() => setPaying(true)} title="F9">Bayar</Button>
         </div>
         <p className="text-xs text-muted-foreground">Simpan: kirim ke dapur, bayar nanti. Bayar: terima uang sekarang{fresh ? ' lalu kirim ke dapur' : ''}.</p>
@@ -224,17 +249,14 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
       <Button disabled={busy || current.status !== 'OPEN' || !live} onClick={() => setPaying(true)}>Bayar</Button>
     </div>}
     {choosing && mods.data && <ChoiceDialog product={choosing} modifiers={mods.data.modifiers} onClose={() => setChoosing(null)} onAdd={async (line) => { await add(line); setChoosing(null) }} />}
-    {saving && current && <FormDialog title={`Simpan ${current.number}?`} description={`${fresh} item baru dikirim ke dapur. Pembayaran nanti, dari Pesanan terbuka.`}
-      submit="Simpan dan kirim" busyLabel="Mengirim…" onClose={() => setSaving(false)}
-      onSubmit={async () => {
-        await request(`${base}/bills/${current.id}/save`, 'POST', {})
-        toast.success(`${current.number} disimpan dan dikirim ke dapur.`)
-        setSaving(false)
-        next()
+    {editingNote && current && <FormDialog title={`Catatan ${editingNote.name}`} description="Tambahkan catatan dapur atau ubah jumlah item sebelum dikirim." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setEditingNote(null)}
+      onSubmit={async (data) => {
+        await request(`${base}/bills/${current.id}/items/${editingNote.id}`, 'PUT', { qty: Number(data.get('qty')), note: String(data.get('note') ?? '').trim() })
+        toast.success('Catatan disimpan.')
+        setEditingNote(null)
       }}>
-      <ul className="divide-y rounded-md border text-sm">{current.items.filter((i) => i.status === 'ADDED').map((i) => <li key={i.id} className="flex justify-between gap-3 px-3 py-1.5">
-        <span>{i.name} <span className="text-muted-foreground">×{i.qty}</span></span><span className="tabular-nums">{rupiah(i.lineTotal)}</span></li>)}</ul>
-      {(current.tableLabel || current.customerName) && <p className="text-sm text-muted-foreground">{[current.tableLabel && `Meja ${current.tableLabel}`, current.customerName].filter(Boolean).join(' · ')}</p>}
+      <div className="grid gap-2"><Label htmlFor="quick-item-note">Catatan (opsional)</Label><Input id="quick-item-note" name="note" maxLength={200} defaultValue={editingNote.note} placeholder="mis. Tidak pedas, tanpa daun bawang" autoComplete="off" autoFocus /></div>
+      <div className="grid max-w-32 gap-2"><Label htmlFor="quick-item-qty">Jumlah</Label><Input id="quick-item-qty" name="qty" type="number" inputMode="numeric" required min={1} max={1000} step={1} defaultValue={editingNote.qty} /></div>
     </FormDialog>}
     {detail && current && <BillSheet outletId={outletId} billId={current.id} role={role} onClose={() => setDetail(false)} onCanceled={() => { setDetail(false); next() }} />}
     {paying && current && <PayDialog outletId={outletId} bill={current} onNext={next} onClose={() => setPaying(false)} />}

@@ -1,12 +1,18 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Maximize2, Minimize2, ReceiptText, Store } from 'lucide-react'
+import { brandOf } from '@/features/brand/brand'
+import type { PublicSettings } from '@/features/settings/contract'
 import { Button } from '@/ui/components/button'
 import { PING, type KioskCustomerView } from '../contract'
+import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
 import { rupiah } from '../app/format'
+import { useWakeLock } from './useWakeLock'
 
 const TICKER_CSS = `@keyframes resto-marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
-.resto-marquee { display: flex; width: max-content; animation: resto-marquee 26s linear infinite; }`
+@keyframes resto-fade { from { opacity: 0.25; } to { opacity: 1; } }
+.resto-marquee { display: flex; width: max-content; animation: resto-marquee 26s linear infinite; }
+.resto-fade { animation: resto-fade 450ms ease-out; }`
 
 export default function CustomerDisplay({ outletName, onRevoked }: {
   outletName: string
@@ -17,8 +23,18 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
   const [fullscreen, setFullscreen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [slideIdx, setSlideIdx] = useState(0)
+  const [logo, setLogo] = useState<{ light: string; dark: string } | null>(null)
   const [thanksDismissedFor, setThanksDismissedFor] = useState<number | null>(null)
   const thanksTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useWakeLock()
+
+  useEffect(() => {
+    void fetch('/api/settings')
+      .then((res) => res.ok ? res.json() as Promise<PublicSettings> : null)
+      .then((s) => { if (s) setLogo(brandOf(s).logo) })
+      .catch(() => {})
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -100,6 +116,7 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
 
   const cfg = view?.config
   const dark = cfg?.theme === 'dark'
+  const logoSrc = logo ? (dark ? logo.dark : logo.light) : null
   const bill = view?.bill ?? null
   const showThanks = bill?.status === 'PAID' && thanksDismissedFor !== bill.id
   const showOrder = Boolean(cfg?.enabled && bill?.status === 'OPEN')
@@ -126,13 +143,15 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
           key={activeSlide.id}
           src={`/api/kiosk/customer/slides/${activeSlide.id}`}
           alt="Promo"
-          className="max-h-full w-full rounded-xl object-contain shadow-sm"
+          className="resto-fade max-h-full w-full rounded-xl object-contain shadow-sm"
         />
       ) : (
         <div className="max-w-lg space-y-3 text-center">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-            <Store className="size-8" />
-          </div>
+          {logoSrc
+            ? <img src={logoSrc} alt={view?.outletName ?? outletName} className="mx-auto h-16 max-w-48 object-contain" />
+            : <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+              <Store className="size-8" />
+            </div>}
           <h2 className="text-3xl font-bold tracking-tight">{view?.outletName ?? outletName}</h2>
           <p className={`text-lg ${mutedCls}`}>{cfg?.welcomeText || 'Selamat datang!'}</p>
         </div>
@@ -151,9 +170,11 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
 
     <header className={`flex shrink-0 items-center justify-between gap-4 border-b px-5 py-3 ${barCls}`}>
       <div className="flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Store className="size-5" />
-        </div>
+        {logoSrc
+          ? <img src={logoSrc} alt={view?.outletName ?? outletName} className="h-9 max-w-28 object-contain" />
+          : <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Store className="size-5" />
+          </div>}
         <div className="flex items-center gap-2.5">
           <span className="text-base font-semibold">{view?.outletName ?? outletName}</span>
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${live ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}`}>
@@ -196,10 +217,13 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
           <div className="hidden min-h-0 lg:flex">{PromoPane}</div>
           <div className={`flex min-h-0 flex-col border-l ${dark ? 'border-zinc-800 bg-zinc-950' : 'border-zinc-200 bg-white'}`}>
-            <div className={`flex items-center justify-between border-b px-6 py-4 ${dark ? 'border-zinc-800' : 'border-zinc-200'}`}>
+            <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-6 py-4 ${dark ? 'border-zinc-800' : 'border-zinc-200'}`}>
               <div className="flex items-center gap-2 font-semibold">
                 <ReceiptText className="size-4 text-primary" />
                 <span>Daftar Pesanan</span>
+                <span className={`text-xs font-normal ${mutedCls}`}>
+                  · {bill.serviceType === 'TAKEAWAY' ? SERVICE_TYPE_LABELS.TAKEAWAY : bill.tableLabel ? `Meja ${bill.tableLabel}` : SERVICE_TYPE_LABELS.DINE_IN}
+                </span>
               </div>
               <span className="rounded-full bg-primary/15 px-3 py-0.5 text-xs font-semibold text-primary">
                 {bill.items.reduce((sum, i) => sum + i.qty, 0)} item

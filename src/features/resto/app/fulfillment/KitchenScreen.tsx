@@ -94,7 +94,7 @@ function useNewCardSound(keys: string | undefined, muted: boolean) {
   }, [keys, muted])
 }
 
-function Board({ outletId }: { outletId: number }) {
+export function KitchenBoard({ outletId, hideHeading = false }: { outletId: number; hideHeading?: boolean }) {
   const poll = useFallbackInterval()
   const [station, setStation] = useState<number | null>(null)
   const [busy, setBusy] = useState<Set<string>>(new Set())
@@ -121,8 +121,11 @@ function Board({ outletId }: { outletId: number }) {
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dapur</h1><p className="text-sm text-muted-foreground">Satu kartu per pesanan, yang paling lama di atas. {twoStep ? 'Tekan Mulai saat mulai dibuat, lalu Siap.' : 'Tekan Selesai saat pesanan siap.'}</p></div>
-      <Button variant="outline" onClick={toggleSound} aria-pressed={!muted}>{muted ? <VolumeX /> : <Volume2 />}{muted ? 'Suara mati' : 'Suara aktif'}</Button>
+      <div className="space-y-1">
+        {!hideHeading && <h1 className="text-2xl font-semibold tracking-tight">Dapur</h1>}
+        <p className="text-sm text-muted-foreground">Satu kartu per pesanan, yang paling lama di atas. {twoStep ? 'Tekan Mulai saat mulai dibuat, lalu Siap.' : 'Tekan Selesai saat pesanan siap.'}</p>
+      </div>
+      <Button variant="outline" size="sm" onClick={toggleSound} aria-pressed={!muted}>{muted ? <VolumeX /> : <Volume2 />}{muted ? 'Suara mati' : 'Suara aktif'}</Button>
     </div>
     <Freshness query={queue} />
     {queue.isPending && <Skeleton className="h-40 w-full" />}
@@ -144,6 +147,6 @@ function Board({ outletId }: { outletId: number }) {
 /** Production queue for kitchen staff (their stations), supervisors, and company admins. */
 export default function KitchenScreen() {
   return <OutletGate roles={['kitchen', 'supervisor']} denied="Hanya staf dapur, supervisor, dan admin perusahaan yang dapat membuka layar dapur.">
-    {({ outletId }) => <Board outletId={outletId} />}
+    {({ outletId }) => <KitchenBoard outletId={outletId} />}
   </OutletGate>
 }

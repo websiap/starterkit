@@ -11,6 +11,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { request, RequestError } from '@/ui/shared'
 import { CASH_REASONS, type CashKind, type ShiftRecap } from '../../contract'
 import { rupiah } from '../format'
+import MoneyInput from '../MoneyInput'
 
 // The dialogs of a cashier shift: open (also asked for by Bayar), cash in/out, close with a blind count, force-close.
 
@@ -25,7 +26,7 @@ export const useCurrentShift = (outletId: number) => useQuery<{ recap: ShiftReca
 function MoneyField({ id, label, value, onChange, quick }: { id: string; label: string; value: string; onChange: (v: string) => void; quick?: number[] }) {
   return <div className="space-y-2">
     <Label htmlFor={id}>{label}</Label>
-    <Input id={id} inputMode="numeric" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+    <MoneyInput id={id} value={value} onValueChange={onChange} />
     {quick && <div className="flex flex-wrap gap-2">{quick.map((q) => <Button key={q} type="button" variant="outline" size="sm" onClick={() => onChange(String(q))}>{q ? rupiah(q) : 'Tanpa modal'}</Button>)}</div>}
   </div>
 }

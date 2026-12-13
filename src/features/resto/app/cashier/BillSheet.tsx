@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { Ban, Check, DoorClosed, Send, Receipt as ReceiptIcon, Pencil, Scissors, Settings2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -20,6 +19,7 @@ import { changeItemStatus } from '../fulfillment/status'
 import { BILL_STATUS_LABELS, ITEM_STATUS_LABELS, SERVICE_MODE_LABELS, SERVICE_TYPE_LABELS } from './labels'
 import { useFallbackInterval } from '../live'
 import { METHOD_LABELS } from './PaymentDialog'
+import { ReceiptSheet } from './ReceiptPage'
 import SplitDialog from './SplitDialog'
 
 const NONE = 'none'
@@ -44,6 +44,7 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
   const bill = useQuery<{ bill: Bill }>({ queryKey: [`${base}/bills/${billId}`], refetchInterval: poll })
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [receiptOpen, setReceiptOpen] = useState(false)
   const close = () => setDialog(null)
 
   if (bill.isPending) return <div className="p-4"><SheetHeader className="sr-only"><SheetTitle>Memuat pesanan</SheetTitle><SheetDescription>Memuat…</SheetDescription></SheetHeader><Skeleton className="h-40 w-full" /></div>
@@ -98,7 +99,7 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
       {b.settlement.payments.map((p, i) => <div key={i} className="text-muted-foreground">{METHOD_LABELS[p.method]}{p.reference ? ` (${p.reference})` : ''}: {rupiah(p.amount)}</div>)}
       {b.settlement.cashChange !== null && <div className="text-muted-foreground">Tunai diterima {rupiah(b.settlement.cashTendered!)} · kembalian {rupiah(b.settlement.cashChange)}</div>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button asChild variant="outline"><Link to={`/app/resto/o/${outletId}/cashier/receipt/${b.id}`}><ReceiptIcon />Struk</Link></Button>
+        <Button variant="outline" onClick={() => setReceiptOpen(true)}><ReceiptIcon />Struk</Button>
         {!closed && <Button variant="outline" disabled={undelivered > 0} onClick={() => void closeBill()}><DoorClosed />Tutup pesanan</Button>}
         {!closed && undelivered > 0 && <span className="text-muted-foreground">Masih {undelivered} item belum diantar.</span>}
       </div>
@@ -163,5 +164,6 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
       onSubmit={async (data) => { await request(`${base}/bills/${b.id}/cancel`, 'POST', { reason: data.get('reason') }); toast.success('Pesanan dibatalkan.'); close(); onCanceled() }}>
       <div className="space-y-2"><Label htmlFor="cb-reason">Alasan{b.itemCount ? '' : ' (opsional)'}</Label><Input id="cb-reason" name="reason" required={b.itemCount > 0} maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
+    <ReceiptSheet outletId={outletId} billId={receiptOpen ? b.id : null} onClose={() => setReceiptOpen(false)} />
   </div>
 }

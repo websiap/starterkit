@@ -773,6 +773,8 @@ export type CustomerDisplayBill = {
   id: number
   number: string
   status: 'OPEN' | 'PAID'
+  serviceType: ServiceType
+  tableLabel: string | null
   total: number
   settledAt: string | null
   cashChange: number | null

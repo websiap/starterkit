@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Maximize2, Minimize2, RefreshCw, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { Maximize2, Minimize2, Moon, RefreshCw, Sun, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { PING, type ItemStatus, type KioskKitchenQueue, type LiveNotice, type QueueItem } from '../contract'
 import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
 import { timeOf } from '../app/fulfillment/status'
+import { useWakeLock } from './useWakeLock'
 
 type KitchenCard = {
   key: string
@@ -21,6 +22,7 @@ type KitchenCard = {
 
 const LATE = [10, 20] as const
 const MUTE_KEY = 'resto.kiosk.kitchen.muted'
+const THEME_KEY = 'resto.kiosk.kitchen.theme'
 
 function cardsOf(items: QueueItem[]): KitchenCard[] {
   const cards = new Map<string, KitchenCard>()
@@ -83,8 +85,15 @@ export default function KitchenDisplay({ screenName, outletName, outletCode, onR
   const [live, setLive] = useState(false)
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [muted, setMuted] = useState(() => { try { return localStorage.getItem(MUTE_KEY) === '1' } catch { return false } })
+  const [dark, setDark] = useState(() => { try { return localStorage.getItem(THEME_KEY) === 'dark' } catch { return false } })
   const [fullscreen, setFullscreen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+
+  useWakeLock()
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    return () => { document.documentElement.classList.remove('dark') }
+  }, [dark])
 
   const load = useCallback(async () => {
     try {
@@ -191,6 +200,12 @@ export default function KitchenDisplay({ screenName, outletName, outletCode, onR
     return next
   })
 
+  const toggleTheme = () => setDark((d) => {
+    const next = !d
+    try { localStorage.setItem(THEME_KEY, next ? 'dark' : 'light') } catch { /* ignore */ }
+    return next
+  })
+
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen()
     else void document.documentElement.requestFullscreen?.()
@@ -221,6 +236,9 @@ export default function KitchenDisplay({ screenName, outletName, outletCode, onR
         <Button variant="outline" size="icon" onClick={() => void load()} aria-label="Muat ulang"><RefreshCw className="size-4" /></Button>
         <Button variant="outline" size="icon" onClick={toggleSound} aria-label={muted ? 'Nyalakan bunyi' : 'Matikan bunyi'}>
           {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+        </Button>
+        <Button variant="outline" size="icon" onClick={toggleTheme} aria-label={dark ? 'Mode terang' : 'Mode gelap'}>
+          {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>
         <Button variant="outline" size="icon" onClick={toggleFullscreen} aria-label={fullscreen ? 'Keluar layar penuh' : 'Layar penuh'}>
           {fullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}

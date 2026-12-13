@@ -16,6 +16,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
 import { batchLabels, MAX_TABLE_BATCH, OUTLET_ROLES, ROLE_LABELS, type MeCompany, type Member, type MeOutlet, type OutletRole, type Table } from '../contract'
 import { rupiah } from './format'
+import MoneyInput from './MoneyInput'
 import { screenPath } from './navState'
 import { SAMPLE_MENU } from './OutletMenu'
 import KitchenStaffPanel from './setup/KitchenStaffPanel'
@@ -105,7 +106,7 @@ function MenuStep({ company, outlet, onDone }: { company: MeCompany; outlet: MeO
           </div>
           <Input aria-label={`Nama menu ${i + 1}`} maxLength={100} value={r.name} onChange={(e) => updateRow(i, { name: e.target.value })} placeholder={['Nasi goreng', 'Ayam bakar', 'Es teh'][i] ?? 'Nama menu'} autoComplete="off" />
           <div className="grid grid-cols-2 gap-2">
-            <Input aria-label={`Harga menu ${i + 1}`} inputMode="numeric" value={r.price} onChange={(e) => updateRow(i, { price: e.target.value.replace(/\D/g, '') })} placeholder="Harga (Rp)" autoComplete="off" />
+            <MoneyInput aria-label={`Harga menu ${i + 1}`} value={r.price} onValueChange={(price) => updateRow(i, { price })} placeholder="Harga" />
             <Input aria-label={`Kategori menu ${i + 1}`} maxLength={50} value={r.category} onChange={(e) => updateRow(i, { category: e.target.value })} placeholder={['Makanan', 'Makanan', 'Minuman'][i] ?? 'Kategori'} autoComplete="off" />
           </div>
           <div className="flex items-center gap-2">
@@ -308,8 +309,8 @@ export default function ChecklistSheet({ step, company, outlet, onClose }: {
       ? { to: `${o}/config?tab=tables`, label: 'Kelola semua meja' }
       : step === 'staff'
         ? company.admin
-          ? { to: `/app/resto/c/${company.id}/members`, label: 'Kelola semua anggota' }
-          : { to: `${o}/screens?tab=stations`, label: 'Buka pengaturan stasiun dapur' }
+          ? { to: `${o}/config?tab=staff`, label: 'Kelola semua staf' }
+          : { to: `${o}/screens?tab=kitchen`, label: 'Buka pengaturan layar dapur' }
         : step === 'receipt'
           ? { to: `${o}/config?tab=receipt`, label: 'Buka pengaturan struk' }
           : null
@@ -325,7 +326,7 @@ export default function ChecklistSheet({ step, company, outlet, onClose }: {
           {step === 'menu' && <MenuStep company={company} outlet={outlet} onDone={onClose} />}
           {step === 'tables' && <TablesStep outletId={outlet.id} onDone={onClose} />}
           {step === 'staff' && <StaffStep company={company} outlet={outlet} onDone={onClose} />}
-          {step === 'receipt' && <ReceiptPanel outletId={outlet.id} hideHeading onSaved={onClose} />}
+          {step === 'receipt' && <ReceiptPanel outletId={outlet.id} hideHeading stacked onSaved={onClose} />}
         </div>
         {fullLink && <SheetFooter className="border-t">
           <Button asChild variant="ghost" size="sm" className="w-full justify-between">

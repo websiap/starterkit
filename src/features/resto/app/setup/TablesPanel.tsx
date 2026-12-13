@@ -7,6 +7,7 @@ import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -93,26 +94,39 @@ function CreateDialog({ base, tables, onClose }: { base: string; tables: Table[]
 }
 
 /** Tables of one outlet. A table with unfinished bills cannot be archived (the server says so). */
-export default function TablesPanel({ outletId }: { outletId: number }) {
+export default function TablesPanel({ outletId, hideHeading = false }: { outletId: number; hideHeading?: boolean }) {
   const base = `/api/resto/outlets/${outletId}/tables`
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [base] })
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
   async function setActive(table: Table, active: boolean) {
     try { await request(`${base}/${table.id}`, 'PUT', { active }); toast.success(active ? `Meja ${table.label} diaktifkan kembali.` : `Meja ${table.label} diarsipkan.`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.') }
   }
-  return <section className="space-y-3" aria-labelledby="tables-title">
+  const allTables = tables.data?.tables ?? []
+  const archivedCount = allTables.filter((t) => !t.active).length
+  const visibleTables = showArchived ? allTables : allTables.filter((t) => t.active)
+  return <section className="space-y-3" aria-labelledby={hideHeading ? undefined : 'tables-title'}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-1"><h2 id="tables-title" className="text-lg font-semibold">Meja</h2><p className="text-sm text-muted-foreground">Label meja unik di outlet ini. Meja yang diarsipkan tidak bisa dipakai pesanan baru.</p></div>
-      <Button onClick={() => setDialog({ kind: 'create' })} disabled={!tables.data}><Plus />Tambah meja</Button>
+      <div className="space-y-1">
+        {!hideHeading && <h2 id="tables-title" className="text-lg font-semibold">Meja</h2>}
+        <p className="text-sm text-muted-foreground">Label meja unik di outlet ini. Meja yang diarsipkan tidak bisa dipakai pesanan baru.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {archivedCount > 0 && <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+          <Checkbox checked={showArchived} onCheckedChange={(v) => setShowArchived(v === true)} />
+          <span>Tampilkan arsip ({archivedCount})</span>
+        </label>}
+        <Button onClick={() => setDialog({ kind: 'create' })} disabled={!tables.data}><Plus />Tambah meja</Button>
+      </div>
     </div>
     {tables.isPending && <Skeleton className="h-24 w-full" />}
     {tables.isError && <Alert variant="destructive" role="alert"><AlertDescription>{tables.error.message}</AlertDescription></Alert>}
     {tables.data && <Grid>
       <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Area</TableHead><TableHead>Kapasitas</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
       <TableBody>
-        {!tables.data.tables.length && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Belum ada meja.</TableCell></TableRow>}
-        {tables.data.tables.map((t) => <TableRow key={t.id}>
+        {!visibleTables.length && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">{allTables.length ? 'Semua meja diarsipkan.' : 'Belum ada meja.'}</TableCell></TableRow>}
+        {visibleTables.map((t) => <TableRow key={t.id}>
           <TableCell className="font-medium">{t.label}</TableCell>
           <TableCell className="text-muted-foreground">{t.area || '—'}</TableCell>
           <TableCell>{t.capacity ?? '—'}</TableCell>

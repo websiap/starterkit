@@ -8,6 +8,7 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -146,13 +147,23 @@ function Screen({ outletId, outlet }: { outletId: number; outlet: MeOutlet }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const manager = satisfies(outlet.role, 'supervisor')
   const done = () => setDialog(null)
-  return <div className="space-y-8">
+  return <div className="max-w-5xl space-y-8">
     <div className="space-y-1 print:hidden"><h1 className="text-2xl font-semibold tracking-tight">Shift kasir</h1><p className="text-sm text-muted-foreground">Buka shift dengan modal awal, catat kas masuk dan keluar, lalu hitung uang saat menutup.</p></div>
     <section className="space-y-3" aria-labelledby="my-shift"><h2 id="my-shift" className="text-lg font-semibold print:hidden">Shift saya</h2>
       <MyShift outletId={outletId} onDialog={setDialog} closed={closed} />
     </section>
-    {manager && viewing !== null && <section className="space-y-2" aria-labelledby="viewed-shift"><div className="flex items-center justify-between print:hidden"><h2 id="viewed-shift" className="text-lg font-semibold">Rekap shift</h2><Button variant="ghost" onClick={() => setViewing(null)}>Tutup rekap</Button></div><Viewed outletId={outletId} shiftId={viewing} /></section>}
     {manager && <AllShifts outletId={outletId} onDialog={setDialog} onView={setViewing} />}
+    {manager && <Sheet open={viewing !== null} onOpenChange={(open) => { if (!open) setViewing(null) }}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>Rekap shift</SheetTitle>
+          <SheetDescription>Rincian penjualan, pergerakan kas, dan perhitungan tunai.</SheetDescription>
+        </SheetHeader>
+        <div className="px-4 pb-6">
+          {viewing !== null && <Viewed outletId={outletId} shiftId={viewing} />}
+        </div>
+      </SheetContent>
+    </Sheet>}
     {dialog?.kind === 'open' && <OpenShiftDialog outletId={outletId} onDone={() => { setClosed(null); done() }} onClose={done} />}
     {dialog?.kind === 'cash' && <CashDialog outletId={outletId} shiftId={dialog.shiftId} kind={dialog.cash} onClose={done} />}
     {dialog?.kind === 'close' && <CloseShiftDialog outletId={outletId} recap={dialog.recap} force={dialog.force} onClose={done}
