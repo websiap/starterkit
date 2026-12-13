@@ -617,4 +617,25 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   ALTER TABLE shopkit_order_items ADD COLUMN digital INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE shopkit_orders ADD COLUMN digital_sent_at INTEGER;`,
   },
+  {
+    // Pendaftaran Reseller: the page's settings (one row of JSON; open or not is a setting) and customers' applications.
+    name: 'shopkit_0026_reseller_signup',
+    sql: `CREATE TABLE shopkit_reseller_form (id INTEGER PRIMARY KEY CHECK(id = 1), data TEXT NOT NULL);
+  CREATE TABLE shopkit_reseller_applications (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER REFERENCES shopkit_customers(id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK(status IN ('pending', 'approved', 'rejected')),
+    phone TEXT NOT NULL,
+    district TEXT NOT NULL,
+    region_label TEXT NOT NULL,
+    answers TEXT NOT NULL,
+    group_id INTEGER REFERENCES shopkit_reseller_groups(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    decided_by INTEGER,
+    decided_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX shopkit_reseller_applications_waiting ON shopkit_reseller_applications(customer_id) WHERE status = 'pending';
+  CREATE INDEX shopkit_reseller_applications_status ON shopkit_reseller_applications(status, created_at);`,
+  },
 ]

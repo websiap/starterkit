@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
+import { RESELLER_LINKS, SectionNav } from './SectionNav'
 
 const API = '/api/admin/shopkit/resellers'
 
@@ -27,6 +28,7 @@ export default function ResellerGroups() {
   return <div className="max-w-3xl space-y-6">
     <PageHeader title="Reseller" description="Grup reseller mendapat harga khusus. Atur anggotanya di form pelanggan, harganya di tab Reseller pada produk."
       actions={<Button onClick={() => setEditing('new')}><Plus />Tambah Grup</Button>} />
+    <SectionNav links={RESELLER_LINKS} label="Menu reseller" />
     {groups && groups.length === 0 && <EmptyState title="Belum ada grup reseller" description="Buat grup, misalnya Agen atau Reseller, lalu masukkan pelanggan ke dalamnya." />}
     {groups && groups.length > 0 && <ul className="divide-y rounded-xl border bg-card">
       {groups.map((g) => <li key={g.id} className="flex flex-wrap items-center gap-3 px-4 py-3">

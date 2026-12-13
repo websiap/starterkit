@@ -3,6 +3,8 @@ import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
 import * as digital from './digital'
+import * as resellerSignups from './reseller-signups'
+import type { ApplicationDecision, ApplicationInput, ApplicationStatus, SignupForm } from './reseller-signup'
 import * as payments from './payments'
 import * as orders from './orders'
 import * as orderAdmin from './order-admin'
@@ -118,6 +120,12 @@ const plugin = definePlugin({
     shopkitResetPassword: write(({ storage, env }: RpcContext, token: unknown, password: unknown) => customerAuth.resetPassword(storage, env.AUTH_PEPPER, token, password)),
     shopkitLoginAs: write(({ storage }: RpcContext, staffId: number, code: string) => customerAuth.loginAs(storage, staffId, code)),
     shopkitSetCustomerPassword: write(({ storage, env }: RpcContext, staffId: number, code: string, password: unknown) => customerAuth.setPassword(storage, env.AUTH_PEPPER, staffId, code, password)),
+    shopkitResellerForm: read(({ sql }: RpcContext) => resellerSignups.signupForm(sql)),
+    shopkitSaveResellerForm: write(({ sql }: RpcContext, form: SignupForm) => resellerSignups.saveSignupForm(sql, form)),
+    shopkitResellerSignupPage: read(({ sql }: RpcContext, hash: string | null) => resellerSignups.signupPage(sql, hash)),
+    shopkitApplyReseller: write(({ storage }: RpcContext, hash: string | null, input: ApplicationInput, origin: string) => resellerSignups.applyForReseller(storage, hash, input, origin)),
+    shopkitResellerApplications: read(({ sql }: RpcContext, status: ApplicationStatus) => resellerSignups.listApplications(sql, status)),
+    shopkitDecideReseller: write(({ sql }: RpcContext, actorId: number, id: number, decision: ApplicationDecision, origin: string) => resellerSignups.decideApplication(sql, actorId, id, decision, origin)),
     shopkitResellerGroups: read(({ sql }: RpcContext) => customers.listResellerGroups(sql)),
     shopkitSaveResellerGroup: write(({ sql }: RpcContext, input: ResellerGroupInput, id: number | null) => customers.saveResellerGroup(sql, input, id)),
     shopkitDeleteResellerGroup: write(({ sql }: RpcContext, id: number) => customers.deleteResellerGroup(sql, id)),

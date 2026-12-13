@@ -64,6 +64,8 @@ const declaration = defineSettings({
     'shopkit.invoiceFormat': { section, type: 'select', label: 'Format', default: 'YYMMDD000001', options: INVOICE_FORMAT_OPTIONS, hidden: true },
     'shopkit.invoiceStart': { section, type: 'number', label: 'Nomor mulai', default: 1, min: 1, max: 999_999_999, integer: true, hidden: true },
     'shopkit.unpaidReminder': { section, type: 'select', label: 'Kirim Pengingat (1)', default: 'never', options: UNPAID_REMINDER, hidden: true },
+    // Pendaftaran Reseller is open (its page and the footer link). Public: the footer reads it. Edited on Reseller > Formulir.
+    'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
   },
 })
 export default declaration

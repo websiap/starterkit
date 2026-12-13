@@ -44,6 +44,13 @@ export const ORDER_LINKS: SectionLink[] = [
   { to: '/admin/order/labels', label: 'Label' },
 ]
 
+/** Reseller's pages. */
+export const RESELLER_LINKS: SectionLink[] = [
+  { to: '/admin/reseller/list', label: 'Grup' },
+  { to: '/admin/reseller/applications', label: 'Pendaftaran' },
+  { to: '/admin/reseller/form', label: 'Formulir' },
+]
+
 /** Laporan's pages. */
 export const REPORT_LINKS: SectionLink[] = [
   { to: '/admin/report/sales', label: 'Penjualan' },

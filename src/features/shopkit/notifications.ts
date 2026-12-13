@@ -84,15 +84,17 @@ export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, n
   return true
 }
 
-/** Queues a customer template's email (Selamat Sudah Mendaftar, Reset Password). */
+/** Queues a customer template's email (Selamat Sudah Mendaftar, Reset Password, reseller signup) to the customer or to staff. */
 export function queueCustomerMail(sql: SqlStorage, key: EmailKey, customerId: number, origin: string, extra: TemplateVariables = {}): boolean {
   if (!mailEnabled(sql)) return false
   const tpl = template(sql, key)
   if (!tpl.enabled) return false
   const c = sql.exec<{ first_name: string; last_name: string; email: string }>('SELECT first_name, last_name, email FROM shopkit_customers WHERE id = ?', customerId).toArray()[0]
-  if (!c || !validAddress(c.email)) return false
+  if (!c) return false
+  const to = tpl.to === 'staff' ? staffEmails(sql) : [c.email].filter(validAddress)
+  if (!to.length) return false
   const vars = { customer_name: `${c.first_name} ${c.last_name}`.trim(), customer_email: c.email, account_link: `${origin}/akun`, store_name: storeName(sql), ...extra }
-  send(sql, tpl, [c.email], vars, `shopkit:customer:${key}:${customerId}`)
+  send(sql, tpl, to, vars, `shopkit:customer:${key}:${customerId}`)
   return true
 }
 

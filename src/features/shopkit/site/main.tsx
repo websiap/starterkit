@@ -12,6 +12,7 @@ import { CartPage } from './CartPage'
 import { CheckoutLink, CheckoutPage } from './CheckoutPage'
 import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
 import { ProductBuy } from './ProductBuy'
+import { ResellerSignup, type ResellerIsland } from './ResellerSignup'
 
 onCartCount((count) => {
   for (const badge of document.querySelectorAll<HTMLElement>('[data-cart-count]')) {
@@ -40,7 +41,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
 
 const root = document.getElementById('shopkit-root')
 if (root) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account; turnstile?: string }
+  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     cart: () => <CartPage />,
@@ -53,6 +54,7 @@ if (root) {
     forgot: () => <ForgotForm />,
     reset: () => <ResetForm />,
     account: () => <AccountPage account={data.account!} />,
+    reseller: () => <ResellerSignup data={data.reseller!} />,
   }
   createRoot(root).render(<>
     {screens[root.dataset.page ?? '']?.()}

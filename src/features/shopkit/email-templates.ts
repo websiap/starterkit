@@ -3,9 +3,9 @@
 import type { FieldErrors } from './contract'
 
 export type EmailKey =
-  | 'customer_welcome' | 'customer_reset'
+  | 'customer_welcome' | 'customer_reset' | 'customer_reseller_approved' | 'customer_reseller_rejected'
   | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital'
-  | 'staff_new_order' | 'staff_payment_report'
+  | 'staff_new_order' | 'staff_payment_report' | 'staff_reseller_application'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
 /** `customer` templates get customer variables (and `reset_password_link`); the others an order's. */
 export type EmailDefinition = {
@@ -33,6 +33,12 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'customer_reset', group: 'Pelanggan', label: 'Reset Password', description: 'Saat pembeli meminta Lupa Password. Selalu dikirim.', to: 'buyer', vars: 'customer', required: true,
     subject: 'Atur password akun {{ store_name }}',
     body: `Halo {{ customer_name }},\n\nBuka tautan ini untuk membuat password baru (berlaku 60 menit):\n{{ reset_password_link }}\n\nAbaikan email ini bila kamu tidak memintanya.${sign}` },
+  { key: 'customer_reseller_approved', group: 'Pelanggan', label: 'Reseller Disetujui', description: 'Saat staf menyetujui pendaftaran reseller.', to: 'buyer', vars: 'customer',
+    subject: 'Selamat, kamu sekarang reseller {{ store_name }}',
+    body: `Halo {{ customer_name }},\n\nPendaftaran resellermu sudah kami setujui. Kamu masuk grup {{ reseller_group }}: masuk ke akunmu untuk melihat harga reseller di setiap produk.\n{{ account_link }}${sign}` },
+  { key: 'customer_reseller_rejected', group: 'Pelanggan', label: 'Reseller Ditolak', description: 'Saat staf menolak pendaftaran reseller.', to: 'buyer', vars: 'customer',
+    subject: 'Pendaftaran reseller {{ store_name }}',
+    body: `Halo {{ customer_name }},\n\nTerima kasih sudah mendaftar sebagai reseller. Mohon maaf, pendaftaranmu belum bisa kami terima.\nAlasan: {{ reject_reason }}\n\nKamu bisa mendaftar lagi kapan saja:\n{{ signup_link }}${sign}` },
   { key: 'order_invoice', group: 'Order', label: 'Invoice', description: 'Setelah pembeli membuat pesanan.', to: 'buyer', vars: 'order',
     subject: 'Invoice pesanan #{{ order_id }}',
     body: `Halo {{ customer_name }},\n\nTerima kasih, pesanan #{{ order_id }} sudah kami terima ({{ order_date }} pukul {{ order_time }}).\n\n${summary}\n\nPembayaran: {{ payment_method }}. Lihat invoice, rekening tujuan, dan konfirmasi pembayaran di:\n{{ order_link }}${sign}` },
@@ -66,6 +72,9 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'staff_payment_report', group: 'Staf', label: 'Konfirmasi Pembayaran', description: 'Ke staf saat pembeli mengirim konfirmasi pembayaran.', to: 'staff', vars: 'order',
     subject: 'Konfirmasi pembayaran #{{ order_id }}',
     body: `{{ customer_name }} mengirim konfirmasi pembayaran untuk order #{{ order_id }} ({{ order_price }}). Cek transfernya lalu tandai terbayar.` },
+  { key: 'staff_reseller_application', group: 'Staf', label: 'Pendaftaran Reseller', description: 'Ke staf saat pelanggan mendaftar jadi reseller.', to: 'staff', vars: 'customer',
+    subject: 'Pendaftaran reseller dari {{ customer_name }}',
+    body: `{{ customer_name }} ({{ customer_email }}) mendaftar jadi reseller. Periksa lalu setujui atau tolak:\n{{ application_link }}` },
 ]
 
 /** Variables a template of this kind can use, for the editor's list. */
@@ -77,7 +86,7 @@ export const ORDER_VARIABLES = [
   'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier',
   'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'digital_products', 'store_name',
 ] as const
-export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'store_name'] as const
+export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null
 

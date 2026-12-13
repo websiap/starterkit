@@ -135,6 +135,12 @@ Rules for every step:
   - [x] 4a. Tipe Produk Fisik/Digital, digital files and links, buyer note (product form, private upload).
   - [x] 4b. Cart and checkout: no shipping for an all-digital order, shipping weight from physical items only.
   - [x] 4c. Delivery on Terbayar: email, invoice downloads, download route, staff resend.
+- [x] Reseller signup. Agreed with the user (2026-12-13): a dedicated page `/daftar-reseller` (not a general form
+      builder) with fixed fields (phone, kecamatan) and questions staff can edit; the buyer must sign in to a customer
+      account first; staff approve (choosing the group) or reject with a reason, and the buyer is told by email.
+- [ ] Checkout Tertinggal. Agreed with the user (2026-12-13): recorded when a buyer fills email/phone at checkout and
+      does not order; staff see Order > Tertinggal (WhatsApp button, recovery link); one automatic reminder email
+      after N hours (setting) with a link that restores the cart; removed once the buyer orders.
 
 ### Later (pick after the core, with the user)
 Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
@@ -452,3 +458,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   (`private, no-store`, attachment). A refund ends access. Order detail has a Produk Digital row with Kirim
   Ulang. The checkout page skips the Pengiriman step and the shipping line for an all-digital cart.
   Browser check: product form with file, link and note; two-step checkout; invoice downloads; admin row.
+- 2026-12-13: Phase 12 step 5, Pendaftaran Reseller. `/daftar-reseller` (404 while closed) asks visitors to sign in
+  (`?next=` back), then shows the form (phone, kecamatan, staff's questions), "sedang diperiksa", the group once
+  approved, or the reason after a rejection (with the form again). Pure rules in `reseller-signup.ts`, storage in
+  `reseller-signups.ts`; migration `shopkit_0026_reseller_signup` (settings as one JSON row; applications keep each
+  answer with its question text; one waiting application per customer). Open/closed is the public hidden setting
+  `shopkit.resellerSignup`, so the footer shows "Daftar Reseller" without a query. Reseller menu gains tabs Grup /
+  Pendaftaran / Formulir. Approving sets the customer's group. Emails: Reseller Disetujui, Reseller Ditolak, and
+  staff's Pendaftaran Reseller (`queueCustomerMail` now sends staff templates to staff).
