@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { AuthUser } from '@/features/auth/contract'
+import type { AuthRole, AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -9,7 +9,7 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { request } from '@/ui/shared'
 import { NewPasswordField } from '@/ui/NewPasswordField'
-import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL } from '@/app.config'
+import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, secretLabel, secretWord } from '@/app.config'
 
 type Done = (message: string) => void
 
@@ -46,12 +46,17 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
 
 export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { adminOnly?: boolean; onClose: () => void; onDone: Done }) {
   const [login, setLogin] = useState('')
-  return <FormDialog title={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} description="Akun baru memakai kata sandi sementara yang wajib diganti saat masuk pertama kali."
+  const [role, setRole] = useState<AuthRole>(adminOnly ? 'admin' : 'member')
+  return <FormDialog title={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} description={`Akun baru memakai ${secretWord(role)} sementara yang wajib diganti saat masuk pertama kali.`}
     submit={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} busyLabel="Menambah…" onClose={onClose}
     onSubmit={async (data) => {
-      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role: adminOnly ? 'admin' : data.get('role') })
+      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role, display_name: data.get('display_name') })
       onDone(`Pengguna ${data.get('username')} ditambahkan.`)
     }}>
+    <div className="space-y-2">
+      <Label htmlFor="new-display-name">Nama (opsional)</Label>
+      <Input id="new-display-name" name="display_name" maxLength={200} autoComplete="off" />
+    </div>
     <div className="space-y-2">
       {LOGIN === 'email' ? <>
         <Label htmlFor="new-username">Email</Label>
@@ -63,34 +68,62 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
         <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? '3–40 karakter: huruf kecil, angka, _ atau -.'}</p>
       </>}
     </div>
-    <div className="space-y-2">
-      <Label htmlFor="new-password">Kata sandi sementara</Label>
-      <NewPasswordField id="new-password" name="password" required login={login} hint="Pengguna wajib menggantinya saat masuk pertama kali." />
-    </div>
     {!adminOnly && <div className="space-y-2">
       <Label htmlFor="new-role">Peran</Label>
-      <Select name="role" defaultValue="member">
+      <Select name="role" value={role} onValueChange={(value) => setRole(value as AuthRole)}>
         <SelectTrigger id="new-role" className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
       </Select>
     </div>}
+    <div className="space-y-2">
+      <Label htmlFor="new-password">{secretLabel(role)} sementara</Label>
+      <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint="Pengguna wajib menggantinya saat masuk pertama kali." />
+    </div>
   </FormDialog>
 }
 
-export function ResetPasswordDialog({ user, onClose, onDone }: { user: Pick<AuthUser, 'id' | 'username' | 'display_name' | 'email'>; onClose: () => void; onDone: Done }) {
-  const [password, setPassword] = useState('')
-  const [generated, setGenerated] = useState(false)
-  return <FormDialog title={`Reset kata sandi ${user.display_name || user.username}`} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}Kata sandi sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.</>}
-    submit="Reset kata sandi" busyLabel="Menyimpan…" onClose={onClose}
+/** The name shown instead of the login name. Its owner may change it on their profile. */
+export function RenameUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
+  return <FormDialog title={`Ubah nama ${user.display_name || user.username}`} description={`Nama yang tampil di aplikasi. Pengguna tetap masuk dengan ${user.username}.`}
+    submit="Simpan nama" busyLabel="Menyimpan…" onClose={onClose}
     onSubmit={async (data) => {
-      await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password') })
-      onDone(`Kata sandi ${user.display_name || user.username} direset.`)
+      await request(`/api/admin/users/${user.id}`, 'PUT', { display_name: data.get('display_name') })
+      onDone(`Nama ${user.username} disimpan.`)
     }}>
     <div className="space-y-2">
-      <Label htmlFor="reset-password">Kata sandi sementara baru</Label>
-      <NewPasswordField id="reset-password" name="password" required login={user.username} reveal={generated} value={password} onChange={(event) => setPassword(event.target.value)}
+      <Label htmlFor="display-name">Nama</Label>
+      <Input id="display-name" name="display_name" defaultValue={user.display_name} maxLength={200} autoComplete="off" aria-describedby="display-name-help" />
+      <p id="display-name-help" className="text-xs text-muted-foreground">Kosongkan untuk menampilkan {user.username}.</p>
+    </div>
+  </FormDialog>
+}
+
+/** A temporary PIN of `digits` digits, each equally likely. */
+function randomPin(digits: number) {
+  const pin: number[] = []
+  while (pin.length < digits) for (const byte of crypto.getRandomValues(new Uint8Array(digits))) if (byte < 250 && pin.length < digits) pin.push(byte % 10)
+  return pin.join('')
+}
+
+/** Sets a temporary password or PIN. With `newRole`, changes the role in the same step (ProjectConfig `memberPin`: the other role signs in with the other kind). */
+export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRole?: AuthRole; user: Pick<AuthUser, 'id' | 'username' | 'display_name' | 'email'> & { role?: AuthRole }; onClose: () => void; onDone: Done }) {
+  const [password, setPassword] = useState('')
+  const [generated, setGenerated] = useState(false)
+  const role = newRole ?? user.role
+  const pin = pinOf(role)
+  const [word, label] = [secretWord(role), secretLabel(role)]
+  const name = user.display_name || user.username
+  return <FormDialog title={newRole ? `Ubah peran ${name} ke ${newRole === 'admin' ? 'Admin' : 'Member'}` : `Reset ${word} ${name}`} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `Peran ini masuk dengan ${word}. `}{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.</>}
+    submit={newRole ? 'Ubah peran' : `Reset ${word}`} busyLabel="Menyimpan…" onClose={onClose}
+    onSubmit={async (data) => {
+      await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password'), ...(newRole ? { role: newRole } : {}) })
+      onDone(newRole ? `Peran ${name} diubah ke ${newRole === 'admin' ? 'Admin' : 'Member'}.` : `${label} ${name} direset.`)
+    }}>
+    <div className="space-y-2">
+      <Label htmlFor="reset-password">{label} sementara baru</Label>
+      <NewPasswordField pin={pin} id="reset-password" name="password" required login={user.username} reveal={generated} value={password} onChange={(event) => setPassword(event.target.value)}
         hint="Pengguna wajib menggantinya saat masuk berikutnya." />
-      <Button type="button" variant="outline" onClick={() => { setPassword(crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>Generate acak</Button>
+      <Button type="button" variant="outline" onClick={() => { setPassword(pin ? randomPin(pin) : crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>Generate acak</Button>
     </div>
   </FormDialog>
 }
