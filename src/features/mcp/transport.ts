@@ -2,6 +2,7 @@ import { McpServer, WebStandardStreamableHTTPServerTransport, fromJsonSchema, ty
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { APP_NAME } from '@/app.config'
+import { adminRefusal } from '@/server/admin-access'
 import { database } from '@/server/db'
 import { callTool, denial, tools, type ToolCaller, type ToolRegistry } from '@/server/tools'
 import type { Env } from '@/server/types'
@@ -100,7 +101,8 @@ export function createMcpEndpoint(registry: ToolRegistry = tools) {
       if (auth.reason === 'rate_limited') return c.json({ error: 'rate_limited' }, 429, { ...headers, 'Retry-After': String(Math.max(1, Math.ceil(auth.retryAfter ?? 1))) })
       return c.json({ error: 'invalid_token' }, 401, { ...headers, 'WWW-Authenticate': challenge(meta, { code: 'invalid_token' }) })
     }
-    const caller: ToolCaller = { user: auth.user, grantId: auth.grantId, scopes: auth.scopes }
+    const adminTools = auth.user.role === 'admin' && await adminRefusal(c.env, auth.user, { method: 'POST', path: '/mcp' }) === null
+    const caller: ToolCaller = { user: auth.user, grantId: auth.grantId, scopes: auth.scopes, adminTools }
 
     let body: unknown
     try { body = JSON.parse(await c.req.text()) } catch { return c.json(jsonrpcError(-32700, 'Parse error'), 400, headers) }
