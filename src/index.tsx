@@ -13,6 +13,7 @@ import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/rou
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
+import { adminRefusal } from '@/server/admin-access'
 import { PROJECT } from '@/app.config'
 import { mcpHttp } from '@/features/mcp/http'
 import { mcpEndpoint } from '@/features/mcp/transport'
@@ -60,7 +61,7 @@ app.use('/api/*', (c, next) => {
 })
 
 // Access by path: /api/auth/* is public (each action checks its own session), so is a route file that exports
-// `access = 'public'`; a plugin's serverApi checks its own credentials, /api/admin/** needs role admin, and every
+// `access = 'public'`; a plugin's serverApi checks its own credentials, /api/admin/** needs role admin and every plugin's `adminAccess`, and every
 // other API route needs a logged-in user. A plugin's routes/api/<path> answers at /api/<path>. Ownership of a record
 // is checked in features/<name>/server.ts, not here.
 app.use('/api/*', async (c, next) => {
@@ -69,6 +70,10 @@ app.use('/api/*', async (c, next) => {
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
   if (user.must_change_password) return c.json({ error: 'Ganti kata sandi terlebih dahulu.' }, 403)
   if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: 'Hanya admin.' }, 403)
+  if (under(c.req.path, '/api/admin')) {
+    const refusal = await adminRefusal(c.env, user, { method: c.req.method, path: c.req.path })
+    if (refusal) return c.json({ error: refusal }, 403)
+  }
   c.set('user', user)
   await next()
 })

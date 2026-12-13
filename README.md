@@ -620,6 +620,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | A note on the Backup page (uploaded files are not in the file) | `backupNote` in a plugin's `client.ts` |
 | A page for one task at a time (a cashier's screen): sidebar folded, no breadcrumb or search button | `focus` in a plugin's `client.ts` (a test on the path) |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
+| What each admin may do (staff permissions) | `adminAccess` in the plugin's `plugin.ts` refuses API requests; `navVisible` in its `client.ts` hides sidebar entries |
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
 | Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |

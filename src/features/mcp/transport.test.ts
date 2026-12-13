@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AuthUser } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { Note, NoteSummary } from '@/features/notes/contract'
-import { resolvePlugins } from '@/server/plugins'
+import { plugins, resolvePlugins } from '@/server/plugins'
 import { definePlugin } from '@/server/plugin'
 import { defineTool } from '@/server/tool'
 import { resolveTools } from '@/server/tools'
 import { accountSession, call, loginName, ORIGIN, pluginEnabled } from '../../../tests/helpers'
 import type { McpScope } from './contract'
 import { createMcpEndpoint, MAX_REQUEST_BYTES, MAX_RESULT_BYTES } from './transport'
-import { BASE_URL, issue, latestUserId, mcpWorld, saveMcp } from './testing'
+import { BASE_URL, inMain, issue, latestUserId, mcpWorld, saveMcp } from './testing'
 
 // The /mcp endpoint through the real Worker, Durable Object and tools (docs/mcp/SPEC.md 6), with real tokens from the
 // real issuance function. Requests carry no Origin unless a test sets one, like a server-side client.
@@ -291,6 +291,21 @@ describe('a project plugin (gate 10)', () => {
 
     expect(await list(['shop'])).toEqual(['base.ping'])
     expect((await call(['shop'])).error?.code).toBe(-32602) // a name that does not exist
+  })
+
+  it('hides the admin tools from an admin a plugin refuses, and keeps the others', async () => {
+    await world()
+    const adminId = await inMain(state => state.storage.sql.exec<{ id: number }>("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").one().id)
+    const { accessToken } = await issue(adminId)
+    const registry = resolveTools(
+      { '/src/features/base/tools.ts': { default: { 'base.ping': ping, 'base.secret': { ...ping, access: 'admin' } } } },
+      resolvePlugins({ '/src/features/base/plugin.ts': { default: definePlugin({ name: 'base' }) } }),
+    )
+    const list = async () => (await (await createMcpEndpoint(registry).fetch(request(accessToken, rpc(1, 'tools/list')), env)).json<Reply>()).result!.tools!.map(item => item.name)
+    expect(await list()).toEqual(['base.ping', 'base.secret'])
+    const probe = definePlugin({ name: 'probe', adminAccess: async (_, user, { path }) => (user.id === adminId && path === '/mcp' ? 'Tidak punya akses.' : null) })
+    plugins.active.push(probe)
+    try { expect(await list()).toEqual(['base.ping']) } finally { plugins.active.splice(plugins.active.indexOf(probe), 1) }
   })
 })
 
