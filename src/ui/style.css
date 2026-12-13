@@ -91,8 +91,14 @@
 }
 
 @layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground font-sans antialiased; }
+  button, a, [role="button"] { touch-action: manipulation; }
+  button, [role="button"] { user-select: none; -webkit-user-select: none; }
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
   a:focus-visible { @apply rounded-sm outline-2 outline-offset-4 outline-ring; }
   ::selection { background: #d6e9dc; }
