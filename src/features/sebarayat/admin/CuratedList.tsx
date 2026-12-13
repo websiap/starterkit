@@ -168,7 +168,7 @@ export default function CuratedList() {
           title={items.length === 0 ? 'Belum ada ayat pilihan tersimpan' : 'Tidak ada hasil yang cocok'}
           description={
             items.length === 0
-              ? 'Saat tabel kosong, editor publik otomatis memakai 37 ayat bawaan. Klik “Muat bawaan” bila ingin menyuntingnya.'
+              ? 'Saat tabel kosong, editor publik otomatis memakai 91 ayat bawaan. Klik “Muat bawaan” bila ingin menyuntingnya.'
               : 'Ubah kata kunci pencarian atau filter tema.'
           }
         />

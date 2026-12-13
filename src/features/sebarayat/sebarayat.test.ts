@@ -25,9 +25,17 @@ describe('sebarayat plugin', () => {
   it('serves built-in curated verses and reciters publicly, and records hits', async () => {
     const curRes = await call('/api/sebarayat/curated')
     expect(curRes.status).toBe(200)
-    const curBody = (await curRes.json()) as { items: Array<{ surah: number; theme: string }> }
-    expect(curBody.items.length).toBeGreaterThanOrEqual(30)
+    const curBody = (await curRes.json()) as { items: Array<{ id: string; surah: number; fromAyah: number; toAyah: number; theme: string }> }
+    expect(curBody.items).toHaveLength(91)
+    expect(new Set(curBody.items.map((i) => i.id)).size).toBe(91)
     expect(new Set(curBody.items.map((i) => i.theme)).size).toBe(7)
+    for (const item of curBody.items) {
+      expect(item.surah).toBeGreaterThanOrEqual(1)
+      expect(item.surah).toBeLessThanOrEqual(114)
+      expect(item.fromAyah).toBeGreaterThanOrEqual(1)
+      expect(item.toAyah).toBeGreaterThanOrEqual(item.fromAyah)
+      expect(item.toAyah - item.fromAyah + 1).toBeLessThanOrEqual(10)
+    }
 
     const recRes = await call('/api/sebarayat/reciters')
     expect(recRes.status).toBe(200)

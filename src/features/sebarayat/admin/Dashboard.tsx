@@ -33,7 +33,7 @@ export default function Dashboard() {
         <StatCard
           label="Ayat pilihan aktif"
           value={data?.curatedCount ?? 0}
-          hint={data?.curatedCount === 0 ? 'Pakai bawaan (37 ayat)' : 'Tersimpan di database'}
+          hint={data?.curatedCount === 0 ? 'Pakai bawaan (91 ayat)' : 'Tersimpan di database'}
           icon={BookMarked}
           loading={isLoading}
         />
