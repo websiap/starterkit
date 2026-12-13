@@ -87,6 +87,14 @@ export type FieldErrors = { errors: Record<string, string> }
 
 /** Image keys in R2 (random, never reused). */
 export const MEDIA_KEY = /^m-[0-9a-f]{32}\.(webp|jpg|png)$/
+/** Digital product files in R2: private (never served at /media), downloaded only through a paid order's invoice. */
+export const DIGITAL_KEY = /^d-[0-9a-f]{32}$/
+
+/** What a digital product gives the buyer: an uploaded file, or a link (Google Drive, a course page, ...). */
+export type DigitalFile =
+  | { kind: 'file'; key: string; name: string; size: number }
+  | { kind: 'link'; name: string; url: string }
+export const DIGITAL_LIMITS = { files: 10, name: 120, url: 2000, note: 2000, bytes: 25 * 1024 * 1024 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Products
@@ -125,6 +133,10 @@ export type ProductInput = {
   seoTitle: string
   seoDescription: string
   seoHidden: boolean
+  /** Tipe Produk Digital: nothing ships; `digitalFiles` and `digitalNote` go to the buyer once the order is paid. */
+  digital?: boolean
+  digitalFiles?: DigitalFile[]
+  digitalNote?: string
   /** Spesifikasi Produk shown on the page; left out means none. */
   specTableId?: number | null
   groups: Group[]
@@ -192,6 +204,24 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 const int = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 const text = (value: unknown, max: number) => (typeof value === 'string' && value.trim().length <= max ? value.trim() : null)
 
+/** The digital tab's list; null when any entry is malformed. Names default to the file name or the link. */
+function parseDigitalFiles(raw: unknown): DigitalFile[] | null {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw) || raw.length > DIGITAL_LIMITS.files) return null
+  const files: DigitalFile[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) return null
+    const name = text(item.name ?? '', DIGITAL_LIMITS.name)
+    if (name === null) return null
+    if (item.kind === 'file' && typeof item.key === 'string' && DIGITAL_KEY.test(item.key) && int(item.size, 0, DIGITAL_LIMITS.bytes)) {
+      files.push({ kind: 'file', key: item.key, name: name || 'file', size: item.size as number })
+    } else if (item.kind === 'link' && typeof item.url === 'string' && item.url.length <= DIGITAL_LIMITS.url && /^https?:\/\/[^\s]+$/i.test(item.url.trim())) {
+      files.push({ kind: 'link', name: name || item.url.trim(), url: item.url.trim() })
+    } else return null
+  }
+  return files
+}
+
 /**
  * Checks a product form. Field errors are keyed like the form's tabs: `name`, `groups`, `priceRules`, `stockRules`,
  * `weightRules`, and so on. Rules must name only options that exist, and rules of a kind that does not vary must
@@ -228,6 +258,12 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
     return null
   }
   const bool = (key: string) => value[key] === true
+  const digital = bool('digital')
+  const digitalNote = text(value.digitalNote ?? '', DIGITAL_LIMITS.note)
+  if (digitalNote === null) errors.digitalNote = `Catatan untuk pembeli maks. ${DIGITAL_LIMITS.note.toLocaleString('id-ID')} karakter.`
+  const digitalFiles = digital ? parseDigitalFiles(value.digitalFiles) : []
+  if (!digitalFiles) errors.digitalFiles = `Maks. ${DIGITAL_LIMITS.files} file atau link; link diawali http:// atau https://, nama maks. ${DIGITAL_LIMITS.name} karakter.`
+  else if (digital && !digitalFiles.length && !digitalNote) errors.digitalFiles = 'Tambahkan file, link, atau catatan yang diterima pembeli.'
   const slug = typeof value.slug === 'string' ? value.slug.trim() : ''
   if (slug && (slug.length > L.slug || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))) errors.slug = 'Slug hanya huruf kecil, angka, dan tanda hubung.'
   const seoTitle = text(value.seoTitle ?? '', L.seoTitle)
@@ -293,6 +329,7 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
       name: name!, description: description!, visibility: visibility!, categoryId: categoryId as number | null, tags: tags!, images: images!,
       minQty: minQty!, maxQty: maxQty as number | null, trackStock, allowBackorder: bool('allowBackorder'), length, width, height,
       varyPrice, varyStock, varyWeight, wholesale, slug, seoTitle: seoTitle!, seoDescription: seoDescription!, seoHidden: bool('seoHidden'),
+      digital, digitalFiles: digitalFiles ?? [], digitalNote: digital ? digitalNote ?? '' : '',
       specTableId: typeof value.specTableId === 'number' && Number.isInteger(value.specTableId) && value.specTableId > 0 ? value.specTableId : null,
       groups: groups!, priceRules: priceRules!, resellerRules: resellerRules!, stockRules: stockRules!, weightRules: weightRules!,
     },

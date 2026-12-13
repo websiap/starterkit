@@ -597,4 +597,24 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   );
   ALTER TABLE shopkit_products ADD COLUMN spec_table_id INTEGER REFERENCES shopkit_spec_tables(id) ON DELETE SET NULL;`,
   },
+  {
+    // Digital products: their files and links, a note for the buyer; order items remember they were digital, and an
+    // order when its digital delivery mail was queued.
+    name: 'shopkit_0025_digital_products',
+    sql: `ALTER TABLE shopkit_products ADD COLUMN digital INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shopkit_products ADD COLUMN digital_note TEXT NOT NULL DEFAULT '';
+  CREATE TABLE shopkit_digital_files (
+    product_id INTEGER NOT NULL REFERENCES shopkit_products(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('file', 'link')),
+    name TEXT NOT NULL,
+    key TEXT,
+    url TEXT,
+    size INTEGER,
+    PRIMARY KEY (product_id, position)
+  );
+  CREATE INDEX shopkit_digital_files_key ON shopkit_digital_files(key);
+  ALTER TABLE shopkit_order_items ADD COLUMN digital INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shopkit_orders ADD COLUMN digital_sent_at INTEGER;`,
+  },
 ]

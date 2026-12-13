@@ -3,7 +3,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
-  slugify, type Category, type FieldErrors, type Group, type Opts, type Product, type ProductInput, type ProductSummary,
+  slugify, type Category, type DigitalFile, type FieldErrors, type Group, type Opts, type Product, type ProductInput, type ProductSummary,
   type StockHistoryRow, type StockRow, type Visibility,
 } from './contract'
 import { ruleLabel, summarize } from './pricing'
@@ -46,7 +46,7 @@ function loadGroups(sql: SqlStorage, productId: number): Group[] {
 type ProductRow = {
   id: number; code: string; name: string; slug: string; description: string; visibility: Visibility; category_id: number | null; tags: string
   min_qty: number; max_qty: number | null; track_stock: number; allow_backorder: number; length: number | null; width: number | null; height: number | null
-  vary_price: number; vary_stock: number; vary_weight: number; wholesale: number; seo_title: string; seo_description: string; seo_hidden: number; spec_table_id: number | null
+  vary_price: number; vary_stock: number; vary_weight: number; wholesale: number; seo_title: string; seo_description: string; seo_hidden: number; spec_table_id: number | null; digital: number; digital_note: string
   created_at: number; updated_at: number; archived_at: number | null
 }
 
@@ -61,6 +61,7 @@ function load(sql: SqlStorage, row: ProductRow): Product {
     length: row.length, width: row.width, height: row.height,
     varyPrice: !!row.vary_price, varyStock: !!row.vary_stock, varyWeight: !!row.vary_weight, wholesale: !!row.wholesale,
     seoTitle: row.seo_title, seoDescription: row.seo_description, seoHidden: !!row.seo_hidden, specTableId: row.spec_table_id,
+    digital: !!row.digital, digitalNote: row.digital_note, digitalFiles: digitalFilesOf(sql, row.id),
     groups,
     priceRules: sql.exec('SELECT * FROM shopkit_price_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
       .map((r) => ({ opts: optsOf(r, n), minQty: r.min_qty as number, price: r.price as number, compareAt: r.compare_at as number | null, cost: r.cost as number | null })),
@@ -136,6 +137,7 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
   if (Object.keys(errors).length) return { errors }
 
   const oldImages = id === null ? [] : sql.exec<{ key: string }>('SELECT key FROM shopkit_product_images WHERE product_id = ?', id).toArray().map((r) => r.key)
+  const oldFiles = id === null ? [] : digitalFilesOf(sql, id).flatMap((f) => (f.kind === 'file' ? [f.key] : []))
   const summary = summarize(input)
   const stockTotal = input.trackStock ? input.stockRules.reduce((sum, rule) => sum + rule.stock, 0) : 0
   const now = Date.now()
@@ -156,7 +158,10 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
         // An archived product stays hidden whatever the form says, until it is restored.
         sql.exec(`UPDATE shopkit_products SET visibility = 'hidden' WHERE id = ? AND archived_at IS NOT NULL`, id), id)
 
-    sql.exec('UPDATE shopkit_products SET spec_table_id = ? WHERE id = ?', input.specTableId ?? null, productId)
+    sql.exec('UPDATE shopkit_products SET spec_table_id = ?, digital = ?, digital_note = ? WHERE id = ?', input.specTableId ?? null, +!!input.digital, input.digitalNote ?? '', productId)
+    sql.exec('DELETE FROM shopkit_digital_files WHERE product_id = ?', productId)
+    ;(input.digitalFiles ?? []).forEach((f, position) => sql.exec('INSERT INTO shopkit_digital_files (product_id, position, kind, name, key, url, size) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      productId, position, f.kind, f.name, f.kind === 'file' ? f.key : null, f.kind === 'link' ? f.url : null, f.kind === 'file' ? f.size : null))
     for (const table of ['shopkit_product_images', 'shopkit_variation_groups', 'shopkit_variation_options', 'shopkit_price_rules', 'shopkit_reseller_prices', 'shopkit_weight_rules']) {
       sql.exec(`DELETE FROM ${table} WHERE product_id = ?`, productId)
     }
@@ -186,7 +191,8 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
     return productId
   })
 
-  const dropped = oldImages.filter((key) => !input.images.includes(key))
+  const files = new Set((input.digitalFiles ?? []).flatMap((f) => (f.kind === 'file' ? [f.key] : [])))
+  const dropped = [...oldImages.filter((key) => !input.images.includes(key)), ...oldFiles.filter((key) => !files.has(key))]
   return { product: load(sql, sql.exec<ProductRow>('SELECT * FROM shopkit_products WHERE id = ?', productId).one()), unusedImages: unusedMedia(sql, dropped) }
 }
 
@@ -214,7 +220,8 @@ export function deleteProduct(storage: Storage, code: string): { archived: boole
     sql.exec(`UPDATE shopkit_products SET archived_at = coalesce(archived_at, ?), visibility = 'hidden' WHERE id = ?`, Date.now(), row.id)
     return { archived: true, unusedImages: [] }
   }
-  const images = sql.exec<{ key: string }>('SELECT key FROM shopkit_product_images WHERE product_id = ?', row.id).toArray().map((r) => r.key)
+  const images = sql.exec<{ key: string }>(`SELECT key FROM shopkit_product_images WHERE product_id = ?1
+    UNION SELECT key FROM shopkit_digital_files WHERE product_id = ?1 AND key IS NOT NULL`, row.id).toArray().map((r) => r.key)
   sql.exec('DELETE FROM shopkit_products WHERE id = ?', row.id)
   return { archived: false, unusedImages: unusedMedia(sql, images) }
 }
@@ -227,9 +234,17 @@ export function restoreProduct(sql: SqlStorage, code: string): Product | null {
 }
 
 /** The given image keys that no product or courier uses. Banners and other images join here when they exist. */
+/** A digital product's files and links, in order. */
+export function digitalFilesOf(sql: SqlStorage, productId: number): DigitalFile[] {
+  return sql.exec<{ kind: 'file' | 'link'; name: string; key: string | null; url: string | null; size: number | null }>(
+    'SELECT kind, name, key, url, size FROM shopkit_digital_files WHERE product_id = ? ORDER BY position', productId).toArray()
+    .map((f) => (f.kind === 'file' ? { kind: 'file', key: f.key!, name: f.name, size: f.size ?? 0 } : { kind: 'link', name: f.name, url: f.url! }))
+}
+
 export function unusedMedia(sql: SqlStorage, keys: string[]): string[] {
   return [...new Set(keys)].filter((key) => !sql.exec(`SELECT 1 FROM shopkit_product_images WHERE key = ?1
-    UNION ALL SELECT 1 FROM shopkit_couriers WHERE image = ?1 UNION ALL SELECT 1 FROM shopkit_order_payments WHERE proof = ?1 LIMIT 1`, key).toArray().length)
+    UNION ALL SELECT 1 FROM shopkit_couriers WHERE image = ?1 UNION ALL SELECT 1 FROM shopkit_order_payments WHERE proof = ?1
+    UNION ALL SELECT 1 FROM shopkit_digital_files WHERE key = ?1 LIMIT 1`, key).toArray().length)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

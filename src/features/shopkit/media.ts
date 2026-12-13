@@ -3,7 +3,7 @@
 // small. Removing images nothing uses comes with the records that use them (products, Phase 2).
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
-import { MEDIA_KEY } from './contract'
+import { DIGITAL_LIMITS, MEDIA_KEY } from './contract'
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 /** Route option for multipart uploads: one image plus the form around it. */
@@ -51,6 +51,25 @@ export async function serveImage(c: Context<Env>, key: string): Promise<Response
 }
 
 /** Deletes images the database says nothing uses any more. A failed delete only leaves a stray file. */
+/** Route option for a digital product's file: one file up to DIGITAL_LIMITS.bytes plus the form around it. */
+export const digitalUpload = { maxSize: DIGITAL_LIMITS.bytes + 64 * 1024 }
+
+/**
+ * Stores a digital product's file (multipart field `file`) under a private key: /media never serves `d-` keys, only
+ * the invoice's download route does, for a paid order. Any file type; the name is kept for the download.
+ */
+export async function storeDigitalFile(c: Context<Env>): Promise<{ key: string; name: string; size: number } | { error: Response }> {
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!(file instanceof File)) return { error: c.json({ error: 'Kirim file pada field file.' }, 415) }
+  if (file.size === 0) return { error: c.json({ error: 'File kosong.' }, 422) }
+  if (file.size > DIGITAL_LIMITS.bytes) return { error: c.json({ error: 'File lebih besar dari 25 MB. Unggah ke Google Drive atau layanan lain, lalu tambahkan sebagai link.' }, 413) }
+  const name = file.name.replace(/[\u0000-\u001f\\/]/g, '').trim().slice(0, DIGITAL_LIMITS.name) || 'file'
+  const key = `d-${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`
+  await c.env.FILES.put(key, file, { httpMetadata: { contentType: 'application/octet-stream' }, customMetadata: { name } })
+  return { key, name, size: file.size }
+}
+
 export async function removeUnused(env: Cloudflare.Env, keys: string[]) {
   if (keys.length) await env.FILES.delete(keys).catch(() => undefined)
 }

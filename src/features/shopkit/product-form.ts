@@ -26,7 +26,7 @@ export function emptyDraft(): Draft {
   return {
     name: '', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null,
     trackStock: true, allowBackorder: false, length: null, width: null, height: null,
-    varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false, specTableId: null,
+    varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false, specTableId: null, digital: false, digitalFiles: [], digitalNote: '',
     groups: [], priceRules: [blankPrice([])], resellerRules: [], stockRules: [blankStock([])], weightRules: [blankWeight([])],
   }
 }

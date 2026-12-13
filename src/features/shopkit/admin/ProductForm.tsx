@@ -28,10 +28,11 @@ import { NumberInput } from './NumberInput'
 import { PriceTab, ResellerTab, StockTab, WeightTab } from './RulesTab'
 import { VariationsTab } from './VariationsTab'
 import { useSpecTables } from './SpecTables'
+import { DigitalFields } from './DigitalFields'
 
 const API = '/api/admin/shopkit/products'
 const TABS = [
-  { value: 'general', label: 'General', fields: ['name', 'description', 'visibility', 'categoryId', 'tags', 'images', 'minQty', 'maxQty', 'length', 'width', 'height', 'slug', 'seoTitle', 'seoDescription', 'specTableId'] },
+  { value: 'general', label: 'General', fields: ['name', 'description', 'visibility', 'categoryId', 'tags', 'images', 'minQty', 'maxQty', 'length', 'width', 'height', 'slug', 'seoTitle', 'seoDescription', 'specTableId', 'digitalFiles', 'digitalNote'] },
   { value: 'variasi', label: 'Variasi', fields: ['groups'] },
   { value: 'harga', label: 'Harga', fields: ['priceRules'] },
   { value: 'stok', label: 'Stok', fields: ['stockRules'] },
@@ -69,7 +70,7 @@ function ProductForm({ product }: { product?: Product }) {
   const { data: specTables = [] } = useSpecTables()
   // The Reseller tab appears once a reseller group exists (or the product still has reseller prices).
   const { data: resellerGroups = [] } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
-  const tabs = TABS.filter((t) => t.value !== 'reseller' || resellerGroups.length > 0)
+  const tabs = TABS.filter((t) => (t.value !== 'reseller' || resellerGroups.length > 0) && (t.value !== 'berat' || !draft.digital))
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value })
   const simplePrice = !draft.varyPrice && !draft.wholesale
@@ -162,14 +163,16 @@ function ProductForm({ product }: { product?: Product }) {
             {draft.trackStock && <label className="flex items-center gap-2 text-sm"><Checkbox checked={draft.allowBackorder} onCheckedChange={(on) => set('allowBackorder', on === true)} />Tetap bisa dibeli walau stok habis</label>}
           </CardContent></Card>
 
-          <Card><CardHeader><CardTitle>Pengiriman</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-4">
+          {draft.digital && <DigitalFields files={draft.digitalFiles ?? []} note={draft.digitalNote ?? ''} errors={errors} disabled={busy}
+            onFiles={(digitalFiles) => set('digitalFiles', digitalFiles)} onNote={(digitalNote) => set('digitalNote', digitalNote)} />}
+          {!draft.digital && <Card><CardHeader><CardTitle>Pengiriman</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-4">
             {!draft.varyWeight
               ? <Field id="grams" label="Berat (gram)" error={errors.weightRules}><NumberInput id="grams" value={weight.grams} onChange={(v) => set('weightRules', [{ ...weight, grams: v }])} /></Field>
               : <p className="text-sm text-muted-foreground sm:col-span-4">Berat bervariasi: atur di tab <button type="button" className="text-primary underline" onClick={() => setTab('berat')}>Berat</button>.</p>}
             {(['length', 'width', 'height'] as const).map((key) => <Field key={key} id={key} label={{ length: 'Panjang (cm)', width: 'Lebar (cm)', height: 'Tinggi (cm)' }[key]} error={errors[key]}>
               <NumberInput id={key} value={draft[key]} onChange={(v) => set(key, v)} />
             </Field>)}
-          </CardContent></Card>
+          </CardContent></Card>}
 
           <Card><CardHeader><CardTitle>SEO</CardTitle></CardHeader><CardContent className="space-y-4">
             <Field id="slug" label="Slug" error={errors.slug} hint={`Alamat produk: /produk/${draft.slug || slugify(draft.name) || '…'}${draft.slug ? '' : ' (dibuat dari nama)'}`}>
@@ -190,6 +193,13 @@ function ProductForm({ product }: { product?: Product }) {
 
       <aside className="space-y-4">
         <Card className="gap-3 py-4"><CardContent className="space-y-3 px-4">
+          <Field id="kind" label="Tipe Produk" hint={draft.digital ? 'Dikirim lewat email dan halaman invoice, tanpa ongkir.' : undefined}>
+            <Select id="kind" value={draft.digital ? 'digital' : 'physical'} options={[{ value: 'physical', label: 'Fisik' }, { value: 'digital', label: 'Digital' }]}
+              onChange={(v) => setDraft(v === 'digital'
+                // A digital product weighs nothing and usually has no stock to count.
+                ? { ...draft, digital: true, trackStock: false, varyWeight: false, weightRules: [{ opts: draft.groups.map(() => null), grams: 0 }] }
+                : { ...draft, digital: false })} />
+          </Field>
           <Field id="visibility" label="Visibilitas" error={errors.visibility}>
             <Select id="visibility" disabled={!!saved?.archivedAt} value={draft.visibility} onChange={(v) => set('visibility', v as Visibility)} options={VISIBILITY.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))} />
           </Field>

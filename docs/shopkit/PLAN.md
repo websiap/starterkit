@@ -127,7 +127,14 @@ Rules for every step:
       the order list, Laporan Penjualan, and the order export.
 - [x] Spesifikasi Produk: named spec tables attached to products, shown on the product page.
 - [x] Turnstile on checkout (copy usecase/donations' widget and server check).
-- [ ] Digital products (Tipe Digital, delivery after payment); scope agreed with the user first.
+- [ ] Digital products. Agreed with the user (2026-12-13): files (private in R2) and/or links, plus a note for the
+      buyer; delivered automatically when the order is Terbayar (email + downloads on the invoice page; staff can
+      resend); carts may mix physical and digital (shipping only for physical items; an all-digital order needs no
+      address or courier, its shipping is Tidak Perlu, and Bayar di Tempat is not offered); downloads unlimited while
+      the order is Terbayar. Steps:
+  - [x] 4a. Tipe Produk Fisik/Digital, digital files and links, buyer note (product form, private upload).
+  - [ ] 4b. Cart and checkout: no shipping for an all-digital order, shipping weight from physical items only.
+  - [ ] 4c. Delivery on Terbayar: email, invoice downloads, download route, staff resend.
 
 ### Later (pick after the core, with the user)
 Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
@@ -425,3 +432,9 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   secrets answer offline); an unreadable secret logs and leaves checkout open. `site/turnstile.ts` is the widget as a
   React hook with a callback ref (the Pembayaran step mounts later); Buat Pesanan waits for the token, and a failed
   order resets it. Checked in the browser with Cloudflare's test site key; keys removed afterwards.
+- 2026-12-13: Phase 12 step 4a, digital products in the catalogue. `shopkit_0025_digital_products` (product `digital`,
+  `digital_note`; `shopkit_digital_files`; order items' `digital` and orders' `digital_sent_at` for 4b/4c). Files
+  upload to `/api/admin/shopkit/digital-files` (25 MB, any type) under private `d-` keys that /media never serves;
+  dropped or deleted files leave R2 like images. Form: Tipe Produk Fisik/Digital in the sidebar; Digital swaps the
+  Pengiriman card for a Produk Digital card (files, links, note), hides the Berat tab, and sets weight 0 and no stock
+  tracking. Browser check comes with 4c.
