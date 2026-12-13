@@ -68,10 +68,6 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
         <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? '3–40 karakter: huruf kecil, angka, _ atau -.'}</p>
       </>}
     </div>
-    <div className="space-y-2">
-      <Label htmlFor="new-password">{secretLabel(role)} sementara</Label>
-      <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint="Pengguna wajib menggantinya saat masuk pertama kali." />
-    </div>
     {!adminOnly && <div className="space-y-2">
       <Label htmlFor="new-role">Peran</Label>
       <Select name="role" value={role} onValueChange={(value) => setRole(value as AuthRole)}>
@@ -79,6 +75,10 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
         <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
       </Select>
     </div>}
+    <div className="space-y-2">
+      <Label htmlFor="new-password">{secretLabel(role)} sementara</Label>
+      <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint="Pengguna wajib menggantinya saat masuk pertama kali." />
+    </div>
   </FormDialog>
 }
 
