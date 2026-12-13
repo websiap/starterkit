@@ -76,12 +76,12 @@ export function DetailDrawer({ open, onOpenChange, title, subtitle, status, acti
     <div className="border-b px-4 pb-2">
       <TabsList className="max-w-full justify-start overflow-x-auto">{tabs.map((item) => <TabsTrigger key={item.id} value={item.id} className="flex-none">{item.label}</TabsTrigger>)}</TabsList>
     </div>
-    {tabs.map((item) => <TabsContent key={item.id} value={item.id} className="min-h-0 overflow-y-auto p-4">{item.content}</TabsContent>)}
-  </Tabs> : <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+    {tabs.map((item) => <TabsContent key={item.id} value={item.id} className="min-h-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{item.content}</TabsContent>)}
+  </Tabs> : <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent onKeyDown={onKeyDown} className={cn('w-full max-w-none gap-0 p-0', wide ? 'sm:max-w-3xl' : 'sm:max-w-2xl')}>
-      <SheetHeader className="gap-2 border-b pr-12">
+      <SheetHeader className="gap-2 border-b pr-14">
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle className="min-w-0 truncate text-lg">{loading ? <Skeleton className="h-6 w-40" /> : title}</SheetTitle>
           {!loading && status}
