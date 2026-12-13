@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { LOGIN, NORMALIZE_USERNAME } from '@/app.config'
 import { database } from '@/server/db'
 import { usernameFromEmail } from './server'
-import { SIGNUP_EDITABLE, STARTER_ACCOUNTS, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
+import { SIGNUP_EDITABLE, STARTER_ACCOUNTS, bootstrapAdmin, call, loginName, secretOf } from '../../../tests/helpers'
 
 // Deployment secrets are absent in the test Worker. Exercise account/state policy through the real RPC,
 // and the disabled public HTTP surface without mutating cloudflare:workers bindings.
@@ -231,7 +231,7 @@ describe('Google account policy RPC', () => {
     expect(await counts()).toEqual(before)
     expect(await db().authStatus(account.token)).toMatchObject({ user: null })
     expect((await call(`/api/admin/users/${account.user.id}`, {
-      method: 'PUT', cookie, body: { active: true, password: 'Reset-password-123!' },
+      method: 'PUT', cookie, body: { active: true, password: secretOf('member', 'Reset-password-123!') },
     })).status).toBe(200)
     const beforeResetLogin = await counts()
     expect(await db().authGoogleLogin('google-sub', EMAIL)).toMatchObject({ status: 403 })
