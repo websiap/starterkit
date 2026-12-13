@@ -108,7 +108,7 @@ Rules for every step:
 
 ### 9. Refunds, returns, drafts
 - [x] Buyer refund request; Refund Order (3 value modes), Tolak Refund, Batalkan Refund.
-- [ ] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
+- [x] Retur page (all/partial), Retur Diterima with Kembalikan Stok.
 - [ ] Draft orders (form, list, Tetapkan Order) with the computed rates.
 - [ ] Duplikat order (as a draft; moved from Phase 5).
 - [ ] `/checkout/new?p[0][id]=…` (Berdu checkout links become a filled cart; moved from Phase 4, goes with the Berdu import).
@@ -349,3 +349,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   Total Dikurangi Ongkir keeps back only the shipping the buyer paid (shipping cost less shipping discounts), not the
   listed rate. Emails Order Sudah Direfund and Order Refund Ditolak, with variables `refund_total` and `refund_reason`.
   Order detail shows the refund (or the rejection) in the side column; the invoice says how much was refunded.
+- 2026-12-13: Phase 9 step 2. Migration `shopkit_0020_returns` (`shopkit_returns`, one per order, and
+  `shopkit_return_items`). Shipping actions `return` (Retur Semua / Sebagian of what was sent, kurir, resi, catatan;
+  from Terkirim Sebagian, Semua Terkirim or Semua Sampai; gives Retur Dikirim) and `return_received` (with Kembalikan
+  Stok: gives back only the returned pieces; when every piece came back the order is Belum Dikurangi). Kembalikan Stok
+  on the detail then gives back only what is still out, and Kurangi Stok is refused after Retur Diterima. Page
+  `/admin/order/return/:number`; the Pengiriman box shows the return and Retur Diterima. No Batalkan Retur (not in
+  Berdu's notes); returns send no email.

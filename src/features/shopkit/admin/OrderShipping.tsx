@@ -17,9 +17,12 @@ export const sendShipping = (number: string, action: ShippingAction, sendEmail?:
 
 /** Whether Kirim Barang is open for an order in this state. */
 export const canShip = (payment: string, shipping: string) => (payment === 'paid' || payment === 'cod') && ['unshipped', 'packed', 'partial'].includes(shipping)
+/** Whether Retur Barang is open: something was sent, and the order has no return yet. */
+export const canReturn = (shipping: string) => ['partial', 'shipped', 'delivered'].includes(shipping)
 
 export function OrderShippingBox({ order }: { order: AdminOrder }) {
-  const [dialog, setDialog] = useState<'pack' | 'cancel_shipment' | 'delivered' | null>(null)
+  const [dialog, setDialog] = useState<'pack' | 'cancel_shipment' | 'delivered' | 'return_received' | null>(null)
+  const [restock, setRestock] = useState(true)
   const [editing, setEditing] = useState<ShipmentView | null>(null)
   const payable = order.paymentStatus === 'paid' || order.paymentStatus === 'cod'
   const s = order.shippingStatus
@@ -42,10 +45,19 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
         <Button size="sm" variant="ghost" onClick={() => setEditing(shipment)}>Ubah Nomor Resi</Button>
       </li>)}
     </ul>}
+    {order.return && <div className="space-y-0.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+      <p className="font-medium">Retur · {order.return.courier}{order.return.resi && <span className="font-mono"> · {order.return.resi}</span>}</p>
+      <p>{order.return.items.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}</p>
+      {order.return.note && <p className="whitespace-pre-line text-amber-900/80">{order.return.note}</p>}
+      <p className="text-xs text-amber-900/70">Dikirim {time.format(new Date(order.return.at))}{order.return.actor && ` · ${order.return.actor}`}
+        {order.return.receivedAt !== null && ` · diterima ${time.format(new Date(order.return.receivedAt))}${order.return.restocked ? ', stok dikembalikan' : ''}`}</p>
+    </div>}
     <div className="flex flex-wrap gap-2">
       {canShip(order.paymentStatus, s) && <Button size="sm" asChild><Link to={`/admin/order/fullfill/${encodeURIComponent(order.number)}`}>Kirim Barang</Link></Button>}
       {payable && s === 'unshipped' && <Button size="sm" variant="outline" onClick={() => setDialog('pack')}>Telah Dipacking</Button>}
       {s === 'shipped' && <Button size="sm" variant="outline" onClick={() => setDialog('delivered')}>Tandai Sampai</Button>}
+      {canReturn(s) && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/return/${encodeURIComponent(order.number)}`}>Retur Barang</Link></Button>}
+      {s === 'return_sent' && <Button size="sm" onClick={() => setDialog('return_received')}>Retur Diterima</Button>}
       {(s === 'partial' || s === 'shipped') && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDialog('cancel_shipment')}>Batalkan Pengiriman</Button>}
     </div>
     <ConfirmDialog open={dialog === 'pack'} onOpenChange={(open) => { if (!open) setDialog(null) }} confirmLabel="Telah Dipacking"
@@ -55,6 +67,13 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
     <ConfirmDialog open={dialog === 'cancel_shipment'} onOpenChange={(open) => { if (!open) setDialog(null) }} confirmLabel="Batalkan Pengiriman" destructive
       title="Batalkan pengiriman?" description="Semua catatan pengiriman dan resinya dihapus, dan status kembali ke Belum Dikirim. Stok tidak berubah."
       onConfirm={() => run({ action: 'cancel_shipment' }, 'Pengiriman dibatalkan.')} />
+    <ConfirmDialog open={dialog === 'return_received'} onOpenChange={(open) => { if (!open) { setDialog(null); setRestock(true) } }} confirmLabel="Retur Diterima"
+      title="Barang retur sudah diterima?" description="Status pengiriman menjadi Retur Diterima."
+      onConfirm={() => run({ action: 'return_received', restock: restock && order.stockStatus === 'reduced' }, 'Retur diterima.')}>
+      {order.stockStatus === 'reduced' ? <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-primary" checked={restock} onChange={(e) => setRestock(e.target.checked)} />Kembalikan Stok barang yang diretur</label>
+        : <p className="text-sm text-muted-foreground">Stok order ini sudah tidak dikurangi, jadi tidak ada stok yang dikembalikan.</p>}
+    </ConfirmDialog>
     {editing && <ResiDialog number={order.number} shipment={editing} onClose={() => setEditing(null)} />}
   </section>
 }

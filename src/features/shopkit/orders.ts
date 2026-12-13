@@ -200,13 +200,16 @@ const cancellable = (row: Pick<OrderRow, 'payment_status' | 'shipping_status'>) 
  * Moves an order's items in or out of stock (`direction` -1 takes, +1 gives back), with a stock history line per
  * item. Items whose stock rule is gone or whose product no longer tracks stock are skipped.
  */
-export function moveOrderStock(sql: SqlStorage, orderId: number, number: string, direction: -1 | 1, reason: string, actorId: number | null = null) {
-  const items = sql.exec<{ product_id: number; stock_rule_id: number; qty: number; variant: string; name: string }>(`SELECT i.product_id, i.stock_rule_id, i.qty, i.variant, i.name
+export function moveOrderStock(sql: SqlStorage, orderId: number, number: string, direction: -1 | 1, reason: string, actorId: number | null = null,
+  qtyOf: (position: number, qty: number) => number = (_position, qty) => qty) {
+  const items = sql.exec<{ position: number; product_id: number; stock_rule_id: number; qty: number; variant: string; name: string }>(`SELECT i.position, i.product_id, i.stock_rule_id, i.qty, i.variant, i.name
     FROM shopkit_order_items i JOIN shopkit_products p ON p.id = i.product_id AND p.track_stock = 1 WHERE i.order_id = ? AND i.stock_rule_id IS NOT NULL ORDER BY i.position`, orderId).toArray()
   for (const item of items) {
-    const row = sql.exec<{ stock: number }>('UPDATE shopkit_stock_rules SET stock = stock + ? WHERE id = ? AND product_id = ? RETURNING stock', direction * item.qty, item.stock_rule_id, item.product_id).toArray()[0]
+    const qty = qtyOf(item.position, item.qty)
+    if (qty <= 0) continue
+    const row = sql.exec<{ stock: number }>('UPDATE shopkit_stock_rules SET stock = stock + ? WHERE id = ? AND product_id = ? RETURNING stock', direction * qty, item.stock_rule_id, item.product_id).toArray()[0]
     if (!row) continue
-    writeHistory(sql, { productId: item.product_id, ruleId: item.stock_rule_id, productName: item.name, rule: item.variant || '*', change: direction * item.qty, final: row.stock, reason, ref: number, actorId })
+    writeHistory(sql, { productId: item.product_id, ruleId: item.stock_rule_id, productName: item.name, rule: item.variant || '*', change: direction * qty, final: row.stock, reason, ref: number, actorId })
   }
   for (const id of new Set(items.map((i) => i.product_id))) refreshStockTotal(sql, id)
 }

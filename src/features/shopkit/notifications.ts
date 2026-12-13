@@ -107,7 +107,7 @@ function sampleOrder(): AdminOrder {
     shipping: { name: 'JNE REG', estimate: '2–3 hari', cost: 12_000, grams: 500, pickup: false }, note: '', staffNote: '', refundReason: null, refund: null,
     items: [{ position: 0, shipped: 0, productCode: null, name: 'Kaos Polos', variant: 'M, Hitam', sku: '', image: null, qty: 2, price: 85_000, compareAt: null, cost: null, grams: 500, subtotal: 170_000 }],
     subtotal: 170_000, discount: 0, discounts: [], uniqueCode: 123, total: 182_123, profit: { total: 0, missingCost: 1 },
-    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', items: [], actor: null, at: now }], events: [],
+    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', items: [], actor: null, at: now }], return: null, events: [],
     printed: { invoice: false, slip: false, thermal: false },
   }
 }

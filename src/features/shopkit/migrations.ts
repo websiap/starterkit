@@ -519,4 +519,26 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     sql: `ALTER TABLE shopkit_orders ADD COLUMN refund_amount INTEGER;
   ALTER TABLE shopkit_orders ADD COLUMN refund_note TEXT;`,
   },
+  {
+    // Retur Barang: one return per order (Retur Dikirim, then Retur Diterima), with the items sent back and whether
+    // their stock was given back when it arrived.
+    name: 'shopkit_0020_returns',
+    sql: `CREATE TABLE shopkit_returns (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL UNIQUE REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    courier TEXT NOT NULL,
+    resi TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    received_at INTEGER,
+    restocked INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE shopkit_return_items (
+    return_id INTEGER NOT NULL REFERENCES shopkit_returns(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    qty INTEGER NOT NULL CHECK(qty > 0),
+    PRIMARY KEY (return_id, position)
+  );`,
+  },
 ]

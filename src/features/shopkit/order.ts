@@ -63,6 +63,7 @@ export type AdminOrder = {
   profit: { total: number; missingCost: number }
   payments: (PaymentReportView & { at: number })[]
   shipments: ShipmentView[]
+  return: ReturnView | null
   events: OrderEvent[]
   printed: Record<PrintKind, boolean>
 }
@@ -155,8 +156,16 @@ export type ShippingAction =
   | { action: 'pack' } | { action: 'delivered' } | { action: 'cancel_shipment' }
   | { action: 'ship'; courier: string; resi: string; items: { position: number; qty: number }[] | null }
   | { action: 'resi'; shipmentId: number; courier: string; resi: string }
+  | { action: 'return'; courier: string; resi: string; note: string; items: { position: number; qty: number }[] | null }
+  | { action: 'return_received'; restock: boolean }
 
-export const SHIPMENT_LIMITS = { courier: 60, resi: 60 } as const
+/** Retur Barang (`items` by position), and when it came back. */
+export type ReturnView = {
+  courier: string; resi: string; note: string; items: { position: number; qty: number }[]; actor: string | null; at: number
+  receivedAt: number | null; restocked: boolean
+}
+
+export const SHIPMENT_LIMITS = { courier: 60, resi: 60, note: 500 } as const
 
 export function parseShippingAction(value: unknown): { value: ShippingAction } | FieldErrors | null {
   if (!value || typeof value !== 'object') return null
@@ -169,24 +178,33 @@ export function parseShippingAction(value: unknown): { value: ShippingAction } |
     if (resi.length > SHIPMENT_LIMITS.resi) errors.resi = `Nomor resi paling banyak ${SHIPMENT_LIMITS.resi} karakter.`
     return Object.keys(errors).length ? { errors } : { courier, resi }
   }
+  // `null` is "all"; `errors` when none is picked; undefined for a wrong shape.
+  const pickedItems = (empty: string): { position: number; qty: number }[] | null | FieldErrors | undefined => {
+    if (v.items === null) return null
+    if (!Array.isArray(v.items) || v.items.length > 100) return undefined
+    const items: { position: number; qty: number }[] = []
+    for (const item of v.items as unknown[]) {
+      const { position, qty } = (item ?? {}) as Record<string, unknown>
+      if (!Number.isInteger(position) || !Number.isInteger(qty) || (position as number) < 0) return undefined
+      if ((qty as number) > 0) items.push({ position: position as number, qty: qty as number })
+    }
+    return items.length ? items : { errors: { items: empty } }
+  }
   switch (v.action) {
     case 'pack': case 'delivered': case 'cancel_shipment': return { value: { action: v.action } }
-    case 'ship': {
-      let items: { position: number; qty: number }[] | null = null
-      if (v.items !== null) {
-        if (!Array.isArray(v.items) || v.items.length > 100) return null
-        items = []
-        for (const item of v.items as unknown[]) {
-          const { position, qty } = (item ?? {}) as Record<string, unknown>
-          if (!Number.isInteger(position) || !Number.isInteger(qty) || (position as number) < 0) return null
-          if ((qty as number) > 0) items.push({ position: position as number, qty: qty as number })
-        }
-        if (!items.length) return { errors: { items: 'Pilih barang yang dikirim.' } }
-      }
+    case 'ship': case 'return': {
+      const items = pickedItems(v.action === 'ship' ? 'Pilih barang yang dikirim.' : 'Pilih barang yang diretur.')
+      if (items === undefined) return null
+      if (items && 'errors' in items) return items
       const parsed = labels()
       if (!parsed || 'errors' in parsed) return parsed
-      return { value: { action: 'ship', ...parsed, items } }
+      if (v.action === 'ship') return { value: { action: 'ship', ...parsed, items } }
+      if (typeof v.note !== 'string') return null
+      const note = v.note.trim()
+      if (note.length > SHIPMENT_LIMITS.note) return { errors: { note: `Catatan paling banyak ${SHIPMENT_LIMITS.note} karakter.` } }
+      return { value: { action: 'return', ...parsed, note, items } }
     }
+    case 'return_received': return typeof v.restock === 'boolean' ? { value: { action: 'return_received', restock: v.restock } } : null
     case 'resi': {
       if (!Number.isInteger(v.shipmentId)) return null
       const parsed = labels()
@@ -240,6 +258,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   rejected: 'Order ditolak', expired: 'Ditandai expired', method: 'Metode pembayaran diubah', total: 'Total diubah', shipping_cost: 'Ongkos kirim diisi',
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
   stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',
+  return_sent: 'Retur dikirim', return_received: 'Retur diterima',
   refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan',
 }
 

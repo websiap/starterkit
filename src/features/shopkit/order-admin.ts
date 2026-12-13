@@ -6,7 +6,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { applyUniqueCode, type UniqueCodeMode } from './payment'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type PrintKind, type ShipmentView, type ShippingAction } from './order'
+import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
 import { validCombo } from './cart-pricing'
 import { comboLabel, matches, priceFor, weightFor } from './pricing'
@@ -123,7 +123,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
     discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
-    payments, shipments, events,
+    payments, shipments, return: getReturn(sql, row.id), events,
     printed: { invoice: row.printed_invoice !== null, slip: row.printed_slip !== null, thermal: row.printed_thermal !== null },
   }
 }
@@ -135,6 +135,20 @@ export function listShipments(sql: SqlStorage, orderId: number): ShipmentView[] 
     WHERE shipment_id IN (SELECT id FROM shopkit_shipments WHERE order_id = ?) ORDER BY position`, orderId).toArray()
   return rows.map((r) => ({ ...r, items: items.filter((i) => i.shipment_id === r.id).map(({ position, qty }) => ({ position, qty })) }))
 }
+
+export function getReturn(sql: SqlStorage, orderId: number): ReturnView | null {
+  const row = sql.exec<{ id: number; courier: string; resi: string; note: string; actor: string | null; at: number; received_at: number | null; restocked: number }>(
+    `SELECT r.id, r.courier, r.resi, r.note, u.username AS actor, r.created_at AS at, r.received_at, r.restocked
+     FROM shopkit_returns r LEFT JOIN users u ON u.id = r.actor_id WHERE r.order_id = ?`, orderId).toArray()[0]
+  if (!row) return null
+  const items = sql.exec<{ position: number; qty: number }>('SELECT position, qty FROM shopkit_return_items WHERE return_id = ? ORDER BY position', row.id).toArray()
+  return { courier: row.courier, resi: row.resi, note: row.note, items, actor: row.actor, at: row.at, receivedAt: row.received_at, restocked: !!row.restocked }
+}
+
+/** Pieces whose stock a received return already gave back, by position: Kembalikan Stok leaves them out. */
+const restockedByPosition = (sql: SqlStorage, orderId: number) => new Map(sql.exec<{ position: number; qty: number }>(
+  `SELECT i.position, i.qty FROM shopkit_return_items i JOIN shopkit_returns r ON r.id = i.return_id WHERE r.order_id = ? AND r.restocked = 1`, orderId).toArray()
+  .map((r) => [r.position, r.qty]))
 
 const shippedByPosition = (shipments: ShipmentView[]) => {
   const map = new Map<number, number>()
@@ -351,6 +365,40 @@ export function shippingAction(storage: Storage, actorId: number, number: string
         log('shipment_cancelled', resi)
         return { ok: true }
       }
+      case 'return': {
+        if (!['partial', 'shipped', 'delivered'].includes(row.shipping_status)) return conflict('Hanya barang yang sudah dikirim yang bisa diretur.')
+        const shipped = shippedByPosition(listShipments(sql, row.id))
+        const sending = input.items ?? [...shipped].filter(([, qty]) => qty > 0).map(([position, qty]) => ({ position, qty }))
+        const seen = new Set<number>()
+        for (const item of sending) {
+          if (seen.has(item.position) || item.qty > (shipped.get(item.position) ?? 0)) return { errors: { items: 'Jumlah retur melebihi barang yang dikirim.' } }
+          seen.add(item.position)
+        }
+        if (!sending.length) return conflict('Tidak ada barang yang bisa diretur.')
+        const { id } = sql.exec<{ id: number }>('INSERT INTO shopkit_returns (order_id, courier, resi, note, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+          row.id, input.courier, input.resi, input.note, actorId, now).one()
+        for (const item of sending) sql.exec('INSERT INTO shopkit_return_items (return_id, position, qty) VALUES (?, ?, ?)', id, item.position, item.qty)
+        setStatus('return_sent')
+        const names = new Map(sql.exec<{ position: number; name: string }>('SELECT position, name FROM shopkit_order_items WHERE order_id = ?', row.id).toArray().map((i) => [i.position, i.name]))
+        log('return_sent', `${input.courier}${input.resi ? ` ${input.resi}` : ''}: ${sending.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}${input.note ? ` (${input.note})` : ''}`)
+        return { ok: true }
+      }
+      case 'return_received': {
+        if (row.shipping_status !== 'return_sent') return conflict('Tidak ada retur yang sedang dikirim.')
+        const back = getReturn(sql, row.id)!
+        const restock = input.restock && row.stock_status === 'reduced'
+        sql.exec('UPDATE shopkit_returns SET received_at = ?, restocked = ? WHERE order_id = ?', now, restock ? 1 : 0, row.id)
+        setStatus('return_received')
+        if (restock) {
+          const qty = new Map(back.items.map((i) => [i.position, i.qty]))
+          moveOrderStock(sql, row.id, row.number, 1, 'return', actorId, (position) => qty.get(position) ?? 0)
+          // Every piece back on the shelf: the order holds no stock any more.
+          const ordered = sql.exec<{ position: number; qty: number }>('SELECT position, qty FROM shopkit_order_items WHERE order_id = ?', row.id).toArray()
+          if (ordered.every((i) => (qty.get(i.position) ?? 0) >= i.qty)) sql.exec(`UPDATE shopkit_orders SET stock_status = 'not_reduced' WHERE id = ?`, row.id)
+        }
+        log('return_received', restock ? 'Stok dikembalikan' : '')
+        return { ok: true }
+      }
       case 'delivered': {
         if (row.shipping_status !== 'shipped') return conflict('Hanya order yang sudah terkirim semua yang bisa ditandai sampai.')
         setStatus('delivered')
@@ -371,11 +419,13 @@ export function stockAction(storage: Storage, actorId: number, number: string, a
     if (action === 'reduce') {
       if (row.stock_status === 'reduced') return { status: 409, error: 'Stok order ini sudah dikurangi.' }
       if (['failed', 'rejected', 'cancelled', 'expired', 'refunded'].includes(row.payment_status)) return { status: 409, error: 'Order ini sudah gagal atau direfund; stoknya tidak dikurangi.' }
+      if (row.shipping_status === 'return_received') return { status: 409, error: 'Barang order ini sudah kembali (Retur Diterima); stoknya tidak dikurangi.' }
       takeStock(sql, row, 'order_reduce', actorId)
     } else {
       if (row.stock_status !== 'reduced') return { status: 409, error: 'Stok order ini belum dikurangi.' }
       sql.exec(`UPDATE shopkit_orders SET stock_status = 'not_reduced' WHERE id = ?`, row.id)
-      moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
+      const restocked = restockedByPosition(sql, row.id)
+      moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId, (position, qty) => qty - (restocked.get(position) ?? 0))
     }
     sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)
     sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, action === 'reduce' ? 'stock_reduced' : 'stock_restored', '', actorId, now)
