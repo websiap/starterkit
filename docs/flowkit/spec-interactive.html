@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flowkit — Interactive Specification, Architecture &amp; UI Mockup</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-alt: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --subtle: #64748b;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --accent-border: #bfdbfe;
+    --green: #059669;
+    --green-soft: #ecfdf5;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --red: #dc2626;
+    --red-soft: #fef2f2;
+    --purple: #7c3aed;
+    --purple-soft: #f5f3ff;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.08);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layout */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .nav-links {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .nav-links a {
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 7px;
+    transition: all 0.15s;
+  }
+  .nav-links a:hover { background: var(--surface-alt); color: var(--text); }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 24px 80px;
+  }
+
+  /* Hero */
+  .hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 28px;
+  }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--muted);
+  }
+  .badge.blue { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+  .badge.green { background: var(--green-soft); border-color: #a7f3d0; color: var(--green); }
+  .badge.amber { background: var(--amber-soft); border-color: #fde68a; color: var(--amber); }
+  .badge.purple { background: var(--purple-soft); border-color: #ddd6fe; color: var(--purple); }
+  .badge.red { background: var(--red-soft); border-color: #fecaca; color: var(--red); }
+
+  h1 { margin: 0 0 10px; font-size: 30px; letter-spacing: -0.03em; line-height: 1.2; }
+  .hero p { margin: 0; color: var(--muted); max-width: 780px; font-size: 15px; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .kpi {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+  }
+  .kpi .k-label { font-size: 12px; color: var(--subtle); font-weight: 500; }
+  .kpi .k-val { font-size: 18px; font-weight: 700; margin-top: 2px; letter-spacing: -0.02em; }
+  .kpi .k-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Sections */
+  section { margin-bottom: 36px; scroll-margin-top: 72px; }
+  .sec-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .sec-head h2 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
+  .sec-head p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+
+  /* Tabs / Pills */
+  .pill-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .pill:hover { border-color: var(--border-strong); color: var(--text); }
+  .pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* Architecture Diagram */
+  .diagram-wrap {
+    overflow-x: auto;
+    padding: 8px 0;
+  }
+  .diagram-wrap svg {
+    width: 100%;
+    min-width: 780px;
+    height: auto;
+    display: block;
+  }
+  .node-clickable { cursor: pointer; transition: opacity 0.15s; }
+  .node-clickable:hover { opacity: 0.9; }
+  .diagram-detail {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    font-size: 13.5px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .diagram-detail strong { color: var(--accent); }
+
+  /* Execution Flow Simulator */
+  .flow-sim-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .sim-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    background: var(--bg);
+    position: relative;
+  }
+  .sim-box.lock { border-left: 4px solid var(--amber); background: var(--amber-soft); }
+  .sim-box.net { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+  .sim-box.done { border-left: 4px solid var(--green); background: var(--green-soft); }
+  .sim-box.stop { border-left: 4px solid var(--red); background: var(--red-soft); }
+  .sim-box .sim-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--subtle); }
+  .sim-box .sim-title { font-size: 13.5px; font-weight: 700; margin: 4px 0; }
+  .sim-box .sim-desc { font-size: 12.5px; color: var(--muted); }
+
+  /* Browser Mockup Frame */
+  .browser {
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+  }
+  .browser-bar {
+    background: #f1f5f9;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .dots { display: flex; gap: 6px; }
+  .dots span { width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; }
+  .dots span:nth-child(1) { background: #f87171; }
+  .dots span:nth-child(2) { background: #fbbf24; }
+  .dots span:nth-child(3) { background: #34d399; }
+  .url-bar {
+    flex: 1;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    min-height: 540px;
+  }
+  @media (max-width: 820px) {
+    .app-shell { grid-template-columns: 1fr; }
+    .app-sidebar { display: flex; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  }
+  .app-sidebar {
+    background: #f8fafc;
+    border-right: 1px solid var(--border);
+    padding: 14px 10px;
+  }
+  .sb-brand {
+    font-weight: 700;
+    font-size: 14px;
+    padding: 6px 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sb-group {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--subtle);
+    padding: 10px 10px 4px;
+    letter-spacing: 0.05em;
+  }
+  .sb-item {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    padding: 8px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sb-item:hover { background: #e2e8f0; color: var(--text); }
+  .sb-item.active { background: #dbeafe; color: #1d4ed8; font-weight: 600; }
+
+  .app-main { padding: 20px 22px; background: #fff; overflow-x: auto; }
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .app-header h3 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.sm { padding: 4px 9px; font-size: 12px; }
+
+  /* Mockup Table */
+  table.mock-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.mock-table th {
+    text-align: left;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    color: var(--subtle);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.mock-table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  table.mock-table tr:hover td { background: #f8fafc; }
+
+  /* Flow Editor Mockup */
+  .editor-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { .editor-grid { grid-template-columns: 1fr; } }
+  .step-stack { display: flex; flex-direction: column; align-items: center; }
+  .step-card {
+    width: 100%;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: #fff;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .step-card:hover { border-color: #93c5fd; }
+  .step-card.selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+  .step-arrow { color: var(--subtle); font-size: 16px; line-height: 1; padding: 6px 0; }
+  .step-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--subtle); margin-bottom: 4px; }
+  .step-title { font-weight: 700; font-size: 13.5px; }
+  .step-sub { font-size: 12px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+
+  .inspector {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    background: #f8fafc;
+  }
+  .inspector h4 { margin: 0 0 10px; font-size: 14.5px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field textarea, .field select {
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-family: var(--mono);
+    background: #fff;
+  }
+  .var-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .var-chip {
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 11.5px;
+    font-family: var(--mono);
+    cursor: pointer;
+  }
+  .var-chip:hover { background: #dbeafe; }
+  pre.json-box {
+    margin: 8px 0 0;
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: var(--mono);
+    overflow-x: auto;
+    line-height: 1.45;
+  }
+
+  /* App Catalog Grid */
+  .app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .app-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .app-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .app-name { font-weight: 700; font-size: 14.5px; }
+  .app-ops { font-size: 12.5px; color: var(--muted); }
+  .app-reuse { font-size: 11.5px; color: var(--subtle); background: var(--surface-alt); padding: 4px 8px; border-radius: 6px; margin-top: auto; }
+
+  /* Schema Grid */
+  .schema-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+  }
+  .tbl-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .tbl-head {
+    background: #0f172a;
+    color: #fff;
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tbl-cols { padding: 8px 12px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .tbl-cols div { padding: 2px 0; display: flex; justify-content: space-between; gap: 8px; }
+  .tbl-cols .pk { color: var(--amber); font-weight: 700; }
+  .tbl-cols .fk { color: var(--accent); }
+  .tbl-cols .sec { color: var(--purple); }
+
+  /* Constraints & Roadmap */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+  ul.clean { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--muted); }
+  ul.clean li { margin-bottom: 6px; }
+  ul.clean strong { color: var(--text); }
+
+  .phase-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .phase-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    background: #fff;
+  }
+  .phase-card h4 { margin: 6px 0 8px; font-size: 15px; }
+
+  .footer {
+    text-align: center;
+    color: var(--subtle);
+    font-size: 12.5px;
+    margin-top: 48px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">Fk</div>
+      <span>Flowkit <span style="font-weight:400;color:var(--subtle)">— Interactive Spec</span></span>
+    </div>
+    <nav class="nav-links">
+      <a href="#arsitektur">Arsitektur</a>
+      <a href="#eksekusi">Alur Eksekusi</a>
+      <a href="#mockup">Mockup UI</a>
+      <a href="#katalog">Katalog App</a>
+      <a href="#skema">Skema SQLite</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="badges">
+      <span class="badge blue">Branch: usecase/flowkit</span>
+      <span class="badge green">Cloudflare Workers Free Plan</span>
+      <span class="badge purple">Durable Object SQLite (FlowkitDb)</span>
+      <span class="badge amber">Terinspirasi Automatisch / Zapier</span>
+    </div>
+    <h1>Flowkit — Otomasi Alur Kerja Self-Hosted tanpa Redis &amp; Postgres</h1>
+    <p>
+      Spesifikasi interaktif untuk membangun remake ringan dari <strong>Automatisch</strong> di atas <code>websiap-starterkit</code>.
+      Semua state, eksekusi, kredensial terenkripsi, dan antrean job berjalan dalam satu Durable Object SQLite dengan hook <code>alarm</code> dan RPC <code>steps(...)</code>.
+    </p>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="k-label">Engine Model</div>
+        <div class="k-val">Linear Step Runner</div>
+        <div class="k-sub">Trigger → Action 1..N + Filter &amp; Delay</div>
+      </div>
+      <div class="kpi">
+        <div class="k-label">Job Queue &amp; Cron</div>
+        <div class="k-val">SQLite + DO Alarm</div>
+        <div class="k-sub">Chunk max 3 job / 30 subrequests</div>
+      </div>
+      <div class="kpi">
+        <div class="k-label">Webhook Endpoint</div>
+        <div class="k-val">/api/hooks/:token</div>
+        <div class="k-sub">Sync &amp; Async via <code>serverApi</code></div>
+      </div>
+      <div class="kpi">
+        <div class="k-label">Keamanan Kredensial</div>
+        <div class="k-val">AES-GCM + SSRF Guard</div>
+        <div class="k-sub">Terenkripsi <code>SETTINGS_KEY</code>, tanpa <code>eval()</code></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. ARSITEKTUR -->
+  <section id="arsitektur">
+    <div class="sec-head">
+      <div>
+        <h2>1. Arsitektur Sistem</h2>
+        <p>Klik komponen pada diagram untuk melihat detail teknis &amp; aturan lock di starterkit.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 960 360" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+          </defs>
+
+          <!-- External Callers -->
+          <g class="node-clickable" onclick="showArch('callers')">
+            <rect x="20" y="30" width="185" height="92" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+            <text x="36" y="56" font-size="12" font-weight="700" fill="#1d4ed8">External Webhooks</text>
+            <text x="36" y="76" font-size="11.5" fill="#475569">Telegram, WA, Stripe,</text>
+            <text x="36" y="92" font-size="11.5" fill="#475569">Custom HTTP POST</text>
+            <text x="36" y="110" font-size="10.5" fill="#2563eb" font-family="monospace">ALL /api/hooks/:token</text>
+          </g>
+
+          <g class="node-clickable" onclick="showArch('spa')">
+            <rect x="20" y="150" width="185" height="92" rx="10" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5"/>
+            <text x="36" y="176" font-size="12" font-weight="700" fill="#6d28d9">React SPA (/app)</text>
+            <text x="36" y="196" font-size="11.5" fill="#475569">Flow Builder, Test Run,</text>
+            <text x="36" y="212" font-size="11.5" fill="#475569">Executions, Connections</text>
+            <text x="36" y="230" font-size="10.5" fill="#7c3aed" font-family="monospace">areas: 'combined'</text>
+          </g>
+
+          <!-- Cloudflare Worker -->
+          <rect x="255" y="18" width="245" height="320" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <text x="272" y="40" font-size="11.5" font-weight="700" fill="#64748b">CLOUDFLARE WORKER (Hono)</text>
+
+          <g class="node-clickable" onclick="showArch('serverapi')">
+            <rect x="273" y="54" width="210" height="72" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="287" y="76" font-size="12" font-weight="700" fill="#0f172a">serverApi (/api/hooks)</text>
+            <text x="287" y="94" font-size="11" fill="#475569">Bypass Origin/Session</text>
+            <text x="287" y="110" font-size="11" fill="#475569">Verify HMAC / Secret</text>
+          </g>
+
+          <g class="node-clickable" onclick="showArch('api')">
+            <rect x="273" y="144" width="210" height="72" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="287" y="166" font-size="12" font-weight="700" fill="#0f172a">Dashboard API (/api/flowkit)</text>
+            <text x="287" y="184" font-size="11" fill="#475569">Auth Cookie Session</text>
+            <text x="287" y="200" font-size="11" fill="#475569">Validate contract.ts</text>
+          </g>
+
+          <g class="node-clickable" onclick="showArch('engine')">
+            <rect x="273" y="234" width="210" height="86" rx="9" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+            <text x="287" y="256" font-size="12" font-weight="700" fill="#047857">Flow Engine &amp; Apps</text>
+            <text x="287" y="274" font-size="11" fill="#475569">{{var}} Resolver (no eval)</text>
+            <text x="287" y="290" font-size="11" fill="#475569">SSRF Guard + fetch()</text>
+            <text x="287" y="306" font-size="10.5" fill="#059669" font-family="monospace">Run outside write lock</text>
+          </g>
+
+          <!-- Durable Object -->
+          <rect x="550" y="18" width="225" height="320" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
+          <text x="566" y="40" font-size="11.5" font-weight="700" fill="#b45309">DURABLE OBJECT (FlowkitDb)</text>
+
+          <g class="node-clickable" onclick="showArch('sqlite')">
+            <rect x="566" y="54" width="192" height="106" rx="9" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+            <text x="580" y="76" font-size="12" font-weight="700" fill="#0f172a">SQLite Tables</text>
+            <text x="580" y="94" font-size="11" fill="#475569">flows, steps, folders</text>
+            <text x="580" y="110" font-size="11" fill="#475569">connections (AES-GCM)</text>
+            <text x="580" y="126" font-size="11" fill="#475569">executions, datastore</text>
+            <text x="580" y="142" font-size="11" fill="#b45309" font-weight="600">flowkit_jobs (queue)</text>
+          </g>
+
+          <g class="node-clickable" onclick="showArch('alarm')">
+            <rect x="566" y="178" width="192" height="72" rx="9" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+            <text x="580" y="200" font-size="12" font-weight="700" fill="#b45309">Db.alarm() Dispatcher</text>
+            <text x="580" y="218" font-size="11" fill="#475569">Cron, Polling, Delay,</text>
+            <text x="580" y="234" font-size="11" fill="#475569">Async Webhook, Prune</text>
+          </g>
+
+          <g class="node-clickable" onclick="showArch('lock')">
+            <rect x="566" y="266" width="192" height="54" rx="9" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+            <text x="580" y="287" font-size="11.5" font-weight="700" fill="#92400e">WriteLock + steps()</text>
+            <text x="580" y="305" font-size="10.5" fill="#92400e">ctx.write() per step only</text>
+          </g>
+
+          <!-- External Services -->
+          <g class="node-clickable" onclick="showArch('external')">
+            <rect x="815" y="100" width="130" height="160" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="828" y="124" font-size="12" font-weight="700" fill="#0f172a">External APIs</text>
+            <text x="828" y="146" font-size="11" fill="#475569">• HTTP / REST</text>
+            <text x="828" y="164" font-size="11" fill="#475569">• Telegram / WA</text>
+            <text x="828" y="182" font-size="11" fill="#475569">• Google Sheets</text>
+            <text x="828" y="200" font-size="11" fill="#475569">• OpenAI / Claude</text>
+            <text x="828" y="218" font-size="11" fill="#475569">• SMTP (465/587)</text>
+            <text x="828" y="236" font-size="11" fill="#475569">• Slack / Discord</text>
+          </g>
+
+          <!-- Arrows -->
+          <line x1="205" y1="78" x2="270" y2="88" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="205" y1="194" x2="270" y2="180" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+          <line x1="483" y1="90" x2="562" y2="95" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="483" y1="180" x2="562" y2="125" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+          <line x1="566" y1="214" x2="486" y2="270" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr)"/>
+          <line x1="483" y1="290" x2="562" y2="290" stroke="#059669" stroke-width="1.6" marker-end="url(#arr)"/>
+          <path d="M 483 255 C 515 255, 785 255, 812 185" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+        </svg>
+      </div>
+      <div class="diagram-detail" id="arch-detail">
+        <div>
+          <strong>Klik salah satu kotak di atas</strong> untuk melihat penjelasan detail komponen, pola reuse dari branch lain, serta batasan Free plan yang dijaga.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. EXECUTION SIMULATOR -->
+  <section id="eksekusi">
+    <div class="sec-head">
+      <div>
+        <h2>2. Simulator Alur Eksekusi &amp; Write Lock</h2>
+        <p>Pilih skenario untuk melihat bagaimana Flowkit memisahkan transaksi SQLite (<code>ctx.write</code>) dari network I/O (<code>fetch</code>).</p>
+      </div>
+      <div class="pill-bar" id="sim-pills">
+        <button class="pill active" onclick="setSim('async', this)">Webhook Async</button>
+        <button class="pill" onclick="setSim('sync', this)">Webhook Sync + Respond</button>
+        <button class="pill" onclick="setSim('delay', this)">Delay + Alarm Resume</button>
+        <button class="pill" onclick="setSim('filter', this)">Filter Stop</button>
+        <button class="pill" onclick="setSim('poll', this)">Scheduler / Polling</button>
+      </div>
+    </div>
+    <div class="card">
+      <div id="sim-summary" style="font-size:13.5px;color:var(--muted)"></div>
+      <div class="flow-sim-steps" id="sim-steps"></div>
+    </div>
+  </section>
+
+  <!-- 3. INTERACTIVE UI MOCKUP -->
+  <section id="mockup">
+    <div class="sec-head">
+      <div>
+        <h2>3. Mockup UI Interaktif (/app)</h2>
+        <p>Klik menu sidebar untuk berpindah halaman. Di <strong>Editor Alur</strong>, klik tiap langkah, sisipkan variabel, dan coba tombol <strong>Uji langkah</strong>.</p>
+      </div>
+    </div>
+    <div class="browser">
+      <div class="browser-bar">
+        <div class="dots"><span></span><span></span><span></span></div>
+        <div class="url-bar" id="mock-url">https://flowkit.example.com/app/flows/1</div>
+      </div>
+      <div class="app-shell">
+        <aside class="app-sidebar">
+          <div class="sb-brand">
+            <div class="brand-mark" style="width:24px;height:24px;font-size:11px;border-radius:6px">Fk</div>
+            Flowkit
+          </div>
+          <div class="sb-group">Menu</div>
+          <button class="sb-item" onclick="setMockView('flows', this)">Alur <span class="badge" style="font-size:10px;padding:1px 6px">3</span></button>
+          <button class="sb-item active" onclick="setMockView('editor', this)">Editor Alur</button>
+          <button class="sb-item" onclick="setMockView('executions', this)">Riwayat</button>
+          <button class="sb-item" onclick="setMockView('connections', this)">Koneksi</button>
+          <button class="sb-item" onclick="setMockView('datastore', this)">Datastore</button>
+          <div class="sb-group">Pengelolaan</div>
+          <button class="sb-item" onclick="setMockView('settings', this)">Pengaturan</button>
+        </aside>
+        <div class="app-main" id="mock-main"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. APP CATALOG -->
+  <section id="katalog">
+    <div class="sec-head">
+      <div>
+        <h2>4. Katalog App / Konektor Bertahap</h2>
+        <p>Semua konektor ditulis ringan berbasis <code>fetch()</code> / WebCrypto tanpa SDK berat agar aman di batas bundle 3 MiB.</p>
+      </div>
+      <div class="pill-bar" id="cat-pills">
+        <button class="pill active" onclick="filterApps('all', this)">Semua (15)</button>
+        <button class="pill" onclick="filterApps('p1', this)">Phase 1 — Core (7)</button>
+        <button class="pill" onclick="filterApps('p2', this)">Phase 2 — Eksternal (6)</button>
+        <button class="pill" onclick="filterApps('p3', this)">Phase 3 — Extended (2)</button>
+      </div>
+    </div>
+    <div class="app-grid" id="app-grid"></div>
+  </section>
+
+  <!-- 5. DATABASE SCHEMA -->
+  <section id="skema">
+    <div class="sec-head">
+      <div>
+        <h2>5. Skema Database SQLite (<code>flowkit_0001_init</code>)</h2>
+        <p>Semua tabel berada dalam satu Durable Object <code>FlowkitDb</code> dengan <code>ON DELETE CASCADE</code> ke tabel <code>users</code> milik starter.</p>
+      </div>
+    </div>
+    <div class="schema-grid" id="schema-grid"></div>
+  </section>
+
+  <!-- 6. CONSTRAINTS & ROADMAP -->
+  <section id="roadmap">
+    <div class="sec-head">
+      <div>
+        <h2>6. Batasan Free Plan, Non-Goals &amp; Roadmap</h2>
+        <p>Desain sengaja membuang komponen Node-only dari Automatisch agar stabil di Cloudflare Workers Free plan.</p>
+      </div>
+    </div>
+    <div class="two-col" style="margin-bottom:16px">
+      <div class="card">
+        <h3 style="margin:0 0 8px;font-size:16px">Guardrails Cloudflare Free Plan</h3>
+        <ul class="clean">
+          <li><strong>CPU 10 ms / request</strong>: Tidak ada parsing XML/JSON raksasa atau loop berat; <code>fetch()</code> I/O tidak memakan kuota CPU.</li>
+          <li><strong>Subrequest max 50 / invocation</strong>: <code>alarm()</code> memproses maksimal 3 job atau 30 <code>fetch()</code> per tick, lalu re-schedule 200 ms lagi jika antrean masih ada.</li>
+          <li><strong>Backup Write Lock</strong>: Semua panggilan jaringan berjalan di luar <code>write(...)</code> memakai pola <code>steps(...)</code>.</li>
+          <li><strong>SSRF &amp; Secret Safety</strong>: Blokir IP privat/loopback/metadata di app <code>http</code>; secret terenkripsi AES-GCM (<code>SETTINGS_KEY</code>) tidak pernah masuk log eksekusi.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 8px;font-size:16px">Explicit Non-Goals (Tidak Dibuat)</h3>
+        <ul class="clean">
+          <li><strong>App <code>code</code> (<code>isolated-vm</code> / <code>eval</code>)</strong>: Diblokir oleh runtime <code>workerd</code>. Diganti <strong>Formatter</strong> + Phase 4 AST expression aman.</li>
+          <li><strong>SAML SSO Enterprise</strong>: Starter sudah menyediakan Auth password + Google OAuth.</li>
+          <li><strong>SMTP Port 25 &amp; <code>HTTP_PROXY</code></strong>: Tidak didukung Workers; pakai port 465/587 dan Cloudflare Email Routing.</li>
+          <li><strong>SDK Node-only (<code>pg</code>, <code>xmlrpc</code>, <code>langchain</code>)</strong>: Diganti REST <code>fetch()</code> langsung &amp; <code>cloudflare:sockets</code>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="phase-list">
+      <div class="phase-card">
+        <span class="badge green">Phase 0 — Selesai</span>
+        <h4>Setup &amp; Perencanaan</h4>
+        <ul class="clean">
+          <li>Branch <code>usecase/flowkit</code> &amp; worktree</li>
+          <li><code>init-project flowkit</code> (<code>FlowkitDb</code>)</li>
+          <li><code>SPEC.md</code>, <code>PLAN.md</code>, <code>HANDOFF.md</code></li>
+        </ul>
+      </div>
+      <div class="phase-card">
+        <span class="badge blue">Phase 1 — Berikutnya</span>
+        <h4>Core Engine &amp; 7 Built-in Apps</h4>
+        <ul class="clean">
+          <li>Migrasi SQLite &amp; enkripsi koneksi</li>
+          <li>Eval-free <code>{{var}}</code> resolver</li>
+          <li><code>webhook</code>, <code>scheduler</code>, <code>http</code>, <code>filter</code>, <code>formatter</code>, <code>delay</code>, <code>datastore</code></li>
+          <li>DO <code>alarm</code> job queue + Workerd tests</li>
+        </ul>
+      </div>
+      <div class="phase-card">
+        <span class="badge purple">Phase 2</span>
+        <h4>Dashboard UI &amp; Config</h4>
+        <ul class="clean">
+          <li><code>src/project/config.ts</code> (<code>combined</code>)</li>
+          <li>Editor Alur + Variable Picker + Uji langkah</li>
+          <li>Riwayat Eksekusi, Koneksi, Datastore</li>
+          <li>Smoke test desktop &amp; mobile (390 px)</li>
+        </ul>
+      </div>
+      <div class="phase-card">
+        <span class="badge amber">Phase 3–4</span>
+        <h4>Integrasi &amp; Fitur Lanjutan</h4>
+        <ul class="clean">
+          <li>Telegram, WA/GOWA, Email, Sheets, AI, RSS</li>
+          <li>Public Forms trigger (<code>/f/:slug</code>)</li>
+          <li>WebSocket live log, MCP tools, AST expr</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">
+    Flowkit Interactive Specification — disiapkan untuk <code>usecase/flowkit</code> di atas <code>websiap-starterkit</code>.
+  </div>
+</main>
+
+<script>
+/* ===== 1. ARCHITECTURE DIAGRAM DETAILS ===== */
+const archInfo = {
+  callers: '<strong>External Webhooks:</strong> Menerima HTTP request (GET/POST/PUT/PATCH/DELETE, JSON/form/raw max 512 KiB) dari pihak ketiga ke <code>/api/hooks/:hookToken</code>. Mendukung verifikasi header secret atau signature HMAC-SHA256.',
+  spa: '<strong>React SPA (/app):</strong> Menggunakan <code>areas: "combined"</code> dari starterkit. Halaman utama: Alur, Editor Alur (vertical step builder + variable picker), Riwayat Eksekusi (<code>DataTable</code> + <code>DetailDrawer</code>), Koneksi, dan Datastore.',
+  serverapi: '<strong>serverApi (/api/hooks):</strong> Dideklarasikan di <code>plugin.ts</code> agar middleware starter melewatkan cek session cookie &amp; Origin. Route memverifikasi token/HMAC sendiri lalu memanggil RPC <code>steps(...)</code> atau antrean async.',
+  api: '<strong>Dashboard API (/api/flowkit/*):</strong> Route tipis yang memvalidasi payload dengan <code>contract.ts</code>, membaca <code>c.get("user")</code>, lalu meneruskan ke Durable Object. Ownership dicek di <code>server.ts</code> (return 404 jika bukan milik user).',
+  engine: '<strong>Flow Engine &amp; Apps:</strong> Menjalankan step secara linear, me-resolve template <code>{{step.path}}</code> tanpa <code>eval()</code>, mengecek SSRF sebelum <code>fetch()</code>, dan selalu berjalan di luar backup write lock.',
+  sqlite: '<strong>SQLite Tables (FlowkitDb):</strong> Semua entitas tersimpan dalam 1 Durable Object SQLite (max 5 GB di Free plan). Secret koneksi &amp; webhook dienkripsi AES-GCM memakai <code>SETTINGS_KEY</code>. Backup starter otomatis mencadangkan data ini.',
+  alarm: '<strong>Db.alarm() Dispatcher:</strong> Menggantikan Redis/BullMQ (diadaptasi dari <code>usecase/sapabot</code> &amp; <code>usecase/qris-bridge</code>). Bangun di <code>MIN(run_at)</code>, memproses max 3 job per tick, lalu menjadwalkan tick berikutnya.',
+  lock: '<strong>WriteLock + steps():</strong> Aturan ketat starterkit: setiap transaksi tulis dibungkus <code>ctx.write(...)</code> agar backup tidak menangkap setengah perubahan, namun tidak pernah membungkus <code>fetch()</code> eksternal.',
+  external: '<strong>External APIs:</strong> Semua konektor menggunakan <code>fetch()</code> native (Telegram, WA/GOWA, Google Sheets JWT WebCrypto, OpenAI/Anthropic, Slack/Discord, RSS) atau <code>cloudflare:sockets</code> (SMTP port 465/587).'
+};
+function showArch(key) {
+  document.getElementById('arch-detail').innerHTML = '<div>' + archInfo[key] + '</div>';
+}
+
+/* ===== 2. EXECUTION SIMULATOR ===== */
+const sims = {
+  async: {
+    summary: 'Mode default webhook: langsung balas <strong>202 Accepted</strong> dalam &lt;5 ms agar pengirim tidak timeout, lalu <code>Db.alarm()</code> menjalankan alur di background.',
+    steps: [
+      { cls: 'net', tag: '1. Worker (serverApi)', title: 'POST /api/hooks/:token', desc: 'Verifikasi hookToken & optional HMAC signature.' },
+      { cls: 'lock', tag: '2. ctx.write()', title: 'Enqueue flowkit_jobs', desc: 'Simpan payload (kind: webhook_run) + set alarm(now).' },
+      { cls: 'done', tag: '3. HTTP Response', title: '202 { ok: true, queued }', desc: 'Caller langsung menerima respons cepat.' },
+      { cls: 'lock', tag: '4. alarm() → ctx.write()', title: 'Claim Job &amp; Create Run', desc: 'Tandai job claimed_at, buat baris flowkit_executions.' },
+      { cls: 'net', tag: '5. Outside Lock', title: 'Jalankan Action 1..N', desc: 'Resolve {{var}}, panggil fetch() ke API tujuan.' },
+      { cls: 'done', tag: '6. ctx.write()', title: 'Catat Output &amp; Selesai', desc: 'Simpan flowkit_execution_steps &amp; tandai job done.' }
+    ]
+  },
+  sync: {
+    summary: 'Mode <code>workSynchronously = true</code>: berjalan inline lewat RPC <code>steps(...)</code> dan mengembalikan hasil aksi <code>webhook.respondWith</code> langsung ke pemanggil.',
+    steps: [
+      { cls: 'net', tag: '1. Worker (serverApi)', title: 'POST /api/hooks/:token', desc: 'Cocokkan alur aktif dengan mode sinkron.' },
+      { cls: 'lock', tag: '2. steps() → ctx.write()', title: 'Init Execution', desc: 'Catat trigger output di SQLite.' },
+      { cls: 'net', tag: '3. Outside Lock', title: 'Action 1 (mis. HTTP/AI)', desc: 'Panggil API eksternal dengan timeout 15 detik.' },
+      { cls: 'lock', tag: '4. ctx.write()', title: 'Save Step 1 Output', desc: 'Output tersedia untuk step berikutnya.' },
+      { cls: 'net', tag: '5. Respond With', title: 'Susun HTTP Response', desc: 'Render statusCode, headers, dan JSON body.' },
+      { cls: 'done', tag: '6. HTTP Response', title: '200 Custom Payload', desc: 'Kembalikan langsung ke client pemanggil.' }
+    ]
+  },
+  delay: {
+    summary: 'Ketika engine bertemu langkah <code>delay</code> (mis. tunda 30 menit), eksekusi dijeda tanpa menahan Worker, lalu dilanjutkan tepat waktu oleh <code>Db.alarm()</code>.',
+    steps: [
+      { cls: 'net', tag: '1. Step 1 (Trigger)', title: 'Order Baru Masuk', desc: 'Payload order disimpan di execution_steps.' },
+      { cls: 'lock', tag: '2. Step 2 (Delay)', title: 'Suspend Execution', desc: 'Status execution → waiting. Enqueue resume_flow (run_at = now + 30m).' },
+      { cls: 'done', tag: '3. Worker Idle', title: '0 ms CPU Dipakai', desc: 'Tidak ada proses standby; Worker tidur hingga alarm.' },
+      { cls: 'lock', tag: '4. T+30m: Db.alarm()', title: 'Claim resume_flow', desc: 'Muat context output Step 0..2 dari SQLite.' },
+      { cls: 'net', tag: '5. Step 3 (Telegram/WA)', title: 'Kirim Follow-up', desc: 'Kirim pesan memakai {{trigger.body.customer}}.' },
+      { cls: 'done', tag: '6. ctx.write()', title: 'Execution Succeeded', desc: 'Tandai eksekusi selesai &amp; jadwalkan alarm berikutnya.' }
+    ]
+  },
+  filter: {
+    summary: 'Langkah <code>filter.continueIf</code> mengevaluasi kondisi AND/OR (diadaptasi dari <code>mailbox-rules</code>). Jika tidak cocok, langkah berikutnya tidak dijalankan.',
+    steps: [
+      { cls: 'net', tag: '1. Trigger', title: 'Webhook Masuk', desc: 'body.amount = 15000, body.status = "pending".' },
+      { cls: 'lock', tag: '2. Filter Step', title: 'Cek: amount >= 50000', desc: 'Evaluasi lokal (0 subrequest): hasil FALSE.' },
+      { cls: 'stop', tag: '3. Halt Pipeline', title: 'Status → filtered', desc: 'Step 3 &amp; 4 dilewati. Sync webhook membalas HTTP 422.' }
+    ]
+  },
+  poll: {
+    summary: 'Trigger <code>scheduler</code> &amp; polling (RSS, Google Sheets) dikelola oleh <code>flowkit_jobs</code> + dedup <code>flowkit_poll_seen</code> agar item lama tidak dipicu ulang.',
+    steps: [
+      { cls: 'lock', tag: '1. Db.alarm()', title: 'Claim poll_tick', desc: 'Ambil job polling jatuh tempo (max 3 job / tick).' },
+      { cls: 'net', tag: '2. Outside Lock', title: 'Fetch Feed / Sheet', desc: 'Ambil daftar item terbaru dari sumber eksternal.' },
+      { cls: 'lock', tag: '3. ctx.write()', title: 'Dedup poll_seen', desc: 'Saring item_key baru, simpan ke flowkit_poll_seen.' },
+      { cls: 'net', tag: '4. Run per New Item', title: 'Jalankan Action 1..N', desc: 'Dibatasi subrequest budget (max 30 fetch / tick).' },
+      { cls: 'done', tag: '5. ctx.write()', title: 'Jadwalkan Poll Berikut', desc: 'Enqueue poll_tick berikutnya (mis. +15 menit).' }
+    ]
+  }
+};
+
+function setSim(key, btn) {
+  document.querySelectorAll('#sim-pills .pill').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const s = sims[key];
+  document.getElementById('sim-summary').innerHTML = s.summary;
+  document.getElementById('sim-steps').innerHTML = s.steps.map(st => `
+    <div class="sim-box ${st.cls}">
+      <div class="sim-tag">${st.tag}</div>
+      <div class="sim-title">${st.title}</div>
+      <div class="sim-desc">${st.desc}</div>
+    </div>
+  `).join('');
+}
+setSim('async');
+
+/* ===== 3. INTERACTIVE UI MOCKUP ===== */
+let selectedStepIdx = 2;
+let mockMsgValue = 'Halo tim! Order baru #{{trigger.body.order_id}} sebesar Rp {{step1.formatted}} dari {{trigger.body.email}}.';
+let mockTestRan = false;
+
+const editorSteps = [
+  {
+    badge: 'TRIGGER • POSISI 0',
+    app: 'Webhook — Catch Raw Webhook',
+    sub: 'POST /api/hooks/wh_9a4f2c8e1b7d',
+    sample: { body: { order_id: 'INV-2026-084', amount: 250000, email: 'budi@contoh.id', status: 'paid' }, headers: { 'x-source': 'shopkit' } }
+  },
+  {
+    badge: 'AKSI 1 • FILTER',
+    app: 'Filter — Lanjutkan Jika Cocok',
+    sub: 'trigger.body.status == "paid" AND amount >= 50000',
+    sample: { matched: true, evaluatedRules: 2 }
+  },
+  {
+    badge: 'AKSI 2 • FORMATTER',
+    app: 'Formatter — Format Angka',
+    sub: 'input: {{trigger.body.amount}} → id-ID',
+    sample: { formatted: '250.000' }
+  },
+  {
+    badge: 'AKSI 3 • TELEGRAM',
+    app: 'Telegram — Kirim Pesan',
+    sub: 'Koneksi: Bot Toko Utama • chat_id: -100192837',
+    sample: { ok: true, message_id: 4182, sent_at: '2026-12-13T13:02:11Z' }
+  }
+];
+
+function renderEditor() {
+  const st = editorSteps[selectedStepIdx];
+  const isTelegram = selectedStepIdx === 3;
+  const isTrigger = selectedStepIdx === 0;
+  return `
+    <div class="app-header">
+      <div>
+        <div style="font-size:12px;color:var(--subtle)">Alur / Notifikasi Order</div>
+        <h3>Notifikasi Order Lunas ke Telegram</h3>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="badge green">● Aktif</span>
+        <button class="btn sm" onclick="alert('URL Webhook disalin: https://flowkit.example.com/api/hooks/wh_9a4f2c8e1b7d')">Salin Webhook</button>
+        <button class="btn primary sm" onclick="alert('Perubahan alur disimpan!')">Simpan</button>
+      </div>
+    </div>
+    <div class="editor-grid">
+      <div class="step-stack">
+        ${editorSteps.map((s, i) => `
+          <div class="step-card ${i === selectedStepIdx ? 'selected' : ''}" onclick="selectStep(${i})">
+            <div class="step-meta">
+              <span>${s.badge}</span>
+              <span style="color:var(--green);font-weight:600">✓ Teruji</span>
+            </div>
+            <div class="step-title">${s.app}</div>
+            <div class="step-sub">${s.sub}</div>
+          </div>
+          ${i < editorSteps.length - 1 ? '<div class="step-arrow">↓</div>' : ''}
+        `).join('')}
+        <button class="btn sm" style="margin-top:12px;width:100%;border-style:dashed" onclick="alert('Membuka picker 7 Core Apps & Integrasi Eksternal')">+ Tambah langkah</button>
+      </div>
+
+      <div class="inspector">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <h4 style="margin:0">${st.app}</h4>
+          <span class="badge">${st.badge.split('•')[0].trim()}</span>
+        </div>
+
+        ${isTrigger ? `
+          <div class="field">
+            <label>Webhook URL (serverApi)</label>
+            <input readonly value="https://flowkit.example.com/api/hooks/wh_9a4f2c8e1b7d" />
+          </div>
+          <div class="field">
+            <label>Mode Eksekusi</label>
+            <select><option selected>Async (202 Accepted → antrean alarm)</option><option>Sync (tunggu Respond With)</option></select>
+          </div>
+        ` : isTelegram ? `
+          <div class="field">
+            <label>Koneksi</label>
+            <select><option selected>Bot Toko Utama (terenkripsi AES-GCM)</option></select>
+          </div>
+          <div class="field">
+            <label>Chat ID</label>
+            <input value="-100192837" />
+          </div>
+          <div class="field">
+            <label>Isi Pesan (klik chip variabel untuk menyisipkan)</label>
+            <textarea id="tg-msg" rows="3" oninput="mockMsgValue=this.value">${mockMsgValue}</textarea>
+            <div class="var-chips">
+              <button class="var-chip" onclick="insertVar('{{trigger.body.order_id}}')">+ order_id</button>
+              <button class="var-chip" onclick="insertVar('{{trigger.body.email}}')">+ email</button>
+              <button class="var-chip" onclick="insertVar('{{step2.formatted}}')">+ formatted</button>
+            </div>
+          </div>
+        ` : `
+          <div class="field">
+            <label>Konfigurasi Langkah</label>
+            <input value="${st.sub}" />
+          </div>
+        `}
+
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <button class="btn primary sm" onclick="runMockTest()">▶ Uji langkah ini</button>
+          <span style="font-size:12px;color:var(--subtle)">${mockTestRan ? 'Berhasil dalam 42 ms' : 'Hasil uji dipakai sebagai data variabel'}</span>
+        </div>
+
+        <pre class="json-box">${JSON.stringify(st.sample, null, 2)}</pre>
+      </div>
+    </div>
+  `;
+}
+
+function selectStep(i) { selectedStepIdx = i; mockTestRan = false; setMockView('editor'); }
+function insertVar(v) {
+  mockMsgValue += ' ' + v;
+  const el = document.getElementById('tg-msg');
+  if (el) el.value = mockMsgValue;
+}
+function runMockTest() { mockTestRan = true; setMockView('editor'); }
+
+const mockViews = {
+  flows: {
+    url: 'https://flowkit.example.com/app/flows',
+    html: () => `
+      <div class="app-header">
+        <h3>Daftar Alur</h3>
+        <button class="btn primary sm" onclick="setMockView('editor')">+ Buat alur</button>
+      </div>
+      <table class="mock-table">
+        <thead><tr><th>Nama Alur</th><th>Trigger</th><th>Status</th><th>Eksekusi Terakhir</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Notifikasi Order Lunas ke Telegram</strong><div style="font-size:11.5px;color:var(--subtle)">Folder: Penjualan • 4 langkah</div></td>
+            <td><span class="badge blue">Webhook</span></td>
+            <td><span class="badge green">Aktif</span></td>
+            <td>2 menit lalu (Berhasil)</td>
+            <td><button class="btn sm" onclick="setMockView('editor')">Buka</button></td>
+          </tr>
+          <tr>
+            <td><strong>Rekap Harian ke Google Sheets</strong><div style="font-size:11.5px;color:var(--subtle)">Folder: Operasional • 3 langkah</div></td>
+            <td><span class="badge purple">Scheduler</span></td>
+            <td><span class="badge green">Aktif</span></td>
+            <td>Hari ini 08:00 (Berhasil)</td>
+            <td><button class="btn sm" onclick="setMockView('editor')">Buka</button></td>
+          </tr>
+          <tr>
+            <td><strong>Follow-up Lead Setelah 30 Menit</strong><div style="font-size:11.5px;color:var(--subtle)">Folder: Marketing • 3 langkah (Delay)</div></td>
+            <td><span class="badge blue">Webhook</span></td>
+            <td><span class="badge">Dijeda</span></td>
+            <td>Kemarin (Menunggu → Berhasil)</td>
+            <td><button class="btn sm" onclick="setMockView('editor')">Buka</button></td>
+          </tr>
+        </tbody>
+      </table>
+    `
+  },
+  editor: { url: 'https://flowkit.example.com/app/flows/1', html: renderEditor },
+  executions: {
+    url: 'https://flowkit.example.com/app/executions',
+    html: () => `
+      <div class="app-header">
+        <h3>Riwayat Eksekusi</h3>
+        <span class="badge">Retensi: 30 hari</span>
+      </div>
+      <table class="mock-table">
+        <thead><tr><th>ID</th><th>Alur</th><th>Status</th><th>Durasi</th><th>Waktu</th></tr></thead>
+        <tbody>
+          <tr><td><code>#ex_4092</code></td><td>Notifikasi Order Lunas ke Telegram</td><td><span class="badge green">Berhasil</span></td><td>184 ms</td><td>19:58 WIB</td></tr>
+          <tr><td><code>#ex_4091</code></td><td>Notifikasi Order Lunas ke Telegram</td><td><span class="badge amber">Disaring</span></td><td>6 ms</td><td>19:45 WIB</td></tr>
+          <tr><td><code>#ex_4090</code></td><td>Follow-up Lead Setelah 30 Menit</td><td><span class="badge blue">Menunggu (Delay)</span></td><td>—</td><td>19:30 WIB</td></tr>
+          <tr><td><code>#ex_4089</code></td><td>Rekap Harian ke Google Sheets</td><td><span class="badge red">Gagal (403)</span></td><td>310 ms</td><td>08:00 WIB</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:8px;background:#f8fafc;font-size:12.5px">
+        <strong>Detail Drawer (#ex_4092):</strong> Trigger (2 ms) → Filter: <code>matched: true</code> (1 ms) → Formatter: <code>"250.000"</code> (1 ms) → Telegram: <code>message_id: 4182</code> (180 ms).
+      </div>
+    `
+  },
+  connections: {
+    url: 'https://flowkit.example.com/app/connections',
+    html: () => `
+      <div class="app-header">
+        <h3>Koneksi Aplikasi</h3>
+        <button class="btn primary sm" onclick="alert('FormSheet tambah koneksi baru (secret dienkripsi AES-GCM)')">+ Tambah koneksi</button>
+      </div>
+      <table class="mock-table">
+        <thead><tr><th>Nama</th><th>Aplikasi</th><th>Kredensial</th><th>Dipakai</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Bot Toko Utama</strong></td><td>Telegram</td><td><code>bot_token: ••••••••x9Q</code></td><td>2 alur aktif</td></tr>
+          <tr><td><strong>Sheets Operasional</strong></td><td>Google Sheets</td><td><code>sa@projek.iam.gserviceaccount.com</code></td><td>1 alur aktif</td></tr>
+          <tr><td><strong>OpenAI Produksi</strong></td><td>AI (OpenAI)</td><td><code>sk-proj-••••••••4kL</code></td><td>0 alur</td></tr>
+        </tbody>
+      </table>
+    `
+  },
+  datastore: {
+    url: 'https://flowkit.example.com/app/datastore',
+    html: () => `
+      <div class="app-header">
+        <h3>Datastore (Key-Value)</h3>
+        <button class="btn primary sm" onclick="alert('Tambah entri key-value baru')">+ Tambah kunci</button>
+      </div>
+      <table class="mock-table">
+        <thead><tr><th>Kunci</th><th>Nilai (JSON)</th><th>Diperbarui</th></tr></thead>
+        <tbody>
+          <tr><td><code>last_synced_order_id</code></td><td><code>"INV-2026-084"</code></td><td>2 menit lalu</td></tr>
+          <tr><td><code>daily_order_count</code></td><td><code>14</code></td><td>2 menit lalu</td></tr>
+          <tr><td><code>maintenance_mode</code></td><td><code>false</code></td><td>Kemarin</td></tr>
+        </tbody>
+      </table>
+    `
+  },
+  settings: {
+    url: 'https://flowkit.example.com/admin/settings',
+    html: () => `
+      <div class="app-header"><h3>Pengaturan Flowkit &amp; Sistem</h3></div>
+      <div class="two-col">
+        <div class="field"><label>Retensi Riwayat Eksekusi (hari)</label><input value="30" /></div>
+        <div class="field"><label>Timeout HTTP Request (ms)</label><input value="15000" /></div>
+        <div class="field"><label>Maksimal Langkah per Alur</label><input value="25" /></div>
+        <div class="field"><label>Interval Minimum Scheduler (menit)</label><input value="5" /></div>
+      </div>
+    `
+  }
+};
+
+function setMockView(key, btn) {
+  if (btn) {
+    document.querySelectorAll('.app-sidebar .sb-item').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  const v = mockViews[key];
+  document.getElementById('mock-url').textContent = v.url;
+  document.getElementById('mock-main').innerHTML = v.html();
+}
+setMockView('editor');
+
+/* ===== 4. APP CATALOG ===== */
+const apps = [
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'Webhook', ops: 'Trigger: catchRawWebhook (sync/async) • Action: respondWith', reuse: 'Starter serverApi + qris-bridge crypto.ts (HMAC)' },
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'Scheduler', ops: 'Triggers: everyNMinutes, everyHour, everyDay, everyWeek', reuse: 'sapabot automation/runner.ts + DO alarm' },
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'HTTP Request', ops: 'Action: customRequest (GET/POST/PUT/PATCH/DELETE + SSRF guard)', reuse: 'Native fetch() + AbortSignal.timeout' },
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'Filter', ops: 'Action: continueIf (AND/OR, equals, contains, regex, numeric)', reuse: 'mailbox mailbox-rules/apply.ts' },
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'Formatter', ops: 'Actions: text, number, dateTime, json (pengganti sebagian code app)', reuse: 'Pure TS / Intl / WebCrypto' },
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'Delay', ops: 'Actions: delayFor, delayUntil (jeda & lanjut via alarm)', reuse: 'flowkit_jobs (kind: resume_flow)' },
+  { p: 'p1', badge: 'Phase 1', cls: 'blue', name: 'Datastore', ops: 'Actions: getValue, setValue, deleteValue per user', reuse: 'Tabel flowkit_datastore SQLite' },
+  { p: 'p2', badge: 'Phase 2', cls: 'purple', name: 'Telegram Bot', ops: 'Trigger: newMessage (webhook) • Actions: sendMessage, sendPhoto', reuse: 'sapabot + server-manager telegram.ts & stubTelegram' },
+  { p: 'p2', badge: 'Phase 2', cls: 'purple', name: 'WhatsApp / GOWA', ops: 'Trigger: incomingMessage • Action: sendMessage', reuse: 'sapabot channels/whatsapp.ts & gowa.ts' },
+  { p: 'p2', badge: 'Phase 2', cls: 'purple', name: 'Email (SMTP & Inbound)', ops: 'Action: sendEmail • Opsional Trigger: newEmail (Email Routing)', reuse: 'Starter mail/smtp.ts + mailbox email hook' },
+  { p: 'p2', badge: 'Phase 2', cls: 'purple', name: 'Google Sheets', ops: 'Trigger: newRow (poll) • Actions: appendRow, lookupRows, updateRow', reuse: 'sheetapi google-auth.ts (WebCrypto JWT)' },
+  { p: 'p2', badge: 'Phase 2', cls: 'purple', name: 'AI (OpenAI / Anthropic)', ops: 'Actions: chatCompletion, structuredExtract (tanpa LangChain)', reuse: 'sapabot agent/provider.ts (direct fetch)' },
+  { p: 'p2', badge: 'Phase 2', cls: 'purple', name: 'RSS / Slack / Discord', ops: 'Trigger: newFeedItem (poll) • Actions: sendWebhookMessage', reuse: 'flowkit_poll_seen dedup + fetch()' },
+  { p: 'p3', badge: 'Phase 3', cls: 'amber', name: 'Public Forms Trigger', ops: 'Halaman SSR /f/:slug → memicu alur secara otomatis', reuse: 'Starter routes/public + access = "public"' },
+  { p: 'p3', badge: 'Phase 3', cls: 'amber', name: 'MCP & Safe Expression', ops: 'Ekspos alur sebagai MCP tool + AST expression evaluator', reuse: 'Starter tools.ts (tanpa eval/new Function)' }
+];
+
+function filterApps(phase, btn) {
+  document.querySelectorAll('#cat-pills .pill').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const list = phase === 'all' ? apps : apps.filter(a => a.p === phase);
+  document.getElementById('app-grid').innerHTML = list.map(a => `
+    <div class="app-card">
+      <div class="app-card-top">
+        <span class="app-name">${a.name}</span>
+        <span class="badge ${a.cls}">${a.badge}</span>
+      </div>
+      <div class="app-ops">${a.ops}</div>
+      <div class="app-reuse">Reuse: ${a.reuse}</div>
+    </div>
+  `).join('');
+}
+filterApps('all');
+
+/* ===== 5. SQLITE SCHEMA ===== */
+const tables = [
+  { name: 'flowkit_folders', tag: 'Core', cols: [['id', 'PK'], ['user_id', 'FK → users'], ['name', 'TEXT'], ['created_at', 'INT']] },
+  { name: 'flowkit_connections', tag: 'Encrypted', cols: [['id', 'PK'], ['user_id', 'FK → users'], ['app_key', 'TEXT'], ['name', 'TEXT'], ['credentials_enc', 'AES-GCM'], ['meta_json', 'TEXT']] },
+  { name: 'flowkit_flows', tag: 'Core', cols: [['id', 'PK'], ['user_id', 'FK → users'], ['folder_id', 'FK → folders'], ['name', 'TEXT'], ['status', 'draft|active|paused'], ['hook_token', 'UNIQUE'], ['hook_secret_enc', 'AES-GCM']] },
+  { name: 'flowkit_steps', tag: 'Ordered', cols: [['id', 'PK'], ['flow_id', 'FK → flows'], ['position', 'INT (0..N)'], ['type', 'trigger|action'], ['app_key / action_key', 'TEXT'], ['connection_id', 'FK nullable'], ['parameters_json', 'TEXT'], ['last_test_json', 'TEXT']] },
+  { name: 'flowkit_executions', tag: 'Retention', cols: [['id', 'PK'], ['flow_id', 'FK → flows'], ['user_id', 'FK → users'], ['status', 'TEXT'], ['trigger_source', 'TEXT'], ['started_at / finished_at', 'INT'], ['error', 'TEXT']] },
+  { name: 'flowkit_execution_steps', tag: 'Log', cols: [['id', 'PK'], ['execution_id', 'FK → executions'], ['step_id', 'FK → steps'], ['position', 'INT'], ['status', 'TEXT'], ['input_json / output_json', 'TEXT'], ['error', 'TEXT']] },
+  { name: 'flowkit_jobs', tag: 'Alarm Queue', cols: [['id', 'PK'], ['kind', 'webhook|resume|cron|poll'], ['flow_id / execution_id', 'FK'], ['step_id', 'FK nullable'], ['payload_json', 'TEXT'], ['status / attempts', 'TEXT/INT'], ['run_at / claimed_at', 'INT']] },
+  { name: 'flowkit_poll_seen', tag: 'Rowless', cols: [['step_id', 'PK, FK → steps'], ['item_key', 'PK TEXT'], ['seen_at', 'INT']] },
+  { name: 'flowkit_datastore', tag: 'KV', cols: [['user_id', 'PK, FK → users'], ['key', 'PK TEXT'], ['value_json', 'TEXT'], ['updated_at', 'INT']] }
+];
+document.getElementById('schema-grid').innerHTML = tables.map(t => `
+  <div class="tbl-card">
+    <div class="tbl-head"><span>${t.name}</span><span style="font-weight:500;font-size:10.5px;opacity:0.8">${t.tag}</span></div>
+    <div class="tbl-cols">
+      ${t.cols.map(([c, m]) => `<div><span>${c}</span><span class="${m.includes('PK') ? 'pk' : m.includes('FK') ? 'fk' : m.includes('AES') ? 'sec' : ''}">${m}</span></div>`).join('')}
+    </div>
+  </div>
+`).join('');
+</script>
+</body>
+</html>
