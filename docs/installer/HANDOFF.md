@@ -4,10 +4,10 @@ Read with `AGENTS.md` and `AGENTS.project.md`. Updated 2026-12-13.
 
 ## Where the work stands
 
-- **UI/UX improvements — Phases 1–6 done (committed locally on `main` and `usecase/installer`, not yet pushed):** see [ui-ux/SPEC.md](./ui-ux/SPEC.md) and [ui-ux/PLAN.md](./ui-ux/PLAN.md) for every task and commit log.
+- **UI/UX improvements — Phases 1–6 done (`main` merged in PR #18 `55b7076ad` & synced into `usecase/installer`; `usecase/installer` commits not yet pushed):** see [ui-ux/SPEC.md](./ui-ux/SPEC.md) and [ui-ux/PLAN.md](./ui-ux/PLAN.md) for every task and commit log.
   - **`usecase/installer` (Phases 1–5):** `mobileNav` bottom bar for `/app` & `/admin`, `PasswordInput` everywhere, `ForgetTokenDialog` confirmation, 360 px overflow fixes, redesigned `/app` tiles & sticky sheet tabs, progressive `/app/pasang` wizard with catalog filters/progress bar/copy URL, `/app/akun` & `Usage` mobile cards + plain-Indonesian quota summary, `landing.css` capability-gated hovers & touch fixes, and upgraded `/admin` (KPI dashboard + setup checklist, `FormSheet` releases editor, filterable mobile-ready installations).
-  - **`main` (`551c6e878`, Phase 6, merged into `usecase/installer` via `bun run sync-main main`):** `viewport-fit=cover, interactive-widget=resizes-content` in `src/renderer.tsx`, mobile-native CSS baseline in `src/ui/style.css`, `overscroll-contain` + safe-area padding in drawers/sheets, `Button` press feedback & explicit transitions, snappier `Sheet`/`Dialog` timing + 44 px / 40 px close hit targets, 16 px `CommandPalette` input, and `/signup?next=...` + query-preserving `?next=` redirect continuity in `src/ui/auth.tsx`, `src/index.tsx`, and `src/ui/Shell.tsx`.
-  - Verified: `main` passes `bun run check` & `bun run test` (63/63 files, 611 passed); `usecase/installer` passes `bun run init-project --check --base main`, `bun run check`, `bun run test` (60/60 files, 578 passed), and Playwright Chromium sweep (`360×800` & `1280×800`, light & dark, 0 errors, 0 horizontal overflow).
+  - **`main` (PR #18, merged at `55b7076ad`, synced via `bun run sync-main`):** `viewport-fit=cover, interactive-widget=resizes-content` in `src/renderer.tsx`, mobile-native CSS baseline in `src/ui/style.css`, `overscroll-contain` + safe-area padding in drawers/sheets, `Button` press feedback & explicit transitions, snappier `Sheet`/`Dialog` timing + 44 px / 40 px close hit targets, 16 px `CommandPalette` input, and `/signup?next=...` + query-preserving `?next=` redirect continuity in `src/ui/auth.tsx`, `src/index.tsx`, and `src/ui/Shell.tsx`.
+  - Verified: PR #18 passed 32/32 CI checks (including all 30 `usecase/*` branches); `usecase/installer` passes `bun run init-project --check`, `bun run check`, `bun run test` (60/60 files, 578 passed), and Playwright Chromium sweep (`360×800` & `1280×800`, light & dark, 0 errors, 0 horizontal overflow).
 - **Previously pushed code (not yet deployed):**
   - Catalog card package size (`Offer.packageBytes` in `releases.ts`, `releaseSize` in `contract.ts`).
   - Accounts page (`/app/akun`), browser-encrypted token vault, and GraphQL resource usage (`Pemakaian` tab and `/app/akun?id=`): see [accounts-usage-vault.md](./accounts-usage-vault.md).
@@ -15,8 +15,8 @@ Read with `AGENTS.md` and `AGENTS.project.md`. Updated 2026-12-13.
 
 ## What is next
 
-1. **Push branches in order (when ready):**
-   - Push `main` (`551c6e878`) first (or open a PR so `.github/workflows/check-branches.yml` validates all `usecase/*` branches), then push `usecase/installer`.
+1. **Push `usecase/installer` (when ready):**
+   - Note that GitHub Actions (`check-branches.yml`) may also push an automated merge of `55b7076ad` to `origin/usecase/installer` after PR #18's merge — pull/merge if `git push` sees it.
 2. **UI/UX Phase 7 (populated-data & physical phone verification):**
    - Verify populated AppSheet, Domain stacked form, Usage mobile cards, Releases `FormSheet` icon picker, and Installations filters with real/seeded releases and installations.
    - Test on physical Android Chrome and iOS Safari over LAN IP (`bun run dev -- --host --port 5199`) for sticky hover, tap highlight, iOS 16 px input zoom, notch/home-indicator safe areas, Android keyboard resize, and overscroll containment.
@@ -34,6 +34,6 @@ Read with `AGENTS.md` and `AGENTS.project.md`. Updated 2026-12-13.
 
 ## Good to know
 
-- Run `bun run check`, `bun run test` (never `bun test`), and `bun run init-project --check --base main` (until `main` is pushed to `origin/main`).
+- Run `bun run check`, `bun run test` (never `bun test`), and `bun run init-project --check` after changes on this branch.
 - Port 8787 may be occupied locally; pass `-- --port 5199` to `bun run dev`. Local dev account: `admin` / `Password123!@#`.
 - `brand.test.ts` asserts `/login` has no `theme-color` meta before an icon is uploaded, so fallback `theme-color` tags in `src/project/head.tsx` are scoped to `/app` and `/admin`.
