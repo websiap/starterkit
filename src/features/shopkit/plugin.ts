@@ -15,6 +15,8 @@ import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
 import * as exports from './exports'
 import * as labels from './labels'
+import * as specs from './specs'
+import type { SpecTableInput } from './spec'
 import type { LabelSetInput } from './label'
 import type { ExportFilter, ExportKind } from './exports'
 import * as reports from './reports'
@@ -79,6 +81,9 @@ const plugin = definePlugin({
     shopkitStoreInvoice: read(({ sql }: RpcContext, number: string, secret: string) => orders.storeInvoice(sql, number, secret)),
     shopkitListOrders: read(({ sql }: RpcContext, search: string) => orderAdmin.listOrders(sql, search)),
     shopkitGetOrder: read(({ sql }: RpcContext, number: string) => orderAdmin.getAdminOrder(sql, number)),
+    shopkitListSpecTables: read(({ sql }: RpcContext) => specs.listSpecTables(sql)),
+    shopkitSaveSpecTable: write(({ sql }: RpcContext, input: SpecTableInput, id?: number) => specs.saveSpecTable(sql, input, id)),
+    shopkitDeleteSpecTable: write(({ sql }: RpcContext, id: number) => specs.deleteSpecTable(sql, id)),
     shopkitListLabelSets: read(({ sql }: RpcContext) => labels.listLabelSets(sql)),
     shopkitSaveLabelSet: write(({ storage }: RpcContext, input: LabelSetInput, id?: number) => labels.saveLabelSet(storage, input, id)),
     shopkitDeleteLabelSet: write(({ sql }: RpcContext, id: number) => labels.deleteLabelSet(sql, id)),

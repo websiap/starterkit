@@ -26,13 +26,13 @@ export function emptyDraft(): Draft {
   return {
     name: '', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null,
     trackStock: true, allowBackorder: false, length: null, width: null, height: null,
-    varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false,
+    varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false, specTableId: null,
     groups: [], priceRules: [blankPrice([])], resellerRules: [], stockRules: [blankStock([])], weightRules: [blankWeight([])],
   }
 }
 
 export function draftOf(product: Product): Draft {
-  const { id: _id, code: _code, createdAt: _c, updatedAt: _u, ...input } = product
+  const { id: _id, code: _code, createdAt: _c, updatedAt: _u, archivedAt: _a, ...input } = product
   return structuredClone(input)
 }
 

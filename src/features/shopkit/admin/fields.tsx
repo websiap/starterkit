@@ -7,7 +7,7 @@ import { Label } from '@/ui/components/label'
 
 export type Option = { value: string; label: string }
 
-export function Field({ id, label, error, hint, children, className }: { id: string; label: string; error?: string; hint?: string; children: ReactNode; className?: string }) {
+export function Field({ id, label, error, hint, children, className }: { id: string; label: string; error?: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return <div className={className ?? 'space-y-1.5'}>
     <Label htmlFor={id}>{label}</Label>
     {children}

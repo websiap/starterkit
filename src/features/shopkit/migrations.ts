@@ -585,4 +585,16 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   );
   CREATE INDEX shopkit_order_labels_status ON shopkit_order_labels(status_id);`,
   },
+  {
+    // Spesifikasi Produk: named tables of rows, attached to products.
+    name: 'shopkit_0024_spec_tables',
+    sql: `CREATE TABLE shopkit_spec_tables (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    rows TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  ALTER TABLE shopkit_products ADD COLUMN spec_table_id INTEGER REFERENCES shopkit_spec_tables(id) ON DELETE SET NULL;`,
+  },
 ]

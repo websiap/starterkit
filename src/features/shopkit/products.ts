@@ -46,7 +46,7 @@ function loadGroups(sql: SqlStorage, productId: number): Group[] {
 type ProductRow = {
   id: number; code: string; name: string; slug: string; description: string; visibility: Visibility; category_id: number | null; tags: string
   min_qty: number; max_qty: number | null; track_stock: number; allow_backorder: number; length: number | null; width: number | null; height: number | null
-  vary_price: number; vary_stock: number; vary_weight: number; wholesale: number; seo_title: string; seo_description: string; seo_hidden: number
+  vary_price: number; vary_stock: number; vary_weight: number; wholesale: number; seo_title: string; seo_description: string; seo_hidden: number; spec_table_id: number | null
   created_at: number; updated_at: number; archived_at: number | null
 }
 
@@ -60,7 +60,7 @@ function load(sql: SqlStorage, row: ProductRow): Product {
     minQty: row.min_qty, maxQty: row.max_qty, trackStock: !!row.track_stock, allowBackorder: !!row.allow_backorder,
     length: row.length, width: row.width, height: row.height,
     varyPrice: !!row.vary_price, varyStock: !!row.vary_stock, varyWeight: !!row.vary_weight, wholesale: !!row.wholesale,
-    seoTitle: row.seo_title, seoDescription: row.seo_description, seoHidden: !!row.seo_hidden,
+    seoTitle: row.seo_title, seoDescription: row.seo_description, seoHidden: !!row.seo_hidden, specTableId: row.spec_table_id,
     groups,
     priceRules: sql.exec('SELECT * FROM shopkit_price_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
       .map((r) => ({ opts: optsOf(r, n), minQty: r.min_qty as number, price: r.price as number, compareAt: r.compare_at as number | null, cost: r.cost as number | null })),
@@ -129,6 +129,7 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
   const errors: Record<string, string> = {}
   if (input.categoryId !== null && !sql.exec('SELECT 1 FROM shopkit_categories WHERE id = ?', input.categoryId).toArray().length) errors.categoryId = 'Kategori tidak ditemukan.'
   if (input.slug && slugTaken(sql, input.slug, id)) errors.slug = 'Slug sudah dipakai produk lain.'
+  if (input.specTableId && !sql.exec('SELECT 1 FROM shopkit_spec_tables WHERE id = ?', input.specTableId).toArray().length) errors.specTableId = 'Spesifikasi tidak ditemukan. Muat ulang halaman.'
   const oldStock = new Map(id === null ? [] : sql.exec<{ id: number; stock: number }>('SELECT id, stock FROM shopkit_stock_rules WHERE product_id = ?', id).toArray().map((r) => [r.id, r.stock]))
   if (input.stockRules.some((rule) => rule.id !== undefined && !oldStock.has(rule.id))) errors.stockRules = 'Aturan stok tidak ditemukan. Muat ulang halaman.'
   if (input.resellerRules.some((rule) => !sql.exec('SELECT 1 FROM shopkit_reseller_groups WHERE id = ?', rule.groupId).toArray().length)) errors.resellerRules = 'Grup reseller tidak ditemukan. Muat ulang halaman.'
@@ -155,6 +156,7 @@ export function saveProduct(storage: Storage, actorId: number, input: ProductInp
         // An archived product stays hidden whatever the form says, until it is restored.
         sql.exec(`UPDATE shopkit_products SET visibility = 'hidden' WHERE id = ? AND archived_at IS NOT NULL`, id), id)
 
+    sql.exec('UPDATE shopkit_products SET spec_table_id = ? WHERE id = ?', input.specTableId ?? null, productId)
     for (const table of ['shopkit_product_images', 'shopkit_variation_groups', 'shopkit_variation_options', 'shopkit_price_rules', 'shopkit_reseller_prices', 'shopkit_weight_rules']) {
       sql.exec(`DELETE FROM ${table} WHERE product_id = ?`, productId)
     }

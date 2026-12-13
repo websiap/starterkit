@@ -125,7 +125,7 @@ Rules for every step:
 ### 12. Extras chosen by the user (2026-12-13)
 - [x] Order Custom Labels: label sets of coloured statuses with a default; picked on the order, shown and filtered in
       the order list, Laporan Penjualan, and the order export.
-- [ ] Spesifikasi Produk: named spec tables attached to products, shown on the product page.
+- [x] Spesifikasi Produk: named spec tables attached to products, shown on the product page.
 - [ ] Turnstile on checkout (copy usecase/donations' widget and server check).
 - [ ] Digital products (Tipe Digital, delivery after payment); scope agreed with the user first.
 
@@ -414,3 +414,7 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   default also applies to orders nobody labelled). Label page at `/admin/order/labels` (tab Label next to Order and
   Draft); the order's sidebar picks a status per set (Riwayat records it); badges and a label filter in the order list;
   Label filter in Laporan Penjualan; the order export takes the filter and gains a Label column.
+- 2026-12-13: Phase 12 step 2, Spesifikasi Produk. `spec.ts` (pure), `specs.ts` (DO), `shopkit_0024_spec_tables`
+  (tables of label/value rows; `shopkit_products.spec_table_id`, set null when a table is deleted). Page Produk >
+  Spesifikasi (`/admin/product/specs`); the product form picks one under Kategori (`specTableId`, optional in
+  `ProductInput`, so older callers still type-check); the product page shows it under Deskripsi.

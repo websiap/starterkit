@@ -6,6 +6,8 @@ import type { CatalogCondition } from './catalog'
 import type { StoreCard, StoreProduct } from './picker'
 import { memberRules, priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
 import { getProduct, productBySlug } from './products'
+import type { SpecRow } from './spec'
+import { specOf } from './specs'
 
 export const STORE_PAGE_SIZE = 24
 export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
@@ -73,6 +75,7 @@ export function storeHome(sql: SqlStorage): StoreHome {
 export type StoreProductPage = {
   product: StoreProduct
   description: string
+  spec: { name: string; rows: SpecRow[] } | null
   category: { name: string; slug: string } | null
   seo: { title: string; description: string; noindex: boolean }
 }
@@ -91,6 +94,7 @@ export function storeProduct(sql: SqlStorage, slug: string, resellerGroup: numbe
       stock: p.stockRules.map(({ opts, stock }) => ({ opts, stock })),
     },
     description: p.description,
+    spec: specOf(sql, p.specTableId),
     category,
     seo: { title: p.seoTitle || p.name, description: p.seoDescription, noindex: p.visibility === 'link' || p.seoHidden },
   }

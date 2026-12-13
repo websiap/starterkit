@@ -27,10 +27,11 @@ import { TagsInput } from './TagsInput'
 import { NumberInput } from './NumberInput'
 import { PriceTab, ResellerTab, StockTab, WeightTab } from './RulesTab'
 import { VariationsTab } from './VariationsTab'
+import { useSpecTables } from './SpecTables'
 
 const API = '/api/admin/shopkit/products'
 const TABS = [
-  { value: 'general', label: 'General', fields: ['name', 'description', 'visibility', 'categoryId', 'tags', 'images', 'minQty', 'maxQty', 'length', 'width', 'height', 'slug', 'seoTitle', 'seoDescription'] },
+  { value: 'general', label: 'General', fields: ['name', 'description', 'visibility', 'categoryId', 'tags', 'images', 'minQty', 'maxQty', 'length', 'width', 'height', 'slug', 'seoTitle', 'seoDescription', 'specTableId'] },
   { value: 'variasi', label: 'Variasi', fields: ['groups'] },
   { value: 'harga', label: 'Harga', fields: ['priceRules'] },
   { value: 'stok', label: 'Stok', fields: ['stockRules'] },
@@ -65,6 +66,7 @@ function ProductForm({ product }: { product?: Product }) {
   const [tab, setTab] = useState('general')
   const navigate = useNavigate()
   const { data: categories = [] } = useQuery<Category[]>({ queryKey: ['/api/admin/shopkit/categories'] })
+  const { data: specTables = [] } = useSpecTables()
   // The Reseller tab appears once a reseller group exists (or the product still has reseller prices).
   const { data: resellerGroups = [] } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
   const tabs = TABS.filter((t) => t.value !== 'reseller' || resellerGroups.length > 0)
@@ -194,6 +196,10 @@ function ProductForm({ product }: { product?: Product }) {
           <Field id="categoryId" label="Kategori" error={errors.categoryId}>
             <Select id="categoryId" value={draft.categoryId === null ? '' : String(draft.categoryId)} onChange={(v) => set('categoryId', v ? Number(v) : null)}
               options={[{ value: '', label: 'Tanpa kategori' }, ...categories.map((c) => ({ value: String(c.id), label: c.name }))]} />
+          </Field>
+          <Field id="specTableId" label="Spesifikasi" error={errors.specTableId} hint={<Link className="hover:underline" to="/admin/product/specs">Kelola tabel spesifikasi</Link>}>
+            <Select id="specTableId" value={draft.specTableId ? String(draft.specTableId) : ''} onChange={(v) => set('specTableId', v ? Number(v) : null)}
+              options={[{ value: '', label: 'Tanpa spesifikasi' }, ...specTables.map((t) => ({ value: String(t.id), label: t.name }))]} />
           </Field>
           <Field id="tags" label="Tags" error={errors.tags} hint="Pisahkan dengan koma."><TagsInput id="tags" value={draft.tags} onChange={(tags) => set('tags', tags)} /></Field>
         </CardContent></Card>

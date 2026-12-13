@@ -43,5 +43,10 @@ export const GET: Handler<Env> = async (c) => {
       <h2 class="text-lg font-semibold">Deskripsi</h2>
       <div class="prose-store text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.description) }} />
     </section>}
+    {page.spec && page.spec.rows.length > 0 && <section class="max-w-3xl space-y-3 border-t pt-6">
+      <h2 class="text-lg font-semibold">Spesifikasi</h2>
+      <dl class="divide-y overflow-hidden rounded-lg border text-[15px]">{page.spec.rows.map((row) => <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 px-4 py-2.5 odd:bg-muted/40">
+        <dt class="text-muted-foreground">{row.label}</dt><dd class="whitespace-pre-line">{row.value}</dd></div>)}</dl>
+    </section>}
   </div>, { data: { product } })
 }

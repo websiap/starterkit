@@ -125,6 +125,8 @@ export type ProductInput = {
   seoTitle: string
   seoDescription: string
   seoHidden: boolean
+  /** Spesifikasi Produk shown on the page; left out means none. */
+  specTableId?: number | null
   groups: Group[]
   priceRules: PriceRule[]
   /** Prices per reseller group; a group without rules pays the normal price. */
@@ -291,6 +293,7 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
       name: name!, description: description!, visibility: visibility!, categoryId: categoryId as number | null, tags: tags!, images: images!,
       minQty: minQty!, maxQty: maxQty as number | null, trackStock, allowBackorder: bool('allowBackorder'), length, width, height,
       varyPrice, varyStock, varyWeight, wholesale, slug, seoTitle: seoTitle!, seoDescription: seoDescription!, seoHidden: bool('seoHidden'),
+      specTableId: typeof value.specTableId === 'number' && Number.isInteger(value.specTableId) && value.specTableId > 0 ? value.specTableId : null,
       groups: groups!, priceRules: priceRules!, resellerRules: resellerRules!, stockRules: stockRules!, weightRules: weightRules!,
     },
   }
