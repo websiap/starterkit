@@ -105,10 +105,10 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
   if (!row) return null
   const shipments = listShipments(sql, row.id)
   const shippedQty = shippedByPosition(shipments)
-  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number }>(
-    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams
+  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number; bundle_name: string | null }>(
+    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams, i.bundle_name
      FROM shopkit_order_items i LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.position`, row.id).toArray()
-    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty }))
+    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty, bundle: i.bundle_name }))
   const costed = items.filter((i) => i.cost !== null)
   const payments = sql.exec<PaymentReportView & { at: number }>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber,
     from_bank AS fromBank, from_name AS fromName, amount, proof, status, created_at AS at FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC`, row.id).toArray()
@@ -470,6 +470,7 @@ export function printData(sql: SqlStorage, numbers: string[]): PrintData {
 export type ItemRow = {
   position: number; product_id: number | null; product_code: string; name: string; variant: string; combo: string; sku: string; stock_rule_id: number | null
   image: string | null; price: number; compare_at: number | null; cost: number | null; grams: number; qty: number
+  bundle_name: string | null; bundle_key: string | null
 }
 
 export type NewItem = Omit<ItemRow, 'position'>
@@ -495,7 +496,7 @@ export function orderItems(sql: SqlStorage, lines: OrderEditItem[], old: ItemRow
     items.push({
       product_id: product.id, product_code: product.code, name: product.name, variant: comboLabel(product.groups, item.combo), combo: JSON.stringify(item.combo),
       sku: stockRule?.sku ?? '', stock_rule_id: stockRule?.id ?? null, image: product.images[0] ?? null, price: item.price ?? rule.price, compare_at: rule.compareAt,
-      cost: rule.cost ?? null, grams: lineGrams(weightFor(product.weightRules, item.combo) ?? 0, product, item.qty), qty: item.qty,
+      cost: rule.cost ?? null, grams: lineGrams(weightFor(product.weightRules, item.combo) ?? 0, product, item.qty), qty: item.qty, bundle_name: null, bundle_key: null,
     })
   }
   return { items }
@@ -543,8 +544,8 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
       moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
     }
     sql.exec('DELETE FROM shopkit_order_items WHERE order_id = ?', row.id)
-    items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty))
+    items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, bundle_name, bundle_key)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty, i.bundle_name, i.bundle_key))
     markDigitalItems(sql, row.id)
     if (reduced) moveOrderStock(sql, row.id, row.number, -1, 'order_edit', actorId)
 

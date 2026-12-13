@@ -5,14 +5,17 @@ import { catalogProductIds } from './catalogs'
 import type { CatalogCondition } from './catalog'
 import type { StoreCard, StoreProduct } from './picker'
 import { memberRules, priceCart, type CartInputLine, type PricedCart } from './cart-pricing'
+import type { Product } from './contract'
 import { getProduct, productBySlug } from './products'
 import type { SpecRow } from './spec'
 import { specOf } from './specs'
+import { bundleRule, storeBundles } from './bundles'
+import type { StoreBundleCard } from './bundle'
 
 export const STORE_PAGE_SIZE = 24
 export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
 export type StorePage = { items: StoreCard[]; total: number; page: number; pages: number }
-export type StoreHome = { categories: { name: string; slug: string; products: number }[]; catalogs: { name: string; slug: string; items: StoreCard[] }[]; newest: StoreCard[] }
+export type StoreHome = { categories: { name: string; slug: string; products: number }[]; catalogs: { name: string; slug: string; items: StoreCard[] }[]; newest: StoreCard[]; bundles: StoreBundleCard[] }
 
 const SOLD_OUT = 'p.track_stock = 1 AND p.allow_backorder = 0 AND p.stock_total <= 0'
 const CARD = `p.slug, p.name, p.price_min AS priceMin, p.price_max AS priceMax, (${SOLD_OUT}) AS soldOut,
@@ -69,7 +72,7 @@ export function storeHome(sql: SqlStorage): StoreHome {
   const categories = sql.exec<{ name: string; slug: string; products: number }>(`SELECT c.name, c.slug, count(p.id) AS products FROM shopkit_categories c
     JOIN shopkit_products p ON p.category_id = c.id AND ${listable(sql)} GROUP BY c.id ORDER BY c.position, c.name`).toArray()
   const newest = sql.exec<CardRow>(`SELECT ${CARD} FROM shopkit_products p WHERE ${listable(sql)} ORDER BY ${ORDER.terbaru} LIMIT 8`).toArray().map(card)
-  return { catalogs, categories, newest }
+  return { catalogs, categories, newest, bundles: storeBundles(sql).slice(0, 4) }
 }
 
 export type StoreProductPage = {
@@ -80,19 +83,24 @@ export type StoreProductPage = {
   seo: { title: string; description: string; noindex: boolean }
 }
 
+/** What the browser gets of a product to choose and price it: no cost prices or SKUs; a reseller member's group prices. */
+export function storeBuyable(p: Product, resellerGroup: number | null): StoreProduct {
+  return {
+    code: p.code, slug: p.slug, name: p.name, images: p.images, minQty: p.minQty, maxQty: p.maxQty, wholesale: p.wholesale,
+    groups: p.groups, trackStock: p.trackStock, allowBackorder: p.allowBackorder,
+    priceRules: p.priceRules.map(({ opts, minQty, price, compareAt }) => ({ opts, minQty, price, compareAt })),
+    resellerRules: memberRules(p, resellerGroup).map(({ opts, minQty, price }) => ({ opts, minQty, price })),
+    stock: p.stockRules.map(({ opts, stock }) => ({ opts, stock })),
+  }
+}
+
 /** A public or link-only product, without cost prices or SKUs; a reseller member also gets its group's prices. */
 export function storeProduct(sql: SqlStorage, slug: string, resellerGroup: number | null = null): StoreProductPage | null {
   const p = productBySlug(sql, slug)
   if (!p || p.visibility === 'hidden') return null
   const category = p.categoryId === null ? null : sql.exec<{ name: string; slug: string }>('SELECT name, slug FROM shopkit_categories WHERE id = ?', p.categoryId).toArray()[0] ?? null
   return {
-    product: {
-      code: p.code, slug: p.slug, name: p.name, images: p.images, minQty: p.minQty, maxQty: p.maxQty, wholesale: p.wholesale,
-      groups: p.groups, trackStock: p.trackStock, allowBackorder: p.allowBackorder,
-      priceRules: p.priceRules.map(({ opts, minQty, price, compareAt }) => ({ opts, minQty, price, compareAt })),
-      resellerRules: memberRules(p, resellerGroup).map(({ opts, minQty, price }) => ({ opts, minQty, price })),
-      stock: p.stockRules.map(({ opts, stock }) => ({ opts, stock })),
-    },
+    product: storeBuyable(p, resellerGroup),
     description: p.description,
     spec: specOf(sql, p.specTableId),
     category,
@@ -104,5 +112,5 @@ export function storeProduct(sql: SqlStorage, slug: string, resellerGroup: numbe
 export function storeCart(sql: SqlStorage, lines: CartInputLine[], resellerGroup: number | null = null): PricedCart {
   const cache = new Map<string, ReturnType<typeof getProduct>>()
   const find = (code: string) => { if (!cache.has(code)) cache.set(code, getProduct(sql, code)); return cache.get(code)! }
-  return priceCart(find, lines, resellerGroup)
+  return priceCart(find, lines, resellerGroup, (code) => bundleRule(sql, code))
 }

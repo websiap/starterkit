@@ -94,7 +94,7 @@ function Items({ order }: { order: AdminOrder }) {
             : <span className="grid size-12 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>}
           <div className="min-w-0 flex-1">
             {item.productCode ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${item.productCode}`}>{item.name}</Link> : <span className="font-medium">{item.name}</span>}
-            <p className="text-xs text-muted-foreground">{[item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
+            <p className="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
             <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}{item.shipped > 0 && item.shipped < item.qty && ` · ${item.shipped} terkirim`}</p>
           </div>
           <span className="tabular-nums">{rupiah(item.subtotal)}</span>

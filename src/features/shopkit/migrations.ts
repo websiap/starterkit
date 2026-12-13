@@ -659,4 +659,38 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   CREATE INDEX shopkit_abandoned_checkouts_email ON shopkit_abandoned_checkouts(email);
   CREATE INDEX shopkit_abandoned_checkouts_updated ON shopkit_abandoned_checkouts(updated_at);`,
   },
+  {
+    // Bundle: groups of products the buyer picks one from; order items remember the bundle they came in.
+    name: 'shopkit_0028_bundles',
+    sql: `CREATE TABLE shopkit_bundles (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL,
+    image TEXT,
+    visibility TEXT NOT NULL CHECK(visibility IN ('public', 'hidden')),
+    price_type TEXT NOT NULL CHECK(price_type IN ('total', 'flat', 'cut', 'percent')),
+    price_value INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE shopkit_bundle_groups (
+    bundle_id INTEGER NOT NULL REFERENCES shopkit_bundles(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    optional TEXT NOT NULL CHECK(optional IN ('no', 'checked', 'unchecked')),
+    PRIMARY KEY (bundle_id, position)
+  );
+  CREATE TABLE shopkit_bundle_options (
+    bundle_id INTEGER NOT NULL REFERENCES shopkit_bundles(id) ON DELETE CASCADE,
+    group_position INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    product_id INTEGER NOT NULL REFERENCES shopkit_products(id) ON DELETE CASCADE,
+    PRIMARY KEY (bundle_id, group_position, position)
+  );
+  CREATE INDEX shopkit_bundle_options_product ON shopkit_bundle_options(product_id);
+  ALTER TABLE shopkit_order_items ADD COLUMN bundle_name TEXT;
+  ALTER TABLE shopkit_order_items ADD COLUMN bundle_key TEXT;`,
+  },
 ]

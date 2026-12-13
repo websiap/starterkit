@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { siteTitle } from '@/features/site/title'
 import { database } from '@/server/db'
 import { storePage } from '@/features/shopkit/site/Document'
-import { Chips, ProductGrid } from '@/features/shopkit/site/parts'
+import { BundleGrid, Chips, ProductGrid } from '@/features/shopkit/site/parts'
 
 /** The storefront's home: catalogs, categories, newest products. Tampilan will make the sections configurable. */
 export const GET: Handler<Env> = async (c) => {
@@ -27,6 +27,7 @@ export const GET: Handler<Env> = async (c) => {
       <Chips items={home.categories.map((cat) => ({ label: cat.name, href: `/kategori/${cat.slug}`, active: false }))} />
     </section>}
     {home.catalogs.map((catalog) => section(catalog.name, `/katalog/${catalog.slug}`, <ProductGrid items={catalog.items} />))}
+    {home.bundles.length > 0 && section('Paket', '/paket', <BundleGrid items={home.bundles} />)}
     {home.newest.length
       ? section('Produk Terbaru', '/produk', <ProductGrid items={home.newest} />)
       : <p class="py-10 text-center text-muted-foreground">Toko sedang disiapkan. Silakan kembali lagi nanti.</p>}

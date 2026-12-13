@@ -1,4 +1,5 @@
 // Server-rendered pieces of the storefront pages (Hono JSX).
+import type { StoreBundleCard } from '../bundle'
 import type { StoreCard } from '../picker'
 import { priceRange, rupiah } from '../format'
 import { mediaUrl } from './Document'
@@ -22,6 +23,17 @@ export function ProductCard({ product }: { product: StoreCard }) {
 
 export const ProductGrid = ({ items }: { items: StoreCard[] }) =>
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">{items.map((product) => <ProductCard product={product} />)}</div>
+
+const bundlePrice = (b: StoreBundleCard) => b.priceType === 'flat' ? rupiah(b.priceValue) : b.priceType === 'cut' ? `Hemat ${rupiah(b.priceValue)}`
+  : b.priceType === 'percent' ? `Hemat ${b.priceValue}%` : 'Pilih isi paketnya'
+
+export const BundleGrid = ({ items }: { items: StoreBundleCard[] }) =>
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">{items.map((b) => <a href={`/paket/${b.slug}`} class="group flex flex-col overflow-hidden rounded-xl border bg-card transition hover:shadow-md">
+    <div class="relative aspect-square bg-muted">
+      {b.image ? <img src={mediaUrl(b.image)} alt="" loading="lazy" class="size-full object-cover transition group-hover:scale-[1.02]" /> : <div class="grid size-full place-items-center text-sm text-muted-foreground">Paket</div>}
+    </div>
+    <div class="flex flex-1 flex-col gap-1 p-3"><h3 class="line-clamp-2 text-sm leading-snug">{b.name}</h3><p class="mt-auto font-semibold">{bundlePrice(b)}</p></div>
+  </a>)}</div>
 
 export function Pager({ page, pages, href }: { page: number; pages: number; href: (page: number) => string }) {
   if (pages <= 1) return null

@@ -121,7 +121,7 @@ export const GET: Handler<Env> = async (c) => {
         <span class="size-14 shrink-0 overflow-hidden rounded-md border bg-muted">{item.image && <img src={mediaUrl(item.image)} alt="" class="size-full object-cover" />}</span>
         <div class="min-w-0 flex-1">
           {item.slug ? <a href={`/produk/${item.slug}`} class="font-medium hover:underline">{item.name}</a> : <p class="font-medium">{item.name}</p>}
-          <p class="text-xs text-muted-foreground">{[item.variant, `${item.qty} × ${rupiah(item.price)}`].filter(Boolean).join(' · ')}</p>
+          <p class="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, `${item.qty} × ${rupiah(item.price)}`].filter(Boolean).join(' · ')}</p>
         </div>
         <p class="tabular-nums">{rupiah(item.subtotal)}</p>
       </li>)}</ul>

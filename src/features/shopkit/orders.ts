@@ -1,6 +1,7 @@
 // Checkout and the buyer's view of an order. Runs only inside the Durable Object. `createOrder` checks stock,
 // prices, the rate, and the kode unik and writes the order in one synchronous transaction: two buyers racing for
 // the last unit cannot both get it.
+import { bundleRule } from './bundles'
 import { clearAbandoned } from './abandoned'
 import { downloadPath, orderDigital } from './digital'
 import { reserveAttemptKeys } from '@/features/auth/server'
@@ -71,7 +72,7 @@ function giftLines(find: (code: string) => Product | null, lines: CartInputLine[
 export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice: CheckoutChoice = NO_CHOICE): CheckoutPreview {
   const find = productFinder(sql)
   const group = resellerGroupOf(sql, customerHash)
-  const cart = priceCart(find, lines, group)
+  const cart = priceCart(find, lines, group, (code) => bundleRule(sql, code))
   const options = cart.digitalOnly ? [DIGITAL_OPTION] : district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
   const option = optionFor(options, choice.shipping)
   const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
@@ -93,7 +94,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
   return storage.transactionSync((): CheckoutResult => {
     const find = productFinder(sql)
     const group = resellerGroupOf(sql, customerHash)
-    const cart = priceCart(find, input.lines, group)
+    const cart = priceCart(find, input.lines, group, (code) => bundleRule(sql, code))
     const errors: Record<string, string> = {}
     const digitalOnly = cart.digitalOnly
     const district = digitalOnly || isDistrict(sql, input.district)
@@ -151,9 +152,10 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       const ruleIndex = product.stockRules.findIndex((rule) => matches(rule.opts, line.combo))
       const rule = ruleIndex < 0 ? null : product.stockRules[ruleIndex]!
       const price = priceFor(product.priceRules, line.combo, line.qty) // the cost stays the normal rule's
-      sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, digital)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
-      rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital)
+      sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, digital,
+        bundle_name, bundle_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
+      rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital,
+      line.bundle?.name ?? null, line.bundle ? `${line.bundle.code}:${line.bundle.key}` : null)
     })
     if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
     clearAbandoned(sql, input.abandoned, input.email)
@@ -189,8 +191,8 @@ function invoiceDigital(sql: SqlStorage, row: OrderRow): StoreInvoice['digital']
 export function storeInvoice(sql: SqlStorage, number: string, secret: string): StoreInvoice | null {
   const row = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
   if (!row || !secret || row.secret !== secret) return null
-  const items = sql.exec<{ name: string; variant: string; image: string | null; product_id: number | null; qty: number; price: number }>(
-    'SELECT name, variant, image, product_id, qty, price FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
+  const items = sql.exec<{ name: string; variant: string; bundle_name: string | null; image: string | null; product_id: number | null; qty: number; price: number }>(
+    'SELECT name, variant, bundle_name, image, product_id, qty, price FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
   const slugs = new Map(sql.exec<{ id: number; slug: string }>(`SELECT id, slug FROM shopkit_products WHERE visibility != 'hidden'
     AND id IN (SELECT product_id FROM shopkit_order_items WHERE order_id = ?)`, row.id).toArray().map((r) => [r.id, r.slug]))
   const transfer = row.payment_method === 'transfer'
@@ -199,7 +201,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     email: row.email, name: row.name, phone: row.phone, address: row.address, regionLabel: row.region_label, postalCode: row.postal_code,
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null, note: row.note,
     shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: row.payment_method,
-    items: items.map((i) => ({ name: i.name, variant: i.variant, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty })),
+    items: items.map((i) => ({ name: i.name, variant: i.variant, bundle: i.bundle_name, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty })),
     subtotal: row.subtotal, discount: row.discount, discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     shippingCost: row.shipping_cost, uniqueCode: row.unique_code, total: row.total, grams: row.grams,
     accounts: transfer ? listBankAccounts(sql).map(({ id, bank, name, number }) => ({ id: id!, bank, name, number })) : [],

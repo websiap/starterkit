@@ -28,6 +28,7 @@ export const PRODUCT_LINKS: SectionLink[] = [
   { to: '/admin/inventory', label: 'Kelola Stok' },
   { to: '/admin/product/category/list', label: 'Kategori' },
   { to: '/admin/product/catalog/list', label: 'Katalog' },
+  { to: '/admin/product/bundle/list', label: 'Bundle' },
   { to: '/admin/product/specs', label: 'Spesifikasi' },
 ]
 

@@ -56,7 +56,7 @@ function Page({ title, kind, auto, children }: { title: string; kind: PrintKind;
 }
 
 const when = (ms: number, timeZone: string) => new Intl.DateTimeFormat('id-ID', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(ms)
-const itemLabel = (i: AdminOrder['items'][number]) => <>{i.name}{i.variant && <span class="muted"> · {i.variant}</span>}{i.sku && <span class="muted small"> · SKU {i.sku}</span>}</>
+const itemLabel = (i: AdminOrder['items'][number]) => <>{i.name}{i.variant && <span class="muted"> · {i.variant}</span>}{i.sku && <span class="muted small"> · SKU {i.sku}</span>}{i.bundle && <span class="muted small"> · Paket {i.bundle}</span>}</>
 const totalLines = (o: AdminOrder): [string, string][] => [
   ['Subtotal', rupiah(o.subtotal)],
   ...(o.discount ? [['Diskon', `−${rupiah(o.discount)}`] as [string, string]] : []),

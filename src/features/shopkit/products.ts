@@ -244,7 +244,7 @@ export function digitalFilesOf(sql: SqlStorage, productId: number): DigitalFile[
 export function unusedMedia(sql: SqlStorage, keys: string[]): string[] {
   return [...new Set(keys)].filter((key) => !sql.exec(`SELECT 1 FROM shopkit_product_images WHERE key = ?1
     UNION ALL SELECT 1 FROM shopkit_couriers WHERE image = ?1 UNION ALL SELECT 1 FROM shopkit_order_payments WHERE proof = ?1
-    UNION ALL SELECT 1 FROM shopkit_digital_files WHERE key = ?1 LIMIT 1`, key).toArray().length)
+    UNION ALL SELECT 1 FROM shopkit_digital_files WHERE key = ?1 UNION ALL SELECT 1 FROM shopkit_bundles WHERE image = ?1 LIMIT 1`, key).toArray().length)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

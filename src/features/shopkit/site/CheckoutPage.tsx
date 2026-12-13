@@ -329,10 +329,10 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: 
 }) {
   return <div className="space-y-4">
     <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
-    <ul className="space-y-3">{cart.lines.map((line) => <li key={`${line.code}:${line.combo.join()}`} className="flex gap-3 text-sm">
+    <ul className="space-y-3">{cart.lines.map((line, i) => <li key={i} className="flex gap-3 text-sm">
       <span className="size-12 shrink-0 overflow-hidden rounded-md border bg-muted">{line.image && <img src={`/media/${line.image}`} alt="" className="size-full object-cover" />}</span>
       <span className="min-w-0 flex-1"><span className="line-clamp-2">{line.name}</span>
-        <span className="block text-xs text-muted-foreground">{[line.variant, `${line.qty} × ${rupiah(line.price)}`].filter(Boolean).join(' · ')}</span></span>
+        <span className="block text-xs text-muted-foreground">{[line.bundle && `Paket ${line.bundle.name}`, line.variant, `${line.qty} × ${rupiah(line.price)}`].filter(Boolean).join(' · ')}</span></span>
       <span className="tabular-nums">{rupiah(line.subtotal)}</span>
     </li>)}
     {gifts.map((line) => <li key={`gift:${line.code}`} className="flex gap-3 text-sm">

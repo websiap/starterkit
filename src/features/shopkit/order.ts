@@ -48,6 +48,8 @@ export type AdminOrderItem = {
   position: number; shipped: number
   productCode: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compareAt: number | null
   cost: number | null; grams: number; subtotal: number
+  /** The bundle the item was bought in. */
+  bundle: string | null
 }
 /** The staff order detail. */
 export type AdminOrder = {
@@ -301,7 +303,7 @@ export type OrderDiscount = { name: string; code: string; amount: number; shippi
 
 export type OrderCreated = { number: string; secret: string; url: string }
 
-export type StoreInvoiceItem = { name: string; variant: string; image: string | null; slug: string | null; qty: number; price: number; subtotal: number }
+export type StoreInvoiceItem = { name: string; variant: string; bundle: string | null; image: string | null; slug: string | null; qty: number; price: number; subtotal: number }
 export type StoreInvoice = {
   number: string; createdAt: number; expiresAt: number | null
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus

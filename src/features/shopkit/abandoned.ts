@@ -3,6 +3,7 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { enqueueMail, mailEnabled } from '@/features/mail/server'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { ABANDONED_KEEP_DAYS, recoverPath, type AbandonedCheckout, type AbandonedInput, type AbandonedItem } from './abandoned-cart'
+import { bundleRule } from './bundles'
 import { priceCart, type CartInputLine } from './cart-pricing'
 import { ABANDONED_REMINDER } from './contract'
 import { customerIdOf } from './customer-auth'
@@ -26,7 +27,7 @@ const purge = (sql: SqlStorage, now: number) => sql.exec('DELETE FROM shopkit_ab
 export function recordAbandoned(sql: SqlStorage, input: AbandonedInput, clientKey: string, customerHash: string | null, origin: string, now = Date.now()):
   { token: string | null } | { limited: string } {
   purge(sql, now)
-  const cart = priceCart(productFinder(sql), input.lines)
+  const cart = priceCart(productFinder(sql), input.lines, null, (code) => bundleRule(sql, code))
   const kept = cart.lines.filter((l) => l.problem !== 'gone' && l.problem !== 'sold_out')
   const existing = input.token ? sql.exec<{ id: number }>('SELECT id FROM shopkit_abandoned_checkouts WHERE token = ?', input.token).toArray()[0] : undefined
   if (!kept.length) {
@@ -34,7 +35,7 @@ export function recordAbandoned(sql: SqlStorage, input: AbandonedInput, clientKe
     return { token: null }
   }
   const items: AbandonedItem[] = kept.map((l) => ({ name: l.name, variant: l.variant, qty: l.qty }))
-  const lines: CartInputLine[] = kept.map((l) => ({ code: l.code, combo: l.combo, qty: l.qty }))
+  const lines: CartInputLine[] = kept.map((l) => ({ code: l.code, combo: l.combo, qty: l.qty, ...(l.bundle ? { bundle: { code: l.bundle.code, key: l.bundle.key, group: l.bundle.group } } : {}) }))
   const customerId = customerIdOf(sql, customerHash)
   if (existing) {
     // A changed cart or contact earns a new reminder.

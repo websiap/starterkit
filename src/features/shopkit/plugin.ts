@@ -3,6 +3,8 @@ import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
 import * as abandoned from './abandoned'
+import * as bundles from './bundles'
+import type { BundleInput } from './bundle'
 import type { AbandonedInput } from './abandoned-cart'
 import * as digital from './digital'
 import * as resellerSignups from './reseller-signups'
@@ -122,6 +124,12 @@ const plugin = definePlugin({
     shopkitResetPassword: write(({ storage, env }: RpcContext, token: unknown, password: unknown) => customerAuth.resetPassword(storage, env.AUTH_PEPPER, token, password)),
     shopkitLoginAs: write(({ storage }: RpcContext, staffId: number, code: string) => customerAuth.loginAs(storage, staffId, code)),
     shopkitSetCustomerPassword: write(({ storage, env }: RpcContext, staffId: number, code: string, password: unknown) => customerAuth.setPassword(storage, env.AUTH_PEPPER, staffId, code, password)),
+    shopkitBundles: read(({ sql }: RpcContext) => bundles.listBundles(sql)),
+    shopkitGetBundle: read(({ sql }: RpcContext, code: string) => bundles.getBundle(sql, code)),
+    shopkitSaveBundle: write(({ storage }: RpcContext, input: BundleInput, code: string | null) => bundles.saveBundle(storage, input, code)),
+    shopkitDeleteBundle: write(({ sql }: RpcContext, code: string) => bundles.deleteBundle(sql, code)),
+    shopkitStoreBundle: read(({ sql }: RpcContext, slug: string, customerHash: string | null) => bundles.storeBundle(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
+    shopkitStoreBundles: read(({ sql }: RpcContext) => bundles.storeBundles(sql)),
     shopkitRecordAbandoned: write((ctx: RpcContext, input: AbandonedInput, clientKey: string, customerHash: string | null, origin: string) =>
       expiry.rescheduled(ctx, abandoned.recordAbandoned(ctx.sql, input, clientKey, customerHash, origin))),
     shopkitAbandoned: read(({ sql }: RpcContext) => abandoned.listAbandoned(sql)),

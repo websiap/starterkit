@@ -141,6 +141,12 @@ Rules for every step:
 - [x] Checkout Tertinggal. Agreed with the user (2026-12-13): recorded when a buyer fills email/phone at checkout and
       does not order; staff see Order > Tertinggal (WhatsApp button, recovery link); one automatic reminder email
       after N hours (setting) with a link that restores the cart; removed once the buyer orders.
+- [x] Bundle (step 7). Agreed with the user (2026-12-13), like Berdu: a bundle has groups; in each group the buyer picks one
+      product (and variation) from the group's list; a group may be optional (offered ticked or unticked); price type
+      Total Jumlah (sum of the picks), Flat, Potongan (Rp off) or % off. Stock and weight follow the picks. Its own page.
+- [ ] Staff permissions (step 8). Agreed with the user (2026-12-13): per action, like Berdu (not per menu). The starter's system
+      pages (Staf, Pengaturan aplikasi, Logo & aplikasi, Backup) are closed to limited staff through a new admin-access
+      filter on `main` (default: today's behaviour), made first in a pull request (ask before pushing).
 
 ### Later (pick after the core, with the user)
 Courier rate provider API (Biteship or another), payment gateway (Duitku), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
@@ -475,3 +481,10 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   plugin's alarm after the delay in `shopkit.abandonedReminder` (default 3 hours, chosen on the Tertinggal page).
   `/checkout/pulihkan/:token` puts the cart and contact back and opens Checkout. Order gains a Tertinggal tab with
   WhatsApp, copy-link and delete.
+- 2026-12-13: Phase 12 step 7, Bundle. Produk > Bundle holds packages of groups (`shopkit_bundles`, `_groups`,
+  `_options`, migration 0028); `/paket` lists them, `/paket/<slug>` lets the buyer pick, and the home page shows four.
+  In the cart a bundle is its picks, one line each with `bundle {code, key, group}`; `priceCart` checks the picks,
+  keeps them at one quantity (pricing again when it changes one), and spreads the bundle's price over them, so stock,
+  weight, discounts, reports, and refunds work on ordinary lines. Picks that no longer fit sell at normal prices and
+  the cart page turns them into ordinary lines. Order items keep `bundle_name` and `bundle_key`. Reseller prices
+  count before the bundle's cut. Drafts and Edit Order cannot add a bundle.

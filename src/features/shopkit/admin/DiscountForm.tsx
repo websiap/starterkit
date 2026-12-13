@@ -28,7 +28,7 @@ import { TagsInput } from './TagsInput'
 
 const API = '/api/admin/shopkit/discounts'
 /** `code`: the product code, for the free product. */
-type Chip = { id: number; name: string; code?: string }
+export type Chip = { id: number; name: string; code?: string }
 type Form = Omit<DiscountInput, 'customerIds' | 'productIds'> & { customers: Chip[]; products: Chip[]; freeName: string | null }
 
 const TYPE_HINTS: Record<DiscountType, string> = {
@@ -190,7 +190,7 @@ function DiscountForm({ discount }: { discount?: DiscountDetail }) {
   </FormPage>
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+export function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <Card><CardHeader><CardTitle>{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}</CardHeader>
     <CardContent className="space-y-4">{children}</CardContent></Card>
 }
@@ -210,7 +210,7 @@ function Checks({ label, items, picked, onToggle }: { label: string; items: { id
 }
 
 /** A search box that adds records as chips. */
-function Chooser({ label, picked, onChange, search }: { label: string; picked: Chip[]; onChange: (chips: Chip[]) => void; search: (q: string) => Promise<Chip[]> }) {
+export function Chooser({ label, picked, onChange, search }: { label: string; picked: Chip[]; onChange: (chips: Chip[]) => void; search: (q: string) => Promise<Chip[]> }) {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t) }, [q])
