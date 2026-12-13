@@ -3,6 +3,9 @@ import type { CatalogInput } from './catalog'
 import * as catalogs from './catalogs'
 import * as couriers from './couriers'
 import * as abandoned from './abandoned'
+import type { Access } from './permissions'
+import * as staff from './staff'
+import { adminAccess } from './staff-access'
 import * as bundles from './bundles'
 import type { BundleInput } from './bundle'
 import type { AbandonedInput } from './abandoned-cart'
@@ -56,7 +59,7 @@ const plugin = definePlugin({
 
     shopkitListProducts: read(({ sql }: RpcContext, search: string) => products.listProducts(sql, search)),
     shopkitGetProduct: read(({ sql }: RpcContext, code: string) => products.getProduct(sql, code)),
-    shopkitSaveProduct: write(({ storage }: RpcContext, actorId: number, input: ProductInput, code?: string) => products.saveProduct(storage, actorId, input, code)),
+    shopkitSaveProduct: write(({ storage }: RpcContext, actorId: number, input: ProductInput, code?: string, costs = true) => products.saveProduct(storage, actorId, input, code, costs)),
     shopkitDuplicateProduct: write(({ storage }: RpcContext, actorId: number, code: string) => products.duplicateProduct(storage, actorId, code)),
     shopkitDeleteProduct: write(({ storage }: RpcContext, code: string) => products.deleteProduct(storage, code)),
     shopkitRestoreProduct: write(({ sql }: RpcContext, code: string) => products.restoreProduct(sql, code)),
@@ -124,6 +127,9 @@ const plugin = definePlugin({
     shopkitResetPassword: write(({ storage, env }: RpcContext, token: unknown, password: unknown) => customerAuth.resetPassword(storage, env.AUTH_PEPPER, token, password)),
     shopkitLoginAs: write(({ storage }: RpcContext, staffId: number, code: string) => customerAuth.loginAs(storage, staffId, code)),
     shopkitSetCustomerPassword: write(({ storage, env }: RpcContext, staffId: number, code: string, password: unknown) => customerAuth.setPassword(storage, env.AUTH_PEPPER, staffId, code, password)),
+    shopkitStaffAccess: read(({ sql }: RpcContext, userId: number) => staff.accessOf(sql, userId)),
+    shopkitStaff: read(({ sql }: RpcContext, selfId: number) => staff.listStaff(sql, selfId)),
+    shopkitSaveStaffAccess: write(({ sql }: RpcContext, actorId: number, userId: number, access: Access) => staff.saveAccess(sql, actorId, userId, access)),
     shopkitBundles: read(({ sql }: RpcContext) => bundles.listBundles(sql)),
     shopkitGetBundle: read(({ sql }: RpcContext, code: string) => bundles.getBundle(sql, code)),
     shopkitSaveBundle: write(({ storage }: RpcContext, input: BundleInput, code: string | null) => bundles.saveBundle(storage, input, code)),
@@ -190,6 +196,7 @@ const plugin = definePlugin({
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   alarm: (ctx) => expiry.runAlarm(ctx),
+  adminAccess: (env, user, request) => adminAccess(env, user, request),
 })
 export default plugin
 

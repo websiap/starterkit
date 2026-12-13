@@ -1,5 +1,10 @@
-import { BadgePercent, ChartColumn, Home, Package, Palette, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
+import { BadgePercent, ChartColumn, Home, KeyRound, Package, Palette, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { currentAccess, loadAccess } from './access-client'
+import { menuTarget } from './permissions'
+
+/** A menu whose first page is closed to this staff account opens its first open one. */
+const href = (path: string) => () => menuTarget(currentAccess(), path) ?? path
 
 // The sidebar follows Berdu's menu order. Entries join as their pages are built (PLAN.md); sub-pages of a menu are
 // tabs on its pages (SectionNav), like Berdu's second column.
@@ -11,8 +16,11 @@ export default defineClient({
     { area: 'admin', path: '/admin/reseller', label: 'Reseller', icon: BadgePercent, order: 31 },
     { area: 'admin', path: '/admin/product', label: 'Produk', icon: Package, order: 20 },
     { area: 'admin', path: '/admin/discount', label: 'Diskon', icon: Tag, order: 40 },
-    { area: 'admin', path: '/admin/report', label: 'Laporan', icon: ChartColumn, order: 50 },
+    { area: 'admin', path: '/admin/report', label: 'Laporan', icon: ChartColumn, order: 50, href: href('/admin/report') },
     { area: 'admin', path: '/admin/design', label: 'Tampilan', icon: Palette, order: 60 },
-    { area: 'admin', path: '/admin/settings/general', label: 'Pengaturan', icon: Settings, order: 70 },
+    { area: 'admin', path: '/admin/settings/general', label: 'Pengaturan', icon: Settings, order: 70, href: href('/admin/settings/general') },
+    { area: 'admin', path: '/admin/staff', label: 'Hak Akses', icon: KeyRound, order: 11, group: 'Sistem' },
   ],
+  session: async (user, area) => { if (area === 'admin' && user?.role === 'admin') await loadAccess() },
+  navVisible: (_user, path) => !path.startsWith('/admin') || menuTarget(currentAccess(), path) !== null,
 })

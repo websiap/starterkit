@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 // Diskon (`/admin/discount`): kupon (with a code) and automatic discounts, their period, usage, and status.
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
@@ -57,10 +58,10 @@ export default function DiscountList() {
   ]
   return <div className="space-y-6">
     <PageHeader title="Diskon" description="Kupon dengan kode, dan diskon otomatis yang berlaku sendiri saat syaratnya terpenuhi."
-      actions={<Button asChild><Link to="/admin/discount/new"><Plus />Tambah Diskon</Link></Button>} />
+      actions={allowed('discount.edit') && <Button asChild><Link to="/admin/discount/new"><Plus />Tambah Diskon</Link></Button>} />
     <DataTable table={table} columns={columns} rowKey={(d) => d.id} searchPlaceholder="Cari nama, kode kupon, tag…" empty="Belum ada diskon."
-      actions={(d) => <RowActions label={`Aksi untuk ${d.name}`} actions={[{ label: 'Edit', icon: Pencil, to: `/admin/discount/edit/${d.publicId}` }]}
-        danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setDeleting(d) }]} />} />
+      actions={(d) => <RowActions label={`Aksi untuk ${d.name}`} actions={[{ label: allowed('discount.edit') ? 'Edit' : 'Lihat', icon: Pencil, to: `/admin/discount/edit/${d.publicId}` }]}
+        danger={[{ label: 'Hapus', icon: Trash2, hidden: !allowed('discount.delete'), onSelect: () => setDeleting(d) }]} />} />
     <ConfirmDialog open={!!deleting} onOpenChange={(open) => { if (!open) setDeleting(null) }} destructive confirmLabel="Hapus"
       title={`Hapus diskon ${deleting?.name ?? ''}?`} description="Pesanan yang sudah memakainya tetap menyimpan nama dan potongannya."
       onConfirm={async () => { await request(`/api/admin/shopkit/discounts/${deleting!.publicId}`, 'DELETE'); toast.success('Diskon dihapus.') }} />

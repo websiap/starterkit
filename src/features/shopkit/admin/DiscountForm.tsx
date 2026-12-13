@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Diskon > Tambah / Edit (`/admin/discount/new`, `/admin/discount/edit/I-xxxxx`): Jenis Diskon, Batasi dengan Kondisi,
 // Jadwal, and Batas Penggunaan. A code makes it a kupon; without one it applies by itself when its conditions hold.
+import { allowed } from '../access-client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -104,7 +105,7 @@ function DiscountForm({ discount }: { discount?: DiscountDetail }) {
   const toggle = (key: 'groupIds' | 'catalogIds' | 'categoryIds', id: number, on: boolean) => set(key, on ? [...form[key], id] : form[key].filter((x) => x !== id))
   return <FormPage title={saved ? saved.name : 'Tambah Diskon'} back={{ to: '/admin/discount', label: 'Diskon' }} dirty={dirty} busy={busy}
     status={saved && <span className="text-xs text-muted-foreground">Dipakai {saved.uses} kali</span>}
-    actions={[{ id: 'save', label: 'Simpan', primary: true }]} onAction={(action, leave) => void save(action, leave)}>
+    actions={allowed('discount.edit') ? [{ id: 'save', label: 'Simpan', primary: true }] : []} onAction={(action, leave) => void save(action, leave)}>
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-4">
         <Section title="Informasi">

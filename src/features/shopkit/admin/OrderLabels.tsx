@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Order > Label (`/admin/order/labels`): Order Custom Labels. Also the pieces other pages use: the coloured badge, the
 // order's status pickers, and the list/report filter.
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
@@ -73,7 +74,7 @@ export function OrderLabelPicker({ number, labels }: { number: string; labels: O
     return <label key={set.id} className="flex items-center gap-2">
       <span className="w-24 shrink-0 truncate text-muted-foreground">{set.name}</span>
       <span className={cn('size-2.5 shrink-0 rounded-full', status ? DOT[status.color] : 'border')} aria-hidden />
-      <select className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" disabled={busy} value={current ?? ''}
+      <select className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" disabled={busy || !allowed('order.edit')} value={current ?? ''}
         onChange={(e) => void choose(Number(e.target.value))}>
         {current === null && <option value="">Belum ada</option>}
         {set.statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}

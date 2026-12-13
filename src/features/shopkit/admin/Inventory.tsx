@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { allowed } from '../access-client'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { History } from 'lucide-react'
@@ -32,12 +33,12 @@ export default function Inventory() {
   ]
   return <div className="space-y-6">
     <PageHeader title="Kelola Stok" description="Tambah stok saat barang datang, atau setel angkanya setelah menghitung ulang. Setiap perubahan tercatat."
-      actions={<Button variant="outline" asChild><Link to="/admin/product/stock/all/all"><History />Riwayat Stok</Link></Button>} />
+      actions={allowed('report.stock') && <Button variant="outline" asChild><Link to="/admin/product/stock/all/all"><History />Riwayat Stok</Link></Button>} />
     <SectionNav links={PRODUCT_LINKS} label="Menu produk" />
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari produk atau SKU…" empty="Belum ada produk yang dilacak stoknya."
       actions={(row) => <div className="flex justify-end gap-1">
-        <Button size="sm" variant="outline" onClick={() => setAdjusting({ row, mode: 'add' })}>Tambah</Button>
-        <Button size="sm" variant="ghost" onClick={() => setAdjusting({ row, mode: 'set' })}>Setel</Button>
+        {allowed('product.stock') && <><Button size="sm" variant="outline" onClick={() => setAdjusting({ row, mode: 'add' })}>Tambah</Button>
+        <Button size="sm" variant="ghost" onClick={() => setAdjusting({ row, mode: 'set' })}>Setel</Button></>}
       </div>} />
     {adjusting && <AdjustDialog key={`${adjusting.row.id}-${adjusting.mode}`} adjusting={adjusting} onClose={() => setAdjusting(null)} />}
   </div>

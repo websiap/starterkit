@@ -2,6 +2,8 @@
 // Payment actions on an order (Berdu's): Tandai Terbayar, Konfirmasi Pembayaran / Belum Dibayar for a buyer's report,
 // Tolak Order, Tandai Expired, Ubah Metode, Ubah Total, and the rate of a Menunggu Ongkir order. The server decides
 // what each state allows; `paymentChoices` only hides what it would refuse.
+import { paymentPermission } from '../permissions'
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { rupiah } from '@/features/shopkit/format'
@@ -20,8 +22,10 @@ type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_
 const NOT_SENT = ['unshipped', 'packed']
 const WAITING = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
 
-/** The actions an order's state allows, in the order they are offered. */
-export function paymentChoices(o: Facts): PaymentDialog[] {
+/** The actions an order's state and the staff account's access allow, in the order they are offered. */
+export const paymentChoices = (o: Facts) => stateChoices(o).filter((choice) => allowed(paymentPermission(choice)))
+
+function stateChoices(o: Facts): PaymentDialog[] {
   const s = o.payment_status
   const choices: PaymentDialog[] = []
   if (s === 'awaiting_shipping_cost' || (s === 'cod' && o.shipping_cost === null)) choices.push('shipping_cost')

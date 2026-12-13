@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CircleCheck, Clock, Eye, PackageCheck, Truck, XCircle } from 'lucide-react'
@@ -71,7 +72,7 @@ export default function OrderList() {
       icon, hidden: !choices.includes(dialog) || (dialog === 'paid' && order.payment_status === 'confirmable'), onSelect: () => setChosen({ order, dialog }) })
     return <RowActions label={`Aksi untuk ${order.number}`}
       actions={[{ label: 'Lihat detail', icon: Eye, to: `/admin/order/detail/${encodeURIComponent(order.number)}` },
-        { label: 'Kirim Barang', icon: PackageCheck, to: `/admin/order/fullfill/${encodeURIComponent(order.number)}`, hidden: !canShip(order.payment_status, order.shipping_status) },
+        { label: 'Kirim Barang', icon: PackageCheck, to: `/admin/order/fullfill/${encodeURIComponent(order.number)}`, hidden: !allowed('order.shipping') || !canShip(order.payment_status, order.shipping_status) },
         item('shipping_cost', Truck), item('paid', CircleCheck), item('expire', Clock)]}
       danger={[item('reject', XCircle)]} />
   }
@@ -98,7 +99,7 @@ export default function OrderList() {
       {selected.length > 0 && <>
         <span className="font-medium">{selected.length} order dipilih</span>
         <PrintMenu numbers={selected} label="Print" />
-        <Button size="sm" variant="outline" disabled={!packable.length} onClick={() => void packSelected()}>Telah Dipacking{packable.length ? ` (${packable.length})` : ''}</Button>
+        {allowed('order.shipping') && <Button size="sm" variant="outline" disabled={!packable.length} onClick={() => void packSelected()}>Telah Dipacking{packable.length ? ` (${packable.length})` : ''}</Button>}
         <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Hapus pilihan</Button>
       </>}
     </div>

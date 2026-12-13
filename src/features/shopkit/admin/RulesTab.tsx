@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { allowed } from '../access-client'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { PRODUCT_LIMITS, type Group, type Opts } from '@/features/shopkit/contract'
@@ -71,7 +72,7 @@ export function PriceTab({ draft, setDraft, error }: { draft: Draft; setDraft: (
       {draft.wholesale && <Value id={`price-${i}-min`} label="Jumlah minimal"><NumberInput id={`price-${i}-min`} value={rule.minQty} onChange={(minQty) => update({ ...rule, minQty })} /></Value>}
       <Value id={`price-${i}-price`} label="Harga (Rp)"><NumberInput id={`price-${i}-price`} value={rule.price} onChange={(price) => update({ ...rule, price })} /></Value>
       <Value id={`price-${i}-compare`} label="Harga coret (Rp)"><NumberInput id={`price-${i}-compare`} value={rule.compareAt} onChange={(compareAt) => update({ ...rule, compareAt })} /></Value>
-      <Value id={`price-${i}-cost`} label="Harga modal (Rp)"><NumberInput id={`price-${i}-cost`} value={rule.cost} onChange={(cost) => update({ ...rule, cost })} /></Value>
+      {allowed('product.cost') && <Value id={`price-${i}-cost`} label="Harga modal (Rp)"><NumberInput id={`price-${i}-cost`} value={rule.cost} onChange={(cost) => update({ ...rule, cost })} /></Value>}
     </>} />
 }
 

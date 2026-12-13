@@ -693,4 +693,14 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   ALTER TABLE shopkit_order_items ADD COLUMN bundle_name TEXT;
   ALTER TABLE shopkit_order_items ADD COLUMN bundle_key TEXT;`,
   },
+  {
+    // Hak akses staf: a row limits a staff account to these permissions (a JSON list); no row is full access.
+    name: 'shopkit_0029_staff_access',
+    sql: `CREATE TABLE shopkit_staff_access (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    permissions TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );`,
+  },
 ]

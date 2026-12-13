@@ -5,6 +5,8 @@ import { sessionToken } from '@/features/auth/http'
 import { rupiah } from '@/features/shopkit/format'
 import { ADMIN_PAYMENT_LABELS, isPrintKind, PRINT_LABELS, PRINT_MAX, SHIPPING_STATUS_LABELS, type AdminOrder, type PrintKind } from '@/features/shopkit/order'
 import type { PrintData } from '@/features/shopkit/order-admin'
+import { can, type Access } from '@/features/shopkit/permissions'
+import { NO_ACCESS } from '@/features/shopkit/staff-access'
 import { database } from '@/server/db'
 
 // Print pages for staff (outside the /admin SPA, like usecase/ulaslink's QR sheet): `?type=invoice|slip|thermal`
@@ -15,6 +17,7 @@ export const GET: Handler<Env> = async (c) => {
   const { user } = await db.authStatus(sessionToken(c))
   if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path + new URL(c.req.url).search)}`)
   if (user.role !== 'admin') return c.redirect('/app')
+  if (!can(await db.shopkitStaffAccess(user.id) as Access, 'order.view')) return c.html(<Page title="Tidak punya akses" kind="invoice" auto={false}><p class="empty">{NO_ACCESS}</p></Page>, 403)
   const type = c.req.query('type')
   const numbers = (c.req.queries('n') ?? []).filter((n) => n.length <= 40).slice(0, PRINT_MAX)
   const data = isPrintKind(type) && numbers.length ? await db.shopkitPrintData(numbers) : null

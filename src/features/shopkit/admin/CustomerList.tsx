@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 // Pelanggan (`/admin/customer?type=`; Berdu's `/admin/customers` redirects): tabs Semua / Bisa Login / Tamu / Manual, search, Total Belanja.
+import { allowed } from '../access-client'
 import { Link } from 'react-router-dom'
 import { Eye, Pencil, Plus } from 'lucide-react'
 import { CUSTOMER_TABS, CUSTOMER_TYPE_LABELS, type CustomerSummary } from '@/features/shopkit/customer'
@@ -29,13 +30,13 @@ export default function CustomerList() {
   const type = table.extra.type ?? ''
   return <div className="space-y-6">
     <PageHeader title="Pelanggan" description="Pembeli yang pernah checkout (Tamu), yang punya akun (Bisa Login), dan yang ditambahkan staf (Manual)."
-      actions={<><ExportMenu files={[{ kind: 'customers', label: 'Semua pelanggan' }]} /><Button asChild><Link to="/admin/customer/new"><Plus />Tambah Pelanggan</Link></Button></>} />
+      actions={<><ExportMenu files={[{ kind: 'customers', label: 'Semua pelanggan' }]} />{allowed('customer.edit') && <Button asChild><Link to="/admin/customer/new"><Plus />Tambah Pelanggan</Link></Button>}</>} />
     <div role="tablist" aria-label="Tipe pelanggan" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {CUSTOMER_TABS.map((t) => <Button key={t.value} role="tab" aria-selected={type === t.value} size="sm" className="shrink-0"
         variant={type === t.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ type: t.value })}>{t.label}</Button>)}
     </div>
     <DataTable table={table} columns={columns} rowKey={(c) => c.id} searchPlaceholder="Cari nama, email, telepon, tag…" empty="Belum ada pelanggan di sini."
       actions={(c) => <RowActions label={`Aksi untuk ${c.name}`} actions={[
-        { label: 'Lihat detail', icon: Eye, to: `/admin/customer/${c.code}/detail` }, { label: 'Edit', icon: Pencil, to: `/admin/customer/${c.code}/edit` }]} />} />
+        { label: 'Lihat detail', icon: Eye, to: `/admin/customer/${c.code}/detail` }, { label: 'Edit', icon: Pencil, hidden: !allowed('customer.edit'), to: `/admin/customer/${c.code}/edit` }]} />} />
   </div>
 }

@@ -3,13 +3,14 @@ import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
 import { invalidRequest, notFound } from '@/features/shopkit/http'
 import { parseOrderEdit } from '@/features/shopkit/order'
+import { accessOf, orderFor } from '@/features/shopkit/staff-access'
 import { database } from '@/server/db'
 
 /** Detail Order. */
 export const GET: Handler<Env> = async (c) => {
   const number = c.req.param('number') ?? ''
   const order = number.length <= 40 ? await database(c.env).shopkitGetOrder(number) : null
-  return order ? c.json(order) : notFound(c, 'Pesanan')
+  return order ? c.json(orderFor(await accessOf(c), order)) : notFound(c, 'Pesanan')
 }
 
 /** Edit Order: the whole form (order.ts `OrderEdit`), while the order is unpaid and not sent. */

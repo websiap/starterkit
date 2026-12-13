@@ -2,6 +2,8 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { EXPORT_KINDS, type ExportKind } from '@/features/shopkit/exports'
 import { notFound } from '@/features/shopkit/http'
+import { exportPermissions } from '@/features/shopkit/permissions'
+import { refuse } from '@/features/shopkit/staff-access'
 import { toCsv, toXlsx } from '@/features/shopkit/table-file'
 import { database } from '@/server/db'
 
@@ -12,6 +14,8 @@ const FILE_NAMES: Record<ExportKind, string> = { orders: 'order', products: 'pro
 export const GET: Handler<Env> = async (c) => {
   const kind = c.req.param('kind') as ExportKind
   if (!Object.hasOwn(EXPORT_KINDS, kind)) return notFound(c, 'Export')
+  const refused = await refuse(c, ...exportPermissions(kind))
+  if (refused) return refused
   const format = c.req.query('format') === 'xlsx' ? 'xlsx' : 'csv'
   const date = (key: string) => { const v = c.req.query(key) ?? ''; return DATE.test(v) ? v : '' }
   const db = database(c.env)

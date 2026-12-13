@@ -99,3 +99,5 @@ export type HomeFigures = {
   week: { total: number; orders: number }
   needs: { confirmable: number; unshipped: number; refund: number }
 }
+/** The figures a staff account may see; null for the others. */
+export type HomeView = { [K in keyof HomeFigures]: HomeFigures[K] | null }

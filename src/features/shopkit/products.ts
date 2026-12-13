@@ -116,13 +116,23 @@ export function refreshStockTotal(sql: SqlStorage, productId: number) {
 
 export type SaveResult = { product: Product; unusedImages: string[] } | FieldErrors | null
 
+/** The form of staff who may not see cost prices: each price rule keeps the cost stored for its options (and quantity). */
+function withStoredCosts(sql: SqlStorage, input: ProductInput, code?: string): ProductInput {
+  const stored = code === undefined ? [] : getProduct(sql, code)?.priceRules ?? []
+  return { ...input, priceRules: input.priceRules.map((rule) => {
+    const same = stored.filter((r) => r.opts.join() === rule.opts.join())
+    return { ...rule, cost: (same.find((r) => r.minQty === rule.minQty) ?? same[0])?.cost ?? null }
+  }) }
+}
+
 /**
  * Creates a product (`code` undefined) or replaces one's form. Answers null for an unknown code. Stock rules keep
  * their ids (orders and history point at them); each change of a rule's stock is written to the history.
  * `unusedImages` are the images this save dropped that no product uses any more: the route deletes them from R2.
  */
-export function saveProduct(storage: Storage, actorId: number, input: ProductInput, code?: string): SaveResult {
+export function saveProduct(storage: Storage, actorId: number, form: ProductInput, code?: string, costs = true): SaveResult {
   const { sql } = storage
+  const input = costs ? form : withStoredCosts(sql, form, code)
   const existing = code === undefined ? null : sql.exec<{ id: number }>('SELECT id FROM shopkit_products WHERE code = ?', code).toArray()[0]
   if (code !== undefined && !existing) return null
   const id = existing?.id ?? null

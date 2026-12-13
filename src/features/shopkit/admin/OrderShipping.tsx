@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The detail page's Pengiriman box: shipments with their resi, and Berdu's shipping actions. Kirim Barang has its own
 // page (OrderFulfill), at Berdu's address /admin/order/fullfill/:number.
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -42,7 +43,7 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
           <p className="text-muted-foreground">{shipment.items.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}</p>
           <p className="text-xs text-muted-foreground">{time.format(new Date(shipment.at))}{shipment.actor && ` · ${shipment.actor}`}</p>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => setEditing(shipment)}>Ubah Nomor Resi</Button>
+        {allowed('order.shipping') && <Button size="sm" variant="ghost" onClick={() => setEditing(shipment)}>Ubah Nomor Resi</Button>}
       </li>)}
     </ul>}
     {order.return && <div className="space-y-0.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
@@ -52,14 +53,14 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
       <p className="text-xs text-amber-900/70">Dikirim {time.format(new Date(order.return.at))}{order.return.actor && ` · ${order.return.actor}`}
         {order.return.receivedAt !== null && ` · diterima ${time.format(new Date(order.return.receivedAt))}${order.return.restocked ? ', stok dikembalikan' : ''}`}</p>
     </div>}
-    <div className="flex flex-wrap gap-2">
+    {allowed('order.shipping') && <div className="flex flex-wrap gap-2">
       {canShip(order.paymentStatus, s) && <Button size="sm" asChild><Link to={`/admin/order/fullfill/${encodeURIComponent(order.number)}`}>Kirim Barang</Link></Button>}
       {payable && s === 'unshipped' && <Button size="sm" variant="outline" onClick={() => setDialog('pack')}>Telah Dipacking</Button>}
       {s === 'shipped' && <Button size="sm" variant="outline" onClick={() => setDialog('delivered')}>Tandai Sampai</Button>}
       {canReturn(s) && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/return/${encodeURIComponent(order.number)}`}>Retur Barang</Link></Button>}
       {s === 'return_sent' && <Button size="sm" onClick={() => setDialog('return_received')}>Retur Diterima</Button>}
       {(s === 'partial' || s === 'shipped') && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDialog('cancel_shipment')}>Batalkan Pengiriman</Button>}
-    </div>
+    </div>}
     <ConfirmDialog open={dialog === 'pack'} onOpenChange={(open) => { if (!open) setDialog(null) }} confirmLabel="Telah Dipacking"
       title="Tandai sudah dipacking?" description="Order pindah ke tab Sudah Dipacking." onConfirm={() => run({ action: 'pack' }, 'Ditandai sudah dipacking.')} />
     <ConfirmDialog open={dialog === 'delivered'} onOpenChange={(open) => { if (!open) setDialog(null) }} confirmLabel="Tandai Sampai"

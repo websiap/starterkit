@@ -1,0 +1,181 @@
+// Hak akses staf (pure): what a limited staff account may do, per action, and which permission each admin API route
+// and page needs. The Worker asks `routeAccess` for every /api/admin request (staff-access.ts); the browser uses
+// `can` and `pageAllowed` only to hide what the API would refuse. A route missing here is refused to limited staff.
+
+export const PERMISSION_GROUPS = [
+  { label: 'Order', items: [
+    { key: 'order.view', label: 'Lihat order', hint: 'Daftar, detail, print, dan Checkout Tertinggal.' },
+    { key: 'order.create', label: 'Buat order', hint: 'Draft dan duplikat order.' },
+    { key: 'order.edit', label: 'Edit order', hint: 'Barang, alamat, stok order, label, dan catatan staf.' },
+    { key: 'order.payment', label: 'Konfirmasi pembayaran', hint: 'Tandai Terbayar, Belum Dibayar, ubah metode dan total, isi ongkir.' },
+    { key: 'order.cancel', label: 'Tolak order', hint: 'Tolak Order dan Tandai Expired.' },
+    { key: 'order.refund', label: 'Refund' },
+    { key: 'order.shipping', label: 'Kirim barang', hint: 'Packing, resi, retur, dan produk digital.' },
+    { key: 'order.settings', label: 'Atur label dan pengingat', hint: 'Daftar label order, pengingat Checkout Tertinggal.' },
+  ] },
+  { label: 'Produk', items: [
+    { key: 'product.view', label: 'Lihat produk dan stok' },
+    { key: 'product.create', label: 'Tambah produk', hint: 'Termasuk duplikat.' },
+    { key: 'product.edit', label: 'Edit produk', hint: 'Termasuk harga dan stok di formulir produk.' },
+    { key: 'product.delete', label: 'Hapus produk' },
+    { key: 'product.stock', label: 'Ubah stok', hint: 'Di halaman Kelola Stok.' },
+    { key: 'product.cost', label: 'Lihat harga modal dan laba', hint: 'Di produk, order, dan laporan.' },
+    { key: 'product.organize', label: 'Atur kategori, katalog, dan spesifikasi' },
+    { key: 'product.bundle', label: 'Atur bundle' },
+  ] },
+  { label: 'Pelanggan', items: [
+    { key: 'customer.view', label: 'Lihat pelanggan' },
+    { key: 'customer.edit', label: 'Tambah dan edit pelanggan' },
+    { key: 'customer.delete', label: 'Hapus pelanggan' },
+    { key: 'customer.login', label: 'Login sebagai pelanggan', hint: 'Termasuk mengubah password pelanggan.' },
+    { key: 'reseller.manage', label: 'Atur reseller', hint: 'Grup, formulir, dan persetujuan pendaftaran.' },
+  ] },
+  { label: 'Diskon', items: [
+    { key: 'discount.view', label: 'Lihat diskon' },
+    { key: 'discount.edit', label: 'Tambah dan edit diskon' },
+    { key: 'discount.delete', label: 'Hapus diskon' },
+  ] },
+  { label: 'Laporan dan data', items: [
+    { key: 'report.sales', label: 'Laporan penjualan', hint: 'Termasuk angka penjualan di Home.' },
+    { key: 'report.stock', label: 'Riwayat stok' },
+    { key: 'report.email', label: 'Riwayat email' },
+    { key: 'data.export', label: 'Export data', hint: 'Untuk data yang boleh dilihat.' },
+  ] },
+  { label: 'Tampilan dan pengaturan', items: [
+    { key: 'design.templates', label: 'Template email dan WhatsApp' },
+    { key: 'settings.general', label: 'Pengaturan general' },
+    { key: 'settings.payment', label: 'Pengaturan pembayaran', hint: 'Termasuk rekening tujuan transfer.' },
+    { key: 'settings.shipping', label: 'Pengaturan pengiriman' },
+  ] },
+] as const satisfies readonly { label: string; items: readonly { key: string; label: string; hint?: string }[] }[]
+
+export type Permission = (typeof PERMISSION_GROUPS)[number]['items'][number]['key']
+export const PERMISSIONS: readonly Permission[] = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key))
+
+/** A staff account's access. `full` (today's default) opens everything, the system pages and Hak Akses included. */
+export type Access = { full: boolean; permissions: readonly Permission[] }
+export const FULL_ACCESS: Access = { full: true, permissions: [] }
+export type StaffMember = { id: number; username: string; name: string; active: boolean; self: boolean } & Access
+
+export const can = (access: Access, ...any: Permission[]) => access.full || any.some((p) => access.permissions.includes(p))
+
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view' }
+
+/** Known permissions once each, in list order, with the `view` that any other permission of the same records needs. */
+export function withViews(keys: readonly unknown[]): Permission[] {
+  const set = new Set<unknown>(keys)
+  for (const key of PERMISSIONS) if (set.has(key) && VIEWS[key.split('.')[0]!]) set.add(VIEWS[key.split('.')[0]!]!)
+  return PERMISSIONS.filter((p) => set.has(p))
+}
+
+export function parseAccess(value: unknown): Access | null {
+  const v = value as { full?: unknown; permissions?: unknown } | null
+  if (!v || typeof v !== 'object' || typeof v.full !== 'boolean' || !Array.isArray(v.permissions) || v.permissions.length > 200) return null
+  if (!v.permissions.every((p) => (PERMISSIONS as readonly unknown[]).includes(p))) return null
+  return { full: v.full, permissions: v.full ? [] : withViews(v.permissions) }
+}
+
+/** Who may use a route: any staff account, only full access, or one of these permissions. */
+export type RouteAccess = 'staff' | 'full' | readonly Permission[]
+
+const PAYMENT: readonly Permission[] = ['order.payment', 'order.cancel', 'order.refund']
+// Methods and path under /api/admin/shopkit; `*` is one segment. GETs that only fill a picker or a form (couriers,
+// categories, labels, regions) are open to every staff account; the first match wins.
+const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
+  ['GET', 'access', 'staff'],
+  ['GET', 'staff', 'full'], ['PUT', 'staff/*', 'full'],
+  ['GET', 'home', 'staff'],
+  ['GET', 'orders', ['order.view']], ['POST', 'orders/print-marks', ['order.view']],
+  ['GET', 'orders/*', ['order.view']], ['PUT', 'orders/*', ['order.edit']],
+  ['POST', 'orders/*/payment', PAYMENT], ['POST', 'orders/*/shipping', ['order.shipping']], ['POST', 'orders/*/digital', ['order.shipping']],
+  ['POST', 'orders/*/duplicate', ['order.create']], ['POST', 'orders/*/label', ['order.edit']], ['PUT', 'orders/*/note', ['order.edit']],
+  ['POST', 'orders/*/stock', ['order.edit']], ['GET', 'orders/*/whatsapp', ['order.view']],
+  ['GET POST', 'drafts', ['order.create']], ['GET PUT DELETE', 'drafts/*', ['order.create']], ['POST', 'drafts/*/finalize', ['order.create']],
+  ['GET', 'abandoned', ['order.view']], ['PUT', 'abandoned', ['order.settings']], ['DELETE', 'abandoned/*', ['order.edit']],
+  ['GET', 'order-labels', 'staff'], ['POST', 'order-labels', ['order.settings']], ['PUT DELETE', 'order-labels/*', ['order.settings']],
+  // Order, discount, and bundle forms pick products and customers too.
+  ['GET', 'products', ['product.view', 'order.create', 'order.edit', 'discount.edit', 'product.bundle']], ['POST', 'products', ['product.create']],
+  ['GET', 'products/*', ['product.view', 'order.create', 'order.edit', 'discount.edit', 'product.bundle']],
+  ['PUT', 'products/*', ['product.edit']], ['DELETE', 'products/*', ['product.delete']],
+  ['POST', 'products/*/duplicate', ['product.create']], ['POST', 'products/*/restore', ['product.edit']],
+  ['POST', 'digital-files', ['product.create', 'product.edit']],
+  ['POST', 'media', ['product.create', 'product.edit', 'product.bundle', 'settings.shipping']],
+  ['GET', 'inventory', ['product.view']], ['POST', 'inventory/*', ['product.stock']],
+  ['GET', 'categories', 'staff'], ['POST', 'categories', ['product.organize']], ['POST', 'categories/order', ['product.organize']], ['PUT DELETE', 'categories/*', ['product.organize']],
+  ['GET', 'catalogs', 'staff'], ['POST', 'catalogs', ['product.organize']], ['POST', 'catalogs/preview', ['product.organize']], ['GET PUT DELETE', 'catalogs/*', ['product.organize']],
+  ['GET', 'specs', 'staff'], ['POST', 'specs', ['product.organize']], ['PUT DELETE', 'specs/*', ['product.organize']],
+  ['GET POST', 'bundles', ['product.bundle']], ['GET PUT DELETE', 'bundles/*', ['product.bundle']],
+  ['GET', 'customers', ['customer.view', 'order.create', 'discount.edit']], ['POST', 'customers', ['customer.edit']],
+  ['GET', 'customers/*', ['customer.view', 'order.create']], ['PUT', 'customers/*', ['customer.edit']], ['DELETE', 'customers/*', ['customer.delete']],
+  ['POST', 'customers/*/login-as', ['customer.login']], ['PUT', 'customers/*/password', ['customer.login']],
+  ['GET', 'resellers', 'staff'], ['POST', 'resellers', ['reseller.manage']], ['PUT DELETE', 'resellers/*', ['reseller.manage']],
+  ['GET', 'reseller-applications', ['reseller.manage']], ['POST', 'reseller-applications/*', ['reseller.manage']], ['GET PUT', 'reseller-form', ['reseller.manage']],
+  ['GET', 'discounts', ['discount.view']], ['POST', 'discounts', ['discount.edit']],
+  ['GET', 'discounts/*', ['discount.view']], ['PUT', 'discounts/*', ['discount.edit']], ['DELETE', 'discounts/*', ['discount.delete']],
+  ['GET', 'reports/sales', ['report.sales']], ['GET', 'stock-history', ['report.stock']],
+  ['GET', 'email-log', ['report.email']], ['GET', 'email-log/*', ['report.email']], ['GET', 'export/*', ['data.export']],
+  ['GET', 'email-templates', ['design.templates']], ['PUT DELETE', 'email-templates/*', ['design.templates']], ['POST', 'email-templates/*/test', ['design.templates']],
+  ['GET', 'whatsapp-templates', 'staff'], ['POST', 'whatsapp-templates', ['design.templates']], ['PUT DELETE', 'whatsapp-templates/*', ['design.templates']],
+  ['GET', 'general', 'staff'], ['PUT', 'general', ['settings.general']],
+  ['GET', 'payment', 'staff'], ['PUT', 'payment', ['settings.payment']],
+  ['GET', 'shipping', 'staff'], ['PUT', 'shipping', ['settings.shipping']], ['GET', 'shipping/quote', 'staff'],
+  ['GET', 'couriers', 'staff'], ['POST', 'couriers', ['settings.shipping']], ['GET PUT DELETE', 'couriers/*', ['settings.shipping']],
+  ['GET', 'regions', 'staff'], ['PUT', 'regions', ['settings.shipping']], ['POST', 'regions/sync', ['settings.shipping', 'settings.general']],
+  ['GET', 'regions/search', 'staff'], ['GET', 'regions/*', 'staff'],
+]
+const API = '/api/admin/shopkit/'
+const matches = (pattern: string, path: string) => {
+  const a = pattern.split('/'), b = path.split('/')
+  return a.length === b.length && a.every((part, i) => (part === '*' ? b[i] !== '' : part === b[i]))
+}
+
+/** What a request needs. Null: no rule, so limited staff are refused (the starter's own admin routes, `/mcp`, a new route). */
+export function routeAccess(method: string, path: string): RouteAccess | null {
+  if (!path.startsWith(API)) return null
+  const rest = path.slice(API.length)
+  return ROUTES.find(([methods, pattern]) => methods.split(' ').includes(method === 'HEAD' ? 'GET' : method) && matches(pattern, rest))?.[2] ?? null
+}
+export const routeAllowed = (access: Access, method: string, path: string) => {
+  if (access.full) return true
+  const need = routeAccess(method, path)
+  return need === 'staff' || (Array.isArray(need) && can(access, ...need))
+}
+
+/** The one permission a payment action on an order needs (the route itself is open to any of the three). */
+export const paymentPermission = (action: string): Permission =>
+  action === 'reject' || action === 'expire' ? 'order.cancel' : ['refund', 'reject_refund', 'cancel_refund'].includes(action) ? 'order.refund' : 'order.payment'
+
+/** An export needs the records' own view; the price file holds cost prices. */
+export const exportPermissions = (kind: string): Permission[] =>
+  kind === 'orders' ? ['order.view'] : kind === 'customers' ? ['customer.view'] : kind === 'prices' ? ['product.view', 'product.cost'] : ['product.view']
+
+// Pages by path, for the sidebar and the section tabs. A menu shows when one of its pages does.
+const PAGES: Record<string, RouteAccess> = {
+  '/admin': 'staff',
+  '/admin/order/list': ['order.view'], '/admin/order/draft/list': ['order.create'], '/admin/order/abandoned': ['order.view'], '/admin/order/labels': ['order.settings'],
+  '/admin/product/list': ['product.view'], '/admin/inventory': ['product.view'], '/admin/product/category/list': ['product.organize'],
+  '/admin/product/catalog/list': ['product.organize'], '/admin/product/bundle/list': ['product.bundle'], '/admin/product/specs': ['product.organize'],
+  '/admin/customer': ['customer.view'],
+  '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
+  '/admin/discount': ['discount.view'],
+  '/admin/report/sales': ['report.sales'], '/admin/product/stock/all/all': ['report.stock'], '/admin/report/email': ['report.email'],
+  '/admin/design/email': ['design.templates'], '/admin/design/whatsapp': ['design.templates'],
+  '/admin/settings/general': ['settings.general'], '/admin/settings/payment': ['settings.payment'], '/admin/settings/shipping': ['settings.shipping'],
+}
+/** The sidebar entries that stand for several pages, in tab order. */
+const MENUS: Record<string, string[]> = {
+  '/admin/order': ['/admin/order/list'],
+  '/admin/product': ['/admin/product/list'],
+  '/admin/reseller': ['/admin/reseller/list'],
+  '/admin/report': ['/admin/report/sales', '/admin/product/stock/all/all', '/admin/report/email'],
+  '/admin/design': ['/admin/design/email'],
+  '/admin/settings/general': ['/admin/settings/general', '/admin/settings/payment', '/admin/settings/shipping'],
+}
+/** Whether a page is open to this access; one not listed (Staf, Backup, Hak Akses) needs full access. */
+export function pageAllowed(access: Access, path: string): boolean {
+  const need = PAGES[path]
+  return access.full || need === 'staff' || (Array.isArray(need) && can(access, ...need))
+}
+/** The page a sidebar entry opens: its first open one, or null when none is. */
+export const menuTarget = (access: Access, path: string): string | null =>
+  access.full ? path : (MENUS[path] ?? [path]).find((page) => pageAllowed(access, page)) ?? null

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
+import { allowed } from '../access-client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -35,8 +36,8 @@ export default function OrderDetail() {
   return <div className="space-y-6">
     <PageHeader back={BACK} title={`#${order.number}`} description={`${order.buyer.name} · ${time.format(new Date(order.createdAt))}`}
       actions={<div className="flex flex-wrap items-center gap-1.5"><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /><PrintMenu numbers={[order.number]} />
-        {editable(order) && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/edit/${encodeURIComponent(order.number)}`}>Edit Order</Link></Button>}
-        <DuplicateButton number={order.number} /></div>} />
+        {editable(order) && allowed('order.edit') && <Button size="sm" variant="outline" asChild><Link to={`/admin/order/edit/${encodeURIComponent(order.number)}`}>Edit Order</Link></Button>}
+        {allowed('order.create') && <DuplicateButton number={order.number} />}</div>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <PaymentBox order={order} />
@@ -85,7 +86,7 @@ function Items({ order }: { order: AdminOrder }) {
   return <Tabs defaultValue="items" className="rounded-xl border bg-card">
     <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
       <h2 className="font-medium">Pesanan</h2>
-      <TabsList><TabsTrigger value="items">Rincian</TabsTrigger><TabsTrigger value="profit">Laba</TabsTrigger></TabsList>
+      <TabsList><TabsTrigger value="items">Rincian</TabsTrigger>{allowed('product.cost') && <TabsTrigger value="profit">Laba</TabsTrigger>}</TabsList>
     </div>
     <TabsContent value="items" className="m-0">
       <ul className="divide-y">
@@ -209,7 +210,7 @@ function DigitalRow({ order, sentAt }: { order: AdminOrder; sentAt: number | nul
   return <Row label="Produk Digital">
     <div className="flex items-center justify-between gap-2">
       <span>{sentAt ? `Dikirim ${time.format(new Date(sentAt))}` : paid ? 'Belum dikirim' : 'Dikirim otomatis saat Terbayar'}</span>
-      {paid && <Button size="sm" variant="ghost" className="h-7" onClick={() => setOpen(true)}>{sentAt ? 'Kirim Ulang' : 'Kirim'}</Button>}
+      {paid && allowed('order.shipping') && <Button size="sm" variant="ghost" className="h-7" onClick={() => setOpen(true)}>{sentAt ? 'Kirim Ulang' : 'Kirim'}</Button>}
     </div>
     <ConfirmDialog open={open} onOpenChange={setOpen} confirmLabel="Kirim Email" title="Kirim produk digital ke pembeli?"
       description={`Email berisi file, link, dan catatan produk digital dikirim ke ${order.buyer.email || 'pembeli'}. Pembeli juga bisa membukanya kapan saja di halaman invoice.`}
@@ -224,7 +225,7 @@ function StockRow({ order }: { order: AdminOrder }) {
   const [open, setOpen] = useState(false)
   const reduced = order.stockStatus === 'reduced'
   const failed = ['failed', 'rejected', 'cancelled', 'expired', 'refunded'].includes(order.paymentStatus)
-  const canAct = reduced || !failed
+  const canAct = (reduced || !failed) && allowed('order.edit')
   return <Row label="Stok">
     <div className="flex items-center justify-between gap-2">
       <span>{reduced ? 'Telah Dikurangi' : 'Belum Dikurangi'}</span>
@@ -262,6 +263,7 @@ function StaffNote({ order }: { order: AdminOrder }) {
     try { await request(`/api/admin/shopkit/orders/${encodeURIComponent(order.number)}/note`, 'PUT', { note }); toast.success('Catatan disimpan.') }
     catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan catatan.') } finally { setBusy(false) }
   }
+  if (!allowed('order.edit')) return note ? <Row label="Catatan staf"><p className="whitespace-pre-line">{note}</p></Row> : null
   return <Row label="Catatan staf">
     <Textarea rows={3} maxLength={STAFF_NOTE_MAX} placeholder="Hanya terlihat oleh staf." value={note} onChange={(e) => setNote(e.target.value)} />
     {note !== order.staffNote && <Button size="sm" className="mt-2" disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}Simpan Catatan</Button>}

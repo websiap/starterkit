@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Tambah / Edit Produk, with Berdu's tabs: General, Variasi, Harga, Stok, Berat. The combination panel on the right
 // shows what every variation resolves to while the staff edits the rules.
+import { allowed } from '../access-client'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -114,10 +115,10 @@ function ProductForm({ product }: { product?: Product }) {
   return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code} · <Link className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</Link></> : 'Isi detail produk, lalu atur variasi bila ada.'}
     back={{ to: '/admin/product/list', label: 'Produk' }} dirty={dirty} busy={busy}
     status={saved && <Badge variant={saved.visibility === 'public' ? 'default' : 'secondary'}>{VISIBILITY_LABELS[saved.visibility]}</Badge>}
-    actions={[{ id: 'save', label: 'Simpan', primary: true }, { id: 'new', label: 'Simpan & tambah baru' }]} onAction={(id, leave) => void save(id, leave)}>
+    actions={!allowed(saved ? 'product.edit' : 'product.create') ? [] : [{ id: 'save', label: 'Simpan', primary: true }, ...(allowed('product.create') ? [{ id: 'new', label: 'Simpan & tambah baru' }] : [])]} onAction={(id, leave) => void save(id, leave)}>
     {saved?.archivedAt && <Alert className="mb-6"><AlertDescription className="flex flex-wrap items-center justify-between gap-3">
       <span>Produk ini diarsipkan karena sudah pernah dipesan: tersembunyi dari toko dan daftar produk. Pulihkan untuk menjualnya lagi.</span>
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => void restore()}><ArchiveRestore />Pulihkan</Button>
+      {allowed('product.edit') && <Button size="sm" variant="outline" disabled={busy} onClick={() => void restore()}><ArchiveRestore />Pulihkan</Button>}
     </AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Tabs value={tab} onValueChange={setTab} className="min-w-0">
@@ -143,7 +144,7 @@ function ProductForm({ product }: { product?: Product }) {
               ? <div className="grid gap-4 sm:grid-cols-3">
                 <Field id="price" label="Harga (Rp)" error={errors.priceRules}><NumberInput id="price" value={price.price} onChange={(v) => generalPrice({ price: v })} /></Field>
                 <Field id="compareAt" label="Harga coret (Rp)" hint="Harga sebelum diskon."><NumberInput id="compareAt" value={price.compareAt} onChange={(v) => generalPrice({ compareAt: v })} /></Field>
-                <Field id="cost" label="Harga modal (Rp)" hint="Untuk laporan laba."><NumberInput id="cost" value={price.cost} onChange={(v) => generalPrice({ cost: v })} /></Field>
+                {allowed('product.cost') && <Field id="cost" label="Harga modal (Rp)" hint="Untuk laporan laba."><NumberInput id="cost" value={price.cost} onChange={(v) => generalPrice({ cost: v })} /></Field>}
               </div>
               : <p className="text-sm text-muted-foreground">Harga {draft.varyPrice ? 'bervariasi' : 'grosir'}: atur di tab <button type="button" className="text-primary underline" onClick={() => setTab('harga')}>Harga</button>.</p>}
             <div className="mt-4 grid gap-4 sm:grid-cols-3">

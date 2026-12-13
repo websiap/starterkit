@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Laporan > Penjualan (`/admin/report/sales`) and a product's report (`/admin/product/detail/:code`): period, Data,
 // filters, the chart, and breakdowns by product, variation, customer, and province.
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
@@ -32,6 +33,9 @@ const PRESETS: { label: string; range: (today: string) => [string, string] }[] =
 const DAY_LABEL = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const MONTH_LABEL = new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 const pointLabel = (key: string) => key.length === 7 ? MONTH_LABEL.format(new Date(`${key}-01T00:00:00Z`)) : DAY_LABEL.format(new Date(`${key}T00:00:00Z`))
+
+const { profit: _profit, ...rest } = REPORT_DATA_LABELS
+const dataWithoutProfit = rest as typeof REPORT_DATA_LABELS
 
 export default function SalesReportPage() {
   return <div className="space-y-6">
@@ -76,7 +80,7 @@ function Report({ product }: { product: string | null }) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[9.5rem_9.5rem_minmax(12rem,1.4fr)_repeat(3,minmax(0,1fr))]">
         <div className="space-y-1.5"><Label htmlFor="from">Dari</Label><Input id="from" type="date" value={from} max={to} onChange={(e) => e.target.value && setRange([e.target.value, to])} /></div>
         <div className="space-y-1.5"><Label htmlFor="to">Sampai</Label><Input id="to" type="date" value={to} min={from} onChange={(e) => e.target.value && setRange([from, e.target.value])} /></div>
-        <Select id="data" label="Data" value={data} labels={REPORT_DATA_LABELS} onChange={setData} />
+        <Select id="data" label="Data" value={data} labels={allowed('product.cost') ? REPORT_DATA_LABELS : dataWithoutProfit} onChange={setData} />
         <Select id="payment" label="Status Pembayaran" value={payment} labels={REPORT_PAYMENT_LABELS} onChange={setPayment} />
         <Select id="shipping" label="Status Pengiriman" value={shipping} labels={REPORT_SHIPPING_LABELS} onChange={setShipping} />
         <Select id="method" label="Metode" value={method} labels={REPORT_METHOD_LABELS} onChange={setMethod} />
@@ -91,7 +95,7 @@ function Report({ product }: { product: string | null }) {
           <Stat label={REPORT_DATA_LABELS[data]} value={fmt(report.totals.value)} strong />
           <Stat label="Order" value={formatNumber(report.totals.orders)} note={`${formatNumber(report.totals.qty)} barang`} />
           <Stat label={product ? 'Penjualan produk' : 'Harga Total'} value={rupiah(report.totals.total)} note={product ? 'Setelah diskon' : 'Termasuk ongkir dan kode unik'} />
-          <Stat label="Laba dikurangi Diskon" value={rupiah(report.totals.profit)} note="Dari barang yang punya harga modal" />
+          {allowed('product.cost') && <Stat label="Laba dikurangi Diskon" value={rupiah(report.totals.profit)} note="Dari barang yang punya harga modal" />}
         </div>
         <section className="space-y-3 rounded-xl border bg-card p-4">
           <h2 className="font-medium">{REPORT_DATA_LABELS[data]} per {report.bucket === 'day' ? 'hari' : 'bulan'}</h2>

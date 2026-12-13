@@ -1,12 +1,16 @@
 /** @jsxImportSource react */
 // The Export button of the order, product, and customer lists: each file as CSV or XLSX (a plain download link).
+import { exportPermissions } from '../permissions'
+import { allowed } from '../access-client'
 import { ChevronDown, Download } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 
 export type ExportFile = { kind: string; label: string; query?: string }
 
-export function ExportMenu({ files }: { files: ExportFile[] }) {
+export function ExportMenu({ files: all }: { files: ExportFile[] }) {
+  const files = allowed('data.export') ? all.filter((file) => exportPermissions(file.kind).every((p) => allowed(p))) : []
+  if (!files.length) return null
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button variant="outline"><Download />Export<ChevronDown /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="min-w-56">

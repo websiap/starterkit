@@ -22,17 +22,15 @@ Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.t
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
 order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 10 is done (Laporan Penjualan, per-product report, Home figures, CSV/XLSX export); products that orders name are archived instead of deleted. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (787 passed, 7 skipped).
+`check` and `test` are green (795 passed, 7 skipped).
 
 ## Next
 
-Phase 12 step 7 (Bundle) is done. Next is step 8, staff permissions per action: it needs an admin-access filter on `main`
-first (pull request; ask before pushing), see PLAN.md.
-That change is written and tested but not pushed: branch `feat/admin-access` (worktree `../websiap-starterkit-admin-access`)
-adds the `adminAccess` plugin hook and the client's `navVisible`. Once it is on `main` and synced, build in shopkit: a
-permission list per action, a table per user (no row = full access, so today's staff keep theirs), the route-to-permission
-map (an unmapped `/api/admin` path is refused to limited staff), hidden entries and buttons, `/admin/order/print` (a public
-route that checks access itself), and a Hak Akses page. Phase 11 (Import from Berdu) is put
+Phase 12 steps 7 (Bundle) and 8 (Hak Akses staf) are done. Step 8 is on the local branch `wip/shopkit-staff`, which
+contains `feat/admin-access` (pull request #17 on `main`, all checks green). Once #17 is merged: run `bun run sync-main` there,
+check `bun run init-project --check`, and fast-forward `usecase/shopkit` to it. Then ask the user what is next.
+A new `/api/admin/shopkit` route needs a rule in `permissions.ts`. Local staff account `kasir` is a limited one for checks.
+Phase 11 (Import from Berdu) is put
 off by the user. Local data now holds the bundle Paket Outfit Santai, the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer
 Dewi Lestari (dewi.reseller@example.com / Dewi-Reseller-2026), approved into group Agen; reseller signup is open; one Checkout Tertinggal record (Rina Wati, the ebook).
 

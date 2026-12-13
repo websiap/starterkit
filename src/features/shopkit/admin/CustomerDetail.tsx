@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Pelanggan > detail (`/admin/customer/:code/detail`): Ringkasan (contact, type, Total Belanja, tags, notes,
 // addresses) and its orders.
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -34,10 +35,10 @@ export default function CustomerDetail() {
   return <div className="space-y-6">
     <PageHeader title={name} back={back} description={`${c.code} · terdaftar ${time.format(new Date(c.createdAt))}`}
       actions={<div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => void loginAs(c.code)}><LogIn />Login Sebagai Pelanggan</Button>
-        <Button variant="outline" onClick={() => { setPassword(''); setPasswordError('') }}><KeyRound />Ubah Password</Button>
-        <Button variant="outline" asChild><Link to={`/admin/customer/${c.code}/edit`}><Pencil />Edit</Link></Button>
-        <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(true)}><Trash2 />Hapus</Button></div>} />
+        {allowed('customer.login') && <><Button variant="outline" onClick={() => void loginAs(c.code)}><LogIn />Login Sebagai Pelanggan</Button>
+        <Button variant="outline" onClick={() => { setPassword(''); setPasswordError('') }}><KeyRound />Ubah Password</Button></>}
+        {allowed('customer.edit') && <Button variant="outline" asChild><Link to={`/admin/customer/${c.code}/edit`}><Pencil />Edit</Link></Button>}
+        {allowed('customer.delete') && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(true)}><Trash2 />Hapus</Button>}</div>} />
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="space-y-6"><section className="rounded-xl border bg-card">
         <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>

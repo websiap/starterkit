@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Order > Tertinggal (`/admin/order/abandoned`): checkouts with an email or phone that did not become orders. Staff can
 // follow up on WhatsApp or send the recovery link; one reminder email goes out by itself after the chosen delay.
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -30,7 +31,7 @@ export default function AbandonedList() {
   return <div className="space-y-6">
     <PageHeader title="Checkout Tertinggal" description="Pembeli yang sudah mengisi email atau nomor WhatsApp di checkout tetapi belum membuat pesanan. Hilang sendiri begitu mereka memesan, atau setelah 30 hari." />
     <SectionNav links={ORDER_LINKS} label="Menu order" />
-    {data && <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
+    {data && allowed('order.settings') && <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
       <span className="font-medium">Email pengingat</span>
       <div className="w-48"><Select id="reminder" value={data.reminder} options={ABANDONED_REMINDER} onChange={(v) => void setReminder(v)} /></div>
       <span className="text-muted-foreground">setelah perubahan terakhir, sekali saja. Atur isinya di <Link to="/admin/design/email" className="underline">Template Email</Link> (Checkout Tertinggal).</span>
@@ -51,7 +52,7 @@ export default function AbandonedList() {
         <div className="flex gap-1">
           {wa && <Button size="sm" variant="outline" asChild><a href={wa} target="_blank" rel="noopener"><MessageCircle />WhatsApp</a></Button>}
           <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard.writeText(link(a)).then(() => toast.success('Link pemulihan disalin.'))}><Copy />Salin Link</Button>
-          <Button size="icon" variant="ghost" className="size-8 text-destructive" aria-label="Hapus" onClick={() => setRemoving(a)}><Trash2 /></Button>
+          {allowed('order.edit') && <Button size="icon" variant="ghost" className="size-8 text-destructive" aria-label="Hapus" onClick={() => setRemoving(a)}><Trash2 /></Button>}
         </div>
       </li>
     })}</ul>}

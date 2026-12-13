@@ -144,7 +144,7 @@ Rules for every step:
 - [x] Bundle (step 7). Agreed with the user (2026-12-13), like Berdu: a bundle has groups; in each group the buyer picks one
       product (and variation) from the group's list; a group may be optional (offered ticked or unticked); price type
       Total Jumlah (sum of the picks), Flat, Potongan (Rp off) or % off. Stock and weight follow the picks. Its own page.
-- [ ] Staff permissions (step 8). Agreed with the user (2026-12-13): per action, like Berdu (not per menu). The starter's system
+- [x] Staff permissions (step 8). Agreed with the user (2026-12-13): per action, like Berdu (not per menu). The starter's system
       pages (Staf, Pengaturan aplikasi, Logo & aplikasi, Backup) are closed to limited staff through a new admin-access
       filter on `main` (default: today's behaviour), made first in a pull request (ask before pushing).
 
@@ -488,3 +488,11 @@ counter, provider online booking and tracking, Berdu API import, Turnstile on ch
   weight, discounts, reports, and refunds work on ordinary lines. Picks that no longer fit sell at normal prices and
   the cart page turns them into ordinary lines. Order items keep `bundle_name` and `bundle_key`. Reseller prices
   count before the bundle's cut. Drafts and Edit Order cannot add a bundle.
+- 2026-12-13: Phase 12 step 8, Hak Akses staf. Sistem > Hak Akses gives each staff account full access or a list of
+  permissions per action (`permissions.ts`, 31 in 6 groups); `shopkit_staff_access` (migration 0029) holds the limited
+  ones, so an account without a row is full. The starter's new `adminAccess` hook asks `routeAccess` for every
+  `/api/admin` request: a route without a rule is refused to limited staff (a test checks every shopkit route has one),
+  which closes Staf, Pengaturan aplikasi, Logo, Backup, and the admin MCP tools. Payment actions and exports check more
+  in their route; `/admin/order/print` checks itself. Without `product.cost`, cost prices and profit are removed from
+  answers, and saving a product keeps the stored cost. The browser hides menus (`navVisible`), tabs, and buttons. Nobody
+  can limit their own account; when no full account is left, the oldest active staff account counts as full.

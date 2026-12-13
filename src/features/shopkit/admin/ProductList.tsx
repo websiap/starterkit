@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArchiveRestore, Copy, ExternalLink, ImageOff, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -75,7 +76,7 @@ export default function ProductList() {
 
   return <div className="space-y-6">
     <PageHeader title="Produk" description="Semua produk toko. Harga, stok, dan berat bisa berbeda per variasi."
-      actions={<><ExportMenu files={PRODUCT_EXPORTS} /><Button asChild><Link to="/admin/product/new"><Plus />Tambah Produk</Link></Button></>} />
+      actions={<><ExportMenu files={PRODUCT_EXPORTS} />{allowed('product.create') && <Button asChild><Link to="/admin/product/new"><Plus />Tambah Produk</Link></Button>}</>} />
     <SectionNav links={PRODUCT_LINKS} label="Menu produk" />
 
     <div role="tablist" aria-label="Status produk" className="flex flex-wrap gap-2">
@@ -86,15 +87,15 @@ export default function ProductList() {
     <DataTable table={table} columns={columns} rowKey={(product) => product.id} searchPlaceholder="Cari nama produk…"
       empty={archive ? 'Arsip kosong. Produk yang sudah pernah dipesan masuk ke sini saat dihapus.' : 'Belum ada produk. Mulai dengan Tambah Produk.'}
       actions={(product) => archive ? <RowActions label={`Aksi untuk ${product.name}`} actions={[
-          { label: 'Pulihkan', icon: ArchiveRestore, onSelect: () => void restore(product) },
+          { label: 'Pulihkan', icon: ArchiveRestore, hidden: !allowed('product.edit'), onSelect: () => void restore(product) },
           { label: 'Lihat', icon: Pencil, to: `/admin/product/edit/${product.code}` },
         ]} /> : <RowActions label={`Aksi untuk ${product.name}`}
         actions={[
-          { label: 'Edit', icon: Pencil, to: `/admin/product/edit/${product.code}` },
-          { label: 'Duplikat', icon: Copy, onSelect: () => void duplicate(product) },
+          { label: allowed('product.edit') ? 'Edit' : 'Lihat', icon: Pencil, to: `/admin/product/edit/${product.code}` },
+          { label: 'Duplikat', icon: Copy, hidden: !allowed('product.create'), onSelect: () => void duplicate(product) },
           { label: 'Lihat di toko', icon: ExternalLink, to: `/produk/${product.slug}`, external: true, hidden: product.visibility === 'hidden' },
         ]}
-        danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(product) }]} />} />
+        danger={[{ label: 'Hapus', icon: Trash2, hidden: !allowed('product.delete'), onSelect: () => setRemoving(product) }]} />} />
 
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus “${removing?.name ?? ''}”?`}
