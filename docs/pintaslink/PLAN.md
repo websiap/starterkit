@@ -28,9 +28,9 @@ Result: create a link, share it, change its destination.
 
 Result: a printable QR for each link.
 
-- [ ] Add `uqr`; pure `qr.ts` for SVG and PNG. Tests: decode the output with `jsqr` (a dev dependency, as `usecase/event` has), contrast rule, the `?q` marker.
-- [ ] QR style on the link (`PATCH`) with validation on the server.
-- [ ] `/app/qr` grid, style editor, downloads.
+- [x] Add `uqr`; pure `qr.ts` for SVG and PNG. Tests: decode the output with `jsqr` (a dev dependency, as `usecase/event` has), contrast rule, the `?q` marker.
+- [x] QR style on the link (`PATCH`) with validation on the server.
+- [x] `/app/qr` grid, style editor, downloads.
 - [ ] Scan a printed and an on-screen code with a real Android phone and iPhone.
 
 ## Phase 3: recording visits

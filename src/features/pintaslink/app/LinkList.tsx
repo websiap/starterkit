@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, Copy, CornerDownRight, ExternalLink, Pencil, Plus, Power, PowerOff, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Copy, CornerDownRight, ExternalLink, Pencil, Plus, Power, PowerOff, QrCode, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Link, LinkState } from '@/features/pintaslink/contract'
 import { Badge } from '@/ui/components/badge'
@@ -14,6 +14,7 @@ import { RowActions } from '@/ui/RowActions'
 import { date, request } from '@/ui/shared'
 import { LinkFilters } from './LinkFilters'
 import { LinkSheet } from './LinkSheet'
+import { QrSheet } from './QrSheet'
 import { ReadyDialog } from './ReadyDialog'
 import { API, copy, STATE_LABELS, useBase, withoutScheme } from './shared'
 
@@ -26,6 +27,7 @@ export default function LinkList() {
   const [params, setParams] = useSearchParams()
   const [editing, setEditing] = useState<Link | null>(null)
   const [removing, setRemoving] = useState<Link | null>(null)
+  const [showing, setShowing] = useState<Link | null>(null)
   const [ready, setReady] = useState<Link | null>(null)
   const base = useBase()
   // `?baru=1` opens the form, for the command palette and the home page.
@@ -62,6 +64,7 @@ export default function LinkList() {
       actions={(link) => <RowActions label={`Aksi untuk ${link.title}`}
         actions={[
           { label: 'Edit', icon: Pencil, onSelect: () => setEditing(link) },
+          { label: 'QR Code', icon: QrCode, onSelect: () => setShowing(link) },
           { label: 'Buka link', icon: ExternalLink, to: `${base}/${link.code}`, external: true, hidden: link.state === 'off' },
           { label: 'Arsipkan', icon: Archive, onSelect: () => void setState(link, 'archived'), hidden: link.state !== 'active' },
           { label: 'Keluarkan dari arsip', icon: ArchiveRestore, onSelect: () => void setState(link, 'active'), hidden: link.state !== 'archived' },
@@ -72,7 +75,8 @@ export default function LinkList() {
 
     {creating && <LinkSheet open onOpenChange={setCreating} onSaved={(link) => { setCreating(false); setReady(link) }} />}
     {editing && <LinkSheet key={editing.id} link={editing} open onOpenChange={(open) => { if (!open) setEditing(null) }} onSaved={() => { setEditing(null); toast.success('Link disimpan.') }} />}
-    <ReadyDialog link={ready} onClose={() => setReady(null)} />
+    {showing && <QrSheet key={showing.id} link={showing} onClose={() => setShowing(null)} />}
+    <ReadyDialog link={ready} onClose={() => setReady(null)} onQr={() => { setShowing(ready); setReady(null) }} />
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus permanen"
       title={`Hapus “${removing?.title ?? ''}”?`}
       description="Link dan QR-nya berhenti bekerja, statistiknya ikut terhapus, dan kodenya tidak bisa dipakai lagi. Untuk sekadar merapikan daftar, arsipkan saja."

@@ -3,18 +3,18 @@
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { CODE_ALPHABET, CODE_LENGTH, dayStart, addDays, hostOf, isDay, RESERVED_CODES, type Link, type LinkInput, type LinkPatch, type Zone } from './contract'
+import { CODE_ALPHABET, CODE_LENGTH, dayStart, addDays, hostOf, isDay, QR_DEFAULT, RESERVED_CODES, type Link, type LinkInput, type LinkPatch, type Zone } from './contract'
 
 export type LinkResult = { link: Link } | { error: string; status: 400 | 404 | 409 }
 export type Resolved = { id: number; destination: string } | 'gone' | null
 
-type Row = Omit<Link, 'tags'> & { tags: string }
+type Row = Omit<Link, 'tags' | 'qr'> & { tags: string; qr_style: string }
 
 // `char(31)` (unit separator) never appears in a tag typed in a form field.
 const SOURCE = `(SELECT l.*, l.code || ' ' || l.title || ' ' || l.destination AS haystack,
   coalesce((SELECT group_concat(tag, char(31)) FROM pintaslink_tags WHERE link_id = l.id), '') AS tags
   FROM pintaslink_links l WHERE l.deleted_at IS NULL)`
-const COLUMNS = 'id, code, destination, title, state, tags, created_at, updated_at'
+const COLUMNS = 'id, code, destination, title, state, tags, qr_style, created_at, updated_at'
 
 const LIST: ListSpec = {
   search: 'haystack',
@@ -23,7 +23,8 @@ const LIST: ListSpec = {
   facets: { state: { column: 'state', values: { active: 'active', archived: 'archived', off: 'off' } } },
 }
 
-const toLink = (row: Row): Link => ({ ...row, tags: row.tags ? row.tags.split('\x1f') : [] })
+const toLink = ({ qr_style, tags, ...row }: Row): Link =>
+  ({ ...row, tags: tags ? tags.split('\x1f') : [], qr: { ...QR_DEFAULT, ...JSON.parse(qr_style) as Partial<Link['qr']> } })
 const missing = { error: 'Link tidak ditemukan.', status: 404 } as const
 
 /** `search`: the request's query string (q, sort, page, size, state, tag, from, to). Archived links show only when asked for. */
@@ -117,8 +118,8 @@ export function updateLink(storage: DurableObjectStorage, id: number, patch: Lin
   return storage.transactionSync((): LinkResult => {
     const destination = patch.destination ?? current.destination
     const title = patch.title === undefined ? current.title : patch.title || hostOf(destination)
-    sql.exec('UPDATE pintaslink_links SET destination = ?, title = ?, state = ?, updated_at = ? WHERE id = ?',
-      destination, title, patch.state ?? current.state, new Date().toISOString(), id)
+    sql.exec('UPDATE pintaslink_links SET destination = ?, title = ?, state = ?, qr_style = ?, updated_at = ? WHERE id = ?',
+      destination, title, patch.state ?? current.state, JSON.stringify(patch.qr ?? current.qr), new Date().toISOString(), id)
     if (patch.tags) saveTags(sql, id, patch.tags)
     return { link: getLink(sql, id)! }
   })

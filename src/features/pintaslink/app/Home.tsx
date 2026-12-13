@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
+import { QrSheet } from './QrSheet'
 import { ReadyDialog } from './ReadyDialog'
 import { API, copy, useBase, withoutScheme } from './shared'
 
@@ -19,6 +20,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState<Link | null>(null)
+  const [showing, setShowing] = useState<Link | null>(null)
   const { data: recent } = useQuery<ListPage<Link>>({ queryKey: [`${API}/links?size=5`] })
   const base = useBase()
 
@@ -54,6 +56,7 @@ export default function Home() {
         </li>)}</ul>
       </CardContent>
     </Card>
-    <ReadyDialog link={ready} onClose={() => setReady(null)} />
+    {showing && <QrSheet key={showing.id} link={showing} onClose={() => setShowing(null)} />}
+    <ReadyDialog link={ready} onClose={() => setReady(null)} onQr={() => { setShowing(ready); setReady(null) }} />
   </div>
 }

@@ -10,13 +10,20 @@ export type Link = {
   title: string
   state: LinkState
   tags: string[]
+  qr: QrStyle
   created_at: string
   updated_at: string
 }
 
+/** How a link's QR code looks. `margin` is the quiet zone in modules; the standard asks for 4. */
+export type QrStyle = { fg: string; bg: string; margin: number; ecc: 'L' | 'M' | 'Q' | 'H' }
+export const QR_DEFAULT: QrStyle = { fg: '#000000', bg: '#ffffff', margin: 4, ecc: 'M' }
+export const QR_MARGIN = { min: 0, recommended: 4, max: 10 } as const
+export const QR_MIN_CONTRAST = 4.5
+
 export type LinkInput = { destination: string; title: string; tags: string[]; /** '' asks for an automatic code. */ code: string }
 /** What an edit may change. The code never changes: it may be printed somewhere. */
-export type LinkPatch = Partial<Pick<Link, 'destination' | 'title' | 'tags' | 'state'>>
+export type LinkPatch = Partial<Pick<Link, 'destination' | 'title' | 'tags' | 'state' | 'qr'>>
 
 export const LINK_LIMITS = { destination: 2048, title: 200, tags: 10, tag: 30, codeMin: 3, codeMax: 50 } as const
 
@@ -88,6 +95,27 @@ function parseTags(value: unknown): Parsed<string[]> {
   return { ok: true, value: list }
 }
 
+/** WCAG relative luminance of `#rrggbb`. */
+function luminance(color: string): number {
+  const [r, g, b] = [1, 3, 5].map(at => {
+    const channel = parseInt(color.slice(at, at + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Many scanners fail on light codes over a dark ground and on weak contrast, so both are refused. */
+export function parseQrStyle(value: unknown): Parsed<QrStyle> {
+  if (!isObject(value)) return fail('Gaya QR tidak valid.')
+  const { fg, bg, margin, ecc } = value
+  const color = (text: unknown): text is string => typeof text === 'string' && /^#[0-9a-f]{6}$/i.test(text)
+  if (!color(fg) || !color(bg)) return fail('Warna QR tidak valid.')
+  if (typeof margin !== 'number' || !Number.isInteger(margin) || margin < QR_MARGIN.min || margin > QR_MARGIN.max) return fail(`Tepi QR harus ${QR_MARGIN.min}–${QR_MARGIN.max}.`)
+  if (ecc !== 'L' && ecc !== 'M' && ecc !== 'Q' && ecc !== 'H') return fail('Ketahanan QR tidak valid.')
+  if ((luminance(bg) + 0.05) / (luminance(fg) + 0.05) < QR_MIN_CONTRAST) return fail('QR sulit dibaca kamera: warna kode harus jauh lebih gelap dari latarnya.')
+  return { ok: true, value: { fg: fg.toLowerCase(), bg: bg.toLowerCase(), margin, ecc } }
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
 export function parseLinkInput(value: unknown): Parsed<LinkInput> {
@@ -115,6 +143,7 @@ export function parseLinkPatch(value: unknown): Parsed<LinkPatch> {
     if (!(LINK_STATES as readonly unknown[]).includes(value.state)) return fail('Status tidak valid.')
     patch.state = value.state as LinkState
   }
+  if ('qr' in value) { const read = parseQrStyle(value.qr); if (!read.ok) return read; patch.qr = read.value }
   if (!Object.keys(patch).length) return fail('Tidak ada perubahan.')
   return { ok: true, value: patch }
 }

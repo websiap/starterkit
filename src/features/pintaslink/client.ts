@@ -1,4 +1,4 @@
-import { Home, Link2, Plus } from 'lucide-react'
+import { Home, Link2, Plus, QrCode } from 'lucide-react'
 import type { ListPage } from '@/features/list/contract'
 import type { Link } from '@/features/pintaslink/contract'
 import { defineClient } from '@/ui/pages'
@@ -8,6 +8,7 @@ export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
     { area: 'app', path: '/app/links', label: 'Link', icon: Link2, order: 10 },
+    { area: 'app', path: '/app/qr', label: 'QR Code', icon: QrCode, order: 20 },
   ],
   commands: [
     { id: 'pintaslink.new', area: 'app', label: 'Link baru', keywords: ['pendekkan', 'buat', 'shorten'], icon: Plus, href: '/app/links?baru=1' },
