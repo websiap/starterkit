@@ -1,0 +1,69 @@
+# SebarAyat plan
+
+[SPEC.md](SPEC.md) is the contract. Each step ends with `bun run check` and `bun run test` passing, plus `bun run init-project --check` green. Pure modules (reference parsing, excerpt clamping, waqf phrase splitting, timing estimation, layout math) are unit-tested without a browser; API/RPC flows are tested against the real Worker via `call()`.
+
+Reuse map (copy the approach and its tests, never import across branches):
+
+| Piece | Source |
+|---|---|
+| Public React bundle (`spaPage`) | `main`: `src/server/spa.tsx` |
+| Theme toggle (light/dark/system) | `main`: `src/ui/theme.ts`, `ThemeMenu.tsx` |
+| PWA manifest & app icons | `main`: `src/features/brand/` |
+| Admin lists, forms, settings | `main`: `src/ui/data-table/`, `FormSheet.tsx`, `features/settings/` |
+| Encrypted secrets in settings | `main`: `src/features/settings/crypto.ts` |
+| Rate limiting for key activation / public writes | `main`: `reserveAttemptKeys` in `src/features/auth/server.ts` |
+| Static JSON assets (`public/` + `_headers`, no R2) | `usecase/wilayah` (`wrangler.jsonc`, `public/_headers`, build script) |
+| Service worker & offline caching | `usecase/catatbareng` / `usecase/mizwala` (`public/*-sw.js`) |
+| QRIS dynamic payment & verification (Phase 5, optional) | `usecase/infaqlink` / `usecase/qris-bridge` |
+
+## Phase 0: project setup
+
+- [x] 0.1 Create branch `usecase/sebarayat` and worktree `../websiap-starterkit-sebarayat`; run `bun run init-project sebarayat --class SebarAyatDb --app-name SebarAyat`.
+- [x] 0.2 Draft `AGENTS.project.md`, `docs/sebarayat/SPEC.md`, `docs/sebarayat/PLAN.md`, and `docs/sebarayat/HANDOFF.md`.
+- [x] 0.3 Configure `src/project/config.ts` (disable `home` and `notes`, `areas: 'combined'`), `src/project/settings.overrides.ts` (public sign-up off), and `src/project/installer.json` (`title` and Indonesian `description`).
+- [x] 0.4 Scaffold empty `sebarayat` plugin (`plugin.ts`, `contract.ts`, `server.ts`, `settings.ts`, `client.ts`) with `sebarayat_0001_init` and placeholder public `/` route. Verify `bun run check`, `bun run test`, and `bun run init-project --check`.
+
+## Phase 1: Quran data, QCF v2 fonts, & Image Mode MVP
+
+- [ ] 1.1 **Reference & verse pure helpers** (`lib/reference.ts`): parse `2:255`, `94:5-6`, surah metadata (114 surahs, names, verse counts), clamping to max 10 verses. Table tests.
+- [ ] 1.2 **Static Quran JSON dataset** (`public/data/surahs.json`, `public/data/surah/{1..114}.json`): build script producing Uthmani Arabic, Kemenag RI Indonesian translation, and QCF page numbers as Workers static assets (no R2, no DO SQLite bloat), plus `public/_headers` with immutable caching.
+- [ ] 1.3 **QCF v2 font & page loader** (`editor/qcf.ts`): on-demand fetch of page JSON + `.woff2` via `FontFace` API from configurable R2/CDN base URL, with Uthmani fallback and in-memory cache.
+- [ ] 1.4 **Canvas 2D renderer** (`editor/renderImage.ts`): deterministic offscreen/preview rendering for 4 aspect ratios (`9:16`, `4:5`, `1:1`, `16:9`), 6 preset backgrounds + custom color, Arabic QCF/Uthmani layout with auto-shrink, translation layout, surah reference, and required source footer.
+- [ ] 1.5 **Image editor UI (`/`)**: `spaPage` entry with Step 1 (reference input, Surah/From/To pickers), Step 2 (ratios, presets, typography, alignment, margins, toggles), live `<canvas>` preview, URL state (`?s=&a=`), and **Download PNG**. Browser check on desktop & mobile.
+
+## Phase 2: Image Mode full features & PWA
+
+- [ ] 2.1 **Curated verses & themes**: API (`GET /api/sebarayat/curated`), initial seed of curated verses across 7 themes, "Acak ayat" by theme, and "Pilih dari daftar" modal.
+- [ ] 2.2 **Word-range excerpt selector**: tap start/end word in Arabic and translation, waqf/sentence-boundary detection with mid-clause warning (pure module + tests + UI).
+- [ ] 2.3 **Quick templates & photo background**: 7 templates, local photo upload (`URL.createObjectURL`), zoom & pan (slider + canvas drag), overlay opacity & area (*Atas*, *Tengah*, *Bawah*, *Penuh*, *Ikuti ayat*), Arabic text shadow, surah name calligraphy.
+- [ ] 2.4 **Step 3: Social & Logo**: handle, 9 platform icons, 4 icon styles, 2 display modes, reorder/remove, size/position/nudge; default logo, custom PNG upload (persisted locally), alignment/size/nudge.
+- [ ] 2.5 **Web Share, mobile UX, theme, i18n, & PWA**: Share button with file + auto-caption (Arabic + translation + link), draggable floating mini preview on mobile, Dark/Light mode, `ID | EN` switcher, and Service Worker caching shell + visited QCF fonts.
+
+## Phase 3: Admin Console
+
+- [ ] 3.1 **Admin curated verses** (`/admin/sebarayat/ayat`): `DataTable` CRUD (add, edit, toggle active, reorder, delete) with `FormSheet` and `ConfirmDialog`.
+- [ ] 3.2 **Admin reciters & settings** (`/admin/sebarayat/qari`, `/admin/settings`): manage reciter list, QCF CDN base URL, default source credit footer, and monetization toggle.
+- [ ] 3.3 **Lightweight usage counters**: daily hit/export counters (`sebarayat_hits` in `rowlessTables`) and summary `StatCard`s on `/admin`.
+
+## Phase 4: Video Mode (`/video`)
+
+- [ ] 4.1 **Shared state & Video shell**: `/video` public `spaPage`, Image ⇄ Video tab switcher preserving verse & look settings, reciter audio fetcher & Web Audio preview player with scrubber.
+- [ ] 4.2 **Text display & phrase engine** (`lib/phrases.ts`): *Per verse*, *Highlight active verse*, and *Phrases follow recitation* (auto-suggest at waqf marks, max-words selector, tap-to-split Arabic & translation, word-by-word glow). Unit tests.
+- [ ] 4.3 **Word & phrase timing**: Quran.com per-word timing fetcher, length-based estimator, and interactive **Tap-sync** recorder.
+- [ ] 4.4 **Moving backgrounds & Video Cover**: Ken Burns photo zoom, animated gradient/light, local background video upload (MP4/WebM/MOV + optional audio extraction), and separate Video Cover (thumbnail) settings & preview.
+- [ ] 4.5 **Client-side video encoder**: frame-by-frame `<canvas>` + WebCodecs (`VideoEncoder`/`AudioEncoder`) + MP4/MOV muxer (tested on Chrome desktop, Android, and iOS Safari), progress bar, Download & Share.
+
+## Phase 5: Optional modules (post-core)
+
+- [ ] 5.1 **Access key backend & UI** (optional, off by default): key generation (`SBA-XXXX-XXXX`, SHA-256 hashed), device activation up to 3 devices (rate-limited), Free vs Full Video gating (720p/60s/watermark vs 1080p/3m/custom video/no watermark) when `sebarayat.monetizationEnabled` is enabled in Admin.
+- [ ] 5.2 **QRIS donation flow** (optional): dynamic QRIS with unique code, payment confirmation, automatic key issuance, and Admin views for keys & donations.
+- [ ] 5.3 **Option A — Full self-hosted QCF v2 fonts** (optional): build-time fetcher script (`scripts/fetch-qcf-fonts.ts`) to download all 604 `.woff2` files (~60–70 MB) into gitignored `public/qcf/v2/fonts/` for zero-external-dependency Workers Static Assets hosting (pointing `sebarayat.qcfFontBaseUrl` to `/qcf/v2/fonts`).
+
+## Phase 6: Release gate
+
+- [ ] 6.1 Full verification: `bun run check`, `bun run test`, `bun run init-project --check`, `bun run build`, and end-to-end browser QA (Image export, Video export, Admin CRUD, mobile viewport).
+- [ ] 6.2 Update `README.md` project section, `src/project/installer.json`, and `docs/sebarayat/HANDOFF.md`.
+
+## Log
+
+- 2026-12-13: Explored `qtt.web.id/share-ayat/` (Image & Video modes), analyzed starterkit compatibility, created `usecase/sebarayat` from `main` at `2103a7da9`, ran `init-project`, and drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md`.
