@@ -27,7 +27,12 @@ order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7
 ## Next
 
 Phase 12 step 7 (Bundle) is done. Next is step 8, staff permissions per action: it needs an admin-access filter on `main`
-first (pull request; ask before pushing), see PLAN.md. Phase 11 (Import from Berdu) is put
+first (pull request; ask before pushing), see PLAN.md.
+That change is written and tested but not pushed: branch `feat/admin-access` (worktree `../websiap-starterkit-admin-access`)
+adds the `adminAccess` plugin hook and the client's `navVisible`. Once it is on `main` and synced, build in shopkit: a
+permission list per action, a table per user (no row = full access, so today's staff keep theirs), the route-to-permission
+map (an unmapped `/api/admin` path is refused to limited staff), hidden entries and buttons, `/admin/order/print` (a public
+route that checks access itself), and a Hak Akses page. Phase 11 (Import from Berdu) is put
 off by the user. Local data now holds the bundle Paket Outfit Santai, the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer
 Dewi Lestari (dewi.reseller@example.com / Dewi-Reseller-2026), approved into group Agen; reseller signup is open; one Checkout Tertinggal record (Rina Wati, the ebook).
 
