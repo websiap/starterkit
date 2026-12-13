@@ -6,7 +6,7 @@ import type { Migration } from './migrations'
 import type { FilterFns } from './filters'
 import type { Context } from 'hono'
 import type { Env } from './types'
-import type { AuthRole } from '@/features/auth/contract'
+import type { AuthRole, AuthUser } from '@/features/auth/contract'
 
 /**
  * What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`).
@@ -33,6 +33,9 @@ export const write = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'writ
  * as a write (it waits for a backup). `afterWrite` does not run for it.
  */
 export const steps = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'steps', run })
+
+/** What an admin asks for: an API call's method and path, or `POST /mcp` for the MCP tools with `access: 'admin'`. */
+export type AdminRequest = { method: string; path: string }
 
 export type Plugin = {
   /** The folder name under src/features/. Also the prefix of the plugin's new migration names (`notes_0001_tags`). */
@@ -86,6 +89,16 @@ export type Plugin = {
    * in order; one that throws answers the request with a 500, after the account was deleted.
    */
   userDeleted?: (env: Cloudflare.Env, userId: number) => Promise<void>
+  /**
+   * Whether an account with role `admin` may make this request, for a project whose admins differ in what they may do
+   * (staff permissions). Returns null to allow, or the refusal shown to the user (a 403). Runs in the Worker after the
+   * session and role checks, for every `/api/admin/**` request (an unknown path too) and once per MCP request of an
+   * admin, where a refusal hides the admin tools. Every plugin with the hook must allow; one that throws refuses with a
+   * 500. It can only narrow: a member is refused before it runs. The `/admin` pages are not asked about (they hold no
+   * data); hide their sidebar entries with the client's `navVisible`. A plugin's admin work outside `/api/admin` (its
+   * `routes/public` files) checks access itself.
+   */
+  adminAccess?: (env: Cloudflare.Env, user: AuthUser, request: AdminRequest) => Promise<string | null>
   /**
    * The Worker's `email` handler: each message Cloudflare Email Routing hands to this Worker (a catch-all or a rule
    * whose action is "Send to a Worker"). It runs in the Worker, not in the Durable Object: store through RPC methods

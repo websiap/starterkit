@@ -372,6 +372,12 @@ describe('pageRoutes and navItems', () => {
     expect(shape(navGroups('app', userAs('admin'), visibleModules, combined))).toEqual(['Menu: /app /app/queue', 'Pengelolaan: /admin'])
     expect(navItems('admin', visibleModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/jobs'])
 
+    // A client's `navVisible` speaks for every entry, other plugins' too; without a user it is not asked.
+    const limited = { ...visibleModules, '/src/features/z/client.ts': { default: { navVisible: (user: AuthUser, path: string) => user.id !== 7 || path !== '/app' } } }
+    expect(shape(navGroups('app', { ...userAs('member'), id: 7 }, limited, {}))).toEqual(['Menu: /app/queue'])
+    expect(shape(navGroups('app', userAs('member'), limited, {}))).toEqual(['Menu: /app'])
+    expect(navItems('app', limited, {}).map(i => i.path)).toEqual(['/app', '/app/queue'])
+
     const [A, B] = [() => null, () => null]
     const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
     expect(headerSlots('admin', slotModules, {})).toEqual([B])
