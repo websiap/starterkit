@@ -9,7 +9,15 @@ export default {
   memberPin: 6,
   roleLabels: { member: 'Petugas', admin: 'Admin' },
   mobileNav: { primary: ['/app', '/app/guests', '/app/history', '/admin', '/admin/reports', '/admin/guests', '/admin/incidents'] },
-  nav: { rename: { '/admin/users': 'Petugas & akun' } },
+  // Admin menu: what is looked at every day, what is arranged now and then, and the application itself.
+  nav: {
+    rename: { '/admin/users': 'Petugas & akun' },
+    group: {
+      '/admin': 'Pantauan', '/admin/reports': 'Pantauan', '/admin/guests': 'Pantauan', '/admin/incidents': 'Pantauan',
+      '/admin/schedule': 'Petugas', '/admin/users': 'Petugas',
+      '/admin/settings': 'Sistem', '/admin/brand': 'Sistem', '/admin/backup': 'Sistem',
+    },
+  },
   // `/` only leads to the app.
   siteLink: false,
 } satisfies ProjectConfig

@@ -1,4 +1,4 @@
-import { CalendarClock, FileText, History, LayoutDashboard, ShieldCheck, TriangleAlert, Users } from 'lucide-react'
+import { CalendarClock, DoorOpen, FileText, History, LayoutDashboard, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { defineClient } from '@/ui/pages'
 import { queryClient } from '@/ui/shared'
@@ -11,11 +11,11 @@ import { BackupNote } from './admin/BackupNote'
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Shift', icon: ShieldCheck, order: 0 },
-    { area: 'app', path: '/app/guests', label: 'Tamu', icon: Users, order: 1 },
+    { area: 'app', path: '/app/guests', label: 'Tamu', icon: DoorOpen, order: 1 },
     { area: 'app', path: '/app/history', label: 'Riwayat', icon: History, order: 2 },
     { area: 'admin', path: '/admin', label: 'Beranda', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/reports', label: 'Laporan', icon: FileText, order: 1 },
-    { area: 'admin', path: '/admin/guests', label: 'Tamu', icon: Users, order: 2 },
+    { area: 'admin', path: '/admin/guests', label: 'Tamu', icon: DoorOpen, order: 2 },
     { area: 'admin', path: '/admin/incidents', label: 'Kejadian', icon: TriangleAlert, order: 3 },
     { area: 'admin', path: '/admin/schedule', label: 'Jadwal shift', shortLabel: 'Jadwal', icon: CalendarClock, order: 4 },
   ],
