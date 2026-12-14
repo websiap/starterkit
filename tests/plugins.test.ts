@@ -49,15 +49,18 @@ describe('resolvePlugins', () => {
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
   })
 
-  it('accepts serverApi rootPaths that are single segments, outside the starter\'s own paths, claimed by one plugin', () => {
+  it('accepts serverApi rootPaths of one or two segments, outside the starter\'s own paths, claimed by one plugin', () => {
     const api = (...list: Plugin[]) => () => resolvePlugins(modules(...list))
     const vault = (rootPaths: string[]) => definePlugin({ name: 'vault', serverApi: { prefix: '/api/vault', rootPaths } })
-    expect(api(vault(['api', 'identity', 'notifications', 'config', 'icons']))).not.toThrow()
-    for (const bad of ['app', 'admin', 'login', 'setup', 'signup', 'password', 'recover', 'mcp', 'oauth', '.well-known', 'assets', 'src', 'a/b', '', 'Identity']) {
+    expect(api(vault(['api/sync', 'api/accounts', 'identity', 'notifications', 'config', 'icons', 'identity/connect']))).not.toThrow()
+    for (const bad of ['app', 'admin', 'login', 'setup', 'signup', 'password', 'recover', 'mcp', 'oauth', '.well-known', 'assets', 'src',
+      'app/x', 'api', 'api/auth', 'api/admin', 'a/b/c', 'a/', '', 'Identity']) {
       expect(api(vault([bad])), bad).toThrow(/rootPaths/)
     }
-    const other = definePlugin({ name: 'other', serverApi: { prefix: '/api/other', rootPaths: ['identity'] } })
-    expect(api(vault(['identity']), other)).toThrow(/rootPaths.*identity.*vault/)
+    const other = (rootPaths: string[]) => definePlugin({ name: 'other', serverApi: { prefix: '/api/other', rootPaths } })
+    expect(api(vault(['identity']), other(['identity']))).toThrow(/rootPaths.*identity.*vault/)
+    expect(api(vault(['identity']), other(['identity/connect']))).toThrow(/rootPaths.*identity\/connect.*vault/)
+    expect(api(vault(['api/sync']), other(['api/accounts']))).not.toThrow()
   })
 
   it('accepts a serverApi prefix inside /api only, outside /api/auth and /api/admin', () => {
@@ -622,7 +625,7 @@ describe('rootPathRewriter', () => {
     route('vault', '/api/vault/api/sync'), route('cms', '/about'),
   ]
   const apis = [
-    { plugin: 'vault', prefix: '/api/vault', rootPaths: ['api', 'identity', 'config'] },
+    { plugin: 'vault', prefix: '/api/vault', rootPaths: ['api/sync', 'api/accounts', 'api/notes', 'api/version', 'identity', 'config'] },
     { plugin: 'pay', prefix: '/api/pay', rootPaths: [] },
   ]
   const rewrite = rootPathRewriter(apis, routes)
@@ -637,7 +640,7 @@ describe('rootPathRewriter', () => {
 
   it('leaves paths of other plugins, prefixes, and unlisted segments alone', () => {
     for (const path of ['/api/notes', '/api/notes/5', '/api/version', '/api/pay/hook', '/api/vault/api/sync', '/api/vault',
-      '/about', '/app', '/notifications/hub', '/', '/api', '/identityx/a']) expect(rewrite(path), path).toBeNull()
+      '/about', '/app', '/notifications/hub', '/', '/api', '/api/anything', '/api/syncx', '/identityx/a']) expect(rewrite(path), path).toBeNull()
   })
 
   it('leaves everything under a segment another plugin answers with a parameter', () => {
