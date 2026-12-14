@@ -104,3 +104,4 @@ Independent of phases 1–3; must be done before phase 6.
   guarded for 24 hours); checked in ego-browser.
 - 2026-12-14: The admin menu is grouped. Several patrol activities can be recorded at once (the user chose activities, not
   a list of places, with findings marked one by one); checked in ego-browser.
+- 2026-12-14: Version 0.2.0 tagged.
