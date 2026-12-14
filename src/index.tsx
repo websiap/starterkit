@@ -11,6 +11,7 @@ import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { emailHandlerOf, plugins } from '@/server/plugins'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
+import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
 import { adminRefusal } from '@/server/admin-access'
@@ -160,7 +161,13 @@ app.onError((error, c) => {
 // exports only `fetch`, as before.
 const email = emailHandlerOf(plugins.active)
 
+// A plugin's serverApi `rootPaths`: requests at those top-level paths reach the router under its prefix.
+const rootPaths = rootPathRewriter(
+  plugins.active.flatMap(plugin => plugin.serverApi ? [{ plugin: plugin.name, prefix: plugin.serverApi.prefix, rootPaths: plugin.serverApi.rootPaths ?? [] }] : []),
+  routes,
+)
+
 export default {
-  fetch: app.fetch,
+  fetch: withRootPaths(app.fetch, rootPaths),
   ...(email ? { email } : {}),
 } satisfies ExportedHandler<Cloudflare.Env>
