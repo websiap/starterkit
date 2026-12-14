@@ -392,4 +392,26 @@ export const migrations = [
   );
   INSERT INTO event_organizer (id) VALUES (1);`,
   },
+  {
+    // The site's address when the order was made, for the links in emails: an alarm or Duitku's callback has no page to
+    // take it from. Empty on orders from before.
+    name: 'event_0011_order_origin',
+    sql: `ALTER TABLE event_orders ADD COLUMN origin TEXT NOT NULL DEFAULT '';`,
+  },
+  {
+    // Email texts the organizer changed: for all events (event_id NULL) or for one. No row: the built-in text.
+    name: 'event_0012_mail_templates',
+    sql: `CREATE TABLE event_mail_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER REFERENCES events(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    subject TEXT NOT NULL,
+    heading TEXT NOT NULL,
+    body TEXT NOT NULL,
+    button TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE UNIQUE INDEX event_mail_templates_scope ON event_mail_templates(COALESCE(event_id, 0), kind);`,
+  },
 ]

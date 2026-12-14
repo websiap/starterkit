@@ -24,7 +24,7 @@ under a proprietary Enterprise licence. Therefore:
 |---|---|
 | Tenancy | One organizer per Worker. No accounts, multiple organizers, subscriptions, or platform fees. |
 | Payments | Duitku (pattern of `usecase/infaqlink`: QRIS/POP, signed callback, amount check, status check). Free orders skip payment. Optional per event: **transfer manual** (Hi.Events' offline payment): instructions, a hold period, "Saya sudah bayar", the organizer marks it paid. |
-| Email | None for now. The buyer keeps a private order link; the UI offers copy, WhatsApp share, and lookup. Email and phone are collected so email can be added later. |
+| Email | Optional, over the organizer's own SMTP server (the starter's `mail` plugin). Order emails to the buyer only (see "Email"). Without SMTP the buyer keeps the private order link; the UI offers copy, WhatsApp share, and lookup either way. |
 | Recurring events | Yes, from the first migration. Every event has dates (`event_dates`); a one-off event has exactly one and its UI hides the schedule. |
 | Scale | Community: up to a few thousand attendees per event. Not built for flash sales of large concerts. |
 | Currency, language, time zone | IDR only (integer rupiah). Indonesian UI. Each event has a time zone (`Asia/Jakarta`, `Asia/Makassar`, `Asia/Jayapura`), default `Asia/Jakarta`. |
@@ -393,6 +393,35 @@ Header on steps 2–3: event title, date, **Langkah N dari 4**, countdown **Sisa
    post-checkout message, and "Simpan link ini" with copy and WhatsApp share. The buyer may edit attendee names until
    the event starts.
 
+## Email
+
+Sent to the buyer's address when an admin has set up SMTP (Pengaturan > Email (SMTP)) and the order has an email:
+
+| Email | When |
+|---|---|
+| Pesanan selesai | A free order is placed, Duitku confirms, a transfer is marked paid, a paid manual order is made. Links to the tickets and the order |
+| Instruksi transfer | The buyer chooses transfer manual, an unpaid manual order is made. Amount, deadline, instructions |
+| Pesanan dibatalkan | The organizer cancels the order (with the recorded refund) |
+| Pengembalian dana | The organizer records a refund |
+| Dana akan dikembalikan | A payment arrives for an order that can no longer be filled |
+
+Nothing is sent when the buyer leaves checkout or an order expires. The write that changes the order queues the mail;
+the alarm sends it about a second later and retries (1 min to 6 h). The order sheet shows each mail's status (kept 30
+days) and **Kirim ulang email** (Pengelola): the mail for the current status, to the current address. Links use the
+address the site had when the order was made (`orders.origin`).
+
+### Template email
+
+Pengelola edit each email's subject, heading, body, button label, and whether it is sent: for all events
+(`/admin/email`) and per event (`/app/acara/:id/email`). An event uses its own template, else the one for all events,
+else the built-in text; removing one falls back to the next. Duplicating an event copies its own templates.
+
+- The body is plain text with `{{variables}}`; a variable the email does not know is refused on saving. A paragraph whose
+  variable is empty is left out (the amount paid, on a free order). The order's details, its links, and the footer
+  are fixed around it.
+- Live preview from a made-up order, unsaved edits included; **Kirim tes** sends the same to any address.
+- A template turned off is not sent by itself; **Kirim ulang email** on an order still sends it.
+
 ## Server shape
 
 - Plugin `event`: migrations `event_0001_...`, RPC methods prefixed `event`, `alarm` (expire orders and holds, check
@@ -409,5 +438,5 @@ Header on steps 2–3: event title, date, **Langkah N dari 4**, countdown **Sisa
 
 Reserved seating, box office (Enterprise), SSO, 2FA, team access per event, Stripe, multi-currency, VAT, multiple
 organizers, subscriptions and platform fees, super-admin tooling (spam checks, messaging tiers, feature flags,
-announcements), REST API keys and OAuth, free-form (drag and drop) ticket designer, email (until decided), XLSX, address autocomplete, page-view
+announcements), REST API keys and OAuth, free-form (drag and drop) ticket designer, XLSX, address autocomplete, page-view
 analytics, more than one language.

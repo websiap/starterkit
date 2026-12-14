@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { OrderMailKind, EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import type { Answers } from './answers'
 import * as attendees from './attendees'
@@ -14,6 +14,8 @@ import * as groups from './groups'
 import * as promos from './promos'
 import * as questions from './questions'
 import * as design from './design'
+import * as mails from './mails'
+import type { MailTemplate } from './mail-templates'
 import * as events from './events'
 import * as orders from './orders'
 import * as tickets from './tickets'
@@ -26,8 +28,10 @@ const plugin = definePlugin({
   after: ['auth'],
   migrations,
   rowlessTables: ['event_rate', 'event_checkin_sessions'],
-  // Asks Duitku about overdue transactions, expires overdue orders, and waits for the next deadline.
+  // Asks Duitku about overdue transactions, expires overdue orders, sends emails, and waits for the next deadline.
   alarm: (ctx) => payments.runAlarm(ctx),
+  // Any write may have queued an email: the alarm sends it a second later, and tries again when that fails.
+  afterWrite: ({ storage }) => { void payments.scheduleMail(storage).catch((error: unknown) => console.error('Mail scheduling failed', error)) },
   // Order pages keep a socket open to hear about payments; they ping, and the runtime answers without waking the object.
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
   // Order pages hear about payments; check-in screens about check-ins on their list.
@@ -112,7 +116,7 @@ const plugin = definePlugin({
       return result
     }),
     eventPublicOrder: read(({ sql, env }: RpcContext, code: string, token: string) => checkout.publicOrder(sql, env, code, token)),
-    eventSubmitDetails: write(({ sql, env }: RpcContext, code: string, token: string, input: DetailsInput) => checkout.submitDetails(sql, env, code, token, input)),
+    eventSubmitDetails: write(({ sql, env }: RpcContext, code: string, token: string, input: DetailsInput, origin: string) => checkout.submitDetails(sql, env, code, token, input, origin)),
     eventStartPayment: steps((ctx: RpcContext, code: string, token: string, method: PaymentMethod, origin: string) => payments.startPayment(ctx, code, token, method, origin)),
     eventDuitkuCallback: write(async ({ sql, storage, state, env }: RpcContext, fields: Record<string, string>) => {
       const { status, text, code } = await payments.handleCallback(sql, storage, env, fields ?? {})
@@ -138,8 +142,8 @@ const plugin = definePlugin({
     eventOrders: read(({ sql }: RpcContext, eventId: number, search: string) => orders.listOrders(sql, eventId, search)),
     eventOrdersCsv: read(({ sql }: RpcContext, eventId: number, search: string) => orders.ordersCsv(sql, eventId, search)),
     eventOrder: read(({ sql }: RpcContext, eventId: number, orderId: number) => orders.getOrder(sql, eventId, orderId)),
-    eventCreateManualOrder: write(async ({ sql, storage }: RpcContext, eventId: number, input: ManualOrderInput, actor: string) => {
-      const result = orders.createManualOrder(sql, eventId, input, actor)
+    eventCreateManualOrder: write(async ({ sql, storage }: RpcContext, eventId: number, input: ManualOrderInput, actor: string, origin: string) => {
+      const result = orders.createManualOrder(sql, eventId, input, actor, origin)
       if (result && typeof result === 'object' && 'id' in result) await payments.scheduleAt(storage, result.reserved_until)
       return result
     }),
@@ -153,6 +157,12 @@ const plugin = definePlugin({
       if (result && typeof result === 'object') payments.notify(state, [result.code])
       return result
     }),
+    eventMailTemplates: read(({ sql }: RpcContext, eventId: number | null) => mails.listMailTemplates(sql, eventId)),
+    eventSaveMailTemplate: write(({ sql }: RpcContext, eventId: number | null, kind: OrderMailKind, input: MailTemplate) => mails.saveMailTemplate(sql, eventId, kind, input)),
+    eventResetMailTemplate: write(({ sql }: RpcContext, eventId: number | null, kind: OrderMailKind) => mails.resetMailTemplate(sql, eventId, kind)),
+    eventPreviewMail: read(({ sql }: RpcContext, eventId: number | null, kind: OrderMailKind, template: MailTemplate, origin: string) => mails.previewMail(sql, eventId, kind, template, origin)),
+    eventSendTestMail: write(({ sql }: RpcContext, eventId: number | null, kind: OrderMailKind, template: MailTemplate, to: unknown, origin: string) => mails.sendTestMail(sql, eventId, kind, template, to, origin)),
+    eventResendMail: write(({ sql }: RpcContext, eventId: number, orderId: number, actor: string, origin: string) => orders.resendMail(sql, eventId, orderId, actor, origin)),
     eventUpdateBuyer: write(({ sql }: RpcContext, eventId: number, orderId: number, actor: string, input: ContactInput) => orders.updateBuyer(sql, eventId, orderId, actor, input)),
     eventSetOrderNotes: write(({ sql }: RpcContext, eventId: number, orderId: number, notes: string) => orders.setOrderNotes(sql, eventId, orderId, notes)),
 

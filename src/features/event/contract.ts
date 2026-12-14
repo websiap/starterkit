@@ -48,6 +48,8 @@ export type EventDetail = EventSummary & {
   ticket_design: TicketDesign
   /** Duitku is set up for the organizer (merchant code and key). */
   duitku_ready: boolean
+  /** SMTP is set up: buyers get emails about their orders. */
+  mail_ready: boolean
   /** Some ticket may cost money (paid, tiered, or donation), so buyers need a way to pay. */
   has_paid_tickets: boolean
   /** Orders in the Pesanan list, and attendees holding a ticket: the navigation's badges. */
@@ -581,7 +583,17 @@ export type OrderSummary = {
 }
 
 export type OrderLogEntry = { id: number; action: string; actor: string; detail: string; created_at: string }
+/** The emails a buyer gets about an order. */
+export const ORDER_MAIL_LABELS = { completed: 'Pesanan selesai', transfer: 'Instruksi transfer', cancelled: 'Pesanan dibatalkan', refunded: 'Pengembalian dana', needs_refund: 'Dana akan dikembalikan' } as const
+export type OrderMailKind = keyof typeof ORDER_MAIL_LABELS
+export type OrderMail = { kind: OrderMailKind; status: 'pending' | 'sending' | 'sent' | 'failed'; attempts: number; error: string | null; created_at: string; sent_at: string | null }
+/** The mail that tells the buyer where an order stands now, or null when there is nothing to tell. */
+export const mailForStatus = (status: OrderStatus): OrderMailKind | null =>
+  status === 'completed' || status === 'cancelled' || status === 'needs_refund' ? status : status === 'awaiting_transfer' ? 'transfer' : null
+
 export type OrderDetail = OrderSummary & {
+  /** Emails of the last 30 days, newest first. */
+  mails: OrderMail[]
   token: string
   date: { id: number; starts_at: string; ends_at: string; label: string | null }
   payment_ref: string | null

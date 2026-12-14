@@ -112,6 +112,7 @@ export function ManualOrderSheet({ event, mode, onClose, onCreated }: { event: E
           <div className="space-y-2"><Label htmlFor="manual-email">Email (opsional)</Label><Input id="manual-email" type="email" maxLength={200} value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></div>
           <div className="space-y-2"><Label htmlFor="manual-phone">WhatsApp (opsional)</Label><Input id="manual-phone" inputMode="tel" placeholder="0812xxxxxxx" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></div>
         </div>
+        {event.mail_ready && contact.email && <p className="text-sm text-muted-foreground">{payment === 'unpaid' ? 'Instruksi transfer' : 'Link tiket'} dikirim ke email ini setelah pesanan dibuat.</p>}
       </fieldset>
 
       <fieldset className="space-y-2">

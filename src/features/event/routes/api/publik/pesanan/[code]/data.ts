@@ -15,7 +15,7 @@ export const PUT: Handler<Env> = async (c) => {
   if (!order) return orderMissing(c)
   const input = parseDetails(await jsonInput(c), order.slots.length)
   if (typeof input === 'string') return bad(c, input)
-  const result = await db.eventSubmitDetails(code, token, input)
+  const result = await db.eventSubmitDetails(code, token, input, new URL(c.req.url).origin)
   if (typeof result === 'string') return c.json({ error: result }, 409)
   return result ? c.json(result) : orderMissing(c)
 }

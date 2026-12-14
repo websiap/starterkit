@@ -14,4 +14,5 @@ Read with `AGENTS.md`. The spec is `docs/event/SPEC.md`, the phases and progress
 - Money is integer rupiah. Times are stored in UTC and shown in the event's time zone.
 - Every check that guards stock and the write that depends on it run in one synchronous `write(...)`: no `await`
   between them (no overselling).
-- No email yet: the buyer's access is the order link (code plus secret token).
+- The buyer's access is the order link (code plus secret token). Email is optional (SMTP, the starter's `mail` plugin):
+  everything must work without it. Order emails are in `mails.ts`.

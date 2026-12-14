@@ -9,6 +9,7 @@ import { HOLDS, WAITING } from './holds'
 import { priceLine, promoDiscounts, totals, type PricedLine } from './pricing'
 import { usablePromo } from './promos'
 import { designOf, ticketLook } from './design'
+import { queueOrderMail } from './mails'
 import { appliesTo, checkAnswers } from './answers'
 import { attendeeQuestions, listQuestions, orderQuestions, storeAnswers } from './questions'
 import { insertCharges, orderCharges, rulesByTicket } from './taxes'
@@ -314,7 +315,7 @@ export function publicOrder(sql: SqlStorage, env: object, code: string, token: s
  * Step 2: the buyer's details and one attendee per ticket. A free order completes here. A paid one stays reserved
  * and goes on to step 3, which needs a way to pay.
  */
-export function submitDetails(sql: SqlStorage, env: object, code: string, token: string, input: DetailsInput, now = new Date().toISOString()): PublicOrder | null | string {
+export function submitDetails(sql: SqlStorage, env: object, code: string, token: string, input: DetailsInput, origin: string, now = new Date().toISOString()): PublicOrder | null | string {
   const order = orderRow(sql, code, token)
   if (!order) return null
   if (effectiveStatus(order, now) !== 'reserved') return 'Pesanan ini sudah tidak bisa diubah. Mulai pesanan baru dari halaman acara.'
@@ -342,10 +343,11 @@ export function submitDetails(sql: SqlStorage, env: object, code: string, token:
     const attendeeId = insertAttendee(sql, order, slot.item_id, attendee)
     storeAnswers(sql, order.id, attendeeId, attendeeValues[index]!, [])
   })
-  sql.exec(`UPDATE event_orders SET name = ?, email = ?, phone = ?, updated_at = ${NOW} WHERE id = ?`, input.name, input.email, input.phone, order.id)
+  sql.exec(`UPDATE event_orders SET name = ?, email = ?, phone = ?, origin = ?, updated_at = ${NOW} WHERE id = ?`, input.name, input.email, input.phone, origin, order.id)
   if (order.total === 0) {
     sql.exec(`UPDATE event_orders SET status = 'completed', payment_method = 'free', completed_at = ${NOW}, reserved_until = NULL WHERE id = ?`, order.id)
     log(sql, order.id, 'completed', 'pembeli', 'Pesanan gratis')
+    queueOrderMail(sql, order.id, 'completed')
   } else log(sql, order.id, 'details', 'pembeli')
   return publicOrder(sql, env, code, token, now)
 }

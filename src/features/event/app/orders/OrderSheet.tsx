@@ -2,7 +2,7 @@
 import { AnswersSection } from '../AnswersSection'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, CheckCircle2, Copy, Pencil, ReceiptText, Share2 } from 'lucide-react'
+import { Ban, CheckCircle2, Copy, Mail, Pencil, ReceiptText, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -15,7 +15,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
-import { NOTES_MAX, PAID_BY_LABELS, type EventDetail, type OrderDetail } from '../../contract'
+import { mailForStatus, NOTES_MAX, ORDER_MAIL_LABELS, PAID_BY_LABELS, type EventDetail, type OrderDetail, type OrderMail } from '../../contract'
 import { attempt } from '../EventWorkspace'
 import { errorMessage, formatDay, formatRange, formatTime, useCanManage } from '../format'
 import { MoneyInput, rupiah } from '../money'
@@ -38,7 +38,9 @@ type Dialogs = 'cancel' | 'refund' | 'buyer' | 'paid' | null
 
 /** The order sheet (SPEC: "Pesanan"): summary, items, attendees, payments, notes, timeline, and the organizer's actions. */
 export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { event: EventDetail; orderId: number | null; onOpenChange: (open: boolean) => void; onOpenAttendee?: (id: number) => void }) {
-  const { data: order, error } = useQuery<OrderDetail>({ queryKey: [`/api/acara/${event.id}/pesanan/${orderId}`], enabled: orderId !== null })
+  const { data: order, error } = useQuery<OrderDetail>({ queryKey: [`/api/acara/${event.id}/pesanan/${orderId}`], enabled: orderId !== null,
+    // An email on its way: look again until it is sent or failed for now.
+    refetchInterval: ({ state }) => state.data?.mails.some((m) => m.status === 'sending' || (m.status === 'pending' && m.attempts === 0 && !m.error)) ? 3000 : false })
   const canManage = useCanManage()
   const [dialog, setDialog] = useState<Dialogs>(null)
   const tz = event.timezone
@@ -119,6 +121,8 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
             </li>)}</ul>
           </Section>}
 
+          {(event.mail_ready || ready.mails.length > 0) && <Mails order={ready} base={base} timezone={tz} canSend={canManage && event.mail_ready} />}
+
           <Notes key={ready.id} eventId={event.id} order={ready} canManage={canManage} />
 
           <Section title="Riwayat">
@@ -132,11 +136,11 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
       </div>
       {/* Inside the sheet's content, so interacting with a dialog does not count as leaving the sheet. */}
       {ready && <>
-        <CancelDialog open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)} order={ready} base={base} />
-        {dialog === 'refund' && <RefundDialog order={ready} base={base} onClose={() => setDialog(null)} />}
+        <CancelDialog open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)} order={ready} base={base} mails={event.mail_ready && !!ready.email} />
+        {dialog === 'refund' && <RefundDialog order={ready} base={base} mails={event.mail_ready && !!ready.email} onClose={() => setDialog(null)} />}
         {dialog === 'buyer' && <BuyerDialog order={ready} base={base} onClose={() => setDialog(null)} />}
         <ConfirmDialog open={dialog === 'paid'} onOpenChange={(o) => setDialog(o ? 'paid' : null)} confirmLabel="Tandai lunas" title={`Tandai ${ready.code} lunas?`}
-          description={`Pastikan ${rupiah(ready.total)} untuk ${ready.code} sudah diterima. Tiket pembeli menjadi lunas.`}
+          description={`Pastikan ${rupiah(ready.total)} untuk ${ready.code} sudah diterima. Tiket pembeli menjadi lunas.${event.mail_ready && ready.email ? ' Pemesan diberi tahu lewat email.' : ''}`}
           onConfirm={async () => { await request(`${base}/lunas`, 'POST'); toast.success('Pesanan ditandai lunas.') }} />
       </>}
     </SheetContent>
@@ -156,6 +160,28 @@ function Amount({ label, value, strong = false }: { label: string; value: number
   return <div className={strong ? 'flex justify-between border-t pt-1 font-semibold' : 'flex justify-between'}><dt>{label}</dt><dd className="tabular-nums">{value < 0 ? `−${rupiah(-value)}` : rupiah(value)}</dd></div>
 }
 
+const MAIL_STATUS = (mail: OrderMail) => mail.status === 'sent' ? 'Terkirim' : mail.status === 'failed' ? 'Gagal' : mail.attempts > 0 || mail.error ? 'Akan dicoba lagi' : 'Dalam antrean'
+
+/** The emails the buyer got about this order, and Kirim ulang for the one that fits its status. */
+function Mails({ order, base, timezone, canSend }: { order: OrderDetail; base: string; timezone: EventDetail['timezone']; canSend: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const kind = mailForStatus(order.status)
+  async function send() {
+    setBusy(true)
+    await attempt(() => request(`${base}/email`, 'POST'), `Email “${ORDER_MAIL_LABELS[kind!]}” dikirim ke ${order.email}.`)
+    setBusy(false)
+  }
+  return <Section title="Email ke pemesan">
+    {order.mails.length === 0 ? <p className="text-sm text-muted-foreground">{order.email ? 'Belum ada email dalam 30 hari terakhir.' : 'Pemesan tidak mengisi email.'}</p>
+      : <ul className="divide-y rounded-lg border text-sm">{order.mails.map((mail) => { const at = mail.sent_at ?? mail.created_at; return <li key={mail.kind} className="space-y-0.5 px-3 py-2">
+        <div className="flex flex-wrap justify-between gap-2"><span>{ORDER_MAIL_LABELS[mail.kind]}</span>
+          <span className={mail.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>{MAIL_STATUS(mail)} · {formatDay(at, timezone)}, {formatTime(at, timezone)}</span></div>
+        {mail.error && mail.status !== 'sent' && <p className="text-xs text-muted-foreground wrap-anywhere">{mail.error}</p>}
+      </li> })}</ul>}
+    {canSend && kind && order.email && <Button size="sm" variant="outline" disabled={busy} onClick={() => void send()}><Mail />{order.mails.some((m) => m.kind === kind) ? 'Kirim ulang email' : 'Kirim email'}</Button>}
+  </Section>
+}
+
 /** Internal notes: never shown to the buyer. */
 function Notes({ eventId, order, canManage }: { eventId: number; order: OrderDetail; canManage: boolean }) {
   const [notes, setNotes] = useState(order.notes)
@@ -173,17 +199,17 @@ function Notes({ eventId, order, canManage }: { eventId: number; order: OrderDet
   </Section>
 }
 
-function CancelDialog({ open, onOpenChange, order, base }: { open: boolean; onOpenChange: (open: boolean) => void; order: OrderDetail; base: string }) {
+function CancelDialog({ open, onOpenChange, order, base, mails }: { mails: boolean; open: boolean; onOpenChange: (open: boolean) => void; order: OrderDetail; base: string }) {
   const [refund, setRefund] = useState(true)
   return <ConfirmDialog open={open} onOpenChange={onOpenChange} destructive confirmLabel="Batalkan pesanan" cancelLabel="Kembali" title={`Batalkan ${order.code}?`}
-    description="Tiket pesanan ini dilepas dan bisa dipesan orang lain. Semua peserta di dalamnya ikut dibatalkan."
+    description={`Tiket pesanan ini dilepas dan bisa dipesan orang lain. Semua peserta di dalamnya ikut dibatalkan.${mails ? ' Pemesan diberi tahu lewat email.' : ''}`}
     onConfirm={async () => { await request(`${base}/batal`, 'POST', { refund: order.refundable > 0 && refund }); toast.success('Pesanan dibatalkan.') }}>
     {order.refundable > 0 && <label className="flex items-start gap-2 text-sm"><Checkbox checked={refund} onCheckedChange={(v) => setRefund(v === true)} className="mt-0.5" />
       <span>Juga catat refund {rupiah(order.refundable)}<br /><span className="text-muted-foreground">Kembalikan dananya sendiri di luar aplikasi; ini hanya mencatat.</span></span></label>}
   </ConfirmDialog>
 }
 
-function RefundDialog({ order, base, onClose }: { order: OrderDetail; base: string; onClose: () => void }) {
+function RefundDialog({ order, base, mails, onClose }: { mails: boolean; order: OrderDetail; base: string; onClose: () => void }) {
   const [full, setFull] = useState(true)
   const [amount, setAmount] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -197,7 +223,7 @@ function RefundDialog({ order, base, onClose }: { order: OrderDetail; base: stri
   return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
     <DialogContent><form onSubmit={submit} className="space-y-4">
       <DialogHeader><DialogTitle>Catat refund</DialogTitle>
-        <DialogDescription>Kembalikan dananya ke pembeli di luar aplikasi (transfer atau dasbor Duitku), lalu catat di sini. Tiket tidak ikut dibatalkan.</DialogDescription></DialogHeader>
+        <DialogDescription>Kembalikan dananya ke pembeli di luar aplikasi (transfer atau dasbor Duitku), lalu catat di sini. Tiket tidak ikut dibatalkan.{mails && ' Pemesan diberi tahu lewat email.'}</DialogDescription></DialogHeader>
       <div className="space-y-2 text-sm" role="radiogroup" aria-label="Jenis refund">
         <label className="flex items-center gap-2"><input type="radio" name="refund" checked={full} onChange={() => setFull(true)} />Penuh ({rupiah(order.refundable)})</label>
         <label className="flex items-center gap-2"><input type="radio" name="refund" checked={!full} onChange={() => setFull(false)} />Sebagian</label>

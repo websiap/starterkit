@@ -11,7 +11,7 @@ export const POST: Handler<Env> = async (c) => {
   if (id === null) return invalidId(c)
   const input = parseManualOrder(await jsonInput(c))
   if (typeof input === 'string') return bad(c, input)
-  const result = await database(c.env).eventCreateManualOrder(id, input, c.get('user').username)
+  const result = await database(c.env).eventCreateManualOrder(id, input, c.get('user').username, new URL(c.req.url).origin)
   if (result === null) return eventMissing(c)
   if (typeof result === 'string') return bad(c, result)
   if ('full' in result) return c.json({ error: result.full, full: true }, 409)

@@ -7,6 +7,8 @@ import { capacityProblem, type UnitLine } from './capacity'
 import { effectiveStatus, expireDue, log, orderRow, paymentMethods, publicOrder, type EventRow, type OrderRow } from './checkout'
 import { callbackSignatureValid, checkTransaction, createPop, createQris, duitkuConfig, duitkuReady, testCredentials } from './duitku'
 import { getSetting } from '@/features/settings/read'
+import { deliverDue, nextMailDue } from '@/features/mail/server'
+import { queueOrderMail } from './mails'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 /** Minutes a Duitku transaction stays payable; the order's hold is extended to match. */
@@ -30,6 +32,12 @@ export async function scheduleAt(storage: DurableObjectStorage, at: string | nul
   if (current === null || when < current) await storage.setAlarm(when)
 }
 
+/** Sets the alarm for the next email to send or try again, if any. Runs after every write (plugin.ts, `afterWrite`). */
+export const scheduleMail = (storage: DurableObjectStorage) => {
+  const due = nextMailDue(storage.sql)
+  return scheduleAt(storage, due === null ? null : new Date(due).toISOString())
+}
+
 type Prepared = { kind: 'done' } | { kind: 'duitku'; paymentId: number; merchantOrderId: string; amount: number; productDetails: string; email: string; phone: string; name: string }
 
 /** Step 3, first write: checks the order and method, and either starts a transfer or opens a Duitku transaction. */
@@ -50,6 +58,7 @@ function prepare(sql: SqlStorage, env: object, code: string, token: string, meth
     const hold = Math.max(Math.min(Date.parse(now) + settings.transfer_hold_hours * 3_600_000, Date.parse(start)), Date.parse(now) + 15 * 60_000)
     sql.exec(`UPDATE event_orders SET status = 'awaiting_transfer', payment_method = 'transfer', reserved_until = ?, updated_at = ${NOW} WHERE id = ?`, new Date(hold).toISOString(), order.id)
     log(sql, order.id, 'awaiting_transfer', 'pembeli')
+    queueOrderMail(sql, order.id, 'transfer')
     return { kind: 'done' }
   }
 
@@ -96,6 +105,7 @@ export async function startPayment(ctx: RpcContext, code: string, token: string,
   }
   const order = publicOrder(sql, env, code, token)
   await scheduleAt(storage, order?.reserved_until ?? null)
+  await scheduleMail(storage)
   notify(state, [code])
   return order
 }
@@ -117,6 +127,7 @@ function settlePaid(sql: SqlStorage, payment: PaymentRow, actor: string, now: st
   if (order.status === 'cancelled') {
     sql.exec(`UPDATE event_orders SET status = 'needs_refund', payment_method = 'duitku', payment_ref = ?, paid_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, payment.merchant_order_id, now, order.id)
     log(sql, order.id, 'needs_refund', actor, `${payment.merchant_order_id}: dibayar setelah pesanan dibatalkan`)
+    queueOrderMail(sql, order.id, 'needs_refund')
     return order.code
   }
   const holding = status === 'reserved' || status === 'awaiting_payment' || status === 'awaiting_transfer'
@@ -124,9 +135,11 @@ function settlePaid(sql: SqlStorage, payment: PaymentRow, actor: string, now: st
     sql.exec(`UPDATE event_orders SET status = 'completed', payment_method = 'duitku', payment_ref = ?, paid_at = ?, completed_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`,
       payment.merchant_order_id, now, now, order.id)
     log(sql, order.id, 'paid', actor, holding ? payment.merchant_order_id : `${payment.merchant_order_id} (terlambat, tiket masih tersedia)`)
+    queueOrderMail(sql, order.id, 'completed')
   } else {
     sql.exec(`UPDATE event_orders SET status = 'needs_refund', payment_method = 'duitku', payment_ref = ?, paid_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, payment.merchant_order_id, now, order.id)
     log(sql, order.id, 'needs_refund', actor, `${payment.merchant_order_id}: dibayar setelah kedaluwarsa, tiket sudah habis`)
+    queueOrderMail(sql, order.id, 'needs_refund')
   }
   return order.code
 }
@@ -160,7 +173,7 @@ export async function handleCallback(sql: SqlStorage, storage: DurableObjectStor
 
 /**
  * The alarm: asks Duitku about transactions past their time that nobody heard back about (a callback can be lost),
- * then expires overdue orders and waits for the next deadline.
+ * expires overdue orders, sends the emails that are due, and waits for the next deadline.
  */
 export async function runAlarm(ctx: RpcContext) {
   const { sql, storage, state, env } = ctx
@@ -181,9 +194,14 @@ export async function runAlarm(ctx: RpcContext) {
   }
   const { expired, next } = await ctx.write(() => expireDue(sql))
   notify(state, [...changed, ...expired])
+  // Last: a slow mail server must not hold up payments and expiry. A failed mail stays in the outbox for its next try.
+  const mailDue = nextMailDue(sql)
+  if (mailDue !== null && mailDue <= Date.now()) await deliverDue(ctx).catch((error: unknown) => console.error('Mail delivery failed', error))
+  const nextMail = nextMailDue(sql)
   const nextCheck = sql.exec<{ at: string | null }>(`SELECT min(expires_at) AS at FROM event_payments WHERE status = 'pending' AND reference != '' AND checked_at IS NULL`).one().at
-  const due = [next, nextCheck && new Date(Date.parse(nextCheck) + 60_000).toISOString()].filter((x): x is string => !!x).sort()[0] ?? null
-  if (due) await storage.setAlarm(Math.max(Date.parse(due), Date.now() + 1000))
+  const due = [next, nextMail === null ? null : new Date(nextMail).toISOString(), nextCheck && new Date(Date.parse(nextCheck) + 60_000).toISOString()].filter((x): x is string => !!x).sort()[0] ?? null
+  // Not `setAlarm`: an order placed while this ran may have asked for a sooner one.
+  await scheduleAt(storage, due)
 }
 
 /** "Saya sudah bayar" on a transfer order: tells the organizer to check. */
@@ -208,6 +226,7 @@ export function markPaid(sql: SqlStorage, eventId: number, orderId: number, acto
   if (status === 'expired' && !fitsNow(sql, order, now)) return 'Tiket pesanan ini sudah habis dipesan orang lain. Hubungi pembeli untuk pengembalian dana.'
   sql.exec(`UPDATE event_orders SET status = 'completed', paid_at = ?, completed_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, now, now, order.id)
   log(sql, order.id, 'paid', actor, 'Transfer manual ditandai lunas')
+  queueOrderMail(sql, order.id, 'completed')
   return { code: order.code }
 }
 

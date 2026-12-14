@@ -31,7 +31,7 @@ export const LOG_LABELS: Record<string, string> = {
   created: 'Pesanan dibuat', details: 'Data pemesan diisi', awaiting_payment: 'Pembayaran online dimulai', awaiting_transfer: 'Memilih transfer manual',
   payment_failed: 'Pembayaran gagal', payment_reported: 'Pembeli melaporkan sudah transfer', paid: 'Lunas', completed: 'Selesai', payment: 'Pembayaran diterima',
   duplicate_payment: 'Pembayaran ganda', amount_mismatch: 'Nominal pembayaran tidak cocok', expired: 'Kedaluwarsa', cancelled: 'Dibatalkan',
-  needs_refund: 'Perlu refund', refunded: 'Refund dicatat', edited: 'Data pemesan diubah', override: 'Melewati kuota',
+  needs_refund: 'Perlu refund', email_resent: 'Email dikirim ulang', refunded: 'Refund dicatat', edited: 'Data pemesan diubah', override: 'Melewati kuota',
   attendees_renamed: 'Nama peserta diubah pembeli', attendee_edited: 'Data peserta diubah', attendee_cancelled: 'Peserta dibatalkan', ticket_changed: 'Tiket peserta diganti',
 }
 

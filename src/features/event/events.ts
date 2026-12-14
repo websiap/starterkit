@@ -2,6 +2,8 @@
 // that depends on it never interleave with another request.
 import { copyLists, createDefaultList } from './checkin'
 import { copyGroups } from './groups'
+import { mailEnabled } from '@/features/mail/server'
+import { copyMailTemplates } from './mails'
 import { designOf, ticketDesignOf } from './design'
 import { copyQuestions } from './questions'
 import { orderCounts } from './orders'
@@ -56,7 +58,7 @@ export function getEvent(sql: SqlStorage, id: number, now = new Date().toISOStri
     online_url: event.online_url, online_note: event.online_note,
     recurrence: event.recurrence ? JSON.parse(event.recurrence) as RecurrenceRule : null,
     single_date: single ? dateRow(single) : null,
-    setup_dismissed: event.setup_dismissed === 1, settings: eventSettings(event.settings), design: designOf(event.design), ticket_design: ticketDesignOf(event.design), duitku_ready: duitkuReady,
+    setup_dismissed: event.setup_dismissed === 1, settings: eventSettings(event.settings), design: designOf(event.design), ticket_design: ticketDesignOf(event.design), duitku_ready: duitkuReady, mail_ready: mailEnabled(sql),
     has_paid_tickets: sql.exec(`SELECT 1 FROM event_ticket_types WHERE event_id = ? AND price_type IN ('paid', 'tiered', 'donation') LIMIT 1`, id).toArray().length > 0,
     published_at: event.published_at, created_at: event.created_at, updated_at: event.updated_at,
     ...orderCounts(sql, id),
@@ -159,6 +161,7 @@ export function duplicateEvent(sql: SqlStorage, id: number): EventDetail | null 
   copyLists(sql, id, copy, tickets)
   copyGroups(sql, id, copy, tickets)
   copyQuestions(sql, id, copy, tickets)
+  copyMailTemplates(sql, id, copy)
   return getEvent(sql, copy)
 }
 

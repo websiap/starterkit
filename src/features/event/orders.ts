@@ -3,12 +3,14 @@
 // Runs inside the Durable Object; each change is one synchronous write.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { ORDER_STATUS_LABELS, PAID_BY_LABELS, type ContactInput, type ManualOrderInput, type OrderDetail, type OrderStatus, type OrderSummary, type PaidBy } from './contract'
+import { mailForStatus, ORDER_MAIL_LABELS, ORDER_STATUS_LABELS, PAID_BY_LABELS, type ContactInput, type ManualOrderInput, type OrderDetail, type OrderStatus, type OrderSummary, type PaidBy } from './contract'
 import { attendeesOf } from './attendees'
 import { capacityProblem, organizerView, type UnitLine } from './capacity'
 import { effectiveStatus, insertAttendee, insertLines, promoCodeOf, log, newOrderCode, randomToken } from './checkout'
 import { orderCharges, rulesByTicket } from './taxes'
 import { answerColumns, answersOf } from './questions'
+import { mailEnabled } from '@/features/mail/server'
+import { dropWaitingMail, orderMails, queueOrderMail } from './mails'
 import { localTime, toCsv } from './csv'
 import { rupiah } from './format'
 import { ATTENDING, LISTED, STATUS_NOW } from './holds'
@@ -95,7 +97,7 @@ export function getOrder(sql: SqlStorage, eventId: number, orderId: number): Ord
   if (!record) return null
   const summary = sql.exec<OrderSummary>(`SELECT ${COLUMNS} FROM ${ORDERS} WHERE id = ?`, orderId).one()
   return {
-    ...summary,
+    ...summary, mails: orderMails(sql, orderId),
     token: record.token, payment_ref: record.payment_ref, paid_at: record.paid_at, completed_at: record.completed_at, notes: record.notes, refundable: refundable(record),
     date: sql.exec<OrderDetail['date']>('SELECT id, starts_at, ends_at, label FROM event_dates WHERE id = ?', record.date_id).one(),
     items: sql.exec<OrderDetail['items'][number]>('SELECT id, ticket_type_id, name, kind, unit_price, quantity, cancelled FROM event_order_items WHERE order_id = ? ORDER BY id', orderId).toArray(),
@@ -115,7 +117,7 @@ export type ManualResult = { id: number; code: string; reserved_until: string | 
  * limits do not apply; quantities and capacity do unless `override`, which the timeline records. Each ticket unit gets
  * an attendee with the buyer's details. Unpaid orders hold their tickets until the date ends.
  */
-export function createManualOrder(sql: SqlStorage, eventId: number, input: ManualOrderInput, actor: string, nowMs = Date.now()): ManualResult {
+export function createManualOrder(sql: SqlStorage, eventId: number, input: ManualOrderInput, actor: string, origin: string, nowMs = Date.now()): ManualResult {
   const now = new Date(nowMs).toISOString()
   const event = sql.exec<{ status: string }>('SELECT status FROM events WHERE id = ?', eventId).toArray()[0]
   if (!event) return null
@@ -152,9 +154,9 @@ export function createManualOrder(sql: SqlStorage, eventId: number, input: Manua
   const holdUntil = date.ends_at > now ? date.ends_at : new Date(nowMs + 24 * 3_600_000).toISOString()
   const code = newOrderCode(sql)
   const order = sql.exec<{ id: number; event_id: number; date_id: number }>(`INSERT INTO event_orders (code, token, event_id, date_id, status, name, email, phone, subtotal, discount, tax, fee, total,
-      reserved_until, payment_method, paid_at, source, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?) RETURNING id, event_id, date_id`,
+      reserved_until, payment_method, paid_at, source, completed_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?) RETURNING id, event_id, date_id`,
     code, randomToken(), eventId, date.id, unpaid ? 'awaiting_transfer' : 'completed', input.name, input.email, input.phone,
-    amounts.subtotal, amounts.discount, amounts.tax, amounts.fee, amounts.total, unpaid ? holdUntil : null, method, unpaid || free ? null : now, unpaid ? null : now).one()
+    amounts.subtotal, amounts.discount, amounts.tax, amounts.fee, amounts.total, unpaid ? holdUntil : null, method, unpaid || free ? null : now, unpaid ? null : now, origin).one()
   const itemIds = insertLines(sql, order.id, priced)
   for (const [index, line] of priced.entries()) {
     const itemId = itemIds[index]!
@@ -162,6 +164,7 @@ export function createManualOrder(sql: SqlStorage, eventId: number, input: Manua
   }
   log(sql, order.id, 'created', actor, `Pesanan manual · ${unpaid ? 'belum bayar' : PAID_BY_LABELS[method].toLowerCase()}`)
   if (problem) log(sql, order.id, 'override', actor, problem)
+  queueOrderMail(sql, order.id, unpaid ? 'transfer' : 'completed')
   return { id: order.id, code, reserved_until: unpaid ? holdUntil : null }
 }
 
@@ -182,6 +185,7 @@ export function cancelOrder(sql: SqlStorage, eventId: number, orderId: number, a
     sql.exec(`UPDATE event_orders SET refunded = refunded + ? WHERE id = ?`, amount, order.id)
     log(sql, order.id, 'refunded', actor, `${rupiah(amount)} (penuh)`)
   }
+  queueOrderMail(sql, order.id, 'cancelled')
   return { code: order.code }
 }
 
@@ -195,7 +199,23 @@ export function recordRefund(sql: SqlStorage, eventId: number, orderId: number, 
   const full = amount === left
   sql.exec(`UPDATE event_orders SET refunded = refunded + ?, status = CASE WHEN ? AND status = 'needs_refund' THEN 'cancelled' ELSE status END, updated_at = ${NOW} WHERE id = ?`, amount, full ? 1 : 0, order.id)
   log(sql, order.id, 'refunded', actor, `${rupiah(amount)} (${order.refunded + amount >= order.total ? 'penuh' : 'sebagian'})`)
+  queueOrderMail(sql, order.id, 'refunded', { amount })
   return { code: order.code }
+}
+
+/** Kirim ulang email: the mail for where the order stands now, to its current address. */
+export function resendMail(sql: SqlStorage, eventId: number, orderId: number, actor: string, origin: string, now = new Date().toISOString()): { email: string } | string | null {
+  const order = orderOf(sql, eventId, orderId)
+  if (!order) return null
+  if (!mailEnabled(sql)) return 'Email belum aktif. Minta Pengelola mengatur SMTP di Pengaturan.'
+  const kind = mailForStatus(effectiveStatus(order, now))
+  if (!kind) return 'Belum ada email untuk status pesanan ini.'
+  if (orderMails(sql, orderId).some((mail) => mail.kind === kind && mail.status === 'sending')) return 'Email ini sedang dikirim. Tunggu sebentar.'
+  sql.exec(`UPDATE event_orders SET origin = ? WHERE id = ? AND origin = ''`, origin, orderId)
+  dropWaitingMail(sql, orderId, kind)
+  if (!queueOrderMail(sql, orderId, kind, { force: true })) return 'Pesanan ini tidak punya alamat email yang valid.'
+  log(sql, orderId, 'email_resent', actor, `${ORDER_MAIL_LABELS[kind]} ke ${order.email}`)
+  return { email: order.email }
 }
 
 /** Ubah data pemesan. Logs which fields changed. */

@@ -177,8 +177,17 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
       (`/acara/:slug/contoh-tiket?pratinjau&desain=`, staff only); wide or one column by its own width.
 - Left for later: a header image on the ticket, choosing which details show.
 
+## 10. Order emails
+
+- [x] `mails.ts` on the starter's `mail` outbox: completed, transfer, cancelled, refunded, needs_refund; text and HTML;
+      `event_0011` keeps the site's address on each order for links in mail sent by the alarm or Duitku's callback.
+- [x] Delivery through the plugin's alarm: `afterWrite` schedules it (`scheduleMail`), `runAlarm` sends and retries.
+- [x] Template email (`mail-templates.ts` pure, `mail-http.ts`, `app/MailTemplates.tsx`, `event_0012`): for all events and
+      per event, variables, live preview, test email, on or off.
+- [x] Order sheet: status of each email, Kirim ulang email; dialogs say when the buyer is told by email.
+
 ## Later (decide when needed)
 
-Email (provider to choose; then confirmations, resend, messages to attendees, templates) · waitlist with expiring
+Email to each attendee, reminders, messages to all attendees · waitlist with expiring
 offers · affiliate links (`?ref=`) · lineup and speaker profiles · embeddable widget · outgoing webhooks · Turnstile at
 checkout · offline check-in.

@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BadgePercent, BarChart3, CalendarClock, Layers, MessageSquareText, Palette, TicketCheck, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
+import { BadgePercent, BarChart3, CalendarClock, Layers, MessageSquareText, Palette, TicketCheck, ChevronLeft, Eye, LayoutDashboard, Mail, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -16,7 +16,7 @@ import type { EventDetail } from '../contract'
 import { errorMessage, EventStatusBadge, formatRange, useCanManage } from './format'
 import { PublishDialog } from './PublishDialog'
 
-type NavItem = { path: string; label: string; icon: ComponentType<{ className?: string }>; show?: (event: EventDetail) => boolean; badge?: (event: EventDetail) => number }
+type NavItem = { path: string; label: string; icon: ComponentType<{ className?: string }>; /** Pengelola only. */ manage?: boolean; show?: (event: EventDetail) => boolean; badge?: (event: EventDetail) => number }
 /** Hi.Events' groups; pages join as their phases land (docs/event/PLAN.md). */
 const GROUPS: { label: string; items: NavItem[] }[] = [
   { label: 'Ringkasan', items: [{ path: '', label: 'Dasbor', icon: LayoutDashboard }, { path: 'laporan', label: 'Laporan', icon: BarChart3 }] },
@@ -25,6 +25,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     { path: 'pengaturan', label: 'Pengaturan acara', icon: Settings },
     { path: 'desain', label: 'Desain halaman', icon: Palette },
     { path: 'desain-tiket', label: 'Desain tiket', icon: TicketCheck },
+    { path: 'email', label: 'Template email', icon: Mail, manage: true },
     { path: 'pertanyaan', label: 'Pertanyaan pendaftaran', icon: MessageSquareText },
   ] },
   { label: 'Tiket & penjualan', items: [
@@ -102,9 +103,10 @@ function EventHeader({ event }: { event: EventDetail }) {
 
 function EventNav({ event }: { event: EventDetail }) {
   const base = `/app/acara/${event.id}`
+  const canManage = useCanManage()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const groups = GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => item.show?.(event) ?? true) })).filter((group) => group.items.length)
+  const groups = GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => (canManage || !item.manage) && (item.show?.(event) ?? true)) })).filter((group) => group.items.length)
   const current = groups.flatMap((g) => g.items).filter((item) => pathname === `${base}${item.path ? `/${item.path}` : ''}` || (item.path && pathname.startsWith(`${base}/${item.path}/`)))[0]
 
   return <>
