@@ -18,7 +18,18 @@ type Props = Omit<ComponentProps<typeof PasswordInput>, 'minLength' | 'maxLength
 
 const SEGMENT = ['', 'bg-destructive', 'bg-warning', 'bg-success', 'bg-success']
 
-export function NewPasswordField({ id, login, hint = 'Gabungan beberapa kata lebih mudah diingat dan sulit ditebak, misalnya “kopi pagi di teras”.', value, onChange, ...props }: Props) {
+const ADVICE = 'Gabungan beberapa kata lebih mudah diingat dan sulit ditebak, misalnya “kopi pagi di teras”.'
+
+/** With `pin` (ProjectConfig `memberPin`), a field for a PIN of that many digits: no strength meter. */
+export function NewPasswordField({ id, login, hint, value, onChange, ...props }: Props) {
+  if (props.pin) return <div className="space-y-2">
+    <PasswordInput {...props} id={id} value={value} onChange={onChange} autoComplete="new-password" placeholder={props.placeholder ?? `${props.pin} angka`} aria-describedby={`${id}-checks`} />
+    <p id={`${id}-checks`} className="text-xs text-muted-foreground">{hint ?? `Tepat ${props.pin} angka.`}</p>
+  </div>
+  return <StrengthField {...props} id={id} login={login} hint={hint === undefined ? ADVICE : hint} value={value} onChange={onChange} />
+}
+
+function StrengthField({ id, login, hint, value, onChange, ...props }: Props) {
   const [typed, setTyped] = useState('')
   const password = typeof value === 'string' ? value : typed
   const strength = passwordStrength(password, PASSWORD_MIN, login)

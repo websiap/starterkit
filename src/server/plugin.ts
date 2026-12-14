@@ -112,8 +112,12 @@ export type Plugin = {
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
    * check are skipped: the plugin's routes check their own credentials. Set `cors: true` to answer `OPTIONS` preflight
    * and attach CORS headers (including on error responses) for browser clients. `error` answers an uncaught error there.
+   * `rootPaths` lists top-level path segments (`['api', 'identity']`) served from the prefix too, for clients that call
+   * fixed paths at the root of a server: `/identity/x` is served as `<prefix>/identity/x`. A path whose first two
+   * segments another plugin uses (`/api/notes` for its `/api/notes/:id`) stays with that plugin. One plugin per
+   * segment; never the starter's own (`app`, `admin`, `login`, ...). Default: none.
    */
-  serverApi?: { prefix: string; cors?: boolean; error?: (c: Context<Env>) => Response }
+  serverApi?: { prefix: string; cors?: boolean; error?: (c: Context<Env>) => Response; rootPaths?: readonly string[] }
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 
@@ -162,6 +166,14 @@ export type ProjectConfig = {
   username?: { label?: string; hint?: string; inputMode?: 'text' | 'tel' | 'numeric'; normalize?: (typed: string) => string }
   /** The shortest new password, at most 128. Default 12. Also the shortest one login accepts (see `auth.loginPasswordValid`). */
   passwordMinLength?: number
+  /**
+   * Members sign in with a PIN of exactly this many digits (4 to 12) instead of a password; admins keep a password.
+   * Applies wherever one is set: signup, a temporary one from an admin, a reset, and the member's own change. Changing
+   * a role then needs a new password or PIN in the same step. An account name takes fewer wrong logins. Set it before
+   * the first member account: an older password still signs in, but is replaced by a PIN at the next change.
+   * Default: none, everyone has a password.
+   */
+  memberPin?: number
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**
