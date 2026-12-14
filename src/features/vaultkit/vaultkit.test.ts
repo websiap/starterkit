@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { call } from '../../../tests/helpers'
+
+// The vault API as a Bitwarden client calls it: cross-origin (no Origin of this site), form-urlencoded at the token
+// endpoint, Bearer tokens elsewhere. The server never decrypts, so shaped EncStrings stand in for real ones.
+
+const enc = (n: number) => `2.${btoa(`iv-${n}-padding!`)}|${btoa(`ciphertext-${n}`)}|${btoa(`mac-${n}-0123456789abcdef0123`)}`
+const HASH = btoa('client-master-password-hash-32by')
+const PUBLIC_KEY = btoa('x'.repeat(200))
+
+const client = (path: string, init: { method?: string; body?: unknown; token?: string; form?: Record<string, string> } = {}) =>
+  call(`/api/bw${path}`, {
+    method: init.method ?? (init.body || init.form ? 'POST' : 'GET'),
+    body: init.form ? undefined : init.body,
+    headers: {
+      Origin: 'chrome-extension://bitwarden',
+      ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+      ...(init.form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+    },
+  })
+
+const login = () => fetchToken('me@example.test', HASH)
+
+/** The token endpoint as a client calls it: form-urlencoded, no Origin. */
+async function fetchToken(email: string, password: string) {
+  const { exports } = await import('cloudflare:workers')
+  return exports.default.fetch(new Request('http://example.com/api/bw/identity/connect/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Device-Type': '8' },
+    body: new URLSearchParams({ grant_type: 'password', username: email, password, scope: 'api offline_access', client_id: 'cli' }),
+  }))
+}
+
+const register = (email = 'me@example.test') => client('/identity/accounts/register', {
+  body: { email, masterPasswordHash: HASH, key: enc(1), kdf: 0, kdfIterations: 600000, keys: { publicKey: PUBLIC_KEY, encryptedPrivateKey: enc(2) } },
+})
+
+describe('vaultkit API', () => {
+  it('registers, signs in, and syncs a cipher end to end', async () => {
+    expect((await register()).status).toBe(200)
+    const prelogin = await client('/identity/accounts/prelogin', { body: { email: 'ME@example.test' } })
+    expect(await prelogin.json()).toMatchObject({ kdf: 0, kdfIterations: 600000 })
+
+    const tokenResponse = await login()
+    expect(tokenResponse.status).toBe(200)
+    const token = await tokenResponse.json() as { access_token: string; refresh_token: string; Key: string }
+    expect(token.Key).toBe(enc(1))
+
+    const created = await client('/api/ciphers', { token: token.access_token, body: { type: 1, name: enc(3), login: { username: enc(4) } } })
+    expect(created.status).toBe(200)
+    const sync = await (await client('/api/sync', { token: token.access_token })).json() as { profile: { email: string }; ciphers: { name: string; login: { username: string } }[] }
+    expect(sync.profile.email).toBe('me@example.test')
+    expect(sync.ciphers).toMatchObject([{ name: enc(3), login: { username: enc(4) } }])
+
+    const { exports } = await import('cloudflare:workers')
+    const refreshed = await exports.default.fetch(new Request('http://example.com/api/bw/identity/connect/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token.refresh_token }),
+    }))
+    expect(refreshed.status).toBe(200)
+  })
+
+  it('refuses a wrong password, a missing token, and a second registration', async () => {
+    await register()
+    const wrong = await fetchToken('me@example.test', btoa('another-master-password-hash-32b'))
+    expect(wrong.status).toBe(400)
+    expect(await wrong.json()).toMatchObject({ error: 'invalid_grant' })
+    expect((await client('/api/sync')).status).toBe(401)
+    expect((await register('other@example.test')).status).toBe(403)
+  })
+
+  // Fails until `main` lets a serverApi list its CORS headers: src/server/cors.ts allows only Content-Type,
+  // Authorization, and X-Private-Api-Key, so a browser extension's preflight is refused. Drop `.fails` then.
+  it.fails('answers the preflight of a browser extension', async () => {
+    const response = await call('/api/bw/api/sync', {
+      method: 'OPTIONS',
+      headers: { Origin: 'chrome-extension://bitwarden', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization,bitwarden-client-name,device-type' },
+    })
+    expect(response.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toContain('bitwarden-client-name')
+  })
+})
