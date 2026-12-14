@@ -12,7 +12,8 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 
 ## Goals
 
-- Official Bitwarden clients log in, sync, and edit a personal vault with server URL `https://<host>/api/bw`.
+- Official Bitwarden clients log in, sync, and edit a personal vault with server URL `https://<host>`, as with
+  Vaultwarden. `https://<host>/api/bw` works too.
 - Zero knowledge: the server never sees a master password or plaintext vault data. It stores the EncStrings the
   clients send and returns them unchanged.
 - One identity per person. The starter account (email + account password) signs in to `/app`. The vault inside it is
@@ -34,7 +35,7 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 - Scheduled backups to WebDAV or S3. The starter's backup page covers the database, and the vault data in it is
   encrypted already.
 - More than about 20 active accounts. Every request goes through the one `Db` Durable Object.
-- Separate API, identity, or notifications hosts. Everything is one origin under `/api/bw`.
+- Separate API, identity, or notifications hosts. Everything is one origin.
 
 ## People and accounts
 
@@ -63,16 +64,22 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 
 ## Client setup
 
-1. In the Bitwarden app: Self-hosted → Server URL `https://<host>/api/bw`.
+1. In the Bitwarden app: Self-hosted → Server URL `https://<host>`.
 2. Log in with the email and the master password.
 
 The `/app/vault` page shows the server URL with a copy button, and links for each client.
 
 ## Vault API
 
-Base `/api/bw`. Clients call `<base>/api/...`, `<base>/identity/...`, `<base>/notifications/...`. Routes live in
-`src/features/vaultkit/routes/api/bw/**`. The plugin's `serverApi` (`prefix: '/api/bw', cors: true`) takes them out
-of the starter's session, Origin, and JSON checks. Every route except the public ones checks the Bearer token with
+Clients call `<base>/api/...`, `<base>/identity/...`, `<base>/notifications/...`, with base `https://<host>` (or
+`https://<host>/api/bw`). Routes live in `src/features/vaultkit/routes/api/bw/**`. The plugin's `serverApi`
+(`prefix: '/api/bw', cors: true`) takes them out of the starter's session, Origin, and JSON checks, and its
+`rootPaths` serves them at the root: `identity`, `notifications`, `icons`, `attachments`, `config`, and each
+Bitwarden `api/<x>` by name (`accounts`, `ciphers`, `sync`, ..., including ones VaultKit does not serve yet, so they
+answer 404 and never the starter's 401, on which a client signs out). The Worker rewrites `/identity/x` to
+`/api/bw/identity/x` before routing. Any other `/api` path stays the starter's and needs a session; `/api/version`
+stays the starter's (the web installer reads it). A path another plugin uses stays with it; no Bitwarden path
+collides today, and a guard test fails if one ever does. Config reports the root as the server URL. Every route except the public ones checks the Bearer token with
 `bearerAccount`. Under `serverApi` a route is not protected by default, so a test lists every route under
 `/api/bw` and checks that each one outside the public list (config, version, prelogin, token, revocation, recover-2fa,
 Send access, attachment download with its token, icons) answers 401 without a token.
@@ -160,9 +167,10 @@ The `backupNote` client slot tells admins that attachments and Send files live i
 
 ## Needs from `main`
 
-One change, with its old behaviour as the default, made on `main` first (AGENTS.md):
+Each one has its old behaviour as the default and is made on `main` first (AGENTS.md):
 
-1. `serverApi.cors` accepts `{ allowHeaders: string[] }` (or reflects the requested headers), so Bitwarden's
+1. Done (PRs #21, #22): `serverApi.rootPaths`, so the server URL can be the root.
+2. `serverApi.cors` accepts `{ allowHeaders: string[] }` (or reflects the requested headers), so Bitwarden's
    preflight passes. Today: fixed `Content-Type, Authorization, X-Private-Api-Key`.
 
 A larger body limit needs no change: see "Body size".

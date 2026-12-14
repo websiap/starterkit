@@ -10,8 +10,11 @@ import { verifyAccessToken } from './crypto'
 export const PREFIX = '/api/bw'
 export const SERVER_VERSION = '2026.6.0'
 
-/** `https://host/api/bw`: what a client enters as its server URL. */
-export const baseUrl = (c: Context<Env>) => new URL(c.req.url).origin + PREFIX
+/**
+ * `https://host`: the server URL a client enters. Requests at the root reach the routes under `/api/bw` (the plugin's
+ * `rootPaths`); a client set to `https://host/api/bw` works too.
+ */
+export const baseUrl = (c: Context<Env>) => new URL(c.req.url).origin
 
 export function errorModel(c: Context<Env>, message: string, status: 400 | 401 | 403 | 404 | 409 | 429 = 400) {
   return c.json({ message, validationErrors: null, object: 'error', ErrorModel: { Message: message, Object: 'error' } }, status)

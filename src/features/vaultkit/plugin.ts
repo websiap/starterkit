@@ -2,12 +2,21 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import type { RegisterInput } from './contract'
 import * as vault from './server'
 
-// A Bitwarden-compatible server (spike). Official clients use `https://<host>/api/bw` as their server URL, so every
-// path they call (`/api`, `/identity`, `/notifications`) sits under this plugin's serverApi prefix.
+// A Bitwarden-compatible server (spike). Official clients use `https://<host>` as their server URL, like Vaultwarden.
+// Every path they call sits under this plugin's serverApi prefix `/api/bw`; `rootPaths` serves the same routes at the
+// root (`/identity/...`, `/api/sync`), except paths another plugin uses. `https://<host>/api/bw` keeps
+// working as a server URL.
 const plugin = definePlugin({
   name: 'vaultkit',
   serverApi: {
     prefix: '/api/bw',
+    rootPaths: [
+      'identity', 'notifications', 'icons', 'attachments', 'config',
+      // Every /api/<x> a Bitwarden client calls, served or not: an unknown one answers 404, never the starter's 401
+      // (a client signs out on 401). `api/version` stays the starter's (the web installer reads it).
+      ...['accounts', 'auth-requests', 'ciphers', 'collections', 'config', 'devices', 'emergency-access', 'folders',
+        'organizations', 'plans', 'policies', 'sends', 'settings', 'sync', 'two-factor', 'webauthn'].map(name => `api/${name}`),
+    ],
     cors: true,
     error: c => c.json({ message: 'Terjadi kesalahan server.', object: 'error' }, 500),
   },

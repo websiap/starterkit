@@ -35,6 +35,15 @@ The biggest unknown (SPIKE finding 4) does not depend on the `main` change, so i
   device. Record versions and results in SPEC "Compatibility".
 - [ ] Decide go/no-go with the user. On no-go, record why in Log and stop.
 
+### 1b. Server URL at the root
+- [x] `serverApi.rootPaths` on `main` (PR #21, merged 2026-12-15).
+- [x] Two-segment `rootPaths` on `main` (PR #22, merged 2026-12-15): claiming all of `api` broke the shared
+  `tests/authz.test.ts`.
+- [x] VaultKit claims `identity`, `notifications`, `icons`, `attachments`, `config`, and Bitwarden's `api/<x>` by
+  name; config reports the root; tests sign in and sync at the root; guard test for every vault route.
+- [x] Release `vaultkit/v0.2.0`.
+- [ ] Redeploy, and log in from the extension and Android with server URL `https://<host>`.
+
 ### 2. CORS change on `main`, then the browser extension
 On a `feat/server-api-cors-headers` branch from `main`, with the starter's own tests. PR to `main` waits for the user.
 - [ ] `serverApi.cors` takes `{ allowHeaders }` (default unchanged). Tests in `tests/` with a synthetic plugin. README
@@ -109,6 +118,8 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: Server URL moves to the root (user's request): `serverApi.rootPaths` added on `main` (PR #21). This
+  replaces the decision below to keep `/api/bw`; `/api/bw` still works.
 - 2026-12-15: v0.1.0 deployed by the user. Firefox extension and Android log in and sync through `/api/bw`. The
   user finds the `/api/bw` suffix awkward compared with other servers: serving at the root is being reconsidered.
 - 2026-12-15: Server URL stays `https://<host>/api/bw`, decided with the user. Serving at the root (as Vaultwarden

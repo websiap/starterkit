@@ -9,9 +9,13 @@ Reading order: `docs/vaultkit/HANDOFF.md`, `docs/vaultkit/SPEC.md`, `docs/vaultk
 
 ## Rules
 
-- **Server URL is `https://<host>/api/bw`.** Every path a client calls (`/api`, `/identity`, `/notifications`) sits
-  under the plugin's `serverApi` prefix `/api/bw`, so the starter's session, Origin, and JSON checks skip them and each
-  route checks its Bearer token with `bearerAccount` (`src/features/vaultkit/http.ts`).
+- **Server URL is `https://<host>`**, like Vaultwarden. Routes live under the plugin's `serverApi` prefix `/api/bw`
+  (`routes/api/bw/**`), so the starter's session, Origin, and JSON checks skip them and each route checks its Bearer
+  token with `bearerAccount` (`src/features/vaultkit/http.ts`). `serverApi.rootPaths` serves them at the root too
+  (`/identity/...`, `/api/sync`); `https://<host>/api/bw` still works as a server URL. Under `/api` the plugin claims
+  each Bitwarden `api/<x>` by name (`plugin.ts`); a new Bitwarden endpoint under a new `/api/<x>` needs its name added
+  there. A starter or plugin route under a claimed `/api/<x>` takes it from the vault: the guard test in
+  `vaultkit.test.ts` fails when it happens.
 - **Zero-knowledge.** The server never sees the master password or plaintext. Keys, names, notes, and cipher fields
   are EncStrings stored and returned as they come. Never log request bodies.
 - **Vault accounts are not starter accounts.** A vault account is an email + master password (client-side KDF);

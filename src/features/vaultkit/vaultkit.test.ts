@@ -80,3 +80,55 @@ describe('vaultkit API', () => {
     expect(response.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toContain('bitwarden-client-name')
   })
 })
+
+describe('vaultkit server URL at the root', () => {
+  /** A client set to `https://<host>`: the same calls without the `/api/bw` prefix. */
+  const atRoot = async (path: string, init: { method?: string; body?: BodyInit; token?: string; type?: string } = {}) => {
+    const { exports } = await import('cloudflare:workers')
+    return exports.default.fetch(new Request(`http://example.com${path}`, {
+      method: init.method ?? (init.body ? 'POST' : 'GET'),
+      body: init.body,
+      headers: {
+        'Device-Type': '8',
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(init.type ? { 'Content-Type': init.type } : {}),
+      },
+    }))
+  }
+
+  it('signs in, syncs, and reports the root as the server URL', async () => {
+    expect((await register()).status).toBe(200)
+    const prelogin = await atRoot('/identity/accounts/prelogin', { body: JSON.stringify({ email: 'me@example.test' }), type: 'application/json' })
+    expect(await prelogin.json()).toMatchObject({ kdf: 0 })
+    const tokenResponse = await atRoot('/identity/connect/token', {
+      body: new URLSearchParams({ grant_type: 'password', username: 'me@example.test', password: HASH, scope: 'api offline_access', client_id: 'cli' }),
+      type: 'application/x-www-form-urlencoded',
+    })
+    expect(tokenResponse.status).toBe(200)
+    const { access_token } = await tokenResponse.json() as { access_token: string }
+    const sync = await atRoot('/api/sync', { token: access_token })
+    expect(sync.status).toBe(200)
+    expect(await sync.json()).toMatchObject({ profile: { email: 'me@example.test' } })
+
+    const config = await (await atRoot('/api/config')).json() as { environment: { api: string; identity: string } }
+    expect(config.environment).toMatchObject({ api: 'http://example.com/api', identity: 'http://example.com/identity' })
+    expect((await (await atRoot('/config')).json() as { object: string }).object).toBe('config')
+  })
+
+  // Guard: a starter or plugin route under the same `/api/<x>` would take a Bitwarden path from the vault. Every vault
+  // route must still reach the vault at the root: never the starter's session refusal, never a 404.
+  it('serves every vault route at the root', async () => {
+    const modules = import.meta.glob<Record<string, unknown>>('/src/features/vaultkit/routes/api/bw/**/*.ts', { eager: true })
+    const paths = Object.entries(modules).map(([file, module]) => ({
+      path: file.replace(/^\/src\/features\/vaultkit\/routes\/api\/bw/, '').replace(/\.ts$/, '').replace(/\/index$/, '').replace(/\[\w+\]/g, 'x'),
+      method: ['GET', 'POST', 'PUT', 'DELETE'].find(method => method in module)!,
+    }))
+    expect(paths.length).toBeGreaterThan(10)
+    for (const { path, method } of paths) {
+      const response = await atRoot(path, { method, ...(method === 'GET' || method === 'DELETE' ? {} : { body: '{}', type: 'application/json' }) })
+      const text = await response.text()
+      expect(response.status, `${method} ${path}`).not.toBe(404)
+      expect(text, `${method} ${path}`).not.toContain('Silakan login')
+    }
+  })
+})
