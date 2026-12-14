@@ -152,10 +152,14 @@ Rules for every step:
       still to be tried with the user's own keys.
 
 ### Later (pick after the core, with the user)
-Courier rate provider API (Biteship or another), digital products, QRIS auto-matching, Bundle, Pre Order with DP, Multi Gudang, staff permissions,
-Formulir Data and reseller signup form, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Checkout
-Tertinggal, Order Custom Labels, Spesifikasi Produk, Segmen, Newsletter, Blog and extra pages (Markdown), page-view
-counter, provider online booking and tracking, Berdu API import, Turnstile on checkout.
+Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
+auto-matching, Pre Order with DP, Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
+Newsletter, Blog, page-view counter, Berdu API import, Formulir Data (a general form builder; reseller signup got its
+own page instead).
+
+Done in Phase 12, so no longer here: digital products, Bundle, staff permissions, reseller signup, Checkout
+Tertinggal, Order Custom Labels, Spesifikasi Produk, extra pages (Halaman Tambahan), Turnstile on checkout, and the
+payment gateway (Duitku).
 
 ## Log
 
