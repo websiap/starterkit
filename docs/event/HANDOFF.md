@@ -2,13 +2,13 @@
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and
 `docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-14 after phase 10 (order emails). Phase 9 is
-released as `event/v0.2.0`; phase 10 is not.
+released as `event/v0.2.0`, phases 10 and 11 as `event/v0.3.0`.
 
 ## Where things stand
 
-- Phases 0–10 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
+- Phases 0–11 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
-  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8), ticket design (9), order emails (10). All tests pass; `bun run check`
+  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8), ticket design (9), order emails (10), bulk manual orders (11). All tests pass; `bun run check`
   is clean; `bun run init-project --check` is OK.
 - Phase 8 (page design and SEO) is done and checked in a browser. R2 binding `FILES` → `acara-files` (approved by the
   user); images are compressed in the browser. R2 is not reset between tests (design.test.ts compares with the keys
@@ -22,6 +22,8 @@ released as `event/v0.2.0`; phase 10 is not.
   events, else built in (`mail-templates.ts`); `afterWrite` in `plugin.ts` sets the alarm;
   `runAlarm` delivers. A `steps` method that queues mail must call `scheduleMail` itself (`afterWrite` skips it). Not yet
   tried with a real SMTP server from this project.
+- Phase 11 in short: Tambah massal (`bulk-orders.ts`, `app/orders/BulkOrderSheet.tsx`, `app/orders/people.ts`). The
+  sidebar groups are `nav` in `src/project/config.ts`.
 - **Next**: every planned phase is done. What remains is in "Open items" and PLAN.md "Later". Ask the user what to pick up.
 - Phase 7 in short: `pricing.ts` (pure: charges, discounts), `taxes.ts`, `groups.ts`, `promos.ts`, `answers.ts` (pure:
   question rules), `questions.ts`; UI in `admin/TaxesFees.tsx`, `app/CapacityGroups.tsx`, `app/PromoCodes.tsx`,

@@ -677,9 +677,44 @@ export function parseManualOrder(value: unknown): ManualOrderInput | string {
   return { ...contact, ...reserve, payment: value.payment as ManualPayment, override: value.override === true }
 }
 
+/** Tambah massal: the most people in one go. */
+export const BULK_MAX = 200
+/** `group`: one order by one buyer holding everyone's ticket. `each`: one order per person. */
+export type BulkMode = 'group' | 'each'
+export type BulkOrderInput = {
+  date_id: number; ticket: Omit<ReserveItem, 'quantity'>; mode: BulkMode; people: AttendeeInput[]; buyer: ContactInput; payment: ManualPayment
+  /** Add even when the ticket or the date is full. */
+  override: boolean
+  /** Email the tickets (or transfer instructions): to the buyer, or with `each` to everyone with an address. */
+  notify: boolean
+}
+/** Before saving: what it costs, why it does not fit (null when it does), and which people already have a ticket for the date, by name. */
+export type BulkPreview = { total: number; full: string | null; registered: number[] }
+export type BulkResult = { orders: { id: number; code: string; token: string }[] }
+
+export function parseBulkOrder(value: unknown): BulkOrderInput | string {
+  if (!isRecord(value) || !isRecord(value.ticket)) return 'Data tidak valid.'
+  const reserve = parseReserve({ date_id: value.date_id, items: [{ ...value.ticket, quantity: 1 }] })
+  if (typeof reserve === 'string') return reserve
+  if (value.mode !== 'group' && value.mode !== 'each') return 'Pilih satu rombongan atau pesanan masing-masing.'
+  if (!Object.hasOwn(MANUAL_PAYMENT_LABELS, value.payment as string)) return 'Pilih cara bayar.'
+  if (!Array.isArray(value.people) || value.people.length === 0) return 'Isi daftar nama.'
+  if (value.people.length > BULK_MAX) return `Maksimal ${BULK_MAX} nama sekali tambah.`
+  const people: AttendeeInput[] = []
+  for (const [index, row] of value.people.entries()) {
+    const person = parseContact(row, 'peserta')
+    if (typeof person === 'string') return `Nama ke-${index + 1}: ${person}`
+    people.push(person)
+  }
+  const buyer = value.mode === 'group' ? parseContact(value.buyer) : { name: '', email: '', phone: '' }
+  if (typeof buyer === 'string') return buyer
+  const { quantity: _one, ...ticket } = reserve.items[0]!
+  return { date_id: reserve.date_id, ticket, mode: value.mode, people, buyer, payment: value.payment as ManualPayment, override: value.override === true, notify: value.notify === true }
+}
+
 /** The buyer renames attendees from the order page: `{ attendees: [{ code, name }] }`. */
 export function parseAttendeeNames(value: unknown): { code: string; name: string }[] | string {
-  if (!isRecord(value) || !Array.isArray(value.attendees) || value.attendees.length === 0 || value.attendees.length > 100) return 'Data tidak valid.'
+  if (!isRecord(value) || !Array.isArray(value.attendees) || value.attendees.length === 0 || value.attendees.length > BULK_MAX) return 'Data tidak valid.'
   const names: { code: string; name: string }[] = []
   for (const [index, attendee] of value.attendees.entries()) {
     if (!isRecord(attendee) || typeof attendee.code !== 'string' || !/^[A-Z0-9]{6,20}$/.test(attendee.code)) return 'Data tidak valid.'

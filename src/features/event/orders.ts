@@ -3,7 +3,7 @@
 // Runs inside the Durable Object; each change is one synchronous write.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { mailForStatus, ORDER_MAIL_LABELS, ORDER_STATUS_LABELS, PAID_BY_LABELS, type ContactInput, type ManualOrderInput, type OrderDetail, type OrderStatus, type OrderSummary, type PaidBy } from './contract'
+import { mailForStatus, ORDER_MAIL_LABELS, ORDER_STATUS_LABELS, PAID_BY_LABELS, type AttendeeInput, type ContactInput, type ManualOrderInput, type OrderDetail, type OrderStatus, type OrderSummary, type PaidBy } from './contract'
 import { attendeesOf } from './attendees'
 import { capacityProblem, organizerView, type UnitLine } from './capacity'
 import { effectiveStatus, insertAttendee, insertLines, promoCodeOf, log, newOrderCode, randomToken } from './checkout'
@@ -110,15 +110,10 @@ export function getOrder(sql: SqlStorage, eventId: number, orderId: number): Ord
   }
 }
 
-export type ManualResult = { id: number; code: string; reserved_until: string | null } | { full: string } | string | null
+export type ManualResult = { id: number; code: string; token: string; reserved_until: string | null } | { full: string } | string | null
 
-/**
- * An order the organizer adds by hand (Buat pesanan manual, Tambah peserta). Visibility, sale windows, and per-order
- * limits do not apply; quantities and capacity do unless `override`, which the timeline records. Each ticket unit gets
- * an attendee with the buyer's details. Unpaid orders hold their tickets until the date ends.
- */
-export function createManualOrder(sql: SqlStorage, eventId: number, input: ManualOrderInput, actor: string, origin: string, nowMs = Date.now()): ManualResult {
-  const now = new Date(nowMs).toISOString()
+/** A manual order before it is written: its priced lines, and why they do not fit (null when they do). A string refuses it. */
+export function planManualOrder(sql: SqlStorage, eventId: number, input: Pick<ManualOrderInput, 'date_id' | 'items' | 'payment'>, now: string) {
   const event = sql.exec<{ status: string }>('SELECT status FROM events WHERE id = ?', eventId).toArray()[0]
   if (!event) return null
   if (event.status === 'archived') return 'Acara ini diarsipkan. Pulihkan dulu untuk menambah pesanan.'
@@ -143,29 +138,44 @@ export function createManualOrder(sql: SqlStorage, eventId: number, input: Manua
     lines.push({ ticket_type_id: ticket.id, tier_id: tierId, kind: ticket.kind, quantity: item.quantity, name, unit_price: unit })
   }
   const problem = capacityProblem(sql, eventId, date.id, lines, now)
-  if (problem && !input.override) return { full: problem }
-
   const rules = rulesByTicket(sql, eventId)
   const priced = lines.map((line) => ({ ...line, charges: input.payment === 'free' ? [] : rules.get(line.ticket_type_id) ?? [] }))
-  const amounts = totals(priced)
+  return { date, priced, amounts: totals(priced), problem }
+}
+
+/**
+ * An order the organizer adds by hand (Buat pesanan manual, Tambah peserta, Tambah massal). Visibility, sale windows,
+ * and per-order limits do not apply; quantities and capacity do unless `override`, which the timeline records. Each
+ * ticket unit gets an attendee: the next of `people`, else with the buyer's details. Unpaid orders hold their tickets
+ * until the date ends. `notify` false sends no email.
+ */
+export function createManualOrder(sql: SqlStorage, eventId: number, input: ManualOrderInput, actor: string, origin: string,
+  { nowMs = Date.now(), people = [], notify = true }: { nowMs?: number; people?: AttendeeInput[]; notify?: boolean } = {}): ManualResult {
+  const now = new Date(nowMs).toISOString()
+  const plan = planManualOrder(sql, eventId, input, now)
+  if (plan === null || typeof plan === 'string') return plan
+  const { date, priced, amounts, problem } = plan
+  if (problem && !input.override) return { full: problem }
   const free = amounts.total === 0
   const unpaid = !free && input.payment === 'unpaid'
   const method: PaidBy = free ? 'free' : input.payment === 'cash' ? 'cash' : 'transfer'
   const holdUntil = date.ends_at > now ? date.ends_at : new Date(nowMs + 24 * 3_600_000).toISOString()
   const code = newOrderCode(sql)
+  const token = randomToken()
   const order = sql.exec<{ id: number; event_id: number; date_id: number }>(`INSERT INTO event_orders (code, token, event_id, date_id, status, name, email, phone, subtotal, discount, tax, fee, total,
       reserved_until, payment_method, paid_at, source, completed_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?) RETURNING id, event_id, date_id`,
-    code, randomToken(), eventId, date.id, unpaid ? 'awaiting_transfer' : 'completed', input.name, input.email, input.phone,
+    code, token, eventId, date.id, unpaid ? 'awaiting_transfer' : 'completed', input.name, input.email, input.phone,
     amounts.subtotal, amounts.discount, amounts.tax, amounts.fee, amounts.total, unpaid ? holdUntil : null, method, unpaid || free ? null : now, unpaid ? null : now, origin).one()
   const itemIds = insertLines(sql, order.id, priced)
+  let next = 0
   for (const [index, line] of priced.entries()) {
     const itemId = itemIds[index]!
-    if (line.kind === 'ticket') for (let n = 0; n < line.quantity; n++) insertAttendee(sql, order, itemId, { name: input.name, email: input.email, phone: input.phone })
+    if (line.kind === 'ticket') for (let n = 0; n < line.quantity; n++) insertAttendee(sql, order, itemId, people[next++] ?? { name: input.name, email: input.email, phone: input.phone })
   }
   log(sql, order.id, 'created', actor, `Pesanan manual · ${unpaid ? 'belum bayar' : PAID_BY_LABELS[method].toLowerCase()}`)
   if (problem) log(sql, order.id, 'override', actor, problem)
-  queueOrderMail(sql, order.id, unpaid ? 'transfer' : 'completed')
-  return { id: order.id, code, reserved_until: unpaid ? holdUntil : null }
+  if (notify) queueOrderMail(sql, order.id, unpaid ? 'transfer' : 'completed')
+  return { id: order.id, code, token, reserved_until: unpaid ? holdUntil : null }
 }
 
 /**

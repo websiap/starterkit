@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { OrderMailKind, EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { BulkOrderInput, OrderMailKind, EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import type { Answers } from './answers'
 import * as attendees from './attendees'
@@ -13,6 +13,7 @@ import * as taxes from './taxes'
 import * as groups from './groups'
 import * as promos from './promos'
 import * as questions from './questions'
+import * as bulk from './bulk-orders'
 import * as design from './design'
 import * as mails from './mails'
 import type { MailTemplate } from './mail-templates'
@@ -145,6 +146,12 @@ const plugin = definePlugin({
     eventCreateManualOrder: write(async ({ sql, storage }: RpcContext, eventId: number, input: ManualOrderInput, actor: string, origin: string) => {
       const result = orders.createManualOrder(sql, eventId, input, actor, origin)
       if (result && typeof result === 'object' && 'id' in result) await payments.scheduleAt(storage, result.reserved_until)
+      return result
+    }),
+    eventPreviewBulkOrder: read(({ sql }: RpcContext, eventId: number, input: BulkOrderInput) => bulk.previewBulkOrder(sql, eventId, input)),
+    eventCreateBulkOrder: write(async ({ sql, storage }: RpcContext, eventId: number, input: BulkOrderInput, actor: string, origin: string) => {
+      const result = storage.transactionSync(() => bulk.createBulkOrder(sql, eventId, input, actor, origin))
+      if (result && typeof result === 'object' && 'orders' in result) await payments.scheduleAt(storage, result.reserved_until)
       return result
     }),
     eventCancelOrder: write(({ sql, state }: RpcContext, eventId: number, orderId: number, actor: string, refund: boolean) => {

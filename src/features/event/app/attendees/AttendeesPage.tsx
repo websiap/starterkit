@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Download, UserPlus, Users } from 'lucide-react'
+import { Download, ListPlus, UserPlus, Users } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
@@ -9,6 +9,7 @@ import { EmptyState } from '@/ui/page'
 import type { AttendeeSummary, EventDetail, TicketCategory } from '../../contract'
 import { EventWorkspace, useEvent } from '../EventWorkspace'
 import { formatShortDay, formatTime, useCanManage } from '../format'
+import { BulkOrderSheet } from '../orders/BulkOrderSheet'
 import { ManualOrderSheet } from '../orders/ManualOrderSheet'
 import { OrderSheet } from '../orders/OrderSheet'
 import { DateFilter } from '../orders/OrdersPage'
@@ -31,6 +32,7 @@ function Attendees() {
   const [attendeeId, setAttendeeId] = useState<number | null>(null)
   const [orderId, setOrderId] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
+  const [bulk, setBulk] = useState(false)
 
   const facets: Facet[] = useMemo(() => [
     { id: 'status', title: 'Status', options: ATTENDEE_STATUS_OPTIONS },
@@ -45,6 +47,7 @@ function Attendees() {
       <div className="space-y-1"><h2 className="text-xl font-semibold">Peserta</h2><p className="text-sm text-muted-foreground">Setiap tiket adalah satu peserta. Ubah nama, ganti tiket, atau batalkan dari sini.</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" asChild><a href={`/api/acara/${event.id}/peserta/ekspor${table.query ? `?${table.query}` : ''}`} download><Download />Ekspor CSV</a></Button>
+        {canManage && <Button variant="outline" onClick={() => setBulk(true)}><ListPlus />Tambah massal</Button>}
         {canManage && <Button onClick={() => setAdding(true)}><UserPlus />Tambah peserta</Button>}
       </div>
     </div>
@@ -55,6 +58,7 @@ function Attendees() {
 
     <AttendeeSheet event={event} attendeeId={attendeeId} onClose={() => setAttendeeId(null)} onOpenOrder={(id) => { setAttendeeId(null); setOrderId(id) }} />
     <OrderSheet event={event} orderId={orderId} onOpenChange={(open) => { if (!open) setOrderId(null) }} onOpenAttendee={(id) => { setOrderId(null); setAttendeeId(id) }} />
+    {bulk && <BulkOrderSheet event={event} onClose={() => setBulk(false)} />}
     {adding && <ManualOrderSheet event={event} mode="attendee" onClose={() => setAdding(false)} onCreated={(id) => { setAdding(false); setOrderId(id) }} />}
   </div>
 }

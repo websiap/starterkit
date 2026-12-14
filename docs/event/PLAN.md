@@ -186,6 +186,12 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
       per event, variables, live preview, test email, on or off.
 - [x] Order sheet: status of each email, Kirim ulang email; dialogs say when the buyer is told by email.
 
+## 11. Bulk manual orders (done)
+
+- [x] Tambah massal: `bulk-orders.ts` over `createManualOrder`, `parseBulkOrder`, `app/orders/people.ts` (reads the paste;
+      the starter's `PasteImport` takes the first row as headings and cannot show links afterwards),
+      `app/orders/BulkOrderSheet.tsx`, routes `pesanan/massal` and `pesanan/massal/pratinjau`.
+
 ## Later (decide when needed)
 
 Email to each attendee, reminders, messages to all attendees · waitlist with expiring

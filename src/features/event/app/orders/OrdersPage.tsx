@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Download, Plus, ShoppingCart } from 'lucide-react'
+import { Copy, Download, ListPlus, Plus, ShoppingCart } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -14,6 +14,7 @@ import { AttendeeSheet } from '../attendees/AttendeeSheet'
 import { EventWorkspace, useEvent } from '../EventWorkspace'
 import { formatDay, formatShortDay, formatTime, useCanManage } from '../format'
 import { rupiah } from '../money'
+import { BulkOrderSheet } from './BulkOrderSheet'
 import { ManualOrderSheet } from './ManualOrderSheet'
 import { copyText, OrderSheet } from './OrderSheet'
 import { ORDER_STATUS_OPTIONS, OrderStatusBadge } from './status'
@@ -37,6 +38,7 @@ function Orders() {
   const [orderId, setOrderId] = useState<number | null>(null)
   const [attendeeId, setAttendeeId] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
+  const [bulk, setBulk] = useState(false)
 
   const facets: Facet[] = useMemo(() => [
     { id: 'status', title: 'Status', options: ORDER_STATUS_OPTIONS },
@@ -52,6 +54,7 @@ function Orders() {
       <div className="space-y-1"><h2 className="text-xl font-semibold">Pesanan</h2><p className="text-sm text-muted-foreground">Semua pesanan acara ini: cek pembayaran, batalkan, catat refund, atau buat pesanan manual.</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" asChild><a href={`/api/acara/${event.id}/pesanan/ekspor${table.query ? `?${table.query}` : ''}`} download><Download />Ekspor CSV</a></Button>
+        {canManage && <Button variant="outline" onClick={() => setBulk(true)}><ListPlus />Tambah massal</Button>}
         {canManage && <Button onClick={() => setCreating(true)}><Plus />Buat pesanan manual</Button>}
       </div>
     </div>
@@ -62,6 +65,7 @@ function Orders() {
 
     <OrderSheet event={event} orderId={orderId} onOpenChange={(open) => { if (!open) setOrderId(null) }} onOpenAttendee={(id) => { setOrderId(null); setAttendeeId(id) }} />
     <AttendeeSheet event={event} attendeeId={attendeeId} onClose={() => setAttendeeId(null)} onOpenOrder={(id) => { setAttendeeId(null); setOrderId(id) }} />
+    {bulk && <BulkOrderSheet event={event} onClose={() => setBulk(false)} />}
     {creating && <ManualOrderSheet event={event} mode="order" onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOrderId(id) }} />}
   </div>
 }

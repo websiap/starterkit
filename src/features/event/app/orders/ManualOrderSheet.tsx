@@ -16,19 +16,44 @@ import { CountInput, MoneyInput, rupiah } from '../money'
 
 type Line = { quantity: number | null; tier_id: number | null; amount: number | null }
 
+/** The dates an order may be added to: the event's own, or a recurring event's active ones (upcoming, if any are). */
+export function useDateChoices(event: EventDetail): DateChoice[] {
+  const { data: dates } = useQuery<ScheduleDate[]>({ queryKey: [`/api/acara/${event.id}/jadwal`], enabled: event.kind === 'recurring' })
+  return useMemo(() => {
+    if (event.kind === 'single') return event.single_date ? [event.single_date] : []
+    const active = (dates ?? []).filter((d) => d.status === 'active')
+    const upcoming = active.filter((d) => Date.parse(d.ends_at) > Date.now())
+    return upcoming.length ? upcoming : active
+  }, [event, dates])
+}
+type DateChoice = Pick<ScheduleDate, 'id' | 'starts_at' | 'ends_at' | 'label'>
+
+/** Which date of a recurring event; nothing for a single one. */
+export function DatePicker({ event, choices, value, onChange }: { event: EventDetail; choices: DateChoice[]; value: number | null; onChange: (id: number) => void }) {
+  if (event.kind !== 'recurring') return null
+  return <div className="space-y-2">
+    <Label htmlFor="manual-date">Jadwal</Label>
+    {choices.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada jadwal aktif.</p>
+      : <Select value={value === null ? '' : String(value)} onValueChange={(v) => onChange(Number(v))}>
+        <SelectTrigger id="manual-date" className="w-full"><SelectValue /></SelectTrigger>
+        <SelectContent>{choices.map((d) => <SelectItem key={d.id} value={String(d.id)}>{formatRange(d.starts_at, d.ends_at, event.timezone)}{d.label ? ` · ${d.label}` : ''}</SelectItem>)}</SelectContent>
+      </Select>}
+  </div>
+}
+
+export function PaymentPicker({ value, onChange }: { value: ManualPayment; onChange: (value: ManualPayment) => void }) {
+  return <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">{(Object.keys(MANUAL_PAYMENT_LABELS) as ManualPayment[]).map((option) => <label key={option} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+          <input type="radio" name="manual-payment" checked={value === option} onChange={() => onChange(option)} />{MANUAL_PAYMENT_LABELS[option]}
+        </label>)}</div>
+}
+
 /**
  * Buat pesanan manual (and Tambah peserta, the same form from the attendee list): a date, tickets and quantities,
  * the buyer, and how it was paid. When a ticket or the date is full, asks whether to add it anyway.
  */
 export function ManualOrderSheet({ event, mode, onClose, onCreated }: { event: EventDetail; mode: 'order' | 'attendee'; onClose: () => void; onCreated: (id: number) => void }) {
   const { data: categories } = useQuery<TicketCategory[]>({ queryKey: [`/api/acara/${event.id}/tiket`] })
-  const { data: dates } = useQuery<ScheduleDate[]>({ queryKey: [`/api/acara/${event.id}/jadwal`], enabled: event.kind === 'recurring' })
-  const choices = useMemo(() => {
-    if (event.kind === 'single') return event.single_date ? [event.single_date] : []
-    const active = (dates ?? []).filter((d) => d.status === 'active')
-    const upcoming = active.filter((d) => Date.parse(d.ends_at) > Date.now())
-    return upcoming.length ? upcoming : active
-  }, [event, dates])
+  const choices = useDateChoices(event)
   const [dateId, setDateId] = useState<number | null>(null)
   const date = dateId ?? choices[0]?.id ?? null
   const [lines, setLines] = useState<Record<number, Line>>({})
@@ -76,14 +101,7 @@ export function ManualOrderSheet({ event, mode, onClose, onCreated }: { event: E
       title={attendee ? 'Tambah peserta' : 'Buat pesanan manual'} submitLabel={attendee ? 'Tambah peserta' : 'Buat pesanan'}
       description={attendee ? 'Untuk tamu undangan, pembeli di tempat, atau pembayaran di luar aplikasi. Setiap tiket menjadi satu peserta atas nama ini; ubah namanya nanti dari daftar peserta.'
         : 'Untuk penjualan di tempat atau lewat chat. Tiket yang disembunyikan atau di luar masa jual tetap bisa dipilih.'}>
-      {event.kind === 'recurring' && <div className="space-y-2">
-        <Label htmlFor="manual-date">Jadwal</Label>
-        {choices.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada jadwal aktif.</p>
-          : <Select value={date === null ? '' : String(date)} onValueChange={(v) => setDateId(Number(v))}>
-            <SelectTrigger id="manual-date" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{choices.map((d) => <SelectItem key={d.id} value={String(d.id)}>{formatRange(d.starts_at, d.ends_at, event.timezone)}{d.label ? ` · ${d.label}` : ''}</SelectItem>)}</SelectContent>
-          </Select>}
-      </div>}
+      <DatePicker event={event} choices={choices} value={date} onChange={setDateId} />
 
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium">Tiket</legend>
@@ -117,9 +135,7 @@ export function ManualOrderSheet({ event, mode, onClose, onCreated }: { event: E
 
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium">Pembayaran</legend>
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">{(Object.keys(MANUAL_PAYMENT_LABELS) as ManualPayment[]).map((value) => <label key={value} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-          <input type="radio" name="manual-payment" checked={payment === value} onChange={() => setPayment(value)} />{MANUAL_PAYMENT_LABELS[value]}
-        </label>)}</div>
+        <PaymentPicker value={payment} onChange={setPayment} />
         {payment === 'unpaid' && <p className="text-sm text-muted-foreground">Tiket terbit sebagai belum lunas dan ditahan sampai jadwal selesai. Tandai lunas dari pesanan setelah uangnya diterima.</p>}
         <p className="flex justify-between border-t pt-2 text-sm font-semibold"><span>Total</span><span className="tabular-nums">{rupiah(total)}</span></p>
         {event.kind === 'recurring' && payment !== 'free' && <p className="text-xs text-muted-foreground">Harga khusus jadwal, jika ada, dipakai saat pesanan dibuat.</p>}

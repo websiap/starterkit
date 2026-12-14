@@ -182,6 +182,11 @@ halaman. Unpublishing asks for confirmation.
   refunded, by whom). Actions: **Tandai lunas** (transfer/manual), **Batalkan** ("Juga catat refund"; releases
   tickets), **Catat refund** (penuh/sebagian, amount; recorded only, money is returned outside the app), **Ubah data
   pemesan**, **Salin link pesanan**, **Kirim via WhatsApp**.
+- **Tambah massal** (Pesanan and Peserta, Pengelola): paste up to 200 people (one name per line, or spreadsheet cells
+  with name, email, WhatsApp) and give each one ticket of one type. **Satu rombongan**: one order by one buyer, a named
+  ticket per person. **Masing-masing sendiri**: one order and link per person. The list shows bad rows, repeated names,
+  names that already have a ticket on the date, the total, and a quota problem before saving; everyone is added or no
+  one. Emails only when switched on. Afterwards: print the group's tickets, or copy names with links.
 - **Buat pesanan manual** (also from Peserta: "Tambah peserta"): date, tickets and quantities, contact, paid by
   cash/transfer, unpaid, or free; when a date or ticket is full: "Tambahkan tetap (lewati kuota)", recorded in the
   timeline.
