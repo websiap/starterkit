@@ -112,10 +112,11 @@ export type Plugin = {
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
    * check are skipped: the plugin's routes check their own credentials. Set `cors: true` to answer `OPTIONS` preflight
    * and attach CORS headers (including on error responses) for browser clients. `error` answers an uncaught error there.
-   * `rootPaths` lists top-level path segments (`['api', 'identity']`) served from the prefix too, for clients that call
-   * fixed paths at the root of a server: `/identity/x` is served as `<prefix>/identity/x`. A path whose first two
-   * segments another plugin uses (`/api/notes` for its `/api/notes/:id`) stays with that plugin. One plugin per
-   * segment; never the starter's own (`app`, `admin`, `login`, ...). Default: none.
+   * `rootPaths` lists paths of one or two segments (`['identity', 'api/sync']`) served from the prefix too, for clients
+   * that call fixed paths at the root of a server: `/identity/x` is served as `<prefix>/identity/x`. Under `api` only
+   * `api/<x>` (an unknown /api path still needs a session). A path whose first two segments another plugin uses
+   * (`/api/notes` for its `/api/notes/:id`) stays with that plugin. One plugin per path; never the starter's own
+   * (`app`, `admin`, `login`, ...). Default: none.
    */
   serverApi?: { prefix: string; cors?: boolean; error?: (c: Context<Env>) => Response; rootPaths?: readonly string[] }
 }
