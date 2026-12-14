@@ -1,5 +1,5 @@
 import { createElement } from 'hono/jsx'
-import { APP_CATEGORIES, type AppCategory, type Offer } from '../contract'
+import { APP_CATEGORIES, R2_NOTICE, TOKEN_NOTICE, type AppCategory, type Offer } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, isAppIcon } from '../icons'
 import { GLYPHS } from './glyphs'
 
@@ -95,7 +95,7 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
     <div class="app-body">
       <h3 class="app-title"><span class="app-icon"><Icon icon={app.icon} size={20} /></span>{app.title}</h3>
       {app.description && <p class="app-text">{app.description}</p>}
-      <p class="app-meta">Versi {app.version}{app.r2Buckets.length || app.vectorize?.length ? '.' : ''}{app.r2Buckets.length ? ' Menyimpan berkas di R2.' : ''}{app.vectorize?.length ? ' Memakai pencarian Vectorize.' : ''}</p>
+      <p class="app-meta">Versi {app.version}{app.r2Buckets.length || app.vectorize?.length ? '.' : ''}{app.r2Buckets.length ? ` ${R2_NOTICE}` : ''}{app.vectorize?.length ? ' Memakai pencarian Vectorize.' : ''}</p>
       <a class="button button-small" href={installHref(app.usecase, signedIn)}>Pasang {app.title}</a>
     </div>
   </li>
@@ -105,11 +105,12 @@ const FAQ: [string, string][] = [
   ['Apakah ini aplikasi Android? Perlu diunduh?', 'Bukan, dan tidak perlu. Ini aplikasi web: dibuka lewat browser seperti Chrome atau Safari, dengan alamatnya sendiri, seperti membuka website. Bisa di HP Android, iPhone, tablet, maupun laptop, tanpa Play Store atau App Store.'],
   ['Aplikasinya berjalan di mana?', 'Di akun Cloudflare Anda. Cloudflare adalah perusahaan infrastruktur internet yang menjalankan aplikasi Anda 24 jam dan menyimpan datanya. Akunnya milik Anda, dan paket gratisnya cukup untuk pemakaian keluarga, usaha kecil, dan komunitas.'],
   ['Apakah saya perlu bisa coding?', 'Tidak. Anda membuat akun di sini, menghubungkan akun Cloudflare, lalu menekan Pasang. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
-  ['Berapa biayanya?', 'Memasang lewat situs ini gratis. Aplikasi berjalan di paket gratis Cloudflare Workers, yang cukup untuk keluarga, usaha kecil, dan komunitas. Di paket gratis Cloudflare tidak menagih apa pun: bila kuota harian habis, aplikasi berhenti melayani sampai kuota pulih keesokan harinya, atau sampai Anda beralih ke paket berbayar.'],
+  ['Berapa biayanya?', 'Memasang lewat Websiap gratis. Cloudflare menyediakan kuota gratis. Layanan tambahan atau pemakaian di luar kuota bisa dikenai biaya sesuai paket Anda.'],
   ['Perlu kartu kredit?', 'Tidak untuk akun Cloudflare gratis. Aplikasi yang menyimpan berkas, seperti foto atau lampiran, memakai penyimpanan R2. R2 punya kuota gratis, tetapi Cloudflare meminta metode pembayaran sebelum mengaktifkannya. Kartu aplikasi di atas menyebutkan bila aplikasinya memakai R2.'],
   ['Saya belum punya akun Cloudflare.', 'Buat gratis di cloudflare.com dengan email. Tidak perlu punya domain: aplikasi mendapat alamat seperti keluarga.nama-akun.workers.dev, dan Anda bisa memasang domain sendiri nanti.'],
   ['Bagaimana memperbarui aplikasi?', 'Saat versi baru tersedia, halaman Aplikasi saya menampilkan tombol Perbarui beserta catatan perubahannya. Akun, data, dan pengaturan tetap. Bila versi baru mengubah struktur database, Anda diminta membuat backup dulu.'],
-  ['Siapa yang bisa melihat data aplikasi saya?', 'Anda, dan orang yang Anda beri akses ke aplikasi atau ke akun Cloudflare Anda. Kami tidak bisa: kami tidak bisa membaca token akun Cloudflare Anda (bila Anda menyinkronkannya ke perangkat lain, token dienkripsi di browser Anda dengan sandi yang hanya Anda tahu), dan aplikasinya tidak pernah mengirim data ke kami.'],
+  ['Siapa yang bisa melihat data aplikasi saya?', 'Anda mengatur siapa yang boleh mengakses aplikasi dan akun Cloudflare Anda. Data aplikasi tetap berada di akun tersebut.'],
+  ['Bagaimana Websiap menggunakan token Cloudflare?', TOKEN_NOTICE],
   ['Bagaimana kalau situs ini berhenti beroperasi?', 'Aplikasi Anda tetap berjalan, karena ia ada di akun Anda. Kit pemulihan, yang tersimpan di akun Cloudflare Anda atau yang Anda unduh, berisi semua yang dibutuhkan untuk memasangnya ulang dengan wrangler.'],
 ]
 
@@ -118,7 +119,7 @@ const GAINS: [string, string, string][] = [
   ['globe', 'Alamat sendiri', 'Setiap aplikasi punya alamat web sendiri. Bagikan ke keluarga, karyawan, atau anggota.'],
   ['smartphone', 'Satu aplikasi, banyak perangkat', 'Buka dari HP, laptop, atau tablet. Semua orang yang Anda beri akses melihat data yang sama.'],
   ['refresh-cw', 'Pembaruan dari satu tempat', 'Versi baru muncul di Aplikasi saya, lengkap dengan catatannya. Data Anda tetap utuh.'],
-  ['wallet', 'Gratis', 'Pemasangannya gratis, dan aplikasinya berjalan di paket gratis Cloudflare.'],
+  ['wallet', 'Gratis', 'Pemasangan gratis. Biaya Cloudflare bergantung pada layanan dan pemakaian Anda.'],
 ]
 
 /** Links to `/?kategori=...` filter the catalog on the server, so the page needs no script. */
@@ -225,7 +226,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
               <h3><Glyph name="house" size={22} />{`Aplikasi dari ${title}`}</h3>
               <ul>
                 <li>Data Anda tersimpan di akun Cloudflare Anda sendiri.</li>
-                <li>Kami tidak bisa membukanya: kami tidak bisa membaca kunci akun Anda.</li>
+                <li>Anda mengatur izin akses di akun Cloudflare Anda.</li>
                 <li>Kalau situs ini berhenti, aplikasi Anda tetap berjalan.</li>
               </ul>
             </div>
@@ -237,7 +238,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
             </div>
             <div>
               <h3>Yang tidak pernah kami simpan</h3>
-              <p>Token atau kata sandi akun Cloudflare Anda, rahasia aplikasi, dan isi aplikasi Anda.</p>
+              <p>Kata sandi Cloudflare, token tanpa enkripsi, rahasia aplikasi, dan isi aplikasi Anda.</p>
             </div>
           </div>
         </div>

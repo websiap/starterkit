@@ -253,7 +253,7 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
       {upgrade && tab !== 'perbarui' && <Button size="sm" variant="outline" onClick={() => setTab('perbarui')}><ArrowUpCircle />Perbarui ke {upgrade.version}</Button>}
     </>}>
     {installation && <div className="space-y-4">
-      <AccountBar accountId={installation.account_id} accountName={installation.account_name} returnTo={`/app?view=${installation.id}&tab=${tab}`} />
+      <AccountBar accountId={installation.account_id} accountName={installation.account_name} />
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <StickyTabsBar tab={tab} showUpgrade={showUpgrade} hasUpgrade={!!upgrade} needsSetup={probe.data?.setup === true} />
         <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} onBusy={setBusy} onUninstalled={result => onUninstalled(installation, result)} /></TabsContent>

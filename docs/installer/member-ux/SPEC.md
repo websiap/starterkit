@@ -1,6 +1,6 @@
 # Websiap member experience: discover, install, open
 
-**Status:** Direction approved. Implementation not started. [Plan](./PLAN.md) · [Handoff](./HANDOFF.md)
+**Status:** Direction approved. See the plan for implementation progress. [Plan](./PLAN.md) · [Handoff](./HANDOFF.md)
 
 ## 1. Who and why
 

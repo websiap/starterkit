@@ -57,9 +57,10 @@ export function NeedsToken({ accountId, accountName, need, returnTo, children }:
   const { add, busy, error, dialog } = useAddToken()
   const [redirecting, setRedirecting] = useState(false)
   if (status.active && (!need || status.can?.[need])) return <>{children}</>
-  const message = !status.connection ? `Aksi ini butuh token Cloudflare untuk akun ${accountName}.`
-    : !status.active ? `Token akun ${accountName} sudah kedaluwarsa. Hubungkan lagi untuk melanjutkan.`
-    : `Token akun ${accountName} tidak punya izin ${CAN_LABELS[need!]}.${need === 'vectorize' ? ' Aplikasi ini butuh izin akun "Vectorize: Edit".' : ''} Hubungkan dengan API token dari link di bawah; token itu menggantikan token sekarang.`
+  const message = need === 'zone' ? `Untuk memasang domain di akun ${accountName}, gunakan API token dengan izin domain. Login Cloudflare saja tidak cukup.${status.active ? ' Token baru akan menggantikan token saat ini.' : ''}`
+    : !status.connection ? `Hubungkan akun Cloudflare ${accountName} untuk melanjutkan.`
+      : !status.active ? `Token akun ${accountName} sudah kedaluwarsa. Hubungkan lagi untuk melanjutkan.`
+        : `Token akun ${accountName} tidak punya izin ${CAN_LABELS[need!]}.${need === 'vectorize' ? ' Aplikasi ini butuh izin akun "Vectorize: Edit".' : ''} Hubungkan dengan API token dari link di bawah; token itu menggantikan token sekarang.`
   return <div className="space-y-4 rounded-lg border p-4">
     <p className="flex items-start gap-2 text-sm"><KeyRound className="mt-0.5 size-4 shrink-0" />{message}</p>
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
@@ -127,27 +128,23 @@ export function ForgetTokenDialog({ open, onOpenChange, accountName, connection,
 }
 
 /** The top of an app's sheet: its Cloudflare account, whether this browser has a token for it, and what it may do. */
-export function AccountBar({ accountId, accountName, returnTo }: { accountId: string; accountName: string; returnTo: string }) {
+export function AccountBar({ accountId, accountName }: { accountId: string; accountName: string }) {
   const status = accountStatus(useConnections(), accountId)
-  const [open, setOpen] = useState(false)
   const [forgetting, setForgetting] = useState(false)
   const lacking = status.can ? (Object.keys(CAN_LABELS) as (keyof Can)[]).filter(key => !status.can![key]) : []
   return <div className="space-y-3 rounded-lg border bg-muted/40 p-3">
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <Cloud className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate font-medium">{accountName}</span>
+        <span className="min-w-0 break-all font-medium">{accountName}</span>
         <TokenBadge status={status} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant={status.active ? 'outline' : 'default'} size="sm" onClick={() => setOpen(value => !value)} aria-expanded={open}>
-          {open ? 'Tutup' : status.active ? 'Ganti token' : 'Hubungkan'}
-        </Button>
-        {status.connection && !open && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}>Lupakan</Button>}
+        <Button asChild variant="outline" size="sm"><Link to="/app/akun">Kelola akun</Link></Button>
+        {status.connection && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}>Lupakan</Button>}
       </div>
     </div>
     {lacking.length > 0 && <p className="text-xs text-muted-foreground">Tanpa izin: {lacking.map(key => CAN_LABELS[key]).join(', ')}</p>}
-    {open && <div className="border-t pt-3"><ConnectNew returnTo={returnTo} onDone={() => setOpen(false)} onCancel={() => setOpen(false)} /></div>}
     <ForgetTokenDialog open={forgetting} onOpenChange={setForgetting} accountName={accountName} connection={status.connection} onConfirm={() => { forgetAccount(accountId); setForgetting(false) }} />
   </div>
 }

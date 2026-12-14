@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { Check, ChevronRight, Copy, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,7 +10,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
 import type { Workspace } from '@/ui/shared'
-import type { InstallerConfig } from '../contract'
+import { TOKEN_NOTICE, type InstallerConfig } from '../contract'
 import { CAN_LABELS, connections, openMember, prepareConnection, saveConnection, subscribe, vaultStatus, type Connection, type NewToken, type VaultStatus } from '../deploy/connections'
 import { apiTokenLink, startOAuth } from '../deploy/oauth'
 
@@ -140,7 +140,7 @@ function Permissions({ oauth }: { oauth: boolean }) {
     <ul className="mt-2 list-disc space-y-1 pl-9">
       {oauth && <li><strong>Login Cloudflare</strong>: Workers Admin, R2, KV, Vectorize, dan membaca statistik akun. Cabut kapan saja di dasbor Cloudflare, <em>My Profile → Access Management → Connected Applications</em>.</li>}
       <li><strong>API token</strong>: Workers Scripts, R2, Vectorize, dan KV edit; Account Settings dan Account Analytics read; Zone read, DNS edit, dan Workers Routes edit untuk domain sendiri. Link di atas sudah mengisinya; sebaiknya beri tanggal kedaluwarsa.</li>
-      <li>Token dipakai langsung dari browser Anda. Websiap tidak bisa membacanya.</li>
+      <li>{TOKEN_NOTICE}</li>
     </ul>
   </details>
 }
@@ -150,6 +150,8 @@ function Permissions({ oauth }: { oauth: boolean }) {
  * into the vault), side by side. `apiOnly` when the action needs the token's zone permissions, which OAuth does not ask for.
  */
 export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = false }: { config: InstallerConfig; onConnected: (token: NewToken) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted; apiOnly?: boolean }) {
+  const tokenId = useId()
+  const rememberId = useId()
   const [token, setToken] = useState('')
   const [remember, setRemember] = useState(false)
   const [showTokenMobile, setShowTokenMobile] = useState(false)
@@ -200,17 +202,17 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
           </ol>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="api-token">Tempel token</Label>
+          <Label htmlFor={tokenId}>Tempel token</Label>
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
-              <PasswordInput id="api-token" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} placeholder="Tempel API token Cloudflare" />
+              <PasswordInput id={tokenId} autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} placeholder="Tempel API token Cloudflare" />
             </div>
             <Button type="submit" variant={oauth ? 'outline' : 'default'} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Pakai</Button>
           </div>
         </div>
         {vault.state === 'open' ? <div className="flex items-center gap-2">
-          <Checkbox id="remember-token" checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
-          <Label htmlFor="remember-token" className="font-normal">Pakai juga di perangkat lain</Label>
+          <Checkbox id={rememberId} checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
+          <Label htmlFor={rememberId} className="font-normal">Pakai juga di perangkat lain</Label>
         </div>
           : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Untuk memakainya juga di perangkat lain, aktifkan sinkronisasi di halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
       </form>

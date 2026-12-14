@@ -15,7 +15,7 @@ describe('landing page', () => {
   }
 
   it('lists the published apps, with installing through sign-in for a visitor and straight to /app when signed in', async () => {
-    await env.RELEASES.put('resto/1.0.0/resto-1.0.0.json', JSON.stringify(release))
+    await env.RELEASES.put('resto/1.0.0/resto-1.0.0.json', JSON.stringify({ ...release, r2Buckets: [{ binding: 'FILES', bucketName: 'berkas' }] }))
     const { cookie } = await bootstrapAdmin()
     const before = await (await call('/')).text()
     expect(before).not.toContain('Kasir Resto') // not published yet
@@ -27,6 +27,9 @@ describe('landing page', () => {
     const page = await visitor.text()
     expect(page).toContain('Kasir Resto')
     expect(page).toContain('Catat pesanan per meja.')
+    const card = page.slice(page.indexOf('Catat pesanan per meja.'), page.indexOf('Pasang Kasir Resto'))
+    expect(card).toContain('metode pembayaran')
+    expect(page).not.toContain('kami tidak bisa membaca token')
     expect(page).toContain(`href="/login?next=${encodeURIComponent('/app/pasang?app=resto')}"`)
     expect(page).not.toContain('href="/signup"') // signup is closed by default
 
@@ -51,6 +54,7 @@ describe('landing page', () => {
     expect(all).not.toContain('kategori=pendidikan') // no app in it
     expect(all).toContain('Kasir Resto')
     expect(all).toContain('Catatan Keluarga')
+    expect(all).not.toContain('Perlu penyimpanan berkas (R2)')
 
     const family = await (await call('/?kategori=keluarga')).text()
     expect(family).toContain('Catatan Keluarga')

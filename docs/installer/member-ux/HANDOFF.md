@@ -1,20 +1,13 @@
 # Member UX handoff
 
-**Branch:** `usecase/installer` · **Review baseline:** `260e0f8aa` · **State:** documentation only, uncommitted at handoff. No runtime, test, configuration or deployment changes.
+**Branch:** `usecase/installer`. Phase 1 completed locally, not pushed. No deployment. See [PLAN.md](./PLAN.md) for task status, checks and evidence.
 
 ## Resume
 
-1. Read the [project handoff](../HANDOFF.md), [project rules](../../../AGENTS.project.md), [member spec](./SPEC.md) and [plan](./PLAN.md). The plan owns task status and the log. This folder is separate from the [previous UI/UX pass](../ui-ux/PLAN.md).
-2. Wait for implementation approval. Then start **Phase 1, task 1.1** in `src/features/installer/app/Installer.tsx`. Find the `getJson<Catalog>('/api/releases')` rejection handler that calls `setReleases([])`. Reproduce a 503 vs a successful empty list and verify retry before changing the order of the wizard.
-3. Next, inspect `AccountBar` and `NeedsToken` in `app/Accounts.tsx`. Both can render a connection form. The top one currently recommends generic OAuth even on Domain, which requires an API token with zone permissions.
+Read the [project handoff](../HANDOFF.md), [project rules](../../../AGENTS.project.md) and [SPEC.md](./SPEC.md). Next is **Phase 2, task 2.1**: show the catalog and details before connecting Cloudflare. In `src/features/installer/app/Installer.tsx`, fetching offers is already independent of the connection, but stage selection still requires one before showing the list. Separate reading an offer from `choose()`, which currently downloads the package. Preserve explicit upgrade targets, OAuth return links and hidden upgrades independently of the public catalog.
 
-## What was decided
+## Local preview
 
-The member experience should favor choosing an app before authorizing Cloudflare and opening a ready app before maintenance. Keep existing URLs, hidden upgrades, account protections and technical safeguards. The previous D1/D2 defaults are superseded: align member branding and group data backup with the recovery kit while keeping them distinct. The Cloudflare destination stays separate from the existing profile menu.
+Run `bun run demo` and visit [the launcher](http://127.0.0.1:5299/app) or [the disconnected installer](http://127.0.0.1:5299/app/pasang?connection=none). Use `/app?view=1&tab=domain&connection=expired` for expired access. The default fake connection skips the current connection step. The preview uses the actual member components with simulated data, not a real session, Worker or database seed. It deliberately blocks package downloads, live Cloudflare operations and changes. Never enter real credentials. Use the real local Worker separately to check login and end-to-end integration.
 
-## Evidence and limits
-
-- Local review used member registration, an empty catalog, and simulated offers, installations, connection responses and failures. The selected app survived login → signup. Both an empty catalog and a simulated 503 showed the same empty message. The duplicate Domain connection paths and a wrapped setup-card action were visible on mobile.
-- Browser observations at 360×800 and desktop widths including 1280×800 are not physical phone or user research results. The temporary review environment was removed. Create fresh local fixtures; no test account, token or screenshots are supplied here.
-- No real Cloudflare deployment, OAuth round trip, payment activation, screen-reader audit or participant walkthrough was performed. See the project handoff for outstanding OAuth client scope requirements and the prior device checks. Do not mark those complete from this review.
-- This is a planning handoff, not a release checklist. Run the implementation gates in the plan once code changes begin.
+Keep the approved brand and recovery decisions in the spec. The earlier [UI pass](../ui-ux/PLAN.md) and its outstanding physical-device checks are separate. Real OAuth and deployment remain unverified; see the project handoff before any real-account work.

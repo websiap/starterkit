@@ -1,6 +1,6 @@
 # Member UX implementation plan
 
-**Status:** Planned, not started. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
+**Status:** Phase 1 complete locally. Next: Phase 2, task 2.1. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
 
 Work on `usecase/installer`. Paths below are relative to `src/features/installer/` unless noted. Each phase should leave a usable member experience. Check off tasks only after verifying them; record evidence and limitations in the log.
 
@@ -13,10 +13,10 @@ Work on `usecase/installer`. Paths below are relative to `src/features/installer
 
 ## Phase 1 — Fix dead ends and misleading copy
 
-- [ ] **1.1 Catalog failure:** In `app/Installer.tsx`, replace the rejection-to-empty fallback for `/api/releases` with a distinct error and in-place retry. Keep loading, empty and filtered-empty separate. Preserve selected app and filters. Do not block an existing upgrade on a failed public list.
-- [ ] **1.2 Connection ownership:** In `app/Home.tsx`, `app/Accounts.tsx`, `app/Tabs.tsx` and `app/Connect.tsx`, make the active task determine the connection method. Remove duplicate forms and repeated input IDs. Domain must always use the zone-capable API token path.
-- [ ] **1.3 Copy:** Apply the spec's terminology and correct live-token vs encrypted-storage claims across `landing/Landing.tsx`, `app/Installer.tsx`, `app/Connect.tsx` and account help. Explain R2 activation before a visitor or member grants access, including direct app links.
-- [ ] **Verify:** Simulate a 503 followed by success and a separate successful empty response. On Domain with no connection, expired access or OAuth-only access, verify one relevant prompt and no misleading OAuth action. Check both the landing card and the selected app notice for the R2 disclosure.
+- [x] **1.1 Catalog failure:** In `app/Installer.tsx`, replace the rejection-to-empty fallback for `/api/releases` with a distinct error and in-place retry. Keep loading, empty and filtered-empty separate. Preserve selected app and filters. Do not block an existing upgrade on a failed public list.
+- [x] **1.2 Connection ownership:** In `app/Home.tsx`, `app/Accounts.tsx`, `app/Tabs.tsx` and `app/Connect.tsx`, make the active task determine the connection method. Remove duplicate forms and repeated input IDs. Domain must always use the zone-capable API token path.
+- [x] **1.3 Copy:** Apply the spec's terminology and correct live-token vs encrypted-storage claims across `landing/Landing.tsx`, `app/Installer.tsx`, `app/Connect.tsx` and account help. Explain R2 activation before a visitor or member grants access, including direct app links.
+- [x] **Verify:** Simulate a 503 followed by success and a separate successful empty response. On Domain with no connection, expired access or OAuth-only access, verify one relevant prompt and no misleading OAuth action. Check both the landing card and the selected app notice for the R2 disclosure.
 
 ## Phase 2 — Put discovery before authorization
 
@@ -47,4 +47,7 @@ Real OAuth, billing prompts and deployment require an explicitly authorized test
 
 ## Log
 
-- Planning only: captured the approved review direction in this folder. No implementation phase started.
+- Planning: approved review direction committed in `a1d13421d`.
+- Added `bun run demo` (`17f61d6fe`): isolated, in-memory fixtures for six offers, four app states and account usage. See [README](../../../README.md) for URLs and limits.
+- Phase 1: replaced the catalog failure fallback with query retry, preserved filters and independent direct offer loading, moved connection ownership to the active task, and clarified token handling and R2 activation. Added a landing card regression assertion. `bun run check`, `bun run init-project --check` and `bun run test` passed (62 files, 591 passed, one skipped).
+- Browser: reproduced 503 → false empty and duplicate token inputs before the fix. Verified retry with preserved search/category, empty and filtered-empty, and a direct offer request during a catalog failure. Domain had one token field with disconnected, expired and simulated OAuth-only access; R2 notice appeared before OAuth. Checked both themes at 360×800 and 1280×800 for Domain and the R2 direct link. No real deployment, credentials, physical device or participant test.

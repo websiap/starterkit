@@ -60,7 +60,7 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { lab
   </form>
 }
 
-const VAULT_ABOUT = 'Token dienkripsi di browser ini dengan sandi sinkronisasi sebelum dikirim, jadi Websiap pun tidak bisa membacanya. Di perangkat lain, cukup masukkan sandi itu sekali setelah masuk. Login Cloudflare (satu jam) tidak ikut disinkronkan.'
+const VAULT_ABOUT = 'Browser mengenkripsi salinan API token dengan sandi sinkronisasi sebelum menyimpannya di Websiap. Di perangkat lain, cukup masukkan sandi itu sekali setelah masuk. Login Cloudflare (satu jam) tidak ikut disinkronkan.'
 
 /** Making the vault, from an account's "Pakai juga di perangkat lain": that account's token goes in first. */
 function CreateVault({ accountId, onDone }: { accountId: string; onDone: () => void }) {
@@ -195,7 +195,7 @@ export default function AccountsPage() {
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Akun Cloudflare</h1>
-      <p className="text-muted-foreground">Satu token per akun. Token dipakai dari browser Anda untuk memasang dan mengelola aplikasi.</p>
+      <p className="text-muted-foreground">Setiap akun memakai satu token. Websiap menggunakannya untuk meneruskan permintaan Anda ke Cloudflare.</p>
     </header>
     <VaultPanel remembered={remembered} top />
     {installations.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>}

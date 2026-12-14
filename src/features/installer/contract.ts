@@ -50,6 +50,9 @@ const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 export const releaseSize = ({ worker, packageBytes }: Pick<Offer, 'worker' | 'packageBytes'>) =>
   `Worker ${megabytes(worker.gzipBytes)} terkompresi${packageBytes ? ` · paket ${megabytes(packageBytes)}` : ''}`
 
+export const R2_NOTICE = 'Perlu penyimpanan berkas (R2). Cloudflare meminta metode pembayaran untuk mengaktifkannya.'
+export const TOKEN_NOTICE = 'Websiap meneruskan permintaan Anda ke Cloudflare menggunakan token. Jika Anda mengaktifkan sinkronisasi, browser mengenkripsi token sebelum disimpan di Websiap.'
+
 /** GET /api/releases: the published apps (visible, with an offered version), featured first, then by order and title. */
 export type Catalog = { releases: Offer[] }
 

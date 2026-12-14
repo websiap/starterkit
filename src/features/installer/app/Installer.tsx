@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { ArrowLeft, CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, Globe, Loader2, Plus, Search, Sparkles } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, Globe, Loader2, Plus, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -12,7 +12,7 @@ import { PasswordInput } from '@/ui/PasswordInput'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { APP_CATEGORIES, kitNamespaceTitle, releaseSize, type AppCategory, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
+import { APP_CATEGORIES, R2_NOTICE, kitNamespaceTitle, releaseSize, type AppCategory, type Catalog, type InstallerConfig, type MyInstallations, type Offer } from '../contract'
 import { AppIcon } from './AppIcon'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient, type Cf } from '../deploy/cloudflare'
@@ -101,7 +101,8 @@ export default function Installer() {
   const token = accountId ? activeToken(accountId) : null
   const connection = accountId ? connectionFor(accountId) : null
   const adding = useAddToken()
-  const [releases, setReleases] = useState<Offer[] | null>(null)
+  const catalog = useQuery<Catalog>({ queryKey: ['/api/releases'] })
+  const releases = catalog.data?.releases
   const [category, setCategory] = useState<AppCategory | null>(null)
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<Offer | null>(null)
@@ -174,7 +175,6 @@ export default function Installer() {
         }
       }
     }, (reason: Error) => setError(reason.message))
-    getJson<Catalog>('/api/releases').then(catalog => setReleases(catalog.releases), () => setReleases([]))
   }, [])
 
   /** After a token is added: its account when it reaches one (or the one an upgrade asked for). */
@@ -210,12 +210,12 @@ export default function Installer() {
 
   // Open with the app asked for (an upgrade from "Aplikasi saya", a pick on the landing page) once an account is chosen.
   useEffect(() => {
-    if (!wanted.app || !releases || picked || busy || !cf) return
+    if (!wanted.app || picked || busy || !cf) return
     const app = wanted.app
     setWanted(NOTHING_WANTED)
     // A hidden app is not in the catalog, but whoever runs it still upgrades to the version an admin offers.
     void choose(app, wanted.worker)
-  }, [wanted, releases, picked, busy, cf])
+  }, [wanted, picked, busy, cf])
 
   async function choose(usecase: string, name = '') {
     setError('')
@@ -249,7 +249,7 @@ export default function Installer() {
     setError('')
     setBusy(true)
     try {
-      if (!WORKER_NAME.test(workerName)) throw new Error('Nama Worker hanya boleh huruf kecil, angka, dan tanda hubung (maksimal 63 karakter).')
+      if (!WORKER_NAME.test(workerName)) throw new Error('Nama alamat aplikasi hanya boleh berisi huruf kecil, angka, dan tanda hubung (maksimal 63 karakter).')
       if (nameProblem) throw new Error(nameProblem)
       if (vectorizeIndexes(bundle, workerName).length && !canVectorize(accountId)) throw new Error(VECTORIZE_PERMISSION)
       const made = makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed, installed?.secretNames)
@@ -311,19 +311,22 @@ export default function Installer() {
       && (!needle || entry.title.toLowerCase().includes(needle) || entry.usecase.toLowerCase().includes(needle) || (entry.description ?? '').toLowerCase().includes(needle)))
   }, [releases, category, search])
   const wantedOffer = wanted.app ? releases?.find(entry => entry.usecase === wanted.app) : null
+  const needsStorage = wantedOffer ? wantedOffer.r2Buckets.length > 0 : !releases || !!wanted.app || releases.some(entry => entry.r2Buckets.length > 0)
+  const showSearch = !!search || (releases?.length ?? 0) >= 4
+  const showCategories = !!category || categories.length > 1
   const resourceText = bundle && WORKER_NAME.test(workerName) ? resourcesNote(bundle, workerName) : ''
   const errorBox = activeError && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{activeError}</AlertDescription></Alert>
 
   return <div className="max-w-3xl space-y-5">
     <header className="space-y-1.5">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pasang aplikasi ke akun Cloudflare Anda</h1>
-      <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Websiap tidak menyimpan rahasia aplikasi, dan tidak bisa membaca token Anda.</p>
+      <p className="text-muted-foreground">Aplikasi dan datanya berada di akun Anda. Websiap menggunakan token untuk meneruskan permintaan Anda ke Cloudflare.</p>
     </header>
 
     {!cf && wanted.app && <Alert>
       <Sparkles />
       <AlertTitle>Anda akan memasang {wantedOffer?.title ?? wanted.app}</AlertTitle>
-      <AlertDescription>Hubungkan akun Cloudflare Anda terlebih dahulu, lalu pengaturan aplikasi ini akan terbuka otomatis.</AlertDescription>
+      <AlertDescription>Hubungkan akun Cloudflare Anda untuk membuka pengaturan aplikasi ini.</AlertDescription>
     </Alert>}
 
     {!config && activeError && errorBox}
@@ -335,6 +338,8 @@ export default function Installer() {
       {!config ? <CardContent><p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memuat konfigurasi…</p></CardContent>
         : !cf ? <CardContent className="space-y-4">
           {activeError && errorBox}
+          {needsStorage &&
+            <p className="text-sm text-muted-foreground">{wantedOffer ? R2_NOTICE : 'Untuk aplikasi yang menyimpan berkas, Cloudflare meminta metode pembayaran saat Anda mengaktifkan penyimpanan R2.'}</p>}
           {accounts.length > 0 ? <>
             <AccountPicker accounts={accounts} onPick={setAccountId} />
             {connectingOther ? <div className="space-y-3 border-t pt-4">
@@ -353,7 +358,10 @@ export default function Installer() {
       action={picked && bundle && !busy && stage !== 'install' ? <Button type="button" variant="outline" size="sm" onClick={() => { setPicked(null); setBundle(null); resetSecrets(); setError('') }}>Ubah</Button> : undefined}>
       {stage === 'choose' && <CardContent className="space-y-4">
         {activeError && errorBox}
-        {releases === null ? <div className="grid gap-3 sm:grid-cols-2">
+        {catalog.isError ? <>
+          <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>Daftar aplikasi gagal dimuat.</AlertDescription></Alert>
+          <Button variant="outline" disabled={catalog.isFetching} onClick={() => void catalog.refetch()}><RefreshCw />Coba lagi</Button>
+        </> : !releases ? <div className="grid gap-3 sm:grid-cols-2">
           {Array.from({ length: 4 }, (_, index) => <div key={index} className="space-y-3 rounded-lg border p-4">
             <div className="flex items-center gap-3"><Skeleton className="size-9 rounded-xl" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-5 w-12 rounded-full" /></div>
             <Skeleton className="h-3 w-full" />
@@ -362,17 +370,20 @@ export default function Installer() {
         </div>
           : !releases.length ? <p className="text-sm text-muted-foreground">Belum ada aplikasi yang bisa dipasang.</p>
           : <>
-            {(releases.length >= 4 || categories.length > 1) && <div className="space-y-3">
-              {releases.length >= 4 && <div className="relative">
+            {(showSearch || showCategories) && <div className="space-y-3">
+              {showSearch && <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari aplikasi…" aria-label="Cari aplikasi" className="pl-9" />
               </div>}
-              {categories.length > 1 && <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {showCategories && <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <Button type="button" size="sm" variant={category === null ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setCategory(null)}>Semua</Button>
                 {categories.map(key => <Button key={key} type="button" size="sm" variant={category === key ? 'default' : 'outline'} className="flex-none rounded-full" onClick={() => setCategory(key)}>{APP_CATEGORIES[key]}</Button>)}
               </div>}
             </div>}
-            {!filteredReleases.length ? <p className="py-6 text-center text-sm text-muted-foreground">Tidak ada aplikasi yang cocok.</p>
+            {!filteredReleases.length ? <div className="text-center text-sm text-muted-foreground">
+              <p>Tidak ada aplikasi yang cocok.</p>
+              <Button variant="link" onClick={() => { setCategory(null); setSearch('') }}>Hapus filter</Button>
+            </div>
               : <div className="grid gap-3 sm:grid-cols-2">{filteredReleases.map(release => {
                 const selected = picked?.usecase === release.usecase
                 return <button key={release.usecase} type="button" disabled={busy} onClick={() => void choose(release.usecase)}
@@ -381,9 +392,9 @@ export default function Installer() {
                   {release.description && <span className="mt-2 block text-sm text-muted-foreground">{release.description}</span>}
                   <span className="mt-3 flex flex-wrap items-center gap-1.5">
                     {release.category && <Badge variant="outline" className="text-[11px]">{APP_CATEGORIES[release.category]}</Badge>}
-                    {release.r2Buckets.length > 0 && <Badge variant="outline" className="text-[11px]">Perlu R2</Badge>}
                     {(release.vectorize?.length ?? 0) > 0 && <Badge variant="outline" className="text-[11px]">Pakai AI · Vectorize</Badge>}
                   </span>
+                  {release.r2Buckets.length > 0 && <span className="mt-2 block text-sm">{R2_NOTICE}</span>}
                   <span className="mt-2 block text-xs text-muted-foreground">{releaseSize(release)}</span>
                   {selected && busy && !bundle && <span className="mt-2 flex items-center gap-2 text-xs text-primary"><Loader2 className="size-3 animate-spin" />Mengunduh paket rilis…</span>}
                 </button>
@@ -398,7 +409,7 @@ export default function Installer() {
         <form className="space-y-4" onSubmit={prepare}>
           <fieldset disabled={busy || !!secrets} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="worker-name">Nama Worker</Label>
+              <Label htmlFor="worker-name">Nama alamat aplikasi</Label>
               <Input id="worker-name" value={workerName} onChange={event => setWorkerName(event.target.value.toLowerCase())} pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" required maxLength={63} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" aria-describedby="worker-name-help" />
               {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa ketersediaan nama…</p>}
               {nameProblem && <p className="text-xs text-destructive" role="alert">{nameProblem}</p>}
