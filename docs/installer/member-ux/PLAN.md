@@ -1,0 +1,50 @@
+# Member UX implementation plan
+
+**Status:** Planned, not started. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
+
+Work on `usecase/installer`. Paths below are relative to `src/features/installer/` unless noted. Each phase should leave a usable member experience. Check off tasks only after verifying them; record evidence and limitations in the log.
+
+## Existing work to reuse
+
+- The [previous plan](../ui-ux/PLAN.md) shipped the mobile shell, touch fixes, progress UI and auth return handling. Its remaining device checks are still outstanding, not a prerequisite for writing this plan.
+- Reuse the [starter slots](../../plugins/SPEC.md) for navigation, sidebar branding and project styles. See `origin/usecase/resto:src/features/resto/client.ts` for the sidebar header pattern and `origin/usecase/lms:src/features/lms/app/MyCourses.tsx` for a catalog entry from a member collection. Do not import across branches.
+- Reuse `Offer`, `AppIcon`, `Connect`, `useAddToken`, `DetailDrawer`, `CopyButton` and existing task components. Keep auth, installation, Cloudflare and vault contracts unchanged. No new dependency or starter edit is planned.
+- Existing `pages.test.ts` and `releases.test.ts` cover landing links, categories, publication and offered releases. `deploy.test.ts` exercises the deployment engine. Focus new checks on changed UI decisions, not duplicate backend coverage.
+
+## Phase 1 — Fix dead ends and misleading copy
+
+- [ ] **1.1 Catalog failure:** In `app/Installer.tsx`, replace the rejection-to-empty fallback for `/api/releases` with a distinct error and in-place retry. Keep loading, empty and filtered-empty separate. Preserve selected app and filters. Do not block an existing upgrade on a failed public list.
+- [ ] **1.2 Connection ownership:** In `app/Home.tsx`, `app/Accounts.tsx`, `app/Tabs.tsx` and `app/Connect.tsx`, make the active task determine the connection method. Remove duplicate forms and repeated input IDs. Domain must always use the zone-capable API token path.
+- [ ] **1.3 Copy:** Apply the spec's terminology and correct live-token vs encrypted-storage claims across `landing/Landing.tsx`, `app/Installer.tsx`, `app/Connect.tsx` and account help. Explain R2 activation before a visitor or member grants access, including direct app links.
+- [ ] **Verify:** Simulate a 503 followed by success and a separate successful empty response. On Domain with no connection, expired access or OAuth-only access, verify one relevant prompt and no misleading OAuth action. Check both the landing card and the selected app notice for the R2 disclosure.
+
+## Phase 2 — Put discovery before authorization
+
+- [ ] **2.1 Catalog:** Start `/app/pasang` at the catalog. Use existing offer data for cards and details, screenshot fallback and prerequisites. Retain search, categories, ordering and scroll position. Do not call `loadRelease` just to preview an offer.
+- [ ] **2.2 Selection:** In `app/Installer.tsx`, separate preview from installation intent. Route `?app=` to details; preserve explicit upgrade targets, hidden installed apps, unavailable offers and OAuth `returnTo`. Prevent stale app/account configuration after switching selections.
+- [ ] **2.3 Connection:** On both desktop and mobile, prefer OAuth when appropriate; keep manual tokens available, explain first-time signup and expose cancellation/retry. Preserve account choice and resume the right step, without auto-installing.
+- [ ] **2.4 Completion:** Update setup, address, progress and success copy. Keep kit, backup and retry safeguards. Update the empty launcher steps in `app/Home.tsx` and the catalog label in `client.ts` in the same phase so they match the new order.
+- [ ] **Verify:** Browse with zero connections and inspect requests: no token prompt, Cloudflare call for discovery or ZIP download before proceeding. Exercise one and multiple accounts, cancellation, return from login, a hidden upgrade and a selected release withdrawn mid-flow. Verify a new install and an upgrade lead to different next actions using safe fixtures.
+
+## Phase 3 — Make opening the app the default
+
+- [ ] **3.1 Launcher:** In `app/Home.tsx`, prioritize opening a ready app, including when an update is available. Prioritize first setup when needed. Separate probe state from management access and prevent isolated button wraps.
+- [ ] **3.2 Management:** Replace the mobile tab strip with task navigation. Keep the current query keys and return paths, consolidate duplicate actions, and group Backup and Kit without combining their operations. Reuse `app/Tabs.tsx`, `app/Upgrade.tsx`, `app/Usage.tsx` and `app/Uninstall.tsx`.
+- [ ] **3.3 Accounts:** In `client.ts` and `app/AccountsPage.tsx`, label the destination Cloudflare, lead with account state and show sync help when relevant. Keep the existing account menu for profile, theme and logout.
+- [ ] **Verify:** Use a populated launcher with active, setup-pending, update-ready and unreachable apps. Open a ready app with no management token. Check every task link in the spec, keyboard back/focus, direct `?tab=kit` vs `?tab=backup`, and OAuth return. Confirm opening the overview triggers no recovery code or kit read. Stop before any destructive confirmation.
+
+## Phase 4 — Brand continuity and usability validation
+
+- [ ] **4.1 Brand:** Scope project theme overrides via `src/project/head.tsx` and the installer plugin. Use existing brand settings and the app sidebar slot where needed. Keep uploaded icons, starter auth behavior, and the existing theme-color rules for public pages. Leave `/admin` untouched.
+- [ ] **4.2 Visual review:** Compare landing → login/signup → catalog → launcher in both themes. Check focus, labels, status contrast, wrapping, browser zoom and reduced motion. Reuse the earlier device checklist for keyboard, safe areas and touch behavior; report actual devices separately from emulation.
+- [ ] **4.3 Member walkthrough:** Ask a non-technical participant to choose an app, explain prerequisites before connecting, set it up with a safe test account, open it again with management disconnected, and find a data backup rather than a recovery kit. Record where help was needed. Do not infer user success from automated checks.
+
+## Verification and completion
+
+For implementation phases, run `bun run check`, `bun run test` (not `bun test`) and `bun run init-project --check`. Use a local member at 360×800 and 1280×800, light and dark. Keep fixtures separate from real data. Use existing tests for established contracts and a focused regression check for new logic. Do not add a browser framework just for this plan.
+
+Real OAuth, billing prompts and deployment require an explicitly authorized test account; mark them unverified if unavailable. Never record secrets in screenshots or logs. Record phase outcomes here and replace [HANDOFF.md](./HANDOFF.md) when pausing. Keep the project-wide [installer handoff](../HANDOFF.md) current when implementation begins.
+
+## Log
+
+- Planning only: captured the approved review direction in this folder. No implementation phase started.
