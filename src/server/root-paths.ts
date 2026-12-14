@@ -12,13 +12,13 @@ const segments = (path: string) => path.split('/').filter(Boolean)
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 
 /**
- * The path a request is served at: `/<segment>/rest`, with `segment` in a plugin's `rootPaths`, becomes
- * `<prefix>/<segment>/rest`. A path whose first two segments another plugin uses (a route of its own or its serverApi
+ * The path a request is served at: `/<claim>/rest`, with `claim` in a plugin's `rootPaths` (one segment, `identity`,
+ * or two, `api/sync`), becomes `<prefix>/<claim>/rest`. A path whose first two segments another plugin uses (a route of its own or its serverApi
  * prefix sits there, as `/api/notes` for `/api/notes/:id`) stays with it, and so does a path under the plugin's own
  * prefix. Returns null to leave the request alone. Pure, for tests.
  */
 export function rootPathRewriter(apis: readonly RootPathApi[], routes: readonly RouteLike[]): (path: string) => string | null {
-  const claims = apis.flatMap(api => api.rootPaths.map(segment => ({ segment, api })))
+  const claims = apis.flatMap(api => api.rootPaths.map(claim => ({ parts: segments(claim), api })))
   if (!claims.length) return () => null
   // First two segments of every other plugin's route and prefix, per claiming plugin.
   const usedBy = (plugin: string) => [
@@ -28,7 +28,7 @@ export function rootPathRewriter(apis: readonly RootPathApi[], routes: readonly 
   const used = new Map(claims.map(({ api }) => [api.plugin, usedBy(api.plugin)]))
   return (path) => {
     const [first, second] = segments(path)
-    const claim = claims.find(({ segment }) => segment === first)
+    const claim = claims.find(({ parts: [a, b] }) => a === first && (b === undefined || b === second))
     if (!claim || apis.some(api => under(path, api.prefix))) return null
     // `/api` alone is taken by any route under it; `/api/x...` by a route at `/api/x...`, `/api/:param...`, or `/api`.
     const taken = used.get(claim.api.plugin)!.some(([a, b]) => a === first
