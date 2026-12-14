@@ -48,7 +48,9 @@ Steps and status: [PLAN.md](./PLAN.md). Where the work stands: [HANDOFF.md](./HA
 - Report sections:
   - **A. Kondisi pos**: six items with two choices each (lingkungan, gerbang, pagar, penerangan, pos, sarana).
   - **B. Aktivitas pengawasan**: a list of activities (gerbang, patroli, keluar-masuk, pemantauan, pengamanan) with
-    date, time, and result aman/temuan. A finding needs a description; at most 1,000 characters.
+    date, time, and result aman/temuan. A finding needs a description; at most 1,000 characters. The officer may pick
+    several at once: each becomes its own record with the same time, safe unless marked as a finding. None is picked
+    beforehand.
   - **C. Tamu** (section 4) and **D. Kejadian** (section 5) live in their own tables, because they outlive a shift.
   - **E. Temuan dan kerusakan**: none, or findings, damage, and whom it was reported to.
 - **Closing a shift** needs A filled in and E answered. The summary shows patrols, guests, and incidents. Guests still

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SCHEDULE, checkOp, checkSchedule, checkSection, connect, recentPlaces, slotAt, splitDay, statusAfter, type Incident } from './contract'
+import { DEFAULT_SCHEDULE, checkActivities, checkOp, checkSchedule, checkSection, connect, recentPlaces, slotAt, splitDay, statusAfter, type Incident } from './contract'
 import { GOOD, activity, at, exit, id, incident, op } from './testing'
 
 const clock = (time: string) => new Date(`2026-12-14T${time}:00`)
@@ -44,6 +44,18 @@ describe('schedule', () => {
 })
 
 describe('sections', () => {
+  it('records several activities at once, each with its own result', () => {
+    const when = { date: '2026-12-14', time: '08:00' }
+    const gate = { key: 'gate', result: 'safe', note: '' } as const
+    const area = { key: 'monitoring', result: 'finding', note: ' Pintu gudang terbuka ' } as const
+    const list = checkActivities([gate, area], when)
+    expect(list).toMatchObject([{ ...gate, ...when }, { ...area, ...when, note: 'Pintu gudang terbuka' }])
+    expect(new Set((list as { id: string }[]).map((item) => item.id)).size).toBe(2)
+    expect(checkSection('b', list)).toEqual({ value: list })
+    expect(checkActivities([], when)).toMatch(/minimal satu/)
+    expect(checkActivities([gate, { ...area, note: ' ' }], when)).toBe('Pantau area: Tulis apa yang ditemukan.')
+    expect(checkActivities([gate, area], { ...when, time: '' })).toBe('Jam tidak valid.')
+  })
   it('keeps only known fields and refuses incomplete ones', () => {
     expect(checkSection('a', { ...GOOD, extra: 1 })).toEqual({ value: GOOD })
     expect(checkSection('a', { gate: 0 })).toMatch(/belum lengkap/)

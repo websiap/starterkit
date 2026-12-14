@@ -148,6 +148,20 @@ export function checkActivity(input: unknown): Activity | string {
   return { id, key: key as ActivityKey, date, time, result, note: clean }
 }
 
+export type ActivityDraft = Pick<Activity, 'key' | 'result' | 'note'>
+/** Activities done in one round: one record each, at the same time. The message names the activity that needs attention. */
+export function checkActivities(drafts: ActivityDraft[], when: Pick<Activity, 'date' | 'time'>): Activity[] | string {
+  if (!drafts.length) return 'Pilih minimal satu kegiatan.'
+  if (!TIME.test(when.time)) return 'Jam tidak valid.'
+  const list: Activity[] = []
+  for (const draft of drafts) {
+    const activity = checkActivity({ ...draft, ...when, id: crypto.randomUUID() })
+    if (typeof activity === 'string') return drafts.length > 1 ? `${ACTIVITIES.find((item) => item.key === draft.key)?.short}: ${activity}` : activity
+    list.push(activity)
+  }
+  return list
+}
+
 export function checkSection<K extends SectionKey>(section: K, value: unknown): { value: Sections[K] | null } | string {
   const ok = (clean: unknown) => ({ value: clean as Sections[K] })
   if (value === null) return ok(null)

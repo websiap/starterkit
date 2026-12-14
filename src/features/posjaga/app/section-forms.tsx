@@ -7,7 +7,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
-import { ACTIVITIES, CONDITIONS, checkActivity, type Activity, type ActivityKey, type Conditions } from '../contract'
+import { ACTIVITIES, CONDITIONS, checkActivities, type Activity, type ActivityDraft, type ActivityKey, type Conditions } from '../contract'
 import { clock, localDate } from './format'
 import { newOp, write } from './live'
 import { Choice, FormError, SpeechField, message } from './parts'
@@ -38,35 +38,68 @@ function dateFor(time: string): string {
   return localDate(date)
 }
 
-/** Adds an activity, or changes or removes `entry`. Section B is saved as a whole. */
+type Draft = ActivityDraft & { noted?: boolean }
+const CHIP = 'min-h-11 rounded-lg border px-4 text-sm font-medium aria-checked:border-primary aria-checked:bg-accent aria-checked:text-accent-foreground disabled:opacity-60'
+
+/** Adds the activities of one round, or changes or removes `entry`. Section B is saved as a whole. */
 export function ActivityForm({ shiftId, activities, entry, onClose }: { shiftId: string; activities: Activity[]; entry?: Activity; onClose: () => void }) {
-  const [key, setKey] = useState<ActivityKey>(entry?.key ?? 'patrol')
+  // Nothing is chosen at first: a choice made for the officer would stay in the report next to the ones they tap.
+  const [drafts, setDrafts] = useState<Draft[]>(entry ? [{ key: entry.key, result: entry.result, note: entry.note }] : [])
   const [time, setTime] = useState(entry?.time ?? clock(new Date()))
-  const [result, setResult] = useState<Activity['result']>(entry?.result ?? 'safe')
-  const [note, setNote] = useState(entry?.note ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState(false)
+  const several = drafts.length > 1
+  const single = several ? undefined : drafts[0]
   const store = (value: Activity[]) => write(newOp('section.save', { shift_id: shiftId, section: 'b', value }))
+  const change = (key: ActivityKey, patch: Partial<Draft>) => setDrafts(drafts.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)))
+  function pick(key: ActivityKey) {
+    setError('')
+    if (entry) return setDrafts(drafts.map((draft) => ({ ...draft, key })))
+    setDrafts(ACTIVITIES.flatMap((item): Draft[] => {
+      const draft = drafts.find((other) => other.key === item.key)
+      if (item.key !== key) return draft ? [draft] : []
+      return draft ? [] : [{ key, result: 'safe', note: '' }]
+    }))
+  }
   async function save() {
-    const activity = checkActivity({ id: entry?.id ?? crypto.randomUUID(), key, time, date: entry && entry.time === time ? entry.date : dateFor(time), result, note })
-    if (typeof activity === 'string') return setError(activity)
+    const list = checkActivities(drafts.map(({ key, result, note }) => ({ key, result, note })), { time, date: entry && entry.time === time ? entry.date : dateFor(time) })
+    if (typeof list === 'string') return setError(list)
     setBusy(true)
     try {
-      await store(entry ? activities.map((other) => (other.id === entry.id ? activity : other)) : [...activities, activity])
-      toast.success(result === 'safe' ? 'Tercatat: aman' : 'Temuan tercatat')
+      await store(entry ? activities.map((other) => (other.id === entry.id ? { ...list[0]!, id: entry.id } : other)) : [...activities, ...list])
+      const findings = list.filter((item) => item.result === 'finding').length
+      toast.success(several ? `${list.length} kegiatan tercatat: ${findings ? `${findings} temuan` : 'semua aman'}` : findings ? 'Temuan tercatat' : 'Tercatat: aman')
       onClose()
     } catch (reason) { setError(message(reason)); setBusy(false) }
   }
-  return <FormSheet open onOpenChange={onClose} title={entry ? 'Ubah patroli' : 'Catat patroli'} dirty={entry ? note !== entry.note || key !== entry.key || time !== entry.time || result !== entry.result : note !== ''} busy={busy} onSubmit={() => void save()} submitLabel={busy ? 'Menyimpan…' : 'Simpan'}
+  const noteField = ({ key, result, note }: Draft) => <SpeechField id={`activity-note-${key}`} label={result === 'finding' ? 'Apa yang ditemukan?' : 'Keterangan'} hint={result === 'finding' ? undefined : '(opsional)'} value={note}
+    onChange={(value) => change(key, { note: value, noted: true })} maxLength={1000} rows={several ? 2 : 3} placeholder="Contoh: Pintu gudang belakang tidak terkunci" disabled={busy} />
+  const dirty = entry ? single?.note !== entry.note || single.key !== entry.key || time !== entry.time || single.result !== entry.result : drafts.length > 0
+  return <FormSheet open onOpenChange={onClose} title={entry ? 'Ubah patroli' : 'Catat patroli'} dirty={dirty} busy={busy} onSubmit={() => void save()} submitLabel={busy ? 'Menyimpan…' : several ? `Simpan ${drafts.length} kegiatan` : 'Simpan'}
     footer={entry && <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={() => setRemoving(true)}>Hapus</Button>}>
     <FormError>{error}</FormError>
-    <div className="space-y-2"><p className="text-sm font-medium">Kegiatan</p><div role="radiogroup" aria-label="Kegiatan" className="flex flex-wrap gap-2">
-      {ACTIVITIES.map((item) => <button key={item.key} type="button" role="radio" aria-checked={key === item.key} disabled={busy} onClick={() => setKey(item.key)} className="min-h-11 rounded-lg border px-4 text-sm font-medium aria-checked:border-primary aria-checked:bg-accent aria-checked:text-accent-foreground">{item.short}</button>)}
+    <div className="space-y-2"><p className="text-sm font-medium">Kegiatan {!entry && <span className="ml-1 font-normal text-muted-foreground">(bisa pilih beberapa)</span>}</p><div role={entry ? 'radiogroup' : 'group'} aria-label="Kegiatan" className="flex flex-wrap gap-2">
+      {ACTIVITIES.map((item) => <button key={item.key} type="button" role={entry ? 'radio' : 'checkbox'} aria-checked={drafts.some((draft) => draft.key === item.key)} disabled={busy} onClick={() => pick(item.key)} className={CHIP}>{item.short}</button>)}
     </div></div>
     <div className="space-y-2"><Label htmlFor="activity-time">Jam</Label><Input id="activity-time" type="time" required className="h-11 w-36 text-base" disabled={busy} value={time} onChange={(event) => setTime(event.target.value)} /></div>
-    <Choice label="Hasilnya" value={result} onChange={setResult} disabled={busy} options={[{ value: 'safe', label: 'Aman' }, { value: 'finding', label: 'Ada temuan' }]} />
-    <SpeechField id="activity-note" label={result === 'finding' ? 'Apa yang ditemukan?' : 'Keterangan'} hint={result === 'finding' ? undefined : '(opsional)'} value={note} onChange={setNote} maxLength={1000} rows={3} placeholder="Contoh: Pintu gudang belakang tidak terkunci" disabled={busy} />
+    {single && <>
+      <Choice label="Hasilnya" value={single.result} onChange={(result) => change(single.key, { result })} disabled={busy} options={[{ value: 'safe', label: 'Aman' }, { value: 'finding', label: 'Ada temuan' }]} />
+      {noteField(single)}
+    </>}
+    {several && <div className="space-y-2">
+      <div><p className="text-sm font-medium">Hasilnya</p><p className="text-sm text-muted-foreground">Tercatat aman, kecuali yang Anda tandai.</p></div>
+      <ul className="divide-y rounded-lg border">{drafts.map((draft) => {
+        const { short } = ACTIVITIES.find((item) => item.key === draft.key)!
+        const finding = draft.result === 'finding'
+        return <li key={draft.key} className="space-y-3 p-3">
+          <div className="flex items-center justify-between gap-3"><span className="text-sm">{short}</span>
+            <button type="button" role="checkbox" aria-checked={finding} aria-label={`Ada temuan: ${short}`} disabled={busy} onClick={() => change(draft.key, { result: finding ? 'safe' : 'finding' })} className={CHIP}>Ada temuan</button></div>
+          {/* A note already typed stays in sight, also when the activity is marked safe again: it will be saved. */}
+          {(finding || draft.note || draft.noted) && noteField(draft)}
+        </li>
+      })}</ul>
+    </div>}
     <ConfirmDialog open={removing} onOpenChange={setRemoving} title="Hapus catatan ini?" description="Catatan hilang dari laporan shift ini." confirmLabel="Hapus" destructive
       onConfirm={async () => { await store(activities.filter((other) => other.id !== entry?.id)); onClose() }} />
   </FormSheet>
