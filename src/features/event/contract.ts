@@ -1110,7 +1110,7 @@ export function parseTicketDesign(value: unknown): TicketDesignInput | string {
   return { accent, show_logo: value.show_logo !== false, date: value.date as TicketDateMode, note }
 }
 
-/** The organizer's public page look (Admin > Halaman penyelenggara). */
+/** The organizer's public page look (Penyelenggara > Halaman depan). */
 export type OrganizerDesign = { logo_key: string | null; cover_key: string | null; accent: string | null; show_past: boolean }
 export type OrganizerDesignInput = Pick<OrganizerDesign, 'accent' | 'show_past'>
 export function parseOrganizerDesign(value: unknown): OrganizerDesignInput | string {

@@ -110,7 +110,7 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
       </div> },
     { id: 'taxes', label: 'Pajak & biaya', summary: chosenRules.length ? chosenRules.map((r) => `${r.name} ${describeRate(r)}`).join(', ') : 'Tidak ada',
       body: !rules ? <p className="text-sm text-muted-foreground">Memuat…</p>
-        : rules.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada pajak atau biaya. Atur di <Link to="/admin/pajak" className="underline underline-offset-4">Pengelolaan › Pajak & biaya</Link>.</p>
+        : rules.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada pajak atau biaya. Atur di <Link to="/admin/pajak" className="underline underline-offset-4">Penjualan › Pajak & biaya</Link>.</p>
           : <div className="space-y-3">{rules.map((rule) => <Check key={rule.id} label={`${rule.name} (${describeRate(rule)}${rule.calculation === 'fixed' ? ' per unit' : ''})`}
             hint={rule.kind === 'tax' ? 'Pajak' : 'Biaya'} checked={chosen.includes(rule.id)}
             onChange={(v) => set('tax_fee_ids', v ? [...chosen, rule.id] : chosen.filter((id) => id !== rule.id))} />)}</div> },

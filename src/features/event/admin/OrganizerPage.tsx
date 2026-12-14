@@ -18,7 +18,7 @@ import { uploadImage } from '../app/image'
 export default function OrganizerPage() {
   const { data } = useQuery<OrganizerDesign>({ queryKey: ['/api/admin/penyelenggara'] })
   return <div className="space-y-6">
-    <PageHeader title="Halaman penyelenggara" description="Tampilan halaman depan situs: logo, sampul, dan warna. Logo juga tampil di atas setiap halaman acara."
+    <PageHeader title="Halaman depan" description="Tampilan halaman depan situs: logo, sampul, dan warna. Logo juga tampil di atas setiap halaman acara."
       actions={<Button variant="outline" asChild><a href="/" target="_blank" rel="noreferrer"><ExternalLink />Lihat halaman</a></Button>} />
     {data ? <Form key={`${data.accent}-${data.show_past}`} design={data} /> : <Skeleton className="h-96 w-full rounded-xl" />}
     <p className="text-sm text-muted-foreground">Nama, tentang, kontak, situs web, dan Instagram diatur di <Link to="/admin/settings" className="underline underline-offset-4">Pengaturan › Penyelenggara</Link>.</p>

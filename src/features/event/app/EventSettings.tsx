@@ -199,7 +199,7 @@ function PaymentSection({ event }: { event: EventDetail }) {
   const { form, set, dirty, busy, save } = useSection(event, { duitku: s.duitku, transfer: s.transfer, transfer_instructions: s.transfer_instructions, transfer_hold_hours: s.transfer_hold_hours as number | null, unpaid_checkin: s.unpaid_checkin },
     (f) => ({ settings: { ...s, ...f, transfer_hold_hours: f.transfer_hold_hours ?? 24 } }))
   return <Section id="pembayaran" title="Pembayaran" description="Cara pembeli membayar tiket berbayar." onSubmit={() => void save()} dirty={dirty} busy={busy}>
-    <Toggle label="Pembayaran online lewat Duitku" hint={event.duitku_ready ? 'QRIS, virtual account bank, dan e-wallet. Lunas otomatis.' : 'Duitku belum diatur. Isi kredensial di Pengelolaan > Pengaturan > Pembayaran.'}
+    <Toggle label="Pembayaran online lewat Duitku" hint={event.duitku_ready ? 'QRIS, virtual account bank, dan e-wallet. Lunas otomatis.' : 'Duitku belum diatur. Isi kredensial di Sistem > Pengaturan > Pembayaran.'}
       checked={form.duitku} onChange={(v) => set('duitku', v)} warning={form.duitku && !event.duitku_ready} />
     <Toggle label="Transfer manual" hint="Pembeli transfer ke rekening Anda dan mendapat tiket bertanda belum lunas. Anda menandai pesanan lunas setelah uang masuk."
       checked={form.transfer} onChange={(v) => set('transfer', v)} />

@@ -5,7 +5,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 const declaration = defineSettings({
   sections: [
     { id: 'event-organizer', title: 'Penyelenggara', description: 'Tampil di halaman depan situs.', order: 50 },
-    { id: 'event-payments', title: 'Pembayaran', description: 'Duitku untuk pembayaran online, dan instruksi transfer manual. Uji koneksi di Pengelolaan > Pembayaran.', order: 60 },
+    { id: 'event-payments', title: 'Pembayaran', description: 'Duitku untuk pembayaran online, dan instruksi transfer manual. Uji koneksi di Penjualan > Pembayaran.', order: 60 },
   ],
   settings: {
     'event.organizerAbout': {
