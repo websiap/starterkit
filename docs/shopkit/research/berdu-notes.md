@@ -183,3 +183,28 @@ Checkout Tertinggal settings, Duitku credit card, COD (paid users), export downl
 Product Kaos Polos (M/L x Hitam/Putih, L=90k, else 85k, reseller 70k), BCA account, customers Budi (manual), Siti (guest),
 Rina (login, Reseller Silver), coupon BUKA10, form Pendaftaran Reseller + page /daftar-reseller, orders #1 (refunded+returned),
 #2 (Rina, refund rejected), #3 (from draft, unpaid). Apps Pre Order + Bundle enabled. Affiliate app setting Aktif ticked (no program created).
+
+## Pre Order (tried on the trial store, 2026-12-14)
+
+- Product form (General tab, app Pre Order on): checkbox **Pre Order**, **Waktu proses (Hari)**, **Down Payment**
+  (Tidak Ada / Opsional / Diharuskan). With a DP: **Nilai Down Payment** = Harga Tetap (Rp) / Persentase (%) /
+  Harga Bervariasi (value set per price rule, "Lihat tab Harga"). Stok keeps "Tetap bisa dibeli walau stok habis".
+- Product page: badge **PRE ORDER: 7 hari**; a **Pembayaran** choice **Down Payment / Full Payment** (Opsional) or only
+  Down Payment (Diharuskan), picked per cart line before Beli Sekarang / Tambah ke Keranjang.
+- Checkout: the line shows "DP: 25.500" (30% of Rp85.000, per unit price); the summary shows Down Payment (DP),
+  Sisa Pembayaran, Total. Shipping goes into Sisa Pembayaran (DP 25.500, sisa 69.500, total 95.000). Only Bank Transfer
+  was offered (COD was off on the trial, so whether DP excludes COD is unknown). No kode unik visible on the trial.
+- Order created as Belum Dibayar with expiry as usual; invoice shows Down Payment (DP) Rp25.500 as what to pay now,
+  with Konfirmasi Pembayaran. Stock reduced at checkout (store setting).
+- Admin order detail: a **Down Payment (DP)** box (amount, Status Belum Dibayar, **Tandai Terbayar**, **Ubah Nilai**)
+  under the payment status. Tandai Terbayar opens a confirm modal (Order, Down Payment, "Apa kamu yakin?" Ya/Tidak).
+  After it: payment status **Down Payment** (orange badge); DP box Terbayar with Waktu and a **Belum Dibayar** (undo)
+  button; a dashed **Sisa Pembayaran** box (Rp69.500, Belum Dibayar, Tandai Terbayar); the Expiry panel is gone;
+  Tandai Expired / Tolak Order / Ubah Metode are no longer shown; Kirim Barang stays available. History:
+  "Down Payment (DP) ditandai sebagai terbayar oleh staf <name>". No email was logged for the DP.
+- Buyer invoice after DP: status Down Payment, rows DP and Sisa Pembayaran, button **Selesaikan Pembayaran** ->
+  `/order/payment/complete/O-..?secret=` (Nomor Invoice, Nilai = sisa, Metode Pembayaran, Selesaikan Pembayaran) ->
+  for Bank Transfer, the Konfirmasi Pembayaran form with `amount=<sisa>`.
+- Not tried: Full Payment on a PO product, carts mixing PO and ready stock, the email templates for DP/sisa, Duitku for
+  either part, marking the sisa paid. Dummy order O-261214000001 (Uji Pre Order, DP paid) is left on the trial; the
+  product Kaos Polos Katun Combed 30s was set back to no Pre Order.
