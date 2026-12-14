@@ -2,8 +2,8 @@
 
 ## Status
 
-Worktree `/Users/fadlee/Projects/websiap-starterkit-shopkit` on `usecase/shopkit`. Commits are local; nothing is
-pushed.
+Worktree `/Users/fadlee/Projects/websiap-starterkit-shopkit` on `usecase/shopkit`. Everything up to step 13 (Pre Order)
+is committed and pushed to `origin/usecase/shopkit`.
 
 Phases 0 and 1 of [PLAN.md](PLAN.md) are done, and Phase 2: products with variation groups and ordered
 price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migration `shopkit_0002_products`), admin
@@ -22,7 +22,8 @@ Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.t
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
 order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 10 is done (Laporan Penjualan, per-product report, Home figures, CSV/XLSX export); products that orders name are archived instead of deleted. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (814 passed, 7 skipped).
+Step 13 (Pre Order, paid in full) is done: a toggle `shopkit.preorder` (off by default) on Pengaturan > General, a per-product estimate (days after payment, or a ready date; `preorder_days`/`preorder_date`, migration `shopkit_0032_preorder`), badges and notes in the store, cart, checkout, invoice and emails, no Bayar di Tempat with a pre-order line, the estimate kept on order items, and for staff the expected ready date, a list badge and filter, and an export column (`preorder.ts`, `preorder.test.ts`). Checked in a browser 2026-12-14.
+`check` and `test` are green (837 passed, 7 skipped).
 
 ## Next
 
@@ -34,7 +35,11 @@ one (made with a fake key, since removed). After a review (2026-12-14), the alar
 Duitku does not answer (it asks again up to hourly and notes `online_unchecked` on the order after 6 tries), and a
 payment that revives an expired order notes `online_oversold` when its stock went below zero. Known, left as is: two
 simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
-pending report accepted. Next: let the user pick from "Later" in PLAN.md.
+pending report accepted.
+
+Next: Pre Order follow-ups the user may pick: the estimate on printed invoices and packing slips (not shown yet), then
+DP (down payment, Berdu's model) or a list/campaign PO (a publisher's partner model), both on step 13's data; research in
+`research/berdu-notes.md` ("Pre Order") and PLAN.md step 13. Otherwise let the user pick from "Later" in PLAN.md.
 A new `/api/admin/shopkit` route needs a rule in `permissions.ts`. Local staff account `kasir` is a limited one for checks.
 Phase 11 (Import from Berdu) is put
 off by the user. Local data now holds three pages (Tentang Kami, Cara Order, Khusus Agen), the bundle Paket Outfit Santai, the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer
@@ -54,7 +59,9 @@ copy, and orders store full region names so code changes cannot break them.
 
 ## Good to know
 
-- Dev server for this worktree: `bun run dev --port 5175 --strictPort` (5173 and 5174 belong to other worktrees).
+- Dev server for this worktree: usually `bun run dev --port 5175 --strictPort`; on 2026-12-14 the user ran it on 5173.
+  Other worktrees use the same ports: check which one listens (`lsof -nP -iTCP:<port> -sTCP:LISTEN`, then the
+  process's cwd) before a browser check.
   Local account `admin` / `Password123!@#`; local store name "Toko Berkah" with an address and prefix `TB-`.
 - `tests/backup-lock.test.ts` (from main) sometimes times out in a full `bun run test` under load; it passes alone
   (under 1 s) and on a rerun. Rerun before suspecting a lock bug.
@@ -73,6 +80,8 @@ copy, and orders store full region names so code changes cannot break them.
   (Menunggu Konfirmasi, proof image); TB-261213000002 cancelled; TB-261213000001 confirmed (Terbayar), shipped in two parts (JNE REG resi JNE0012345678/9), Semua Sampai; TB-261213000003 (Dewi) expired; TB-261213000004 (Rina) edited (2 Topi + Kaos M/Hitam), unpaid; TB-261213000005 by customer account wati@example.com (password Rahasia-Toko-123, local only); Budi now Bisa Login (password Budi-Rahasia-1, local only) and in reseller group Agen (Topi at Rp38.000 for Agen); discounts Buka Toko (coupon BUKA10, 10% max Rp20.000, min Rp50.000) and Gratis Ongkir (automatic, min Rp100.000); TB-261213000006 (guest Rina, 3 Tote Bag) used both, then paid and refunded (Rp94.611); TB-261213000001 returned 1 Topi (JNE-RTR-001), Retur Diterima with stock back; TB-261213000007 set from draft DR26121301 (Budi, 2 Topi at the normal Rp45.000: made before drafts used reseller prices);
   payment: BCA and Mandiri accounts, kode unik add up to 500, Bayar di Tempat on;
   dummy products Topi Baseball Bordir (harga coret), Tote Bag Kanvas (grosir ≥10), Jaket Hoodie Fleece (stok 0).
+  Pre Order is on locally; Tote Bag Kanvas is a 14-day pre-order; order TB-261214000001 (Uji Pre Order, Tote + Topi,
+  paid 14 Dec 2026, ready 28 Dec) is the browser check's.
 - The wilayah app (`usecase/wilayah`, release wilayah/v0.1.0): export `/api/v1/export/districts.json`, version
   `/api/v1/version.json`, details in its `docs/wilayah/SPEC.md` ("Files"). Its search endpoint is rate limited; sync
   uses the export only.

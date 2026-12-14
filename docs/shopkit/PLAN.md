@@ -177,12 +177,13 @@ paid in full; DP and list/campaign PO come later on the same data.
   - [x] 13a. Setting and Fitur box; product columns and form fields; validation (`preorder.test.ts`).
   - [x] 13b. Storefront badge and estimate; cart/checkout notes; COD rule; order item snapshot (checkout, staff drafts,
         and order edits, where items already in the order keep their estimate). `preorder.ts` holds the toggle helpers
-        (`forSale` strips estimates while the feature is off). Browser check still to do.
+        (`forSale` strips estimates while the feature is off).
   - [x] 13c. Admin order badge, ready date, list filter, export column; invoice page and email note. The ready date
         is the latest item date or payment + the longest days (`readyOf`); emails mark items in `products`/`product_N`.
         Print views (invoice, slip) do not show it yet.
   - [x] 13d. Tests for each, including the feature off (`preorder.test.ts`, 11 tests).
-  - [ ] 13e. Browser check of the whole flow (settings, product form, store, checkout, order detail, list, invoice).
+  - [x] 13e. Browser check of the whole flow (settings, product form, store, checkout, order detail, list, invoice),
+        2026-12-14 on the local dev server: all as designed.
 
 ### Later (pick after the core, with the user)
 Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
