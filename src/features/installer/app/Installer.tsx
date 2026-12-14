@@ -40,7 +40,7 @@ function Section({ number, title, summary, action, children, active, done = fals
     <CardHeader>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
-          <span className={`grid size-7 shrink-0 place-items-center rounded-full text-sm font-medium ${done ? 'bg-primary/15 text-primary' : active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+          <span className={`grid size-7 shrink-0 place-items-center rounded-full text-sm font-medium ${done ? 'bg-success/15 text-success' : active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
             {done ? <CheckCircle2 className="size-4" /> : number}
           </span>
           <div className="min-w-0">
@@ -164,7 +164,7 @@ function InstallFlow({ wanted, offer, initialAccount, onBack }: { wanted: Wanted
     <Section number={1} title="Akun Cloudflare" active={!token} done={!!token}
       summary={account?.name} action={token && !busy && !locked && <Button variant="outline" size="sm" onClick={() => setChoice('')}>Ganti akun</Button>}>
       <CardContent className="space-y-4">
-        <p className="text-sm text-muted-foreground">Websiap mengelola pemasangan. Aplikasi dan datanya berada di akun Cloudflare Anda.</p>
+        <p className="text-sm text-muted-foreground">WebSIAP mengelola pemasangan. Aplikasi dan datanya berada di akun Cloudflare Anda.</p>
         {adding.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{adding.error}</AlertDescription></Alert>}
         {expired && <p className="text-sm">Koneksi Cloudflare berakhir. Hubungkan lagi untuk melanjutkan.</p>}
         {wanted.account && !accounts.some(item => item.id === wanted.account) && <p role="alert" className="text-sm">Akun yang diminta belum terhubung. Hubungkan akun tersebut atau pilih akun lain secara manual.</p>}
@@ -372,11 +372,11 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
             </div>
           </div>}
           {kitNeeded && kitStored && <div className="space-y-2">
-            <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /><span>Kit pemulihan{upgrading ? ', ditambah rahasia baru versi ini,' : ''} tersimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(workerName)}</code>). Websiap tidak menyimpan salinannya. Anda bisa mengunduhnya kapan saja dari Aplikasi saya.</span></p>
+            <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /><span>Kit pemulihan{upgrading ? ', ditambah rahasia baru versi ini,' : ''} tersimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(workerName)}</code>). WebSIAP tidak menyimpan salinannya. Anda bisa mengunduhnya kapan saja dari Aplikasi saya.</span></p>
             <Button variant="outline" size="sm" onClick={downloadKit}><Download />Unduh salinan</Button>
           </div>}
           {kitNeeded && !kitStored && <>
-            <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} Websiap tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
+            <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} WebSIAP tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
             <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
             <div className="flex items-start gap-2">
               <Checkbox id="kit-saved" className="mt-0.5" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
@@ -414,7 +414,7 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
           <CheckCircle2 />
           <AlertTitle>{picked.title} terpasang di {result.host}</AlertTitle>
           <AlertDescription className="space-y-3">
-            <p>Buat akun admin pertama untuk aplikasi ini. Akun ini terpisah dari Websiap dan Cloudflare. Kode pengaturan sudah diisi otomatis dan tersimpan di kit pemulihan.</p>
+            <p>Buat akun admin pertama untuk aplikasi ini. Akun ini terpisah dari WebSIAP dan Cloudflare. Kode pengaturan sudah diisi otomatis dan tersimpan di kit pemulihan.</p>
             <div className="flex flex-wrap gap-2">
               <Button asChild className="h-auto min-h-11 whitespace-normal"><a href={`${result.url}/setup#setup=${secrets[SETUP_CODE]}`} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi dan buat admin</a></Button>
               <CopyButton text={result.url} label="Salin alamat" toastMessage="Alamat aplikasi disalin." size="default" />

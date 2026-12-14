@@ -72,7 +72,7 @@ export default defineConfig({
         const demo = connection()
         if (state === 'expired') demo.expiresAt = 0
         const content = landing
-          ? (await server.ssrLoadModule('/src/features/installer/landing/Landing.tsx')).Landing({ title: 'Websiap', apps: releases, category: searchParams.get('kategori'), signedIn: true, signupOpen: false }).toString()
+          ? (await server.ssrLoadModule('/src/features/installer/landing/Landing.tsx')).Landing({ title: 'WebSIAP', apps: releases, category: searchParams.get('kategori'), signedIn: true, signupOpen: false }).toString()
           : `<div id="spa-root"></div><script type="module">
               import { setTheme, storedTheme } from '/src/ui/theme.ts'
               setTheme(storedTheme())
@@ -81,10 +81,11 @@ export default defineConfig({
             </script>`
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.end(`<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Websiap · Demo</title><link rel="stylesheet" href="${landing ? '/src/features/installer/landing/landing.css' : '/src/ui/style.css'}">
+          <title>WebSIAP · Demo</title><link rel="stylesheet" href="${landing ? '/src/features/installer/landing/landing.css' : '/src/ui/style.css'}">
           ${landing ? '' : '<link rel="stylesheet" href="/src/project/theme.css">'}
+          <link rel="icon" href="/brand/icon-websiap.svg" type="image/svg+xml">
           <script type="module" src="/@vite/client"></script></head><body>
-          <div style="text-align:center;background:#ffe4ac;color:#1e2a5e;padding:6px;font:14px sans-serif">Demo lokal · Jangan masukkan token asli</div>
+          <div style="text-align:center;background:#ffe9e7;color:#83261e;padding:6px;font:14px sans-serif">Demo lokal · Jangan masukkan token asli</div>
           <script>document.addEventListener('click', event => {
             const link = event.target.closest('a')
             if (link && link.origin !== location.origin) {

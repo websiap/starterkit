@@ -62,7 +62,7 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { lab
   </form>
 }
 
-const VAULT_ABOUT = 'Browser mengenkripsi salinan API token dengan sandi sinkronisasi sebelum menyimpannya di Websiap. Di perangkat lain, cukup masukkan sandi itu sekali setelah masuk. Login Cloudflare (satu jam) tidak ikut disinkronkan.'
+const VAULT_ABOUT = 'Browser mengenkripsi salinan API token dengan sandi sinkronisasi sebelum menyimpannya di WebSIAP. Di perangkat lain, cukup masukkan sandi itu sekali setelah masuk. Login Cloudflare (satu jam) tidak ikut disinkronkan.'
 
 /** Only shown when the member chooses to sync an API token. */
 function CreateVault({ accountId, onDone }: { accountId: string; onDone: () => void }) {
@@ -113,7 +113,7 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Matikan sinkronisasi token?</AlertDialogTitle>
-          <AlertDialogDescription>Token yang disinkronkan dihapus dari Websiap dan tidak muncul lagi di perangkat lain. Token di tab ini tetap bisa dipakai sampai tab ditutup. Aplikasi Anda di Cloudflare tidak terpengaruh.</AlertDialogDescription>
+          <AlertDialogDescription>Token yang disinkronkan dihapus dari WebSIAP dan tidak muncul lagi di perangkat lain. Token di tab ini tetap bisa dipakai sampai tab ditutup. Aplikasi Anda di Cloudflare tidak terpengaruh.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>

@@ -1,8 +1,10 @@
-# Websiap (web installer)
+# WebSIAP (web installer)
 
 Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md), built on the starter below (branch `main`), with accounts and managed releases ([docs/installer/accounts-and-releases.md](docs/installer/accounts-and-releases.md)). A member browses published apps and their requirements, then connects a Cloudflare account (OAuth or API token) to install or upgrade from the browser. The installer keeps accounts and installation metadata. Active tokens pass through the Worker; optional sync stores only browser-encrypted API tokens.
 
 **Local member demo:** run `bun run demo` and open [the launcher](http://127.0.0.1:5299/app), [catalog](http://127.0.0.1:5299/app/pasang), [usage](http://127.0.0.1:5299/app/akun) or [landing page](http://127.0.0.1:5299/). This standalone Vite server uses fictional in-memory fixtures, not the Worker, local database or R2. The demo member has four apps (active, setup pending, update available and unreachable). Use `?connection=none` or `?connection=expired` on an `/app` page to preview disconnected states. Reload without that parameter to restore the simulated connection. Do not enter credentials: external apps, real authorization, package downloads, deployment and writes are not part of the demo.
+
+**Branding:** `public/brand/` contains the WebSIAP wordmark and W icon. The landing and member pages link `/websiap.webmanifest` until an admin uploads an icon. Uploaded logos and icons take precedence independently. The starter’s in-app installation menu still requires an uploaded icon.
 
 Everything is one plugin, `src/features/installer/`:
 

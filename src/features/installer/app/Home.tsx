@@ -122,13 +122,13 @@ function EmptyApps() {
   return <Card>
     <CardHeader>
       <CardTitle>Belum ada aplikasi terpasang</CardTitle>
-      <CardDescription>Aplikasi yang Anda pasang lewat Websiap akan berjalan di akun Cloudflare Anda sendiri dan muncul di sini.</CardDescription>
+      <CardDescription>Aplikasi yang Anda pasang lewat WebSIAP akan berjalan di akun Cloudflare Anda sendiri dan muncul di sini.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-5">
       <ol className="grid gap-3 text-sm sm:grid-cols-3">
         <li className="rounded-lg border bg-muted/30 p-3">
           <p className="font-medium">1. Pilih aplikasi</p>
-          <p className="mt-1 text-xs text-muted-foreground">Lihat fitur dan persyaratannya di katalog Websiap.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Lihat fitur dan persyaratannya di katalog WebSIAP.</p>
         </li>
         <li className="rounded-lg border bg-muted/30 p-3">
           <p className="font-medium">2. Hubungkan Cloudflare</p>
@@ -228,7 +228,7 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
         <details className="space-y-3 border-t pt-2 text-sm">
           <summary className="cursor-pointer py-2 font-medium text-destructive" onClick={event => { if (busy) event.preventDefault() }}>Penghapusan aplikasi</summary>
           <div className="space-y-2">
-            <p className="text-muted-foreground">Hapus catatan di Websiap saja. Aplikasi dan datanya tetap ada di Cloudflare.</p>
+            <p className="text-muted-foreground">Hapus catatan di WebSIAP saja. Aplikasi dan datanya tetap ada di Cloudflare.</p>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => onForget(installation)}>Hapus dari daftar</Button>
           </div>
           <div className="space-y-2 border-t pt-3">
@@ -325,7 +325,7 @@ export default function Home() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Hapus {forgetting && addressOf(forgetting)} dari daftar?</AlertDialogTitle>
-          <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, pakai Hapus aplikasi. Memperbarui aplikasi lewat Websiap akan mencatatnya lagi.</AlertDialogDescription>
+          <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, pakai Hapus aplikasi. Memperbarui aplikasi lewat WebSIAP akan mencatatnya lagi.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>

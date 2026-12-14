@@ -63,7 +63,7 @@ export function CopyButton({ text, label = 'Salin', copiedLabel = 'Disalin', toa
   }
   const iconOnly = size === 'icon' || size === 'icon-sm'
   return <Button type="button" size={size} variant={variant} className={className} aria-label={iconOnly ? (copied ? copiedLabel : label) : undefined} onClick={() => void copy()}>
-    {copied ? <Check className="text-primary" /> : <Copy />}
+    {copied ? <Check className="text-success" /> : <Copy />}
     {!iconOnly && (copied ? copiedLabel : label)}
   </Button>
 }

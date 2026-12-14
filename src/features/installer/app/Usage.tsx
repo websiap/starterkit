@@ -66,7 +66,7 @@ function Meter({ label, usageKey, value, note }: { label: string; usageKey: Usag
       </span>
     </div>
     {share !== null && <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(share, 1) * 100)}>
-      <div className={`h-full rounded-full ${share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${Math.min(share, 1) * 100}%` }} />
+      <div className={`h-full rounded-full ${share >= 1 ? 'bg-destructive' : share >= 0.8 ? 'bg-amber-500' : 'bg-success'}`} style={{ width: `${Math.min(share, 1) * 100}%` }} />
     </div>}
     {note && <p className="text-xs text-muted-foreground">{note}</p>}
   </li>
@@ -86,7 +86,7 @@ function UsageSummary({ entries }: { entries: [UsageKey, number | null][] }) {
     <AlertDescription>Pemakaian mendekati batas kuota gratis Cloudflare (tertinggi {pct}%).</AlertDescription>
   </Alert>
   return <Alert>
-    <CheckCircle2 className="text-primary" />
+    <CheckCircle2 className="text-success" />
     <AlertDescription>{highest === 0 ? 'Belum ada pemakaian yang tercatat pada periode ini.' : `Pemakaian masih aman (tertinggi ${pct}% dari kuota gratis Cloudflare).`}</AlertDescription>
   </Alert>
 }

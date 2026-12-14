@@ -58,7 +58,7 @@ export async function recordInstallation(token: string, input: InstallationInput
   }).catch(() => null)
   if (response?.ok) return ''
   const body = await response?.json<{ error?: string }>().catch(() => null)
-  return body?.error ?? 'Gagal menghubungi Websiap.'
+  return body?.error ?? 'Gagal menghubungi WebSIAP.'
 }
 
 export const probeHost = (host: string) => getJson<Probe>(`/api/probe?host=${encodeURIComponent(host)}`)
@@ -81,7 +81,7 @@ export function StepList({ steps }: { steps: Record<StepId, StepState> }) {
     const state = steps[step.id]
     const progress = state.state === 'running' ? uploadProgress(state.detail) : null
     return <li key={step.id} className="flex items-start gap-3 text-sm">
-      {state.state === 'done' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : state.state === 'running' ? <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" /> : state.state === 'failed' ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+      {state.state === 'done' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : state.state === 'running' ? <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" /> : state.state === 'failed' ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
       <div className="min-w-0 flex-1 space-y-1">
         <span>{step.label}</span>
         {state.detail && <span className={`block text-xs ${state.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{state.detail}{progress ? ` (${progress.percent}%)` : ''}</span>}

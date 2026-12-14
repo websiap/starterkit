@@ -1,6 +1,6 @@
 # Member UX handoff
 
-**Branch:** `usecase/installer`. Phases 1–3 pushed through `3145862f9`; 4.1–4.2 committed locally, not pushed. No deployment. See [PLAN.md](./PLAN.md) for status and evidence.
+**Branch:** `usecase/installer`. Phases 1–3 pushed through `3145862f9`; 4.1–4.2 and the original WebSIAP branding revision are local only. No deployment. See [PLAN.md](./PLAN.md) for status and evidence.
 
 ## Resume
 
@@ -9,5 +9,5 @@ Read the [project handoff](../HANDOFF.md), [project rules](../../../AGENTS.proje
 ## Local review
 
 - `bun run demo`: [catalog](http://127.0.0.1:5299/app/pasang), [launcher without a connection](http://127.0.0.1:5299/app?connection=none), [management](http://127.0.0.1:5299/app?view=3). In-memory fixtures only. No real credentials, downloads or writes. Login and signup need a local Worker; signup remains closed by default.
-- `src/project/head.tsx` loads `theme.css` only for the member area and login/signup. The demo links it directly. `app/MemberBrand.tsx` uses the sidebar and header slots. The starter renders uploaded auth logos; CSS supplies the decorative mark only without one. Landing stays light. Leave admin and starter files alone.
+- `src/project/head.tsx` loads `theme.css` only for the member area and login/signup. The demo links it directly. `app/MemberBrand.tsx` uses the sidebar and header slots. Uploaded logos take priority. `public/brand/logo-websiap.svg#dark` switches only the lettering to white. The W monogram is used on mobile and in the collapsed sidebar. `/websiap.webmanifest` provides default icons; an uploaded icon switches pages back to the starter manifest. Landing stays light. Leave admin and starter files alone.
 - Restart Vite if new Tailwind classes are missing from the served stylesheet. Keep local Worker secrets stable across restarts with the same test database. Preserve the deep links, busy guards and separate backup/kit actions from Phase 3.

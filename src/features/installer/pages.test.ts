@@ -18,6 +18,8 @@ describe('landing page', () => {
     await env.RELEASES.put('resto/1.0.0/resto-1.0.0.json', JSON.stringify({ ...release, r2Buckets: [{ binding: 'FILES', bucketName: 'berkas' }] }))
     const { cookie } = await bootstrapAdmin()
     const before = await (await call('/')).text()
+    expect(before).toContain('/brand/logo-websiap.svg')
+    expect(before).toContain('aria-label="WebSIAP, beranda"')
     expect(before).not.toContain('Kasir Resto') // not published yet
     expect(before).toContain('Aplikasi pertama sedang disiapkan')
     await call('/api/admin/releases/resto', { method: 'PUT', cookie, body: { visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'utensils' } })
@@ -69,7 +71,13 @@ describe('installer pages', () => {
     const theme = '/src/project/theme.css'
     await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': true } } })
     for (const path of ['/login', '/signup']) expect(await (await call(path)).text()).toContain(theme)
-    expect(await (await call('/app/pasang', { cookie })).text()).toContain(theme)
+    const member = await (await call('/app/pasang', { cookie })).text()
+    expect(member).toContain(theme)
+    expect(member).toContain('/websiap.webmanifest')
+    const manifest = await call('/websiap.webmanifest')
+    expect(await manifest.json()).toMatchObject({ name: 'WebSIAP', start_url: '/app', icons: [
+      { src: '/brand/icon-192.png', sizes: '192x192' }, { src: '/brand/icon-512.png', sizes: '512x512' },
+    ] })
     for (const path of ['/', '/admin']) {
       const page = await call(path, { cookie })
       expect(page.status).toBe(200)

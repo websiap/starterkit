@@ -105,13 +105,13 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
 const FAQ: [string, string][] = [
   ['Apakah ini aplikasi Android? Perlu diunduh?', 'Bukan, dan tidak perlu. Ini aplikasi web: dibuka lewat browser seperti Chrome atau Safari, dengan alamatnya sendiri, seperti membuka website. Bisa di HP Android, iPhone, tablet, maupun laptop, tanpa Play Store atau App Store.'],
   ['Aplikasinya berjalan di mana?', 'Di akun Cloudflare Anda. Cloudflare adalah perusahaan infrastruktur internet yang menjalankan aplikasi Anda 24 jam dan menyimpan datanya. Akunnya milik Anda, dan paket gratisnya cukup untuk pemakaian keluarga, usaha kecil, dan komunitas.'],
-  ['Apakah saya perlu bisa coding?', 'Tidak. Pilih aplikasi, masuk ke Websiap, lalu hubungkan akun Cloudflare untuk memasangnya. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
-  ['Berapa biayanya?', 'Memasang lewat Websiap gratis. Cloudflare menyediakan kuota gratis. Layanan tambahan atau pemakaian di luar kuota bisa dikenai biaya sesuai paket Anda.'],
+  ['Apakah saya perlu bisa coding?', 'Tidak. Pilih aplikasi, masuk ke WebSIAP, lalu hubungkan akun Cloudflare untuk memasangnya. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
+  ['Berapa biayanya?', 'Memasang lewat WebSIAP gratis. Cloudflare menyediakan kuota gratis. Layanan tambahan atau pemakaian di luar kuota bisa dikenai biaya sesuai paket Anda.'],
   ['Perlu kartu kredit?', 'Tidak untuk akun Cloudflare gratis. Aplikasi yang menyimpan berkas, seperti foto atau lampiran, memakai penyimpanan R2. R2 punya kuota gratis, tetapi Cloudflare meminta metode pembayaran sebelum mengaktifkannya. Kartu aplikasi di atas menyebutkan bila aplikasinya memakai R2.'],
   ['Saya belum punya akun Cloudflare.', 'Buat gratis di cloudflare.com dengan email. Tidak perlu punya domain: aplikasi mendapat alamat seperti keluarga.nama-akun.workers.dev, dan Anda bisa memasang domain sendiri nanti.'],
   ['Bagaimana memperbarui aplikasi?', 'Saat versi baru tersedia, halaman Aplikasi saya menampilkan tombol Perbarui beserta catatan perubahannya. Akun, data, dan pengaturan tetap. Bila versi baru mengubah struktur database, Anda diminta membuat backup dulu.'],
   ['Siapa yang bisa melihat data aplikasi saya?', 'Anda mengatur siapa yang boleh mengakses aplikasi dan akun Cloudflare Anda. Data aplikasi tetap berada di akun tersebut.'],
-  ['Bagaimana Websiap menggunakan token Cloudflare?', TOKEN_NOTICE],
+  ['Bagaimana WebSIAP menggunakan token Cloudflare?', TOKEN_NOTICE],
   ['Bagaimana kalau situs ini berhenti beroperasi?', 'Aplikasi Anda tetap berjalan, karena ia ada di akun Anda. Kit pemulihan, yang tersimpan di akun Cloudflare Anda atau yang Anda unduh, berisi semua yang dibutuhkan untuk memasangnya ulang dengan wrangler.'],
 ]
 
@@ -135,8 +135,9 @@ export function Landing({ title, logo, apps, category, signedIn, signupOpen }: L
     <a class="skip" href="#isi">Lewati ke isi</a>
     <header class="bar">
       <a class="mark" href="/" aria-label={`${title}, beranda`}>
-        <img src={logo ?? '/websiap.svg'} alt="" height="28" />
-        {title}
+        {logo || title.toLowerCase() !== 'websiap'
+          ? <><img src={logo ?? '/brand/icon-websiap.svg'} alt="" height="28" />{title}</>
+          : <img class="wordmark" src="/brand/logo-websiap.svg" alt="WebSIAP" width="151" height="32" />}
       </a>
       <nav class="bar-nav" aria-label="Navigasi utama">
         <a href="#aplikasi">Aplikasi</a>
@@ -189,7 +190,7 @@ export function Landing({ title, logo, apps, category, signedIn, signupOpen }: L
         <ol class="steps">
           <li>
             <h3>Pilih aplikasi</h3>
-            <p>Lihat fitur dan persyaratannya, lalu masuk ke Websiap untuk mengelola pemasangan.</p>
+            <p>Lihat fitur dan persyaratannya, lalu masuk ke WebSIAP untuk mengelola pemasangan.</p>
           </li>
           <li>
             <h3>Hubungkan akun Cloudflare</h3>

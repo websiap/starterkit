@@ -2,19 +2,19 @@
 @import "@fontsource-variable/plus-jakarta-sans";
 
 :root {
-  --nila: #1e2a5e;
-  --kunyit: #e9a23b;
-  --background: #f5f6fa;
-  --foreground: var(--nila);
-  --primary: var(--nila);
-  --muted: #eef0f8;
-  --muted-foreground: #535c82;
-  --accent: #e4e8f6;
-  --border: #dce0ee;
-  --input: #838ba8;
-  --ring: #394d9d;
+  --wordmark: url('/brand/logo-websiap.svg');
+  --background: #fafafa;
+  --foreground: #202124;
+  --primary: #c6352c;
+  --muted: #f1f1f3;
+  --muted-foreground: #56585e;
+  --accent: #fbe8e6;
+  --border: #e2e2e5;
+  --input: #85858c;
+  --ring: #a42922;
   --success: #116440;
-  --warning: #884900;
+  --warning: #945200;
+  --destructive: #98153d;
   --sidebar: #fff;
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
@@ -35,22 +35,23 @@
 }
 
 :root.dark {
-  --background: #10152c;
-  --foreground: #f1f3ff;
-  --primary: var(--kunyit);
-  --primary-foreground: var(--nila);
-  --card: #191f39;
+  --wordmark: url('/brand/logo-websiap.svg#dark');
+  --background: #141416;
+  --foreground: #f5f5f5;
+  --primary: #ff746b;
+  --primary-foreground: #210704;
+  --card: #1e1e21;
   --popover: var(--card);
   --sidebar: var(--card);
-  --muted: #222a47;
-  --muted-foreground: #b4bfdf;
-  --accent: #303b63;
-  --border: #343e60;
-  --input: #7884a9;
-  --ring: #ffbf5c;
+  --muted: #29292d;
+  --muted-foreground: #bdbdc6;
+  --accent: #442725;
+  --border: #39393e;
+  --input: #81818a;
+  --ring: #ff958e;
   --success: #79dbac;
   --warning: #ffc573;
-  --destructive: #ff958b;
+  --destructive: #ff99b2;
   --spa-loading-bg-dark: var(--background);
   --spa-loading-text-dark: var(--muted-foreground);
   --spa-loading-track-dark: var(--border);
@@ -59,40 +60,41 @@
 
 body { font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif; }
 h1 { font-weight: 800; }
-::selection { background: var(--kunyit); color: var(--nila); }
+::selection { background: var(--primary); color: var(--primary-foreground); }
 
-/* The account screens mount main directly in the SPA root, unlike the member shell. */
+/* Keep the starter's uploaded logo when present. */
+.websiap-wordmark, #spa-root > main:not(:has(> img))::before {
+  display: block;
+  width: 9.45rem;
+  height: 2rem;
+  background: var(--wordmark) left center / contain no-repeat;
+}
 #spa-root > main:not(:has(> img))::before {
   content: '';
-  display: block;
-  width: 3rem;
-  height: 3rem;
-  margin-bottom: 1rem;
-  background: url('/websiap.svg') center / contain no-repeat;
-  border-radius: .75rem;
+  width: min(100%, 12rem);
+  height: 2.55rem;
+  margin-bottom: 1.5rem;
 }
-.dark #spa-root > main::before { background-color: white; }
 #spa-root > main :is(input, button[type="submit"]) { min-height: 2.75rem; }
 #spa-root > main input { background: var(--card); }
-#spa-root > main [data-variant="default"] {
-  background: var(--kunyit);
-  color: var(--nila);
+#spa-root > main [data-variant="default"] { font-weight: 700; border-radius: 999px; }
+[data-slot="button"][data-variant="default"]:hover { background: #ac2a22; }
+.dark [data-slot="button"][data-variant="default"]:hover { background: #ff9189; }
+[data-slot="button"][data-variant="destructive"] {
+  background: var(--card);
+  color: var(--destructive);
+  border: 2px solid currentColor;
   font-weight: 700;
-  border: 2px solid var(--nila);
-  border-radius: 999px;
-  box-shadow: 2px 2px var(--nila);
 }
-#spa-root > main [data-variant="default"]:hover { background: #f4b95d; }
-
-.dark [data-slot="button"][data-variant="destructive"] { background: #aa3029; }
+[data-slot="button"][data-variant="destructive"]:hover { background: var(--accent); }
 
 [data-slot="sidebar-menu-button"][data-active="true"], [data-slot="sidebar-wrapper"] > nav a[aria-current="page"] {
   background: var(--accent);
   color: var(--foreground);
   font-weight: 700;
-  box-shadow: inset 0 3px var(--kunyit);
+  box-shadow: inset 0 3px var(--primary);
 }
-[data-slot="sidebar-menu-button"][data-active="true"] { box-shadow: inset 3px 0 var(--kunyit); }
+[data-slot="sidebar-menu-button"][data-active="true"] { box-shadow: inset 3px 0 var(--primary); }
 
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 [data-task]:focus-visible, [data-slot="sidebar-wrapper"] > nav :focus-visible { outline-offset: -4px; }

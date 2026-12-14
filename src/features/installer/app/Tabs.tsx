@@ -238,13 +238,13 @@ function RecoveryLink({ installation }: { installation: Installation }) {
 export function BackupTab({ installation, probe }: { installation: Installation; probe: Probe | undefined }) {
   const address = installation.custom_domain ?? installation.host
   return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Unduh seluruh data aplikasi sebagai satu berkas <code>.sql</code>, tanpa masuk ke aplikasinya. Berkas diunduh langsung dari aplikasi Anda ke perangkat ini; Websiap tidak menyimpannya. Berkas berisi semua data, termasuk hash kata sandi: simpan di tempat aman.</p>
+    <p className="text-sm text-muted-foreground">Unduh seluruh data aplikasi sebagai satu berkas <code>.sql</code>, tanpa masuk ke aplikasinya. Berkas diunduh langsung dari aplikasi Anda ke perangkat ini; WebSIAP tidak menyimpannya. Berkas berisi semua data, termasuk hash kata sandi: simpan di tempat aman.</p>
     {!probe ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memeriksa status aplikasi…</p>
       : canExportBackup(probe, installation.usecase) ? <NeedsToken accountId={installation.account_id} accountName={installation.account_name} returnTo={sheetPath(installation, 'backup')}>
         <BackupButton installation={installation} />
       </NeedsToken>
       : <div className="space-y-2 rounded-lg border p-4 text-sm">
-        <p>{probe.version ? 'Versi ini belum mendukung pencadangan dari Websiap. Perbarui aplikasi atau buat cadangan dari menu Admin di aplikasi.' : 'Aplikasi tidak bisa dihubungi. Coba lagi nanti atau buka menu Admin di aplikasi.'}</p>
+        <p>{probe.version ? 'Versi ini belum mendukung pencadangan dari WebSIAP. Perbarui aplikasi atau buat cadangan dari menu Admin di aplikasi.' : 'Aplikasi tidak bisa dihubungi. Coba lagi nanti atau buka menu Admin di aplikasi.'}</p>
         <Button asChild size="sm" variant="outline"><a href={`https://${address}/admin/backup`} target="_blank" rel="noreferrer"><ExternalLink />Buka Admin › Backup</a></Button>
       </div>}
   </div>

@@ -1,4 +1,4 @@
-# Websiap member experience: discover, install, open
+# WebSIAP member experience: discover, install, open
 
 **Status:** Direction approved. See the plan for implementation progress. [Plan](./PLAN.md) · [Handoff](./HANDOFF.md)
 
@@ -41,11 +41,11 @@ Keep `?app=`, `?worker=`, `?account=`, auth `?next=` and OAuth resume working. A
 
 ### Connection and trust
 
-- At the point of need, explain the three accounts: Websiap manages installations; Cloudflare runs the app and stores its data; the app's own admin controls that app. Do not imply the member needs Websiap admin rights.
+- At the point of need, explain the three accounts: WebSIAP manages installations; Cloudflare runs the app and stores its data; the app's own admin controls that app. Do not imply the member needs WebSIAP admin rights.
 - When OAuth is configured and sufficient, use one primary `Lanjutkan ke Cloudflare` action on phone and desktop. Explain the one-hour, current-tab connection, link to free Cloudflare signup, and keep permission details accessible. Put the API token guide under `Pilihan lanjutan`.
 - If OAuth is unavailable or insufficient, show the API token path directly. For `Domain`, explain why domain permissions are needed. The account bar and task must share **one** connection prompt; never offer generic OAuth as the recommended fix for missing zone access.
 - Distinguish disconnected, expired, missing permissions, canceled authorization and connection errors. Keep the relevant account and task visible with an actionable retry or cancel. Never claim an app is down just because a connection expired.
-- Explain transmission separately from storage on `/`, in the installer and in permission help: `Token digunakan untuk meneruskan permintaan ke Cloudflare melalui Websiap. Jika Anda mengaktifkan sinkronisasi, token dienkripsi di browser sebelum disimpan.` Do not claim the server cannot read a live request token. Keep OAuth tokens out of sync; preserve vault encryption and permission-loss confirmation.
+- Explain transmission separately from storage on `/`, in the installer and in permission help: `Token digunakan untuk meneruskan permintaan ke Cloudflare melalui WebSIAP. Jika Anda mengaktifkan sinkronisasi, token dienkripsi di browser sebelum disimpan.` Do not claim the server cannot read a live request token. Keep OAuth tokens out of sync; preserve vault encryption and permission-loss confirmation.
 
 ### Configure and finish
 
@@ -84,4 +84,4 @@ Lead with account names, connection state and relevant actions. Show `Gunakan di
 
 ## 5. Visual and accessibility requirements
 
-Use the landing house/keyhole mark as the Websiap fallback, indigo `#1E2A5E` and turmeric `#E9A23B` as brand references, and green for success. Respect uploaded branding, light/dark themes and readable contrast; do not apply the landing stylesheet wholesale to the SPA. Keep Indonesian labels and errors, visible keyboard focus, accessible names for icon actions, text alongside status colors, and reduced-motion behavior. At 360 px, critical actions must remain visible or reachable without horizontal scrolling or bottom-bar overlap.
+Use the original WebSIAP wordmark and W monogram from `public/brand/`. The brand red is `#DF4339`. Use a darker red for light-theme controls, coral on charcoal in dark mode, green for success and outlined destructive actions. Use white lettering in the dark wordmark. Respect uploaded branding, light/dark themes and readable contrast; do not apply the landing stylesheet wholesale to the SPA. Keep Indonesian labels and errors, visible keyboard focus, accessible names for icon actions, text alongside status colors, and reduced-motion behavior. At 360 px, critical actions must remain visible or reachable without horizontal scrolling or bottom-bar overlap.

@@ -10,17 +10,17 @@ export function MobileMark() {
   const { logo } = brandOf(usePublicSettings())
   return <div className="md:hidden">
     {logo ? <BrandLogo logo={logo} alt="" className="h-7 w-auto max-w-16 object-contain" />
-      : <img src="/websiap.svg" alt="" width="28" height="28" className="rounded-lg dark:bg-white" />}
+      : <img src="/brand/icon-websiap.svg" alt="" width="28" height="28" className="rounded-md" />}
   </div>
 }
 
 export function MemberBrand({ brand }: SidebarHeaderProps) {
   const title = useSiteTitle()
-  if (brandOf(usePublicSettings()).logo) return brand
+  if (brandOf(usePublicSettings()).logo || title.toLowerCase() !== 'websiap') return brand
   return <SidebarMenuButton size="lg" asChild>
     <Link to="/app" aria-label={`${title}, aplikasi saya`}>
-      <img src="/websiap.svg" alt="" width="32" height="32" className="shrink-0 rounded-lg dark:bg-white" />
-      <span className="text-lg font-extrabold tracking-tight">{title}</span>
+      <img src="/brand/icon-websiap.svg" alt="" width="32" height="32" className="hidden shrink-0 rounded-lg group-data-[collapsible=icon]:block" />
+      <span className="websiap-wordmark group-data-[collapsible=icon]:hidden" aria-hidden="true" />
     </Link>
   </SidebarMenuButton>
 }
