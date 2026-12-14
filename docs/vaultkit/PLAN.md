@@ -118,6 +118,10 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: v0.2.0 deployed: Firefox extension and Android log in and sync at the root URL. Creating an item on
+  Android answered "Item tidak valid" (browser works). No logs on the Worker, so the cause is unconfirmed: the cipher
+  routes now accept the shapes NodeWarden notes (`cipher`/`Cipher` wrapper, PascalCase fields, type as a string) and
+  the error names the field (never its value), so the Android app itself shows the reason if it still fails.
 - 2026-12-15: Server URL moves to the root (user's request): `serverApi.rootPaths` added on `main` (PR #21). This
   replaces the decision below to keep `/api/bw`; `/api/bw` still works.
 - 2026-12-15: v0.1.0 deployed by the user. Firefox extension and Android log in and sync through `/api/bw`. The

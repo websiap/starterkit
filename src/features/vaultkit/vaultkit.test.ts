@@ -132,3 +132,37 @@ describe('vaultkit server URL at the root', () => {
     }
   })
 })
+
+describe('vaultkit cipher shapes from other clients', () => {
+  const token = async () => {
+    expect((await register()).status).toBe(200)
+    return (await (await login()).json() as { access_token: string }).access_token
+  }
+
+  it('accepts a cipher wrapped in Cipher or cipher, PascalCase fields, and a numeric-string type', async () => {
+    const access = await token()
+    for (const body of [
+      { Cipher: { type: 1, name: enc(10) } },
+      { cipher: { type: 1, name: enc(11) } },
+      { Type: 2, Name: enc(12), SecureNote: { type: 0 } },
+      { type: '1', name: enc(13) },
+    ]) {
+      const response = await client('/api/ciphers', { token: access, body })
+      expect(response.status, JSON.stringify(Object.keys(body))).toBe(200)
+      const saved = await response.json() as { type: number; name: string }
+      expect(typeof saved.type).toBe('number')
+      expect(saved.name).toMatch(/^2\./)
+    }
+  })
+
+  it('says which field is wrong, without echoing its value', async () => {
+    const access = await token()
+    const missing = await (await client('/api/ciphers', { token: access, body: { type: 1 } })).json() as { message: string }
+    expect(missing.message).toContain('name')
+    const plain = await (await client('/api/ciphers', { token: access, body: { type: 1, name: 'rahasia-polos' } })).json() as { message: string }
+    expect(plain.message).toContain('name')
+    expect(plain.message).not.toContain('rahasia-polos')
+    const badType = await (await client('/api/ciphers', { token: access, body: { type: 'login', name: enc(1) } })).json() as { message: string }
+    expect(badType.message).toContain('type')
+  })
+})
