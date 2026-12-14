@@ -5,7 +5,7 @@ import { Button } from '@/ui/components/button'
 import { toast } from 'sonner'
 import { cn } from '@/ui/utils'
 import type { PricedCart, PricedLine } from '../cart-pricing'
-import { formatNumber, rupiah } from '../format'
+import { formatNumber, preorderLabel, rupiah } from '../format'
 import { readCart, writeCart, type CartLine } from './cart'
 
 const idOf = (l: { code: string; combo: number[]; bundle?: CartLine['bundle'] | null }) => `${l.code}:${l.combo.join()}:${l.bundle ? `${l.bundle.key}:${l.bundle.group}` : ''}`
@@ -135,6 +135,7 @@ function Line({ line, onQty, onRemove }: { line: PricedLine; onQty: (qty: number
         <div className="min-w-0">
           {link ? <a href={link} className={cn('line-clamp-2 text-sm font-medium hover:underline', dead && 'text-muted-foreground')}>{line.name}</a> : <p className="text-sm font-medium text-muted-foreground">{line.name}</p>}
           {line.variant && <p className="text-xs text-muted-foreground">{line.variant}</p>}
+          {line.preorder && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(line.preorder)}</p>}
         </div>
         <Button type="button" variant="ghost" size="icon" className="-mr-2 -mt-1 size-8 shrink-0" aria-label={`Hapus ${line.name}`} onClick={onRemove}><Trash2 /></Button>
       </div>

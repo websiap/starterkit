@@ -175,7 +175,9 @@ paid in full; DP and list/campaign PO come later on the same data.
 - **Mixed carts**: PO and ready lines may share an order; it ships whole when the PO is ready, and checkout says so.
 - Steps:
   - [x] 13a. Setting and Fitur box; product columns and form fields; validation (`preorder.test.ts`).
-  - [ ] 13b. Storefront badge and estimate; cart/checkout notes; COD rule; order item snapshot.
+  - [x] 13b. Storefront badge and estimate; cart/checkout notes; COD rule; order item snapshot (checkout, staff drafts,
+        and order edits, where items already in the order keep their estimate). `preorder.ts` holds the toggle helpers
+        (`forSale` strips estimates while the feature is off). Browser check still to do.
   - [ ] 13c. Admin order badge, ready date, list filter, export column; invoice page and email note.
   - [ ] 13d. Tests for each, including the feature off (fields ignored, storefront unchanged).
 

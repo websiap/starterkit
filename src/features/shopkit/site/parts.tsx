@@ -11,6 +11,7 @@ export function ProductCard({ product }: { product: StoreCard }) {
         ? <img src={mediaUrl(product.image)} alt="" loading="lazy" class={`size-full object-cover transition group-hover:scale-[1.02] ${product.soldOut ? 'opacity-60' : ''}`} />
         : <div class="grid size-full place-items-center text-muted-foreground/50"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-10" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21" /></svg></div>}
       {product.soldOut && <span class="absolute left-2 top-2 rounded-full bg-foreground/80 px-2 py-0.5 text-xs font-medium text-background">Habis</span>}
+      {product.preorder && <span class="absolute bottom-2 left-2 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">Pre Order</span>}
       {!product.soldOut && product.compareAt && product.priceMin && <span class="absolute left-2 top-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-white">-{Math.round((1 - product.priceMin / product.compareAt) * 100)}%</span>}
     </div>
     <div class="flex flex-1 flex-col gap-1 p-3">

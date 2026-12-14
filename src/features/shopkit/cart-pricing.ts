@@ -1,7 +1,7 @@
 // Prices a cart from the products' rules. Pure: the cart page asks for it, and the order write will run the same code
 // on the same data, so the buyer sees the total the order will have.
 import { BUNDLE_KEY, bundlePicksError, bundleTotal, spreadPrice, type BundleRef, type BundleRule } from './bundle'
-import type { Product } from './contract'
+import type { PreOrder, Product } from './contract'
 import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
 import { lineGrams } from './shipping'
 
@@ -17,6 +17,8 @@ export type PricedLine = Omit<CartInputLine, 'bundle'> & {
   price: number; compareAt: number | null; subtotal: number; grams: number
   /** A digital product: weighs nothing, ships nothing; delivered once the order is paid. */
   digital: boolean
+  /** Pre Order: the estimate the order will keep; null for ready stock. */
+  preorder: PreOrder | null
   /** The bundle this line is a pick of, while the picks still make that bundle; its price is then the bundle's share. */
   bundle: (BundleRef & { name: string }) | null
   /** The most this line may hold now; null without a limit. */
@@ -27,7 +29,9 @@ export type PricedLine = Omit<CartInputLine, 'bundle'> & {
 /** `ready`: something to buy and nothing that must be removed first. Totals leave out `gone` and `sold_out` lines. */
 export type PricedCart = { lines: PricedLine[]; subtotal: number; grams: number; count: number; ready: boolean
   /** Every line is a digital product: no address, courier, or shipping cost. */
-  digitalOnly: boolean }
+  digitalOnly: boolean
+  /** Some line is pre-order: the order ships once it is ready, and Bayar di Tempat is not offered. */
+  preorder: boolean }
 
 export function parseCartLines(value: unknown): CartInputLine[] | null {
   const lines = value && typeof value === 'object' ? (value as { lines?: unknown }).lines : undefined
@@ -75,6 +79,7 @@ export function priceCart(find: (code: string) => Product | null, input: CartInp
     count: buyable.reduce((sum, line) => sum + line.qty, 0),
     ready: buyable.length > 0 && buyable.length === lines.length,
     digitalOnly: buyable.length > 0 && buyable.every((line) => line.digital),
+    preorder: buyable.some((line) => line.preorder),
   }
 }
 
@@ -82,21 +87,21 @@ function priceLines(find: (code: string) => Product | null, input: CartInputLine
   const used = new Map<string, number>()
   return input.map((line): PricedLine => {
     const product = find(line.code)
-    const empty = { ...line, slug: null, name: 'Produk tidak tersedia', variant: '', image: null, price: 0, compareAt: null, subtotal: 0, grams: 0, maxQty: null, minQty: 1, digital: false,
+    const empty = { ...line, slug: null, name: 'Produk tidak tersedia', variant: '', image: null, price: 0, compareAt: null, subtotal: 0, grams: 0, maxQty: null, minQty: 1, digital: false, preorder: null,
       bundle: line.bundle ? { ...line.bundle, name: '' } : null }
     if (!product || product.visibility === 'hidden') return { ...empty, problem: 'gone', message: 'Produk ini tidak lagi dijual.' }
-    const base = { ...empty, slug: product.slug, name: product.name, image: product.images[0] ?? null, minQty: product.minQty, digital: !!product.digital }
+    const base = { ...empty, slug: product.slug, name: product.name, image: product.images[0] ?? null, minQty: product.minQty, digital: !!product.digital, preorder: product.preorder ?? null }
     if (!validCombo(product, line.combo) || !priceFor(product.priceRules, line.combo)) return { ...base, problem: 'gone', message: 'Variasi ini tidak lagi tersedia.' }
     const variant = comboLabel(product.groups, line.combo)
     const limited = product.trackStock && !product.allowBackorder
     const ruleIndex = product.stockRules.findIndex((rule) => matches(rule.opts, line.combo))
     const key = `${product.code}:${ruleIndex}`
     const left = limited ? Math.max(0, (ruleIndex < 0 ? 0 : product.stockRules[ruleIndex]!.stock) - (used.get(key) ?? 0)) : Infinity
-    if (left <= 0) return { ...base, variant, problem: 'sold_out', message: 'Stok habis.' }
+    if (left <= 0) return { ...base, variant, problem: 'sold_out', message: product.preorder ? 'Kuota pre-order habis.' : 'Stok habis.' }
     const max = Math.min(product.maxQty ?? Infinity, left)
     let qty = line.qty
     let message: string | null = null
-    if (qty > max) { qty = max; message = max === left ? `Jumlah disesuaikan, stok tersisa ${left}.` : `Maksimal pembelian ${max}.` }
+    if (qty > max) { qty = max; message = max === left ? `Jumlah disesuaikan, ${product.preorder ? 'kuota' : 'stok'} tersisa ${left}.` : `Maksimal pembelian ${max}.` }
     if (qty < product.minQty) {
       if (product.minQty > max) return { ...base, variant, problem: 'sold_out', message: `Stok tidak cukup untuk pembelian minimal ${product.minQty}.` }
       qty = product.minQty

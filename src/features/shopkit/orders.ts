@@ -4,6 +4,7 @@
 import { bundleRule } from './bundles'
 import { clearAbandoned } from './abandoned'
 import { downloadPath, orderDigital } from './digital'
+import { forSale } from './preorder'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
 import { priceCart, type CartInputLine, type PricedCart, type PricedLine } from './cart-pricing'
@@ -33,7 +34,8 @@ const HOLDS_CODE: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping
 
 export function productFinder(sql: SqlStorage) {
   const cache = new Map<string, Product | null>()
-  return (code: string) => { if (!cache.has(code)) cache.set(code, getProduct(sql, code)); return cache.get(code)! }
+  const sale = forSale(sql)
+  return (code: string) => { if (!cache.has(code)) cache.set(code, sale(getProduct(sql, code))); return cache.get(code)! }
 }
 
 const isDistrict = (sql: SqlStorage, code: string) => sql.exec('SELECT 1 FROM shopkit_regions WHERE code = ? AND level = 3', code).toArray().length > 0
@@ -79,8 +81,8 @@ export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], distric
   const option = optionFor(options, choice.shipping)
   const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
   const payments = paymentsOffered(sql)
-  // Bayar di Tempat needs a courier at the door: not for an order with nothing to deliver.
-  return { cart, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly }, discounts: result, gifts: giftLines(find, lines, result.free, group), coupons: choices }
+  // Bayar di Tempat needs a courier at the door: not for an order with nothing to deliver. A pre-order is paid up front.
+  return { cart, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder }, discounts: result, gifts: giftLines(find, lines, result.free, group), coupons: choices }
 }
 
 export type CheckoutResult =
@@ -105,7 +107,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       errors.postalCode = 'Pilih kode pos dari daftar.'
     }
     const payments = paymentsOffered(sql)
-    if (!payments[input.payment] || (input.payment === 'cod' && digitalOnly)) errors.payment = 'Pilih metode pembayaran yang tersedia.'
+    if (!payments[input.payment] || (input.payment === 'cod' && (digitalOnly || cart.preorder))) errors.payment = 'Pilih metode pembayaran yang tersedia.'
     const options = digitalOnly ? [DIGITAL_OPTION] : district ? quoteShipping(sql, input.district, cart.grams) : []
     const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
@@ -156,9 +158,9 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       const rule = ruleIndex < 0 ? null : product.stockRules[ruleIndex]!
       const price = priceFor(product.priceRules, line.combo, line.qty) // the cost stays the normal rule's
       sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, digital,
-        bundle_name, bundle_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
+        bundle_name, bundle_key, preorder_days, preorder_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
       rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital,
-      line.bundle?.name ?? null, line.bundle ? `${line.bundle.code}:${line.bundle.key}` : null)
+      line.bundle?.name ?? null, line.bundle ? `${line.bundle.code}:${line.bundle.key}` : null, line.preorder?.days ?? null, line.preorder?.date ?? null)
     })
     if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
     clearAbandoned(sql, input.abandoned, input.email)

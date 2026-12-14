@@ -3,6 +3,7 @@ import { BUNDLE_LIMITS, type Bundle, type BundleInput, type BundleOptional, type
 import type { FieldErrors } from './contract'
 import { getProduct, unusedMedia } from './products'
 import { storeBuyable } from './storefront'
+import { forSale } from './preorder'
 
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function newCode(sql: SqlStorage): string {
@@ -89,8 +90,9 @@ export function bundleRule(sql: SqlStorage, code: string): BundleRule | null {
 export function storeBundle(sql: SqlStorage, slug: string, resellerGroup: number | null = null): StoreBundle | null {
   const row = sql.exec<Row>(`SELECT * FROM shopkit_bundles WHERE slug = ? AND visibility = 'public'`, slug).toArray()[0]
   if (!row) return null
+  const sale = forSale(sql)
   const groups = groupsOf(sql, row.id).map((g) => ({ name: g.name, optional: g.optional,
-    products: g.products.flatMap((p) => { const full = getProduct(sql, p.code); return full && full.visibility !== 'hidden' ? [storeBuyable(full, resellerGroup)] : [] }) }))
+    products: g.products.flatMap((p) => { const full = sale(getProduct(sql, p.code)); return full && full.visibility !== 'hidden' ? [storeBuyable(full, resellerGroup)] : [] }) }))
   return { code: row.code, slug: row.slug, name: row.name, description: row.description, image: row.image, priceType: row.price_type, priceValue: row.price_value, groups }
 }
 

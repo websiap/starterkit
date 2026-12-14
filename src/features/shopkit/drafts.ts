@@ -3,6 +3,7 @@
 import { onlineReady } from './duitku'
 import type { PaymentMethod } from './payment'
 import { markDigitalItems } from './digital'
+import { markPreorderItems } from './preorder'
 import { getSetting } from '@/features/settings/server'
 import { checkoutCustomer } from './customers'
 import { draftAsOrder, emptyDraft, type DraftDetail, type DraftSaved, type DraftFinalize, type DraftInput, type DraftLine, type DraftRow } from './draft'
@@ -133,6 +134,7 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
     items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty))
     markDigitalItems(sql, orderId)
+    markPreorderItems(sql, orderId)
     if (confirm.reduceStock) moveOrderStock(sql, orderId, orderNumber, -1, 'draft', actorId)
     const customerId = customer?.id ?? checkoutCustomer(sql, { email: input.email, name: input.name, phone: input.phone, newsletter: false },
       input.pickup ? null : { district: input.district, address: input.address, postalCode: input.postalCode })

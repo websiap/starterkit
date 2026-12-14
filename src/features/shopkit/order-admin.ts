@@ -1,6 +1,7 @@
 // Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
 // shipping actions join here step by step (PLAN.md, Phase 5).
 import { deliverDigital, markDigitalItems } from './digital'
+import { markPreorderItems } from './preorder'
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
@@ -539,7 +540,7 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     const region = input.pickup ? null : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ? AND level = 3', input.district).toArray()[0]
     if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }
 
-    const old = sql.exec<ItemRow>('SELECT * FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
+    const old = sql.exec<ItemRow & { preorder_days: number | null; preorder_date: string | null }>('SELECT * FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
     const built = orderItems(sql, input.items, old)
     if ('errors' in built) return built
     const items = built.items
@@ -554,6 +555,7 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, bundle_name, bundle_key)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty, i.bundle_name, i.bundle_key))
     markDigitalItems(sql, row.id)
+    markPreorderItems(sql, row.id, old)
     if (reduced) moveOrderStock(sql, row.id, row.number, -1, 'order_edit', actorId)
 
     const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0)

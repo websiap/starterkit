@@ -4,7 +4,7 @@ import { Minus, Plus, ShoppingCart } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { cn } from '@/ui/utils'
-import { priceRange, rupiah } from '../format'
+import { preorderLabel, priceRange, rupiah } from '../format'
 import { optionAvailable, selection, type StoreProduct } from '../picker'
 import { matches } from '../pricing'
 import { addToCart } from './cart'
@@ -41,6 +41,9 @@ export function ProductBuy({ product }: { product: StoreProduct }) {
   const clampQty = (value: number) => setQty(Math.max(product.minQty, Math.min(value, maxQty ?? value)))
 
   return <div className="space-y-5">
+    {product.preorder && <p className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+      <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">PRE ORDER</span>{preorderLabel(product.preorder)}
+    </p>}
     <div className="space-y-1">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="text-2xl font-semibold">{picked.price !== undefined ? rupiah(picked.price) : priceRange(picked.min, picked.max)}</p>
@@ -74,8 +77,8 @@ export function ProductBuy({ product }: { product: StoreProduct }) {
         <Button type="button" variant="ghost" size="icon" className="size-10" aria-label="Tambah" disabled={maxQty !== null && qty >= maxQty} onClick={() => clampQty(qty + 1)}><Plus /></Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        {soldOut ? <span className="font-medium text-destructive">Stok habis</span>
-          : picked.stock != null && limited ? `Stok ${picked.stock}` : null}
+        {soldOut ? <span className="font-medium text-destructive">{product.preorder ? 'Kuota pre-order habis' : 'Stok habis'}</span>
+          : picked.stock != null && limited ? `${product.preorder ? 'Kuota' : 'Stok'} ${picked.stock}` : null}
         {product.minQty > 1 && ` · Min. beli ${product.minQty}`}
         {product.maxQty && ` · Maks. ${product.maxQty}`}
       </p>

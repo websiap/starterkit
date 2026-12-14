@@ -15,7 +15,7 @@ import { cn } from '@/ui/utils'
 import type { PricedCart, PricedLine } from '../cart-pricing'
 import type { AppliedDiscount } from '../discounts'
 import type { Account, CustomerAddress } from '../customer'
-import { formatNumber, rupiah } from '../format'
+import { formatNumber, preorderLabel, rupiah } from '../format'
 import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated } from '../order'
 import type { District } from '../region-data'
 import type { ShippingOption } from '../shipping'
@@ -340,7 +340,8 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: 
     <ul className="space-y-3">{cart.lines.map((line, i) => <li key={i} className="flex gap-3 text-sm">
       <span className="size-12 shrink-0 overflow-hidden rounded-md border bg-muted">{line.image && <img src={`/media/${line.image}`} alt="" className="size-full object-cover" />}</span>
       <span className="min-w-0 flex-1"><span className="line-clamp-2">{line.name}</span>
-        <span className="block text-xs text-muted-foreground">{[line.bundle && `Paket ${line.bundle.name}`, line.variant, `${line.qty} × ${rupiah(line.price)}`].filter(Boolean).join(' · ')}</span></span>
+        <span className="block text-xs text-muted-foreground">{[line.bundle && `Paket ${line.bundle.name}`, line.variant, `${line.qty} × ${rupiah(line.price)}`].filter(Boolean).join(' · ')}</span>
+        {line.preorder && <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(line.preorder)}</span>}</span>
       <span className="tabular-nums">{rupiah(line.subtotal)}</span>
     </li>)}
     {gifts.map((line) => <li key={`gift:${line.code}`} className="flex gap-3 text-sm">
@@ -349,6 +350,7 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: 
         <span className="block text-xs text-muted-foreground">{[line.variant, `${line.qty} × bonus`].filter(Boolean).join(' · ')}</span></span>
       <span className="font-medium text-primary">Gratis</span>
     </li>)}</ul>
+    {cart.preorder && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Pesanan ini berisi produk pre-order: dibayar penuh sekarang, dan {cart.lines.some((l) => !l.preorder) ? 'semua produk dikirim bersamaan' : 'dikirim'} setelah produk pre-order siap.</p>}
     <a href="/keranjang" className="inline-block text-xs text-primary hover:underline">Ubah keranjang</a>
     {coupon}
     <dl className="space-y-1.5 border-t pt-3 text-sm">

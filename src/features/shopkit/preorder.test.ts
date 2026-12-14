@@ -1,6 +1,9 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GeneralSettings, Product } from './contract'
-import { productInput } from './order.sample'
+import type { AdminOrder, CheckoutPreview, OrderCreated } from './order'
+import { BUYER, productInput, readyStore } from './order.sample'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 const PRODUCTS = '/api/admin/shopkit/products'
@@ -9,6 +12,13 @@ let admin = ''
 beforeEach(async () => { admin = (await bootstrapAdmin()).cookie })
 
 const create = (extra: Record<string, unknown>) => call(PRODUCTS, { method: 'POST', cookie: admin, body: productInput(5, extra) })
+const inDb = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => run(state.storage.sql))
+const setFeature = async (on: boolean) => {
+  const current = await (await call(GENERAL, { cookie: admin })).json<GeneralSettings>()
+  expect((await call(GENERAL, { method: 'PUT', cookie: admin, body: { ...current, preorder: on } })).status).toBe(200)
+}
+const preview = (lines: unknown[]) => call('/api/shopkit/checkout/preview', { method: 'POST', body: { lines, district: null, shipping: '', payment: '', coupon: '', email: '' } })
+  .then((r) => r.json<CheckoutPreview>())
 const errorsOf = async (response: Response) => (await response.json<{ errors?: Record<string, string> }>()).errors
 
 describe('pre-order setting', () => {
@@ -49,5 +59,89 @@ describe('pre-order products', () => {
     }
     const digital = await create({ preorder: { days: 3 }, trackStock: false, digital: true, digitalNote: 'Link dikirim.', weightRules: [{ opts: [], grams: 0 }] })
     expect(await errorsOf(digital)).toEqual({ preorder: 'Produk digital tidak bisa pre-order.' })
+  })
+})
+
+describe('pre-order in the store', () => {
+  /** A store with COD on, a ready product (Kaos, 50.000) and a pre-order book (Buku, 80.000, 2 in quota). */
+  const setup = async () => {
+    const store = await readyStore(admin, 10)
+    await call('/api/admin/shopkit/payment', { method: 'PUT', cookie: admin, body: {
+      bankTransfer: true, instructions: '', uniqueCode: 'off', uniqueCodeMax: 999,
+      accounts: [{ id: null, bank: 'BCA', name: 'Toko Berkah', number: '1234567890' }], cod: true, codNote: '',
+    } })
+    const book = await (await create({ name: 'Buku Baru', slug: 'buku-baru', preorder: { days: 14 }, stockRules: [{ opts: [], sku: '', stock: 2 }],
+      priceRules: [{ opts: [], minQty: 1, price: 80_000, compareAt: null, cost: null }] })).json<Product>()
+    const body = (lines: unknown[], total: number, payment = 'transfer') => ({ ...BUYER, lines, shipping: `courier:${store.courier.id}`, payment, expectedTotal: total + 10_000 })
+    return { ...store, book, body }
+  }
+
+  it('shows the badge and estimate only while the feature is on', async () => {
+    await setup()
+    expect(await (await call('/produk/buku-baru')).text()).not.toContain('PRE ORDER')
+    expect(await (await call('/produk')).text()).not.toContain('Pre Order')
+    await setFeature(true)
+    const page = await (await call('/produk/buku-baru')).text()
+    expect(page).toContain('"preorder":{"days":14}')
+    expect(await (await call('/produk')).text()).toContain('>Pre Order<')
+  })
+
+  it('marks pre-order lines, keeps COD out, and snapshots the estimate on the order', async () => {
+    const { book, product, body } = await setup()
+    await setFeature(true)
+    const lines = [{ code: book.code, combo: [], qty: 1 }, { code: product.code, combo: [], qty: 1 }]
+    const shown = await preview(lines)
+    expect(shown.cart).toMatchObject({ preorder: true, lines: [{ preorder: { days: 14 } }, { preorder: null }] })
+    expect(shown.payments).toMatchObject({ transfer: true, cod: false })
+    expect((await preview([lines[1]])).payments.cod).toBe(true)
+
+    expect((await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.90', body: body(lines, 130_000, 'cod') })).status).toBe(422)
+    const created = await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.91', body: body(lines, 130_000) })
+    expect(created.status).toBe(201)
+    const { number } = await created.json<OrderCreated>()
+    // A later edit of the product does not change what the order was sold with.
+    await call(`${PRODUCTS}/${book.code}`, { method: 'PUT', cookie: admin, body: productInput(2, { name: 'Buku Baru', slug: 'buku-baru', preorder: { date: '2027-03-01' },
+      priceRules: [{ opts: [], minQty: 1, price: 80_000, compareAt: null, cost: null }] }) })
+    expect(await inDb((sql) => sql.exec(`SELECT i.name, i.preorder_days AS days, i.preorder_date AS date FROM shopkit_order_items i
+      JOIN shopkit_orders o ON o.id = i.order_id WHERE o.number = ? ORDER BY i.position`, number).toArray())).toEqual([
+      { name: 'Buku Baru', days: 14, date: null }, { name: 'Kaos', days: null, date: null }])
+  })
+
+  it('says the quota is gone when a pre-order runs out', async () => {
+    const { book } = await setup()
+    await setFeature(true)
+    const shown = await preview([{ code: book.code, combo: [], qty: 3 }])
+    expect(shown.cart.lines[0]).toMatchObject({ qty: 2, message: 'Jumlah disesuaikan, kuota tersisa 2.' })
+    await inDb((sql) => sql.exec('UPDATE shopkit_stock_rules SET stock = 0 WHERE product_id = ?', book.id))
+    expect((await preview([{ code: book.code, combo: [], qty: 1 }])).cart.lines[0]).toMatchObject({ problem: 'sold_out', message: 'Kuota pre-order habis.' })
+  })
+
+  it('sells every product as ready stock while the feature is off', async () => {
+    const { book, body } = await setup()
+    const lines = [{ code: book.code, combo: [], qty: 1 }]
+    const shown = await preview(lines)
+    expect(shown.cart).toMatchObject({ preorder: false, lines: [{ preorder: null }] })
+    expect(shown.payments.cod).toBe(true)
+    const { number } = await (await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.92', body: body(lines, 80_000) })).json<OrderCreated>()
+    expect(await inDb((sql) => sql.exec(`SELECT i.preorder_days AS days FROM shopkit_order_items i JOIN shopkit_orders o ON o.id = i.order_id WHERE o.number = ?`, number).one())).toEqual({ days: null })
+  })
+
+  it('keeps the estimate an item was sold with when staff edit the order, and takes the product\'s for a new item', async () => {
+    const { book, product, body } = await setup()
+    await setFeature(true)
+    const placed = await (await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.93', body: body([{ code: book.code, combo: [], qty: 1 }], 80_000) })).json<OrderCreated>()
+    await call(`${PRODUCTS}/${book.code}`, { method: 'PUT', cookie: admin, body: productInput(2, { name: 'Buku Baru', slug: 'buku-baru', preorder: { days: 30 },
+      priceRules: [{ opts: [], minQty: 1, price: 80_000, compareAt: null, cost: null }] }) })
+    await call(`${PRODUCTS}/${product.code}`, { method: 'PUT', cookie: admin, body: productInput(10, { preorder: { date: '2027-03-01' } }) })
+    const order = await (await call(`/api/admin/shopkit/orders/${placed.number}`, { cookie: admin })).json<AdminOrder>()
+    const response = await call(`/api/admin/shopkit/orders/${placed.number}`, { method: 'PUT', cookie: admin, body: {
+      items: [{ position: 0, qty: 2, price: 80_000 }, { code: product.code, combo: [], qty: 1, price: null }],
+      name: order.buyer.name, phone: order.buyer.phone, email: order.buyer.email, pickup: false, district: order.address!.district, address: order.address!.line,
+      postalCode: order.address!.postalCode, shippingName: order.shipping.name, shippingCost: order.shipping.cost, shippingEstimate: order.shipping.estimate, dropshipper: null,
+    } })
+    expect(response.status).toBe(200)
+    expect(await inDb((sql) => sql.exec(`SELECT i.preorder_days AS days, i.preorder_date AS date FROM shopkit_order_items i
+      JOIN shopkit_orders o ON o.id = i.order_id WHERE o.number = ? ORDER BY i.position`, placed.number).toArray())).toEqual([
+      { days: 14, date: null }, { days: null, date: '2027-03-01' }])
   })
 })
