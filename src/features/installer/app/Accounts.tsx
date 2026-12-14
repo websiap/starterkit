@@ -26,13 +26,13 @@ export const useInstallerConfig = () => useQuery<InstallerConfig>({ queryKey: ['
 
 /** `vaultOpen`: a remembered token is in the vault; otherwise in this device's older store (before the vault). */
 export const until = (connection: Connection, vaultOpen: boolean) => connection.via === 'oauth'
-  ? `OAuth, sampai ${new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
+  ? `Login Cloudflare sampai ${new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
   : !connection.remember ? 'API token, tab ini' : vaultOpen ? 'API token, semua perangkat' : 'API token, perangkat ini'
 
 /** A short badge for one account's token. */
 export function TokenBadge({ status }: { status: AccountStatus }) {
   if (status.active) return <Badge variant="secondary" className="gap-1"><span className="size-2 rounded-full bg-emerald-500" />Terhubung</Badge>
-  if (status.connection) return <Badge variant="outline" className="gap-1 text-amber-700 dark:text-amber-400"><span className="size-2 rounded-full bg-amber-500" />Kedaluwarsa</Badge>
+  if (status.connection) return <Badge variant="outline" className="gap-1 text-amber-700 dark:text-amber-400"><span className="size-2 rounded-full bg-amber-500" />Koneksi berakhir</Badge>
   return <Badge variant="outline" className="gap-1 text-muted-foreground"><span className="size-2 rounded-full bg-muted-foreground/40" />Belum terhubung</Badge>
 }
 
@@ -71,17 +71,12 @@ export function NeedsToken({ accountId, accountName, need, returnTo, children }:
   </div>
 }
 
-/** "2 akun Cloudflare · 1 terhubung · Kelola", above the launcher: opens the accounts page. */
+/** Only prompt for access when the member needs it to manage an app, not to open one. */
 export function AccountsStrip({ accounts }: { accounts: Account[] }) {
   const list = useConnections()
-  if (!accounts.length) return null
-  const active = accounts.filter(account => accountStatus(list, account.id).active).length
-  return <Link to="/app/akun" className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 px-4 py-2.5 text-left text-sm transition hover:bg-muted">
-    <Cloud className="size-4 text-muted-foreground" />
-    <span>{accounts.length} akun Cloudflare</span>
-    <span className="text-muted-foreground">·</span>
-    <span className={active ? '' : 'text-muted-foreground'}>{active} terhubung</span>
-    <span className="ml-auto font-medium underline-offset-4 hover:underline">Kelola akun</span>
+  if (accounts.every(account => accountStatus(list, account.id).active)) return null
+  return <Link to="/app/akun" className="flex items-center gap-2 text-sm text-muted-foreground hover:underline">
+    <Cloud className="size-4 shrink-0" />Hubungkan Cloudflare untuk mengelola aplikasi.
   </Link>
 }
 
@@ -114,14 +109,14 @@ export function ForgetTokenDialog({ open, onOpenChange, accountName, connection,
   return <AlertDialog open={open} onOpenChange={onOpenChange}>
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Lupakan token {accountName}?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Token ini akan dihapus dari browser{synced ? ' dan dari sinkronisasi perangkat lain' : ''}.{shared ? ` Token yang sama dipakai oleh ${connection!.accounts.length} akun Cloudflare, semuanya akan terputus.` : ''} Aplikasi Anda di Cloudflare tetap berjalan, dan Anda bisa menghubungkan token lagi kapan saja.
+        <AlertDialogTitle>Putuskan koneksi {accountName}?</AlertDialogTitle>
+        <AlertDialogDescription className="wrap-anywhere">
+          Token ini akan dihapus dari browser{synced ? ' dan dari sinkronisasi perangkat lain' : ''}.{shared ? ` Semua akun yang memakai token ini akan terputus: ${connection!.accounts.map(item => item.name).join(', ')}.` : ''} Aplikasi tetap berjalan di Cloudflare. Anda bisa menghubungkan kembali akun ini kapan saja.
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Batal</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={onConfirm}>Lupakan token</AlertDialogAction>
+        <AlertDialogAction variant="destructive" onClick={onConfirm}>Putuskan koneksi</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
@@ -136,12 +131,12 @@ export function AccountBar({ accountId, accountName }: { accountId: string; acco
     <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <Cloud className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 break-all font-medium">{accountName}</span>
+        <span className="min-w-0 font-medium wrap-anywhere">{accountName}</span>
         <TokenBadge status={status} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button asChild variant="outline" size="sm"><Link to="/app/akun">Kelola akun</Link></Button>
-        {status.connection && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}>Lupakan</Button>}
+        {status.connection && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}>Putuskan koneksi</Button>}
       </div>
     </div>
     {lacking.length > 0 && <p className="text-xs text-muted-foreground">Tanpa izin: {lacking.map(key => CAN_LABELS[key]).join(', ')}</p>}

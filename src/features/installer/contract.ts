@@ -62,6 +62,14 @@ export type InstallerConfig = { oauthClientId: string | null }
 /** GET /api/probe?host=...: the installed app's version and, with `setup=1`, whether it still needs setup (null if unknown). */
 export type Probe = { status: number | null; version: { usecase: string | null; version: string; commit: string; migrations: string[]; capabilities?: string[] } | null; setup?: boolean | null }
 
+/** A failed check is not evidence of downtime. A management token is not needed to probe the app. */
+export function installationStatus(probe: Probe | null | undefined) {
+  if (probe === undefined) return 'Memeriksa…'
+  if (!probe) return 'Status belum diketahui'
+  if (probe.setup) return 'Belum siap digunakan'
+  return probe.version ? 'Aktif' : 'Tidak bisa dihubungi'
+}
+
 const hasCapability = ({ version }: Probe, usecase: string, capability: string) =>
   version?.usecase === usecase && Array.isArray(version.capabilities) && version.capabilities.includes(capability)
 

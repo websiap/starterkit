@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, BarChart3, CircleAlert, KeyRound, Loader2, LockKeyhole, RefreshCw, Trash2 } from 'lucide-react'
@@ -23,6 +23,8 @@ import { AccountUsage } from './Usage'
 const message = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : fallback
 
 function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { label: string; confirm: boolean; busyLabel: string; onSubmit: (passphrase: string) => Promise<void>; onCancel?: () => void }) {
+  const passphraseId = useId()
+  const againId = useId()
   const [passphrase, setPassphrase] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,14 +44,14 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { lab
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
         <div className="flex items-baseline justify-between gap-2">
-          <Label htmlFor="vault-passphrase">Sandi sinkronisasi</Label>
+          <Label htmlFor={passphraseId}>Sandi sinkronisasi</Label>
           {confirm && <span className={`text-xs tabular-nums ${passphrase.length >= MIN_PASSPHRASE ? 'text-primary' : 'text-muted-foreground'}`}>{passphrase.length}/{MIN_PASSPHRASE} karakter</span>}
         </div>
-        <PasswordInput id="vault-passphrase" autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required aria-invalid={short || undefined} value={passphrase} onChange={event => setPassphrase(event.target.value)} />
+        <PasswordInput id={passphraseId} autoComplete={confirm ? 'new-password' : 'current-password'} minLength={confirm ? MIN_PASSPHRASE : 1} required aria-invalid={short || undefined} value={passphrase} onChange={event => setPassphrase(event.target.value)} />
       </div>
       {confirm && <div className="space-y-1.5">
-        <Label htmlFor="vault-passphrase-again">Ulangi sandi</Label>
-        <PasswordInput id="vault-passphrase-again" autoComplete="new-password" required aria-invalid={mismatch || undefined} value={again} onChange={event => setAgain(event.target.value)} />
+        <Label htmlFor={againId}>Ulangi sandi</Label>
+        <PasswordInput id={againId} autoComplete="new-password" required aria-invalid={mismatch || undefined} value={again} onChange={event => setAgain(event.target.value)} />
         {mismatch && <p className="text-xs text-destructive">Kedua sandi belum sama.</p>}
       </div>}
     </div>
@@ -62,7 +64,7 @@ function PassphraseForm({ label, confirm, busyLabel, onSubmit, onCancel }: { lab
 
 const VAULT_ABOUT = 'Browser mengenkripsi salinan API token dengan sandi sinkronisasi sebelum menyimpannya di Websiap. Di perangkat lain, cukup masukkan sandi itu sekali setelah masuk. Login Cloudflare (satu jam) tidak ikut disinkronkan.'
 
-/** Making the vault, from an account's "Pakai juga di perangkat lain": that account's token goes in first. */
+/** Only shown when the member chooses to sync an API token. */
 function CreateVault({ accountId, onDone }: { accountId: string; onDone: () => void }) {
   return <div className="space-y-3 rounded-md border bg-muted/40 p-3">
     <p className="text-sm text-muted-foreground">{VAULT_ABOUT}</p>
@@ -85,15 +87,8 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
     try { await resetVault() } catch (reason) { setResetting(false); throw reason }
     setResetting(false)
   }
-  // Locked/error above the accounts (where the member looks first); open or none intro below them.
-  if (vault.state === 'loading') return null
-  if (vault.state === 'none') {
-    if (top) return null
-    return <section className="space-y-1.5 rounded-lg border border-dashed bg-muted/20 p-4">
-      <h2 className="flex items-center gap-2 text-sm font-medium"><RefreshCw className="size-4 text-muted-foreground" />Sinkronisasi token antar perangkat</h2>
-      <p className="text-sm text-muted-foreground">{VAULT_ABOUT} Aktifkan dari tombol <strong>Pakai juga di perangkat lain</strong> pada akun yang terhubung dengan API token.</p>
-    </section>
-  }
+  // Keep unlock and error recovery above the accounts; explain first-time sync only on request.
+  if (vault.state === 'loading' || vault.state === 'none') return null
   if ((vault.state === 'open') === top) return null
   return <section className="space-y-4 rounded-lg border p-4">
     <div className="space-y-1">
@@ -132,28 +127,36 @@ function VaultPanel({ remembered, top }: { remembered: number; top: boolean }) {
 function AccountRow({ account, apps }: { account: Account; apps: Installation[] }) {
   const status = accountStatus(useConnections(), account.id)
   const vault = useVault()
-  const [connecting, setConnecting] = useState(false)
-  const [creating, setCreating] = useState(false)
+  const [requested, setPanel] = useState<'connect' | 'sync' | null>(null)
+  const close = () => setPanel(null)
   const [forgetting, setForgetting] = useState(false)
   const connection = status.connection
-  return <li className="space-y-3 rounded-lg border p-4">
+  const canSync = status.active && connection?.via === 'token'
+  const panel = requested === 'sync' && (!canSync || vault.state !== 'none') ? null : requested
+  return <li className="space-y-3 rounded-xl border bg-card p-4 wrap-anywhere">
     <div className="flex flex-wrap items-center gap-2">
-      <span className="flex-1 font-medium">{account.name}</span>
+      <h2 className="min-w-0 font-semibold">{account.name}</h2>
       <TokenBadge status={status} />
     </div>
-    {connection && <p className="text-xs text-muted-foreground">{until(connection, vault.state === 'open')}{connection.accounts.length > 1 ? ` · token yang sama untuk ${connection.accounts.length} akun` : ''}</p>}
-    <Permissions can={status.can} />
-    {apps.length > 0 && <p className="text-sm text-muted-foreground">Aplikasi: {apps.map((app, index) => <span key={app.id}>{index > 0 && ', '}<Link className="underline-offset-4 hover:underline" to={`/app?view=${app.id}`}>{addressOf(app)}</Link></span>)}</p>}
+    {status.active && connection && <p className="text-sm text-muted-foreground">{until(connection, vault.state === 'open')}{connection.accounts.length > 1 ? ` · token yang sama untuk ${connection.accounts.length} akun` : ''}</p>}
     <div className="flex flex-wrap gap-2">
-      {status.active && <Button size="sm" asChild><Link to={`/app/akun?id=${account.id}`}><BarChart3 />Lihat pemakaian</Link></Button>}
-      {!connecting && <Button size="sm" variant={status.active ? 'outline' : 'default'} onClick={() => setConnecting(true)}><KeyRound />{connection ? 'Ganti token' : 'Hubungkan'}</Button>}
-      {connection?.via === 'token' && vault.state === 'open' && <Button size="sm" variant="outline" onClick={() => rememberAccount(account.id, !connection.remember)}>
-        <RefreshCw />{connection.remember ? 'Hanya di perangkat ini' : 'Pakai juga di perangkat lain'}</Button>}
-      {connection?.via === 'token' && vault.state === 'none' && !creating && <Button size="sm" variant="outline" onClick={() => setCreating(true)}><RefreshCw />Pakai juga di perangkat lain</Button>}
-      {connection && <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setForgetting(true)}><Trash2 />Lupakan token</Button>}
+      {status.active && <Button size="sm" className="min-h-10 max-sm:w-full" asChild><Link to={`/app/akun?id=${account.id}`}><BarChart3 />Lihat pemakaian</Link></Button>}
+      {!panel && <Button size="sm" className="min-h-10 max-sm:w-full" variant={status.active ? 'outline' : 'default'} onClick={() => setPanel('connect')}><KeyRound />{status.active ? 'Ganti koneksi' : connection ? 'Hubungkan lagi' : 'Hubungkan'}</Button>}
+      {!panel && canSync && vault.state === 'open' && <Button size="sm" variant="outline" className="min-h-10" onClick={() => rememberAccount(account.id, !connection.remember)}>
+        <RefreshCw />{connection.remember ? 'Hanya di perangkat ini' : 'Gunakan di perangkat lain'}</Button>}
+      {!panel && canSync && vault.state === 'none' && <Button size="sm" variant="outline" className="min-h-10" onClick={() => setPanel('sync')}><RefreshCw />Gunakan di perangkat lain</Button>}
     </div>
-    {creating && vault.state === 'none' && <CreateVault accountId={account.id} onDone={() => setCreating(false)} />}
-    {connecting && <ConnectNew onDone={() => setConnecting(false)} onCancel={() => setConnecting(false)} />}
+    {panel === 'sync' && <CreateVault accountId={account.id} onDone={close} />}
+    {panel === 'connect' && <ConnectNew onDone={close} onCancel={close} />}
+    {apps.length > 0 && <details className="space-y-2 text-sm">
+      <summary className="cursor-pointer py-2">{apps.length} aplikasi di akun ini</summary>
+      <ul>{apps.map(app => <li key={app.id}><Link className="block py-2 underline underline-offset-4" to={`/app?view=${app.id}`}>{addressOf(app)}</Link></li>)}</ul>
+    </details>}
+    {status.can && <details className="space-y-2 text-sm">
+      <summary className="cursor-pointer py-2">Izin akses Cloudflare</summary>
+      <Permissions can={status.can} />
+    </details>}
+    {!panel && connection && <Button size="sm" variant="ghost" className="min-h-10 text-muted-foreground" onClick={() => setForgetting(true)}><Trash2 />Putuskan koneksi</Button>}
     <ForgetTokenDialog open={forgetting} onOpenChange={setForgetting} accountName={account.name} connection={connection} onConfirm={() => { forgetAccount(account.id); setForgetting(false) }} />
   </li>
 }
@@ -195,7 +198,7 @@ export default function AccountsPage() {
   return <div className="max-w-3xl space-y-6">
     <header className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Akun Cloudflare</h1>
-      <p className="text-muted-foreground">Setiap akun memakai satu token. Websiap menggunakannya untuk meneruskan permintaan Anda ke Cloudflare.</p>
+      <p className="text-muted-foreground">Hubungkan akun untuk mengelola aplikasi dan memeriksa pemakaian. Aplikasi tetap bisa dibuka tanpa koneksi ini.</p>
     </header>
     <VaultPanel remembered={remembered} top />
     {installations.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>}
@@ -203,7 +206,7 @@ export default function AccountsPage() {
       {accounts.map(account => <AccountRow key={account.id} account={account} apps={apps.filter(app => app.account_id === account.id)} />)}
     </ul>}
     {adding ? <div className="rounded-lg border p-4"><ConnectNew onDone={() => setAdding(false)} onCancel={() => setAdding(false)} /></div>
-      : <Button variant="outline" onClick={() => setAdding(true)}><KeyRound />{accounts.length ? 'Hubungkan akun lain' : 'Hubungkan akun Cloudflare'}</Button>}
+      : <Button variant={accounts.length ? 'outline' : 'default'} onClick={() => setAdding(true)}><KeyRound />{accounts.length ? 'Hubungkan akun lain' : 'Hubungkan akun Cloudflare'}</Button>}
     <VaultPanel remembered={remembered} top={false} />
   </div>
 }

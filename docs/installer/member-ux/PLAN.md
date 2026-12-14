@@ -1,6 +1,6 @@
 # Member UX implementation plan
 
-**Status:** Phases 1–2 complete locally. Next: Phase 3, task 3.1. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
+**Status:** Phases 1–3 complete locally. Next: Phase 4, task 4.1. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
 
 Work on `usecase/installer`. Paths below are relative to `src/features/installer/` unless noted. Each phase should leave a usable member experience. Check off tasks only after verifying them; record evidence and limitations in the log.
 
@@ -28,10 +28,10 @@ Work on `usecase/installer`. Paths below are relative to `src/features/installer
 
 ## Phase 3 — Make opening the app the default
 
-- [ ] **3.1 Launcher:** In `app/Home.tsx`, prioritize opening a ready app, including when an update is available. Prioritize first setup when needed. Separate probe state from management access and prevent isolated button wraps.
-- [ ] **3.2 Management:** Replace the mobile tab strip with task navigation. Keep the current query keys and return paths, consolidate duplicate actions, and group Backup and Kit without combining their operations. Reuse `app/Tabs.tsx`, `app/Upgrade.tsx`, `app/Usage.tsx` and `app/Uninstall.tsx`.
-- [ ] **3.3 Accounts:** In `client.ts` and `app/AccountsPage.tsx`, label the destination Cloudflare, lead with account state and show sync help when relevant. Keep the existing account menu for profile, theme and logout.
-- [ ] **Verify:** Use a populated launcher with active, setup-pending, update-ready and unreachable apps. Open a ready app with no management token. Check every task link in the spec, keyboard back/focus, direct `?tab=kit` vs `?tab=backup`, and OAuth return. Confirm opening the overview triggers no recovery code or kit read. Stop before any destructive confirmation.
+- [x] **3.1 Launcher:** In `app/Home.tsx`, prioritize opening a ready app, including when an update is available. Prioritize first setup when needed. Separate probe state from management access and prevent isolated button wraps.
+- [x] **3.2 Management:** Replace the mobile tab strip with task navigation. Keep the current query keys and return paths, consolidate duplicate actions, and group Backup and Kit without combining their operations. Reuse `app/Tabs.tsx`, `app/Upgrade.tsx`, `app/Usage.tsx` and `app/Uninstall.tsx`.
+- [x] **3.3 Accounts:** In `client.ts` and `app/AccountsPage.tsx`, label the destination Cloudflare, lead with account state and show sync help when relevant. Keep the existing account menu for profile, theme and logout.
+- [x] **Verify:** Use a populated launcher with active, setup-pending, update-ready and unreachable apps. Open a ready app with no management token. Check every task link in the spec, keyboard back/focus, direct `?tab=kit` vs `?tab=backup`, and OAuth return. Confirm opening the overview triggers no recovery code or kit read. Stop before any destructive confirmation.
 
 ## Phase 4 — Brand continuity and usability validation
 
@@ -53,3 +53,5 @@ Real OAuth, billing prompts and deployment require an explicitly authorized test
 - Browser: reproduced 503 → false empty and duplicate token inputs before the fix. Verified retry with preserved search/category, empty and filtered-empty, and a direct offer request during a catalog failure. Domain had one token field with disconnected, expired and simulated OAuth-only access; R2 notice appeared before OAuth. Checked both themes at 360×800 and 1280×800 for Domain and the R2 direct link. No real deployment, credentials, physical device or participant test.
 - Phase 2: catalog and detail drawer before account access, explicit install choice, OAuth-first connection with manual fallback, account-scoped configuration, updated navigation and onboarding. Regression test for ambiguous and missing target accounts in `deploy.test.ts`. Final `bun run check`, `bun run init-project --check` and standard `bun run test` passed (62 files, 592 passed, one skipped). One earlier targeted run hit a 5-second timeout in a landing test; the final run used normal timeouts.
 - Browser: 360×800 and 1280×800, light and dark, discovery without relay/ZIP calls, filter and scroll restoration, connection UI. Local Worker login → signup → selected detail with mock catalog; retry, empty and unavailable states. Isolated browser fixtures simulated multiple accounts, selection reset, missing target, OAuth denial/resume and management return, withdrawn offer, new install and hidden upgrade with public catalog unavailable. The last two used an in-memory ZIP and simulated relay; no real authorization, Cloudflare change or deployment.
+- Phase 3: restored Open as the primary launcher action when an update is offered. Setup takes priority when unfinished. Added probe-status regression coverage, grouped task navigation with the existing URL keys, on-demand sync help and clearer disconnect confirmation. `bun run check`, `bun run init-project --check` and `bun run test` passed (62 files, 593 passed, one skipped).
+- Browser: demo at 360×800 and 1280×800 in both themes. Checked launcher actions, account usage, keyboard focus and all six tasks, legacy redirects and separate backup/kit links. No kit read or code request on overview. Simulated OAuth return, account sharing, API-token sync entry, a blocked close during upgrade and a custom-domain click without a token (navigation intercepted, not a live app). Cancelled deletion and disconnect before confirmation. No real Cloudflare changes, physical phone or participant test.

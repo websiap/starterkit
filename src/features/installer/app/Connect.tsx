@@ -205,7 +205,7 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
         </div>
         {vault.state === 'open' ? <div className="flex items-center gap-2">
           <Checkbox id={rememberId} checked={remember} onCheckedChange={checked => setRemember(checked === true)} />
-          <Label htmlFor={rememberId} className="font-normal">Pakai juga di perangkat lain</Label>
+          <Label htmlFor={rememberId} className="font-normal">Gunakan di perangkat lain</Label>
         </div>
           : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Untuk memakainya juga di perangkat lain, aktifkan sinkronisasi di halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
       </form>}

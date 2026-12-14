@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
-import type { Release } from './contract'
+import { installationStatus, type Release } from './contract'
 
 afterEach(async () => {
   const listed = await env.RELEASES.list()
@@ -64,6 +64,15 @@ describe('landing page', () => {
 })
 
 describe('installer pages', () => {
+  it('distinguishes unfinished setup, failed checks and unreachable apps from a ready app', () => {
+    const running = { status: 200, version: { usecase: 'resto', version: '1.0.0', commit: 'abc', migrations: [] } }
+    expect(installationStatus(undefined)).toBe('Memeriksa…')
+    expect(installationStatus(null)).toBe('Status belum diketahui')
+    expect(installationStatus({ status: null, version: null })).toBe('Tidak bisa dihubungi')
+    expect(installationStatus({ ...running, setup: true })).toBe('Belum siap digunakan')
+    expect(installationStatus({ ...running, setup: false })).toBe('Aktif')
+  })
+
   it('sends the OAuth redirect on to the installer page in /app with its query', async () => {
     const response = await call('/oauth/callback?code=abc&state=xyz')
     expect(response.status).toBe(302)

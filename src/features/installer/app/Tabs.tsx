@@ -147,7 +147,7 @@ function useKit(installation: Installation) {
 
 export function KitTab({ installation }: { installation: Installation }) {
   return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Kit berisi rahasia aplikasi: dibutuhkan bila aplikasi dipindah ke akun Cloudflare lain atau dipasang ulang dengan <code>wrangler</code>. Kit disimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(installation.worker_name)}</code>), bukan di Websiap.</p>
+    <p className="text-sm text-muted-foreground">Kit berisi kunci rahasia untuk memindahkan atau memasang ulang aplikasi, bukan salinan data. Jangan bagikan berkas ini. Jika tersimpan di Cloudflare, kit ada di Workers KV (<code>{kitNamespaceTitle(installation.worker_name)}</code>).</p>
     <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="kv" returnTo={sheetPath(installation, 'kit')}>
       <KitDownload installation={installation} />
     </NeedsToken>
@@ -169,7 +169,7 @@ function KitDownload({ installation }: { installation: Installation }) {
 export function AdminTab({ installation, probe }: { installation: Installation; probe: Probe | undefined }) {
   if (!probe) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memeriksa status aplikasi…</p>
   if (probe.setup === true) return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Aplikasi ini belum punya admin. Kode setup diambil dari kit pemulihan di akun Cloudflare Anda dan otomatis diisi saat formulir dibuka.</p>
+    <p className="text-sm text-muted-foreground">Aplikasi ini belum punya admin. Kode pengaturan diambil dari kit pemulihan di akun Cloudflare Anda dan diisi otomatis saat formulir dibuka.</p>
     <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="kv" returnTo={sheetPath(installation, 'admin')}>
       <SetupLink installation={installation} />
     </NeedsToken>
@@ -199,7 +199,7 @@ function SetupLink({ installation }: { installation: Installation }) {
   if (error || problem) return <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Link setup tidak bisa dibuat</AlertTitle><AlertDescription>{error || problem}</AlertDescription></Alert>
   if (url === undefined) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Menyiapkan link setup…</p>
   if (!url) return <p className="text-sm text-muted-foreground">Kode setup tidak ditemukan. Jika Anda mengunduh kit saat memasang aplikasi, buka /setup di aplikasi dan masukkan SETUP_CODE dari berkas itu.</p>
-  return <Button asChild><a href={url} target="_blank" rel="noreferrer"><UserRoundPlus />Buka formulir setup</a></Button>
+  return <Button asChild><a href={url} target="_blank" rel="noreferrer"><UserRoundPlus />Buka formulir pengaturan</a></Button>
 }
 
 function RecoveryLink({ installation }: { installation: Installation }) {
@@ -244,7 +244,7 @@ export function BackupTab({ installation, probe }: { installation: Installation;
         <BackupButton installation={installation} />
       </NeedsToken>
       : <div className="space-y-2 rounded-lg border p-4 text-sm">
-        <p>{probe.version ? 'Versi aplikasi ini belum mendukung backup dari Websiap. Perbarui aplikasinya, atau buat backup di dalam aplikasi.' : 'Aplikasi tidak bisa dihubungi, jadi backup dari Websiap belum bisa dipakai.'}</p>
+        <p>{probe.version ? 'Versi ini belum mendukung pencadangan dari Websiap. Perbarui aplikasi atau buat cadangan dari menu Admin di aplikasi.' : 'Aplikasi tidak bisa dihubungi. Coba lagi nanti atau buka menu Admin di aplikasi.'}</p>
         <Button asChild size="sm" variant="outline"><a href={`https://${address}/admin/backup`} target="_blank" rel="noreferrer"><ExternalLink />Buka Admin › Backup</a></Button>
       </div>}
   </div>
@@ -281,11 +281,11 @@ export function BackupButton({ installation }: { installation: Installation }) {
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
     {link ? <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button asChild><a href={link} target="_blank" rel="noreferrer"><Download />Unduh backup</a></Button>
+        <Button asChild><a href={link} target="_blank" rel="noreferrer"><Download />Unduh cadangan</a></Button>
         <CopyButton text={link} label="Salin link" toastMessage="Link unduhan backup disalin." size="default" />
         <Button type="button" variant="ghost" size="sm" onClick={() => { setLink(''); void prepare() }}><RefreshCw />Buat link baru</Button>
       </div>
       <Alert role="status"><Clock /><AlertDescription>Link berlaku 10 menit untuk satu unduhan. Jika muncul pesan "Tidak ditemukan", Cloudflare masih memasang kodenya: tunggu beberapa detik lalu klik lagi.</AlertDescription></Alert>
-    </div> : <Button variant="outline" disabled={busy} onClick={() => void prepare()}>{busy ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}Backup sekarang</Button>}
+    </div> : <Button variant="outline" disabled={busy} onClick={() => void prepare()}>{busy ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}Buat cadangan sekarang</Button>}
   </div>
 }

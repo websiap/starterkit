@@ -7,12 +7,12 @@ Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-instal
 Everything is one plugin, `src/features/installer/`:
 
 - `/`: the landing page (`landing/`), server-rendered, with the published apps.
-- `/app`: Aplikasi saya, the member's installations with their status, upgrades to the offered version (with release notes), and Hapus dari daftar.
+- `/app`: Aplikasi saya. Open a ready app directly, finish first setup, or use Kelola for management tasks (`?view=<id>&tab=`). Updates do not replace Open. `backup` and `kit` are separate tasks under Cadangan & pemulihan.
+- `/app/akun`: Cloudflare connections, usage (`?id=`) and optional API token sync.
 - `/app/pasang` (and `/oauth/callback`, which forwards there): the member catalog (`app/Catalog.tsx`) and installer (`app/Installer.tsx`). `?app=` opens details; only an explicit install choice starts account selection and package loading. The deploy itself runs in the browser (`deploy/`): unpack the release zip, keep the recovery kit in the account's Workers KV, upload static assets, upload the script with its bindings, Durable Object migrations, and generated secrets, enable workers.dev, wait for `GET /api/version`, and record the installation.
   - **Upgrade:** a Worker that has the chosen name is upgraded when its `/api/version` answers the same usecase with a lower version than the release and the release holds every migration it has applied; any other is refused, with the reason, before anything is uploaded. The upload keeps the secrets the Worker has (`keep_bindings`) and sends only new ones. A version that adds migrations asks for a backup first (Admin > Backup of the app). The address stays as the owner has it.
   - **Connection:** the access token and the chosen account are kept for the tab in `sessionStorage`: a refresh does not ask again, closing the tab forgets them, and an expired one is not resumed (`deploy/oauth.ts`).
-- `/app/kit`: downloads an app's recovery kit from the member's own KV, with their token.
-- `/app/domain`: attaches a custom domain (a subdomain of one of the account's active Cloudflare zones, or the zone itself) to an installed app, with an API token that has zone permissions (`app/Domain.tsx`, `deploy/domain.ts`).
+- `/app/kit`, `/app/domain` and `/app/recover` redirect to the matching task in the app sheet (`app/Legacy.tsx`). Domain management requires an API token with zone permissions.
 - `/admin/rilis`: which usecases members see, the offered version, title, description, order, featured, icon, screenshot, and release notes. `/admin/pemasangan`: every member's installations and counts per version.
 - `POST /api/relay` (JSON) and `POST /api/relay/upload` (multipart): one Cloudflare API call per request, checked against an allowlist (`relay.ts`), signed-in members only, rate-limited per user.
 - `GET /api/releases`: the published apps (public). `GET /api/releases/:usecase`: the offered release of one usecase, hidden or not. `GET /api/releases/:usecase/:version/zip`: the offered version only. Releases come from the `RELEASES` R2 bucket that `.github/workflows/release.yml` fills; screenshots sit there under `_media/`.
