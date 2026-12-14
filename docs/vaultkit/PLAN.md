@@ -109,6 +109,8 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: v0.1.0 deployed by the user. Firefox extension and Android log in and sync through `/api/bw`. The
+  user finds the `/api/bw` suffix awkward compared with other servers: serving at the root is being reconsidered.
 - 2026-12-15: Server URL stays `https://<host>/api/bw`, decided with the user. Serving at the root (as Vaultwarden
   does by default) would need `main` to let a plugin own `/identity`, `/notifications`, and many `/api/*` prefixes, or
   a second domain. Revisit only if a client refuses a server URL with a path (PLAN step 1).

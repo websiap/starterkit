@@ -173,12 +173,13 @@ WebSocket upgrades under a `serverApi` prefix already work (server-manager's age
 
 Target: Bitwarden clients of the last 12 months. Each release records which client versions were tried:
 
-| Client | Spike (2026-12-14) |
+| Client | Result |
 |---|---|
-| `bw` CLI 2026.11.2 | ✅ login, sync, create, edit, trash, fresh-client decrypt |
-| Chrome / Firefox extension | ❌ blocked by CORS until the `main` change |
-| Desktop (Windows, macOS, Linux) | not tried |
-| Android, iOS | not tried (need HTTPS on a public host) |
+| `bw` CLI 2026.11.2 | ✅ local (spike 2026-12-14): login, sync, create, edit, trash, fresh-client decrypt |
+| Firefox extension 2026.11.1 | ✅ v0.1.0 deploy (2026-12-15): login, create item. Works before the CORS change (Firefox lets an extension with host permission skip CORS). |
+| Chrome extension | not tried; expected ❌ until the CORS change on `main` |
+| Android | ✅ v0.1.0 deploy (2026-12-15): login, item from the extension synced. Version not recorded yet. |
+| Desktop (Windows, macOS, Linux), iOS | not tried |
 
 The server reports version `2026.6.0` and `cipher-key-encryption: false` in `featureStates`. Revisit when a client
 requires newer.
