@@ -228,9 +228,11 @@ export type UsageKey = keyof UsageReport['daily'] | keyof UsageReport['monthly']
  * The Workers Free allowances, as Cloudflare's pricing pages gave them on 2026-12-06 (Workers, Durable Objects, R2,
  * Workers AI, Vectorize). Shown as a reference only: a Paid account has other included amounts, and usage is not a bill.
  * Sizes in bytes, counting a GB as 10^9.
+ * `workerCpuP99Ms` is intentionally excluded: it is a per-request performance metric (1% slowest requests such as
+ * PBKDF2 login or cron/alarm bursts), not a consumable quota that halts an account when >10 ms.
  */
 export const FREE_ALLOWANCE: Partial<Record<UsageKey, number>> = {
-  workerRequests: 100_000, workerCpuP99Ms: 10, doRequests: 100_000, doGbSeconds: 13_000, doRowsRead: 5_000_000, doRowsWritten: 100_000,
+  workerRequests: 100_000, doRequests: 100_000, doGbSeconds: 13_000, doRowsRead: 5_000_000, doRowsWritten: 100_000,
   aiNeurons: 10_000, r2ClassA: 1_000_000, r2ClassB: 10_000_000, vectorizeQueried: 30_000_000,
   doBytes: 5e9, r2Bytes: 10e9, vectorizeDimensions: 5_000_000,
 }

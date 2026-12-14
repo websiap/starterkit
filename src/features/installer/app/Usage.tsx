@@ -179,7 +179,7 @@ export function AccountUsage({ accountId }: { accountId: string }) {
   return <UsageState returnTo={`/app/akun?id=${accountId}`} usage={usage}>{report => <div className="space-y-6">
     <Reload usage={usage} />
     <UsageSummary entries={[
-      ['workerRequests', report.daily.workerRequests], ['workerCpuP99Ms', report.daily.workerCpuP99Ms],
+      ['workerRequests', report.daily.workerRequests],
       ['doRequests', report.daily.doRequests], ['doGbSeconds', report.daily.doGbSeconds],
       ['doRowsRead', report.daily.doRowsRead], ['doRowsWritten', report.daily.doRowsWritten], ['doBytes', report.stored.doBytes],
       ['r2Bytes', report.stored.r2Bytes], ['r2ClassA', report.monthly.r2ClassA], ['r2ClassB', report.monthly.r2ClassB],
@@ -188,7 +188,7 @@ export function AccountUsage({ accountId }: { accountId: string }) {
     <div className="grid gap-6 md:grid-cols-2">
       <Group title="Workers (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={report.daily.workerRequests} note={report.daily.workerErrors ? `${integer.format(report.daily.workerErrors)} error` : undefined} />
-        <Meter label="CPU per request (P99, Worker tersibuk)" usageKey="workerCpuP99Ms" value={report.daily.workerCpuP99Ms} />
+        <Meter label="Waktu CPU (P99, 1% terlambat)" usageKey="workerCpuP99Ms" value={report.daily.workerCpuP99Ms} note="Metrik performa per request, bukan kuota akumulasi." />
       </Group>
       <Group title="Durable Objects (hari ini)">
         <Meter label="Request" usageKey="doRequests" value={report.daily.doRequests} />
@@ -230,12 +230,12 @@ export function WorkerUsage({ accountId, workerName, returnTo }: { accountId: st
     return <div className="space-y-6">
       <Reload usage={usage} />
       <UsageSummary entries={[
-        ['workerRequests', worker.requests], ['workerCpuP99Ms', worker.cpuP99Ms],
+        ['workerRequests', worker.requests],
         ['doRequests', worker.doRequests], ['doBytes', worker.doBytes],
       ]} />
       <Group title="Worker ini (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={worker.requests} note={worker.errors ? `${integer.format(worker.errors)} error` : undefined} />
-        <Meter label="CPU per request (P99)" usageKey="workerCpuP99Ms" value={worker.cpuP99Ms} />
+        <Meter label="Waktu CPU (P99, 1% terlambat)" usageKey="workerCpuP99Ms" value={worker.cpuP99Ms} note="Metrik performa per request, bukan kuota akumulasi." />
         <Meter label="Request Durable Objects" usageKey="doRequests" value={worker.doRequests} />
         <Meter label="Data Durable Objects" usageKey="doBytes" value={worker.doBytes} />
       </Group>

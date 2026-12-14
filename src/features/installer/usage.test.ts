@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
-import type { UsageReport } from './contract'
+import { FREE_ALLOWANCE, type UsageReport } from './contract'
 import { CLOUDFLARE_API } from './relay'
 import { r2Class, USAGE_QUERY, usageVariables } from './usage'
 
@@ -92,6 +92,11 @@ describe('resource usage', () => {
     expect(report.daily.workerRequests).toBe(0)
     expect(report.daily.workerCpuP99Ms).toBeNull()
     expect(report.gaps).toEqual(['Workers AI'])
+  })
+
+  it('keeps per-request CPU P99 out of FREE_ALLOWANCE so slow spikes do not read as an exceeded quota', () => {
+    expect(FREE_ALLOWANCE.workerCpuP99Ms).toBeUndefined()
+    expect(FREE_ALLOWANCE.workerRequests).toBe(100_000)
   })
 
   it('says so when the token may not read analytics', async () => {
