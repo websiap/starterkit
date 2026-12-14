@@ -186,6 +186,7 @@ Enforced in one middleware in `src/index.tsx`:
 | `/api/auth/*` | Public. Each action checks its own session where needed. |
 | A route file exporting `access = 'public'` | Public (not under `/api/admin`). Writes still need the same Origin and a JSON body. |
 | A plugin's `serverApi` prefix (`/api/v1/external`, say) | Called by other servers: no Origin, JSON, or session check. Each route checks its own credentials (a signature). |
+| A plugin's serverApi `rootPaths` (`/identity/...`, `/api/sync`) | Served as `<prefix>/<path>`, with the prefix's rules, for clients that call fixed paths at the root of a server. A path another plugin uses stays with it. |
 | `/api/admin/**` | Logged in, password changed, role `admin`. |
 | Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
 | `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
