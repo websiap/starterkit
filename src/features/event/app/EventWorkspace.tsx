@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BadgePercent, BarChart3, CalendarClock, Layers, MessageSquareText, Palette, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
+import { BadgePercent, BarChart3, CalendarClock, Layers, MessageSquareText, Palette, TicketCheck, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -24,6 +24,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     { path: 'jadwal', label: 'Jadwal', icon: CalendarClock, show: (e) => e.kind === 'recurring' },
     { path: 'pengaturan', label: 'Pengaturan acara', icon: Settings },
     { path: 'desain', label: 'Desain halaman', icon: Palette },
+    { path: 'desain-tiket', label: 'Desain tiket', icon: TicketCheck },
     { path: 'pertanyaan', label: 'Pertanyaan pendaftaran', icon: MessageSquareText },
   ] },
   { label: 'Tiket & penjualan', items: [

@@ -45,6 +45,7 @@ export type EventDetail = EventSummary & {
   setup_dismissed: boolean
   settings: EventSettings
   design: EventDesign
+  ticket_design: TicketDesign
   /** Duitku is set up for the organizer (merchant code and key). */
   duitku_ready: boolean
   /** Some ticket may cost money (paid, tiered, or donation), so buyers need a way to pay. */
@@ -455,6 +456,7 @@ export type PublicOrder = {
   code: string
   status: OrderStatus
   event: Pick<PublicEvent, 'title' | 'slug' | 'timezone' | 'location_type' | 'venue_name' | 'venue_address' | 'maps_url'> & { online_url: string; online_note: string }
+  ticket_look: TicketLook
   date: { starts_at: string; ends_at: string; label: string | null }
   name: string; email: string; phone: string
   items: PublicOrderItem[]
@@ -1061,6 +1063,39 @@ export function parseDesign(value: unknown, lenient = false): EventDesign | stri
   if (!lenient && Array.isArray(value.faq) && value.faq.length > 30) return 'Paling banyak 30 FAQ.'
   const gallery = (Array.isArray(value.gallery) ? value.gallery : []).filter((k): k is string => typeof k === 'string' && MEDIA_KEY.test(k)).slice(0, MAX_GALLERY)
   return { accent: accent ?? null, layout, sections, faq, gallery }
+}
+
+// Desain tiket (SPEC: "Desain tiket"). Stored with the page's design but saved on its own.
+
+/** What a ticket says about its date: start to end, only the start, or nothing. */
+export const TICKET_DATES = { range: 'Mulai sampai selesai', start: 'Waktu mulai saja', hidden: 'Jangan tampilkan' } as const
+export type TicketDateMode = keyof typeof TICKET_DATES
+export const MAX_TICKET_NOTE = 500
+export type TicketDesign = {
+  /** `#rrggbb`, or null for the event page's accent, else the organizer's. */
+  accent: string | null
+  show_logo: boolean
+  /** The event's own ticket logo; null uses the organizer's. Set by upload only. */
+  logo_key: string | null
+  date: TicketDateMode
+  /** Plain text under the details; line breaks are kept. */
+  note: string
+}
+export type TicketDesignInput = Omit<TicketDesign, 'logo_key'>
+/** A ticket design with its fallbacks resolved: what a ticket shows. */
+export type TicketLook = { accent: string | null; logo_key: string | null; date: TicketDateMode; note: string }
+/** Everything a ticket card needs besides the attendee. An order has this shape; the editor's sample too. */
+export type TicketSource = { code: string; status: OrderStatus; event: Pick<PublicOrder['event'], 'title' | 'timezone' | 'location_type' | 'venue_name' | 'venue_address'>; date: PublicOrder['date']; ticket_look: TicketLook }
+export type TicketSample = { source: TicketSource; attendee: PublicAttendee }
+
+export function parseTicketDesign(value: unknown): TicketDesignInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const accent = value.accent === null || value.accent === undefined || value.accent === '' ? null : typeof value.accent === 'string' && ACCENT.test(value.accent.toLowerCase()) ? value.accent.toLowerCase() : undefined
+  if (accent === undefined) return 'Warna aksen tidak valid.'
+  if (typeof value.date !== 'string' || !Object.hasOwn(TICKET_DATES, value.date)) return 'Pilih tampilan tanggal.'
+  const note = text(typeof value.note === 'string' ? value.note.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n') : value.note, MAX_TICKET_NOTE)
+  if (note === null) return `Catatan maks. ${MAX_TICKET_NOTE} karakter.`
+  return { accent, show_logo: value.show_logo !== false, date: value.date as TicketDateMode, note }
 }
 
 /** The organizer's public page look (Admin > Halaman penyelenggara). */

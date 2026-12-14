@@ -1,18 +1,23 @@
 # Handoff: event management (`usecase/event`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and
-`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-11-18 after phase 5, at `f68ad23` (pushed).
+`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-14 after phase 9 (ticket design), committed and
+pushed.
 
 ## Where things stand
 
-- Phases 0–8 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
+- Phases 0–9 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
-  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8). 361 tests pass; `bun run check`
+  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8), ticket design (9). All tests pass; `bun run check`
   is clean; `bun run init-project --check` is OK.
 - Phase 8 (page design and SEO) is done and checked in a browser. R2 binding `FILES` → `acara-files` (approved by the
   user); images are compressed in the browser. R2 is not reset between tests (design.test.ts compares with the keys
   present before each test). `design.ts` (Durable Object), `media.ts` (Worker: upload, serve, delete unused),
   `app/DesignPage.tsx`, `admin/OrganizerPage.tsx`, migration `event_0010`.
+- Phase 9 in short: `app/TicketDesignPage.tsx`, `ticketLook`/`ticketSample` in `design.ts`, `TicketCard` in
+  `site/TicketPage.tsx`, sample page `/acara/:slug/contoh-tiket` (staff only). Stored in `events.design` under `ticket`;
+  `store()` in `design.ts` keeps the page's and the ticket's design apart. Follows Hi.Events' ticket designer (logo,
+  accent, date, footer text), which is a form, not a drag and drop editor.
 - **Next**: every planned phase is done. What remains is in "Open items" and PLAN.md "Later" (email first, once a
   provider is chosen). Ask the user what to pick up.
 - Phase 7 in short: `pricing.ts` (pure: charges, discounts), `taxes.ts`, `groups.ts`, `promos.ts`, `answers.ts` (pure:
@@ -101,6 +106,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 
 ## Open items
 
+- `bun run seed:demo` fails since its hardcoded event dates have passed (2026-12): make them relative to today.
 - Real-device check of the camera scanner, especially an iPhone (Safari uses `jsqr`); USB scanner mode with real
   hardware.
 - Duitku is only tested with mocks: try QRIS, POP, and the callback in sandbox on a deployed Worker.

@@ -8,7 +8,7 @@ import { duitkuReady, DUITKU_URLS } from './duitku'
 import { HOLDS, WAITING } from './holds'
 import { priceLine, promoDiscounts, totals, type PricedLine } from './pricing'
 import { usablePromo } from './promos'
-import { designOf } from './design'
+import { designOf, ticketLook } from './design'
 import { appliesTo, checkAnswers } from './answers'
 import { attendeeQuestions, listQuestions, orderQuestions, storeAnswers } from './questions'
 import { insertCharges, orderCharges, rulesByTicket } from './taxes'
@@ -270,10 +270,13 @@ function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): P
   const ticketIds = [...new Set(items.map((item) => item.ticket_type_id))]
   const attendees = sql.exec<PublicOrder['attendees'][number]>(`SELECT a.code, a.name, i.name AS ticket, a.status FROM event_attendees a JOIN event_order_items i ON i.id = a.order_item_id WHERE a.order_id = ? ORDER BY a.id`, order.id).toArray()
   const status = effectiveStatus(order, now)
+  const look = ticketLook(sql, event.design)
   return {
     code: order.code, status,
     event: { title: event.title, slug: event.slug, timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url,
       online_url: status === 'completed' ? event.online_url : '', online_note: status === 'completed' ? event.online_note : '' },
+    // The note may hold what only ticket holders should read: sent once tickets are issued.
+    ticket_look: status === 'completed' || status === 'awaiting_transfer' ? look : { ...look, note: '' },
     date, name: order.name, email: order.email, phone: order.phone, items,
     slots: items.filter((item) => item.kind === 'ticket').flatMap((item) => Array.from({ length: item.quantity }, () => ({ item_id: item.id, ticket_type_id: item.ticket_type_id, ticket: item.name }))),
     questions: listQuestions(sql, event.id).filter((q) => !q.hidden_at_checkout && (q.applies_to === 'order' ? appliesTo(q, ticketIds) : ticketIds.some((id) => appliesTo(q, [id])))),

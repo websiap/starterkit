@@ -115,12 +115,12 @@ function Design() {
         </Panel>
       </fieldset>
 
-      <Preview slug={event.slug} design={{ ...draft, gallery }} version={event.cover_key ?? ''} />
+      <Preview title="Pratinjau halaman acara" target={`/acara/${event.slug}?pratinjau&desain=${encodeURIComponent(JSON.stringify({ ...draft, gallery }))}&v=${event.cover_key ?? ''}`} />
     </div>
   </div>
 }
 
-const Panel = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) =>
+export const Panel = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) =>
   <section className="space-y-3 rounded-xl border bg-card p-4"><div><h3 className="font-semibold">{title}</h3>{hint && <p className="text-sm text-muted-foreground">{hint}</p>}</div>{children}</section>
 
 const SWATCHES = ['#296c4e', '#1d4ed8', '#7c3aed', '#c026d3', '#e11d48', '#ea580c', '#ca8a04', '#0f766e', '#334155']
@@ -163,10 +163,20 @@ function UploadTile({ label, className, multiple = false, onFiles }: { label: st
   </label>
 }
 
-/** The real event page in a frame, with the unsaved design passed along (staff preview only). */
-function Preview({ slug, design, version }: { slug: string; design: EventDesign; version: string }) {
+/**
+ * The real public page in a frame; `target` carries the unsaved design (staff preview only). With `desktopWidth`, the
+ * Desktop view is laid out at least that wide and scaled down to fit, so it shows the wide layout in a narrow column.
+ */
+export function Preview({ target, title, desktopWidth = 0 }: { target: string; title: string; desktopWidth?: number }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width))
+    observer.observe(frame.current!)
+    return () => observer.disconnect()
+  }, [])
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
-  const target = `/acara/${slug}?pratinjau&desain=${encodeURIComponent(JSON.stringify(design))}&v=${version}`
+  const scale = device === 'desktop' && width > 0 && width < desktopWidth ? width / desktopWidth : 1
   const [src, setSrc] = useState(target)
   useEffect(() => { const timer = setTimeout(() => setSrc(target), 500); return () => clearTimeout(timer) }, [target])
   return <section id="pratinjau" className="min-w-0 scroll-mt-6 space-y-3 2xl:sticky 2xl:top-6 2xl:self-start" aria-label="Pratinjau">
@@ -176,8 +186,8 @@ function Preview({ slug, design, version }: { slug: string; design: EventDesign;
         <button key={value} type="button" aria-pressed={device === value} onClick={() => setDevice(value)}
           className={cn('flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm', device === value ? 'bg-accent font-medium' : 'text-muted-foreground')}><Icon className="size-4" />{label}</button>)}</div>
     </div>
-    <div className={cn('overflow-hidden rounded-xl border bg-background', device === 'phone' && 'mx-auto w-[390px] max-w-full')}>
-      <iframe title="Pratinjau halaman acara" src={src} className="h-[720px] w-full" />
+    <div ref={frame} className={cn('h-[720px] overflow-hidden rounded-xl border bg-background', device === 'phone' && 'mx-auto w-[390px] max-w-full')}>
+      <iframe title={title} src={src} className="origin-top-left" style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, transform: scale < 1 ? `scale(${scale})` : undefined }} />
     </div>
   </section>
 }

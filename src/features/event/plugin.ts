@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { EventDesign, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import type { Answers } from './answers'
 import * as attendees from './attendees'
@@ -68,6 +68,9 @@ const plugin = definePlugin({
     eventEditAnswers: write(({ sql }: RpcContext, eventId: number, orderId: number | null, attendeeId: number | null, answers: Answers) => questions.editAnswers(sql, eventId, orderId, attendeeId, answers)),
     eventSaveDesign: write(({ sql }: RpcContext, eventId: number, input: EventDesign) => design.saveDesign(sql, eventId, input)),
     eventSetCover: write(({ sql }: RpcContext, eventId: number, key: string | null) => design.setCover(sql, eventId, key)),
+    eventSaveTicketDesign: write(({ sql }: RpcContext, eventId: number, input: TicketDesignInput) => design.saveTicketDesign(sql, eventId, input)),
+    eventSetTicketLogo: write(({ sql }: RpcContext, eventId: number, key: string | null) => design.setTicketLogo(sql, eventId, key)),
+    eventTicketSample: read(({ sql }: RpcContext, slug: string, draft: TicketDesignInput | null) => design.ticketSample(sql, slug, draft)),
     eventAddGalleryImage: write(({ sql }: RpcContext, eventId: number, key: string) => design.addGalleryImage(sql, eventId, key)),
     eventRemoveImage: write(({ sql }: RpcContext, eventId: number, key: string) => design.removeEventImage(sql, eventId, key)),
     eventMedia: read(({ sql }: RpcContext, eventId: number) => design.eventMedia(sql, eventId)),

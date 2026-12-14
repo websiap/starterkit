@@ -249,6 +249,19 @@ A simple editor, not Hi.Events' full designer: cover, accent color, layout (Klas
 large screens; Fokus: one centered column), section order and visibility (Deskripsi, Lokasi, FAQ, Galeri), FAQ items,
 gallery images; **Desktop / Ponsel** preview; "Perubahan belum disimpan" guard.
 
+### Desain tiket
+
+Per event, a form with a live preview of the real ticket (Desktop / Ponsel) and **Pratinjau cetak** (the sample ticket
+in its own tab, unsaved changes included). It applies to tickets already issued too.
+
+- **Logo**: the organizer's by default, replaced by the event's own upload (saved at once), or not shown.
+- **Warna aksen**: the ticket's own, else the event page's, else the organizer's.
+- **Tanggal acara**: start to end (default), start only, or not shown (the date's label goes with it).
+- **Catatan**: plain text, up to 500 characters, line breaks kept. Sent to the buyer only once tickets are issued.
+
+The QR code is always black on white and cannot be hidden. The ticket is wide (QR beside the details) on large screens
+and A4, one column on a phone. An unpaid ticket keeps its QR with "BELUM LUNAS": the event may let unpaid orders in.
+
 ### Laporan
 
 Event: Penjualan per tiket, Penjualan harian (with tax and fee), Kode promo, Ringkasan per tanggal (sales,
@@ -269,7 +282,7 @@ table, CSV.
 `events`: `id`, `slug` (unique, from the title), `title`, `description` (sanitized rich text), `category`, `kind`
 (`single` | `recurring`), `status` (`draft` | `live` | `archived`), `timezone`, `location_type` (`venue` | `online`),
 `location_id` or venue fields, `online_url`, `online_note`, `cover_key` (R2), `design` (JSON: accent, layout,
-sections, FAQ, gallery), `recurrence` (JSON, below), `settings` (JSON: order timeout, attendee data mode, copy to all,
+sections, FAQ, gallery, and the ticket design under `ticket`), `recurrence` (JSON, below), `settings` (JSON: order timeout, attendee data mode, copy to all,
 messages, payment methods, hold hours, unpaid check-in, price display, SEO), timestamps. **Duplikat** copies tickets,
 categories, questions, promo codes, check-in lists, and design, as Draf, without the dates of a recurring event.
 
@@ -396,5 +409,5 @@ Header on steps 2–3: event title, date, **Langkah N dari 4**, countdown **Sisa
 
 Reserved seating, box office (Enterprise), SSO, 2FA, team access per event, Stripe, multi-currency, VAT, multiple
 organizers, subscriptions and platform fees, super-admin tooling (spam checks, messaging tiers, feature flags,
-announcements), REST API keys and OAuth, ticket designer, email (until decided), XLSX, address autocomplete, page-view
+announcements), REST API keys and OAuth, free-form (drag and drop) ticket designer, email (until decided), XLSX, address autocomplete, page-view
 analytics, more than one language.

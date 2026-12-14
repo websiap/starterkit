@@ -169,6 +169,14 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
       cover, accent for all public pages, show past events; about, contact, website, Instagram now shown on `/`.
 - [x] Checked in a browser: uploads, editor with live preview (Desktop/Ponsel), Fokus layout, organizer page.
 
+## 9. Ticket design
+
+- [x] Desain tiket (`design.ts`, `app/TicketDesignPage.tsx`, `/app/acara/:id/desain-tiket`): logo, accent, date display,
+      note; stored in `events.design` under `ticket` (no migration), saved apart from the page's design.
+- [x] One ticket card (`site/TicketPage.tsx`) for the buyer, print, and the editor's preview
+      (`/acara/:slug/contoh-tiket?pratinjau&desain=`, staff only); wide or one column by its own width.
+- Left for later: a header image on the ticket, choosing which details show.
+
 ## Later (decide when needed)
 
 Email (provider to choose; then confirmations, resend, messages to attendees, templates) · waitlist with expiring
