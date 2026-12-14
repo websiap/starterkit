@@ -2,6 +2,8 @@
 // order item keeps. Runs only inside the Durable Object.
 import { getSetting } from '@/features/settings/server'
 import type { Product } from './contract'
+import { localDate } from './invoice'
+import type { OrderPreOrder } from './order'
 
 export const preorderOn = (sql: SqlStorage) => getSetting(sql, 'shopkit.preorder') === true
 
@@ -29,3 +31,24 @@ export function markPreorderItems(sql: SqlStorage, orderId: number, kept: Snapsh
   }
 }
 
+
+/** SQL: the order `orderId` (an expression) has a pre-order item. */
+export const hasPreorderSql = (orderId: string) =>
+  `EXISTS (SELECT 1 FROM shopkit_order_items pi WHERE pi.order_id = ${orderId} AND (pi.preorder_days IS NOT NULL OR pi.preorder_date IS NOT NULL))`
+
+/** When a pre-order should be ready, from its longest processing time and latest date. Null without pre-order items. */
+export function readyOf(days: number | null, date: string | null, paidAt: number | null, timeZone: string): OrderPreOrder | null {
+  if (days === null && date === null) return null
+  if (days === null) return { ready: date, days: null }
+  if (paidAt === null) return { ready: null, days }
+  const paid = localDate(paidAt, timeZone)
+  const counted = new Date(Date.UTC(paid.year, paid.month - 1, paid.day + days)).toISOString().slice(0, 10)
+  return { ready: date !== null && date > counted ? date : counted, days }
+}
+
+/** An order's pre-order estimate (see readyOf). */
+export function orderPreorder(sql: SqlStorage, orderId: number, paidAt: number | null): OrderPreOrder | null {
+  const row = sql.exec<{ days: number | null; date: string | null }>(
+    'SELECT max(preorder_days) AS days, max(preorder_date) AS date FROM shopkit_order_items WHERE order_id = ?', orderId).one()
+  return readyOf(row.days, row.date, paidAt, getSetting(sql, 'shopkit.timezone'))
+}

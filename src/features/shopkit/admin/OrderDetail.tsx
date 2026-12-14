@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Copy, CopyPlus, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatNumber, rupiah, whatsappLink } from '@/features/shopkit/format'
+import { formatNumber, orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
@@ -41,6 +41,10 @@ export default function OrderDetail() {
         {allowed('order.create') && <DuplicateButton number={order.number} />}</div>} />
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
+        {order.preorder && <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">Pre Order</span>
+          <span className="font-medium">{orderReadyLabel(order.preorder)}</span><span>· Barang dikirim setelah semua produk pre-order siap.</span>
+        </p>}
         <PaymentBox order={order} />
         <OrderShippingBox order={order} />
         <Items order={order} />
@@ -98,6 +102,7 @@ function Items({ order }: { order: AdminOrder }) {
           <div className="min-w-0 flex-1">
             {item.productCode ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${item.productCode}`}>{item.name}</Link> : <span className="font-medium">{item.name}</span>}
             <p className="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
+            {item.preorder && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(item.preorder)}</p>}
             <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}{item.shipped > 0 && item.shipped < item.qty && ` · ${item.shipped} terkirim`}</p>
           </div>
           <span className="tabular-nums">{rupiah(item.subtotal)}</span>

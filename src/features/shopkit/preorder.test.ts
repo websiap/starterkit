@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { GeneralSettings, Product } from './contract'
 import type { AdminOrder, CheckoutPreview, OrderCreated } from './order'
 import { BUYER, productInput, readyStore } from './order.sample'
+import { readyOf } from './preorder'
+import { orderVariables } from './templates'
+import type { ListPage } from '@/features/list/contract'
+import type { OrderSummary } from './order'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 const PRODUCTS = '/api/admin/shopkit/products'
@@ -143,5 +147,52 @@ describe('pre-order in the store', () => {
     expect(await inDb((sql) => sql.exec(`SELECT i.preorder_days AS days, i.preorder_date AS date FROM shopkit_order_items i
       JOIN shopkit_orders o ON o.id = i.order_id WHERE o.number = ? ORDER BY i.position`, placed.number).toArray())).toEqual([
       { days: 14, date: null }, { days: null, date: '2027-03-01' }])
+  })
+})
+
+describe('pre-order orders', () => {
+  it('dates a pre-order from payment plus the longest processing time, or its latest date', () => {
+    const paid = Date.UTC(2027, 0, 10, 20) // 11 Jan 03:00 in Jakarta
+    expect(readyOf(null, null, paid, 'Asia/Jakarta')).toBeNull()
+    expect(readyOf(14, null, null, 'Asia/Jakarta')).toEqual({ ready: null, days: 14 })
+    expect(readyOf(14, null, paid, 'Asia/Jakarta')).toEqual({ ready: '2027-01-25', days: 14 })
+    expect(readyOf(14, '2027-02-01', paid, 'Asia/Jakarta')).toEqual({ ready: '2027-02-01', days: 14 })
+    expect(readyOf(30, '2027-02-01', paid, 'Asia/Jakarta')).toEqual({ ready: '2027-02-10', days: 30 })
+    expect(readyOf(null, '2027-02-01', null, 'Asia/Jakarta')).toEqual({ ready: '2027-02-01', days: null })
+  })
+
+  it('shows staff and the buyer the estimate, filters and exports pre-orders, and names them in emails', async () => {
+    const store = await readyStore(admin, 10)
+    await setFeature(true)
+    const book = await (await create({ name: 'Buku Baru', slug: 'buku-baru', preorder: { days: 14 }, priceRules: [{ opts: [], minQty: 1, price: 80_000, compareAt: null, cost: null }] })).json<Product>()
+    const ready = await store.order(1)
+    const placed = await (await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.95', body: {
+      ...BUYER, lines: [{ code: book.code, combo: [], qty: 1 }], shipping: `courier:${store.courier.id}`, payment: 'transfer', expectedTotal: 90_000,
+    } })).json<OrderCreated>()
+    const detail = async () => (await call(`/api/admin/shopkit/orders/${placed.number}`, { cookie: admin })).json<AdminOrder>()
+
+    const unpaid = await detail()
+    expect(unpaid.preorder).toEqual({ ready: null, days: 14 })
+    expect(unpaid.items[0]!.preorder).toEqual({ days: 14 })
+    expect((await (await call(`/api/admin/shopkit/orders/${ready.number}`, { cookie: admin })).json<AdminOrder>()).preorder).toBeNull()
+    expect(orderVariables(unpaid, { origin: 'https://toko.example', timeZone: 'Asia/Jakarta', staffName: '' }).products)
+      .toBe('1 x Buku Baru [Pre Order: Siap 14 hari setelah dibayar]')
+    expect(await (await call(placed.url)).text()).toContain('Siap 14 hari setelah dibayar')
+
+    expect((await call(`/api/admin/shopkit/orders/${placed.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'paid' } })).status).toBe(200)
+    const paid = await detail()
+    const expected = readyOf(14, null, paid.paidAt, 'Asia/Jakarta')!.ready!
+    expect(paid.preorder).toEqual({ ready: expected, days: 14 })
+    expect(await (await call(placed.url)).text()).toContain('Perkiraan siap')
+
+    const list = async (query: string) => (await (await call(`/api/admin/shopkit/orders?${query}`, { cookie: admin })).json<ListPage<OrderSummary>>()).items
+    expect((await list('')).map((o) => [o.number, o.preorder])).toEqual([[placed.number, true], [ready.number, false]])
+    expect((await list('preorder=1')).map((o) => o.number)).toEqual([placed.number])
+
+    const csv = async (query: string) => (await (await call(`/api/admin/shopkit/export/orders?${query}`, { cookie: admin })).text()).slice(1).trimEnd().split('\r\n').map((l) => l.split(';'))
+    const [header, ...rows] = await csv('')
+    const column = header!.indexOf('Pre Order')
+    expect(rows.map((r) => [r[0], r[column]])).toEqual([[placed.number, expect.stringContaining('Perkiraan siap')], [ready.number, '']])
+    expect((await csv('preorder=1')).slice(1).map((r) => r[0])).toEqual([placed.number])
   })
 })

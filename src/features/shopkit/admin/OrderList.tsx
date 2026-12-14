@@ -11,6 +11,7 @@ import { Input } from '@/ui/components/input'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { Checkbox } from '@/ui/components/checkbox'
+import { usePublicSettings } from '@/ui/site'
 import { PageHeader } from '@/ui/page'
 import { ExportMenu } from './ExportMenu'
 import { LabelFilter, OrderLabelBadges } from './OrderLabels'
@@ -24,7 +25,7 @@ import { PAYMENT_ACTION_LABELS, PaymentActionDialog, paymentChoices, type Paymen
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 
 const FACETS = ['payment', 'method'] as const
-const EXTRA = ['tab', 'from', 'to', 'label'] as const
+const EXTRA = ['tab', 'from', 'to', 'label', 'preorder'] as const
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
 const FACET_OPTIONS: Facet[] = [
@@ -38,7 +39,7 @@ const baseColumns: Column<OrderSummary>[] = [
     <p className="text-xs text-muted-foreground">{time.format(new Date(order.created_at))} · {order.item_count} barang</p>
   </div> },
   { id: 'total', header: 'Total', sortable: true, cell: (order) => <span className="whitespace-nowrap tabular-nums">{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</span> },
-  { id: 'status', header: 'Status', cell: (order) => <div className="flex flex-wrap gap-1"><PaymentBadge status={order.payment_status} /><ShippingBadge status={order.shipping_status} /><OrderLabelBadges ids={order.labels} /></div> },
+  { id: 'status', header: 'Status', cell: (order) => <div className="flex flex-wrap gap-1"><PaymentBadge status={order.payment_status} /><ShippingBadge status={order.shipping_status} />{order.preorder && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">Pre Order</span>}<OrderLabelBadges ids={order.labels} /></div> },
   { id: 'customer', header: 'Pelanggan', className: 'max-w-64', cell: (order) => <div className="min-w-0 text-sm">
     <p className="truncate">{order.email}</p><p className="truncate text-xs text-muted-foreground">{order.phone}</p>
   </div> },
@@ -47,6 +48,7 @@ const baseColumns: Column<OrderSummary>[] = [
 /** Order > Daftar Order (`/admin/order/list?tab=`), with Berdu's tabs. */
 export default function OrderList() {
   const table = useDataTable<OrderSummary>({ endpoint: '/api/admin/shopkit/orders', facets: FACETS, defaultSort: '-created_at', extra: EXTRA })
+  const preorderOn = usePublicSettings()['shopkit.preorder'] === true
   const tab = table.extra.tab ?? ''
   const [chosen, setChosen] = useState<{ order: OrderSummary; dialog: PaymentDialog } | null>(null)
   const [selected, setSelected] = useState<string[]>([])
@@ -92,6 +94,7 @@ export default function OrderList() {
         <Input type="date" className="h-8 w-40" value={table.extra.to ?? ''} onChange={(e) => table.setExtra({ to: e.target.value })} /></label>
       {(table.extra.from || table.extra.to) && <Button size="sm" variant="ghost" onClick={() => table.setExtra({ from: '', to: '' })}>Hapus tanggal</Button>}
       <LabelFilter value={table.extra.label ?? ''} onChange={(label) => table.setExtra({ label })} />
+      {(preorderOn || table.extra.preorder) && <label className="flex h-8 items-center gap-2"><Checkbox checked={table.extra.preorder === '1'} onCheckedChange={(on) => table.setExtra({ preorder: on === true ? '1' : '' })} />Hanya Pre Order</label>}
     </div>
     <div className="flex min-h-9 flex-wrap items-center gap-2 text-sm">
       <Button size="sm" variant="ghost" disabled={!rows.length}

@@ -1,7 +1,7 @@
 // Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
 // shipping actions join here step by step (PLAN.md, Phase 5).
 import { deliverDigital, markDigitalItems } from './digital'
-import { markPreorderItems } from './preorder'
+import { hasPreorderSql, markPreorderItems, orderPreorder } from './preorder'
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
@@ -14,7 +14,7 @@ import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, 
 import { general } from './general'
 import { memberRules, validCombo } from './cart-pricing'
 import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
-import { getProduct } from './products'
+import { getProduct, preorderOf } from './products'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
 import { queueOrderMail, type Notify } from './notifications'
@@ -57,7 +57,7 @@ const ORDER_LIST: ListSpec = {
 
 // The phone is searchable as written and as bare digits; resi numbers too.
 const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at,
-  (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count, ${orderLabelsSql('o.id')} AS labels,
+  (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count, ${orderLabelsSql('o.id')} AS labels, ${hasPreorderSql('o.id')} AS preorder,
   o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '')
     || ' ' || coalesce((SELECT group_concat(resi, ' ') FROM shopkit_shipments s WHERE s.order_id = o.id), '') AS haystack
   FROM shopkit_orders o)`
@@ -87,9 +87,10 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
   if (to !== null) { where.push('created_at < ?'); values.push(to + 86_400_000) }
   const label = params.get('label') ?? ''
   if (/^[1-9]\d{0,9}$/.test(label)) { where.push('EXISTS (SELECT 1 FROM json_each(labels) WHERE value = ?)'); values.push(Number(label)) }
+  if (params.get('preorder') === '1') where.push('preorder = 1')
   const base = where.length ? { where: where.map((w) => `(${w})`).join(' AND '), params: values } : undefined
-  const page = listPage<Omit<OrderSummary, 'labels'> & { haystack?: string; labels: string }>(sql, ORDER_ROWS, '*', ORDER_LIST, parseListQuery(params, ORDER_LIST), base)
-  return { total: page.total, items: page.items.map(({ haystack: _, labels, ...row }) => ({ ...row, labels: (JSON.parse(labels) as (number | null)[]).filter((id): id is number => id !== null) })) }
+  const page = listPage<Omit<OrderSummary, 'labels' | 'preorder'> & { haystack?: string; labels: string; preorder: number }>(sql, ORDER_ROWS, '*', ORDER_LIST, parseListQuery(params, ORDER_LIST), base)
+  return { total: page.total, items: page.items.map(({ haystack: _, labels, preorder, ...row }) => ({ ...row, preorder: !!preorder, labels: (JSON.parse(labels) as (number | null)[]).filter((id): id is number => id !== null) })) }
 }
 
 export type AdminRow = {
@@ -109,10 +110,10 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
   if (!row) return null
   const shipments = listShipments(sql, row.id)
   const shippedQty = shippedByPosition(shipments)
-  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number; bundle_name: string | null }>(
-    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams, i.bundle_name
+  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number; bundle_name: string | null; preorder_days: number | null; preorder_date: string | null }>(
+    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams, i.bundle_name, i.preorder_days, i.preorder_date
      FROM shopkit_order_items i LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.position`, row.id).toArray()
-    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty, bundle: i.bundle_name }))
+    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty, bundle: i.bundle_name, preorder: preorderOf(i) }))
   const costed = items.filter((i) => i.cost !== null)
   const payments = sql.exec<PaymentReportView & { at: number }>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber,
     from_bank AS fromBank, from_name AS fromName, amount, proof, status, created_at AS at FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC`, row.id).toArray()
@@ -135,6 +136,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
     payments, shipments, return: getReturn(sql, row.id), events, labels: orderLabels(sql, row.id),
     digital: sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { sentAt: row.digital_sent_at } : null,
+    preorder: orderPreorder(sql, row.id, row.paid_at),
     printed: { invoice: row.printed_invoice !== null, slip: row.printed_slip !== null, thermal: row.printed_thermal !== null },
   }
 }

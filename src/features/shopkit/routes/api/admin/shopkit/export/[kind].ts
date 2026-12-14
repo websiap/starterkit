@@ -19,7 +19,7 @@ export const GET: Handler<Env> = async (c) => {
   const format = c.req.query('format') === 'xlsx' ? 'xlsx' : 'csv'
   const date = (key: string) => { const v = c.req.query(key) ?? ''; return DATE.test(v) ? v : '' }
   const db = database(c.env)
-  const table = await db.shopkitExportTable(kind, new URL(c.req.url).origin, { tab: c.req.query('tab') ?? '', from: date('from'), to: date('to'), label: /^[1-9]\d{0,9}$/.test(c.req.query('label') ?? '') ? Number(c.req.query('label')) : null })
+  const table = await db.shopkitExportTable(kind, new URL(c.req.url).origin, { tab: c.req.query('tab') ?? '', from: date('from'), to: date('to'), label: /^[1-9]\d{0,9}$/.test(c.req.query('label') ?? '') ? Number(c.req.query('label')) : null, preorder: c.req.query('preorder') === '1' })
   const name = `${FILE_NAMES[kind]}-${await db.shopkitToday()}.${format}`
   const headers = { 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' }
   return format === 'xlsx'

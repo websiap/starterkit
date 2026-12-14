@@ -3,7 +3,7 @@
 import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
 import type { DiscountResult, DiscountType } from './discounts'
 import { parseCartLines } from './cart-pricing'
-import type { FieldErrors } from './contract'
+import type { FieldErrors, PreOrder } from './contract'
 import { isPaymentMethod, type PaymentMethod, type UniqueCodeMode } from './payment'
 import type { ShippingOption } from './shipping'
 import type { OrderLabel } from './label'
@@ -38,6 +38,8 @@ export type OrderSummary = {
   payment_method: PaymentMethod; shipping_cost: number | null; item_count: number; created_at: number
   /** Label status ids, one per set (Order Custom Labels); none where a set has no default and nobody chose. */
   labels: number[]
+  /** Some item is pre-order. */
+  preorder: boolean
 }
 
 export type OrderEvent = { type: string; detail: string; actor: string | null; at: number }
@@ -49,7 +51,14 @@ export type AdminOrderItem = {
   cost: number | null; grams: number; subtotal: number
   /** The bundle the item was bought in. */
   bundle: string | null
+  /** Pre Order estimate the item was sold with; null for ready stock. */
+  preorder: PreOrder | null
 }
+/**
+ * A pre-order's expected ready date (YYYY-MM-DD, store time zone): the latest of its items' dates and of payment +
+ * days. Null until paid when an item counts days; `days` is then the longest processing time.
+ */
+export type OrderPreOrder = { ready: string | null; days: number | null }
 /** The staff order detail. */
 export type AdminOrder = {
   number: string; invoiceUrl: string; createdAt: number; expiresAt: number | null; paidAt: number | null
@@ -71,6 +80,8 @@ export type AdminOrder = {
   labels: OrderLabel[]
   /** Null without digital items; otherwise when the Produk Digital email was last sent (null: not yet, until paid). */
   digital: { sentAt: number | null } | null
+  /** Null without pre-order items. */
+  preorder: OrderPreOrder | null
   events: OrderEvent[]
   printed: Record<PrintKind, boolean>
 }
@@ -306,7 +317,7 @@ export type OrderDiscount = { name: string; code: string; amount: number; shippi
 
 export type OrderCreated = { number: string; secret: string; url: string }
 
-export type StoreInvoiceItem = { name: string; variant: string; bundle: string | null; image: string | null; slug: string | null; qty: number; price: number; subtotal: number }
+export type StoreInvoiceItem = { name: string; variant: string; bundle: string | null; image: string | null; slug: string | null; qty: number; price: number; subtotal: number; preorder: PreOrder | null }
 export type StoreInvoice = {
   number: string; createdAt: number; expiresAt: number | null
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus
@@ -315,6 +326,8 @@ export type StoreInvoice = {
   shippingName: string; shippingEstimate: string; pickup: boolean
   paymentMethod: PaymentMethod
   items: StoreInvoiceItem[]
+  /** Null without pre-order items. */
+  preorder: OrderPreOrder | null
   subtotal: number; discount: number; discounts: OrderDiscount[]; shippingCost: number | null; uniqueCode: number; total: number | null; grams: number
   accounts: { id: number; bank: string; name: string; number: string }[]; instructions: string; codNote: string
   /** The buyer's latest payment report. */

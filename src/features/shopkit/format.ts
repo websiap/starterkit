@@ -1,5 +1,6 @@
 // Display formats shared by the admin and the storefront. Pure.
 import type { PreOrder } from './contract'
+import type { OrderPreOrder } from './order'
 
 const number = new Intl.NumberFormat('id-ID')
 
@@ -26,5 +27,12 @@ export function whatsappLink(phone: string, text?: string): string | null {
 /** The buyer's wording of an estimate: "Siap 7 hari setelah dibayar" or "Perkiraan siap 31 Jan 2027". */
 export function preorderLabel(preorder: PreOrder): string {
   if (preorder.days !== undefined) return `Siap ${preorder.days} hari setelah dibayar`
-  return `Perkiraan siap ${new Date(`${preorder.date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+  return `Perkiraan siap ${dateLabel(preorder.date)}`
 }
+
+/** An order's: "Perkiraan siap 15 Jan 2027", or "Siap 14 hari setelah dibayar" until it is paid. */
+export const orderReadyLabel = (preorder: OrderPreOrder) =>
+  preorder.ready !== null ? `Perkiraan siap ${dateLabel(preorder.ready)}` : `Siap ${preorder.days} hari setelah dibayar`
+
+/** "31 Jan 2027" for a YYYY-MM-DD date. */
+export const dateLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })

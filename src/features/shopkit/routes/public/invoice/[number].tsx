@@ -1,7 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { rupiah, whatsappLink } from '@/features/shopkit/format'
+import { orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type StoreInvoice } from '@/features/shopkit/order'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
 import type { InvoiceIsland } from '@/features/shopkit/site/InvoiceActions'
@@ -127,6 +127,11 @@ export const GET: Handler<Env> = async (c) => {
       <p class="mt-1 text-sm text-muted-foreground">Siapkan {rupiah(invoice.total ?? 0)} saat {invoice.pickup ? 'mengambil pesanan di toko' : 'pesanan sampai'}.{invoice.codNote && ` ${invoice.codNote}`}</p>
     </section>}
 
+    {invoice.preorder && !['cancelled', 'expired', 'rejected', 'failed', 'refunded'].includes(invoice.paymentStatus) && <section class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+      <h2 class="font-semibold">Pre Order · {orderReadyLabel(invoice.preorder)}</h2>
+      <p class="mt-1">Pesanan ini berisi produk pre-order. Semua barang dikirim setelah produk pre-order siap.</p>
+    </section>}
+
     <section class="rounded-xl border bg-card">
       <h2 class="border-b p-4 font-semibold">Pesanan</h2>
       <ul class="divide-y">{invoice.items.map((item) => <li class="flex gap-3 p-4 text-sm">
@@ -134,6 +139,7 @@ export const GET: Handler<Env> = async (c) => {
         <div class="min-w-0 flex-1">
           {item.slug ? <a href={`/produk/${item.slug}`} class="font-medium hover:underline">{item.name}</a> : <p class="font-medium">{item.name}</p>}
           <p class="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, `${item.qty} × ${rupiah(item.price)}`].filter(Boolean).join(' · ')}</p>
+          {item.preorder && <p class="text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(item.preorder)}</p>}
         </div>
         <p class="tabular-nums">{rupiah(item.subtotal)}</p>
       </li>)}</ul>
