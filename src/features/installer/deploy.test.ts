@@ -6,7 +6,7 @@ import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
 import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
 import { inspectInstalled, install, VECTORIZE_PERMISSION, type InstallHooks, type StepId } from './deploy/install'
 import { migrationsAfter, scriptMetadata, unsupportedBindings, VECTORIZE_INDEX, vectorizeIndexes, vectorizeIndexName } from './deploy/script'
-import { inspectToken, isActive, lostPermissions, merged, parseConnections, withConnection, type Connection } from './deploy/connections'
+import { inspectToken, isActive, lostPermissions, merged, parseConnections, selectAccount, withConnection, type Connection } from './deploy/connections'
 import { deriveVaultKey, newSalt, openVault, sealVault, WrongPassphrase } from './deploy/vault'
 import { kitData, makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
 import { readKit, saveKit, setupLink } from './deploy/kit'
@@ -676,6 +676,16 @@ describe('the member\'s Cloudflare connections', () => {
   const connection = (token: string, accounts: string[], changes: Partial<Connection> = {}): Connection => ({
     token: token.padEnd(24, 'x'), expiresAt: now + 3_600_000, via: 'token', remember: false, addedAt: now,
     accounts: accounts.map(id => ({ id, name: `akun ${id.slice(0, 1)}` })), can: Object.fromEntries(accounts.map(id => [id, all])), ...changes,
+  })
+
+  it('selects only an unambiguous account and never substitutes another for an explicit target', () => {
+    const one = connection('one', [ACCOUNT]).accounts
+    const both = connection('both', [ACCOUNT, OTHER]).accounts
+    expect(selectAccount([])).toBe('')
+    expect(selectAccount(one)).toBe(ACCOUNT)
+    expect(selectAccount(both)).toBe('')
+    expect(selectAccount(both, OTHER)).toBe(OTHER)
+    expect(selectAccount(one, OTHER)).toBe('')
   })
 
   it('keeps one token per account: a newer one takes the accounts it reaches from older ones', () => {

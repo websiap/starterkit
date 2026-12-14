@@ -140,19 +140,19 @@ function EmptyApps() {
     <CardContent className="space-y-5">
       <ol className="grid gap-3 text-sm sm:grid-cols-3">
         <li className="rounded-lg border bg-muted/30 p-3">
-          <p className="font-medium">1. Hubungkan Cloudflare</p>
-          <p className="mt-1 text-xs text-muted-foreground">Masuk dengan akun Cloudflare gratis Anda langsung dari browser.</p>
+          <p className="font-medium">1. Pilih aplikasi</p>
+          <p className="mt-1 text-xs text-muted-foreground">Lihat fitur dan persyaratannya di katalog Websiap.</p>
         </li>
         <li className="rounded-lg border bg-muted/30 p-3">
-          <p className="font-medium">2. Pilih aplikasi</p>
-          <p className="mt-1 text-xs text-muted-foreground">Pilih aplikasi siap pakai dan tentukan alamat web-nya.</p>
+          <p className="font-medium">2. Hubungkan Cloudflare</p>
+          <p className="mt-1 text-xs text-muted-foreground">Pilih akun tempat aplikasi dan data Anda disimpan.</p>
         </li>
         <li className="rounded-lg border bg-muted/30 p-3">
-          <p className="font-medium">3. Buat admin &amp; pakai</p>
-          <p className="mt-1 text-xs text-muted-foreground">Buka alamat aplikasi Anda dari HP atau laptop dan mulai gunakan.</p>
+          <p className="font-medium">3. Pasang dan mulai gunakan</p>
+          <p className="mt-1 text-xs text-muted-foreground">Tentukan alamat, lalu buat akun admin untuk aplikasi baru Anda.</p>
         </li>
       </ol>
-      <Button asChild size="lg" className="w-full sm:w-auto"><Link to="/app/pasang"><PackagePlus />Pasang aplikasi pertama</Link></Button>
+      <Button asChild size="lg" className="w-full sm:w-auto"><Link to="/app/pasang"><PackagePlus />Jelajahi aplikasi</Link></Button>
     </CardContent>
   </Card>
 }

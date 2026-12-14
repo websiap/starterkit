@@ -44,14 +44,16 @@ export async function startOAuth(clientId: string, resume: unknown = null) {
  * Back from Cloudflare (RETURN_PATH with `state` or `error`): exchanges the code for a token and clears the query from
  * the address bar. Null otherwise. Throws an Indonesian message when the user refused or the exchange failed.
  */
-export async function finishOAuth(clientId: string): Promise<{ token: NewToken; resume: unknown } | null> {
+export async function finishOAuth(clientId: string, onResume: (resume: unknown) => void): Promise<{ token: NewToken; resume: unknown } | null> {
   const params = new URLSearchParams(location.search)
   if (location.pathname !== RETURN_PATH || (!params.has('state') && !params.has('error'))) return null
   const pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as { verifier: string; state: string; resume: unknown } | null
   sessionStorage.removeItem(PENDING)
-  history.replaceState(null, '', RETURN_PATH)
+  history.replaceState(history.state, '', RETURN_PATH)
+  if (!pending || params.get('state') !== pending.state) throw new Error('Sesi login kedaluwarsa. Hubungkan lagi.')
+  onResume(pending.resume)
   if (params.get('error')) throw new Error(params.get('error') === 'access_denied' ? 'Izin ke akun Cloudflare ditolak.' : `Cloudflare menolak: ${params.get('error_description') ?? params.get('error')}`)
-  if (!pending || params.get('state') !== pending.state || !params.get('code')) throw new Error('Sesi login kedaluwarsa. Hubungkan lagi.')
+  if (!params.get('code')) throw new Error('Sesi login kedaluwarsa. Hubungkan lagi.')
   const response = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

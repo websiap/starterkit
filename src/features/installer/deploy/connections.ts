@@ -9,6 +9,13 @@ import { ok, relayClient, type Cf } from './cloudflare'
 import { deriveVaultKey, dropVaultKey, loadVaultKey, newSalt, openVault, saveVaultKey, sealVault, VAULT_ITERATIONS, WrongPassphrase } from './vault'
 
 export type Account = { id: string; name: string }
+
+/** A requested account is a constraint, not a preference. Otherwise let the member choose when ambiguous. */
+export function selectAccount(accounts: Account[], requested?: string) {
+  if (requested) return accounts.some(account => account.id === requested) ? requested : ''
+  return accounts.length === 1 ? accounts[0]!.id : ''
+}
+
 /**
  * What a token may do in one account, tested once when it is added: R2 (installing), KV (the kit), Zone (domains),
  * Vectorize (installing an app that uses it). A connection saved before Vectorize was tested lacks the key: unknown,

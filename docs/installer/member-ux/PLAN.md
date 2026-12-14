@@ -1,6 +1,6 @@
 # Member UX implementation plan
 
-**Status:** Phase 1 complete locally. Next: Phase 2, task 2.1. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
+**Status:** Phases 1–2 complete locally. Next: Phase 3, task 3.1. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
 
 Work on `usecase/installer`. Paths below are relative to `src/features/installer/` unless noted. Each phase should leave a usable member experience. Check off tasks only after verifying them; record evidence and limitations in the log.
 
@@ -20,11 +20,11 @@ Work on `usecase/installer`. Paths below are relative to `src/features/installer
 
 ## Phase 2 — Put discovery before authorization
 
-- [ ] **2.1 Catalog:** Start `/app/pasang` at the catalog. Use existing offer data for cards and details, screenshot fallback and prerequisites. Retain search, categories, ordering and scroll position. Do not call `loadRelease` just to preview an offer.
-- [ ] **2.2 Selection:** In `app/Installer.tsx`, separate preview from installation intent. Route `?app=` to details; preserve explicit upgrade targets, hidden installed apps, unavailable offers and OAuth `returnTo`. Prevent stale app/account configuration after switching selections.
-- [ ] **2.3 Connection:** On both desktop and mobile, prefer OAuth when appropriate; keep manual tokens available, explain first-time signup and expose cancellation/retry. Preserve account choice and resume the right step, without auto-installing.
-- [ ] **2.4 Completion:** Update setup, address, progress and success copy. Keep kit, backup and retry safeguards. Update the empty launcher steps in `app/Home.tsx` and the catalog label in `client.ts` in the same phase so they match the new order.
-- [ ] **Verify:** Browse with zero connections and inspect requests: no token prompt, Cloudflare call for discovery or ZIP download before proceeding. Exercise one and multiple accounts, cancellation, return from login, a hidden upgrade and a selected release withdrawn mid-flow. Verify a new install and an upgrade lead to different next actions using safe fixtures.
+- [x] **2.1 Catalog:** Start `/app/pasang` at the catalog. Use existing offer data for cards and details, screenshot fallback and prerequisites. Retain search, categories, ordering and scroll position. Do not call `loadRelease` just to preview an offer.
+- [x] **2.2 Selection:** In `app/Installer.tsx`, separate preview from installation intent. Route `?app=` to details; preserve explicit upgrade targets, hidden installed apps, unavailable offers and OAuth `returnTo`. Prevent stale app/account configuration after switching selections.
+- [x] **2.3 Connection:** On both desktop and mobile, prefer OAuth when appropriate; keep manual tokens available, explain first-time signup and expose cancellation/retry. Preserve account choice and resume the right step, without auto-installing.
+- [x] **2.4 Completion:** Update setup, address, progress and success copy. Keep kit, backup and retry safeguards. Update the empty launcher steps in `app/Home.tsx` and the catalog label in `client.ts` in the same phase so they match the new order.
+- [x] **Verify:** Browse with zero connections and inspect requests: no token prompt, Cloudflare call for discovery or ZIP download before proceeding. Exercise one and multiple accounts, cancellation, return from login, a hidden upgrade and a selected release withdrawn mid-flow. Verify a new install and an upgrade lead to different next actions using safe fixtures.
 
 ## Phase 3 — Make opening the app the default
 
@@ -51,3 +51,5 @@ Real OAuth, billing prompts and deployment require an explicitly authorized test
 - Added `bun run demo` (`17f61d6fe`): isolated, in-memory fixtures for six offers, four app states and account usage. See [README](../../../README.md) for URLs and limits.
 - Phase 1: replaced the catalog failure fallback with query retry, preserved filters and independent direct offer loading, moved connection ownership to the active task, and clarified token handling and R2 activation. Added a landing card regression assertion. `bun run check`, `bun run init-project --check` and `bun run test` passed (62 files, 591 passed, one skipped).
 - Browser: reproduced 503 → false empty and duplicate token inputs before the fix. Verified retry with preserved search/category, empty and filtered-empty, and a direct offer request during a catalog failure. Domain had one token field with disconnected, expired and simulated OAuth-only access; R2 notice appeared before OAuth. Checked both themes at 360×800 and 1280×800 for Domain and the R2 direct link. No real deployment, credentials, physical device or participant test.
+- Phase 2: catalog and detail drawer before account access, explicit install choice, OAuth-first connection with manual fallback, account-scoped configuration, updated navigation and onboarding. Regression test for ambiguous and missing target accounts in `deploy.test.ts`. Final `bun run check`, `bun run init-project --check` and standard `bun run test` passed (62 files, 592 passed, one skipped). One earlier targeted run hit a 5-second timeout in a landing test; the final run used normal timeouts.
+- Browser: 360×800 and 1280×800, light and dark, discovery without relay/ZIP calls, filter and scroll restoration, connection UI. Local Worker login → signup → selected detail with mock catalog; retry, empty and unavailable states. Isolated browser fixtures simulated multiple accounts, selection reset, missing target, OAuth denial/resume and management return, withdrawn offer, new install and hidden upgrade with public catalog unavailable. The last two used an in-memory ZIP and simulated relay; no real authorization, Cloudflare change or deployment.

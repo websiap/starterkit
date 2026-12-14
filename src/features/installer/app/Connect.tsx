@@ -4,7 +4,6 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { Check, ChevronRight, Copy, ExternalLink, KeyRound, Loader2, LogIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
-import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
@@ -139,7 +138,7 @@ function Permissions({ oauth }: { oauth: boolean }) {
     <summary className="flex cursor-pointer list-none items-center gap-1 select-none hover:text-foreground"><ChevronRight className="size-4 transition group-open:rotate-90" />Izin yang diminta</summary>
     <ul className="mt-2 list-disc space-y-1 pl-9">
       {oauth && <li><strong>Login Cloudflare</strong>: Workers Admin, R2, KV, Vectorize, dan membaca statistik akun. Cabut kapan saja di dasbor Cloudflare, <em>My Profile → Access Management → Connected Applications</em>.</li>}
-      <li><strong>API token</strong>: Workers Scripts, R2, Vectorize, dan KV edit; Account Settings dan Account Analytics read; Zone read, DNS edit, dan Workers Routes edit untuk domain sendiri. Link di atas sudah mengisinya; sebaiknya beri tanggal kedaluwarsa.</li>
+      <li><strong>API token</strong>: Workers Scripts, R2, Vectorize, dan KV edit; Account Settings dan Account Analytics read; Zone read, DNS edit, dan Workers Routes edit untuk domain sendiri. Tautan pembuatan token sudah mengisi izin ini. Sebaiknya beri tanggal kedaluwarsa.</li>
       <li>{TOKEN_NOTICE}</li>
     </ul>
   </details>
@@ -147,14 +146,14 @@ function Permissions({ oauth }: { oauth: boolean }) {
 
 /**
  * "Hubungkan Cloudflare": OAuth (an hour, never remembered) and an API token made with the prefilled link (it may go
- * into the vault), side by side. `apiOnly` when the action needs the token's zone permissions, which OAuth does not ask for.
+ * into the vault). `apiOnly` when the action needs the token's zone permissions, which OAuth does not ask for.
  */
 export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = false }: { config: InstallerConfig; onConnected: (token: NewToken) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted; apiOnly?: boolean }) {
   const tokenId = useId()
   const rememberId = useId()
   const [token, setToken] = useState('')
   const [remember, setRemember] = useState(false)
-  const [showTokenMobile, setShowTokenMobile] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
   const vault = useVault()
   const oauth = !!config.oauthClientId && !apiOnly
   function submit(event: FormEvent) {
@@ -163,28 +162,22 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
   }
   const card = 'flex flex-col gap-3 rounded-lg border p-4'
   return <div className="space-y-3">
-    <div className={oauth ? 'grid gap-3 md:grid-cols-2' : ''}>
-      {oauth && <div className={`${card} border-primary/30 bg-primary/[0.02]`}>
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="flex items-center gap-2 font-medium"><LogIn className="size-4" />Login Cloudflare</h3>
-            <Badge variant="secondary" className="text-[11px]">Direkomendasikan · 1 klik</Badge>
-          </div>
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
-            <li>Paling cepat, cukup izinkan di Cloudflare</li>
-            <li>Berlaku satu jam, hanya di tab ini</li>
-            <li>Alamat di subdomain workers.dev</li>
-          </ul>
-        </div>
-        <Button className="mt-auto w-full sm:w-auto sm:self-start" disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Hubungkan</Button>
-      </div>}
-
-      {oauth && !showTokenMobile && <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 w-full justify-between py-2.5 text-left whitespace-normal md:hidden" onClick={() => setShowTokenMobile(true)}>
-        <span className="flex min-w-0 items-center gap-2"><KeyRound className="size-4 shrink-0" /><span>Atau pakai API token (domain sendiri / sinkronisasi)</span></span>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-      </Button>}
-
-      <form className={`${card} ${oauth && !showTokenMobile ? 'hidden md:flex' : ''}`} onSubmit={submit}>
+    <div className="space-y-3">
+      {oauth && <>
+        <p className="text-sm">Anda akan diminta memberi izin di Cloudflare. Koneksi berlaku satu jam, hanya di tab ini.</p>
+        <Button className="min-h-11 w-full whitespace-normal sm:w-auto" disabled={busy} onClick={() => {
+          setBusy(true)
+          void startOAuth(config.oauthClientId!, resume).catch(() => {
+            setBusy(false)
+            toast.error('Tidak bisa memulai login Cloudflare. Coba lagi atau gunakan API token.')
+          })
+        }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Lanjutkan ke Cloudflare</Button>
+      </>}
+      <p className="text-sm text-muted-foreground">Belum punya akun Cloudflare? <a className="whitespace-nowrap underline" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">Daftar gratis</a></p>
+      {oauth && <button type="button" className="flex min-h-10 items-center gap-1 text-left text-sm font-medium" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+        <ChevronRight className={advanced ? 'size-4 rotate-90' : 'size-4'} />Pilihan lanjutan: API token
+      </button>}
+      {(!oauth || advanced) && <form className={card} onSubmit={submit}>
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 font-medium"><KeyRound className="size-4" />API token</h3>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
@@ -215,7 +208,7 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
           <Label htmlFor={rememberId} className="font-normal">Pakai juga di perangkat lain</Label>
         </div>
           : <p className="text-xs text-muted-foreground">Token hilang saat tab ditutup. Untuk memakainya juga di perangkat lain, aktifkan sinkronisasi di halaman <Link className="underline" to="/app/akun">Akun Cloudflare</Link>.</p>}
-      </form>
+      </form>}
     </div>
     <Permissions oauth={oauth} />
   </div>

@@ -95,7 +95,7 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
     <div class="app-body">
       <h3 class="app-title"><span class="app-icon"><Icon icon={app.icon} size={20} /></span>{app.title}</h3>
       {app.description && <p class="app-text">{app.description}</p>}
-      <p class="app-meta">Versi {app.version}{app.r2Buckets.length || app.vectorize?.length ? '.' : ''}{app.r2Buckets.length ? ` ${R2_NOTICE}` : ''}{app.vectorize?.length ? ' Memakai pencarian Vectorize.' : ''}</p>
+      <p class="app-meta">Versi {app.version}{app.r2Buckets.length || app.vectorize?.length ? '.' : ''}{app.r2Buckets.length ? ` ${R2_NOTICE}` : ''}{app.vectorize?.length ? ' Pencarian memerlukan izin untuk mengelola indeks Cloudflare Vectorize.' : ''}{!app.worker.freePlan && ' Ukuran aplikasi ini melebihi batas paket gratis Workers.'}</p>
       <a class="button button-small" href={installHref(app.usecase, signedIn)}>Pasang {app.title}</a>
     </div>
   </li>
@@ -104,7 +104,7 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
 const FAQ: [string, string][] = [
   ['Apakah ini aplikasi Android? Perlu diunduh?', 'Bukan, dan tidak perlu. Ini aplikasi web: dibuka lewat browser seperti Chrome atau Safari, dengan alamatnya sendiri, seperti membuka website. Bisa di HP Android, iPhone, tablet, maupun laptop, tanpa Play Store atau App Store.'],
   ['Aplikasinya berjalan di mana?', 'Di akun Cloudflare Anda. Cloudflare adalah perusahaan infrastruktur internet yang menjalankan aplikasi Anda 24 jam dan menyimpan datanya. Akunnya milik Anda, dan paket gratisnya cukup untuk pemakaian keluarga, usaha kecil, dan komunitas.'],
-  ['Apakah saya perlu bisa coding?', 'Tidak. Anda membuat akun di sini, menghubungkan akun Cloudflare, lalu menekan Pasang. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
+  ['Apakah saya perlu bisa coding?', 'Tidak. Pilih aplikasi, masuk ke Websiap, lalu hubungkan akun Cloudflare untuk memasangnya. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
   ['Berapa biayanya?', 'Memasang lewat Websiap gratis. Cloudflare menyediakan kuota gratis. Layanan tambahan atau pemakaian di luar kuota bisa dikenai biaya sesuai paket Anda.'],
   ['Perlu kartu kredit?', 'Tidak untuk akun Cloudflare gratis. Aplikasi yang menyimpan berkas, seperti foto atau lampiran, memakai penyimpanan R2. R2 punya kuota gratis, tetapi Cloudflare meminta metode pembayaran sebelum mengaktifkannya. Kartu aplikasi di atas menyebutkan bila aplikasinya memakai R2.'],
   ['Saya belum punya akun Cloudflare.', 'Buat gratis di cloudflare.com dengan email. Tidak perlu punya domain: aplikasi mendapat alamat seperti keluarga.nama-akun.workers.dev, dan Anda bisa memasang domain sendiri nanti.'],
@@ -187,16 +187,16 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
         </div>
         <ol class="steps">
           <li>
-            <h3>Buat akun di sini</h3>
-            <p>Cukup nama pengguna dan kata sandi. Akun ini mengingat aplikasi yang sudah Anda pasang.</p>
+            <h3>Pilih aplikasi</h3>
+            <p>Lihat fitur dan persyaratannya, lalu masuk ke Websiap untuk mengelola pemasangan.</p>
           </li>
           <li>
             <h3>Hubungkan akun Cloudflare</h3>
             <p>Di sinilah aplikasi Anda berjalan dan datanya disimpan. Daftar gratis cukup dengan email, lalu beri izin memasang aplikasi.</p>
           </li>
           <li>
-            <h3>{tight('Pilih aplikasi, lalu pasang')}</h3>
-            <p>Beberapa menit kemudian Anda mendapat alamatnya dan menjadi admin pertamanya.</p>
+            <h3>Pasang dan buat admin</h3>
+            <p>Tentukan alamat web, pasang aplikasi, lalu buat akun admin pertama untuk aplikasi itu.</p>
           </li>
         </ol>
         <ul class="gains">
