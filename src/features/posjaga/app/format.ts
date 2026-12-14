@@ -28,10 +28,12 @@ export function duration(seconds: number): string {
   return hours ? (rest ? `${hours} jam ${rest} mnt` : `${hours} jam`) : `${rest} mnt`
 }
 /** When a shift was due to end: the first time of day `ends` after it started. */
-export function dueAt(shift: { started_at: number; ends: string }): number {
+export function dueAt(shift: { started_at: number; starts: string; ends: string }): number {
   const date = new Date(shift.started_at * 1000)
   date.setHours(Number(shift.ends.slice(0, 2)), Number(shift.ends.slice(3)), 0, 0)
   if (date.getTime() <= shift.started_at * 1000) date.setDate(date.getDate() + 1)
+  // A slot of a whole day, started a little early: its end is tomorrow's, not the one minutes away.
+  if (shift.starts === shift.ends && date.getTime() - shift.started_at * 1000 < 12 * 3_600_000) date.setDate(date.getDate() + 1)
   return Math.floor(date.getTime() / 1000)
 }
 export const mapLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`

@@ -5,7 +5,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 ## Where things stand (2026-12-14)
 
 - Phases 0 to 5 are built: the server, the offline outbox, the officer's app, and the admin's pages. `bun run check`,
-  `bun run test`, and `bun run build` pass. The branch is on GitHub; nothing is deployed.
+  `bun run test`, and `bun run build` pass. Version 0.1.0 is tagged (`posjaga/v0.1.0`);
+  nothing is deployed. After it came the automatic split of the schedule, which is not released yet.
 - M1 and M2 (pull requests 19 and 20) are on `main`, and this branch is synced with it.
 - Browser checks are done (PLAN, log): both areas, offline use and sending afterwards, refused work, a session that ended,
   two officers on one phone, photos, a recording, printing, and deleting reports. The microphone and

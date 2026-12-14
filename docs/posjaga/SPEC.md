@@ -35,9 +35,12 @@ Steps and status: [PLAN.md](./PLAN.md). Where the work stands: [HANDOFF.md](./HA
 
 - An officer has at most one open (`draft`) shift. It is identified by its id, never by a calendar date, so a night
   shift that crosses 00:00 stays one shift.
-- **Schedule**: 1–6 slots `{ id, name, starts, ends }`, times `HH:MM`; `ends <= starts` means the next day. Names are at
-  most 30 characters, start and end differ, and slots may not overlap. Default: Pagi 06:00–14:00, Siang 14:00–22:00,
-  Malam 22:00–06:00.
+- **Schedule**: 1–6 slots `{ id, name, starts, ends }`, times `HH:MM`, names of at most 30 characters. The post is always
+  guarded: each slot ends when the next one starts, and a single slot lasts the whole day (`ends` equal to `starts`).
+  Default: Pagi 06:00–14:00, Siang 14:00–22:00, Malam 22:00–06:00.
+- The admin does not type a schedule: they pick 1 to 4 shifts and when the first starts, and `splitDay` fills in names and
+  equal hours. Names and start times can then be changed; end times follow. A schedule saved with gaps (version 0.1.0)
+  keeps working and is joined when an admin next saves it.
 - The start screen proposes the slot running now, or the next one in a gap. The officer may pick another.
 - **A shift copies the slot's name and hours when it starts.** Later schedule changes never alter a report. The op
   carries the device's copy of the slot: the server uses its current schedule first, then that copy when the slot was

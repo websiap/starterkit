@@ -55,14 +55,14 @@ describe('shifts and operations', () => {
     const { admin, budi, sari } = await world()
     const night = { id: 'malam', name: 'Malam', starts: '22:00', ends: '06:00' }
     const shift = await startShift(budi, at(-8 * 3600), night)
-    const saved = await call('/api/admin/posjaga/schedule', { method: 'PUT', cookie: admin, body: { slots: [{ id: 'pagi', name: 'Siaga', starts: '07:00', ends: '19:00' }] } })
+    const saved = await call('/api/admin/posjaga/schedule', { method: 'PUT', cookie: admin, body: { slots: [{ id: 'pagi', name: 'Siaga', starts: '07:00', ends: '07:00' }] } })
     expect(saved.status).toBe(200)
     await done(budi, ...fill(shift), submit(shift))
     expect(await get<Report>(admin, `/api/admin/posjaga/reports/${shift}`)).toMatchObject({ slot_name: 'Malam', starts: '22:00', ends: '06:00' })
     // The device still had the old schedule: a slot that exists takes today's name, a removed one the device's copy.
     await startShift(sari)
     await startShift(budi, at(), night)
-    expect((await stateOf(sari)).shift).toMatchObject({ slot_name: 'Siaga', ends: '19:00' })
+    expect((await stateOf(sari)).shift).toMatchObject({ slot_name: 'Siaga', ends: '07:00' })
     expect((await stateOf(budi)).shift?.slot_name).toBe('Malam')
   })
 

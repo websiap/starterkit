@@ -100,3 +100,5 @@ Independent of phases 1–3; must be done before phase 6.
   guest's name, date filters that could not be typed in, unreadable prints in dark mode, and filters wider than a phone.
   The recorder and speech-to-text were checked with made-up input, not a microphone; the camera button opens the camera
   chooser.
+- 2026-12-14: Version 0.1.0 tagged. After it: the schedule is split automatically (the user chose even splitting and a post
+  guarded for 24 hours); checked in ego-browser.

@@ -43,11 +43,10 @@ export function slotAt(schedule: Slot[], date: Date): Slot | null {
   return schedule.find((slot) => offsetIn(slot, minute) !== null) ?? [...schedule].sort((a, b) => wait(a) - wait(b))[0] ?? null
 }
 
-const overlap = (a: Slot, b: Slot) => offsetIn(b, toMinutes(a.starts)) !== null || offsetIn(a, toMinutes(b.starts)) !== null
-
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const CONTROL = /[\x00-\x1f\x7f]/
 
+/** `ends` equal to `starts` is a whole day. */
 export function checkSlot(input: unknown): Slot | string {
   const { id, name, starts, ends } = record(input)
   if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id)) return 'ID shift tidak valid.'
@@ -55,11 +54,34 @@ export function checkSlot(input: unknown): Slot | string {
   const label = name.trim()
   if (typeof starts !== 'string' || !TIME.test(starts)) return `Jam mulai shift ${label} tidak valid.`
   if (typeof ends !== 'string' || !TIME.test(ends)) return `Jam selesai shift ${label} tidak valid.`
-  if (starts === ends) return `Jam mulai dan selesai shift ${label} tidak boleh sama.`
   return { id, name: label, starts, ends }
 }
 
-/** A whole schedule: 1–6 slots with their own ids and names and no shared hours, ordered by start. */
+const byStart = (a: Slot, b: Slot) => toMinutes(a.starts) - toMinutes(b.starts)
+
+/** The slots, in the order given, each ending where the next one of the day starts: the post is never unguarded. */
+export function connect(slots: Slot[]): Slot[] {
+  const day = [...slots].sort(byStart)
+  return slots.map((slot) => ({ ...slot, ends: day[(day.indexOf(slot) + 1) % day.length]!.starts }))
+}
+
+/** The most slots `splitDay` makes; more can only be found in a schedule saved another way. */
+export const MAX_SPLIT = 4
+const SPLIT_NAMES = [['Harian'], ['Pagi', 'Malam'], ['Pagi', 'Siang', 'Malam'], ['Pagi', 'Siang', 'Malam', 'Dini hari']]
+/** A day in `count` (1 to 4) equal slots, the first one given starting at `starts`. Names follow the time of day, which begins at 04:00. */
+export function splitDay(count: number, starts: string): Slot[] {
+  const times = Array.from({ length: count }, (_, index) => (toMinutes(starts) + (index * 1440) / count) % 1440)
+  const sinceDawn = (minute: number) => (minute - 240 + 1440) % 1440
+  const day = [...times].sort((a, b) => sinceDawn(a) - sinceDawn(b))
+  const two = (value: number) => String(value).padStart(2, '0')
+  return connect(times.map((minute) => {
+    const name = SPLIT_NAMES[count - 1]![day.indexOf(minute)]!
+    // An id from the name: reports of "Pagi" stay together in the filter when the schedule is split anew.
+    return { id: name.toLowerCase().replace(' ', '-'), name, starts: `${two(Math.floor(minute / 60))}:${two(minute % 60)}`, ends: '' }
+  }))
+}
+
+/** A whole schedule: 1–6 slots with their own ids and names that follow each other for 24 hours, ordered by start. */
 export function checkSchedule(input: unknown): Slot[] | string {
   if (!Array.isArray(input) || !input.length) return 'Jadwal minimal berisi 1 shift.'
   if (input.length > 6) return 'Jadwal maksimal 6 shift.'
@@ -69,11 +91,14 @@ export function checkSchedule(input: unknown): Slot[] | string {
     if (typeof slot === 'string') return slot
     if (slots.some((other) => other.id === slot.id)) return 'ID shift tidak boleh sama.'
     if (slots.some((other) => other.name.toLowerCase() === slot.name.toLowerCase())) return `Nama shift ${slot.name} dipakai dua kali.`
-    const clash = slots.find((other) => overlap(other, slot))
-    if (clash) return `Jam shift ${slot.name} bertabrakan dengan shift ${clash.name}.`
+    const twin = slots.find((other) => other.starts === slot.starts)
+    if (twin) return `Shift ${twin.name} dan ${slot.name} punya jam mulai yang sama.`
     slots.push(slot)
   }
-  return slots.sort((a, b) => toMinutes(a.starts) - toMinutes(b.starts))
+  slots.sort(byStart)
+  const gap = connect(slots).findIndex((slot, index) => slot.ends !== slots[index]!.ends)
+  if (gap !== -1) return `Jadwal harus menyambung 24 jam. Shift ${slots[gap]!.name} harus selesai saat shift ${slots[(gap + 1) % slots.length]!.name} mulai.`
+  return slots
 }
 
 // Report sections --------------------------------------------------------------------------------------------------
