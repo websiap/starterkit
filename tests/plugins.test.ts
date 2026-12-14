@@ -9,6 +9,7 @@ import { WriteLock } from '@/server/lock'
 import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
+import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import type { Env } from '@/server/types'
 import { accountRoleLabel, areaLayout, clientHooks, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
@@ -46,6 +47,17 @@ describe('resolvePlugins', () => {
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['b'] }), definePlugin({ name: 'b', after: ['a'] })))).toThrow(/cycle.*a, b/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['nope'] })))).toThrow(/unknown plugin "nope"/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
+  })
+
+  it('accepts serverApi rootPaths that are single segments, outside the starter\'s own paths, claimed by one plugin', () => {
+    const api = (...list: Plugin[]) => () => resolvePlugins(modules(...list))
+    const vault = (rootPaths: string[]) => definePlugin({ name: 'vault', serverApi: { prefix: '/api/vault', rootPaths } })
+    expect(api(vault(['api', 'identity', 'notifications', 'config', 'icons']))).not.toThrow()
+    for (const bad of ['app', 'admin', 'login', 'setup', 'signup', 'password', 'recover', 'mcp', 'oauth', '.well-known', 'assets', 'src', 'a/b', '', 'Identity']) {
+      expect(api(vault([bad])), bad).toThrow(/rootPaths/)
+    }
+    const other = definePlugin({ name: 'other', serverApi: { prefix: '/api/other', rootPaths: ['identity'] } })
+    expect(api(vault(['identity']), other)).toThrow(/rootPaths.*identity.*vault/)
   })
 
   it('accepts a serverApi prefix inside /api only, outside /api/auth and /api/admin', () => {
@@ -600,5 +612,59 @@ describe('serverApiCors', () => {
     const parent = await app.request('/api/v1/ok', preflight)
     expect(parent.status).toBe(204)
     expect(parent.headers.get('Access-Control-Allow-Origin')).toBe('*')
+  })
+})
+
+describe('rootPathRewriter', () => {
+  const route = (plugin: string, path: string) => ({ path, file: `/src/features/${plugin}/routes/x.ts` })
+  const routes = [
+    route('notes', '/api/notes/:id'), route('notes', '/api/notes'), route('core', '/api/version'),
+    route('vault', '/api/vault/api/sync'), route('cms', '/about'),
+  ]
+  const apis = [
+    { plugin: 'vault', prefix: '/api/vault', rootPaths: ['api', 'identity', 'config'] },
+    { plugin: 'pay', prefix: '/api/pay', rootPaths: [] },
+  ]
+  const rewrite = rootPathRewriter(apis, routes)
+
+  it('serves a listed top-level path from the plugin\'s prefix', () => {
+    expect(rewrite('/identity/connect/token')).toBe('/api/vault/identity/connect/token')
+    expect(rewrite('/identity')).toBe('/api/vault/identity')
+    expect(rewrite('/config')).toBe('/api/vault/config')
+    expect(rewrite('/api/sync')).toBe('/api/vault/api/sync')
+    expect(rewrite('/api/accounts/profile')).toBe('/api/vault/api/accounts/profile')
+  })
+
+  it('leaves paths of other plugins, prefixes, and unlisted segments alone', () => {
+    for (const path of ['/api/notes', '/api/notes/5', '/api/version', '/api/pay/hook', '/api/vault/api/sync', '/api/vault',
+      '/about', '/app', '/notifications/hub', '/', '/api', '/identityx/a']) expect(rewrite(path), path).toBeNull()
+  })
+
+  it('leaves everything under a segment another plugin answers with a parameter', () => {
+    const wide = rootPathRewriter(apis, [route('any', '/api/:anything')])
+    expect(wide('/api/sync')).toBeNull()
+    expect(wide('/identity/connect/token')).toBe('/api/vault/identity/connect/token')
+  })
+
+  it('rewrites nothing without rootPaths (the default)', () => {
+    const none = rootPathRewriter([{ plugin: 'pay', prefix: '/api/pay', rootPaths: [] }], routes)
+    expect(none('/api/sync')).toBeNull()
+  })
+
+  it('withRootPaths passes the request on with the new path, keeping method, headers, query, and body', async () => {
+    let seen: Request | undefined
+    const fetch = withRootPaths(async (request: Request) => { seen = request; return new Response('ok') }, rewrite)
+    await fetch(new Request('https://host.example/identity/connect/token?x=1', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Device-Type': '3' }, body: 'grant_type=password',
+    }))
+    expect(new URL(seen!.url).pathname).toBe('/api/vault/identity/connect/token')
+    expect(new URL(seen!.url).search).toBe('?x=1')
+    expect(seen!.method).toBe('POST')
+    expect(seen!.headers.get('Device-Type')).toBe('3')
+    expect(await seen!.text()).toBe('grant_type=password')
+
+    const untouched = new Request('https://host.example/app')
+    await fetch(untouched)
+    expect(seen).toBe(untouched)
   })
 })
