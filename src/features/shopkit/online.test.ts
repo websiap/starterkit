@@ -173,6 +173,47 @@ describe('pembayaran online', () => {
     expect(await inMain((sql) => sql.exec('SELECT 1 FROM shopkit_online_payments WHERE check_at IS NOT NULL').toArray())).toEqual([])
   })
 
+  it('keeps asking while Duitku does not answer, tells staff, and still finds the payment later', async () => {
+    const { o } = await started()
+    status = 'down'
+    for (let i = 0; i < 8; i++) {
+      await inMain((sql) => sql.exec('UPDATE shopkit_online_payments SET check_at = 1'))
+      await runAlarm()
+    }
+    expect((await payments())[0]!.status).toBe('pending')
+    const next = await inMain((sql) => sql.exec<{ check_at: number }>('SELECT check_at FROM shopkit_online_payments').one().check_at)
+    expect(next - Date.now()).toBeLessThanOrEqual(60 * 60_000)
+    expect((await detail(o)).events.filter((e) => e.type === 'online_unchecked')).toHaveLength(1)
+    // The buyer's Cek Status still asks about it.
+    status = { statusCode: '00', amount: '60000' }
+    expect(await (await online(o, { check: true })).json()).toEqual({ settled: true })
+    expect((await detail(o)).paymentStatus).toBe('paid')
+  })
+
+  it('tells staff when a payment for an expired order takes stock that was sold since', async () => {
+    const { o } = await started()
+    await inMain((sql) => { sql.exec('UPDATE shopkit_orders SET expires_at = 1'); sql.exec('UPDATE shopkit_online_payments SET check_at = 1, expires_at = 1') })
+    status = 'down'
+    await runAlarm()
+    expect((await detail(o)).paymentStatus).toBe('expired')
+    await inMain((sql) => { sql.exec('UPDATE shopkit_stock_rules SET stock = 0'); sql.exec('UPDATE shopkit_online_payments SET check_at = 1') })
+    status = { statusCode: '00', amount: '60000' }
+    await runAlarm()
+    const paid = await detail(o)
+    expect(paid.paymentStatus).toBe('paid')
+    expect(await stock()).toBe(-1)
+    expect(paid.events.find((e) => e.type === 'online_oversold')?.detail).toContain('stok -1')
+  })
+
+  it('says nothing about stock when the order still had it', async () => {
+    const { o, id } = await started()
+    status = { statusCode: '00', amount: '60000' }
+    await callback(id)
+    const paid = await detail(o)
+    expect(paid.paymentStatus).toBe('paid')
+    expect(paid.events.some((e) => e.type === 'online_oversold')).toBe(false)
+  })
+
   it('never drops money that does not fit: wrong total, cancelled order, second payment', async () => {
     const { o, id } = await started()
     status = { statusCode: '00', amount: '60000' }

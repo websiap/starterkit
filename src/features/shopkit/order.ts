@@ -269,6 +269,8 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan', digital_sent: 'Produk digital dikirim',
   online_failed: 'Halaman pembayaran online gagal dibuka', online_mismatch: 'Pembayaran online tidak sesuai total', online_late: 'Dibayar online setelah order dibatalkan',
   online_extra: 'Pembayaran online diterima lagi: kembalikan ke pembeli',
+  online_unchecked: 'Status pembayaran online belum bisa dicek ke Duitku: cek di dashboard Duitku',
+  online_oversold: 'Dibayar online setelah expired: stok jadi minus',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */

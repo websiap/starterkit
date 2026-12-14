@@ -19,7 +19,10 @@ const MINUTE = 60_000
 const ORDER_LIMIT = 20
 const START_LIMIT = 10
 const CHECK_LIMIT = 30
-/** How often the alarm asks again when Duitku does not answer, 10 minutes longer each time. */
+/**
+ * When Duitku does not answer, the alarm asks again 10 minutes later, then 20, and so on up to an hour, and keeps
+ * asking: only Duitku's own answer may close a transaction. At this many unanswered checks the order notes it for staff.
+ */
 const CHECKS = 6
 
 const TOO_MANY = { status: 429 as const, error: 'Terlalu banyak percobaan. Coba lagi nanti.' }
@@ -101,6 +104,9 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
       // Staff may have changed the method after the page was opened: what was paid decides.
       sql.exec(`UPDATE shopkit_orders SET payment_method = 'online', unique_code = 0, total = ? WHERE id = ?`, total, order.id)
       markPaid(sql, order, detail, null, notify, now)
+      // An order that expired meanwhile gave its stock back, which may have been sold since: staff must know.
+      const short = oversold(sql, order.id)
+      if (short.length) log(sql, order.id, 'online_oversold', short.join(', '))
     } else if (order.payment_status === 'cancelled' || order.payment_status === 'rejected') {
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
         `Dibayar ${rupiah(result.amount)} secara online setelah pesanan dibatalkan.`, now, now, order.id)
@@ -112,6 +118,13 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
     else log(sql, order.id, 'online_extra', detail)
     queueOrderMail(sql, 'staff_online_paid', order.number, notify)
   })
+}
+
+/** The order's tracked stock that is now below zero, as "name (variant): stok n". */
+function oversold(sql: SqlStorage, orderId: number): string[] {
+  return sql.exec<{ name: string; variant: string; stock: number }>(`SELECT DISTINCT i.name, i.variant, r.stock FROM shopkit_order_items i
+    JOIN shopkit_products p ON p.id = i.product_id AND p.track_stock = 1 JOIN shopkit_stock_rules r ON r.id = i.stock_rule_id
+    WHERE i.order_id = ? AND r.stock < 0 ORDER BY i.position`, orderId).toArray().map((r) => `${r.name}${r.variant ? ` (${r.variant})` : ''}: stok ${r.stock}`)
 }
 
 const byOrderId = (sql: SqlStorage, id: string) => sql.exec<Payment>('SELECT * FROM shopkit_online_payments WHERE merchant_order_id = ?', id).toArray()[0]
@@ -165,10 +178,16 @@ export async function checkDue(ctx: RpcContext) {
     await ctx.write(() => {
       const now = Date.now()
       if (result?.ok && result.state !== 'pending') return applyTransaction(storage, payment.id, result)
-      const over = payment.expires_at <= now
-      // Still pending after its time is over: nobody paid. (A late callback still settles it.)
-      if ((result?.ok && over) || payment.checks + 1 >= CHECKS) sql.exec(`UPDATE shopkit_online_payments SET status = 'expired', check_at = NULL WHERE id = ? AND status = 'pending'`, payment.id)
-      else sql.exec('UPDATE shopkit_online_payments SET checks = checks + 1, check_at = ? WHERE id = ?', result?.ok ? payment.expires_at + MINUTE : now + (payment.checks + 1) * 10 * MINUTE, payment.id)
+      if (result?.ok) {
+        // Duitku says still pending: after its time is over nobody paid. (A late callback still settles it.)
+        if (payment.expires_at <= now) sql.exec(`UPDATE shopkit_online_payments SET status = 'expired', check_at = NULL WHERE id = ? AND status = 'pending'`, payment.id)
+        else sql.exec('UPDATE shopkit_online_payments SET check_at = ? WHERE id = ?', payment.expires_at + MINUTE, payment.id)
+        return
+      }
+      // No answer proves nothing: the transaction stays open, asked again later, never given up on.
+      const checks = payment.checks + 1
+      sql.exec('UPDATE shopkit_online_payments SET checks = ?, check_at = ? WHERE id = ?', checks, now + Math.min(checks, CHECKS) * 10 * MINUTE, payment.id)
+      if (checks === CHECKS) log(sql, payment.order_id, 'online_unchecked', `${payment.merchant_order_id}: ${result?.error ?? 'Duitku belum diatur.'}`)
     })
   }
 }

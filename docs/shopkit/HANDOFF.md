@@ -22,7 +22,7 @@ Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.t
 and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
 Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
 order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 10 is done (Laporan Penjualan, per-product report, Home figures, CSV/XLSX export); products that orders name are archived instead of deleted. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-`check` and `test` are green (811 passed, 7 skipped).
+`check` and `test` are green (814 passed, 7 skipped).
 
 ## Next
 
@@ -30,7 +30,11 @@ Phase 12 steps 7 (Bundle), 8 (Hak Akses staf), 9 (Halaman Tambahan), and 10 (Pem
 (`adminAccess`, `navVisible`) are on `main` (pull request #17, merged). Duitku still needs
 one real sandbox payment with the user's own merchant code and API key (Pengaturan aplikasi); the callback only reaches a
 deployed Worker, locally the buyer's return or Cek Status settles the order. Local order TB-261213000009 is an unpaid online
-one (made with a fake key, since removed). Next: let the user pick from "Later" in PLAN.md.
+one (made with a fake key, since removed). After a review (2026-12-14), the alarm never gives up on a transaction
+Duitku does not answer (it asks again up to hourly and notes `online_unchecked` on the order after 6 tries), and a
+payment that revives an expired order notes `online_oversold` when its stock went below zero. Known, left as is: two
+simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
+pending report accepted. Next: let the user pick from "Later" in PLAN.md.
 A new `/api/admin/shopkit` route needs a rule in `permissions.ts`. Local staff account `kasir` is a limited one for checks.
 Phase 11 (Import from Berdu) is put
 off by the user. Local data now holds three pages (Tentang Kami, Cara Order, Khusus Agen), the bundle Paket Outfit Santai, the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer

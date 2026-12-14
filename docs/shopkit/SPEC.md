@@ -342,6 +342,9 @@ Decided 2026-12-12: bank transfer only in the core (plus Bayar di Tempat for own
   Belum Dibayar).
 - **Pembayaran Online** (Duitku, `duitku.ts`, `online.ts`): no kode unik, at least Rp10.000. A signed callback, the buyer's
   return, or the alarm leads to a status question to Duitku; only its answer marks the order Terbayar.
+  Only Duitku's answer closes a transaction: while it does not answer, the alarm keeps asking (up to hourly) and notes
+  it on the order after 6 tries. A payment for an expired order still makes it Terbayar; stock that goes below zero is
+  noted on the order.
 - **Later**: automatic matching with a QRIS bridge.
 
 ## Import and export (migration from Berdu)
