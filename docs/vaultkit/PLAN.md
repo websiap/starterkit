@@ -24,21 +24,23 @@ Rules for every step:
 - [x] Review of NodeWarden against the starter and the `usecase/*` branches.
 - [x] Spike: the `bw` CLI against a plugin under `/api/bw` ([SPIKE.md](./SPIKE.md)).
 - [x] Write SPEC, PLAN, HANDOFF.
-- [ ] User reviews SPEC and PLAN and answers open decisions 1–2 (SPEC "Open decisions").
+- [x] Review of SPEC and PLAN; findings folded in (see Log).
+- [ ] User confirms open decisions 1–2 (SPEC "Open decisions").
 
-### 1. Changes on `main` (gate)
+### 1. Real clients without CORS (go/no-go)
+The biggest unknown (SPIKE finding 4) does not depend on the `main` change, so it comes first.
+- [ ] Deploy a test Worker (user's account, user's go-ahead) or run a tunnel. Record which.
+- [ ] One desktop client, Android and/or iOS: server URL with `/api/bw`, log in, create, edit, sync on a second
+  device. Record versions and results in SPEC "Compatibility".
+- [ ] Decide go/no-go with the user. On no-go, record why in Log and stop.
+
+### 2. CORS change on `main`, then the browser extension
 On a `feat/server-api-cors-headers` branch from `main`, with the starter's own tests. PR to `main` waits for the user.
 - [ ] `serverApi.cors` takes `{ allowHeaders }` (default unchanged). Tests in `tests/` with a synthetic plugin. README
   and `docs/plugins/SPEC.md` updated.
-- [ ] A route file may export a larger JSON body limit (default 512 KB unchanged). Tests, README, plugin SPEC.
 - [ ] `check-branches` green, PR merged by the user. Then `bun run sync-main` on `usecase/vaultkit`. Drop `.fails`
   from the extension preflight test and extend `cors` in `plugin.ts` with Bitwarden's headers.
-
-### 2. Real clients (go/no-go)
-- [ ] Deploy a test Worker (user's account, user's go-ahead) or run a tunnel. Record which.
-- [ ] Chrome extension, one desktop client, Android and/or iOS: server URL with `/api/bw`, log in, create, edit,
-  sync on a second device. Record versions and results in SPEC "Compatibility".
-- [ ] Decide go/no-go with the user. On no-go, record why in Log and stop.
+- [ ] Chrome or Firefox extension on the test Worker: log in, create, edit, sync. Record in SPEC "Compatibility".
 
 ### 3. Accounts tied to the starter
 Needs open decisions 1–2.
@@ -47,7 +49,9 @@ Needs open decisions 1–2.
 - [ ] Migration: `user_id` (unique, `REFERENCES users ON DELETE CASCADE`), `disabled_at`. The spike's
   first-account rule and the register endpoints are removed. `/api/bw` registration answers 403.
 - [ ] `POST /api/vaultkit/setup` (session): one vault per starter account, email taken from the account.
-- [ ] Login and refresh refuse disabled starter accounts and disabled vaults.
+- [ ] Login and refresh refuse disabled starter accounts and disabled vaults; `bearerAccount` refuses their access
+  tokens at once (checks `disabled_at` and `users.active`).
+- [ ] Route-protection test: every route under `/api/bw` outside SPEC's public list answers 401 without a token.
 - [ ] `userDeleted` hook (no R2 yet: a no-op with a test that the vault rows are gone).
 - [ ] Browser crypto `app/crypto.ts` (from `scripts/register.ts`) with tests against known vectors (a vault made by
   the module opens in the `bw` CLI).
@@ -56,9 +60,12 @@ Needs open decisions 1–2.
 
 ### 4. Complete vault API
 - [ ] Ciphers: partial, trash/restore, bulk move/delete/restore, purge, 30-day trash cleanup (alarm or on write).
-- [ ] Import (`api/ciphers/import`) with the larger body limit; folders and items in one write.
-- [ ] Account: profile update, keys, verify password, change master password, KDF change, security stamp, key
-  rotation. Each password-type change rotates the stamp.
+- [ ] Import (`api/ciphers/import`) exporting `upload = { maxSize: 32 MB }`; a test sends a 1 MB JSON import.
+  Folders and items in one write.
+- [ ] Account: profile update, keys, verify password, change master password, KDF change (PBKDF2 only, Argon2id
+  refused), security stamp, key rotation (same `upload` limit). Each password-type change rotates the stamp.
+- [ ] Prelogin for an unknown email answers the default KDF parameters (test).
+- [ ] 413/415 from the starter under `/api/bw`: check how the CLI shows them; answer in `ErrorModel` shape if needed.
 - [ ] Limits per account (open decision 5).
 - [ ] Contract tests per endpoint. **Client check** (`bw import`, `bw edit`, password change then re-login).
 
@@ -74,20 +81,22 @@ Needs open decision 4.
 ### 6. Attachments and Send
 Needs open decision 3.
 - [ ] R2 binding (optional per decision), `src/project/env.d.ts`, `wrangler.jsonc`.
-- [ ] Attachments v2 flow: create, upload, download with signed token, delete. Size limits. `userDeleted` and vault
+- [ ] Attachments v2 flow: create, upload (streamed to R2, no `formData()`), download with signed token, delete.
+  Size limits. `userDeleted` and vault
   deletion remove R2 objects. `backupNote` client slot.
 - [ ] Send: text and file, password, max access, expiry and deletion date, public access routes, rate limit.
 - [ ] **Client check**: `bw create attachment`, `bw send`.
 
 ### 7. Two-step login, API key, rate limits
-- [ ] Login rate limits (SPEC "Security").
+- [ ] Login, Send-access, and TOTP rate limits (SPEC "Security") with `main`'s `reserveAttemptKeys` on
+  `auth_attempts`, keys prefixed `vaultkit:`.
 - [ ] TOTP: setup endpoints, challenge in the token endpoint, replay check, remember-device token, recovery code.
 - [ ] API key (`client_credentials` grant) for the CLI. Rotate.
 - [ ] `/app/vault/security`. **Client check**: `bw login` with a code, `bw login --apikey`.
 
 ### 8. Admin and operations
 - [ ] `/admin/vault`: list, disable/enable, delete with typed confirmation. `adminAccess`-aware.
-- [ ] Icons endpoint with cache and private-host refusal.
+- [ ] Icons endpoint with cache and private-host refusal, following flowkit's `ssrf.ts` and its tests.
 - [ ] `src/project/installer.json` title and Indonesian description. README section for the project (client setup,
   limits, R2, backups).
 - [ ] Full **client check** on the deployed test Worker with every client from step 2.
@@ -99,5 +108,9 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-14: Review of SPEC/PLAN. No `main` change for body size (`upload = { maxSize }` already raises the limit
+  under `serverApi`). Rate limits reuse `auth_attempts`, so no `vaultkit_attempts`. v1 is PBKDF2 only: the browser
+  crypto in `/app` cannot derive Argon2id, so `api/accounts/kdf` refuses it. Disabled accounts lose access at once.
+  Real clients without CORS (desktop, mobile) moved before the `main` change.
 - 2026-12-14: The JWT key is derived from `AUTH_PEPPER` (HKDF, info `vaultkit-jwt`) instead of adding a secret.
   Rotating `AUTH_PEPPER` signs every client out.

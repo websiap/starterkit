@@ -25,7 +25,9 @@ folder routes.
    `Content-Type, Authorization, X-Private-Api-Key`; extensions send `Bitwarden-Client-Name`, `Device-Type`, … →
    change on `main`: let `serverApi.cors` list extra headers (default unchanged). Note: `bun run dev` hides this,
    because Vite answers `OPTIONS` itself; only the Worker (tests, preview, production) shows it.
-2. **JSON body limit 512 KB** on `/api/*` will hit import and key rotation → change on `main` (per-route limit).
+2. **JSON body limit 512 KB** on `/api/*` would hit import and key rotation. Not a blocker: a route file that exports
+   `upload = { maxSize }` gets the larger limit, and under `serverApi` the starter does not check the Content-Type, so
+   JSON passes (`src/index.tsx`). Found in review after the spike.
 3. **Clients refuse http://** (CLI hard-codes it). Local testing needs the HTTPS proxy; mobile needs a tunnel or a
    deploy.
 4. Not yet tried: browser extension, desktop, Android/iOS with a server URL that has a path. Vaultwarden supports

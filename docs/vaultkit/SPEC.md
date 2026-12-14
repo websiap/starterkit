@@ -29,6 +29,7 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
   own vault. A team shares by each person keeping their own copy, or through Send.
 - A web vault. People read and edit items in the Bitwarden apps. `/app` manages the account only.
 - WebAuthn (passkey login or passkey as second step), YubiKey OTP, Duo, email codes.
+- Argon2id. Accounts use PBKDF2-SHA256 only (see "Management API and pages").
 - Login with device (auth requests), push to mobile through Bitwarden's relay. Mobile apps sync when opened.
 - Scheduled backups to WebDAV or S3. The starter's backup page covers the database, and the vault data in it is
   encrypted already.
@@ -44,7 +45,8 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 | Bitwarden client | email + master password (client-side KDF) | the vault API under `/api/bw` |
 
 - The project sets `login: 'email'` (`src/project/config.ts`), so a starter account's email is its vault email. The
-  email is the KDF salt: changing it means re-encrypting the vault. In v1 it cannot change once a vault exists.
+  email is the KDF salt: changing it means re-encrypting the vault. The starter never changes an account's login, so
+  it stays fixed.
 - A vault account belongs to one starter account (`vaultkit_accounts.user_id`, unique, `ON DELETE CASCADE`).
   Deleting the starter account deletes the vault. The `userDeleted` hook removes its R2 objects.
 - **Turning the vault on** happens in `/app/vault`, signed in. The browser asks for a new master password (twice,
@@ -53,8 +55,9 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
   refused: `/api/bw/api/config` reports `disableUserRegistration: true`, and the register endpoints answer 403.
 - New people join the starter's way: an admin adds the account, or public signup if the admin turned it on. Nobody
   gets a vault until they turn it on themselves.
-- A disabled starter account (`active = 0`) or a disabled vault refuses login and refresh. Its existing access tokens
-  stop working within their lifetime (1 hour), or at once if the security stamp changes.
+- A disabled starter account (`active = 0`) or a disabled vault refuses login and refresh, and its access tokens stop
+  working at once: `bearerAccount` already reads the account on every request, so it also checks `disabled_at` and
+  `users.active`.
 - The master password cannot be recovered. `/app/vault` says so before setup and offers to download an emergency
   sheet (email, server URL, space to write the password by hand).
 
@@ -70,24 +73,28 @@ The `/app/vault` page shows the server URL with a copy button, and links for eac
 Base `/api/bw`. Clients call `<base>/api/...`, `<base>/identity/...`, `<base>/notifications/...`. Routes live in
 `src/features/vaultkit/routes/api/bw/**`. The plugin's `serverApi` (`prefix: '/api/bw', cors: true`) takes them out
 of the starter's session, Origin, and JSON checks. Every route except the public ones checks the Bearer token with
-`bearerAccount`.
+`bearerAccount`. Under `serverApi` a route is not protected by default, so a test lists every route under
+`/api/bw` and checks that each one outside the public list (config, version, prelogin, token, revocation, recover-2fa,
+Send access, attachment download with its token, icons) answers 401 without a token.
 
 | Area | Endpoints (v1) | Notes |
 |---|---|---|
-| Config | `GET api/config`, `GET config`, `GET api/version`, `GET api/accounts/password-hint` (stub) | `environment` reports `<base>/api`, `<base>/identity`, … |
-| Identity | `POST identity/accounts/prelogin[/password]`, `POST identity/connect/token` (`password`, `refresh_token`, `client_credentials`), `POST identity/connect/revocation` | Form-urlencoded. OAuth errors `{ error, error_description, ErrorModel }`. Two-step challenge per Bitwarden. |
-| Account | `GET api/accounts/profile`, `PUT api/accounts/profile`, `GET api/accounts/revision-date`, `GET/POST api/accounts/keys`, `POST api/accounts/key-management/user-key-id`, `POST api/accounts/verify-password`, `POST api/accounts/password` (change master password), `POST api/accounts/kdf`, `POST api/accounts/security-stamp`, `POST api/accounts/api-key`, `POST api/accounts/rotate-api-key`, `POST api/accounts/key-management/rotate-user-account-keys` | Password and KDF changes rotate the security stamp: every other device is signed out. |
+| Config | `GET api/config`, `GET config`, `GET api/version` | `environment` reports `<base>/api`, `<base>/identity`, … |
+| Identity | `POST identity/accounts/prelogin[/password]`, `POST identity/connect/token` (`password`, `refresh_token`, `client_credentials`), `POST identity/connect/revocation` | Form-urlencoded. OAuth errors `{ error, error_description, ErrorModel }`. Two-step challenge per Bitwarden. Prelogin for an unknown email answers the default KDF parameters, like a real account, so it does not reveal who has a vault. |
+| Account | `GET api/accounts/password-hint` (stub), `GET api/accounts/profile`, `PUT api/accounts/profile`, `GET api/accounts/revision-date`, `GET/POST api/accounts/keys`, `POST api/accounts/key-management/user-key-id`, `POST api/accounts/verify-password`, `POST api/accounts/password` (change master password), `POST api/accounts/kdf`, `POST api/accounts/security-stamp`, `POST api/accounts/api-key`, `POST api/accounts/rotate-api-key`, `POST api/accounts/key-management/rotate-user-account-keys` | Password and KDF changes rotate the security stamp: every other device is signed out. `kdf` refuses Argon2id (v1). |
 | Sync | `GET api/sync` | profile, folders, ciphers, sends, `domains: null`, `policies: []`, user decryption options |
-| Ciphers | `GET/POST api/ciphers`, `POST api/ciphers/create`, `GET/PUT/POST api/ciphers/:id`, `PUT api/ciphers/:id/partial`, `PUT api/ciphers/:id/delete`, `PUT api/ciphers/:id/restore`, `DELETE api/ciphers/:id`, `PUT api/ciphers/move`, `PUT api/ciphers/delete`, `PUT api/ciphers/restore`, `POST api/ciphers/purge`, `POST api/ciphers/import` | Cipher JSON stored whole, minus server-computed fields. Trash kept 30 days. |
+| Ciphers | `GET/POST api/ciphers`, `POST api/ciphers/create`, `GET/PUT/POST api/ciphers/:id`, `PUT api/ciphers/:id/partial`, `PUT api/ciphers/:id/delete`, `PUT api/ciphers/:id/restore`, `DELETE api/ciphers/:id`, `PUT api/ciphers/move`, `PUT api/ciphers/delete`, `PUT api/ciphers/restore`, `POST api/ciphers/purge`, `POST api/ciphers/import` | Cipher JSON stored whole, minus server-computed fields. Trash kept 30 days. `import` and key rotation export `upload = { maxSize: 32 MB }` (see "Body size"). |
 | Folders | `GET/POST api/folders`, `GET/PUT/DELETE api/folders/:id` | |
-| Attachments | `POST api/ciphers/:id/attachment/v2`, upload `POST api/ciphers/:id/attachment/:aid`, `GET api/ciphers/:id/attachment/:aid`, `DELETE api/ciphers/:id/attachment/:aid`, download `GET attachments/:cid/:aid?token=` | R2 `vaultkit/<account>/<attachment>`. Signed short-lived download token. Max 100 MB per file (Worker request limit). |
+| Attachments | `POST api/ciphers/:id/attachment/v2`, upload `POST api/ciphers/:id/attachment/:aid`, `GET api/ciphers/:id/attachment/:aid`, `DELETE api/ciphers/:id/attachment/:aid`, download `GET attachments/:cid/:aid?token=` | R2 `vaultkit/<account>/<attachment>`. Signed short-lived download token. Max 100 MB per file (Worker request limit). The upload streams the multipart file part to R2; it never calls `formData()`, which would hold the whole file in the Worker's 128 MB of memory. |
 | Send | `GET/POST api/sends`, `POST api/sends/file/v2`, upload, `GET/PUT/DELETE api/sends/:id`, `PUT api/sends/:id/remove-password`, public `POST api/sends/access/:accessId`, `POST api/sends/:id/access/file/:fileId` | Public access needs no token. Rate limited per IP. |
 | Devices | `GET api/devices`, `GET api/devices/knowndevice`, `PUT api/devices/identifier/:id/token`, `PUT api/devices/identifier/:id/clear-token`, `POST api/devices/:id/deactivate` | A device row per `deviceIdentifier` sent to the token endpoint. |
 | Two-step | `GET api/two-factor`, `POST api/two-factor/get-authenticator`, `PUT api/two-factor/authenticator`, `PUT api/two-factor/disable`, `POST api/two-factor/get-recover`, `POST identity/accounts/recover-2fa` | TOTP (RFC 6238, 30 s, ±1 step, replay refused). Remember-device token for 30 days. |
 | Notifications | `GET notifications/hub?access_token=` (WebSocket), `POST notifications/hub/negotiate` | SignalR, JSON and MessagePack protocols. |
-| Icons | `GET icons/:domain/icon.png` | Fetches the site's favicon, caches it with the Cache API for 7 days. Private hosts refused. |
+| Icons | `GET icons/:domain/icon.png` | Fetches the site's favicon, caches it with the Cache API for 7 days. Private hosts refused, following `origin/usecase/flowkit:src/features/flowkit/apps/ssrf.ts` and its tests (copied, not imported). |
 
 Anything else answers 404 with Bitwarden's `ErrorModel` shape. Clients tolerate it for features VaultKit lacks.
+The starter's own 413 and 415 answers (`{ error: 'Konten terlalu besar.' }`) reach these paths too: check how clients
+show them, and answer them in `ErrorModel` shape (`serverApi.error` or the route) if they do not.
 
 ## Management API and pages
 
@@ -103,8 +110,10 @@ Normal starter routes (cookie session, same Origin, JSON).
 
 The master-password crypto in the browser (`src/features/vaultkit/app/crypto.ts`) is PBKDF2-SHA256 with 600,000
 iterations, HKDF stretching, AES-256-CBC + HMAC-SHA256 EncStrings (type 2), and an RSA-2048 key pair. It is the same
-scheme as `scripts/register.ts`. Argon2id accounts made elsewhere are not imported in v1. Clients may switch an
-account to Argon2id later (`POST api/accounts/kdf`). The server only stores the parameters.
+scheme as `scripts/register.ts`. Every action in `/app/vault/security` derives the master-password hash in the
+browser with the account's KDF parameters, so v1 keeps every account on PBKDF2: `POST api/accounts/kdf` accepts a
+new PBKDF2 iteration count and refuses Argon2id with a 400 `ErrorModel`. Supporting Argon2id later means Argon2 in
+the browser (WASM) first. The server only stores the parameters.
 
 ## Data
 
@@ -120,7 +129,6 @@ Tables in the plugin's migrations, all prefixed `vaultkit_`. Ids are UUID text, 
 | `vaultkit_sends` | `id`, `account_id`, `access_id`, `data`, `password_hash`, `max_access`, `access_count`, `expires_at`, `deletes_at`, `disabled` | rows |
 | `vaultkit_devices` | `id`, `account_id`, `identifier`, `name`, `type`, `push_token`, `last_seen_at` | rows |
 | `vaultkit_refresh_tokens` | SHA-256 of the token, `account_id`, `device_id`, `expires_at` | rowless |
-| `vaultkit_attempts` | login and Send-access attempts per key, for rate limits | rowless |
 | `vaultkit_remember_tokens` | SHA-256 of two-step remember tokens, `device_id`, `expires_at` | rowless |
 | `vaultkit_totp_used` | last accepted TOTP step per account (replay check) | rowless |
 
@@ -133,28 +141,31 @@ The `backupNote` client slot tells admins that attachments and Send files live i
 - **Tokens.** Access tokens are HS256 JWTs (claims `sub`, `email`, `name`, `sstamp`, `device`, `premium: true`,
   `amr`), valid 1 hour. The key is HKDF of `AUTH_PEPPER` (info `vaultkit-jwt`). Refresh tokens are random 48 bytes,
   stored as SHA-256, sliding 30 days, at most 1 year. Changing the security stamp invalidates both.
-- **Rate limits.** Token endpoint: 5 failures per email+IP per 15 minutes, then 429 for 15 minutes. Same table shape
-  as the starter's `auth_attempts`. Send access: 20 per IP per minute. TOTP: 5 wrong codes lock two-step for 15
-  minutes.
+- **Rate limits.** Token endpoint: 5 failures per email+IP per 15 minutes, then 429 for 15 minutes. Send access: 20
+  per IP per minute. TOTP: 5 wrong codes lock two-step for 15 minutes. All through `main`'s `reserveAttemptKeys` and
+  `clearAttemptKeys` (`src/features/auth/server.ts`) on its rowless `auth_attempts` table, with keys prefixed
+  `vaultkit:`. No table of our own.
 - **Secrets at rest.** The TOTP secret is encrypted with `SETTINGS_KEY` (the starter's secret-settings key). The API
   key and recovery code are stored as hashes.
 - **Logs.** Never log request bodies, tokens, EncStrings, or emails with secrets. Errors log the route and status
   only.
 - **CORS.** `Access-Control-Allow-Origin: *` with no credentials (clients send `Authorization`, never cookies).
-  Allowed headers include Bitwarden's client headers. This needs the `main` change in PLAN step 1.
-- **Body size.** Import and key rotation may send several MB. Those routes allow up to 32 MB (`main` change in PLAN
-  step 1). Others keep 512 KB.
+  Allowed headers include Bitwarden's client headers. This needs the `main` change in PLAN step 2.
+- **Body size.** Import and key rotation may send several MB. Those route files export `upload = { maxSize: 32 MB }`:
+  the starter raises the body limit for any route that exports it (`src/index.tsx`) and skips the Content-Type check
+  under `serverApi`, so JSON passes. No `main` change; a test proves a 1 MB import is accepted. Others keep 512 KB.
 - **Backups.** The starter's dump holds encrypted vault rows, emails, and metadata (counts, dates). Short-lived token
-  tables are left out. The backup page already warns that the file is sensitive.
+  tables are left out. The backup page already warns that the file is sensitive. Because refresh tokens are left out,
+  a restore signs every client out: people log in again with their master password.
 
 ## Needs from `main`
 
-Each one has its old behaviour as the default and is made on `main` first (AGENTS.md):
+One change, with its old behaviour as the default, made on `main` first (AGENTS.md):
 
 1. `serverApi.cors` accepts `{ allowHeaders: string[] }` (or reflects the requested headers), so Bitwarden's
    preflight passes. Today: fixed `Content-Type, Authorization, X-Private-Api-Key`.
-2. A route file may raise its JSON body limit (e.g. `export const bodyLimit = 32 * 1024 * 1024`). Today: 512 KB, or
-   `upload` (multipart only outside `serverApi`).
+
+A larger body limit needs no change: see "Body size".
 
 WebSocket upgrades under a `serverApi` prefix already work (server-manager's agents).
 
@@ -165,7 +176,7 @@ Target: Bitwarden clients of the last 12 months. Each release records which clie
 | Client | Spike (2026-12-14) |
 |---|---|
 | `bw` CLI 2026.11.2 | ✅ login, sync, create, edit, trash, fresh-client decrypt |
-| Chrome / Firefox extension | ❌ blocked by CORS until `main` change 1 |
+| Chrome / Firefox extension | ❌ blocked by CORS until the `main` change |
 | Desktop (Windows, macOS, Linux) | not tried |
 | Android, iOS | not tried (need HTTPS on a public host) |
 
