@@ -17,12 +17,14 @@ export default function Head() {
       <Link href="/src/features/installer/landing/landing.css" rel="stylesheet" />
     </>
   }
-  // Fallback theme-color for /app and /admin before an admin uploads a brand icon (BrandHead emits them once one exists).
-  if (/^\/(app|admin)(\/|$)/.test(path) && !brandOf(c.get('publicSettings')).icon) {
-    return <>
+  const app = /^\/app(\/|$)/.test(path)
+  const member = app || path === '/login' || path === '/signup'
+  const fallback = (app || /^\/admin(\/|$)/.test(path)) && !brandOf(c.get('publicSettings')).icon
+  return <>
+    {member && <Link href="/src/project/theme.css" rel="stylesheet" />}
+    {fallback && <>
       <meta name="theme-color" media="(prefers-color-scheme: light)" content={THEME_COLORS.light} />
       <meta name="theme-color" media="(prefers-color-scheme: dark)" content={THEME_COLORS.dark} />
-    </>
-  }
-  return null
+    </>}
+  </>
 }

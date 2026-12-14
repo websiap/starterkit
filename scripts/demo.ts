@@ -82,6 +82,7 @@ export default defineConfig({
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.end(`<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width, initial-scale=1">
           <title>Websiap · Demo</title><link rel="stylesheet" href="${landing ? '/src/features/installer/landing/landing.css' : '/src/ui/style.css'}">
+          ${landing ? '' : '<link rel="stylesheet" href="/src/project/theme.css">'}
           <script type="module" src="/@vite/client"></script></head><body>
           <div style="text-align:center;background:#ffe4ac;color:#1e2a5e;padding:6px;font:14px sans-serif">Demo lokal · Jangan masukkan token asli</div>
           <script>document.addEventListener('click', event => {

@@ -1,5 +1,6 @@
 import { AppWindow, Boxes, Cloud, Compass, Home, Rocket } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { MemberBrand, MobileMark } from './app/MemberBrand'
 import { forgetMember } from './deploy/connections'
 
 export default defineClient({
@@ -9,6 +10,8 @@ export default defineClient({
     if (done) forgetMember(String(user.id))
     return done
   },
+  sidebarHeader: { app: MemberBrand },
+  header: { app: MobileMark },
   nav: [
     { area: 'app', path: '/app', label: 'Aplikasi saya', shortLabel: 'Aplikasi', icon: AppWindow, order: 0 },
     { area: 'app', path: '/app/pasang', label: 'Jelajahi aplikasi', shortLabel: 'Jelajahi', icon: Compass, order: 10 },

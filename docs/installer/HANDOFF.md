@@ -4,7 +4,7 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 ## Current work
 
-Member UX Phases 1–3 and the standalone preview are complete locally, not pushed or deployed. Next: **Phase 4, task 4.1** (brand continuity for member and auth pages). Read [member handoff](./member-ux/HANDOFF.md), [plan and verification log](./member-ux/PLAN.md) and [spec](./member-ux/SPEC.md). This follows the [earlier UI pass](./ui-ux/PLAN.md); the new spec resolves its branding and backup/kit decisions. Do not repeat the starter work already synced from PR #18.
+Member UX Phases 1–3 and demo pushed through `3145862f9`. Phase 4 branding and browser review complete locally, not pushed or deployed. Next: **4.3** (nontechnical participant walkthrough). Read [member handoff](./member-ux/HANDOFF.md), [plan and verification log](./member-ux/PLAN.md) and [spec](./member-ux/SPEC.md). This follows the [earlier UI pass](./ui-ux/PLAN.md); the new spec resolves its branding and backup/kit decisions. Do not repeat the starter work already synced from PR #18.
 
 - `bun run demo` serves [sample apps](http://127.0.0.1:5299/app) on loopback with no local Worker state or real account. See [README](../../README.md) for limits. For Worker integration, use `bun run dev -- --port 5199` if 8787 is occupied. Never run dev and preview together.
 - The member area includes a launcher, management sheet with a vertical task list and preserved deep links, catalog-first installer and Cloudflare accounts, encrypted vault and usage. CPU P99 is informational, not a quota share. [Accounts and usage](./accounts-usage-vault.md) · [Accounts and releases](./accounts-and-releases.md).

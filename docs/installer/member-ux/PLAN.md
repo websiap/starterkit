@@ -1,6 +1,6 @@
 # Member UX implementation plan
 
-**Status:** Phases 1–3 complete locally. Next: Phase 4, task 4.1. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
+**Status:** Phases 1–3 pushed. Phase 4.1–4.2 verified locally. Next: 4.3, participant walkthrough. [Specification](./SPEC.md) · [Resume here](./HANDOFF.md)
 
 Work on `usecase/installer`. Paths below are relative to `src/features/installer/` unless noted. Each phase should leave a usable member experience. Check off tasks only after verifying them; record evidence and limitations in the log.
 
@@ -35,8 +35,8 @@ Work on `usecase/installer`. Paths below are relative to `src/features/installer
 
 ## Phase 4 — Brand continuity and usability validation
 
-- [ ] **4.1 Brand:** Scope project theme overrides via `src/project/head.tsx` and the installer plugin. Use existing brand settings and the app sidebar slot where needed. Keep uploaded icons, starter auth behavior, and the existing theme-color rules for public pages. Leave `/admin` untouched.
-- [ ] **4.2 Visual review:** Compare landing → login/signup → catalog → launcher in both themes. Check focus, labels, status contrast, wrapping, browser zoom and reduced motion. Reuse the earlier device checklist for keyboard, safe areas and touch behavior; report actual devices separately from emulation.
+- [x] **4.1 Brand:** Scope project theme overrides via `src/project/head.tsx` and the installer plugin. Use existing brand settings and the app sidebar slot where needed. Keep uploaded icons, starter auth behavior, and the existing theme-color rules for public pages. Leave `/admin` untouched.
+- [x] **4.2 Visual review:** Compare landing → login/signup → catalog → launcher in both themes. Check focus, labels, status contrast, wrapping, browser zoom and reduced motion. Reuse the earlier device checklist for keyboard, safe areas and touch behavior; report actual devices separately from emulation.
 - [ ] **4.3 Member walkthrough:** Ask a non-technical participant to choose an app, explain prerequisites before connecting, set it up with a safe test account, open it again with management disconnected, and find a data backup rather than a recovery kit. Record where help was needed. Do not infer user success from automated checks.
 
 ## Verification and completion
@@ -55,3 +55,6 @@ Real OAuth, billing prompts and deployment require an explicitly authorized test
 - Browser: 360×800 and 1280×800, light and dark, discovery without relay/ZIP calls, filter and scroll restoration, connection UI. Local Worker login → signup → selected detail with mock catalog; retry, empty and unavailable states. Isolated browser fixtures simulated multiple accounts, selection reset, missing target, OAuth denial/resume and management return, withdrawn offer, new install and hidden upgrade with public catalog unavailable. The last two used an in-memory ZIP and simulated relay; no real authorization, Cloudflare change or deployment.
 - Phase 3: restored Open as the primary launcher action when an update is offered. Setup takes priority when unfinished. Added probe-status regression coverage, grouped task navigation with the existing URL keys, on-demand sync help and clearer disconnect confirmation. `bun run check`, `bun run init-project --check` and `bun run test` passed (62 files, 593 passed, one skipped).
 - Browser: demo at 360×800 and 1280×800 in both themes. Checked launcher actions, account usage, keyboard focus and all six tasks, legacy redirects and separate backup/kit links. No kit read or code request on overview. Simulated OAuth return, account sharing, API-token sync entry, a blocked close during upgrade and a custom-domain click without a token (navigation intercepted, not a live app). Cancelled deletion and disconnect before confirmation. No real Cloudflare changes, physical phone or participant test.
+- Phase 4.1–4.2: shared the house/keyhole SVG and Plus Jakarta Sans with the public landing page. Scoped the member palette to login, signup and the app, including the demo. Preserved uploaded logos, the starter admin theme and the existing icon/theme-color rules. Added a route-scope regression test. Typecheck, starter ownership check, build (including the CSS and SVG) and Vitest passed: 62 files, 594 passed, one skipped.
+- Verified localhost Worker login and registration returns, enabled/disabled signup, theme selection, empty member home, uploaded light/dark test logos and admin isolation. The first Worker needed a restart to pick up new Tailwind classes; verified the mobile logo cap and dark mark after restart. Regenerating temporary secrets on restart invalidated password verification against the earlier test data; repeated login with a fresh isolated fixture.
+- Browser emulation: compared 360×800 and 1280×800 in both themes (landing intentionally stays light), plus a 640×400 reflow check and simulated 2× zoom. Checked keyboard focus, sampled accessibility-tree names, reduced motion, contrast of buttons, muted copy and status badges, and the last launcher row above the bottom nav. Populated pages were demo fixtures. No physical safe-area, on-screen keyboard, screen reader, live install or participant test.

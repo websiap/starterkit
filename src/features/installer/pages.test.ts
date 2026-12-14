@@ -64,6 +64,19 @@ describe('landing page', () => {
 })
 
 describe('installer pages', () => {
+  it('loads the member theme on account entry and app pages, not the admin or landing page', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const theme = '/src/project/theme.css'
+    await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': true } } })
+    for (const path of ['/login', '/signup']) expect(await (await call(path)).text()).toContain(theme)
+    expect(await (await call('/app/pasang', { cookie })).text()).toContain(theme)
+    for (const path of ['/', '/admin']) {
+      const page = await call(path, { cookie })
+      expect(page.status).toBe(200)
+      expect(await page.text()).not.toContain(theme)
+    }
+  })
+
   it('distinguishes unfinished setup, failed checks and unreachable apps from a ready app', () => {
     const running = { status: 200, version: { usecase: 'resto', version: '1.0.0', commit: 'abc', migrations: [] } }
     expect(installationStatus(undefined)).toBe('Memeriksa…')

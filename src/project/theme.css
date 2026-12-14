@@ -1,0 +1,106 @@
+/* Only /app, /login and /signup load this layer over the starter theme. */
+@import "@fontsource-variable/plus-jakarta-sans";
+
+:root {
+  --nila: #1e2a5e;
+  --kunyit: #e9a23b;
+  --background: #f5f6fa;
+  --foreground: var(--nila);
+  --primary: var(--nila);
+  --muted: #eef0f8;
+  --muted-foreground: #535c82;
+  --accent: #e4e8f6;
+  --border: #dce0ee;
+  --input: #838ba8;
+  --ring: #394d9d;
+  --success: #116440;
+  --warning: #884900;
+  --sidebar: #fff;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --spa-loading-bg: var(--background);
+  --spa-loading-text: var(--muted-foreground);
+  --spa-loading-track: var(--border);
+  --spa-loading-accent: var(--primary);
+}
+
+:root.dark {
+  --background: #10152c;
+  --foreground: #f1f3ff;
+  --primary: var(--kunyit);
+  --primary-foreground: var(--nila);
+  --card: #191f39;
+  --popover: var(--card);
+  --sidebar: var(--card);
+  --muted: #222a47;
+  --muted-foreground: #b4bfdf;
+  --accent: #303b63;
+  --border: #343e60;
+  --input: #7884a9;
+  --ring: #ffbf5c;
+  --success: #79dbac;
+  --warning: #ffc573;
+  --destructive: #ff958b;
+  --spa-loading-bg-dark: var(--background);
+  --spa-loading-text-dark: var(--muted-foreground);
+  --spa-loading-track-dark: var(--border);
+  --spa-loading-accent-dark: var(--primary);
+}
+
+body { font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif; }
+h1 { font-weight: 800; }
+::selection { background: var(--kunyit); color: var(--nila); }
+
+/* The account screens mount main directly in the SPA root, unlike the member shell. */
+#spa-root > main:not(:has(> img))::before {
+  content: '';
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 1rem;
+  background: url('/websiap.svg') center / contain no-repeat;
+  border-radius: .75rem;
+}
+.dark #spa-root > main::before { background-color: white; }
+#spa-root > main :is(input, button[type="submit"]) { min-height: 2.75rem; }
+#spa-root > main input { background: var(--card); }
+#spa-root > main [data-variant="default"] {
+  background: var(--kunyit);
+  color: var(--nila);
+  font-weight: 700;
+  border: 2px solid var(--nila);
+  border-radius: 999px;
+  box-shadow: 2px 2px var(--nila);
+}
+#spa-root > main [data-variant="default"]:hover { background: #f4b95d; }
+
+.dark [data-slot="button"][data-variant="destructive"] { background: #aa3029; }
+
+[data-slot="sidebar-menu-button"][data-active="true"], [data-slot="sidebar-wrapper"] > nav a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 700;
+  box-shadow: inset 0 3px var(--kunyit);
+}
+[data-slot="sidebar-menu-button"][data-active="true"] { box-shadow: inset 3px 0 var(--kunyit); }
+
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+[data-task]:focus-visible, [data-slot="sidebar-wrapper"] > nav :focus-visible { outline-offset: -4px; }
+@media (width < 48rem) {
+  html { scroll-padding-block: 4rem calc(4rem + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .animate-spin, .animate-pulse { animation: none; }
+  [data-slot="button"]:active { scale: none; }
+}

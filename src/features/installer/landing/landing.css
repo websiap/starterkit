@@ -38,7 +38,8 @@ body {
 
 .lp { overflow-x: clip; }
 .lp a { color: inherit; }
-.lp :focus-visible { outline: 3px solid var(--kunyit); outline-offset: 3px; border-radius: 4px; }
+.lp :focus-visible { outline: 3px solid var(--nila); outline-offset: 3px; border-radius: 4px; }
+.lp :is(.closing, .why) :focus-visible { outline-color: var(--kunyit); }
 .lede, .section-head p, .app-text, .steps p, .gains p, .compare li, .ledger p, .faq p, .closing p { text-wrap: pretty; }
 
 .punct { margin-left: -.09em; }
@@ -68,7 +69,8 @@ body {
   display: flex; align-items: center; gap: 2rem;
   max-width: 76rem; margin: 0 auto; padding: 1.25rem var(--gutter);
 }
-.mark { display: inline-flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.125rem; letter-spacing: -.01em; text-decoration: none; touch-action: manipulation; }
+.mark img { max-width: 5rem; object-fit: contain; }
+.mark { overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.125rem; letter-spacing: -.01em; text-decoration: none; touch-action: manipulation; }
 .bar-nav { display: flex; gap: 1.75rem; margin-left: auto; font-size: .9375rem; font-weight: 600; }
 .bar-nav a { text-decoration: none; color: var(--nila-soft); touch-action: manipulation; }
 .bar-account { display: flex; align-items: center; gap: .75rem; }
@@ -80,7 +82,7 @@ body {
   .bar-login:hover { text-decoration: underline; text-underline-offset: 4px; }
 }
 @media (max-width: 760px) {
-  .bar { gap: 1rem; }
+  .bar { flex-wrap: wrap; gap: 1rem; }
   .bar-nav { display: none; }
   .bar-account { margin-left: auto; }
 }
@@ -269,3 +271,7 @@ body {
 }
 .foot p { margin: 0; }
 .why + .section { border-top: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp :is(.button, .chip) { transition: none; transform: none; }
+}

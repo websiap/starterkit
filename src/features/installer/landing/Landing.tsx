@@ -9,6 +9,7 @@ import { GLYPHS } from './glyphs'
 
 export type LandingProps = {
   title: string
+  logo?: string
   apps: Offer[]
   /** The category chosen with `?kategori=`, or null for all. */
   category: AppCategory | null
@@ -125,7 +126,7 @@ const GAINS: [string, string, string][] = [
 /** Links to `/?kategori=...` filter the catalog on the server, so the page needs no script. */
 const categoryHref = (category: AppCategory | null) => category ? `/?kategori=${category}#aplikasi` : '/#aplikasi'
 
-export function Landing({ title, apps, category, signedIn, signupOpen }: LandingProps) {
+export function Landing({ title, logo, apps, category, signedIn, signupOpen }: LandingProps) {
   const start = signedIn ? { href: '/app/pasang', label: 'Pasang aplikasi' } : signupOpen ? { href: '/signup', label: 'Daftar gratis' } : { href: '/login', label: 'Masuk' }
   const used = (Object.keys(APP_CATEGORIES) as AppCategory[]).filter(key => apps.some(app => app.category === key))
   const chosen = category && used.includes(category) ? category : null
@@ -134,7 +135,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
     <a class="skip" href="#isi">Lewati ke isi</a>
     <header class="bar">
       <a class="mark" href="/" aria-label={`${title}, beranda`}>
-        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" fill="#1E2A5E" /><circle cx="16" cy="19" r="3.2" fill="#E9A23B" /><path d="M16 21.5v3.5" stroke="#E9A23B" stroke-width="2.4" stroke-linecap="round" /></svg>
+        <img src={logo ?? '/websiap.svg'} alt="" height="28" />
         {title}
       </a>
       <nav class="bar-nav" aria-label="Navigasi utama">
