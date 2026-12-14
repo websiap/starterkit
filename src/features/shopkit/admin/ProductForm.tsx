@@ -30,10 +30,11 @@ import { PriceTab, ResellerTab, StockTab, WeightTab } from './RulesTab'
 import { VariationsTab } from './VariationsTab'
 import { useSpecTables } from './SpecTables'
 import { DigitalFields } from './DigitalFields'
+import { usePublicSettings } from '@/ui/site'
 
 const API = '/api/admin/shopkit/products'
 const TABS = [
-  { value: 'general', label: 'General', fields: ['name', 'description', 'visibility', 'categoryId', 'tags', 'images', 'minQty', 'maxQty', 'length', 'width', 'height', 'slug', 'seoTitle', 'seoDescription', 'specTableId', 'digitalFiles', 'digitalNote'] },
+  { value: 'general', label: 'General', fields: ['name', 'description', 'visibility', 'categoryId', 'tags', 'images', 'minQty', 'maxQty', 'length', 'width', 'height', 'slug', 'seoTitle', 'seoDescription', 'specTableId', 'digitalFiles', 'digitalNote', 'preorder'] },
   { value: 'variasi', label: 'Variasi', fields: ['groups'] },
   { value: 'harga', label: 'Harga', fields: ['priceRules'] },
   { value: 'stok', label: 'Stok', fields: ['stockRules'] },
@@ -71,6 +72,8 @@ function ProductForm({ product }: { product?: Product }) {
   const { data: specTables = [] } = useSpecTables()
   // The Reseller tab appears once a reseller group exists (or the product still has reseller prices).
   const { data: resellerGroups = [] } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
+  // With the feature off the fields are hidden; the product keeps its estimate for when it is turned on again.
+  const preorderOn = usePublicSettings()['shopkit.preorder'] === true
   const tabs = TABS.filter((t) => (t.value !== 'reseller' || resellerGroups.length > 0) && (t.value !== 'berat' || !draft.digital))
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value })
@@ -198,9 +201,25 @@ function ProductForm({ product }: { product?: Product }) {
             <Select id="kind" value={draft.digital ? 'digital' : 'physical'} options={[{ value: 'physical', label: 'Fisik' }, { value: 'digital', label: 'Digital' }]}
               onChange={(v) => setDraft(v === 'digital'
                 // A digital product weighs nothing and usually has no stock to count.
-                ? { ...draft, digital: true, trackStock: false, varyWeight: false, weightRules: [{ opts: draft.groups.map(() => null), grams: 0 }] }
+                ? { ...draft, digital: true, preorder: null, trackStock: false, varyWeight: false, weightRules: [{ opts: draft.groups.map(() => null), grams: 0 }] }
                 : { ...draft, digital: false })} />
           </Field>
+          {preorderOn && !draft.digital && <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={!!draft.preorder} onCheckedChange={(on) => set('preorder', on === true ? { days: 7 } : null)} />Pre Order</label>
+            {draft.preorder && <>
+              <Field id="preorderKind" label="Estimasi">
+                <Select id="preorderKind" value={draft.preorder.date === undefined ? 'days' : 'date'}
+                  options={[{ value: 'days', label: 'Waktu proses (hari)' }, { value: 'date', label: 'Tanggal perkiraan siap' }]}
+                  onChange={(v) => set('preorder', v === 'date' ? { date: '' } : { days: 7 })} />
+              </Field>
+              <Field id="preorder" label={draft.preorder.date === undefined ? 'Waktu proses (hari)' : 'Perkiraan siap'} error={errors.preorder}
+                hint={draft.preorder.date === undefined ? 'Dihitung sejak order dibayar.' : undefined}>
+                {draft.preorder.date === undefined
+                  ? <NumberInput id="preorder" value={draft.preorder.days} onChange={(days) => set('preorder', { days })} />
+                  : <Input id="preorder" type="date" value={draft.preorder.date} onChange={(e) => set('preorder', { date: e.target.value })} aria-invalid={!!errors.preorder || undefined} />}
+              </Field>
+            </>}
+          </div>}
           <Field id="visibility" label="Visibilitas" error={errors.visibility}>
             <Select id="visibility" disabled={!!saved?.archivedAt} value={draft.visibility} onChange={(v) => set('visibility', v as Visibility)} options={VISIBILITY.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))} />
           </Field>

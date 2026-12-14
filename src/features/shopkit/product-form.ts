@@ -7,8 +7,11 @@ export type DraftPrice = { opts: Opts; minQty: number | null; price: number | nu
 export type DraftStock = { id?: number; opts: Opts; sku: string; stock: number | null }
 export type DraftWeight = { opts: Opts; grams: number | null }
 export type DraftReseller = { groupId: number; opts: Opts; minQty: number | null; price: number | null }
-export type Draft = Omit<ProductInput, 'minQty' | 'priceRules' | 'resellerRules' | 'stockRules' | 'weightRules'> & {
+/** Pre Order while typing: the days may be blank. */
+export type DraftPreOrder = { days: number | null; date?: undefined } | { date: string; days?: undefined }
+export type Draft = Omit<ProductInput, 'minQty' | 'priceRules' | 'resellerRules' | 'stockRules' | 'weightRules' | 'preorder'> & {
   minQty: number | null
+  preorder?: DraftPreOrder | null
   priceRules: DraftPrice[]
   resellerRules: DraftReseller[]
   stockRules: DraftStock[]
@@ -26,7 +29,7 @@ export function emptyDraft(): Draft {
   return {
     name: '', description: '', visibility: 'public', categoryId: null, tags: [], images: [], minQty: 1, maxQty: null,
     trackStock: true, allowBackorder: false, length: null, width: null, height: null,
-    varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false, specTableId: null, digital: false, digitalFiles: [], digitalNote: '',
+    varyPrice: false, varyStock: false, varyWeight: false, wholesale: false, slug: '', seoTitle: '', seoDescription: '', seoHidden: false, specTableId: null, digital: false, digitalFiles: [], digitalNote: '', preorder: null,
     groups: [], priceRules: [blankPrice([])], resellerRules: [], stockRules: [blankStock([])], weightRules: [blankWeight([])],
   }
 }

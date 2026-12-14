@@ -743,4 +743,13 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   CREATE INDEX shopkit_online_payments_order ON shopkit_online_payments(order_id);
   CREATE INDEX shopkit_online_payments_check ON shopkit_online_payments(check_at);`,
   },
+  {
+    // Pre Order (paid in full): a product is pre-order when it has an estimate, either a processing time in days or
+    // the date it should be ready. Order items keep the estimate they were sold with.
+    name: 'shopkit_0032_preorder',
+    sql: `ALTER TABLE shopkit_products ADD COLUMN preorder_days INTEGER;
+  ALTER TABLE shopkit_products ADD COLUMN preorder_date TEXT;
+  ALTER TABLE shopkit_order_items ADD COLUMN preorder_days INTEGER;
+  ALTER TABLE shopkit_order_items ADD COLUMN preorder_date TEXT;`,
+  },
 ]

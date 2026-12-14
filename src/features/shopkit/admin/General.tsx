@@ -63,7 +63,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
     try {
       const saved = await request<GeneralSettings>(API, 'PUT', form)
       setForm(saved); setBaseline(saved)
-      updatePublicSettings({ 'site.title': saved.storeName })
+      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder })
       toast.success('Pengaturan tersimpan.')
     } catch (error) {
       const fields = error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined
@@ -117,6 +117,15 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
         </Card>
       </div>
       <div className="space-y-4">
+        <Side title="Fitur">
+          <div className="flex items-start gap-2">
+            <Checkbox id="preorder" checked={form.preorder} onCheckedChange={(checked) => set('preorder')(checked === true)} />
+            <div className="space-y-1">
+              <Label htmlFor="preorder" className="font-normal leading-snug">Pre Order</Label>
+              <p className="text-xs text-muted-foreground">Jual produk yang belum ready stock, dibayar penuh di depan. Dimatikan: semua produk tampil sebagai ready stock; estimasi di produk tetap tersimpan.</p>
+            </div>
+          </div>
+        </Side>
         <Side title="Pengaturan Produk">
           <div className="flex items-start gap-2">
             <Checkbox id="allowBackorder" checked={form.allowBackorder} onCheckedChange={(checked) => set('allowBackorder')(checked === true)} />

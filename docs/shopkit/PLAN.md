@@ -151,9 +151,37 @@ Rules for every step:
 - [x] Pembayaran Online with Duitku (step 10): hosted payment page, callback, status checks. A real sandbox payment is
       still to be tried with the user's own keys.
 
+### 13. Pre Order, full payment (agreed with the user 2026-12-14)
+Research: `research/berdu-notes.md` ("Pre Order", DP model) and the comparison with a publisher's partner guide
+(plain PO paid in full up front; a partner-only "list" PO paid at the end). This step builds only the shared base,
+paid in full; DP and list/campaign PO come later on the same data.
+
+- **Toggle.** Setting `shopkit.preorder` (boolean, default off), shown as a Fitur box on Pengaturan > General. Off:
+  the product form hides the Pre Order fields, the storefront treats every product as ready stock, and nothing PO
+  shows at checkout. Products keep their PO data, so turning it on again restores it. Orders already made stay marked
+  Pre Order (history does not change).
+- **Product** (side panel, only when the feature is on): checkbox Pre Order and an estimate, chosen per product:
+  Waktu proses (1–365 days, counted from payment) or Perkiraan siap (a date). Per product, not per variation; a
+  digital product cannot be pre-order. Columns `preorder_days` / `preorder_date` (both null: ready stock). Stock works as today: tracked stock is the PO
+  quota (sold out = "Kuota pre-order habis"), untracked stock means no limit.
+- **Storefront.** A "PRE ORDER" badge on product cards and the product page, with "Siap dalam N hari" or "Perkiraan
+  siap <date>". Cart, checkout, invoice page and order emails mark the PO lines with the same note.
+- **Checkout.** Paid in full by every method except Bayar di Tempat (not offered when the cart has a PO line, like
+  the all-digital rule). Expiry, unique code, Duitku and confirmation work as for any order.
+- **Order.** Order items snapshot `preorder` and the estimate at checkout (a later product edit does not change
+  them; columns on `shopkit_order_items`). The order detail shows a Pre Order badge and the expected ready date
+  (paid date + N days, or the fixed date). Order list: a Pre Order filter and badge. Shipping uses the usual Kirim Barang when the goods are in; no
+  new status. The order export gains a Pre Order column.
+- **Mixed carts**: PO and ready lines may share an order; it ships whole when the PO is ready, and checkout says so.
+- Steps:
+  - [x] 13a. Setting and Fitur box; product columns and form fields; validation (`preorder.test.ts`).
+  - [ ] 13b. Storefront badge and estimate; cart/checkout notes; COD rule; order item snapshot.
+  - [ ] 13c. Admin order badge, ready date, list filter, export column; invoice page and email note.
+  - [ ] 13d. Tests for each, including the feature off (fields ignored, storefront unchanged).
+
 ### Later (pick after the core, with the user)
 Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
-auto-matching, Pre Order with DP, Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
+auto-matching, Pre Order with DP and list/campaign PO (after step 13), Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
 Newsletter, Blog, page-view counter, Berdu API import, Formulir Data (a general form builder; reseller signup got its
 own page instead).
 

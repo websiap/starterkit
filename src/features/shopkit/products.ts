@@ -3,7 +3,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
-  slugify, type Category, type DigitalFile, type FieldErrors, type Group, type Opts, type Product, type ProductInput, type ProductSummary,
+  slugify, type Category, type DigitalFile, type FieldErrors, type PreOrder, type Group, type Opts, type Product, type ProductInput, type ProductSummary,
   type StockHistoryRow, type StockRow, type Visibility,
 } from './contract'
 import { ruleLabel, summarize } from './pricing'
@@ -47,6 +47,7 @@ type ProductRow = {
   id: number; code: string; name: string; slug: string; description: string; visibility: Visibility; category_id: number | null; tags: string
   min_qty: number; max_qty: number | null; track_stock: number; allow_backorder: number; length: number | null; width: number | null; height: number | null
   vary_price: number; vary_stock: number; vary_weight: number; wholesale: number; seo_title: string; seo_description: string; seo_hidden: number; spec_table_id: number | null; digital: number; digital_note: string
+  preorder_days: number | null; preorder_date: string | null
   created_at: number; updated_at: number; archived_at: number | null
 }
 
@@ -62,6 +63,7 @@ function load(sql: SqlStorage, row: ProductRow): Product {
     varyPrice: !!row.vary_price, varyStock: !!row.vary_stock, varyWeight: !!row.vary_weight, wholesale: !!row.wholesale,
     seoTitle: row.seo_title, seoDescription: row.seo_description, seoHidden: !!row.seo_hidden, specTableId: row.spec_table_id,
     digital: !!row.digital, digitalNote: row.digital_note, digitalFiles: digitalFilesOf(sql, row.id),
+    preorder: preorderOf(row),
     groups,
     priceRules: sql.exec('SELECT * FROM shopkit_price_rules WHERE product_id = ? ORDER BY position', row.id).toArray()
       .map((r) => ({ opts: optsOf(r, n), minQty: r.min_qty as number, price: r.price as number, compareAt: r.compare_at as number | null, cost: r.cost as number | null })),
@@ -168,7 +170,8 @@ export function saveProduct(storage: Storage, actorId: number, form: ProductInpu
         // An archived product stays hidden whatever the form says, until it is restored.
         sql.exec(`UPDATE shopkit_products SET visibility = 'hidden' WHERE id = ? AND archived_at IS NOT NULL`, id), id)
 
-    sql.exec('UPDATE shopkit_products SET spec_table_id = ?, digital = ?, digital_note = ? WHERE id = ?', input.specTableId ?? null, +!!input.digital, input.digitalNote ?? '', productId)
+    sql.exec('UPDATE shopkit_products SET spec_table_id = ?, digital = ?, digital_note = ?, preorder_days = ?, preorder_date = ? WHERE id = ?',
+      input.specTableId ?? null, +!!input.digital, input.digitalNote ?? '', input.preorder?.days ?? null, input.preorder?.date ?? null, productId)
     sql.exec('DELETE FROM shopkit_digital_files WHERE product_id = ?', productId)
     ;(input.digitalFiles ?? []).forEach((f, position) => sql.exec('INSERT INTO shopkit_digital_files (product_id, position, kind, name, key, url, size) VALUES (?, ?, ?, ?, ?, ?, ?)',
       productId, position, f.kind, f.name, f.kind === 'file' ? f.key : null, f.kind === 'link' ? f.url : null, f.kind === 'file' ? f.size : null))
@@ -244,6 +247,11 @@ export function restoreProduct(sql: SqlStorage, code: string): Product | null {
 }
 
 /** The given image keys that no product or courier uses. Banners and other images join here when they exist. */
+/** A product's or order item's pre-order estimate from its columns; null for ready stock. */
+export function preorderOf(row: { preorder_days: number | null; preorder_date: string | null }): PreOrder | null {
+  return row.preorder_days !== null ? { days: row.preorder_days } : row.preorder_date !== null ? { date: row.preorder_date } : null
+}
+
 /** A digital product's files and links, in order. */
 export function digitalFilesOf(sql: SqlStorage, productId: number): DigitalFile[] {
   return sql.exec<{ kind: 'file' | 'link'; name: string; key: string | null; url: string | null; size: number | null }>(

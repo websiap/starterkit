@@ -84,6 +84,8 @@ const declaration = defineSettings({
     'shopkit.unpaidReminder': { section, type: 'select', label: 'Kirim Pengingat (1)', default: 'never', options: UNPAID_REMINDER, hidden: true },
     // Pendaftaran Reseller is open (its page and the footer link). Public: the footer reads it. Edited on Reseller > Formulir.
     'shopkit.abandonedReminder': { section, type: 'select', label: 'Email Checkout Tertinggal', default: '180', options: ABANDONED_REMINDER, hidden: true },
+    // Pre Order is offered at all. Public: the storefront and the product form read it. Off keeps products' estimates.
+    'shopkit.preorder': { section, type: 'boolean', label: 'Pre Order', default: false, hidden: true, public: true },
     'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
   },
 })

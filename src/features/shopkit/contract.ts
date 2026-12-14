@@ -64,6 +64,8 @@ export type GeneralSettings = {
   invoiceFormat: InvoiceFormat
   invoiceStart: number
   unpaidReminder: string
+  /** Fitur Pre Order. */
+  preorder: boolean
 }
 
 /** Each field of the General page and the setting it is stored in. */
@@ -83,6 +85,7 @@ export const GENERAL_KEYS = {
   invoiceFormat: 'shopkit.invoiceFormat',
   invoiceStart: 'shopkit.invoiceStart',
   unpaidReminder: 'shopkit.unpaidReminder',
+  preorder: 'shopkit.preorder',
 } as const satisfies Record<keyof GeneralSettings, string>
 
 /** Answer of a save that failed validation: messages by field. */
@@ -142,6 +145,8 @@ export type ProductInput = {
   digitalNote?: string
   /** Spesifikasi Produk shown on the page; left out means none. */
   specTableId?: number | null
+  /** Pre Order: ready in N days after payment, or by a date (YYYY-MM-DD). Null or left out: ready stock. */
+  preorder?: PreOrder | null
   groups: Group[]
   priceRules: PriceRule[]
   /** Prices per reseller group; a group without rules pays the normal price. */
@@ -151,6 +156,21 @@ export type ProductInput = {
 }
 
 /** `archivedAt`: set when Hapus archived the product because orders name it (it stays hidden until restored). */
+/** A pre-order estimate: Waktu proses (days after payment) or Perkiraan siap (a date in the store's time zone). */
+export type PreOrder = { days: number; date?: undefined } | { date: string; days?: undefined }
+export const PREORDER_MAX_DAYS = 365
+
+/** A pre-order estimate from a form, or undefined when it is malformed. */
+export function parsePreOrder(raw: unknown): PreOrder | null | undefined {
+  if (raw === null || raw === undefined) return null
+  if (!isRecord(raw)) return undefined
+  if (raw.date === undefined || raw.date === null) return int(raw.days, 1, PREORDER_MAX_DAYS) ? { days: raw.days as number } : undefined
+  if (raw.days !== undefined && raw.days !== null) return undefined
+  return typeof raw.date === 'string' && validDate(raw.date) ? { date: raw.date } : undefined
+}
+
+const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
+
 export type Product = ProductInput & { id: number; code: string; createdAt: number; updatedAt: number; archivedAt: number | null }
 
 export type ProductSummary = {
@@ -267,6 +287,9 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
   const digitalFiles = digital ? parseDigitalFiles(value.digitalFiles) : []
   if (!digitalFiles) errors.digitalFiles = `Maks. ${DIGITAL_LIMITS.files} file atau link; link diawali http:// atau https://, nama maks. ${DIGITAL_LIMITS.name} karakter.`
   else if (digital && !digitalFiles.length && !digitalNote) errors.digitalFiles = 'Tambahkan file, link, atau catatan yang diterima pembeli.'
+  const preorder = parsePreOrder(value.preorder)
+  if (preorder === undefined) errors.preorder = `Isi waktu proses 1 sampai ${PREORDER_MAX_DAYS} hari, atau tanggal perkiraan siap.`
+  else if (preorder && digital) errors.preorder = 'Produk digital tidak bisa pre-order.'
   const slug = typeof value.slug === 'string' ? value.slug.trim() : ''
   if (slug && (slug.length > L.slug || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))) errors.slug = 'Slug hanya huruf kecil, angka, dan tanda hubung.'
   const seoTitle = text(value.seoTitle ?? '', L.seoTitle)
@@ -333,6 +356,7 @@ export function parseProduct(value: unknown): { value: ProductInput } | FieldErr
       minQty: minQty!, maxQty: maxQty as number | null, trackStock, allowBackorder: bool('allowBackorder'), length, width, height,
       varyPrice, varyStock, varyWeight, wholesale, slug, seoTitle: seoTitle!, seoDescription: seoDescription!, seoHidden: bool('seoHidden'),
       digital, digitalFiles: digitalFiles ?? [], digitalNote: digital ? digitalNote ?? '' : '',
+      preorder: preorder ?? null,
       specTableId: typeof value.specTableId === 'number' && Number.isInteger(value.specTableId) && value.specTableId > 0 ? value.specTableId : null,
       groups: groups!, priceRules: priceRules!, resellerRules: resellerRules!, stockRules: stockRules!, weightRules: weightRules!,
     },
