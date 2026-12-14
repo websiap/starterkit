@@ -11,7 +11,7 @@ export const GET: Handler<Env> = c => {
   if (icon) return c.redirect('/manifest.webmanifest')
   return c.body(JSON.stringify({
     id: START_URL, start_url: START_URL, scope: '/', display: 'standalone', lang: 'id',
-    name: siteTitle(settings), short_name: shortName, theme_color: '#df4339', background_color: '#fafafa',
+    name: siteTitle(settings), short_name: shortName, theme_color: '#244578', background_color: '#f7f9fd',
     icons: [192, 512].map(size => ({ src: `/brand/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png' })),
   }), 200, { 'Content-Type': 'application/manifest+json; charset=utf-8' })
 }

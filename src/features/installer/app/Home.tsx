@@ -81,7 +81,7 @@ function Tile({ installation, offer, onOpen }: { installation: Installation; off
       </div>
     </div>
     <div className="mt-auto space-y-2">
-      {upgrade && <Button variant="link" className="h-auto min-h-9 px-0 text-left whitespace-normal" onClick={() => onOpen('perbarui')}>
+      {upgrade && <Button variant="link" className="h-auto min-h-9 px-0 text-left whitespace-normal text-ring" onClick={() => onOpen('perbarui')}>
         <ArrowUpCircle />Pembaruan tersedia<span className="sr-only"> untuk {title}</span>
       </Button>}
       <div className="flex items-stretch gap-2 border-t pt-3">

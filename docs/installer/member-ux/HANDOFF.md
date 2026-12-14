@@ -1,10 +1,10 @@
 # Member UX handoff
 
-**Branch:** `usecase/installer`. Phases 1–3 pushed through `3145862f9`; 4.1–4.2 and the original WebSIAP branding revision are local only. No deployment. See [PLAN.md](./PLAN.md) for status and evidence.
+**Branch:** `usecase/installer`. Phases 1–3 and 4.1–4.2 including the red logo revision are on origin. The Navy palette change is local only. No deployment. See [PLAN.md](./PLAN.md) for status and evidence.
 
 ## Resume
 
-Read the [project handoff](../HANDOFF.md), [project rules](../../../AGENTS.project.md) and [SPEC.md](./SPEC.md). Next: **4.3**, a walkthrough with a nontechnical participant. Ask them to choose an app, explain its requirements, set it up, reopen it with management disconnected and find a data backup. Record any help needed. Use only an explicitly authorized test account for a live install. Physical phone and screen reader checks are still open.
+Read the [project handoff](../HANDOFF.md), [project rules](../../../AGENTS.project.md) and [SPEC.md](./SPEC.md). Option B is approved: member controls and straight active indicators are navy; the landing page keeps red actions. Member icon colors are keyed by icon, not app name. Next validation: **4.3**, a walkthrough with a nontechnical participant. Ask them to choose an app, explain its requirements, set it up, reopen it with management disconnected and find a data backup. Record any help needed. Use only an explicitly authorized test account for a live install. Physical phone and screen reader checks are still open.
 
 ## Local review
 

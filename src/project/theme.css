@@ -2,16 +2,17 @@
 @import "@fontsource-variable/plus-jakarta-sans";
 
 :root {
+  color-scheme: light;
   --wordmark: url('/brand/logo-websiap.svg');
-  --background: #fafafa;
-  --foreground: #202124;
-  --primary: #c6352c;
-  --muted: #f1f1f3;
-  --muted-foreground: #56585e;
-  --accent: #fbe8e6;
-  --border: #e2e2e5;
-  --input: #85858c;
-  --ring: #a42922;
+  --background: #f7f9fd;
+  --foreground: #202329;
+  --primary: #244578;
+  --muted: #f6f7f9;
+  --muted-foreground: #5b616c;
+  --accent: #e6eef9;
+  --border: #dfe2e6;
+  --input: #808895;
+  --ring: #1656a4;
   --success: #116440;
   --warning: #945200;
   --destructive: #98153d;
@@ -35,20 +36,21 @@
 }
 
 :root.dark {
+  color-scheme: dark;
   --wordmark: url('/brand/logo-websiap.svg#dark');
-  --background: #141416;
-  --foreground: #f5f5f5;
-  --primary: #ff746b;
-  --primary-foreground: #210704;
-  --card: #1e1e21;
+  --background: #101827;
+  --foreground: #f5f6f8;
+  --primary: #9dc3ff;
+  --primary-foreground: #141619;
+  --card: #1d1f23;
   --popover: var(--card);
   --sidebar: var(--card);
-  --muted: #29292d;
-  --muted-foreground: #bdbdc6;
-  --accent: #442725;
-  --border: #39393e;
+  --muted: #282b30;
+  --muted-foreground: #b4bac5;
+  --accent: #223451;
+  --border: #373a40;
   --input: #81818a;
-  --ring: #ff958e;
+  --ring: #96c2ff;
   --success: #79dbac;
   --warning: #ffc573;
   --destructive: #ff99b2;
@@ -78,23 +80,35 @@ h1 { font-weight: 800; }
 #spa-root > main :is(input, button[type="submit"]) { min-height: 2.75rem; }
 #spa-root > main input { background: var(--card); }
 #spa-root > main [data-variant="default"] { font-weight: 700; border-radius: 999px; }
-[data-slot="button"][data-variant="default"]:hover { background: #ac2a22; }
-.dark [data-slot="button"][data-variant="default"]:hover { background: #ff9189; }
+[data-slot="button"][data-variant="default"]:hover { background: #193763; }
+.dark [data-slot="button"][data-variant="default"]:hover { background: #b5d2ff; }
 [data-slot="button"][data-variant="destructive"] {
   background: var(--card);
   color: var(--destructive);
   border: 2px solid currentColor;
   font-weight: 700;
 }
-[data-slot="button"][data-variant="destructive"]:hover { background: var(--accent); }
+[data-slot="button"][data-variant="destructive"]:hover { background: color-mix(in srgb, var(--destructive) 10%, var(--card)); }
 
 [data-slot="sidebar-menu-button"][data-active="true"], [data-slot="sidebar-wrapper"] > nav a[aria-current="page"] {
   background: var(--accent);
-  color: var(--foreground);
+  color: var(--primary);
   font-weight: 700;
   box-shadow: inset 0 3px var(--primary);
 }
-[data-slot="sidebar-menu-button"][data-active="true"] { box-shadow: inset 3px 0 var(--primary); }
+[data-slot="sidebar-menu-button"][data-active="true"] {
+  border-radius: 0;
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+/* The admin icon picker shares this component, but not this stylesheet. */
+[data-app-icon] { background: color-mix(in srgb, currentColor 12%, var(--card)); }
+[data-app-icon="store"] { color: light-dark(#2264bf, #92bdff); }
+[data-app-icon="calendar-check"] { color: light-dark(#7540af, #c69cf8); }
+[data-app-icon="house"] { color: light-dark(#b05b0b, #ffb970); }
+[data-app-icon="hand-coins"], [data-app-icon="users"] { color: light-dark(#087060, #69d5b6); }
+[data-app-icon="graduation-cap"], [data-app-icon="book-open"] { color: light-dark(#af4768, #ff97b4); }
+[data-app-icon="wallet"] { color: light-dark(#53659a, #a6baff); }
 
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 [data-task]:focus-visible, [data-slot="sidebar-wrapper"] > nav :focus-visible { outline-offset: -4px; }

@@ -32,8 +32,8 @@ export default function Head() {
     {member && icons}
     {member && <Link href="/src/project/theme.css" rel="stylesheet" />}
     {fallback && (app || /^\/admin(\/|$)/.test(path)) && <>
-      <meta name="theme-color" media="(prefers-color-scheme: light)" content={app ? '#fafafa' : THEME_COLORS.light} />
-      <meta name="theme-color" media="(prefers-color-scheme: dark)" content={app ? '#141416' : THEME_COLORS.dark} />
+      <meta name="theme-color" media="(prefers-color-scheme: light)" content={app ? '#f7f9fd' : THEME_COLORS.light} />
+      <meta name="theme-color" media="(prefers-color-scheme: dark)" content={app ? '#101827' : THEME_COLORS.dark} />
     </>}
   </>
 }
