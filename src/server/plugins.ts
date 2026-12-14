@@ -14,8 +14,9 @@ export type ResolvedPlugins = {
 const NAME = /^[a-z][a-z0-9-]*$/
 // The starter's numbered names from before plugins existed (`0002_notes`). Kept as they are: databases recorded them.
 const LEGACY_MIGRATION = /^\d{4}_[a-z0-9_]+$/
-// serverApi rootPaths: one path segment each, never one the starter serves itself (screens, areas, MCP, assets).
-const ROOT_SEGMENT = /^[a-z0-9][a-z0-9.-]*$/
+// serverApi rootPaths: one or two path segments each, never under one the starter serves itself (screens, areas, MCP,
+// assets), and under `api` only as `api/<x>` outside /api/auth and /api/admin, so an unknown /api path still needs a session.
+const ROOT_PATH = /^[a-z0-9][a-z0-9.-]*(\/[a-z0-9][a-z0-9.-]*)?$/
 const STARTER_ROOTS = ['app', 'admin', 'login', 'setup', 'signup', 'password', 'recover', 'mcp', 'oauth', '.well-known', 'assets', 'src']
 
 /** Validates and orders plugin modules, keyed by path as `import.meta.glob` returns them. Pure, for tests. */
@@ -35,12 +36,14 @@ export function resolvePlugins(modules: Record<string, { default: Plugin }>, con
     if (api !== undefined && (!/^\/api\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(api) || /^\/api\/(auth|admin)(\/|$)/.test(api))) {
       throw new Error(`Plugin ${plugin.name}: serverApi prefix "${api}" must be a path inside /api, outside /api/auth and /api/admin.`)
     }
-    for (const segment of plugin.serverApi?.rootPaths ?? []) {
-      if (!ROOT_SEGMENT.test(segment) || STARTER_ROOTS.includes(segment)) {
-        throw new Error(`Plugin ${plugin.name}: serverApi rootPaths "${segment}" must be one lowercase path segment, not one of the starter's (${STARTER_ROOTS.join(', ')}).`)
+    for (const claim of plugin.serverApi?.rootPaths ?? []) {
+      const [first, second] = claim.split('/')
+      if (!ROOT_PATH.test(claim) || STARTER_ROOTS.includes(first!) || (first === 'api' && (!second || ['auth', 'admin'].includes(second)))) {
+        throw new Error(`Plugin ${plugin.name}: serverApi rootPaths "${claim}" must be one or two lowercase path segments, outside the starter's (${STARTER_ROOTS.join(', ')}), and under api only as api/<x> outside api/auth and api/admin.`)
       }
-      const owner = [...byName.values()].find(other => other.serverApi?.rootPaths?.includes(segment))
-      if (owner) throw new Error(`Plugin ${plugin.name}: serverApi rootPaths "${segment}" is already claimed by plugin ${owner.name}.`)
+      const overlaps = (other: string) => other === claim || other.startsWith(claim + '/') || claim.startsWith(other + '/')
+      const owner = [...byName.values()].find(other => other.serverApi?.rootPaths?.some(overlaps))
+      if (owner) throw new Error(`Plugin ${plugin.name}: serverApi rootPaths "${claim}" overlaps a path claimed by plugin ${owner.name}.`)
     }
     byName.set(plugin.name, plugin)
   }
