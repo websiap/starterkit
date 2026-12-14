@@ -4,7 +4,7 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/cf-manager`, synced with `origin/main` at `85a1e41`, latest tag `cf-manager/v0.3.0` (`46bf7c45d`). Added new `cfanalytics` plugin (Option A: periodic snapshot across all accounts + live refresh + Per-Worker tab & `WorkerSheet` usage section).
+- Branch `usecase/cf-manager`, synced with `origin/main` at `85a1e41`, latest tag `cf-manager/v0.4.0` (`97c538bce`). Fixed `cfanalytics` quota share calculation so per-request `CPU P99` latency is shown as an informational metric and never inflates Free-plan quota percentage.
 - Plugins:
   - `cf`: tokens (compact table + `RowActions` menu + `TokenDetailSheet` for Account ID & infrequent actions, plus passphrase-encrypted TSV bulk export & browser-side paste import), accounts (now probing optional `Account Analytics: Read` / `account_analytics`), step sync within 40 calls per alarm run, activity log (with `q` text search), overview (`accountList` across all accounts, cross-tab matched counts & suggestions, URL-synced filters, collapsible problem banner, `Record DNS` tab via `cfdns`), `AdminOnly` redirects admins to `/admin`, shared UI primitives, Command Palette search for tokens/accounts.
   - `cfdns`: record snapshot, live zone CRUD, `/admin/dns` with flat sortable table + persisted "Per akun" toggle, relevance-ranked domain search (domains above records; auto-lifts records when 0 domains match, e.g. IP search), `ZoneSheet` (active-only type tabs, copy button on record content, Tunnel badge linked to tunnel editor, shadcn `Select` in dialog), overview `Record DNS` tab, cached relevance-ranked Command Palette search.

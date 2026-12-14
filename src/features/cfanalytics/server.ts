@@ -86,15 +86,18 @@ export function listAnalytics(sql: SqlStorage): AnalyticsPage {
      ORDER BY coalesce(u.max_share, -1) DESC, a.name COLLATE NOCASE`,
   ).toArray()
 
-  return {
-    accounts: rows.map(({ perms, status, report_json, max_share, ...a }) => {
-      const p = JSON.parse(perms) as Perm[]
-      return {
-        ...a,
-        canRead: status === 'ok' && p.includes('analytics'),
-        max_share: max_share ?? 0,
-        report: report_json ? (JSON.parse(report_json) as UsageReport) : null,
-      }
-    }),
-  }
+  const accounts = rows.map(({ perms, status, report_json, max_share: _stored, ...a }) => {
+    const p = JSON.parse(perms) as Perm[]
+    const report = report_json ? (JSON.parse(report_json) as UsageReport) : null
+    // Recompute from report so quota-formula updates apply immediately to already-stored snapshots.
+    const max_share = report ? maxQuotaShare(report) : 0
+    return {
+      ...a,
+      canRead: status === 'ok' && p.includes('analytics'),
+      max_share,
+      report,
+    }
+  })
+  accounts.sort((a, b) => (b.report ? b.max_share : -1) - (a.report ? a.max_share : -1) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  return { accounts }
 }

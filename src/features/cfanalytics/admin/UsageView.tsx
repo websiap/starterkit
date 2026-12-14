@@ -144,7 +144,7 @@ function AccountUsageBody({ account }: { account: AnalyticsAccountRow }) {
 function ReportBody({ accountId, report }: { accountId: string; report: UsageReport }) {
   return <>
     <UsageSummary entries={[
-      ['workerRequests', report.daily.workerRequests], ['workerCpuP99Ms', report.daily.workerCpuP99Ms],
+      ['workerRequests', report.daily.workerRequests],
       ['doRequests', report.daily.doRequests], ['doGbSeconds', report.daily.doGbSeconds],
       ['doRowsRead', report.daily.doRowsRead], ['doRowsWritten', report.daily.doRowsWritten], ['doBytes', report.stored.doBytes],
       ['r2Bytes', report.stored.r2Bytes], ['r2ClassA', report.monthly.r2ClassA], ['r2ClassB', report.monthly.r2ClassB],
@@ -156,7 +156,7 @@ function ReportBody({ accountId, report }: { accountId: string; report: UsageRep
     <div className="grid gap-4 md:grid-cols-2">
       <MeterGroup title="Workers (hari ini)">
         <Meter label="Request" usageKey="workerRequests" value={report.daily.workerRequests} note={report.daily.workerErrors ? `${formatInt(report.daily.workerErrors)} error` : undefined} />
-        <Meter label="CPU per request (P99, tersibuk)" usageKey="workerCpuP99Ms" value={report.daily.workerCpuP99Ms} />
+        <Meter label="Waktu CPU (P99, 1% terlambat)" usageKey="workerCpuP99Ms" value={report.daily.workerCpuP99Ms} note="Metrik performa per request, bukan kuota akumulasi." />
       </MeterGroup>
       <MeterGroup title="Durable Objects (hari ini)">
         <Meter label="Request" usageKey="doRequests" value={report.daily.doRequests} />
@@ -264,7 +264,7 @@ export function WorkerUsageSection({ accountId, workerName }: WorkerSectionProps
     : <div className="space-y-3 rounded-md border p-3">
       <ul className="space-y-2.5">
         <Meter label="Request" usageKey="workerRequests" value={w.requests} note={w.errors ? `${formatInt(w.errors)} error` : undefined} />
-        <Meter label="CPU per request (P99)" usageKey="workerCpuP99Ms" value={w.cpuP99Ms} />
+        <Meter label="Waktu CPU (P99, 1% terlambat)" usageKey="workerCpuP99Ms" value={w.cpuP99Ms} />
         {(w.doRequests > 0 || w.doBytes > 0) && <>
           <Meter label="Request Durable Objects" usageKey="doRequests" value={w.doRequests} />
           <Meter label="Data Durable Objects" usageKey="doBytes" value={w.doBytes} />

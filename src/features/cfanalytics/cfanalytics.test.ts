@@ -64,6 +64,17 @@ describe('usage report aggregation', () => {
     expect(report.workers[0]).toEqual({ name: 'api', requests: 85_000, errors: 12, cpuP99Ms: 4.5, doRequests: 20_000, doBytes: 12_000_000 })
     expect(maxQuotaShare(report)).toBeCloseTo(0.95)
     expect(workerMaxShare(report.workers[0]!)).toBeCloseTo(0.85)
+
+    // High CPU P99 (e.g. PBKDF2 login or cron burst) is a performance metric, not a consumable Free-plan quota.
+    const burst = usageReport(
+      { workers: [{ dimensions: { scriptName: 'auth' }, sum: { requests: 18, errors: 0 }, quantiles: { cpuTimeP99: 160_600 } }] },
+      {},
+      vars,
+      [],
+    )
+    expect(burst.daily.workerCpuP99Ms).toBeCloseTo(160.6)
+    expect(maxQuotaShare(burst)).toBeCloseTo(18 / 100_000)
+    expect(workerMaxShare(burst.workers[0]!)).toBeCloseTo(18 / 100_000)
   })
 })
 

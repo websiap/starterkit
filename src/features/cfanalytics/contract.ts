@@ -16,10 +16,13 @@ export type UsageKey =
   | 'vectorizeQueried'
   | 'vectorizeDimensions'
 
-/** Workers Free plan reference allowances (daily for Workers/DO/AI, monthly for R2/Vectorize ops, total for storage). */
-export const FREE_ALLOWANCE: Record<UsageKey, number> = {
+/**
+ * Workers Free plan reference allowances (consumable daily/monthly quotas & storage caps).
+ * `workerCpuP99Ms` is intentionally excluded: it is a per-request performance metric (1% slowest requests such as
+ * PBKDF2 login or cron/alarm bursts), not a consumable quota that halts an account when >10 ms.
+ */
+export const FREE_ALLOWANCE: Partial<Record<UsageKey, number>> = {
   workerRequests: 100_000,
-  workerCpuP99Ms: 10,
   doRequests: 100_000,
   doGbSeconds: 13_000,
   doRowsRead: 5_000_000,
@@ -111,11 +114,10 @@ export function shareOf(key: UsageKey, value: number | null): number | null {
   return value !== null && limit ? value / limit : null
 }
 
-/** Highest share (0..Infinity) across every metered Free-plan resource in an account report. */
+/** Highest share (0..Infinity) across every consumable Free-plan quota in an account report. */
 export function maxQuotaShare(report: UsageReport): number {
   const entries: [UsageKey, number | null][] = [
     ['workerRequests', report.daily.workerRequests],
-    ['workerCpuP99Ms', report.daily.workerCpuP99Ms],
     ['doRequests', report.daily.doRequests],
     ['doGbSeconds', report.daily.doGbSeconds],
     ['doRowsRead', report.daily.doRowsRead],
@@ -136,11 +138,10 @@ export function maxQuotaShare(report: UsageReport): number {
   return top
 }
 
-/** Highest share (0..Infinity) across a single Worker's metered Free-plan resources. */
+/** Highest share (0..Infinity) across a single Worker's consumable Free-plan quotas. */
 export function workerMaxShare(worker: UsageWorker): number {
   const entries: [UsageKey, number | null][] = [
     ['workerRequests', worker.requests],
-    ['workerCpuP99Ms', worker.cpuP99Ms],
     ['doRequests', worker.doRequests],
     ['doBytes', worker.doBytes],
   ]
