@@ -25,7 +25,8 @@ Rules for every step:
 - [x] Spike: the `bw` CLI against a plugin under `/api/bw` ([SPIKE.md](./SPIKE.md)).
 - [x] Write SPEC, PLAN, HANDOFF.
 - [x] Review of SPEC and PLAN; findings folded in (see Log).
-- [ ] User confirms open decisions 1–2 (SPEC "Open decisions").
+- [x] User confirms open decisions 1–2 (SPEC "Open decisions").
+- [x] Preview release `vaultkit/v0.1.0` (the spike as it is) so deploy and the web installer can be tried.
 
 ### 1. Real clients without CORS (go/no-go)
 The biggest unknown (SPIKE finding 4) does not depend on the `main` change, so it comes first.
@@ -102,12 +103,14 @@ Needs open decision 3.
 - [ ] Full **client check** on the deployed test Worker with every client from step 2.
 
 ### 9. Release (only with the user's go-ahead)
-- [ ] Tag `vaultkit/v0.1.0` per AGENTS.md "Releasing a project branch".
+- [ ] Tag the first complete version (next minor after the preview, e.g. `vaultkit/v0.2.0`) per AGENTS.md "Releasing a project branch".
 
 ## Log
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-14: Open decisions 1–2 accepted. Preview release `vaultkit/v0.1.0` of the spike, for trying deploy and
+  the web installer; `src/project/installer.json` says it is a test version.
 - 2026-12-14: Review of SPEC/PLAN. No `main` change for body size (`upload = { maxSize }` already raises the limit
   under `serverApi`). Rate limits reuse `auth_attempts`, so no `vaultkit_attempts`. v1 is PBKDF2 only: the browser
   crypto in `/app` cannot derive Argon2id, so `api/accounts/kdf` refuses it. Disabled accounts lose access at once.

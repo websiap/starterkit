@@ -1,0 +1,4 @@
+{
+  "title": "VaultKit",
+  "description": "Brankas kata sandi untuk satu orang atau tim kecil yang dipakai lewat aplikasi Bitwarden resmi; server hanya menyimpan data terenkripsi. Versi uji awal: baru bw CLI (masuk, sinkronisasi, tambah dan ubah item); ekstensi browser, lampiran, Send, dan verifikasi dua langkah belum tersedia."
+}

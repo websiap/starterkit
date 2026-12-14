@@ -187,8 +187,8 @@ requires newer.
 
 Answer before the step that needs it (PLAN marks which):
 
-1. `login: 'email'` for starter accounts, and the vault tied 1:1 to a starter account (proposed above).
-2. Vault setup only in `/app`, never from the Bitwarden app's "Create account" (proposed above).
+1. **Decided 2026-12-14:** `login: 'email'` for starter accounts, and the vault tied 1:1 to a starter account.
+2. **Decided 2026-12-14:** vault setup only in `/app`, never from the Bitwarden app's "Create account".
 3. R2 optional: without the binding, attachments and file Sends are refused with a clear message (proposed), or
    required.
 4. Notifications in the `Db` object (proposed, catatbareng's pattern), or a separate Durable Object (server-manager's
