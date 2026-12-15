@@ -7,6 +7,16 @@ import { registry as defaultRegistry, type Registry } from './registry'
 
 export type Row = { key: string; value: string; updated_at: string; updated_by: string | null }
 
+// Per-DO-instance cache for publicSettings() on the default registry. Keyed by SqlStorage so fresh test DBs
+// never share entries. Invalidated synchronously in putSetting(), and after every write in the Db's write lock
+// (src/server/db.ts), which also covers a plugin that writes the table with its own SQL. Reads between writes cost
+// 0 SQLite rows while staying fresh.
+const publicSettingsCache = new WeakMap<SqlStorage, Record<string, unknown>>()
+
+export function invalidatePublicSettings(sql: SqlStorage): void {
+  publicSettingsCache.delete(sql)
+}
+
 /** Saved rows by key, with the name the last editor signs in with (username or email). Rows of unregistered keys are included; callers look up by registered key. */
 export function savedRows(sql: SqlStorage): Map<string, Row> {
   const rows = sql.exec<Row>(`SELECT settings.key, settings.value, settings.updated_at, users.${LOGIN === 'email' ? 'email' : 'username'} AS updated_by
@@ -50,10 +60,17 @@ export function getSetting<K extends keyof SettingValues>(sql: SqlStorage, key: 
 
 /** Values of every `public: true` setting, keyed by setting key. Safe to send to anyone. */
 export function publicSettings(sql: SqlStorage, registry: Registry = defaultRegistry): Record<string, unknown> {
-  const rows = savedRows(sql)
+  if (registry === defaultRegistry) {
+    const cached = publicSettingsCache.get(sql)
+    if (cached) return cached
+  }
+  const rows = new Map(
+    sql.exec<Row>('SELECT key, value, updated_at, NULL AS updated_by FROM settings').toArray().map(row => [row.key, row]),
+  )
   const result: Record<string, unknown> = {}
   for (const [key, definition] of Object.entries(registry.settings)) {
     if (definition.type !== 'secret' && definition.public) result[key] = stateOf(registry, rows, key).value
   }
+  if (registry === defaultRegistry) publicSettingsCache.set(sql, result)
   return result
 }

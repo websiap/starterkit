@@ -57,3 +57,17 @@ export const you = (anda: string, kamu: string) => addressed(PROJECT.address, an
 
 /** Whether login and signup link back to the site (ProjectConfig `siteLink`). */
 export const SITE_LINK = PROJECT.siteLink ?? true
+
+type AuthScreenText = { setup: { title: string; intro: string; submit: string }; forgotPassword: string }
+
+/** The starter's auth screen text with the project's `authScreens` over it. Pure, for tests. */
+export function authScreenText(custom: ProjectConfig['authScreens'], starter: AuthScreenText): AuthScreenText {
+  return {
+    setup: {
+      title: custom?.setup?.title ?? starter.setup.title,
+      intro: custom?.setup?.intro ?? starter.setup.intro,
+      submit: custom?.setup?.submit ?? starter.setup.submit,
+    },
+    forgotPassword: custom?.forgotPassword ?? starter.forgotPassword,
+  }
+}
