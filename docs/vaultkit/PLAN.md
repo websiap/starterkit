@@ -33,7 +33,7 @@ The biggest unknown (SPIKE finding 4) does not depend on the `main` change, so i
 - [ ] Deploy a test Worker (user's account, user's go-ahead) or run a tunnel. Record which.
 - [ ] One desktop client, Android and/or iOS: server URL with `/api/bw`, log in, create, edit, sync on a second
   device. Record versions and results in SPEC "Compatibility".
-- [ ] Decide go/no-go with the user. On no-go, record why in Log and stop.
+- [x] Decide go/no-go with the user: **go** (2026-12-15). Desktop and iOS are tried along the way.
 
 ### 1b. Server URL at the root
 - [x] `serverApi.rootPaths` on `main` (PR #21, merged 2026-12-15).
@@ -126,6 +126,7 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: Go (user). Next: CORS on `main` (step 2).
 - 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.
 - 2026-12-15: No generic Bitwarden conformance suite exists. Vaultwarden's Playwright tests drive the web vault
   (which VaultKit does not have); NodeWarden's tests use its own storage; rwarden tests a client against a live
