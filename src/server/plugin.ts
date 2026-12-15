@@ -110,7 +110,8 @@ export type Plugin = {
   /**
    * API paths that external clients call (signed requests from a server, or token-protected APIs). Under `prefix`
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
-   * check are skipped: the plugin's routes check their own credentials. Set `cors: true` to answer `OPTIONS` preflight
+   * check are skipped: the plugin's routes check their own credentials. Set `cors: true` (or `{ allowHeaders }` to allow request headers besides `Content-Type`, `Authorization`, and
+   * `X-Private-Api-Key`) to answer `OPTIONS` preflight
    * and attach CORS headers (including on error responses) for browser clients. `error` answers an uncaught error there.
    * `rootPaths` lists paths of one or two segments (`['identity', 'api/sync']`) served from the prefix too, for clients
    * that call fixed paths at the root of a server: `/identity/x` is served as `<prefix>/identity/x`. Under `api` only
@@ -118,7 +119,7 @@ export type Plugin = {
    * (`/api/notes` for its `/api/notes/:id`) stays with that plugin. One plugin per path; never the starter's own
    * (`app`, `admin`, `login`, ...). Default: none.
    */
-  serverApi?: { prefix: string; cors?: boolean; error?: (c: Context<Env>) => Response; rootPaths?: readonly string[] }
+  serverApi?: { prefix: string; cors?: boolean | { allowHeaders: readonly string[] }; error?: (c: Context<Env>) => Response; rootPaths?: readonly string[] }
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 
