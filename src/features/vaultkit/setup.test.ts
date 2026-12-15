@@ -44,3 +44,48 @@ describe('vault setup', () => {
     }
   })
 })
+
+describe('who may log in', () => {
+  const inMain = async <T>(run: (sql: SqlStorage) => T) => {
+    const { runInDurableObject } = await import('cloudflare:test')
+    const { env } = await import('cloudflare:workers')
+    return runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => run(state.storage.sql))
+  }
+  const token = async (form: Record<string, string>) => {
+    const { exports } = await import('cloudflare:workers')
+    return exports.default.fetch('http://example.com/identity/connect/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form),
+    })
+  }
+  const passwordLogin = () => token({ grant_type: 'password', username: loginName('alice'), password: HASH, scope: 'api offline_access', client_id: 'cli' })
+  const sync = (access: string) => call('/api/sync', { headers: { Authorization: `Bearer ${access}` } })
+
+  /** Alice's vault, signed in: her starter id and the tokens of a client. */
+  async function aliceSignedIn() {
+    const { cookie: admin } = await bootstrapAdmin()
+    expect((await setup(await accountSession(admin, 'alice'))).status).toBe(200)
+    const tokens = await (await passwordLogin()).json<{ access_token: string; refresh_token: string }>()
+    expect((await sync(tokens.access_token)).status).toBe(200)
+    const id = await inMain(sql => sql.exec<{ id: number }>('SELECT id FROM users WHERE email = ?', loginName('alice')).one().id)
+    return { admin, id, ...tokens }
+  }
+  const refused = async (access: string, refresh: string) => {
+    expect((await sync(access)).status).toBe(401)
+    expect((await token({ grant_type: 'refresh_token', refresh_token: refresh })).status).toBe(400)
+    expect((await passwordLogin()).status).toBe(400)
+  }
+
+  it('refuses a disabled starter account at once, tokens issued before included', async () => {
+    const { admin, id, access_token, refresh_token } = await aliceSignedIn()
+    expect((await call(`/api/admin/users/${id}`, { method: 'PUT', cookie: admin, body: { active: false } })).status).toBe(200)
+    await refused(access_token, refresh_token)
+  })
+
+  it('refuses a disabled vault and a vault without a starter account', async () => {
+    const { access_token, refresh_token } = await aliceSignedIn()
+    await inMain(sql => sql.exec("UPDATE vaultkit_accounts SET disabled_at = 'now'"))
+    await refused(access_token, refresh_token)
+    await inMain(sql => sql.exec('UPDATE vaultkit_accounts SET disabled_at = NULL, user_id = NULL'))
+    await refused(access_token, refresh_token)
+  })
+})

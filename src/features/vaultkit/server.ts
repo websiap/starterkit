@@ -57,12 +57,19 @@ export function status(sql: SqlStorage, userId: number): VaultStatus {
   return { exists: true, email: row.email, createdAt: row.created_at, revisionDate: row.revision_date, items: count('vaultkit_ciphers'), folders: count('vaultkit_folders') }
 }
 
+// A vault may log in only while it belongs to an active starter account and is not disabled. Every login, refresh, and
+// Bearer check finds its account through these two, so a disabled one is refused at once, tokens issued before included.
+const MAY_LOG_IN = `user_id IS NOT NULL AND disabled_at IS NULL
+  AND EXISTS (SELECT 1 FROM users WHERE users.id = vaultkit_accounts.user_id AND users.active = 1)`
+
+/** The vault with `email` that may log in, or null. */
 export function accountByEmail(sql: SqlStorage, email: string): Account | null {
-  return sql.exec<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vaultkit_accounts WHERE email = ?`, email).toArray()[0] ?? null
+  return sql.exec<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vaultkit_accounts WHERE email = ? AND ${MAY_LOG_IN}`, email).toArray()[0] ?? null
 }
 
+/** The vault `id` if it may log in, or null. */
 export function accountById(sql: SqlStorage, id: string): Account | null {
-  return sql.exec<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vaultkit_accounts WHERE id = ?`, id).toArray()[0] ?? null
+  return sql.exec<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vaultkit_accounts WHERE id = ? AND ${MAY_LOG_IN}`, id).toArray()[0] ?? null
 }
 
 /** Stores a refresh token by its SHA-256 (hex), dropping the expired ones. */

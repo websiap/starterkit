@@ -79,7 +79,7 @@ Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-f
   `register()` helper signs a starter account in (`bootstrapAdmin`/`accountSession`) and calls the setup route.
 
 **3.3 Who may log in.**
-- [ ] Token (password and refresh) and `bearerAccount` refuse a vault without `user_id`, with `disabled_at`, or whose
+- [x] Token (password and refresh) and `bearerAccount` refuse a vault without `user_id`, with `disabled_at`, or whose
   starter account is inactive (`users.active = 0`). Tests for each, including an access token issued before.
 
 **3.4 Account deletion.**
@@ -165,7 +165,7 @@ Needs open decision 3.
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
 - 2026-12-15: Step 3 decisions (user): the deploy's vault email becomes the admin's login email; `notes` and `mcp`
-  are disabled. Steps 3.1 and 3.2 done.
+  are disabled. Steps 3.1–3.3 done.
 - 2026-12-15: Go (user). CORS on `main` (PR #23) merged; `vaultkit/v0.3.0` allows Bitwarden's client headers.
   Chrome still to be tried on the deploy.
 - 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.
