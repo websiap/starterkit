@@ -5,7 +5,7 @@ import { APP_NAME } from '@/app.config'
 import { defineSettings } from '@/features/settings/define'
 import { buildRegistry } from '@/features/settings/registry'
 import { adminSettings, publicSettings, readSetting, saveSettings } from '@/features/settings/server'
-import { database } from '@/server/db'
+import { database, lockOf } from '@/server/db'
 import { SIGNUP_EDITABLE, accountSession, bootstrapAdmin, loginName } from '../../../tests/helpers'
 
 const fake = buildRegistry({
@@ -203,5 +203,16 @@ describe('Db RPC', () => {
     expect(await db.saveSettings(token, 'site', { 'site.title': 'Baru' })).not.toHaveProperty('status')
     expect(await db.publicSettings()).toMatchObject({ 'site.title': 'Baru' })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
+  })
+
+  it('refreshes publicSettings after any write, also one that writes the settings table with its own SQL', async () => {
+    const db = database(env)
+    expect(await db.publicSettings()).toMatchObject({ 'site.title': APP_NAME }) // now cached
+    // A project plugin may save its own setting with plain SQL instead of saveSettings; every write runs in the lock.
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (instance, state) => lockOf(instance).write(() => {
+      state.storage.sql.exec(`INSERT INTO settings (key, value, updated_at) VALUES ('site.title', ?, '')
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify('Langsung'))
+    }))
+    expect(await db.publicSettings()).toMatchObject({ 'site.title': 'Langsung' })
   })
 })
