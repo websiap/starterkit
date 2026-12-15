@@ -16,7 +16,7 @@ import { getPublicSettings } from '@/ui/site'
 import { brandOf } from '@/features/brand/brand'
 import { BrandLogo } from '@/features/brand/Logo'
 import type { AuthRole, AuthUser } from '@/features/auth/contract'
-import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT, SITE_LINK, pinOf, secretLabel, secretWord, you } from '@/app.config'
+import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT, SITE_LINK, authScreenText, pinOf, secretLabel, secretWord, you } from '@/app.config'
 
 /**
  * Only follow `?next=` to a path on this site (a public page may send a visitor to log in and come back), never to
@@ -41,9 +41,16 @@ const NAME_LABEL = LOGIN_LABEL
 /** With ProjectConfig `memberPin`, /login asks for a PIN; admins use `/login?admin=1`, as in Google-only mode. */
 const PIN_LOGIN = pinOf('member') !== undefined
 
+/** The setup screen and the login's forgotten-password line for `role`, with the project's `authScreens` over them. */
+const authText = (role: AuthRole) => authScreenText(PROJECT.authScreens, {
+  setup: { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', submit: 'Daftar sebagai admin' },
+  forgotPassword: `Lupa ${secretWord(role)}? Hubungi admin untuk mengatur ulang ${secretWord(role)}${pinOf(role) ? you(' Anda', ' kamu') : you(' Anda', 'mu')}.`,
+})
+const SETUP_TEXT = authText('admin').setup
+
 const screens = {
   '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${LOGIN_WORD} dan ${secretWord('member')} ${you('akun Anda', 'akunmu')}.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
-  '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
+  '/setup': { title: SETUP_TEXT.title, intro: SETUP_TEXT.intro, action: 'register', submit: SETUP_TEXT.submit, target: () => ADMIN_HOME },
   '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => nextPath('/login') },
 } as const
 
@@ -153,6 +160,7 @@ function CredentialsForm({ screen, role }: { screen: (typeof screens)[keyof type
   const creating = screen.action === 'register'
   const [login, setLogin] = useState('')
   const askCode = useSetupCodeRequired(screen === screens['/setup'])
+  const forgotPassword = authText(role).forgotPassword
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -175,7 +183,7 @@ function CredentialsForm({ screen, role }: { screen: (typeof screens)[keyof type
     {askCode && <div className="space-y-2"><Label htmlFor="setupCode">Kode setup</Label><Input id="setupCode" name="setupCode" defaultValue={codeFromInstaller} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={256} aria-describedby="setup-code-help" /><p id="setup-code-help" className="text-xs text-muted-foreground">Ada di kit pemulihan dari installer.</p></div>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <Button type="submit">{busy ? 'Memproses…' : screen.submit}</Button>
-    {screen.action === 'login' && <p className="text-sm text-muted-foreground">Lupa {secretWord(role)}? Hubungi admin untuk mengatur ulang {secretWord(role)}{pinOf(role) ? you(' Anda', ' kamu') : you(' Anda', 'mu')}.</p>}
+    {screen.action === 'login' && forgotPassword && <p className="text-sm text-muted-foreground">{forgotPassword}</p>}
   </fieldset></form>
 }
 
