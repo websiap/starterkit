@@ -10,6 +10,7 @@ import { abandonedDue, sendAbandonedReminders } from './abandoned'
 import { queueOrderMail } from './notifications'
 import { checkDue, onlineDue } from './online'
 import { moveOrderStock } from './orders'
+import { invalidateStorefrontCache } from './cache'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'getAlarm' | 'setAlarm' | 'deleteAlarm'>
 
@@ -78,6 +79,7 @@ export function expireDue(storage: Storage, now: number): number {
       if (order.stock_status === 'reduced') moveOrderStock(sql, order.id, order.number, 1, 'restore')
       sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, NULL, ?)', order.id, 'expired', 'Otomatis: lewat batas waktu bayar', now)
     }
+    if (due.length > 0) invalidateStorefrontCache(sql)
     return due.length
   })
 }

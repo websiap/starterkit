@@ -6,4 +6,6 @@ import { database } from '@/server/db'
 export const access = 'public'
 
 export const GET: Handler<Env> = async (c) =>
-  c.json(await database(c.env).shopkitSearchDistricts((c.req.query('q') ?? '').slice(0, 100)), 200, { 'Cache-Control': 'no-store' })
+  c.json(await database(c.env).shopkitSearchDistricts((c.req.query('q') ?? '').slice(0, 100)), 200, {
+    'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+  })

@@ -6,17 +6,20 @@ import { priceRange } from '@/features/shopkit/format'
 import { plainText, renderMarkdown } from '@/features/shopkit/markdown'
 import { selection } from '@/features/shopkit/picker'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
+import { PUBLIC_STORE_CACHE_CONTROL } from '@/features/shopkit/cache'
 
 /** The product page: gallery, name, price, description on the server; the buy box is the React island. */
 export const GET: Handler<Env> = async (c) => {
   const slug = c.req.param('slug') ?? ''
-  const page = await database(c.env).shopkitStoreProduct(slug, await customerHash(c))
+  const hash = await customerHash(c)
+  const page = await database(c.env).shopkitStoreProduct(slug, hash)
   if (!page) return storeNotFound(c, `/produk/${slug}`, 'Produk tidak ditemukan', 'Produk ini tidak ada atau tidak lagi dijual.')
   const { product, category } = page
   const range = selection(product, product.groups.map(() => null), 1)
   const [main, ...rest] = product.images
   return storePage(c, {
     title: page.seo.title, description: page.seo.description || plainText(page.description), path: `/produk/${product.slug}`, noindex: page.seo.noindex, image: main,
+    cacheControl: hash ? 'private, no-store' : PUBLIC_STORE_CACHE_CONTROL,
   }, <div class="space-y-8 pb-24 md:pb-0">
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
       <a href="/" class="hover:text-foreground">Beranda</a><span>/</span>

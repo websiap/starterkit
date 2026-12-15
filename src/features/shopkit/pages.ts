@@ -1,5 +1,6 @@
 // Halaman Tambahan (Durable Object only): the store's own text pages.
 import type { FieldErrors } from './contract'
+import { setBounded, storefrontCacheOf } from './cache'
 import { PAGE_LIMITS, pageImages, type PageInput, type PageLink, type PageSummary, type StaticPage } from './page'
 import { unusedMedia } from './products'
 
@@ -34,7 +35,18 @@ export function orderPages(storage: Pick<DurableObjectStorage, 'sql' | 'transact
   return listPages(storage.sql)
 }
 
-export const footerPages = (sql: SqlStorage) => sql.exec<PageLink>(`SELECT title, slug FROM shopkit_pages WHERE visibility = 'public' ORDER BY position, id`).toArray()
+export function footerPages(sql: SqlStorage): PageLink[] {
+  const cache = storefrontCacheOf(sql)
+  if (cache.footerPages) return cache.footerPages
+  const rows = sql.exec<PageLink>(`SELECT title, slug FROM shopkit_pages WHERE visibility = 'public' ORDER BY position, id`).toArray()
+  cache.footerPages = rows
+  return rows
+}
 /** A page a visitor may open; hidden ones answer like missing ones. */
-export const storePageBySlug = (sql: SqlStorage, slug: string) =>
-  sql.exec<StaticPage>(`SELECT ${SUMMARY}, body FROM shopkit_pages WHERE slug = ? AND visibility <> 'hidden'`, slug).toArray()[0] ?? null
+export function storePageBySlug(sql: SqlStorage, slug: string): StaticPage | null {
+  const cache = storefrontCacheOf(sql)
+  if (cache.pages.has(slug)) return cache.pages.get(slug)!
+  const row = sql.exec<StaticPage>(`SELECT ${SUMMARY}, body FROM shopkit_pages WHERE slug = ? AND visibility <> 'hidden'`, slug).toArray()[0] ?? null
+  setBounded(cache.pages, slug, row)
+  return row
+}

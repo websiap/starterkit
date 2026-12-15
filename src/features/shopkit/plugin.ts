@@ -41,6 +41,7 @@ import type { AccountInput, CustomerInput, ResellerGroupInput, SignupInput } fro
 import type { CheckoutChoice, CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
+import { invalidateStorefrontCache, invalidatesStorefront } from './cache'
 import type { ProductInput } from './contract'
 import * as general from './general'
 import { migrations } from './migrations'
@@ -211,6 +212,7 @@ const plugin = definePlugin({
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.
   serverApi: { prefix: '/api/webhook/duitku' },
+  afterWrite: (ctx, method) => { if (invalidatesStorefront(method)) invalidateStorefrontCache(ctx.sql) },
   alarm: (ctx) => expiry.runAlarm(ctx),
   adminAccess: (env, user, request) => adminAccess(env, user, request),
 })

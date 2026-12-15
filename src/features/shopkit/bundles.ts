@@ -4,6 +4,7 @@ import type { FieldErrors } from './contract'
 import { getProduct, unusedMedia } from './products'
 import { storeBuyable } from './storefront'
 import { forSale } from './preorder'
+import { storefrontCacheOf } from './cache'
 
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function newCode(sql: SqlStorage): string {
@@ -98,6 +99,10 @@ export function storeBundle(sql: SqlStorage, slug: string, resellerGroup: number
 
 /** Public bundles for the storefront's Paket list. */
 export function storeBundles(sql: SqlStorage): StoreBundleCard[] {
-  return sql.exec<StoreBundleCard>(`SELECT slug, name, image, price_type AS priceType,
+  const cache = storefrontCacheOf(sql)
+  if (cache.bundles) return cache.bundles
+  const rows = sql.exec<StoreBundleCard>(`SELECT slug, name, image, price_type AS priceType,
     price_value AS priceValue FROM shopkit_bundles WHERE visibility = 'public' ORDER BY created_at DESC, id DESC LIMIT ?`, BUNDLE_LIMITS.groups * 10).toArray()
+  cache.bundles = rows
+  return rows
 }

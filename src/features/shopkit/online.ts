@@ -9,6 +9,7 @@ import { rupiah } from './format'
 import { notifyBuyer, queueOrderMail } from './notifications'
 import type { AdminRow } from './order-admin'
 import { markPaid } from './order-admin'
+import { invalidateStorefrontCache } from './cache'
 import { ONLINE_MIN } from './payment'
 
 type Payment = { id: number; order_id: number; merchant_order_id: string; amount: number; status: 'pending' | 'paid' | 'failed' | 'expired'; reference: string; payment_url: string; expires_at: number; check_at: number | null; checks: number }
@@ -117,6 +118,7 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
     } else if (['confirmable', 'cod', 'awaiting_shipping_cost'].includes(order.payment_status)) log(sql, order.id, 'online_mismatch', `${detail}, total order ${order.total === null ? 'belum ada' : rupiah(order.total)}`)
     else log(sql, order.id, 'online_extra', detail)
     queueOrderMail(sql, 'staff_online_paid', order.number, notify)
+    invalidateStorefrontCache(sql)
   })
 }
 

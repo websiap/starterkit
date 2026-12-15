@@ -1,0 +1,88 @@
+// Per-DO-instance in-memory cache for Shopkit's read-mostly storefront data (general settings, footer pages,
+// home sections, bundles, static pages, product detail pages). Keyed by SqlStorage so fresh test DBs never leak.
+// Invalidated synchronously via plugin.afterWrite (and from alarm/steps writes that mutate orders/stock).
+import type { GeneralSettings } from './contract'
+import type { StoreBundleCard } from './bundle'
+import type { PageLink, StaticPage } from './page'
+import type { StoreHome, StoreProductPage } from './storefront'
+
+export const PUBLIC_STORE_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
+
+const MAX_MAP_ENTRIES = 200
+
+export type StorefrontCache = {
+  general?: GeneralSettings
+  footerPages?: PageLink[]
+  home?: StoreHome
+  bundles?: StoreBundleCard[]
+  pages: Map<string, StaticPage | null>
+  products: Map<string, StoreProductPage | null>
+}
+
+const caches = new WeakMap<SqlStorage, StorefrontCache>()
+
+export function storefrontCacheOf(sql: SqlStorage): StorefrontCache {
+  let entry = caches.get(sql)
+  if (!entry) {
+    entry = { pages: new Map(), products: new Map() }
+    caches.set(sql, entry)
+  }
+  return entry
+}
+
+export function setBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (map.size >= MAX_MAP_ENTRIES && !map.has(key)) map.clear()
+  map.set(key, value)
+}
+
+export function invalidateStorefrontCache(sql: SqlStorage): void {
+  caches.delete(sql)
+}
+
+// Writes that never affect public storefront pages (sessions, logs, staff notes, abandoned checkouts, print flags).
+const NON_STOREFRONT_WRITES = new Set([
+  'login',
+  'logout',
+  'register',
+  'changePassword',
+  'authGoogleStart',
+  'authGoogleConsume',
+  'authGoogleLogin',
+  'authUpdateProfile',
+  'authRecoveryAdmins',
+  'authRecover',
+  'recoverAdmin',
+  'createUser',
+  'updateUser',
+  'deleteUser',
+  'shopkitSignup',
+  'shopkitLogin',
+  'shopkitLogout',
+  'shopkitSaveAccount',
+  'shopkitChangeCustomerPassword',
+  'shopkitRequestReset',
+  'shopkitResetPassword',
+  'shopkitLoginAs',
+  'shopkitSetCustomerPassword',
+  'shopkitSaveStaffAccess',
+  'shopkitRecordAbandoned',
+  'shopkitDeleteAbandoned',
+  'shopkitSetAbandonedReminder',
+  'shopkitMarkPrinted',
+  'shopkitSaveStaffNote',
+  'shopkitSetOrderLabel',
+  'shopkitFindOrderLink',
+  'shopkitScheduleAlarm',
+  'shopkitSendTestEmail',
+  'shopkitSaveEmailTemplate',
+  'shopkitResetEmailTemplate',
+  'shopkitSaveWhatsappTemplate',
+  'shopkitDeleteWhatsappTemplate',
+  'shopkitSaveLabelSet',
+  'shopkitDeleteLabelSet',
+  'shopkitResendDigital',
+])
+
+export function invalidatesStorefront(method: string): boolean {
+  return !NON_STOREFRONT_WRITES.has(method)
+}

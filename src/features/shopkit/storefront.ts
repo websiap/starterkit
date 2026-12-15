@@ -12,6 +12,7 @@ import { specOf } from './specs'
 import { bundleRule, storeBundles } from './bundles'
 import { forSale, preorderOn } from './preorder'
 import type { StoreBundleCard } from './bundle'
+import { setBounded, storefrontCacheOf } from './cache'
 
 export const STORE_PAGE_SIZE = 24
 export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
@@ -74,12 +75,16 @@ export function storeCatalog(sql: SqlStorage, slug: string, page = 1): (StorePag
 
 /** The home sections until Tampilan makes them configurable: catalogs, categories, newest products. */
 export function storeHome(sql: SqlStorage): StoreHome {
+  const cache = storefrontCacheOf(sql)
+  if (cache.home) return cache.home
   const catalogs = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs ORDER BY created_at, id').toArray()
     .map((row) => ({ name: row.name, slug: row.slug, items: cards(sql, catalogIds(sql, row)).slice(0, 8) })).filter((c) => c.items.length > 0)
   const categories = sql.exec<{ name: string; slug: string; products: number }>(`SELECT c.name, c.slug, count(p.id) AS products FROM shopkit_categories c
     JOIN shopkit_products p ON p.category_id = c.id AND ${listable(sql)} GROUP BY c.id ORDER BY c.position, c.name`).toArray()
   const newest = sql.exec<CardRow>(`SELECT ${CARD} FROM shopkit_products p WHERE ${listable(sql)} ORDER BY ${ORDER.terbaru} LIMIT 8`).toArray().map(cardOf(sql))
-  return { catalogs, categories, newest, bundles: storeBundles(sql).slice(0, 4) }
+  const result: StoreHome = { catalogs, categories, newest, bundles: storeBundles(sql).slice(0, 4) }
+  cache.home = result
+  return result
 }
 
 export type StoreProductPage = {
@@ -104,16 +109,24 @@ export function storeBuyable(p: Product, resellerGroup: number | null): StorePro
 
 /** A public or link-only product, without cost prices or SKUs; a reseller member also gets its group's prices. */
 export function storeProduct(sql: SqlStorage, slug: string, resellerGroup: number | null = null): StoreProductPage | null {
+  const cache = storefrontCacheOf(sql)
+  const key = `${resellerGroup ?? 'anon'}:${slug}`
+  if (cache.products.has(key)) return cache.products.get(key)!
   const p = forSale(sql)(productBySlug(sql, slug))
-  if (!p || p.visibility === 'hidden') return null
+  if (!p || p.visibility === 'hidden') {
+    setBounded(cache.products, key, null)
+    return null
+  }
   const category = p.categoryId === null ? null : sql.exec<{ name: string; slug: string }>('SELECT name, slug FROM shopkit_categories WHERE id = ?', p.categoryId).toArray()[0] ?? null
-  return {
+  const result: StoreProductPage = {
     product: storeBuyable(p, resellerGroup),
     description: p.description,
     spec: specOf(sql, p.specTableId),
     category,
     seo: { title: p.seoTitle || p.name, description: p.seoDescription, noindex: p.visibility === 'link' || p.seoHidden },
   }
+  setBounded(cache.products, key, result)
+  return result
 }
 
 /** The cart page's prices: every line re-priced from the current rules and stock. */

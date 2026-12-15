@@ -3,6 +3,7 @@ import { validateSetting } from '@/features/settings/contract'
 import { registry } from '@/features/settings/registry'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { GENERAL_KEYS, type FieldErrors, type GeneralSettings } from './contract'
+import { invalidateStorefrontCache, storefrontCacheOf } from './cache'
 import { formatInvoice, localDate, periodKey, type InvoiceFormat } from './invoice'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -11,7 +12,11 @@ type Field = keyof GeneralSettings
 const fields = Object.keys(GENERAL_KEYS) as Field[]
 
 export function general(sql: SqlStorage): GeneralSettings {
-  return Object.fromEntries(fields.map((field) => [field, getSetting(sql, GENERAL_KEYS[field])])) as GeneralSettings
+  const cache = storefrontCacheOf(sql)
+  if (cache.general) return cache.general
+  const result = Object.fromEntries(fields.map((field) => [field, getSetting(sql, GENERAL_KEYS[field])])) as GeneralSettings
+  cache.general = result
+  return result
 }
 
 /** Saves every field of the page at once. Nothing is written when one is invalid; `errors` is keyed by field. */
@@ -36,6 +41,7 @@ export function saveGeneral(storage: Storage, actorId: number, input: unknown): 
   storage.transactionSync(() => {
     for (const field of fields) putSetting(storage.sql, GENERAL_KEYS[field], values[field], actorId)
   })
+  invalidateStorefrontCache(storage.sql)
   return general(storage.sql)
 }
 

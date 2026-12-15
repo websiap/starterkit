@@ -8,7 +8,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { whatsappLink } from '../format'
 
-export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null }
+export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null; cacheControl?: string }
 
 export const mediaUrl = (key: string) => `/media/${key}`
 
@@ -29,7 +29,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   const whatsapp = whatsappLink(general.storePhone)
   const q = c.req.path === '/produk' ? c.req.query('q') ?? '' : ''
-  c.header('Cache-Control', 'no-store')
+  c.header('Cache-Control', meta.cacheControl ?? 'no-store')
   const search = (extra: string) => <form action="/produk" method="get" role="search" class={extra}>
     <label class="sr-only" for={`q-${extra ? 'm' : 'd'}`}>Cari produk</label>
     <input id={`q-${extra ? 'm' : 'd'}`} name="q" type="search" value={q} placeholder="Cari produk…"

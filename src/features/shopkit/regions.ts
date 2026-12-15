@@ -82,17 +82,46 @@ export async function syncRegions({ sql, storage, write }: Pick<RpcContext, 'sql
       ON CONFLICT(id) DO UPDATE SET version = excluded.version, data_source = excluded.data_source, attribution = excluded.attribution,
       etag = excluded.etag, synced_at = excluded.synced_at, checked_at = excluded.checked_at, last_error = NULL`,
     parsed.version, parsed.source, parsed.attribution, response.headers.get('ETag'), now, now)
+    regionCache.delete(sql)
   }))
   return { changed: true, version: parsed.version }
 }
 
-function postalCodes(sql: SqlStorage, district: string) {
-  return sql.exec<{ code: string }>('SELECT code FROM shopkit_postal_codes WHERE district = ? ORDER BY code', district).toArray().map((r) => r.code)
+type RegionRow = { code: string; level: RegionLevel; name: string; label: string; search: string }
+type RegionIndex = {
+  all: RegionRow[]
+  byDistrict: Map<string, { code: string; name: string; label: string }>
+  postalByDistrict: Map<string, string[]>
+}
+
+// Per-DO-instance in-memory index of shopkit_regions + shopkit_postal_codes (~7,800 rows).
+// Eliminates full-table LIKE '%q%' SQLite scans on every checkout autocomplete search.
+// Keyed by SqlStorage so fresh test databases never leak; invalidated on syncRegions().
+const regionCache = new WeakMap<SqlStorage, RegionIndex>()
+
+function regionIndex(sql: SqlStorage): RegionIndex {
+  const cached = regionCache.get(sql)
+  if (cached) return cached
+  const all = sql.exec<RegionRow>('SELECT code, level, name, label, search FROM shopkit_regions ORDER BY level, name, label').toArray()
+  const byDistrict = new Map<string, { code: string; name: string; label: string }>()
+  for (const r of all) {
+    if (r.level === 3) byDistrict.set(r.code, { code: r.code, name: r.name, label: r.label })
+  }
+  const postalByDistrict = new Map<string, string[]>()
+  for (const row of sql.exec<{ district: string; code: string }>('SELECT district, code FROM shopkit_postal_codes ORDER BY district, code').toArray()) {
+    const list = postalByDistrict.get(row.district)
+    if (list) list.push(row.code)
+    else postalByDistrict.set(row.district, [row.code])
+  }
+  const index: RegionIndex = { all, byDistrict, postalByDistrict }
+  regionCache.set(sql, index)
+  return index
 }
 
 export function getDistrict(sql: SqlStorage, code: string): District | null {
-  const row = sql.exec<{ code: string; name: string; label: string }>('SELECT code, name, label FROM shopkit_regions WHERE code = ? AND level = 3', code).toArray()[0]
-  return row ? { ...row, postalCodes: postalCodes(sql, row.code) } : null
+  const index = regionIndex(sql)
+  const row = index.byDistrict.get(code)
+  return row ? { ...row, postalCodes: index.postalByDistrict.get(row.code) ?? [] } : null
 }
 
 /**
@@ -100,20 +129,36 @@ export function getDistrict(sql: SqlStorage, code: string): District | null {
  * start with the first word come first, then by name. Empty below three letters.
  */
 export function searchDistricts(sql: SqlStorage, q: string, limit = 20): District[] {
-  return findRegions(sql, q, [3], limit).map((row) => ({ code: row.code, name: row.name, label: row.label, postalCodes: postalCodes(sql, row.code) }))
+  const index = regionIndex(sql)
+  return findRegions(index, q, [3], limit).map((row) => ({
+    code: row.code, name: row.name, label: row.label, postalCodes: index.postalByDistrict.get(row.code) ?? [],
+  }))
 }
 
 /** Provinces, regencies, and kecamatan matching `q`, broader levels first (for a courier's rate regions). */
 export function searchRegions(sql: SqlStorage, q: string, limit = 20): RegionHit[] {
-  return findRegions(sql, q, [1, 2, 3], limit).map(({ code, level, label }) => ({ code, level, label }))
+  return findRegions(regionIndex(sql), q, [1, 2, 3], limit).map(({ code, level, label }) => ({ code, level, label }))
 }
 
-function findRegions(sql: SqlStorage, q: string, levels: number[], limit: number) {
+function findRegions(index: RegionIndex, q: string, levels: number[], limit: number) {
   const words = searchText(q).split(' ').filter(Boolean).slice(0, 6)
   if (words.join('').length < REGION_SEARCH_MIN) return []
-  const escape = (word: string) => word.replace(/[\\%_]/g, '\\$&')
-  return sql.exec<{ code: string; level: RegionLevel; name: string; label: string }>(`SELECT code, level, name, label FROM shopkit_regions
-    WHERE level IN (${levels.join(', ')}) AND ${words.map(() => `search LIKE ? ESCAPE '\\'`).join(' AND ')}
-    ORDER BY CASE WHEN search LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, level, name, label LIMIT ?`,
-  ...words.map((word) => `%${escape(word)}%`), `${escape(words[0]!)}%`, limit).toArray()
+  const first = words[0]!
+  const prefix: RegionRow[] = []
+  const rest: RegionRow[] = []
+  for (const row of index.all) {
+    if (!levels.includes(row.level)) continue
+    let ok = true
+    for (let i = 0; i < words.length; i++) {
+      if (!row.search.includes(words[i]!)) { ok = false; break }
+    }
+    if (!ok) continue
+    if (row.search.startsWith(first)) {
+      prefix.push(row)
+      if (prefix.length >= limit) return prefix
+    } else if (prefix.length + rest.length < limit) {
+      rest.push(row)
+    }
+  }
+  return prefix.length >= limit ? prefix.slice(0, limit) : prefix.concat(rest.slice(0, limit - prefix.length))
 }
