@@ -36,6 +36,10 @@ export function resolvePlugins(modules: Record<string, { default: Plugin }>, con
     if (api !== undefined && (!/^\/api\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(api) || /^\/api\/(auth|admin)(\/|$)/.test(api))) {
       throw new Error(`Plugin ${plugin.name}: serverApi prefix "${api}" must be a path inside /api, outside /api/auth and /api/admin.`)
     }
+    const cors = plugin.serverApi?.cors
+    for (const header of typeof cors === 'object' ? cors.allowHeaders : []) {
+      if (!/^[A-Za-z0-9-]+$/.test(header)) throw new Error(`Plugin ${plugin.name}: serverApi cors allowHeaders "${header}" must be a header name.`)
+    }
     for (const claim of plugin.serverApi?.rootPaths ?? []) {
       const [first, second] = claim.split('/')
       if (!ROOT_PATH.test(claim) || STARTER_ROOTS.includes(first!) || (first === 'api' && (!second || ['auth', 'admin'].includes(second)))) {
