@@ -39,7 +39,7 @@ const toolNameOf = (body: unknown) => {
 }
 
 /** A server for one caller: only the tools that caller's scopes and role allow, so the list and the calls agree. */
-function serverFor(registry: ToolRegistry, db: ReturnType<typeof database>, caller: ToolCaller) {
+function serverFor(registry: ToolRegistry, db: ReturnType<typeof database>, caller: ToolCaller, env: Cloudflare.Env) {
   const server = new McpServer({ name: APP_NAME, version: '1.0.0' })
   for (const tool of registry.values()) {
     if (denial(tool, caller) !== null) continue
@@ -52,7 +52,7 @@ function serverFor(registry: ToolRegistry, db: ReturnType<typeof database>, call
         annotations: { readOnlyHint: tool.kind === 'read', destructiveHint: tool.hints?.destructive ?? false, idempotentHint: tool.hints?.idempotent },
       },
       async (args): Promise<CallToolResult> => {
-        const outcome = await callTool(registry, db, caller, tool.id, args)
+        const outcome = await callTool(registry, db, caller, tool.id, args, env)
         if (!outcome.ok) return { isError: true, content: [{ type: 'text', text: outcome.message }] }
         const text = JSON.stringify(outcome.data)
         if (new TextEncoder().encode(text).byteLength > MAX_RESULT_BYTES) {
@@ -116,7 +116,7 @@ export function createMcpEndpoint(registry: ToolRegistry = tools) {
       return c.json({ error: 'insufficient_scope' }, 403, { ...headers, 'WWW-Authenticate': challenge(meta, { code: 'insufficient_scope', scope: tool.scope }) })
     }
 
-    const server = serverFor(registry, db, caller)
+    const server = serverFor(registry, db, caller, c.env)
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     await server.connect(transport)
     const answer = await transport.handleRequest(c.req.raw, { parsedBody: body })
