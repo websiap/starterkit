@@ -196,6 +196,13 @@ export type ProjectConfig = {
   address?: 'Anda' | 'kamu'
   /** Whether the login and signup pages link back to the site ("Kembali ke situs"). Default true; false when `/` only leads back to login. */
   siteLink?: boolean
+  /**
+   * Text of the auth screens, for an app whose people should not read about "admin", such as one used by its owner
+   * alone. `setup` replaces the first account's screen (`/setup`): its `title`, `intro`, and `submit` button.
+   * `forgotPassword` replaces the login's line under the button ("Lupa kata sandi? Hubungi admin ..."); `''` hides it.
+   * Anything left out keeps the starter's text.
+   */
+  authScreens?: { setup?: { title?: string; intro?: string; submit?: string }; forgotPassword?: string }
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never

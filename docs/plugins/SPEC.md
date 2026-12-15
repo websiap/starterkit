@@ -213,7 +213,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `group`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `memberPin`, `roleLabels`, `replace` (paths a project plugin serves instead), `startUrl` (where the installed app opens, default `/app`; `brand` plugin), `address` (`Anda` or `kamu`: how the starter's login, password, backup, and MCP screens address people, default `Anda`), `siteLink` (false hides "Kembali ke situs" on login and signup, for a site whose `/` only leads to login): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `group`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `memberPin`, `roleLabels`, `replace` (paths a project plugin serves instead), `startUrl` (where the installed app opens, default `/app`; `brand` plugin), `address` (`Anda` or `kamu`: how the starter's login, password, backup, and MCP screens address people, default `Anda`), `siteLink` (false hides "Kembali ke situs" on login and signup, for a site whose `/` only leads to login), `authScreens` (text of `/setup`'s title, intro, and button, and of the login's "Lupa kata sandi?" line, `''` hiding it; for an app whose people should not read about "admin"): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
