@@ -78,6 +78,13 @@ Needs open decisions 1–2.
 - [ ] 413/415 from the starter under `/api/bw`: check how the CLI shows them; answer in `ErrorModel` shape if needed.
 - [ ] Limits per account (open decision 5).
 - [ ] Contract tests per endpoint. **Client check** (`bw import`, `bw edit`, password change then re-login).
+- [ ] Compatibility tests (no shared Bitwarden conformance suite exists; see Log 2026-12-15). Written by us in Vitest:
+  - request shapes from the official clients' models (`bitwarden/android` `network/.../model/*JsonRequest.kt`,
+    `bitwarden/clients` request classes), one fixture per client;
+  - the cases NodeWarden's `scripts/vault-compatibility.test.ts` found (revision dates in whole seconds and stale
+    `lastKnownRevisionDate`, blank passkey metadata, login aliases on sync, bulk ops only on owned items, concurrent
+    saves, no resurrection after delete, linked field IDs on import), with the idea credited, not the code copied;
+  - a scripted `bw` CLI run against local dev (HTTPS proxy) for the end-to-end path.
 
 ### 5. Devices and notifications
 Needs open decision 4.
@@ -118,6 +125,11 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: No generic Bitwarden conformance suite exists. Vaultwarden's Playwright tests drive the web vault
+  (which VaultKit does not have); NodeWarden's tests use its own storage; rwarden tests a client against a live
+  account. Compatibility is tested from the official clients' request models and real clients (PLAN step 4).
+  `bitwarden/android` sends `name` as nullable plus an encrypted `data` field: a cipher with null `name` and an
+  EncString `data` is now accepted (likely cause of the Android "Item tidak valid").
 - 2026-12-15: v0.2.0 deployed: Firefox extension and Android log in and sync at the root URL. Creating an item on
   Android answered "Item tidak valid" (browser works). No logs on the Worker, so the cause is unconfirmed: the cipher
   routes now accept the shapes NodeWarden notes (`cipher`/`Cipher` wrapper, PascalCase fields, type as a string) and

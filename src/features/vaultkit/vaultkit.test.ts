@@ -155,6 +155,17 @@ describe('vaultkit cipher shapes from other clients', () => {
     }
   })
 
+  // bitwarden/android CipherJsonRequest: `name` is nullable and the cipher may come as an encrypted `data` blob.
+  it('accepts a cipher whose name is null when its data is an EncString, and returns data on sync', async () => {
+    const access = await token()
+    const created = await client('/api/ciphers', { token: access, body: { type: 1, name: null, data: enc(20), encryptedFor: 'me' } })
+    expect(created.status).toBe(200)
+    const sync = await (await client('/api/sync', { token: access })).json() as { ciphers: { data: string }[] }
+    expect(sync.ciphers.map(cipher => cipher.data)).toContain(enc(20))
+    const neither = await (await client('/api/ciphers', { token: access, body: { type: 1, name: null, data: 'polos' } })).json() as { message: string }
+    expect(neither.message).toContain('name')
+  })
+
   it('says which field is wrong, without echoing its value', async () => {
     const access = await token()
     const missing = await (await client('/api/ciphers', { token: access, body: { type: 1 } })).json() as { message: string }

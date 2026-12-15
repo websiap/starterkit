@@ -22,8 +22,10 @@ export function cipherInput(body: Json | null): Json | string {
   if (!body) return 'body bukan objek JSON'
   const inner = body.cipher ?? body.Cipher
   const cipher = camelKeys(isObject(inner) ? inner : body) as Json
-  if (cipher.name === undefined || cipher.name === null) return 'name tidak ada'
-  if (!isEncString(cipher.name)) return `name bukan EncString (${typeof cipher.name}, ${String(cipher.name).length} karakter)`
+  // Newer clients (bitwarden/android CipherJsonRequest) may leave `name` null and send the cipher as an encrypted `data`.
+  if (cipher.name === undefined || cipher.name === null) {
+    if (!isEncString(cipher.data)) return 'name tidak ada, dan data bukan EncString'
+  } else if (!isEncString(cipher.name)) return `name bukan EncString (${typeof cipher.name}, ${String(cipher.name).length} karakter)`
   const type = typeof cipher.type === 'string' && /^\d+$/.test(cipher.type) ? Number(cipher.type) : cipher.type
   if (typeof type !== 'number' || !Number.isSafeInteger(type)) return `type harus angka (diterima ${typeof cipher.type})`
   return { ...cipher, type }
