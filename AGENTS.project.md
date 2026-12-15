@@ -18,8 +18,12 @@ Reading order: `docs/vaultkit/HANDOFF.md`, `docs/vaultkit/SPEC.md`, `docs/vaultk
   `vaultkit.test.ts` fails when it happens.
 - **Zero-knowledge.** The server never sees the master password or plaintext. Keys, names, notes, and cipher fields
   are EncStrings stored and returned as they come. Never log request bodies.
-- **Vault accounts are not starter accounts.** A vault account is an email + master password (client-side KDF);
-  a starter account signs in to `/app` and `/admin`. SPEC proposes a 1:1 link (open decision 1).
+- **A vault belongs to one starter account** (`vaultkit_accounts.user_id`, cascade on delete). Accounts sign in by
+  email (`login: 'email'`); the vault's email is the account's and is the KDF salt. The account password opens
+  `/app`; the master password (never sent, client-side KDF) opens the vault. A vault is turned on only from
+  `/app/vault` (`app/crypto.ts` makes the keys in the browser); Bitwarden's "Create account" answers 403. Login,
+  refresh, and Bearer checks find accounts through `accountByEmail`/`accountById` in `server.ts`, which refuse an
+  unlinked or disabled vault and an inactive starter account.
 - Access tokens are HS256 JWTs (clients decode them), keyed by HKDF of `AUTH_PEPPER` (info `vaultkit-jwt`); no own
   secret. Rotating `AUTH_PEPPER` signs every client out.
 - Cipher JSON is stored whole (`vaultkit_ciphers.data`) minus server-computed fields (`cipherData`), so new client
