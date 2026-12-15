@@ -26,7 +26,7 @@ export default function ServerPage() {
   const { id } = useParams()
   const { user } = useOutletContext<Workspace>()
   const admin = user.role === 'admin'
-  const { data, error } = useQuery<ServerDetail>({ queryKey: [`/api/servers/${id}`], refetchInterval: 10_000 })
+  const { data, error } = useQuery<ServerDetail>({ queryKey: [`/api/servers/${id}`], refetchInterval: 30_000 })
   const [closing, setClosing] = useState<TerminalSession | null>(null)
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab') as Tab | null

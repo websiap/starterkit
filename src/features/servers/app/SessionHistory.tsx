@@ -10,7 +10,7 @@ import { formatDateTime } from './format'
 
 /** The server's sessions, newest first, with a link to each recording. */
 export function SessionHistory({ serverId, admin }: { serverId: number; admin: boolean }) {
-  const { data, error } = useQuery<SessionHistoryEntry[]>({ queryKey: [`/api/servers/${serverId}/sessions`], refetchInterval: 15_000 })
+  const { data, error } = useQuery<SessionHistoryEntry[]>({ queryKey: [`/api/servers/${serverId}/sessions`], refetchInterval: 30_000 })
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!data) return <p role="status" className="text-sm text-muted-foreground">Memuat riwayat…</p>
   if (!data.length) return <p className="text-sm text-muted-foreground">{admin ? 'Belum ada sesi terminal di server ini.' : 'Anda belum pernah membuka terminal di server ini.'}</p>
