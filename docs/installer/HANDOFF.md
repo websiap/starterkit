@@ -5,7 +5,7 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 ## Where the work stands (2026-12-16)
 
 - **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`.
-- **Current goal:** Flexible admin-managed app grouping (tags + "Tampilkan sebagai filter" / `pinned`), replacing the fixed 5-value `category` field, is implemented, tested, and verified on desktop via `ego-browser`.
+- **Current goal:** Flexible admin-managed app grouping (tags + "Tampilkan sebagai filter" / `pinned`), replacing the fixed 5-value `category` field, plus MCP support (`mcp` enabled alongside `/oauth/callback` after narrowing `MCP_PATHS` on `main`), implemented and tested.
 - **Last checks:** `bun run check`, `bun run init-project --check`, `bun run test` (`66` files, `655 passed | 1 skipped`), and `bun run build` passed. Desktop checks via `ego-browser` passed for `/admin/tag`, `/admin/rilis` (`bun run dev -- --port 5199`), `/` (`/?tag=keuangan#aplikasi`), and `/app/pasang` (`bun run demo`).
 - **Carried forward from earlier work:** Member UX through the red WebSIAP branding revision (`eda1e2096b`) is on origin; Option B (Navy) for member/auth screens is local only; no deployment.
 
@@ -18,6 +18,7 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 - `src/features/installer/admin/Tags.tsx` (`/admin/tag`): manage tags, icons, sort order, and **Tampilkan sebagai filter** (`pinned`).
 - `src/features/installer/admin/Releases.tsx` (`/admin/rilis`): assign up to 10 tags per app and queue new tags inline.
+- `src/features/installer/tools.ts`: MCP tools (`installer.listInstallations`, `installer.listTags`, `installer.createTag`, `installer.updateTag`, `installer.deleteTag`, `installer.listApps`, `installer.setAppTags`).
 - `src/features/installer/landing/Landing.tsx` (`/`) and `app/Catalog.tsx` (`/app/pasang`): pinned filter chips, `?tag=<slug>` (and legacy `?kategori=<slug>`) filtering, clickable tag pills, and tag search.
 - Spec & plan: [tags SPEC](./tags/SPEC.md) · [tags PLAN](./tags/PLAN.md).
 

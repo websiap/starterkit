@@ -201,6 +201,20 @@ export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow
 
 export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
 
+export function parseTagList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null
+  const cleanTags: string[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
+    if (typeof item !== 'string' || !TAG_SLUG.test(item)) return null
+    if (!seen.has(item)) {
+      seen.add(item)
+      cleanTags.push(item)
+    }
+  }
+  return cleanTags.length <= TAG_LIMITS.maxPerApp ? cleanTags : null
+}
+
 /** Validates untrusted input. A visible app in manual mode needs a pinned version. */
 export function parseAppInput(value: unknown): AppInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
@@ -215,17 +229,8 @@ export function parseAppInput(value: unknown): AppInput | null {
   if (cleanTitle === undefined || cleanDescription === undefined) return null
   if ((cleanTitle?.length ?? 0) > APP_LIMITS.title || (cleanDescription?.length ?? 0) > APP_LIMITS.description) return null
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return null
-  if (!Array.isArray(tags)) return null
-  const cleanTags: string[] = []
-  const seen = new Set<string>()
-  for (const item of tags) {
-    if (typeof item !== 'string' || !TAG_SLUG.test(item)) return null
-    if (!seen.has(item)) {
-      seen.add(item)
-      cleanTags.push(item)
-    }
-  }
-  if (cleanTags.length > TAG_LIMITS.maxPerApp) return null
+  const cleanTags = parseTagList(tags)
+  if (!cleanTags) return null
   if (visible && !follow_latest && !offered_version) return null
   return { visible, offered_version, follow_latest, title: cleanTitle, description: cleanDescription, sort, featured, icon, tags: cleanTags }
 }
