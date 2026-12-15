@@ -48,13 +48,15 @@ export function setup(sql: SqlStorage, userId: number, input: SetupInput): 'ok' 
   return 'ok'
 }
 
-/** The vault of starter account `userId`, for /app/vault. */
+/** The vault of starter account `userId`, for the vault page (/app). */
 export function status(sql: SqlStorage, userId: number): VaultStatus {
   const row = sql.exec<{ id: string; email: string; created_at: string; revision_date: string }>(
     'SELECT id, email, created_at, revision_date FROM vaultkit_accounts WHERE user_id = ?', userId).toArray()[0]
   if (!row) return { exists: false }
   const count = (table: string) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE account_id = ?${table === 'vaultkit_ciphers' ? ' AND deleted_at IS NULL' : ''}`, row.id).one().n
-  return { exists: true, email: row.email, createdAt: row.created_at, revisionDate: row.revision_date, items: count('vaultkit_ciphers'), folders: count('vaultkit_folders') }
+  // Apps signed in: each Bitwarden client keeps one live refresh token (onboarding's "connect an app" step).
+  const apps = sql.exec<{ n: number }>('SELECT count(*) AS n FROM vaultkit_refresh_tokens WHERE account_id = ? AND expires_at >= ?', row.id, Date.now()).one().n
+  return { exists: true, email: row.email, createdAt: row.created_at, revisionDate: row.revision_date, items: count('vaultkit_ciphers'), folders: count('vaultkit_folders'), apps }
 }
 
 // A vault may log in only while it belongs to an active starter account and is not disabled. Every login, refresh, and

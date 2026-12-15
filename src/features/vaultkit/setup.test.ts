@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 
-// A vault is turned on from /app/vault by a signed-in starter account; its email is the account's. Bitwarden's own
+// A vault is turned on from the vault page (/app) by a signed-in starter account; its email is the account's. Bitwarden's own
 // "Create account" is refused.
 
 const HASH = btoa('client-master-password-hash-32by')
@@ -16,7 +16,7 @@ describe('vault setup', () => {
     const alice = await accountSession(admin, 'alice')
     expect(await status(alice)).toMatchObject({ exists: false })
     expect((await setup(alice, { ...keys, email: 'someone-else@example.test' })).status).toBe(200)
-    expect(await status(alice)).toMatchObject({ exists: true, email: loginName('alice'), items: 0, folders: 0 })
+    expect(await status(alice)).toMatchObject({ exists: true, email: loginName('alice'), items: 0, folders: 0, apps: 0 })
     expect((await setup(alice)).status).toBe(409)
 
     const { exports } = await import('cloudflare:workers')
@@ -26,6 +26,14 @@ describe('vault setup', () => {
       body: new URLSearchParams({ grant_type: 'password', username: loginName('alice'), password: HASH, scope: 'api offline_access', client_id: 'cli' }),
     })
     expect(token.status).toBe(200)
+    // The page's onboarding counts the app as connected once it holds a refresh token.
+    expect(await status(alice)).toMatchObject({ apps: 1 })
+  })
+
+  it('has no public landing page: / leads to the app', async () => {
+    const response = await call('/')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('/app')
   })
 
   it('needs a session and refuses keys it does not support', async () => {

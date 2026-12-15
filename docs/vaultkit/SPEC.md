@@ -50,7 +50,7 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
   it stays fixed.
 - A vault account belongs to one starter account (`vaultkit_accounts.user_id`, unique, `ON DELETE CASCADE`).
   Deleting the starter account deletes the vault. The `userDeleted` hook removes its R2 objects.
-- **Turning the vault on** happens in `/app/vault`, signed in. The browser asks for a new master password (twice,
+- **Turning the vault on** happens in `/app` (the vault page), signed in. The browser asks for a new master password (twice,
   with a hint about length), derives the keys, and posts only the hash and the wrapped keys to
   `POST /api/vaultkit/setup` (a normal session route). Registering from a Bitwarden client ("Create account") is
   refused: `/api/bw/api/config` reports `disableUserRegistration: true`, and the register endpoints answer 403.
@@ -59,7 +59,7 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 - A disabled starter account (`active = 0`) or a disabled vault refuses login and refresh, and its access tokens stop
   working at once: `bearerAccount` already reads the account on every request, so it also checks `disabled_at` and
   `users.active`.
-- The master password cannot be recovered. `/app/vault` says so before setup and offers to download an emergency
+- The master password cannot be recovered. The vault page says so before setup and offers to download an emergency
   sheet (email, server URL, space to write the password by hand).
 
 ## Client setup
@@ -67,7 +67,7 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 1. In the Bitwarden app: Self-hosted → Server URL `https://<host>`.
 2. Log in with the email and the master password.
 
-The `/app/vault` page shows the server URL with a copy button, and links for each client.
+The vault page (`/app`) shows the server URL with a copy button, and links for each client.
 
 ## Vault API
 
@@ -107,9 +107,13 @@ show them, and answer them in `ErrorModel` shape (`serverApi.error` or the route
 
 Normal starter routes (cookie session, same Origin, JSON).
 
+**Decided 2026-12-15:** the web UI is for one owner. `/app` and `/admin` are combined (`areas: 'combined'`), the
+starter's `home` is disabled: `/` redirects to `/app`, `/admin` opens `/app`, and the users page is left out of the
+sidebar (still at `/admin/users`). "Kembali ke situs" is hidden (`siteLink: false`).
+
 | Path | Who | Purpose |
 |---|---|---|
-| `/app/vault` | member | Turn the vault on (master password setup in the browser). Afterwards: server URL, client links, item and device counts, last sync. |
+| `/app` | member | The vault page, and the app's home. A checklist until done (vault on, emergency sheet printed in this browser, an app signed in). Turn the vault on (master password setup in the browser). Afterwards: item, folder, and signed-in app counts, server URL, client links. `/app/vault` redirects here. |
 | `/app/vault/devices` | member | Devices (name, type, last seen), sign one out. |
 | `/app/vault/security` | member | Two-step login (QR, confirm code, recovery code), API key for the CLI, delete the vault. Each action asks for the master password; the browser sends its hash. |
 | `/admin/vault` | admin | Every vault: email, created, last sync, items, devices, storage used, state. Disable/enable, delete (typed confirmation). |

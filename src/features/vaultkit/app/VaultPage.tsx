@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-// /app/vault: turn the signed-in account's vault on, then show how to reach it from the Bitwarden apps. The master
+// /app, the app's home: a checklist for a new owner, turning the signed-in account's vault on, then show how to reach it from the Bitwarden apps. The master
 // password stays in this page: the browser makes the keys (app/crypto.ts) and sends only the hash and wrapped keys.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Check, Copy, LockKeyhole, Printer } from 'lucide-react'
+import { Check, Copy, LockKeyhole, Printer, RefreshCw } from 'lucide-react'
 import { APP_NAME } from '@/app.config'
 import type { VaultStatus } from '@/features/vaultkit/contract'
 import { date, request, type Workspace } from '@/ui/shared'
@@ -37,6 +37,7 @@ export default function VaultPage() {
   const email = user.username
   const [status, setStatus] = useState<VaultStatus | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [sheetSaved, markSheetSaved] = useSheetSaved(email)
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -45,16 +46,57 @@ export default function VaultPage() {
   }, [])
   useEffect(() => { void load() }, [load])
 
+  const print = () => { printSheet(email); markSheetSaved() }
+  const steps: Step[] = [
+    { label: 'Aktifkan brankas', hint: 'Buat master password di halaman ini.', done: !!status?.exists },
+    { label: 'Simpan lembar darurat', hint: 'Cetak, tulis master password di sana, simpan di tempat aman.', done: sheetSaved, action: { label: 'Cetak', run: print } },
+    { label: 'Hubungkan aplikasi Bitwarden', hint: 'Masuk dari ekstensi browser, ponsel, atau desktop.', done: !!status?.exists && status.apps > 0 },
+  ]
+
   return <div className="max-w-2xl space-y-6">
     <PageHeader title="Brankas" description="Kata sandi Anda, dibuka di aplikasi Bitwarden dengan master password yang hanya Anda ketahui." />
     {loadError && <Alert variant="destructive" role="alert"><AlertDescription>{loadError}</AlertDescription></Alert>}
     {!status && !loadError && <Skeleton className="h-64 w-full" />}
-    {status && !status.exists && <Setup email={email} onDone={load} />}
-    {status?.exists && <Active status={status} />}
+    {status && steps.some(step => !step.done) && <Checklist steps={steps} />}
+    {status && !status.exists && <Setup email={email} onDone={load} onPrint={print} />}
+    {status?.exists && <Active status={status} onPrint={print} onRefresh={load} />}
   </div>
 }
 
-function Setup({ email, onDone }: { email: string; onDone: () => Promise<void> }) {
+/** Whether the emergency sheet was printed from this browser. Only a reminder: nothing on the server depends on it. */
+function useSheetSaved(email: string): [boolean, () => void] {
+  const key = `vaultkit:sheet:${email}`
+  const [saved, setSaved] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
+  return [saved, () => { try { localStorage.setItem(key, '1') } catch { /* private mode */ } setSaved(true) }]
+}
+
+type Step = { label: string; hint: string; done: boolean; action?: { label: string; run: () => void } }
+
+function Checklist({ steps }: { steps: Step[] }) {
+  const done = steps.filter(step => step.done).length
+  return <Card>
+    <CardHeader>
+      <CardTitle>Mulai pakai {APP_NAME}</CardTitle>
+      <CardDescription>{done} dari {steps.length} langkah selesai.</CardDescription>
+    </CardHeader>
+    <CardContent>
+      <ol className="space-y-3">
+        {steps.map((step, index) => <li key={step.label} className="flex items-start gap-3">
+          <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium ${step.done ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-hidden>
+            {step.done ? <Check className="size-3.5" /> : index + 1}
+          </span>
+          <div className="flex-1 text-sm">
+            <p className={step.done ? 'text-muted-foreground line-through' : 'font-medium'}>{step.label}<span className="sr-only">{step.done ? ' (selesai)' : ' (belum)'}</span></p>
+            {!step.done && <p className="text-muted-foreground">{step.hint}</p>}
+          </div>
+          {!step.done && step.action && <Button type="button" variant="outline" size="sm" onClick={step.action.run}><Printer /> {step.action.label}</Button>}
+        </li>)}
+      </ol>
+    </CardContent>
+  </Card>
+}
+
+function Setup({ email, onDone, onPrint }: { email: string; onDone: () => Promise<void>; onPrint: () => void }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [understood, setUnderstood] = useState(false)
@@ -110,14 +152,14 @@ function Setup({ email, onDone }: { email: string; onDone: () => Promise<void> }
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>{busy ? 'Membuat kunci…' : 'Aktifkan brankas'}</Button>
-          <Button type="button" variant="outline" onClick={() => printSheet(email)} disabled={busy}><Printer /> Cetak lembar darurat</Button>
+          <Button type="button" variant="outline" onClick={onPrint} disabled={busy}><Printer /> Cetak lembar darurat</Button>
         </div>
       </form>
     </CardContent>
   </Card>
 }
 
-function Active({ status }: { status: Extract<VaultStatus, { exists: true }> }) {
+function Active({ status, onPrint, onRefresh }: { status: Extract<VaultStatus, { exists: true }>; onPrint: () => void; onRefresh: () => Promise<void> }) {
   const [copied, setCopied] = useState(false)
   async function copy() {
     await navigator.clipboard.writeText(serverUrl())
@@ -129,34 +171,37 @@ function Active({ status }: { status: Extract<VaultStatus, { exists: true }> }) 
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><LockKeyhole className="size-5" /> Brankas aktif</CardTitle>
-        <CardDescription>Dibuat {date.format(new Date(status.createdAt))}. Terakhir berubah {date.format(new Date(status.revisionDate))}.</CardDescription>
+        <CardDescription><span className="break-all">{status.email}</span> · dibuat {date.format(new Date(status.createdAt))}, terakhir berubah {date.format(new Date(status.revisionDate))}.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div><dt className="text-sm text-muted-foreground">Email</dt><dd className="break-all font-medium">{status.email}</dd></div>
-          <div><dt className="text-sm text-muted-foreground">Isi</dt><dd className="font-medium">{status.items} item, {status.folders} folder</dd></div>
+        <dl className="grid grid-cols-3 gap-4">
+          <div><dt className="text-sm text-muted-foreground">Item</dt><dd className="text-2xl font-semibold tabular-nums">{status.items}</dd></div>
+          <div><dt className="text-sm text-muted-foreground">Folder</dt><dd className="text-2xl font-semibold tabular-nums">{status.folders}</dd></div>
+          <div><dt className="text-sm text-muted-foreground">Aplikasi masuk</dt><dd className="text-2xl font-semibold tabular-nums">{status.apps}</dd></div>
         </dl>
-        <div className="space-y-2">
-          <Label htmlFor="server-url">Server URL</Label>
-          <div className="flex gap-2">
-            <input id="server-url" readOnly value={serverUrl()} className="h-9 min-w-0 flex-1 rounded-md border bg-muted px-3 font-mono text-sm" />
-            <Button type="button" variant="outline" onClick={copy} aria-label="Salin server URL">{copied ? <Check /> : <Copy />} {copied ? 'Tersalin' : 'Salin'}</Button>
-          </div>
-        </div>
-        <Button type="button" variant="outline" onClick={() => printSheet(status.email)}><Printer /> Cetak lembar darurat</Button>
+        <p className="text-xs text-muted-foreground">Isi brankas terenkripsi: nama dan kata sandinya hanya terbaca di aplikasi Bitwarden.</p>
+        <Button type="button" variant="outline" onClick={onPrint}><Printer /> Cetak lembar darurat</Button>
       </CardContent>
     </Card>
     <Card>
       <CardHeader>
-        <CardTitle>Pasang aplikasi Bitwarden</CardTitle>
+        <CardTitle>Hubungkan aplikasi Bitwarden</CardTitle>
         <CardDescription>Ekstensi browser, aplikasi desktop, Android, iOS, atau <code>bw</code> CLI.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="server-url">Server URL</Label>
+          <div className="flex gap-2">
+            <input id="server-url" readOnly value={serverUrl()} onFocus={event => event.currentTarget.select()} className="h-9 min-w-0 flex-1 rounded-md border bg-muted px-3 font-mono text-sm" />
+            <Button type="button" variant="outline" onClick={copy} aria-label="Salin server URL">{copied ? <Check /> : <Copy />} {copied ? 'Tersalin' : 'Salin'}</Button>
+          </div>
+        </div>
         <ol className="list-decimal space-y-2 pl-5 text-sm">
           <li>Unduh aplikasinya dari <a className="underline" href="https://bitwarden.com/download/" target="_blank" rel="noreferrer">bitwarden.com/download</a>.</li>
-          <li>Di layar masuk, pilih <strong>Self-hosted</strong> (atau ikon pengaturan server), lalu isi <strong>Server URL</strong> di atas.</li>
-          <li>Masuk dengan email <strong>{status.email}</strong> dan master password Anda.</li>
+          <li>Di layar masuk, pilih <strong>Self-hosted</strong> (atau ikon pengaturan server), lalu tempel <strong>Server URL</strong> di atas.</li>
+          <li>Masuk dengan email <strong className="break-all">{status.email}</strong> dan master password Anda.</li>
         </ol>
+        {status.apps === 0 && <Button type="button" variant="ghost" size="sm" onClick={() => void onRefresh()}><RefreshCw /> Sudah masuk? Periksa lagi</Button>}
       </CardContent>
     </Card>
   </>

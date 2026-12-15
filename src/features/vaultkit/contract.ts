@@ -45,7 +45,7 @@ export function parseSetup(body: Record<string, unknown> | null): SetupInput | s
 }
 
 /** `GET /api/vaultkit/status`: whether the signed-in account has a vault, and what it holds. */
-export type VaultStatus = { exists: false } | { exists: true; email: string; createdAt: string; revisionDate: string; items: number; folders: number }
+export type VaultStatus = { exists: false } | { exists: true; email: string; createdAt: string; revisionDate: string; items: number; folders: number; apps: number }
 
 export type CipherRow = { id: string; folder_id: string | null; data: string; created_at: string; updated_at: string; deleted_at: string | null }
 export type FolderRow = { id: string; name: string; created_at: string; updated_at: string }

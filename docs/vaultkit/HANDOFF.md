@@ -14,6 +14,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
   sign-in by email, `notes` and `mcp` disabled, vault turned on from `/app/vault`, registration from clients closed,
   disabled accounts refused at once. Checked locally: the page turns a vault on, and the official `bw` CLI logs in
   to it at the root URL and creates and reads an item.
+- Single-owner UI done (SPEC "Management API and pages"): areas combined, `home` disabled,
+  `/` → `/app`, the vault page moved from `/app/vault` to `/app` with an onboarding checklist, users page out of the
+  sidebar. Starter text still says "admin" on `/setup` ("Buat admin pertama") and `/login` ("Hubungi admin"): changing
+  it needs an option on `main` first (in progress).
 - `bun run check` and `bun run test` pass.
 - **Next**: the user upgrades the deploy and signs in to
   `/login` with the vault's email and their account password, then tries Chrome. Then PLAN step 4.
