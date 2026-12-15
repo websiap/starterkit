@@ -16,6 +16,7 @@ import { insertCharges, orderCharges, rulesByTicket } from './taxes'
 import { listTickets } from './tickets'
 import type { Timezone } from './recurrence'
 import { getSetting } from '@/features/settings/read'
+import { DO_PUBLIC_TTL_MS, eventCacheOf, setBounded } from './cache'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -63,13 +64,23 @@ function eventBySlug(sql: SqlStorage, slug: string) {
 }
 
 /** A live event's public page data, or a draft one when `preview` (signed-in staff). Null otherwise. */
-export function publicEvent(sql: SqlStorage, slug: string, preview: boolean, now = new Date().toISOString()): PublicEvent | null {
+export function publicEvent(sql: SqlStorage, slug: string, preview: boolean, explicitNow?: string): PublicEvent | null {
+  const nowMs = Date.now()
+  const now = explicitNow ?? new Date(nowMs).toISOString()
+  const cache = !explicitNow && !preview ? eventCacheOf(sql) : null
+  if (cache) {
+    const hit = cache.events.get(slug)
+    if (hit && hit.expiresAt > nowMs) return hit.value
+  }
   const event = eventBySlug(sql, slug)
-  if (!event || event.status === 'archived' || (event.status === 'draft' && !preview)) return null
+  if (!event || event.status === 'archived' || (event.status === 'draft' && !preview)) {
+    if (cache) setBounded(cache.events, slug, { value: null, expiresAt: nowMs + DO_PUBLIC_TTL_MS })
+    return null
+  }
   const dates = sql.exec<Omit<PublicDate, 'remaining'> & { capacity: number | null; held: number }>(`SELECT d.id, d.starts_at, d.ends_at, d.label, d.capacity,
       COALESCE((SELECT SUM(i.quantity - i.cancelled) FROM event_order_items i JOIN event_orders o ON o.id = i.order_id WHERE o.date_id = d.id AND i.kind = 'ticket' AND ${HOLDS}), 0) AS held
     FROM event_dates d WHERE d.event_id = ? AND d.status = 'active' AND d.ends_at > ? ORDER BY d.starts_at LIMIT 400`, now, event.id, now).toArray()
-  return {
+  const result: PublicEvent = {
     id: event.id, slug: event.slug, title: event.title, description: event.description, category: event.category, kind: event.kind, status: event.status,
     timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url, cover_key: event.cover_key,
     dates: dates.map(({ capacity, held, ...date }) => ({ ...date, remaining: capacity === null ? null : Math.max(0, capacity - held) })),
@@ -77,6 +88,8 @@ export function publicEvent(sql: SqlStorage, slug: string, preview: boolean, now
     design: designOf(event.design),
     seo: (({ seo_title, seo_description, seo_index }) => ({ title: seo_title, description: seo_description, index: seo_index }))(eventSettings(event.settings)),
   }
+  if (cache) setBounded(cache.events, slug, { value: result, expiresAt: nowMs + DO_PUBLIC_TTL_MS })
+  return result
 }
 
 export type PublicCategory = { id: number; name: string; description: string; tickets: PublicTicket[] }
@@ -91,11 +104,25 @@ function bookableDate(sql: SqlStorage, eventId: number, dateId: number, now: str
 }
 
 /** What a buyer can book on a date, by category. Null when the event or date is not open. */
-export function publicTickets(sql: SqlStorage, slug: string, dateId: number, preview: boolean, promoCode = '', now = new Date().toISOString()): PublicCategory[] | null {
+export function publicTickets(sql: SqlStorage, slug: string, dateId: number, preview: boolean, promoCode = '', explicitNow?: string): PublicCategory[] | null {
+  const nowMs = Date.now()
+  const now = explicitNow ?? new Date(nowMs).toISOString()
+  const cache = !explicitNow && !preview ? eventCacheOf(sql) : null
+  const cacheKey = `${slug}:${dateId}:${promoCode.toUpperCase()}`
+  if (cache) {
+    const hit = cache.tickets.get(cacheKey)
+    if (hit && hit.expiresAt > nowMs) return hit.value
+  }
   const event = eventBySlug(sql, slug)
-  if (!event || event.status === 'archived' || (event.status === 'draft' && !preview)) return null
+  if (!event || event.status === 'archived' || (event.status === 'draft' && !preview)) {
+    if (cache) setBounded(cache.tickets, cacheKey, { value: null, expiresAt: nowMs + DO_PUBLIC_TTL_MS })
+    return null
+  }
   const date = bookableDate(sql, event.id, dateId, now)
-  if (!date) return null
+  if (!date) {
+    if (cache) setBounded(cache.tickets, cacheKey, { value: null, expiresAt: nowMs + DO_PUBLIC_TTL_MS })
+    return null
+  }
   const held = heldFor(sql, event.id, dateId, now)
   const overrides = overridesFor(sql, dateId)
   const left = dateRemaining(date.capacity, held)
@@ -104,7 +131,7 @@ export function publicTickets(sql: SqlStorage, slug: string, dateId: number, pre
   const groupLeft = groupsLeft(groups, held)
   const promo = promoCode ? usablePromo(sql, event.id, promoCode, now) : null
   const unlock = unlocker(typeof promo === 'string' ? null : promo)
-  return (listTickets(sql, event.id) ?? []).filter((category) => !category.hidden).map((category) => ({
+  const result = (listTickets(sql, event.id) ?? []).filter((category) => !category.hidden).map((category) => ({
     id: category.id, name: category.name, description: category.description,
     tickets: category.tickets.flatMap((original) => {
       const ticket = unlock(original)
@@ -112,6 +139,8 @@ export function publicTickets(sql: SqlStorage, slug: string, dateId: number, pre
       return view ? [{ ...view, charges: rules.get(ticket.id) ?? [] }] : []
     }),
   })).filter((category) => category.tickets.length > 0)
+  if (cache) setBounded(cache.tickets, cacheKey, { value: result, expiresAt: nowMs + DO_PUBLIC_TTL_MS })
+  return result
 }
 
 /** With a usable code, its tickets that show only with a code are open like any other. */
@@ -391,7 +420,13 @@ export function rateAllowed(sql: SqlStorage, key: string, limit: number, windowM
 }
 
 /** The organizer page: live events with upcoming dates first, then past ones. */
-export function organizerPage(sql: SqlStorage, title: string, now = new Date().toISOString()): OrganizerPage {
+export function organizerPage(sql: SqlStorage, title: string, explicitNow?: string): OrganizerPage {
+  const nowMs = Date.now()
+  const now = explicitNow ?? new Date(nowMs).toISOString()
+  const cache = !explicitNow ? eventCacheOf(sql) : null
+  if (cache?.organizerPage && cache.organizerPage.title === title && cache.organizerPage.expiresAt > nowMs) {
+    return cache.organizerPage.value
+  }
   const rows = sql.exec<OrganizerPage['upcoming'][number]>(`SELECT * FROM (SELECT e.id, e.slug, e.title, e.status, e.kind, e.location_type, e.venue_name, e.cover_key, e.timezone,
       (SELECT min(starts_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active' AND d.ends_at > ?1) AS next_starts_at,
       (SELECT max(ends_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active') AS last_ends_at,
@@ -399,11 +434,13 @@ export function organizerPage(sql: SqlStorage, title: string, now = new Date().t
       (SELECT min(CASE t.price_type WHEN 'paid' THEN t.price WHEN 'tiered' THEN (SELECT min(price) FROM event_ticket_tiers r WHERE r.ticket_type_id = t.id) ELSE 0 END)
         FROM event_ticket_types t WHERE t.event_id = e.id AND t.hidden = 0 AND t.requires_promo = 0) AS from_price
     FROM events e WHERE e.status = 'live') ORDER BY next_starts_at IS NULL, next_starts_at, last_ends_at DESC LIMIT 200`, now).toArray()
-  return {
+  const result: OrganizerPage = {
     title,
     upcoming: rows.filter((e) => e.next_starts_at !== null),
     past: rows.filter((e) => e.next_starts_at === null && e.last_ends_at !== null).slice(0, 20).map(({ id, slug, title: t, last_ends_at, timezone }) => ({ id, slug, title: t, last_ends_at, timezone })),
   }
+  if (cache) cache.organizerPage = { title, value: result, expiresAt: nowMs + DO_PUBLIC_TTL_MS }
+  return result
 }
 
 /** Live events for the sitemap. */

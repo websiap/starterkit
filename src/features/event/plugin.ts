@@ -21,6 +21,7 @@ import * as events from './events'
 import * as orders from './orders'
 import * as tickets from './tickets'
 import { migrations } from './schema'
+import { invalidateEventCache } from './cache'
 
 // Event management (docs/event/SPEC.md): the organizer's workspace at /app, the public organizer and event pages,
 // checkout, and check-in. Migrations are named `event_*` and RPC methods start with `event`.
@@ -31,8 +32,11 @@ const plugin = definePlugin({
   rowlessTables: ['event_rate', 'event_checkin_sessions'],
   // Asks Duitku about overdue transactions, expires overdue orders, sends emails, and waits for the next deadline.
   alarm: (ctx) => payments.runAlarm(ctx),
-  // Any write may have queued an email: the alarm sends it a second later, and tries again when that fails.
-  afterWrite: ({ storage }) => { void payments.scheduleMail(storage).catch((error: unknown) => console.error('Mail scheduling failed', error)) },
+  // Any write may have queued an email or changed public event/ticket state.
+  afterWrite: ({ storage, sql }) => {
+    invalidateEventCache(sql)
+    void payments.scheduleMail(storage).catch((error: unknown) => console.error('Mail scheduling failed', error))
+  },
   // Order pages keep a socket open to hear about payments; they ping, and the runtime answers without waking the object.
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
   // Order pages hear about payments; check-in screens about check-ins on their list.

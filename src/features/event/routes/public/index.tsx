@@ -5,6 +5,7 @@ import { database } from '@/server/db'
 import { formatDay, formatTime, rupiah } from '@/features/event/format'
 import { TIMEZONES } from '@/features/event/recurrence'
 import { publicPage } from '@/features/event/site/Document'
+import { PUBLIC_EVENT_PAGE_CACHE_CONTROL } from '@/features/event/cache'
 import { mediaUrl } from '@/features/event/contract'
 
 /** The organizer page: upcoming events as cards, then past ones. Server-rendered, no JavaScript. */
@@ -23,7 +24,7 @@ export const GET: Handler<Env> = async (c) => {
     website && { label: website.replace(/^https:\/\//, '').replace(/\/$/, ''), href: website },
     instagram && { label: `@${instagram}`, href: `https://instagram.com/${instagram}` },
   ].filter((l): l is { label: string; href: string | null } => !!l)
-  return publicPage(c, { title, description: about || `Acara dari ${title}. Lihat jadwal dan pesan tiket.`, path: '/' }, <div class="space-y-10">
+  return publicPage(c, { title, description: about || `Acara dari ${title}. Lihat jadwal dan pesan tiket.`, path: '/', cacheControl: PUBLIC_EVENT_PAGE_CACHE_CONTROL }, <div class="space-y-10">
     {look.cover_key && <img src={mediaUrl(look.cover_key)} alt="" class="aspect-[3/1] w-full rounded-2xl object-cover" />}
     <section class="space-y-3">
       <div class="flex items-center gap-4">

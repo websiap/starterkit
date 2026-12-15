@@ -12,6 +12,7 @@ export type Meta = {
   image?: string | null
   /** `#rrggbb` for this page; else the organizer's accent; else the site's own color. */
   accent?: string | null
+  cacheControl?: string
 }
 
 /** CSS variables that recolor the theme's primary color on a page. */
@@ -30,7 +31,7 @@ export async function publicPage(c: Context<Env>, meta: Meta, body: Child, islan
   const title = meta.title === organizer ? organizer : `${meta.title} · ${organizer}`
   const url = new URL(meta.path, c.req.url).toString()
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  c.header('Cache-Control', 'no-store')
+  c.header('Cache-Control', meta.cacheControl ?? 'no-store')
   const page = <html lang="id">
     <head>
       <meta charset="UTF-8" />

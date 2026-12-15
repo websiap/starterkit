@@ -6,6 +6,7 @@ import { canPreview } from '@/features/event/http'
 import { formatRange } from '@/features/event/format'
 import { mediaUrl, parseDesign, type EventDesign, type PublicEvent } from '@/features/event/contract'
 import { Island, publicPage } from '@/features/event/site/Document'
+import { PUBLIC_EVENT_PAGE_CACHE_CONTROL } from '@/features/event/cache'
 
 /**
  * The event page. Details are server-rendered (search engines and link previews read them); the ticket box is the
@@ -42,6 +43,7 @@ export const GET: Handler<Env> = async (c) => {
   return publicPage(c, {
     title: event.seo.title || event.title, description: event.seo.description || event.description, path: `/acara/${event.slug}`,
     noindex: event.status !== 'live' || !event.seo.index, image: event.cover_key, accent: design.accent,
+    cacheControl: preview ? 'no-store' : PUBLIC_EVENT_PAGE_CACHE_CONTROL,
   }, <div class="space-y-6">
     {event.status === 'draft' && <p class="rounded-lg border border-warning/40 bg-warning/10 px-4 py-2 text-sm">Pratinjau: acara ini masih draf dan belum terlihat oleh publik.</p>}
     {event.cover_key

@@ -113,13 +113,20 @@ export function eventMedia(sql: SqlStorage, eventId: number): string[] {
   return current ? [...current.cover_key ? [current.cover_key] : [], ...designOf(current.design).gallery, ...[ticketDesignOf(current.design).logo_key ?? []].flat()] : []
 }
 
+import { eventCacheOf, invalidateEventCache } from './cache'
+
 export function organizerDesign(sql: SqlStorage): OrganizerDesign {
+  const cache = eventCacheOf(sql)
+  if (cache.organizerDesign) return cache.organizerDesign
   const r = sql.exec<{ logo_key: string | null; cover_key: string | null; accent: string | null; show_past: number }>('SELECT logo_key, cover_key, accent, show_past FROM event_organizer WHERE id = 1').one()
-  return { ...r, show_past: r.show_past === 1 }
+  const result: OrganizerDesign = { ...r, show_past: r.show_past === 1 }
+  cache.organizerDesign = result
+  return result
 }
 
 export function saveOrganizerDesign(sql: SqlStorage, input: OrganizerDesignInput): OrganizerDesign {
   sql.exec(`UPDATE event_organizer SET accent = ?, show_past = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 1`, input.accent, input.show_past ? 1 : 0)
+  invalidateEventCache(sql)
   return organizerDesign(sql)
 }
 
