@@ -5,16 +5,17 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
 ## Where things stand
 
 - Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Releases: `vaultkit/v0.1.0` (spike),
-  `v0.2.0` (server URL at the root), `v0.2.1` (other clients' cipher shapes), `v0.3.0` (CORS headers, PR #23).
+  `v0.2.0` (server URL at the root), `v0.2.1` (other clients' cipher shapes), `v0.3.0` (CORS headers, PR #23), `v0.4.0` (PLAN step 3:
+  accounts tied to the starter).
   The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later: Firefox extension and Android
   log in, sync, and create items (SPEC "Compatibility").
 - `main` changes made for VaultKit: `serverApi.rootPaths` (PRs #21, #22), `serverApi.cors.allowHeaders` (PR #23).
-- PLAN step 3 (accounts tied to the starter) is done in code, steps 3.1–3.6, not yet pushed or released:
+- PLAN step 3 (accounts tied to the starter) is done, steps 3.1–3.6, released as v0.4.0:
   sign-in by email, `notes` and `mcp` disabled, vault turned on from `/app/vault`, registration from clients closed,
   disabled accounts refused at once. Checked locally: the page turns a vault on, and the official `bw` CLI logs in
   to it at the root URL and creates and reads an item.
 - `bun run check` and `bun run test` pass.
-- **Next**: PLAN 3.7: release `vaultkit/v0.4.0` (user's go-ahead), the user upgrades the deploy and signs in to
+- **Next**: the user upgrades the deploy and signs in to
   `/login` with the vault's email and their account password, then tries Chrome. Then PLAN step 4.
 
 ## Good to know

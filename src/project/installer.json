@@ -1,4 +1,4 @@
 {
   "title": "VaultKit",
-  "description": "Brankas kata sandi untuk satu orang atau tim kecil yang dipakai lewat aplikasi Bitwarden resmi; server hanya menyimpan data terenkripsi. Versi uji awal: bisa masuk, sinkronisasi, tambah dan ubah item lewat ekstensi Firefox, Android, dan bw CLI; lampiran, Send, dan verifikasi dua langkah belum tersedia."
+  "description": "Brankas kata sandi untuk satu orang atau tim kecil yang dipakai lewat aplikasi Bitwarden resmi; server hanya menyimpan data terenkripsi. Setiap akun masuk dengan email lalu mengaktifkan brankasnya sendiri di halaman Brankas. Versi uji: ekstensi Firefox, Android, dan bw CLI sudah bisa masuk, sinkronisasi, dan menambah item; lampiran, Send, dan verifikasi dua langkah belum tersedia."
 }
