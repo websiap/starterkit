@@ -13,4 +13,13 @@ export default {
   siteLink: false,
   // One person: the users page stays reachable by its URL, out of the way of the sidebar.
   nav: { hide: ['/admin/users'] },
+  // The owner is the only account: no "admin" on the first account's screen, and no admin to ask for a password reset.
+  authScreens: {
+    setup: {
+      title: 'Buat akun Anda',
+      intro: 'Akun ini untuk mengatur brankas Anda. Selesaikan sebelum membagikan URL situs.',
+      submit: 'Buat akun',
+    },
+    forgotPassword: 'Lupa kata sandi akun? Pulihkan dengan kode pemulihan dari akun Cloudflare aplikasi ini.',
+  },
 } satisfies ProjectConfig

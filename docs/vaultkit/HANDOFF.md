@@ -9,15 +9,16 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
   accounts tied to the starter).
   The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later: Firefox extension and Android
   log in, sync, and create items (SPEC "Compatibility").
-- `main` changes made for VaultKit: `serverApi.rootPaths` (PRs #21, #22), `serverApi.cors.allowHeaders` (PR #23).
+- `main` changes made for VaultKit: `serverApi.rootPaths` (PRs #21, #22), `serverApi.cors.allowHeaders` (PR #23),
+  `authScreens` (PR #24).
 - PLAN step 3 (accounts tied to the starter) is done, steps 3.1–3.6, released as v0.4.0:
   sign-in by email, `notes` and `mcp` disabled, vault turned on from `/app/vault`, registration from clients closed,
   disabled accounts refused at once. Checked locally: the page turns a vault on, and the official `bw` CLI logs in
   to it at the root URL and creates and reads an item.
 - Single-owner UI done (SPEC "Management API and pages"): areas combined, `home` disabled,
   `/` → `/app`, the vault page moved from `/app/vault` to `/app` with an onboarding checklist, users page out of the
-  sidebar. Starter text still says "admin" on `/setup` ("Buat admin pertama") and `/login` ("Hubungi admin"): changing
-  it needs an option on `main` first (in progress).
+  sidebar. `/setup` and the login's forgotten-password line use the project's own text (`authScreens` in
+  `src/project/config.ts`, added on `main` in PR #24).
 - `bun run check` and `bun run test` pass.
 - **Next**: the user upgrades the deploy and signs in to
   `/login` with the vault's email and their account password, then tries Chrome. Then PLAN step 4.
