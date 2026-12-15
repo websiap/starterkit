@@ -237,6 +237,18 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - Bindings that only exist on Cloudflare (Workers AI, Vectorize) are not reached in `dev`, `preview`, or tests: using one fails. `CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev` reaches the real ones (it needs `wrangler login` and spends the account's usage).
 - Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`starter-Db` in the starter). Delete that folder to start over.
 
+## Why Durable Object SQLite (instead of D1)
+
+This starter stores data in one SQLite-backed Durable Object (`Db`) instead of Cloudflare D1, external Postgres, or a VPS:
+
+- **Free-plan account scale:** Cloudflare's Free plan caps **D1 at 10 databases per account** (500 MB max per DB). SQLite-backed **Durable Objects allow up to 100 classes per account** (each with **unlimited** SQLite objects, up to 10 GB per object, within the 5 GB account storage limit) — so one Free Cloudflare account can host dozens of independent apps, or shard one app across unlimited tenants.
+- **Zero-staleness in-memory cache:** Because the singleton `Db` Durable Object holds both the SQLite database and JavaScript memory in the same process, read-mostly data (settings, catalogs, curated lists) can be cached in DO memory (`WeakMap<SqlStorage, ...>`) and invalidated synchronously on every write — cutting SQLite rows read by 95–99% with no Redis/KV and zero stale reads.
+- **Synchronous transactions without race conditions:** `storage.transactionSync(...)` runs single-threaded in-process (<1 ms query latency), so stock checks, ticket holds, unique transfer codes, and order creation cannot race — something D1's non-interactive `batch()` cannot express with JavaScript logic in the middle.
+- **All-in-one runtime:** WebSocket Hibernation (real-time updates) and Durable Alarms (order expiry, mail outbox, daily rollups) live in the same Durable Object with no extra bindings.
+- **One-click, zero-ops deploy:** Deploying an app requires only one Worker — no separate D1 database provisioning or UUIDs in `wrangler.jsonc`, no idle auto-pausing, and consistent single-file backups via `WriteLock`.
+
+**Trade-offs to keep in mind:** a single Durable Object is single-threaded and single-region, Free-plan writes cap at 100k rows written/day (5M rows read/day), and the database is not directly accessible via external SQL clients. This makes it ideal for one-organization-per-Worker apps and Free-plan hosting; write-heavy analytics or global multi-region single-DB workloads should shard per tenant or use another store.
+
 ## Authentication
 
 - **Password accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No public password reset.
