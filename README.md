@@ -628,6 +628,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
 | Sign in by email or by a username typed another way (a phone number), a shorter shortest password, a PIN for members (`memberPin`), the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
+| The text of the first account's screen (`/setup`) and the login's "Lupa kata sandi?" line, for an app used by its owner alone | `authScreens` in `src/project/config.ts` |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 
