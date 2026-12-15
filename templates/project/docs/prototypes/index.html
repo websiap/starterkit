@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype {{appName}}</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-12">
+  <div class="space-y-2">
+    <h1 class="text-3xl font-semibold tracking-tight">Prototype {{appName}}</h1>
+    <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>). Data contoh fiktif dan tersimpan di browser ini, jadi aksi di satu halaman terlihat di halaman lain. Yang berlaku tetap <a class="text-primary underline" href="../SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="../PLAN.md">PLAN.md</a>.</p>
+    <div class="flex flex-wrap items-center gap-2 pt-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span>
+      <span class="tabs-list" id="roles"></span><button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+</main>
+<script>
+// One card per prototype page: [area, href, title, what it shows, lucide icon].
+const PAGES = [
+  ['Aplikasi', 'app-example.html', 'Contoh', 'Daftar dengan tambah data lewat panel samping; aturan nama unik dicek seperti di server.', 'list'],
+]
+function draw() {
+  document.getElementById('roles').innerHTML = PROTO.roles.map((r) => `<button class="tabs-trigger" aria-selected="${S.role === r.id}" onclick="S.role='${r.id}';draw()">${r.label}</button>`).join('')
+  document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
+    <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
+    <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+  P.icons()
+}
+draw()
+</script>
+</body>
+</html>
