@@ -117,10 +117,13 @@ describe('denial', () => {
 describe('callTool', () => {
   const call = (list: Record<string, ToolDefinition>, who: ToolCaller, name: string, args: unknown, db = noDb) => callTool(registryOf(list), db, who, name, args)
 
-  it('runs a known tool with its parsed arguments and returns the data', async () => {
+  it('runs a known tool with its parsed arguments and optional env and returns the data', async () => {
     const { tool, runs } = echo()
     expect(await call({ 'shop.echo': tool }, caller(), 'shop.echo', { text: 'halo' })).toEqual({ ok: true, data: { text: 'halo' } })
     expect(runs).toEqual([{ text: 'halo' }])
+
+    const withEnv = echo({ run: async (_db, _user, args, env) => ({ data: { text: `${args.text}:${Boolean(env)}` } }) })
+    expect(await callTool(registryOf({ 'shop.env': withEnv.tool }), noDb, caller(), 'shop.env', { text: 'ok' }, {} as Cloudflare.Env)).toEqual({ ok: true, data: { text: 'ok:true' } })
   })
 
   it('answers an unknown tool without running anything', async () => {
