@@ -110,14 +110,14 @@ export type ToolOutcome = { ok: true; data: unknown } | { ok: false; code: strin
 
 const failure = (code: string, message: string): ToolOutcome => ({ ok: false, code, message })
 
-async function execute(tool: RegisteredTool, db: ToolDb, caller: ToolCaller, args: unknown): Promise<ToolOutcome> {
+async function execute(tool: RegisteredTool, db: ToolDb, caller: ToolCaller, args: unknown, env?: Cloudflare.Env): Promise<ToolOutcome> {
   const input = args === undefined ? {} : args
   if (!input || typeof input !== 'object' || Array.isArray(input)) return failure('invalid_input', `Masukan ${tool.id} harus berupa objek.`)
   const unknown = Object.keys(input).find(key => !Object.hasOwn(tool.inputSchema.properties, key))
   if (unknown !== undefined) return failure('invalid_input', `Masukan ${tool.id} memuat field yang tidak dikenal: ${unknown.slice(0, 40)}.`)
   const parsed = tool.parse(input)
   if (parsed === null) return failure('invalid_input', `Masukan ${tool.id} tidak valid. Periksa skema masukan tool ini.`)
-  const result = await tool.run(db, caller.user, parsed)
+  const result = await tool.run(db, caller.user, parsed, env)
   if ('error' in result) return failure(result.error.code, result.error.message)
   if (!tool.checkOutput(result.data)) throw new Error(`${tool.id} returned data outside its output schema.`)
   return { ok: true, data: result.data }
@@ -128,7 +128,7 @@ async function execute(tool: RegisteredTool, db: ToolDb, caller: ToolCaller, arg
  * data fits its output schema. Never throws: an unexpected error becomes a sanitized `internal` failure. Writes one
  * Worker log line (tool, user, grant, outcome, duration), never arguments, results or tokens.
  */
-export async function callTool(registry: ToolRegistry, db: ToolDb, caller: ToolCaller, name: string, args: unknown): Promise<ToolOutcome> {
+export async function callTool(registry: ToolRegistry, db: ToolDb, caller: ToolCaller, name: string, args: unknown, env?: Cloudflare.Env): Promise<ToolOutcome> {
   const started = Date.now()
   const tool = registry.get(name)
   let outcome: ToolOutcome
@@ -137,7 +137,7 @@ export async function callTool(registry: ToolRegistry, db: ToolDb, caller: ToolC
     const refused = denial(tool, caller)
     if (refused) outcome = failure(refused, refused === 'insufficient_scope' ? 'Izin koneksi ini tidak mencakup tool tersebut.' : 'Tool ini hanya untuk administrator.')
     else {
-      outcome = await execute(tool, db, caller, args).catch((error: unknown) => {
+      outcome = await execute(tool, db, caller, args, env).catch((error: unknown) => {
         if (isBusy(error)) return failure('busy', BUSY_MESSAGE)
         console.error(`mcp tool ${tool.id} failed: ${error instanceof Error ? error.name : 'unknown error'}`)
         return failure('internal', 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.')
