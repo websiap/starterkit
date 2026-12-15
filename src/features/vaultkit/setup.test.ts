@@ -89,3 +89,27 @@ describe('who may log in', () => {
     await refused(access_token, refresh_token)
   })
 })
+
+describe('account deletion', () => {
+  it('removes the vault with its items, folders, and refresh tokens', async () => {
+    const { runInDurableObject } = await import('cloudflare:test')
+    const { env, exports } = await import('cloudflare:workers')
+    const inMain = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => run(state.storage.sql))
+    const { cookie: admin } = await bootstrapAdmin()
+    expect((await setup(await accountSession(admin, 'alice'))).status).toBe(200)
+    const tokens = await (await exports.default.fetch('http://example.com/identity/connect/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'password', username: loginName('alice'), password: HASH, scope: 'api offline_access', client_id: 'cli' }),
+    })).json<{ access_token: string }>()
+    const auth = { Authorization: `Bearer ${tokens.access_token}` }
+    expect((await call('/api/folders', { method: 'POST', headers: auth, body: { name: enc(5) } })).status).toBe(200)
+    expect((await call('/api/ciphers', { method: 'POST', headers: auth, body: { type: 1, name: enc(6) } })).status).toBe(200)
+
+    const count = () => inMain(sql => ['vaultkit_accounts', 'vaultkit_ciphers', 'vaultkit_folders', 'vaultkit_refresh_tokens']
+      .map(table => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table}`).one().n))
+    expect(await count()).toEqual([1, 1, 1, 1])
+    const id = await inMain(sql => sql.exec<{ id: number }>('SELECT id FROM users WHERE email = ?', loginName('alice')).one().id)
+    expect((await call(`/api/admin/users/${id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+    expect(await count()).toEqual([0, 0, 0, 0])
+  })
+})
