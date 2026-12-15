@@ -46,9 +46,10 @@ export type ToolDefinition<Args = unknown, Out = unknown> = {
   parse(args: unknown): Args | null
   /**
    * Runs in the Worker after authentication, like a route handler. `user` is the live account behind the token, never
-   * an argument. Call the feature's existing RPC methods with `user.id`; ownership is checked there.
+   * an argument. Call the feature's existing RPC methods with `user.id`; ownership is checked there. `env` carries the
+   * Worker's bindings (R2, secrets, etc.) when called from the Worker or passed to `callTool`.
    */
-  run(db: ToolDb, user: AuthUser, args: Args): Promise<ToolResult<Out>>
+  run(db: ToolDb, user: AuthUser, args: Args, env?: Cloudflare.Env): Promise<ToolResult<Out>>
 }
 
 /**
