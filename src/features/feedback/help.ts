@@ -148,13 +148,22 @@ export function helpCenter(sql: SqlStorage, productId: number): { collections: C
 }
 
 /** The portal's help center: public collections that have published articles, each with them in order. */
+import { feedbackCacheOf, setBounded } from './cache'
+
 export function publicHelp(sql: SqlStorage, productId: number): (Collection & { articles: ArticleSummary[] })[] | null {
-  if (!productExists(sql, productId, true)) return null
+  const cache = feedbackCacheOf(sql)
+  if (cache.help.has(productId)) return cache.help.get(productId)!
+  if (!productExists(sql, productId, true)) {
+    setBounded(cache.help, productId, null)
+    return null
+  }
   const articles = sql.exec<SummaryRow>(`SELECT ${SUMMARY_COLUMNS} FROM fb_articles a ${ARTICLE_JOINS}
     WHERE a.product_id = ? ${visibleArticle('public')} ORDER BY a.position, a.id`, productId).toArray().map(toSummary)
-  return sql.exec<CollectionRow>(`${COLLECTION_SELECT} WHERE c.product_id = ? AND c.is_public = 1 ORDER BY c.position, c.id`, productId).toArray()
+  const result = sql.exec<CollectionRow>(`${COLLECTION_SELECT} WHERE c.product_id = ? AND c.is_public = 1 ORDER BY c.position, c.id`, productId).toArray()
     .map(row => ({ ...toCollection(row), articles: articles.filter(article => article.collection_id === row.id) }))
     .filter(collection => collection.articles.length > 0)
+  setBounded(cache.help, productId, result)
+  return result
 }
 
 type ArticleRow = SummaryRow & { body: string; c_slug: string; c_name: string; c_public: number }

@@ -1,6 +1,7 @@
 // Products and their boards. Runs only inside the Durable Object. A record of another product answers like a missing
 // one: every query takes the product id, and each check sits in the same synchronous block as the write after it.
 import { DEFAULT_BOARDS, DEFAULT_COLLECTION, DEFAULT_SETTINGS, RESERVED_COLLECTION_SLUGS, LIMITS, readSettings, slugify, type Board, type BoardInput, type Product, type ProductCreateInput, type ProductPatch, type ProductSummary } from './contract'
+import { feedbackCacheOf, setBounded } from './cache'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -25,7 +26,11 @@ export function listProducts(sql: SqlStorage): Product[] {
 
 /** The products staff work on (the product list and workspace): archived ones left out. */
 export function listProductSummaries(sql: SqlStorage): ProductSummary[] {
-  return listProducts(sql).filter(product => product.archived_at === null).map(toSummary)
+  const cache = feedbackCacheOf(sql)
+  if (cache.summaries) return cache.summaries
+  const result = listProducts(sql).filter(product => product.archived_at === null).map(toSummary)
+  cache.summaries = result
+  return result
 }
 
 export function getProduct(sql: SqlStorage, id: number): Product | null {
@@ -35,8 +40,12 @@ export function getProduct(sql: SqlStorage, id: number): Product | null {
 
 /** A product the public may see (portal, widget, logo): not archived. */
 export function publicProduct(sql: SqlStorage, slug: string): Product | null {
+  const cache = feedbackCacheOf(sql)
+  if (cache.products.has(slug)) return cache.products.get(slug)!
   const row = sql.exec<ProductRow>(`SELECT ${PRODUCT_COLUMNS} FROM ${PRODUCT_FROM} WHERE p.slug = ? AND p.archived_at IS NULL`, slug).toArray()[0]
-  return row ? toProduct(row) : null
+  const result = row ? toProduct(row) : null
+  setBounded(cache.products, slug, result)
+  return result
 }
 
 /** Creates a product with its default boards and help collection. `{ error: 'slug' }` when the slug is taken. */

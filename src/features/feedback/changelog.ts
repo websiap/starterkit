@@ -31,11 +31,21 @@ function withPosts(sql: SqlStorage, rows: EntryRow[], scope: ChangelogScope): Ch
 }
 
 /** A product's entries: published ones newest first for the portal; for staff, drafts first, then published. */
+import { feedbackCacheOf, setBounded } from './cache'
+
 export function listChangelog(sql: SqlStorage, productId: number, scope: ChangelogScope, limit = 100): ChangelogEntry[] | null {
-  if (!sql.exec(`SELECT 1 FROM fb_products WHERE id = ? ${scope === 'public' ? 'AND archived_at IS NULL' : ''}`, productId).toArray().length) return null
+  const cache = scope === 'public' ? feedbackCacheOf(sql) : null
+  const key = `${productId}:${limit}`
+  if (cache && cache.changelog.has(key)) return cache.changelog.get(key)!
+  if (!sql.exec(`SELECT 1 FROM fb_products WHERE id = ? ${scope === 'public' ? 'AND archived_at IS NULL' : ''}`, productId).toArray().length) {
+    if (cache) setBounded(cache.changelog, key, null)
+    return null
+  }
   const rows = sql.exec<EntryRow>(`${ENTRY_SELECT} WHERE e.product_id = ? ${visible(scope)}
     ORDER BY e.status = 'published', e.published_at DESC, e.updated_at DESC LIMIT ?`, productId, limit).toArray()
-  return withPosts(sql, rows, scope)
+  const result = withPosts(sql, rows, scope)
+  if (cache) setBounded(cache.changelog, key, result)
+  return result
 }
 
 export function getChangelog(sql: SqlStorage, productId: number, ref: { id: number } | { slug: string }, scope: ChangelogScope): ChangelogEntry | null {

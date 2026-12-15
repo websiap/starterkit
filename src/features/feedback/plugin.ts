@@ -18,6 +18,7 @@ import { migrations } from './schema'
 import * as turns from './turns'
 import * as web from './web'
 import { findVisitor } from './visitors'
+import { invalidateFeedbackCache, invalidatesPublicFeedback } from './cache'
 
 // Customer support and product feedback for several products of one team (docs/feedback/SPEC.md). Tables are `fb_*`,
 // migrations `feedback_*`, RPC methods start with `feedback`.
@@ -173,6 +174,7 @@ const plugin = definePlugin({
   // After every write: the alarm points at the next job (snooze wake-ups, crawl steps), then the changes the write recorded go to the
   // open sockets; other plugins' writes (sign out, a deleted or deactivated account) re-check staff sessions.
   afterWrite: ({ sql, state, storage }, method) => {
+    if (invalidatesPublicFeedback(method)) invalidateFeedbackCache(sql)
     jobs.scheduleAlarm(storage)
     live.flush(state, sql, !method.startsWith('feedback'))
   },

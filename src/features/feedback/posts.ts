@@ -177,11 +177,18 @@ export function roadmap(sql: SqlStorage, productId: number, tokenHash: string | 
 }
 
 /** A product's public boards with their number of root posts (the portal's side list). */
+import { feedbackCacheOf, setBounded } from './cache'
+
 export function publicBoards(sql: SqlStorage, productId: number): { id: number; slug: string; name: string; description: string; accepts_posts: boolean; post_count: number }[] {
-  return sql.exec<{ id: number; slug: string; name: string; description: string; accepts_posts: number; post_count: number }>(`SELECT b.id, b.slug, b.name,
+  const cache = feedbackCacheOf(sql)
+  const cached = cache.boards.get(productId)
+  if (cached) return cached
+  const result = sql.exec<{ id: number; slug: string; name: string; description: string; accepts_posts: number; post_count: number }>(`SELECT b.id, b.slug, b.name,
       b.description, b.accepts_posts, (SELECT COUNT(*) FROM fb_posts p WHERE p.board_id = b.id AND p.merged_into IS NULL) AS post_count
     FROM fb_boards b JOIN fb_products pr ON pr.id = b.product_id WHERE b.product_id = ? AND b.is_public = 1 AND pr.archived_at IS NULL
     ORDER BY b.position, b.id`, productId).toArray().map(board => ({ ...board, accepts_posts: board.accepts_posts === 1 }))
+  setBounded(cache.boards, productId, result)
+  return result
 }
 
 /** Which of `ids` (root posts) a visitor has voted on, directly or through a post merged into them. */
