@@ -35,9 +35,12 @@ export class WriteLock {
   held = false
   readonly limits: LockLimits
   #waiting = new Set<() => void>()
+  #afterWrite: () => void
 
-  constructor(limits: LockLimits = LOCK_LIMITS) {
+  /** `afterWrite` runs after every write, also one that threw (it may have written before throwing). */
+  constructor(limits: LockLimits = LOCK_LIMITS, afterWrite: () => void = () => {}) {
     this.limits = { ...limits }
+    this.#afterWrite = afterWrite
   }
 
   /** Runs `fn` as a write: after any running backup, and counted so a backup waits for it. */
@@ -52,6 +55,7 @@ export class WriteLock {
     try {
       return await fn()
     } finally {
+      this.#afterWrite()
       this.writers--
       this.#wake()
     }
