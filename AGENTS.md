@@ -78,6 +78,15 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 - A new Worker secret goes in `.dev.vars.example` (with a comment block and directives), `secrets.required` in `wrangler.jsonc`, and the `Cloudflare.Env` type: `src/cloudflare-env.d.ts` on `main`, `src/project/env.d.ts` in a project. Tests get a fixed value for every key in `.dev.vars.example`; do not add one to `vitest.config.ts`.
 - Never print, log, or commit a secret value. `.dev.vars` is not committed.
 
+## Free-Plan and quota discipline
+
+The starter and every project built on it aim for **low cost, high impact** on Cloudflare's Free Plan (Durable Objects SQLite: 5M rows read/day, 100k rows written/day; Workers: 100k requests/day).
+
+- Never let high-traffic public pages or public `GET` APIs run uncached multi-row SQLite scans on every visit.
+- For read-mostly data inside the singleton `Db` Durable Object (settings, catalogs, curated lists), cache in DO memory keyed by `WeakMap<SqlStorage, ...>` (so fresh test databases never leak) and invalidate synchronously on every write.
+- For public `GET` APIs that serve read-mostly data, also override the `/api/*` default `Cache-Control: no-store` with `public, max-age=..., stale-while-revalidate=...` and pair with a short Worker in-isolate TTL cache (invalidated on same-isolate admin writes) so repeated visits avoid both DO SQLite reads and DO RPC requests.
+- Keep static datasets, fonts, and media outside DO SQLite (use `public/` static assets, R2, or a CDN). Before adding a new public endpoint, SSR query, or polling loop, estimate its daily rows-read and request volume under 10k–100k visits/day.
+
 ## Tests
 
 - Tests call the real Worker (`call()` in `tests/helpers.ts`) and Durable Object RPC. Each test starts with an empty database.
