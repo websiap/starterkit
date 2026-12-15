@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
-import { WriteLock } from './lock'
+import { LOCK_LIMITS, WriteLock } from './lock'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
+import { invalidatePublicSettings } from '@/features/settings/read'
 import { contextOf, installRpc, type RpcContext } from './plugin'
 import { plugins } from './plugins'
 
@@ -20,7 +21,9 @@ import { plugins } from './plugins'
  */
 export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
-  readonly #lock = new WriteLock()
+  // Every write drops the publicSettings cache: a project plugin may write the settings table with its own SQL,
+  // past putSetting. The next read rebuilds it (one scan of a small table, only after a write).
+  readonly #lock = new WriteLock(LOCK_LIMITS, () => invalidatePublicSettings(this.ctx.storage.sql))
   readonly #tickets = new BackupTickets()
 
   /** The instance's write lock, for the backup and for tests. Static, so it is not an RPC method. */
