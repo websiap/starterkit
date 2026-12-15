@@ -54,20 +54,57 @@ On a `feat/server-api-cors-headers` branch from `main`, with the starter's own t
 - [ ] Chrome or Firefox extension on the test Worker: log in, create, edit, sync. Record in SPEC "Compatibility".
 
 ### 3. Accounts tied to the starter
-Needs open decisions 1–2.
-- [ ] `src/project/config.ts`: `login: 'email'`, disable `notes` (and `mcp` unless tools are wanted). Shared tests
-  still pass (project `testing.ts` if helpers need it).
-- [ ] Migration: `user_id` (unique, `REFERENCES users ON DELETE CASCADE`), `disabled_at`. The spike's
-  first-account rule and the register endpoints are removed. `/api/bw` registration answers 403.
-- [ ] `POST /api/vaultkit/setup` (session): one vault per starter account, email taken from the account.
-- [ ] Login and refresh refuse disabled starter accounts and disabled vaults; `bearerAccount` refuses their access
-  tokens at once (checks `disabled_at` and `users.active`).
-- [ ] Route-protection test: every route under `/api/bw` outside SPEC's public list answers 401 without a token.
-- [ ] `userDeleted` hook (no R2 yet: a no-op with a test that the vault rows are gone).
-- [ ] Browser crypto `app/crypto.ts` (from `scripts/register.ts`) with tests against known vectors (a vault made by
-  the module opens in the `bw` CLI).
-- [ ] `/app/vault` page: explanation, master password twice, emergency sheet, then the status view (server URL with
-  a copy button). **Client check.**
+Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-first, `check` and `test` green.
+
+**3.1 Email login and the link column.**
+- [ ] `src/project/config.ts`: `login: 'email'`; `disabled: ['notes', 'mcp']` (open: keep `mcp`?). Shared tests
+  still pass (they follow `login`; add `src/project/testing.ts` only if one fails).
+- [ ] Migration `vaultkit_0003_accounts` (`after: ['auth']`): `users.email` (`TEXT COLLATE NOCASE`, unique index),
+  as ulaslink does; `vaultkit_accounts.user_id` (`REFERENCES users(id) ON DELETE CASCADE`, unique where not null)
+  and `disabled_at`. SQLite cannot add a NOT NULL reference to filled rows, so `user_id` stays nullable: a vault
+  without one cannot log in.
+- [ ] Upgrade of spike data, in the same migration: link a vault to the starter account whose email equals the
+  vault's. If none matches and there is exactly one unlinked vault and exactly one admin without an email, give that
+  admin the vault's email and link them (the deploy at `vaultkit.websiap-dev.workers.dev`: the admin then signs in
+  to `/login` with that email and their current account password). Test both cases and the no-match case.
+
+**3.2 Vault setup through the starter.**
+- [ ] RPC `vaultkitSetup(userId, input)` (write): one vault per account; the email comes from `users.email`, never
+  from the body; refused while the account has none. Same checks as the spike's register (`parseKdf`, EncStrings,
+  public key), PBKDF2 only (SPEC).
+- [ ] `POST /api/vaultkit/setup` (session, JSON) and `GET /api/vaultkit/status` (exists, email, server URL, item and
+  folder counts, created, last sync).
+- [ ] Both register endpoints under `/api/bw` answer 403 `ErrorModel`; `scripts/register.ts` is removed. The tests'
+  `register()` helper signs a starter account in (`bootstrapAdmin`/`accountSession`) and calls the setup route.
+
+**3.3 Who may log in.**
+- [ ] Token (password and refresh) and `bearerAccount` refuse a vault without `user_id`, with `disabled_at`, or whose
+  starter account is inactive (`users.active = 0`). Tests for each, including an access token issued before.
+
+**3.4 Account deletion.**
+- [ ] Deleting the starter account removes the vault, its ciphers, folders, and refresh tokens (cascade). Test it.
+  A `userDeleted` hook comes with R2 (step 6).
+
+**3.5 Browser crypto.**
+- [ ] `src/features/vaultkit/app/crypto.ts` (browser code, WebCrypto only): from a master password and email,
+  PBKDF2-SHA256 600,000 → master key; master-password hash (PBKDF2 1 round); HKDF stretch; new user key wrapped as
+  EncString type 2; RSA-2048 pair, private key wrapped. From `scripts/register.ts`.
+- [ ] Tests in workerd: a vault made by the module through `/api/vaultkit/setup` signs in at the token endpoint, and
+  the module unwraps the returned `Key` and private key with the same password (a wrong password fails the MAC).
+
+**3.6 `/app/vault` page.**
+- [ ] `client.ts`: nav entry "Brankas" in `/app`. Page, before setup: what the master password is, that nobody can
+  recover it, password twice (at least 12 characters, a strength hint), a checkbox "Saya mengerti", then setup with a
+  progress note (PBKDF2 takes a moment). Offer the emergency sheet (a printable page: email, server URL, a blank line
+  for the password).
+- [ ] After setup: server URL `https://<host>` with a copy button, how to set up each Bitwarden app, counts, and
+  last sync.
+- [ ] **Client check**: a new member turns the vault on in `/app/vault`, then logs in with the `bw` CLI locally and on
+  the deploy with the Firefox extension and Android.
+
+**3.7 Release.**
+- [ ] SPEC (People and accounts, Data), HANDOFF, `AGENTS.project.md` updated. Release `vaultkit/v0.4.0` with the
+  user's go-ahead; the user upgrades the deploy and signs in to `/login` by email.
 
 ### 4. Complete vault API
 - [ ] Ciphers: partial, trash/restore, bulk move/delete/restore, purge, 30-day trash cleanup (alarm or on write).
