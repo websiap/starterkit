@@ -15,6 +15,21 @@ function touch(sql: SqlStorage, accountId: string, at = now()) {
  * Creates an account. While the vault is a spike only the first account may register (`closed` after that); invites
  * replace this rule later.
  */
+/**
+ * Links vaults made before they belonged to starter accounts (migration vaultkit_0003_accounts). The only admin without
+ * an email takes the only vault's email when that is the whole picture (the spike's deploy); then each unlinked vault
+ * goes to the account with its email. Anything less clear stays unlinked and cannot log in.
+ */
+export const ADOPT_SPIKE_VAULT = `UPDATE users SET email = (SELECT lower(email) FROM vaultkit_accounts)
+    WHERE role = 'admin' AND email IS NULL
+      AND (SELECT count(*) FROM users WHERE role = 'admin' AND email IS NULL) = 1
+      AND (SELECT count(*) FROM vaultkit_accounts WHERE user_id IS NULL) = 1
+      AND (SELECT count(*) FROM vaultkit_accounts) = 1
+      AND NOT EXISTS (SELECT 1 FROM users JOIN vaultkit_accounts v ON users.email = v.email);
+  UPDATE vaultkit_accounts SET user_id = (SELECT id FROM users WHERE users.email = vaultkit_accounts.email)
+    WHERE user_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE users.email = vaultkit_accounts.email)
+      AND NOT EXISTS (SELECT 1 FROM vaultkit_accounts other WHERE other.user_id = (SELECT id FROM users WHERE users.email = vaultkit_accounts.email));`
+
 export function register(sql: SqlStorage, input: RegisterInput): 'ok' | 'exists' | 'closed' {
   if (sql.exec('SELECT 1 FROM vaultkit_accounts WHERE email = ?', input.email).toArray().length) return 'exists'
   if (sql.exec('SELECT 1 FROM vaultkit_accounts LIMIT 1').toArray().length) return 'closed'

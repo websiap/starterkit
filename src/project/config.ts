@@ -3,4 +3,7 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'VaultKit',
+  // A vault's email is its starter account's (SPEC "People and accounts").
+  login: 'email',
+  disabled: ['notes', 'mcp'],
 } satisfies ProjectConfig

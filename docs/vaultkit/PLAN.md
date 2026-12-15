@@ -57,13 +57,13 @@ On a `feat/server-api-cors-headers` branch from `main`, with the starter's own t
 Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-first, `check` and `test` green.
 
 **3.1 Email login and the link column.**
-- [ ] `src/project/config.ts`: `login: 'email'`; `disabled: ['notes', 'mcp']` (open: keep `mcp`?). Shared tests
-  still pass (they follow `login`; add `src/project/testing.ts` only if one fails).
-- [ ] Migration `vaultkit_0003_accounts` (`after: ['auth']`): `users.email` (`TEXT COLLATE NOCASE`, unique index),
+- [x] `src/project/config.ts`: `login: 'email'`; `disabled: ['notes', 'mcp']` (user, 2026-12-15). Shared tests
+  still pass (`src/project/testing.ts` gives them email accounts).
+- [x] Migration `vaultkit_0003_accounts` (`after: ['auth']`): `users.email` (`TEXT COLLATE NOCASE`, unique index),
   as ulaslink does; `vaultkit_accounts.user_id` (`REFERENCES users(id) ON DELETE CASCADE`, unique where not null)
   and `disabled_at`. SQLite cannot add a NOT NULL reference to filled rows, so `user_id` stays nullable: a vault
   without one cannot log in.
-- [ ] Upgrade of spike data, in the same migration: link a vault to the starter account whose email equals the
+- [x] Upgrade of spike data, in the same migration: link a vault to the starter account whose email equals the
   vault's. If none matches and there is exactly one unlinked vault and exactly one admin without an email, give that
   admin the vault's email and link them (the deploy at `vaultkit.websiap-dev.workers.dev`: the admin then signs in
   to `/login` with that email and their current account password). Test both cases and the no-match case.
@@ -163,6 +163,8 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: Step 3 decisions (user): the deploy's vault email becomes the admin's login email; `notes` and `mcp`
+  are disabled. Step 3.1 done.
 - 2026-12-15: Go (user). CORS on `main` (PR #23) merged; `vaultkit/v0.3.0` allows Bitwarden's client headers.
   Chrome still to be tried on the deploy.
 - 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.

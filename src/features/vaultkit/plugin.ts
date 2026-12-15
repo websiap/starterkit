@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { RegisterInput } from './contract'
 import * as vault from './server'
+import { ADOPT_SPIKE_VAULT } from './server'
 
 // A Bitwarden-compatible server (spike). Official clients use `https://<host>` as their server URL, like Vaultwarden.
 // Every path they call sits under this plugin's serverApi prefix `/api/bw`; `rootPaths` serves the same routes at the
@@ -8,6 +9,7 @@ import * as vault from './server'
 // working as a server URL.
 const plugin = definePlugin({
   name: 'vaultkit',
+  after: ['auth'],
   serverApi: {
     prefix: '/api/bw',
     rootPaths: [
@@ -71,6 +73,16 @@ const plugin = definePlugin({
     // The id clients give the user key (32 lowercase hex), set once after login.
     name: 'vaultkit_0002_user_key_id',
     sql: 'ALTER TABLE vaultkit_accounts ADD COLUMN user_key_id TEXT',
+  }, {
+    // Starter accounts sign in by email (src/project/config.ts), and a vault belongs to one account (SPEC). `user_id`
+    // stays nullable (SQLite cannot add a NOT NULL reference to filled rows): a vault without one cannot log in.
+    name: 'vaultkit_0003_accounts',
+    sql: `ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE;
+  CREATE UNIQUE INDEX vaultkit_users_email ON users(email);
+  ALTER TABLE vaultkit_accounts ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE vaultkit_accounts ADD COLUMN disabled_at TEXT;
+  CREATE UNIQUE INDEX vaultkit_accounts_user ON vaultkit_accounts(user_id) WHERE user_id IS NOT NULL;
+  ${ADOPT_SPIKE_VAULT}`,
   }],
   rpc: {
     vaultkitRegister: write(({ sql }: RpcContext, input: RegisterInput) => vault.register(sql, input)),
