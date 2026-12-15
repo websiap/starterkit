@@ -63,6 +63,12 @@ describe('resolvePlugins', () => {
     expect(api(vault(['api/sync']), other(['api/accounts']))).not.toThrow()
   })
 
+  it('accepts serverApi cors allowHeaders that are header names', () => {
+    const api = (allowHeaders: string[]) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix: '/api/pay', cors: { allowHeaders } } })))
+    expect(api(['Bitwarden-Client-Name', 'Device-Type'])).not.toThrow()
+    for (const bad of ['', 'Bad Header', 'X:Y', 'a,b']) expect(api([bad]), bad).toThrow(/allowHeaders/)
+  })
+
   it('accepts a serverApi prefix inside /api only, outside /api/auth and /api/admin', () => {
     const api = (prefix: string) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix } })))
     expect(api('/api/v1/external')).not.toThrow()
@@ -598,6 +604,20 @@ describe('serverApiCors', () => {
     // Sibling serverApi without cors: true stays untouched.
     const plain = await app.request('/api/plain/ok', { headers: { Origin: 'https://client.example' } })
     expect(plain.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('allows extra request headers, besides the defaults, when cors lists allowHeaders', async () => {
+    const app = buildApp([{ prefix: '/api/v1', cors: { allowHeaders: ['Bitwarden-Client-Name', 'Device-Type'] } }, { prefix: '/api/plain', cors: true }])
+    const preflight = (path: string) => app.request(path, {
+      method: 'OPTIONS',
+      headers: { Origin: 'chrome-extension://x', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization,bitwarden-client-name,device-type' },
+    })
+    const extra = (await preflight('/api/v1/ok')).headers.get('Access-Control-Allow-Headers')!
+    for (const header of ['Content-Type', 'Authorization', 'X-Private-Api-Key', 'Bitwarden-Client-Name', 'Device-Type']) expect(extra).toContain(header)
+    const plain = (await preflight('/api/plain/ok')).headers.get('Access-Control-Allow-Headers')!
+    expect(plain).not.toContain('Bitwarden-Client-Name')
+    const ok = await app.request('/api/v1/ok', { headers: { Origin: 'chrome-extension://x' } })
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBe('*')
   })
 
   it.each([false, undefined])('does not inherit CORS from a later parent prefix when the selected prefix has cors: %s', async (cors) => {
