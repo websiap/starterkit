@@ -1,0 +1,52 @@
+---
+name: websiap-release
+description: Tag a release of a websiap project, either a project in its own repository (tag v<version>) or a usecase branch of the starter (tag <project>/v<version>, built by the installer workflow). Use when the user asks to release, tag, or publish a version (rilis). Never deploys or publishes a GitHub Release unless asked.
+---
+
+# Release a project
+
+A release is a lightweight Git tag on a pushed commit. Which tag depends on where the project lives. "Release" or "rilis" never implies a deploy or a GitHub Release: do those only when the user asks for them by name.
+
+## When to use
+
+- PLAN's last phase, or whenever the user asks for a release.
+
+## Before tagging (both cases)
+
+1. Confirm the repository, the branch, and the exact commit; check that the commit is pushed (`git fetch origin` and compare).
+2. `bun run check` and `bun run test` pass on that commit.
+3. List the existing remote tags (`git ls-remote --tags origin`) and GitHub Releases; pick the next version (patch, minor, or major from the change). Never move or delete an existing remote tag without asking.
+
+## A project in its own repository
+
+The usual case (made with `websiap-new-project`; `git remote` lists `upstream`, and `bun scripts/starter.ts ref` prints `upstream/main`).
+
+```sh
+git tag v0.1.0 <commit>
+git push origin refs/tags/v0.1.0
+git ls-remote --tags origin v0.1.0   # must show <commit>
+```
+
+The starter's `release.yml` ignores a bare `v<version>` tag; such a project has no installer package unless it adds its own workflow.
+
+## A usecase branch of the starter
+
+- The tag is `<project>/v<version>` (`usecase/event` 0.1.0 → `event/v0.1.0`), even for the first release; it starts `.github/workflows/release.yml`, which builds the installer package from a commit on `origin/usecase/<project>`.
+- For the installer catalog, `src/project/installer.json` at that commit needs a non-empty `title` and an Indonesian `description`. Build the package first and check both fields in the ZIP's `release.json`:
+
+```sh
+RELEASE_USECASE=<project> RELEASE_VERSION=<version> bun scripts/release.ts
+```
+
+- `bun run release` does the tagging interactively (it needs a terminal; `--dry-run` stops before tagging). An agent tags by hand: one tag per push (GitHub starts no workflow for a push of more than three tags), then `git ls-remote --tags origin <project>/v<version>`.
+
+## Rules
+
+- Push only the new tag, never `--tags`.
+- After an interrupted push, inspect the remote before retrying: cancelling does not prove nothing happened.
+- Deploying the Worker or publishing a GitHub Release needs an explicit request.
+
+## Done when
+
+- The remote tag points to the intended commit.
+- PLAN's release phase is ticked, the progress log names the tag, and the handoff is rewritten.

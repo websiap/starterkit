@@ -18,7 +18,9 @@
     "preview": "bun run build && vite preview",
     "deploy": "bun scripts/deploy.mjs",
     "init-project": "bun scripts/init-project.mjs",
+    "new-project": "bun scripts/new-project.ts",
     "sync-main": "bash scripts/sync-main.sh",
+    "sync-upstream": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
     "release": "bun scripts/tag-release.ts"
   },
