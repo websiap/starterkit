@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { RegisterInput } from './contract'
+import type { SetupInput } from './contract'
 import * as vault from './server'
 import { ADOPT_SPIKE_VAULT } from './server'
 
@@ -85,7 +85,8 @@ const plugin = definePlugin({
   ${ADOPT_SPIKE_VAULT}`,
   }],
   rpc: {
-    vaultkitRegister: write(({ sql }: RpcContext, input: RegisterInput) => vault.register(sql, input)),
+    vaultkitSetup: write(({ sql }: RpcContext, userId: number, input: SetupInput) => vault.setup(sql, userId, input)),
+    vaultkitStatus: read(({ sql }: RpcContext, userId: number) => vault.status(sql, userId)),
     vaultkitAccountByEmail: read(({ sql }: RpcContext, email: string) => vault.accountByEmail(sql, email)),
     vaultkitAccount: read(({ sql }: RpcContext, id: string) => vault.accountById(sql, id)),
     vaultkitSaveRefreshToken: write(({ sql }: RpcContext, tokenHash: string, accountId: string, expiresAt: number) =>

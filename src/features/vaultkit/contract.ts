@@ -27,6 +27,26 @@ export type RegisterInput = KdfParams & {
   publicKey: string
 }
 
+/** What `/app/vault` sends to turn a vault on: the client-made keys of RegisterInput, without email and name. */
+export type SetupInput = Omit<RegisterInput, 'email' | 'name'>
+
+/** The vault keys in a setup body (Bitwarden's register shape), or why they are refused. PBKDF2 only (SPEC). */
+export function parseSetup(body: Record<string, unknown> | null): SetupInput | string {
+  if (!body) return 'Body tidak valid.'
+  const keys = (body.keys ?? {}) as Record<string, unknown>
+  const passwordHash = body.masterPasswordHash
+  if (typeof passwordHash !== 'string' || passwordHash.length < 20 || passwordHash.length > 200) return 'Hash kata sandi utama tidak valid.'
+  if (!isEncString(body.key) || !isEncString(keys.encryptedPrivateKey)) return 'Kunci terenkripsi tidak valid.'
+  if (typeof keys.publicKey !== 'string' || !/^[A-Za-z0-9+/=]{100,2000}$/.test(keys.publicKey)) return 'Kunci publik tidak valid.'
+  const kdf = parseKdf(body)
+  if (typeof kdf === 'string') return kdf
+  if (kdf.kdf !== 0) return 'Brankas hanya mendukung PBKDF2.'
+  return { ...kdf, passwordHash, key: body.key, privateKey: keys.encryptedPrivateKey, publicKey: keys.publicKey }
+}
+
+/** `GET /api/vaultkit/status`: whether the signed-in account has a vault, and what it holds. */
+export type VaultStatus = { exists: false } | { exists: true; email: string; createdAt: string; revisionDate: string; items: number; folders: number }
+
 export type CipherRow = { id: string; folder_id: string | null; data: string; created_at: string; updated_at: string; deleted_at: string | null }
 export type FolderRow = { id: string; name: string; created_at: string; updated_at: string }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { call } from '../../../tests/helpers'
+import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 // The vault API as a Bitwarden client calls it: cross-origin (no Origin of this site), form-urlencoded at the token
 // endpoint, Bearer tokens elsewhere. The server never decrypts, so shaped EncStrings stand in for real ones.
@@ -31,9 +31,14 @@ async function fetchToken(email: string, password: string) {
   }))
 }
 
-const register = (email = 'me@example.test') => client('/identity/accounts/register', {
-  body: { email, masterPasswordHash: HASH, key: enc(1), kdf: 0, kdfIterations: 600000, keys: { publicKey: PUBLIC_KEY, encryptedPrivateKey: enc(2) } },
-})
+/** The vault of `me@example.test`: a starter account (the first admin, `loginName('me')`) turns it on from /app/vault. */
+async function register() {
+  const { cookie } = await bootstrapAdmin('me')
+  return call('/api/vaultkit/setup', {
+    method: 'POST', cookie,
+    body: { masterPasswordHash: HASH, key: enc(1), kdf: 0, kdfIterations: 600000, keys: { publicKey: PUBLIC_KEY, encryptedPrivateKey: enc(2) } },
+  })
+}
 
 describe('vaultkit API', () => {
   it('registers, signs in, and syncs a cipher end to end', async () => {
@@ -61,13 +66,12 @@ describe('vaultkit API', () => {
     expect(refreshed.status).toBe(200)
   })
 
-  it('refuses a wrong password, a missing token, and a second registration', async () => {
+  it('refuses a wrong password and a missing token', async () => {
     await register()
     const wrong = await fetchToken('me@example.test', btoa('another-master-password-hash-32b'))
     expect(wrong.status).toBe(400)
     expect(await wrong.json()).toMatchObject({ error: 'invalid_grant' })
     expect((await client('/api/sync')).status).toBe(401)
-    expect((await register('other@example.test')).status).toBe(403)
   })
 
   // Chrome checks CORS for an extension (Firefox does not): every Bitwarden client header must be allowed.

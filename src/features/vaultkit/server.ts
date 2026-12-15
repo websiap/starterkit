@@ -1,4 +1,4 @@
-import type { Account, CipherRow, FolderRow, RegisterInput } from './contract'
+import type { Account, CipherRow, FolderRow, SetupInput, VaultStatus } from './contract'
 
 // Runs inside the Db Durable Object. Every query filters by account, so another account's record answers like a
 // missing one. Each write bumps the account's revision date: Bitwarden clients compare it to decide whether to sync.
@@ -30,16 +30,31 @@ export const ADOPT_SPIKE_VAULT = `UPDATE users SET email = (SELECT lower(email) 
     WHERE user_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE users.email = vaultkit_accounts.email)
       AND NOT EXISTS (SELECT 1 FROM vaultkit_accounts other WHERE other.user_id = (SELECT id FROM users WHERE users.email = vaultkit_accounts.email));`
 
-export function register(sql: SqlStorage, input: RegisterInput): 'ok' | 'exists' | 'closed' {
-  if (sql.exec('SELECT 1 FROM vaultkit_accounts WHERE email = ?', input.email).toArray().length) return 'exists'
-  if (sql.exec('SELECT 1 FROM vaultkit_accounts LIMIT 1').toArray().length) return 'closed'
+/**
+ * Turns on the vault of starter account `userId` with keys its browser made. The email is the account's, never the
+ * request's. `exists`: the account has a vault; `taken`: an older vault holds that email; `no-email`: the account has none.
+ */
+export function setup(sql: SqlStorage, userId: number, input: SetupInput): 'ok' | 'exists' | 'taken' | 'no-email' {
+  const user = sql.exec<{ email: string | null }>('SELECT email FROM users WHERE id = ?', userId).toArray()[0]
+  if (!user?.email) return 'no-email'
+  if (sql.exec('SELECT 1 FROM vaultkit_accounts WHERE user_id = ?', userId).toArray().length) return 'exists'
+  if (sql.exec('SELECT 1 FROM vaultkit_accounts WHERE email = ?', user.email).toArray().length) return 'taken'
   const at = now()
-  sql.exec(`INSERT INTO vaultkit_accounts (id, email, name, password_hash, key, private_key, public_key, kdf, kdf_iterations,
+  sql.exec(`INSERT INTO vaultkit_accounts (id, user_id, email, name, password_hash, key, private_key, public_key, kdf, kdf_iterations,
       kdf_memory, kdf_parallelism, security_stamp, revision_date, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  crypto.randomUUID(), input.email, input.name, input.passwordHash, input.key, input.privateKey, input.publicKey, input.kdf,
-  input.kdfIterations, input.kdfMemory, input.kdfParallelism, crypto.randomUUID(), at, at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  crypto.randomUUID(), userId, user.email.toLowerCase(), user.email.toLowerCase(), input.passwordHash, input.key, input.privateKey,
+  input.publicKey, input.kdf, input.kdfIterations, input.kdfMemory, input.kdfParallelism, crypto.randomUUID(), at, at)
   return 'ok'
+}
+
+/** The vault of starter account `userId`, for /app/vault. */
+export function status(sql: SqlStorage, userId: number): VaultStatus {
+  const row = sql.exec<{ id: string; email: string; created_at: string; revision_date: string }>(
+    'SELECT id, email, created_at, revision_date FROM vaultkit_accounts WHERE user_id = ?', userId).toArray()[0]
+  if (!row) return { exists: false }
+  const count = (table: string) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE account_id = ?${table === 'vaultkit_ciphers' ? ' AND deleted_at IS NULL' : ''}`, row.id).one().n
+  return { exists: true, email: row.email, createdAt: row.created_at, revisionDate: row.revision_date, items: count('vaultkit_ciphers'), folders: count('vaultkit_folders') }
 }
 
 export function accountByEmail(sql: SqlStorage, email: string): Account | null {

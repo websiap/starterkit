@@ -1,26 +1,19 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { bootstrapAdmin } from '../../../tests/helpers'
 import { ADOPT_SPIKE_VAULT } from './server'
 
 // Vaults made before step 3 belong to no starter account. The upgrade links each to the account with its email, or,
 // on a deploy with one vault and one admin without an email (the spike's deploy), gives that admin the vault's email.
 
-const HASH = btoa('client-master-password-hash-32by')
 const enc = (n: number) => `2.${btoa(`iv-${n}-padding!`)}|${btoa(`ciphertext-${n}`)}|${btoa(`mac-${n}-0123456789abcdef0123`)}`
 const inMain = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => run(state.storage.sql))
 
-/** A vault as the spike made it: no starter account. */
-async function spikeVault(email: string) {
-  const response = await call('/api/bw/identity/accounts/register', {
-    method: 'POST',
-    headers: { Origin: 'chrome-extension://bitwarden' },
-    body: { email, masterPasswordHash: HASH, key: enc(1), kdf: 0, kdfIterations: 600000, keys: { publicKey: btoa('x'.repeat(200)), encryptedPrivateKey: enc(2) } },
-  })
-  expect(response.status).toBe(200)
-  await inMain(sql => sql.exec('UPDATE vaultkit_accounts SET user_id = NULL WHERE email = ?', email))
-}
+/** A vault as the spike made it (lowercased email, no starter account). */
+const spikeVault = (email: string) => inMain(sql => sql.exec(`INSERT INTO vaultkit_accounts (id, email, name, password_hash, key,
+    private_key, public_key, kdf, kdf_iterations, security_stamp, revision_date, created_at)
+  VALUES (?, ?, ?, 'hash', ?, ?, ?, 0, 600000, 'stamp', 'now', 'now')`, crypto.randomUUID(), email.toLowerCase(), email, enc(1), enc(2), btoa('x'.repeat(200))))
 /** A second spike vault: the spike's register takes only the first, so copy its row. */
 const copyVault = (from: string, to: string) => inMain(sql => {
   const columns = sql.exec<{ name: string }>('PRAGMA table_info(vaultkit_accounts)').toArray().map(column => column.name)

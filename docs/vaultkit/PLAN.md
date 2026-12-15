@@ -69,12 +69,13 @@ Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-f
   to `/login` with that email and their current account password). Test both cases and the no-match case.
 
 **3.2 Vault setup through the starter.**
-- [ ] RPC `vaultkitSetup(userId, input)` (write): one vault per account; the email comes from `users.email`, never
+- [x] RPC `vaultkitSetup(userId, input)` (write): one vault per account; the email comes from `users.email`, never
   from the body; refused while the account has none. Same checks as the spike's register (`parseKdf`, EncStrings,
   public key), PBKDF2 only (SPEC).
-- [ ] `POST /api/vaultkit/setup` (session, JSON) and `GET /api/vaultkit/status` (exists, email, server URL, item and
-  folder counts, created, last sync).
-- [ ] Both register endpoints under `/api/bw` answer 403 `ErrorModel`; `scripts/register.ts` is removed. The tests'
+- [x] `POST /api/vaultkit/setup` (session, JSON) and `GET /api/vaultkit/status` (exists, email, item and folder counts,
+  created, last change; the page builds the server URL). No sync time is stored yet.
+- [x] Both register endpoints under `/api/bw` answer 403 `ErrorModel`. `scripts/register.ts`
+  stays as the source of 3.5 and goes there. The tests'
   `register()` helper signs a starter account in (`bootstrapAdmin`/`accountSession`) and calls the setup route.
 
 **3.3 Who may log in.**
@@ -164,7 +165,7 @@ Needs open decision 3.
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
 - 2026-12-15: Step 3 decisions (user): the deploy's vault email becomes the admin's login email; `notes` and `mcp`
-  are disabled. Step 3.1 done.
+  are disabled. Steps 3.1 and 3.2 done.
 - 2026-12-15: Go (user). CORS on `main` (PR #23) merged; `vaultkit/v0.3.0` allows Bitwarden's client headers.
   Chrome still to be tried on the deploy.
 - 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.
