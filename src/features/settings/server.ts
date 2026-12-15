@@ -5,7 +5,7 @@ import {
 } from './contract'
 import { decryptSecret, encryptSecret, settingsKeyUsable } from './crypto'
 import type { SecretSetting } from './define'
-import { savedRows, stateOf, type Row } from './read'
+import { invalidatePublicSettings, savedRows, stateOf, type Row } from './read'
 import { registry as defaultRegistry, type Registry } from './registry'
 
 export { getSetting, publicSettings, readSetting } from './read'
@@ -104,6 +104,7 @@ export function putSetting(sql: SqlStorage, key: string, value: unknown, actorId
     sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ${NOW}, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, key, JSON.stringify(value), actorId)
   }
+  invalidatePublicSettings(sql)
 }
 
 /**
