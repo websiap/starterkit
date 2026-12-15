@@ -200,6 +200,8 @@ describe('Db RPC', () => {
     expect(Object.keys((listing as unknown as { settings: object }).settings)).toEqual(expect.arrayContaining(SIGNUP_EDITABLE ? ['auth.publicSignup', 'site.title'] : ['site.title']))
     expect(await db.saveSettings(token, 'nowhere', {})).toMatchObject({ status: 404 })
     expect(await db.publicSettings()).toMatchObject({ 'site.title': APP_NAME, 'auth.publicSignup': false })
+    expect(await db.saveSettings(token, 'site', { 'site.title': 'Baru' })).not.toHaveProperty('status')
+    expect(await db.publicSettings()).toMatchObject({ 'site.title': 'Baru' })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
   })
 })
