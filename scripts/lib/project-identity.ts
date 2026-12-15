@@ -33,6 +33,14 @@ export default {
 } satisfies ProjectConfig
 `
 
+/** The Worker name (`name`) in a wrangler.jsonc, or undefined when the text has none or does not parse. */
+export function readWorker(wrangler: string): string | undefined {
+  try {
+    const name = (JSON.parse(stripComments(wrangler)) as { name?: unknown }).name
+    return typeof name === 'string' ? name : undefined
+  } catch { return undefined }
+}
+
 export function readIdentity(files: IdentityFiles): Identity {
   const config = JSON.parse(stripComments(files.wrangler)) as {
     name: string
