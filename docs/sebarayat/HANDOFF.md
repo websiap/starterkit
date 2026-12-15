@@ -2,16 +2,14 @@
 
 ## Status
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-sebarayat` on `usecase/sebarayat` (branched from `main` at `2103a7da9`), **not pushed** yet.
-- Phases 0 (`9f2ba09e6`), 1 (`a74e339cb`), 2 (`32c2d75f0`), 3 (`b92e8c0b6`), and **Phase 4 (Video Mode `/video`)** complete and verified (`init-project --check`, `bun run check`, `bun run test` 64/64 files, `bun run build`, and live browser MP4 export `Unduh .MP4 (0.4 MB)`).
-- Core product is complete and 100% free & open: Image Mode (`/`), Video Mode (`/video` with WebCodecs + `mp4-muxer`), static Kemenag RI + QCF v2 dataset (`public/data/`, 4.97 MB, 0 R2), and Admin Console (`/app`, `/admin/sebarayat/ayat`, `/admin/sebarayat/qari`, `/admin/settings`).
+- Worktree: `/Users/fadlee/Projects/websiap-starterkit-sebarayat` on `usecase/sebarayat`, **not pushed** yet.
+- Phases 0–4 complete (Image Mode `/`, Video Mode `/video`, static Kemenag RI + QCF v2 dataset, Admin Console).
+- **Free-Plan caching (Opsi A) done**: DO in-memory cache (`WeakMap<SqlStorage, ...>`) in `src/features/sebarayat/server.ts` (invalidated on write) + Worker in-isolate 5-min TTL cache & `Cache-Control: public, max-age=300, stale-while-revalidate=3600` in `src/features/sebarayat/cache.ts` for `/api/sebarayat/curated` and `/api/sebarayat/reciters`. Verified with `bun run check`, `bun run init-project --check`, and `bun run test` (58/58).
 
 ## Next
 
-1. **Phase 6 (Release gate)**: update `README.md` project section, run full production build & installer package verification (`RELEASE_USECASE=sebarayat ...`), or deploy/push when requested by the user.
-2. **Phase 5 (Optional post-core modules, only if requested)**:
-   - 5.1–5.2 Optional QRIS donation + Access Key paywall (off by default).
-   - 5.3 Option A — Full self-hosted 604 QCF v2 `.woff2` font fetcher script (`scripts/fetch-qcf-fonts.ts`).
+1. **Opsi B on `main`**: cache `publicSettings()` in DO + Worker, remove unnecessary `LEFT JOIN users`, add Free-Plan rules to `AGENTS.md`, then sync `main` into `usecase/sebarayat`.
+2. **Release `sebarayat/v0.1.2`** (when requested by user) after verifying installer package metadata.
 
 ## Good to know
 

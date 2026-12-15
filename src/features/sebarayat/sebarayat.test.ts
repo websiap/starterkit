@@ -3,6 +3,7 @@ import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from './settings'
+import { PUBLIC_LIST_CACHE_CONTROL } from './cache'
 
 describe('sebarayat plugin', () => {
   it('renders public editor shell with embedded public settings', async () => {
@@ -25,6 +26,7 @@ describe('sebarayat plugin', () => {
   it('serves built-in curated verses and reciters publicly, and records hits', async () => {
     const curRes = await call('/api/sebarayat/curated')
     expect(curRes.status).toBe(200)
+    expect(curRes.headers.get('Cache-Control')).toBe(PUBLIC_LIST_CACHE_CONTROL)
     const curBody = (await curRes.json()) as { items: Array<{ id: string; surah: number; fromAyah: number; toAyah: number; theme: string }> }
     expect(curBody.items).toHaveLength(91)
     expect(new Set(curBody.items.map((i) => i.id)).size).toBe(91)
@@ -39,6 +41,7 @@ describe('sebarayat plugin', () => {
 
     const recRes = await call('/api/sebarayat/reciters')
     expect(recRes.status).toBe(200)
+    expect(recRes.headers.get('Cache-Control')).toBe(PUBLIC_LIST_CACHE_CONTROL)
     const recBody = (await recRes.json()) as { items: Array<{ slug: string }> }
     expect(recBody.items.length).toBeGreaterThanOrEqual(6)
 
@@ -110,5 +113,48 @@ describe('sebarayat plugin', () => {
     const sum = (await sumRes.json()) as { curatedCount: number; reciterCount: number }
     expect(sum.curatedCount).toBeGreaterThanOrEqual(30)
     expect(sum.reciterCount).toBeGreaterThanOrEqual(6)
+  })
+
+  it('invalidates DO and public API caches immediately after admin writes', async () => {
+    const { cookie } = await bootstrapAdmin('admin')
+
+    // Prime public caches (fallback lists)
+    const beforeCur = (await (await call('/api/sebarayat/curated')).json()) as { items: Array<{ id: string; title: string }> }
+    expect(beforeCur.items).toHaveLength(91)
+    const beforeRec = (await (await call('/api/sebarayat/reciters')).json()) as { items: Array<{ slug: string }> }
+    expect(beforeRec.items.length).toBeGreaterThanOrEqual(6)
+
+    // Create one curated verse -> public API immediately reflects DB row instead of stale fallback
+    const createdCur = await call('/api/admin/sebarayat/curated', {
+      method: 'POST',
+      cookie,
+      body: { surah: 1, fromAyah: 1, toAyah: 7, theme: 'doa', title: 'Pembuka', sortOrder: 1, active: true },
+    })
+    expect(createdCur.status).toBe(201)
+    const { item: curItem } = (await createdCur.json()) as { item: { id: string } }
+
+    const afterCreateCur = (await (await call('/api/sebarayat/curated')).json()) as { items: Array<{ id: string; title: string }> }
+    expect(afterCreateCur.items).toHaveLength(1)
+    expect(afterCreateCur.items[0].title).toBe('Pembuka')
+
+    // Update curated verse -> cache invalidated
+    const updatedCur = await call(`/api/admin/sebarayat/curated/${curItem.id}`, {
+      method: 'PUT',
+      cookie,
+      body: { surah: 1, fromAyah: 1, toAyah: 7, theme: 'doa', title: 'Ummul Quran', sortOrder: 1, active: true },
+    })
+    expect(updatedCur.status).toBe(200)
+    const afterUpdateCur = (await (await call('/api/sebarayat/curated')).json()) as { items: Array<{ id: string; title: string }> }
+    expect(afterUpdateCur.items[0].title).toBe('Ummul Quran')
+
+    // Create custom reciter -> public API immediately reflects DB row
+    const createdRec = await call('/api/admin/sebarayat/reciters', {
+      method: 'POST',
+      cookie,
+      body: { slug: 'qari-cache-test', name: 'Qari Cache', audioBaseUrl: 'https://example.com/audio', quranComId: null },
+    })
+    expect(createdRec.status).toBe(201)
+    const afterCreateRec = (await (await call('/api/sebarayat/reciters')).json()) as { items: Array<{ slug: string }> }
+    expect(afterCreateRec.items.map((r) => r.slug)).toEqual(['qari-cache-test'])
   })
 })

@@ -10,6 +10,11 @@ import type {
 import { INITIAL_CURATED_VERSES } from './lib/curatedSeed'
 import { INITIAL_RECITERS } from './lib/reciterSeed'
 
+// Per-DO-instance in-memory caches keyed by SqlStorage so tests with fresh storage never leak across runs.
+// Because Db is a singleton DO, invalidating on every write guarantees 0 stale reads while cutting SQLite rows read to ~0.
+const curatedCache = new WeakMap<SqlStorage, { active?: CuratedVerse[]; all?: CuratedVerse[] }>()
+const recitersCache = new WeakMap<SqlStorage, { active?: Reciter[]; all?: Reciter[] }>()
+
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10)
 }
@@ -19,6 +24,10 @@ function makeId(prefix: string): string {
 }
 
 export function listCurated(sql: SqlStorage, onlyActive = true): CuratedVerse[] {
+  const entry = curatedCache.get(sql)
+  const cached = onlyActive ? entry?.active : entry?.all
+  if (cached) return cached
+
   const rows = sql
     .exec<{
       id: string
@@ -36,29 +45,34 @@ export function listCurated(sql: SqlStorage, onlyActive = true): CuratedVerse[] 
     )
     .toArray()
 
-  if (rows.length === 0 && onlyActive) {
-    return INITIAL_CURATED_VERSES.map((r, i) => ({
-      id: r.id,
-      surah: r.surah,
-      fromAyah: r.from_ayah,
-      toAyah: r.to_ayah,
-      theme: r.theme,
-      title: r.title,
-      sortOrder: i,
-      active: true,
-    }))
-  }
+  const result: CuratedVerse[] =
+    rows.length === 0 && onlyActive
+      ? INITIAL_CURATED_VERSES.map((r, i) => ({
+          id: r.id,
+          surah: r.surah,
+          fromAyah: r.from_ayah,
+          toAyah: r.to_ayah,
+          theme: r.theme,
+          title: r.title,
+          sortOrder: i,
+          active: true,
+        }))
+      : rows.map((r) => ({
+          id: r.id,
+          surah: r.surah,
+          fromAyah: r.from_ayah,
+          toAyah: r.to_ayah,
+          theme: r.theme,
+          title: r.title,
+          sortOrder: r.sort_order,
+          active: r.active === 1,
+        }))
 
-  return rows.map((r) => ({
-    id: r.id,
-    surah: r.surah,
-    fromAyah: r.from_ayah,
-    toAyah: r.to_ayah,
-    theme: r.theme,
-    title: r.title,
-    sortOrder: r.sort_order,
-    active: r.active === 1,
-  }))
+  const next = entry ?? {}
+  if (onlyActive) next.active = result
+  else next.all = result
+  curatedCache.set(sql, next)
+  return result
 }
 
 export function saveCurated(sql: SqlStorage, input: CuratedInput, id?: string): CuratedVerse | null {
@@ -78,6 +92,7 @@ export function saveCurated(sql: SqlStorage, input: CuratedInput, id?: string): 
       input.active ? 1 : 0,
       id,
     )
+    curatedCache.delete(sql)
     return { id, ...input }
   }
 
@@ -94,6 +109,7 @@ export function saveCurated(sql: SqlStorage, input: CuratedInput, id?: string): 
     input.sortOrder,
     input.active ? 1 : 0,
   )
+  curatedCache.delete(sql)
   return { id: newId, ...input }
 }
 
@@ -101,6 +117,7 @@ export function deleteCurated(sql: SqlStorage, id: string): boolean {
   const exists = sql.exec<{ id: string }>('SELECT id FROM sebarayat_curated WHERE id = ?', id).toArray()
   if (exists.length === 0) return false
   sql.exec('DELETE FROM sebarayat_curated WHERE id = ?', id)
+  curatedCache.delete(sql)
   return true
 }
 
@@ -123,10 +140,15 @@ export function seedCurated(sql: SqlStorage): number {
     )
     inserted++
   }
+  if (inserted > 0) curatedCache.delete(sql)
   return inserted
 }
 
 export function listReciters(sql: SqlStorage, onlyActive = true): Reciter[] {
+  const entry = recitersCache.get(sql)
+  const cached = onlyActive ? entry?.active : entry?.all
+  if (cached) return cached
+
   const rows = sql
     .exec<{
       id: string
@@ -143,27 +165,32 @@ export function listReciters(sql: SqlStorage, onlyActive = true): Reciter[] {
     )
     .toArray()
 
-  if (rows.length === 0 && onlyActive) {
-    return INITIAL_RECITERS.map((r, i) => ({
-      id: r.id,
-      slug: r.slug,
-      name: r.name,
-      audioBaseUrl: r.audio_base_url,
-      quranComId: r.quran_com_id,
-      sortOrder: i,
-      active: true,
-    }))
-  }
+  const result: Reciter[] =
+    rows.length === 0 && onlyActive
+      ? INITIAL_RECITERS.map((r, i) => ({
+          id: r.id,
+          slug: r.slug,
+          name: r.name,
+          audioBaseUrl: r.audio_base_url,
+          quranComId: r.quran_com_id,
+          sortOrder: i,
+          active: true,
+        }))
+      : rows.map((r) => ({
+          id: r.id,
+          slug: r.slug,
+          name: r.name,
+          audioBaseUrl: r.audio_base_url,
+          quranComId: r.quran_com_id,
+          sortOrder: r.sort_order,
+          active: r.active === 1,
+        }))
 
-  return rows.map((r) => ({
-    id: r.id,
-    slug: r.slug,
-    name: r.name,
-    audioBaseUrl: r.audio_base_url,
-    quranComId: r.quran_com_id,
-    sortOrder: r.sort_order,
-    active: r.active === 1,
-  }))
+  const next = entry ?? {}
+  if (onlyActive) next.active = result
+  else next.all = result
+  recitersCache.set(sql, next)
+  return result
 }
 
 export function saveReciter(sql: SqlStorage, input: ReciterInput, id?: string): { ok: true; item: Reciter } | { ok: false; reason: 'not_found' | 'duplicate_slug' } {
@@ -189,6 +216,7 @@ export function saveReciter(sql: SqlStorage, input: ReciterInput, id?: string): 
       input.active ? 1 : 0,
       id,
     )
+    recitersCache.delete(sql)
     return { ok: true, item: { id, ...input } }
   }
 
@@ -204,6 +232,7 @@ export function saveReciter(sql: SqlStorage, input: ReciterInput, id?: string): 
     input.sortOrder,
     input.active ? 1 : 0,
   )
+  recitersCache.delete(sql)
   return { ok: true, item: { id: newId, ...input } }
 }
 
@@ -211,6 +240,7 @@ export function deleteReciter(sql: SqlStorage, id: string): boolean {
   const exists = sql.exec<{ id: string }>('SELECT id FROM sebarayat_reciters WHERE id = ?', id).toArray()
   if (exists.length === 0) return false
   sql.exec('DELETE FROM sebarayat_reciters WHERE id = ?', id)
+  recitersCache.delete(sql)
   return true
 }
 
@@ -234,6 +264,7 @@ export function seedReciters(sql: SqlStorage): number {
     )
     inserted++
   }
+  if (inserted > 0) recitersCache.delete(sql)
   return inserted
 }
 
