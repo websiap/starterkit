@@ -42,7 +42,8 @@ The biggest unknown (SPIKE finding 4) does not depend on the `main` change, so i
 - [x] VaultKit claims `identity`, `notifications`, `icons`, `attachments`, `config`, and Bitwarden's `api/<x>` by
   name; config reports the root; tests sign in and sync at the root; guard test for every vault route.
 - [x] Release `vaultkit/v0.2.0`.
-- [ ] Redeploy, and log in from the extension and Android with server URL `https://<host>`.
+- [x] Redeploy, and log in from the extension and Android with server URL `https://<host>` (v0.2.1: Android creates
+  items too).
 
 ### 2. CORS change on `main`, then the browser extension
 On a `feat/server-api-cors-headers` branch from `main`, with the starter's own tests. PR to `main` waits for the user.
@@ -125,6 +126,7 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
+- 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.
 - 2026-12-15: No generic Bitwarden conformance suite exists. Vaultwarden's Playwright tests drive the web vault
   (which VaultKit does not have); NodeWarden's tests use its own storage; rwarden tests a client against a live
   account. Compatibility is tested from the official clients' request models and real clients (PLAN step 4).

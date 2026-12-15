@@ -184,9 +184,9 @@ Target: Bitwarden clients of the last 12 months. Each release records which clie
 | Client | Result |
 |---|---|
 | `bw` CLI 2026.11.2 | ✅ local (spike 2026-12-14): login, sync, create, edit, trash, fresh-client decrypt |
-| Firefox extension 2026.11.1 | ✅ v0.1.0 deploy (2026-12-15): login, create item. Works before the CORS change (Firefox lets an extension with host permission skip CORS). |
+| Firefox extension 2026.11.1 | ✅ v0.1.0 and v0.2.x deploys (2026-12-15), at `/api/bw` and at the root: login, create item, sync. Works before the CORS change (Firefox lets an extension with host permission skip CORS). |
 | Chrome extension | not tried; expected ❌ until the CORS change on `main` |
-| Android | ✅ v0.1.0 deploy (2026-12-15): login, item from the extension synced. Version not recorded yet. |
+| Android | ✅ v0.2.1 deploy (2026-12-15), server URL at the root: login, sync, create item (v0.2.0 refused it: null `name` with encrypted `data`). Version not recorded yet. |
 | Desktop (Windows, macOS, Linux), iOS | not tried |
 
 The server reports version `2026.6.0` and `cipher-key-encryption: false` in `featureStates`. Revisit when a client

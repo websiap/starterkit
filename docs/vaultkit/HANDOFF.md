@@ -15,8 +15,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
   blocked on the CORS change in PLAN step 2 (Chrome; Firefox already works).
 - v0.2.0 at the root URL: extension and Android log in and sync; creating an item on Android answered "Item tidak
   valid". v0.2.1 accepts a null `name` with an encrypted `data` (the likely cause, from `bitwarden/android`).
-- **Next**: the user upgrades to v0.2.1 and creates an item on Android. If it still fails, the message names the
-  field. Then go/no-go (PLAN step 1), then step 2 (CORS on `main`) and step 3 (accounts tied to the starter).
+- v0.2.1 deployed: Firefox extension and Android log in, sync, and create items at the root URL.
+- **Next**: go/no-go with the user (PLAN step 1; desktop and iOS still untried). On go: step 2 (CORS on `main`, for
+  Chrome), then step 3 (accounts tied to the starter, which closes the first-caller registration). Then go/no-go (PLAN step 1), then step 2 (CORS on `main`) and step 3 (accounts tied to the starter).
 
 ## Good to know
 
