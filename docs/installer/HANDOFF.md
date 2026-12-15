@@ -18,7 +18,7 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 - `src/features/installer/admin/Tags.tsx` (`/admin/tag`): manage tags, icons, sort order, and **Tampilkan sebagai filter** (`pinned`).
 - `src/features/installer/admin/Releases.tsx` (`/admin/rilis`): assign up to 10 tags per app and queue new tags inline.
-- `src/features/installer/tools.ts`: MCP tools (`installer.listInstallations`, `installer.listTags`, `installer.createTag`, `installer.updateTag`, `installer.deleteTag`, `installer.listApps`, `installer.setAppTags`).
+- `src/features/installer/tools.ts`: MCP tools (`installer.listInstallations`, `installer.listAdminInstallations`, `installer.listReleases`, `installer.saveRelease`, `installer.saveReleaseNotes`, `installer.removeReleaseScreenshot`, `installer.listTags`, `installer.createTag`, `installer.updateTag`, `installer.deleteTag`, `installer.listApps`, `installer.setAppTags`).
 - `src/features/installer/landing/Landing.tsx` (`/`) and `app/Catalog.tsx` (`/app/pasang`): pinned filter chips, `?tag=<slug>` (and legacy `?kategori=<slug>`) filtering, clickable tag pills, and tag search.
 - Spec & plan: [tags SPEC](./tags/SPEC.md) · [tags PLAN](./tags/PLAN.md).
 

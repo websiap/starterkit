@@ -1,25 +1,33 @@
 import { defineTool, toolError, type ToolConsent, type ToolSchema } from '@/server/tool'
 import {
+  APP_LIMITS,
+  parseAppInput,
   parseTagInput,
   parseTagList,
   parseTagUpdateInput,
   TAG_LIMITS,
   TAG_SLUG,
   USECASE,
+  VERSION,
+  type AdminApp,
+  type AdminInstallation,
   type AdminTag,
+  type AppInput,
   type AppSettings,
   type Installation,
+  type InstallationsSummary,
   type TagInput,
   type TagUpdateInput,
 } from './contract'
-import { APP_ICONS, type AppIconKey } from './icons'
+import { APP_ICONS, DEFAULT_ICON, isAppIcon, type AppIconKey } from './icons'
+import { listAdminApps, removeAdminScreenshot, saveAdminApp, saveAdminNotes } from './releases'
 
-// MCP tools of the installer plugin: members read their own recorded installations; admins list saved apps and manage
-// catalog tags and app tag assignments. Operations that verify against R2 or Cloudflare stay in the browser/API.
+// MCP tools of the installer plugin: members read their own recorded installations; admins list installations,
+// inspect/configure releases in R2, manage release notes/screenshots, and manage catalog tags.
 
 export const consent: ToolConsent = {
-  read: 'Membaca daftar pemasangan Anda (atau tag dan pengaturan aplikasi untuk admin).',
-  write: 'Mengelola tag dan pengelompokan aplikasi di katalog.',
+  read: 'Membaca daftar pemasangan Anda (atau rilis, pemasangan pengguna, dan tag untuk admin).',
+  write: 'Mengelola rilis, catatan rilis, dan tag aplikasi di katalog.',
 }
 
 const iconKeys = Object.keys(APP_ICONS) as AppIconKey[]
@@ -65,6 +73,100 @@ const appSchema: ToolSchema = {
   additionalProperties: false,
 }
 
+const releaseSchema: ToolSchema = {
+  type: 'object',
+  properties: {
+    format: { type: 'integer' },
+    usecase: { type: 'string' },
+    version: { type: 'string' },
+    commit: { type: 'string' },
+    title: nullableString,
+    description: nullableString,
+    workerName: { type: 'string' },
+    migrations: { type: 'array', items: { type: 'string' } },
+    secrets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          generate: nullableString,
+          prompt: { type: 'boolean' },
+          min: { type: 'integer' },
+          help: { type: 'string' },
+        },
+        required: ['name', 'generate', 'prompt', 'min', 'help'],
+        additionalProperties: false,
+      },
+    },
+    r2Buckets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { binding: { type: 'string' }, bucketName: { type: 'string' } },
+        required: ['binding', 'bucketName'],
+        additionalProperties: false,
+      },
+    },
+    durableObjects: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, class_name: { type: 'string' } },
+        required: ['name', 'class_name'],
+        additionalProperties: false,
+      },
+    },
+    vectorize: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          binding: { type: 'string' },
+          dimensions: { type: 'integer' },
+          metric: { type: 'string', enum: ['cosine', 'euclidean', 'dot-product'] },
+          metadataIndexes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                propertyName: { type: 'string' },
+                indexType: { type: 'string', enum: ['string', 'number', 'boolean'] },
+              },
+              required: ['propertyName', 'indexType'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['binding', 'dimensions', 'metric', 'metadataIndexes'],
+        additionalProperties: false,
+      },
+    },
+    worker: {
+      type: 'object',
+      properties: { gzipBytes: { type: 'integer' }, freePlan: { type: 'boolean' } },
+      required: ['gzipBytes', 'freePlan'],
+      additionalProperties: false,
+    },
+  },
+  required: ['format', 'usecase', 'version', 'commit', 'title', 'description', 'workerName', 'migrations', 'secrets', 'r2Buckets', 'durableObjects', 'worker'],
+  additionalProperties: false,
+}
+
+const adminAppSchema: ToolSchema = {
+  type: 'object',
+  properties: {
+    usecase: { type: 'string' },
+    versions: { type: 'array', items: { type: 'string' } },
+    latest: releaseSchema,
+    latestCompleteVersion: nullableString,
+    settings: { anyOf: [appSchema, { type: 'null' }] },
+    notes: { type: 'object', additionalProperties: { type: 'string' } },
+  },
+  required: ['usecase', 'versions', 'latest', 'latestCompleteVersion', 'settings', 'notes'],
+  additionalProperties: false,
+}
+
 const installationProperties = {
   id: { type: 'integer' },
   account_id: { type: 'string' },
@@ -85,6 +187,13 @@ const installationSchema: ToolSchema = {
   additionalProperties: false,
 }
 
+const adminInstallationSchema: ToolSchema = {
+  type: 'object',
+  properties: { ...installationProperties, username: { type: 'string' } },
+  required: [...Object.keys(installationProperties), 'username'],
+  additionalProperties: false,
+}
+
 const emptyInput: ToolSchema = { type: 'object', properties: {}, additionalProperties: false }
 
 const slugSchema = {
@@ -93,6 +202,58 @@ const slugSchema = {
   maxLength: TAG_LIMITS.slug,
   description: 'Tag slug (lowercase letters, digits, hyphens).',
 } as const
+
+type ReleasePatch = { usecase: string } & Partial<AppInput>
+
+function parseReleasePatch(args: unknown): ReleasePatch | null {
+  const { usecase, visible, offered_version, follow_latest, title, description, sort, featured, icon, tags } = args as Record<string, unknown>
+  if (typeof usecase !== 'string' || !USECASE.test(usecase) || usecase.length > 63) return null
+  const patch: ReleasePatch = { usecase }
+  if (visible !== undefined) {
+    if (typeof visible !== 'boolean') return null
+    patch.visible = visible
+  }
+  if (offered_version !== undefined) {
+    if (offered_version !== null && (typeof offered_version !== 'string' || offered_version.length > 32 || !VERSION.test(offered_version))) return null
+    patch.offered_version = offered_version
+  }
+  if (follow_latest !== undefined) {
+    if (typeof follow_latest !== 'boolean') return null
+    patch.follow_latest = follow_latest
+  }
+  if (title !== undefined) {
+    if (title !== null && typeof title !== 'string') return null
+    const clean = title === null ? null : title.trim() || null
+    if ((clean?.length ?? 0) > APP_LIMITS.title) return null
+    patch.title = clean
+  }
+  if (description !== undefined) {
+    if (description !== null && typeof description !== 'string') return null
+    const clean = description === null ? null : description.trim() || null
+    if ((clean?.length ?? 0) > APP_LIMITS.description) return null
+    patch.description = clean
+  }
+  if (sort !== undefined) {
+    if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return null
+    patch.sort = sort
+  }
+  if (featured !== undefined) {
+    if (typeof featured !== 'boolean') return null
+    patch.featured = featured
+  }
+  if (icon !== undefined) {
+    if (!isAppIcon(icon)) return null
+    patch.icon = icon
+  }
+  if (tags !== undefined) {
+    const cleanTags = parseTagList(tags)
+    if (!cleanTags) return null
+    patch.tags = cleanTags
+  }
+  return patch
+}
+
+const MISSING_ENV = () => toolError('internal', 'Binding RELEASES tidak tersedia.')
 
 export default {
   'installer.listInstallations': defineTool<Record<string, never>, { installations: Installation[] }>({
@@ -108,6 +269,166 @@ export default {
     },
     parse: () => ({}),
     run: async (db, user) => ({ data: { installations: await db.installerListInstallations(user.id) } }),
+  }),
+
+  'installer.listAdminInstallations': defineTool<{ limit: number }, { installations: AdminInstallation[]; summary: InstallationsSummary }>({
+    description: 'List members’ installations (newest first) and counts per usecase and version. Admin only.',
+    kind: 'read',
+    access: 'admin',
+    hints: { idempotent: true },
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Maximum installation rows to return (default 200).' } },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        installations: { type: 'array', items: adminInstallationSchema },
+        summary: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { usecase: { type: 'string' }, version: { type: 'string' }, count: { type: 'integer' } },
+            required: ['usecase', 'version', 'count'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['installations', 'summary'],
+      additionalProperties: false,
+    },
+    parse: args => {
+      const { limit = 200 } = args as Record<string, unknown>
+      return typeof limit === 'number' && Number.isInteger(limit) && limit >= 1 && limit <= 500 ? { limit } : null
+    },
+    run: async (db, _user, { limit }) => ({ data: await db.installerAllInstallations(limit) }),
+  }),
+
+  'installer.listReleases': defineTool<Record<string, never>, { apps: AdminApp[] }>({
+    description: 'List every release usecase in the R2 bucket with its versions, latest complete version, admin settings, and release notes. Admin only.',
+    kind: 'read',
+    access: 'admin',
+    hints: { idempotent: true },
+    inputSchema: emptyInput,
+    outputSchema: {
+      type: 'object',
+      properties: { apps: { type: 'array', items: adminAppSchema } },
+      required: ['apps'],
+      additionalProperties: false,
+    },
+    parse: () => ({}),
+    run: async (db, _user, _args, env) => {
+      if (!env?.RELEASES) return MISSING_ENV()
+      return { data: { apps: await listAdminApps(env.RELEASES, db) } }
+    },
+  }),
+
+  'installer.saveRelease': defineTool<ReleasePatch, { app: AppSettings }>({
+    description: 'Configure and publish/hide a release (visibility, offered_version or follow_latest, title, description, sort, featured, icon, tags). Omitted fields keep existing saved values. Admin only.',
+    kind: 'write',
+    access: 'admin',
+    hints: { destructive: false, idempotent: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        usecase: { type: 'string', minLength: 1, maxLength: 63, description: 'Usecase key of the release.' },
+        visible: { type: 'boolean', description: 'Show on the landing page and member catalog.' },
+        offered_version: { type: ['string', 'null'], maxLength: 32, description: 'Version to offer in manual mode (null when follow_latest=true or hidden).' },
+        follow_latest: { type: 'boolean', description: 'Automatically offer the newest complete release in R2.' },
+        title: { type: ['string', 'null'], maxLength: APP_LIMITS.title, description: 'Custom display title; null uses the release title.' },
+        description: { type: ['string', 'null'], maxLength: APP_LIMITS.description, description: 'Custom description; null uses the release description.' },
+        sort: { type: 'integer', minimum: -10_000, maximum: 10_000, description: 'Catalog sort order (smaller first).' },
+        featured: { type: 'boolean', description: 'Show first and highlight ("Unggulan").' },
+        icon: { type: 'string', enum: iconKeys, description: 'Icon key from APP_ICONS.' },
+        tags: { type: 'array', maxItems: TAG_LIMITS.maxPerApp, items: slugSchema, description: 'Ordered tag slugs (must already exist).' },
+      },
+      required: ['usecase'],
+      additionalProperties: false,
+    },
+    outputSchema: { type: 'object', properties: { app: appSchema }, required: ['app'], additionalProperties: false },
+    parse: parseReleasePatch,
+    run: async (db, _user, patch, env) => {
+      if (!env?.RELEASES) return MISSING_ENV()
+      const current = await db.installerGetApp(patch.usecase)
+      const merged = parseAppInput({
+        visible: patch.visible ?? current?.visible ?? false,
+        offered_version: patch.offered_version !== undefined ? patch.offered_version : current?.offered_version ?? null,
+        follow_latest: patch.follow_latest ?? current?.follow_latest ?? false,
+        title: patch.title !== undefined ? patch.title : current?.title ?? null,
+        description: patch.description !== undefined ? patch.description : current?.description ?? null,
+        sort: patch.sort ?? current?.sort ?? 0,
+        featured: patch.featured ?? current?.featured ?? false,
+        icon: patch.icon ?? current?.icon ?? DEFAULT_ICON,
+        tags: patch.tags ?? current?.tags ?? [],
+      })
+      if (!merged) return toolError('invalid_input', 'Aplikasi yang ditampilkan butuh versi yang ditawarkan atau ikuti rilis terbaru.')
+      const saved = await saveAdminApp(env.RELEASES, db, patch.usecase, merged)
+      return 'error' in saved ? toolError('invalid_input', saved.error) : { data: { app: saved.app } }
+    },
+  }),
+
+  'installer.saveReleaseNotes': defineTool<{ usecase: string; version: string; notes: string }, { saved: true }>({
+    description: 'Set or clear release notes for one version in the R2 bucket (empty string removes notes). Admin only.',
+    kind: 'write',
+    access: 'admin',
+    hints: { destructive: false, idempotent: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        usecase: { type: 'string', minLength: 1, maxLength: 63 },
+        version: { type: 'string', minLength: 5, maxLength: 32 },
+        notes: { type: 'string', maxLength: APP_LIMITS.notes, description: 'Release notes text; empty string deletes notes.' },
+      },
+      required: ['usecase', 'version', 'notes'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { saved: { type: 'boolean', enum: [true] } },
+      required: ['saved'],
+      additionalProperties: false,
+    },
+    parse: args => {
+      const { usecase, version, notes } = args as Record<string, unknown>
+      if (typeof usecase !== 'string' || !USECASE.test(usecase) || usecase.length > 63) return null
+      if (typeof version !== 'string' || !VERSION.test(version) || version.length > 32) return null
+      if (typeof notes !== 'string' || notes.trim().length > APP_LIMITS.notes) return null
+      return { usecase, version, notes: notes.trim() }
+    },
+    run: async (db, _user, { usecase, version, notes }, env) => {
+      if (!env?.RELEASES) return MISSING_ENV()
+      const saved = await saveAdminNotes(env.RELEASES, db, usecase, version, notes)
+      return 'error' in saved ? toolError('not_found', saved.error) : { data: saved }
+    },
+  }),
+
+  'installer.removeReleaseScreenshot': defineTool<{ usecase: string }, { removed: true }>({
+    description: 'Remove an app’s uploaded screenshot from the catalog and R2 bucket. Admin only.',
+    kind: 'write',
+    access: 'admin',
+    hints: { destructive: true, idempotent: true },
+    inputSchema: {
+      type: 'object',
+      properties: { usecase: { type: 'string', minLength: 1, maxLength: 63 } },
+      required: ['usecase'],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { removed: { type: 'boolean', enum: [true] } },
+      required: ['removed'],
+      additionalProperties: false,
+    },
+    parse: args => {
+      const { usecase } = args as Record<string, unknown>
+      return typeof usecase === 'string' && USECASE.test(usecase) && usecase.length <= 63 ? { usecase } : null
+    },
+    run: async (db, _user, { usecase }, env) => {
+      if (!env?.RELEASES) return MISSING_ENV()
+      await removeAdminScreenshot(env.RELEASES, db, usecase)
+      return { data: { removed: true } }
+    },
   }),
 
   'installer.listTags': defineTool<Record<string, never>, { tags: AdminTag[] }>({

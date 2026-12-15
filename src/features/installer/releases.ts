@@ -2,8 +2,9 @@
 // <usecase>/<version>/<usecase>-<version>.json (release.json), .zip, and .zip.sha256. What members see is decided by an
 // admin (installer_apps): a usecase is listed once it is visible and has an offered version. Screenshots live in the
 // same bucket under _media/, which no release name can match.
-import { compareVersions, screenshotUrl, type AppSettings, type Catalog, type Offer, type PublicTag, type Release } from './contract'
+import { compareVersions, screenshotUrl, type AdminApp, type AppInput, type AppSettings, type Catalog, type Offer, type PublicTag, type Release } from './contract'
 import { DEFAULT_ICON } from './icons'
+import type { database } from '@/server/db'
 
 const RELEASE_JSON = /^([a-z0-9][a-z0-9-]*)\/(\d+\.\d+\.\d+)\/\1-\2\.json$/
 
@@ -87,4 +88,45 @@ export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: Pu
     .map(entry => entry.offer)
   const used = new Set(releases.flatMap(entry => entry.tags))
   return { releases, tags: allTags.filter(tag => used.has(tag.slug)) }
+}
+
+type DbHandle = ReturnType<typeof database>
+
+/** Every usecase in the RELEASES bucket with its versions, latest release, saved settings, and notes. */
+export async function listAdminApps(bucket: R2Bucket, db: DbHandle): Promise<AdminApp[]> {
+  const [versions, apps, notes] = await Promise.all([releaseVersions(bucket), db.installerListApps(), db.installerAllNotes()])
+  const settings = new Map(apps.map(app => [app.usecase, app]))
+  const listed = await Promise.all([...versions].map(async ([usecase, list]) => {
+    const complete = await latestCompleteRelease(bucket, usecase, list)
+    const release = complete?.version === list[0] ? complete : await readRelease(bucket, usecase, list[0]!) ?? complete
+    return release ? { usecase, versions: list, latest: release, latestCompleteVersion: complete?.version ?? null, settings: settings.get(usecase) ?? null, notes: notes[usecase] ?? {} } satisfies AdminApp : null
+  }))
+  return listed.filter(app => app !== null).sort((a, b) => a.usecase.localeCompare(b.usecase))
+}
+
+/** Validates the selected version against the RELEASES bucket and saves the admin's release configuration. */
+export async function saveAdminApp(bucket: R2Bucket, db: DbHandle, usecase: string, input: AppInput): Promise<{ app: AppSettings } | { error: string }> {
+  const next: AppInput = { ...input }
+  if (next.follow_latest) {
+    const latest = await latestCompleteRelease(bucket, usecase)
+    if (!latest) return { error: 'Belum ada rilis lengkap untuk aplikasi ini.' }
+    // Keep the manual selection for switching back. Existing visible rows require a stored version.
+    next.offered_version ??= latest.version
+  } else if (next.offered_version && !await readRelease(bucket, usecase, next.offered_version)) {
+    return { error: `Versi ${next.offered_version} tidak ada.` }
+  }
+  return db.installerSaveApp(usecase, next)
+}
+
+/** Saves release notes for a specific version that exists in the RELEASES bucket; empty notes remove them. */
+export async function saveAdminNotes(bucket: R2Bucket, db: DbHandle, usecase: string, version: string, notes: string): Promise<{ saved: true } | { error: string }> {
+  if (!await readRelease(bucket, usecase, version)) return { error: 'Rilis tidak ditemukan.' }
+  await db.installerSaveNotes(usecase, version, notes)
+  return { saved: true }
+}
+
+/** Removes any stored screenshot for `usecase` from the database and the RELEASES bucket. */
+export async function removeAdminScreenshot(bucket: R2Bucket, db: DbHandle, usecase: string) {
+  const old = await db.installerSetScreenshot(usecase, null)
+  if (old) await bucket.delete(old)
 }
