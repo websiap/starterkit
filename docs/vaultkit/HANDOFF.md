@@ -28,12 +28,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
   `BITWARDENCLI_APPDATA_DIR=/tmp/vk-bw/data NODE_EXTRA_CA_CERTS=/tmp/vk-cert.pem`,
   `bw config server https://localhost:9443` (or `.../api/bw`). `/tmp` is wiped on reboot: reinstall the CLI and remake the cert
   if they are gone.
-- Until PLAN step 3, a vault account is made with
-  `bun src/features/vaultkit/scripts/register.ts http://localhost:5188/api/bw <email> <master-password>`. Only the
-  first vault account may register. Local data has one: `spike@vaultkit.test`.
-- On a deployed preview, the first caller of `/api/bw/identity/accounts/register` owns the vault (spike rule, until
-  PLAN step 3). Register with `scripts/register.ts https://<host>/api/bw ...` right after deploying. The deploy at
-  `vaultkit.websiap-dev.workers.dev` already has its vault.
-- No starter admin exists in local data yet (`/setup`). Use `admin` / `Password123!@#` when making it (AGENTS.md).
+- Since step 3.2 a vault is turned on from `/app/vault` by a signed-in starter account (`POST /api/vaultkit/setup`);
+  Bitwarden's "Create account" answers 403. Accounts sign in by email (`login: 'email'`).
+- Local data: no starter admin yet, and the spike's vault `spike@vaultkit.test` belongs to no account (it cannot log
+  in). Make the admin on `/setup` as `admin@vaultkit.test` / `Password123!@#` (AGENTS.md's account, by email here).
+- The deploy at `vaultkit.websiap-dev.workers.dev`: migration `vaultkit_0003_accounts` gives its only admin the vault's
+  email, so after the upgrade the user signs in to `/login` with that email and their account password.
 - `bun run dev` answers `OPTIONS` itself (Vite CORS), so preflight bugs only show in tests, `preview`, or a deploy.
 - NodeWarden source for protocol shapes: `~/.opensrc/repos/github.com/shuaiplus/NodeWarden/main`.

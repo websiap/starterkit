@@ -75,7 +75,7 @@ Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-f
 - [x] `POST /api/vaultkit/setup` (session, JSON) and `GET /api/vaultkit/status` (exists, email, item and folder counts,
   created, last change; the page builds the server URL). No sync time is stored yet.
 - [x] Both register endpoints under `/api/bw` answer 403 `ErrorModel`. `scripts/register.ts`
-  stays as the source of 3.5 and goes there. The tests'
+  stayed as the source of 3.5 and was removed there. The tests'
   `register()` helper signs a starter account in (`bootstrapAdmin`/`accountSession`) and calls the setup route.
 
 **3.3 Who may log in.**
@@ -87,10 +87,10 @@ Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-f
   A `userDeleted` hook comes with R2 (step 6).
 
 **3.5 Browser crypto.**
-- [ ] `src/features/vaultkit/app/crypto.ts` (browser code, WebCrypto only): from a master password and email,
+- [x] `src/features/vaultkit/app/crypto.ts` (browser code, WebCrypto only): from a master password and email,
   PBKDF2-SHA256 600,000 → master key; master-password hash (PBKDF2 1 round); HKDF stretch; new user key wrapped as
   EncString type 2; RSA-2048 pair, private key wrapped. From `scripts/register.ts`.
-- [ ] Tests in workerd: a vault made by the module through `/api/vaultkit/setup` signs in at the token endpoint, and
+- [x] Tests in workerd: a vault made by the module through `/api/vaultkit/setup` signs in at the token endpoint, and
   the module unwraps the returned `Key` and private key with the same password (a wrong password fails the MAC).
 
 **3.6 `/app/vault` page.**
@@ -165,7 +165,7 @@ Needs open decision 3.
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
 - 2026-12-15: Step 3 decisions (user): the deploy's vault email becomes the admin's login email; `notes` and `mcp`
-  are disabled. Steps 3.1–3.4 done.
+  are disabled. Steps 3.1–3.5 done.
 - 2026-12-15: Go (user). CORS on `main` (PR #23) merged; `vaultkit/v0.3.0` allows Bitwarden's client headers.
   Chrome still to be tried on the deploy.
 - 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.

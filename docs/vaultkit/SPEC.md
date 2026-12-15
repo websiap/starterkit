@@ -117,7 +117,7 @@ Normal starter routes (cookie session, same Origin, JSON).
 
 The master-password crypto in the browser (`src/features/vaultkit/app/crypto.ts`) is PBKDF2-SHA256 with 600,000
 iterations, HKDF stretching, AES-256-CBC + HMAC-SHA256 EncStrings (type 2), and an RSA-2048 key pair. It is the same
-scheme as `scripts/register.ts`. Every action in `/app/vault/security` derives the master-password hash in the
+scheme the spike's `bw` CLI check used. Every action in `/app/vault/security` derives the master-password hash in the
 browser with the account's KDF parameters, so v1 keeps every account on PBKDF2: `POST api/accounts/kdf` accepts a
 new PBKDF2 iteration count and refuses Argon2id with a 400 `ErrorModel`. Supporting Argon2id later means Argon2 in
 the browser (WASM) first. The server only stores the parameters.
