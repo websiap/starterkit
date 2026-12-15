@@ -5,15 +5,18 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
 ## Where things stand
 
 - Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`, pushed. Releases: `vaultkit/v0.1.0` (spike,
-  server URL `https://<host>/api/bw`), `vaultkit/v0.2.0` (server URL at the root, `https://<host>`).
+  server URL `https://<host>/api/bw`), `vaultkit/v0.2.0` (server URL at the root, `https://<host>`),
+  `vaultkit/v0.2.1` (cipher shapes of other clients, field-level errors).
 - The user deployed v0.1.0 at `https://vaultkit.websiap-dev.workers.dev`: Firefox extension and Android log in and
   sync (SPEC "Compatibility").
 - Server URL at the root: `serverApi.rootPaths` on `main` (PRs #21, #22); VaultKit claims its root paths in
   `plugin.ts`. `/api/bw` still works.
 - `bun run check` and `bun run test` pass. One expected failure (`it.fails`): the browser-extension preflight,
   blocked on the CORS change in PLAN step 2 (Chrome; Firefox already works).
-- **Next**: the user redeploys v0.2.0 and logs in from the extension and Android with `https://<host>` (PLAN 1b, last
-  box). Then go/no-go (PLAN step 1), then step 2 (CORS on `main`) and step 3 (accounts tied to the starter).
+- v0.2.0 at the root URL: extension and Android log in and sync; creating an item on Android answered "Item tidak
+  valid". v0.2.1 accepts a null `name` with an encrypted `data` (the likely cause, from `bitwarden/android`).
+- **Next**: the user upgrades to v0.2.1 and creates an item on Android. If it still fails, the message names the
+  field. Then go/no-go (PLAN step 1), then step 2 (CORS on `main`) and step 3 (accounts tied to the starter).
 
 ## Good to know
 
