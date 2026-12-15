@@ -9,8 +9,9 @@ import { WriteLock } from '@/server/lock'
 import { Hono } from 'hono'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
+import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import type { Env } from '@/server/types'
-import { accountRoleLabel, areaLayout, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, clientHooks, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -46,6 +47,26 @@ describe('resolvePlugins', () => {
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['b'] }), definePlugin({ name: 'b', after: ['a'] })))).toThrow(/cycle.*a, b/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['nope'] })))).toThrow(/unknown plugin "nope"/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
+  })
+
+  it('accepts serverApi rootPaths of one or two segments, outside the starter\'s own paths, claimed by one plugin', () => {
+    const api = (...list: Plugin[]) => () => resolvePlugins(modules(...list))
+    const vault = (rootPaths: string[]) => definePlugin({ name: 'vault', serverApi: { prefix: '/api/vault', rootPaths } })
+    expect(api(vault(['api/sync', 'api/accounts', 'identity', 'notifications', 'config', 'icons', 'identity/connect']))).not.toThrow()
+    for (const bad of ['app', 'admin', 'login', 'setup', 'signup', 'password', 'recover', 'mcp', 'oauth', '.well-known', 'assets', 'src',
+      'app/x', 'api', 'api/auth', 'api/admin', 'a/b/c', 'a/', '', 'Identity']) {
+      expect(api(vault([bad])), bad).toThrow(/rootPaths/)
+    }
+    const other = (rootPaths: string[]) => definePlugin({ name: 'other', serverApi: { prefix: '/api/other', rootPaths } })
+    expect(api(vault(['identity']), other(['identity']))).toThrow(/rootPaths.*identity.*vault/)
+    expect(api(vault(['identity']), other(['identity/connect']))).toThrow(/rootPaths.*identity\/connect.*vault/)
+    expect(api(vault(['api/sync']), other(['api/accounts']))).not.toThrow()
+  })
+
+  it('accepts serverApi cors allowHeaders that are header names', () => {
+    const api = (allowHeaders: string[]) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix: '/api/pay', cors: { allowHeaders } } })))
+    expect(api(['Bitwarden-Client-Name', 'Device-Type'])).not.toThrow()
+    for (const bad of ['', 'Bad Header', 'X:Y', 'a,b']) expect(api([bad]), bad).toThrow(/allowHeaders/)
   })
 
   it('accepts a serverApi prefix inside /api only, outside /api/auth and /api/admin', () => {
@@ -281,6 +302,18 @@ describe('pageRoutes and navItems', () => {
     expect(slots).toEqual([A, B, P])
   })
 
+  it('gives the enabled clients in hook order, for slots such as backupNote', () => {
+    const [A, B, P] = [() => null, () => null, () => null]
+    const notes = clientHooks({
+      '/src/project/client.tsx': { default: { backupNote: P } },
+      '/src/features/zeta/client.tsx': { default: { backupNote: B } },
+      '/src/features/alpha/client.tsx': { default: { backupNote: A } },
+      '/src/features/off/client.tsx': { default: { backupNote: A } },
+      '/src/features/plain/client.tsx': { default: {} },
+    }, { disabled: ['off'] }).flatMap(client => client.backupNote ? [client.backupNote] : [])
+    expect(notes).toEqual([A, B, P])
+  })
+
   it('takes an area\'s own layout from one enabled client, and refuses two', () => {
     const [A, B] = [() => null, () => null]
     const layouts = {
@@ -359,6 +392,12 @@ describe('pageRoutes and navItems', () => {
     expect(shape(navGroups('app', { ...userAs('member'), id: 7 }, visibleModules, {}))).toEqual(['Menu: /app /app/queue'])
     expect(shape(navGroups('app', userAs('admin'), visibleModules, combined))).toEqual(['Menu: /app /app/queue', 'Pengelolaan: /admin'])
     expect(navItems('admin', visibleModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/jobs'])
+
+    // A client's `navVisible` speaks for every entry, other plugins' too; without a user it is not asked.
+    const limited = { ...visibleModules, '/src/features/z/client.ts': { default: { navVisible: (user: AuthUser, path: string) => user.id !== 7 || path !== '/app' } } }
+    expect(shape(navGroups('app', { ...userAs('member'), id: 7 }, limited, {}))).toEqual(['Menu: /app/queue'])
+    expect(shape(navGroups('app', userAs('member'), limited, {}))).toEqual(['Menu: /app'])
+    expect(navItems('app', limited, {}).map(i => i.path)).toEqual(['/app', '/app/queue'])
 
     const [A, B] = [() => null, () => null]
     const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
@@ -567,6 +606,20 @@ describe('serverApiCors', () => {
     expect(plain.headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 
+  it('allows extra request headers, besides the defaults, when cors lists allowHeaders', async () => {
+    const app = buildApp([{ prefix: '/api/v1', cors: { allowHeaders: ['Bitwarden-Client-Name', 'Device-Type'] } }, { prefix: '/api/plain', cors: true }])
+    const preflight = (path: string) => app.request(path, {
+      method: 'OPTIONS',
+      headers: { Origin: 'chrome-extension://x', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization,bitwarden-client-name,device-type' },
+    })
+    const extra = (await preflight('/api/v1/ok')).headers.get('Access-Control-Allow-Headers')!
+    for (const header of ['Content-Type', 'Authorization', 'X-Private-Api-Key', 'Bitwarden-Client-Name', 'Device-Type']) expect(extra).toContain(header)
+    const plain = (await preflight('/api/plain/ok')).headers.get('Access-Control-Allow-Headers')!
+    expect(plain).not.toContain('Bitwarden-Client-Name')
+    const ok = await app.request('/api/v1/ok', { headers: { Origin: 'chrome-extension://x' } })
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBe('*')
+  })
+
   it.each([false, undefined])('does not inherit CORS from a later parent prefix when the selected prefix has cors: %s', async (cors) => {
     const app = buildApp([{ prefix: '/api/v1/internal', cors }, { prefix: '/api/v1', cors: true }])
     const origin = { Origin: 'https://client.example' }
@@ -582,5 +635,59 @@ describe('serverApiCors', () => {
     const parent = await app.request('/api/v1/ok', preflight)
     expect(parent.status).toBe(204)
     expect(parent.headers.get('Access-Control-Allow-Origin')).toBe('*')
+  })
+})
+
+describe('rootPathRewriter', () => {
+  const route = (plugin: string, path: string) => ({ path, file: `/src/features/${plugin}/routes/x.ts` })
+  const routes = [
+    route('notes', '/api/notes/:id'), route('notes', '/api/notes'), route('core', '/api/version'),
+    route('vault', '/api/vault/api/sync'), route('cms', '/about'),
+  ]
+  const apis = [
+    { plugin: 'vault', prefix: '/api/vault', rootPaths: ['api/sync', 'api/accounts', 'api/notes', 'api/version', 'identity', 'config'] },
+    { plugin: 'pay', prefix: '/api/pay', rootPaths: [] },
+  ]
+  const rewrite = rootPathRewriter(apis, routes)
+
+  it('serves a listed top-level path from the plugin\'s prefix', () => {
+    expect(rewrite('/identity/connect/token')).toBe('/api/vault/identity/connect/token')
+    expect(rewrite('/identity')).toBe('/api/vault/identity')
+    expect(rewrite('/config')).toBe('/api/vault/config')
+    expect(rewrite('/api/sync')).toBe('/api/vault/api/sync')
+    expect(rewrite('/api/accounts/profile')).toBe('/api/vault/api/accounts/profile')
+  })
+
+  it('leaves paths of other plugins, prefixes, and unlisted segments alone', () => {
+    for (const path of ['/api/notes', '/api/notes/5', '/api/version', '/api/pay/hook', '/api/vault/api/sync', '/api/vault',
+      '/about', '/app', '/notifications/hub', '/', '/api', '/api/anything', '/api/syncx', '/identityx/a']) expect(rewrite(path), path).toBeNull()
+  })
+
+  it('leaves everything under a segment another plugin answers with a parameter', () => {
+    const wide = rootPathRewriter(apis, [route('any', '/api/:anything')])
+    expect(wide('/api/sync')).toBeNull()
+    expect(wide('/identity/connect/token')).toBe('/api/vault/identity/connect/token')
+  })
+
+  it('rewrites nothing without rootPaths (the default)', () => {
+    const none = rootPathRewriter([{ plugin: 'pay', prefix: '/api/pay', rootPaths: [] }], routes)
+    expect(none('/api/sync')).toBeNull()
+  })
+
+  it('withRootPaths passes the request on with the new path, keeping method, headers, query, and body', async () => {
+    let seen: Request | undefined
+    const fetch = withRootPaths(async (request: Request) => { seen = request; return new Response('ok') }, rewrite)
+    await fetch(new Request('https://host.example/identity/connect/token?x=1', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Device-Type': '3' }, body: 'grant_type=password',
+    }))
+    expect(new URL(seen!.url).pathname).toBe('/api/vault/identity/connect/token')
+    expect(new URL(seen!.url).search).toBe('?x=1')
+    expect(seen!.method).toBe('POST')
+    expect(seen!.headers.get('Device-Type')).toBe('3')
+    expect(await seen!.text()).toBe('grant_type=password')
+
+    const untouched = new Request('https://host.example/app')
+    await fetch(untouched)
+    expect(seen).toBe(untouched)
   })
 })

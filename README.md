@@ -93,6 +93,7 @@ src/
     home/                    The public home, /app home, and /admin dashboard; a project may disable it
     notes/                   The example feature; a project may disable it
     brand/                   Logo, icon, and installable app (see Logo and app); a project may disable it
+    mail/                    Outgoing email over the project's SMTP server, with an outbox (see Email (SMTP)); a project may disable it
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
@@ -163,6 +164,7 @@ Enforced in one middleware in `src/index.tsx`:
 | `/api/auth/*` | Public. Each action checks its own session where needed. |
 | A route file exporting `access = 'public'` | Public (not under `/api/admin`). Writes still need the same Origin and a JSON body. |
 | A plugin's `serverApi` prefix (`/api/v1/external`, say) | Called by other servers: no Origin, JSON, or session check. Each route checks its own credentials (a signature). |
+| A plugin's serverApi `rootPaths` (`identity`, `api/sync`: `/identity/...`, `/api/sync`) | Served as `<prefix>/<path>`, with the prefix's rules, for clients that call fixed paths at the root of a server. A path another plugin uses stays with it. |
 | `/api/admin/**` | Logged in, password changed, role `admin`. |
 | Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
 | `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
@@ -221,15 +223,28 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - Bindings that only exist on Cloudflare (Workers AI, Vectorize) are not reached in `dev`, `preview`, or tests: using one fails. `CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev` reaches the real ones (it needs `wrangler login` and spends the account's usage).
 - Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`starter-Db` in the starter). Delete that folder to start over.
 
+## Why Durable Object SQLite (instead of D1)
+
+This starter stores data in one SQLite-backed Durable Object (`Db`) instead of Cloudflare D1, external Postgres, or a VPS:
+
+- **Free-plan account scale:** Cloudflare's Free plan caps **D1 at 10 databases per account** (500 MB max per DB). SQLite-backed **Durable Objects allow up to 100 classes per account** (each with **unlimited** SQLite objects, up to 10 GB per object, within the 5 GB account storage limit) — so one Free Cloudflare account can host dozens of independent apps, or shard one app across unlimited tenants.
+- **Zero-staleness in-memory cache:** Because the singleton `Db` Durable Object holds both the SQLite database and JavaScript memory in the same process, read-mostly data (settings, catalogs, curated lists) can be cached in DO memory (`WeakMap<SqlStorage, ...>`) and invalidated synchronously on every write — cutting SQLite rows read by 95–99% with no Redis/KV and zero stale reads.
+- **Synchronous transactions without race conditions:** `storage.transactionSync(...)` runs single-threaded in-process (<1 ms query latency), so stock checks, ticket holds, unique transfer codes, and order creation cannot race — something D1's non-interactive `batch()` cannot express with JavaScript logic in the middle.
+- **All-in-one runtime:** WebSocket Hibernation (real-time updates) and Durable Alarms (order expiry, mail outbox, daily rollups) live in the same Durable Object with no extra bindings.
+- **One-click, zero-ops deploy:** Deploying an app requires only one Worker — no separate D1 database provisioning or UUIDs in `wrangler.jsonc`, no idle auto-pausing, and consistent single-file backups via `WriteLock`.
+
+**Trade-offs to keep in mind:** a single Durable Object is single-threaded and single-region, Free-plan writes cap at 100k rows written/day (5M rows read/day), and the database is not directly accessible via external SQL clients. This makes it ideal for one-organization-per-Worker apps and Free-plan hosting; write-heavy analytics or global multi-region single-DB workloads should shard per tenant or use another store.
+
 ## Authentication
 
 - **Password accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No public password reset.
+- **PIN for members** (optional): with `memberPin: 6` in `src/project/config.ts`, members sign in with a PIN of exactly that many digits and admins keep a password. `/login` asks for the PIN with a number keyboard and links to `/login?admin=1` for admins. Changing a role asks for a new password or PIN in the same step, so a PIN never opens an admin account.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
 - **Setup code** (optional): when the Worker has a secret `SETUP_CODE`, `/setup` asks for it and a wrong code counts as a failed attempt. The web installer sets it and opens `/setup#setup=<code>`; the page takes the code out of the address bar. Without the secret nothing changes. It is not in `.dev.vars.example`, so dev and tests never ask for it.
-- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
+- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. An admin may also give each account a display name, there or later (**Ubah nama**); its owner can change it on their profile. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
-- **Rate limit**: in a 15-minute window, 5 login or registration attempts per client, and 50 failed logins per username from all clients together (so failures from elsewhere cannot lock the owner out). A client is its IP address; an IPv6 client is its whole /64 network. A successful login clears the counters. Stored in the database.
+- **Rate limit**: in a 15-minute window, 5 login or registration attempts per client, and 50 failed logins per username from all clients together (so failures from elsewhere cannot lock the owner out); with `memberPin`, 10 per username, since a PIN has few values. A client is its IP address; an IPv6 client is its whole /64 network. A successful login clears the counters. Stored in the database.
 
 ### Google login (optional)
 
@@ -382,6 +397,7 @@ Pass `this.env` from the `Db` method into your feature function, as `register` g
 - **Write-only.** No route, listing, or form ever receives the value, only whether it is set. A secret cannot be `public` (a type error).
 - **Encrypted** in the database with AES-256-GCM. The key is the Worker secret `SETTINGS_KEY` (64 hex characters; `bun run dev` and `bun run deploy` create it). If it is lost, the saved secrets become unreadable: enter them again in `/admin/settings`. If it is missing or malformed, saving a secret is refused and `getSecret` throws; other settings keep working.
 - **`env`**: when that environment variable is set, it wins and the form shows the secret as "Diatur lewat environment" and locked.
+- **`clearOn`**: keys of the settings the secret belongs to (`'mail.password'` has `clearOn: ['mail.host', 'mail.username']`). A save that changes one of their values (a reset to the default counts) without setting the secret too deletes the saved secret, so it never goes to a server it was not meant for. The form says so before saving.
 
 ### Project overrides
 
@@ -450,6 +466,30 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
 - `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`: the class's own by hand, each plugin's from its `read`/`write` wrappers. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
 - Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
+
+## Email (SMTP)
+
+The `mail` plugin sends email through the project's own SMTP server, set by an admin in `/admin/settings` > Email (SMTP): host, port, TLS or STARTTLS, user, password (a [secret](#secrets), deleted when the host or user changes), sender address and name. "Kirim email tes" sends one message with the saved settings and shows the server's answer. Mail is off until it is turned on and the host, sender, and password are saved.
+
+Send mail from a feature through the outbox (`features/mail/server.ts`):
+
+```ts
+import { enqueueMail, mailEnabled } from '@/features/mail/server'
+
+// In server.ts, inside the transaction that writes the data the mail is about:
+if (mailEnabled(sql)) enqueueMail(sql, { to, subject, text, html, ref: `myfeature:invite:${id}` })
+```
+
+```ts
+// In the route, after the write: deliver without making the answer wait.
+c.executionCtx.waitUntil(database(c.env).mailDeliver())
+```
+
+- **Together or not at all.** `enqueueMail` writes a row to `mail_outbox` in the caller's transaction, so the data and its mail are saved together. `mailDeliver` claims due mail under the backup lock, talks to the server outside it, and records the result under the lock again.
+- **Retries.** A temporary failure (4xx, no connection, sign-in refused) is tried again after 1 min, 5 min, 30 min, 2 h, and 6 h, then marked failed; a 5xx refusal of a message fails it at once. Settings that are incomplete or a password that cannot be read leave mail waiting, without counting a try. `mailStatus(sql, ref)` gives the latest status for a UI.
+- **No alarm of its own**: a project has at most one `alarm` hook. Retries happen at the next `mailDeliver`; a project that has an alarm calls `deliverDue(ctx)` from it and schedules itself at `nextMailDue(sql)` too.
+- **Not in backups** (`rowlessTables`): bodies can hold one-time links. A restore drops unsent mail. Sent and failed mail keeps only its metadata, for 30 days.
+- **The server**: Cloudflare blocks port 25, so use 465 (TLS) or 587 (STARTTLS). Connections come from Cloudflare's addresses, which change: the server must accept them with AUTH, not an IP allowlist, and present a valid TLS certificate. SPF, DKIM, and DMARC for the sender's domain are set on the mail server's side.
 
 ## MCP (AI apps)
 
@@ -594,15 +634,18 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | A workspace switcher at the top of the sidebar (organization, outlet) | `sidebarHeader` in a plugin's `client.ts` (it receives the brand link to keep) |
+| A note on the Backup page (uploaded files are not in the file) | `backupNote` in a plugin's `client.ts` |
 | A page for one task at a time (a cashier's screen): sidebar folded, no breadcrumb or search button | `focus` in a plugin's `client.ts` (a test on the path) |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
+| What each admin may do (staff permissions) | `adminAccess` in the plugin's `plugin.ts` refuses API requests; `navVisible` in its `client.ts` hides sidebar entries |
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
 | Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
-| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
+| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, a PIN for members (`memberPin`), the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
+| The text of the first account's screen (`/setup`) and the login's "Lupa kata sandi?" line, for an app used by its owner alone | `authScreens` in `src/project/config.ts` |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 

@@ -90,6 +90,15 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
     if (plugin && off.has(plugin)) settings[key] = { ...settings[key]!, hidden: true }
   }
 
+  for (const [key, definition] of Object.entries(settings)) {
+    if (definition.type !== 'secret') continue
+    for (const other of definition.clearOn ?? []) {
+      if (!settings[other] || other === key || settings[other]!.type === 'secret') {
+        throw new Error(`Secret "${key}" in ${files.get(key)}: clearOn "${other}" must be another non-secret setting.`)
+      }
+    }
+  }
+
   for (const section of sections.values()) {
     if (section.toggle === undefined) continue
     const toggle = settings[section.toggle]

@@ -5,7 +5,7 @@ import {
 } from './contract'
 import { decryptSecret, encryptSecret, settingsKeyUsable } from './crypto'
 import type { SecretSetting } from './define'
-import { savedRows, stateOf, type Row } from './read'
+import { invalidatePublicSettings, savedRows, stateOf, type Row } from './read'
 import { registry as defaultRegistry, type Registry } from './registry'
 
 export { getSetting, publicSettings, readSetting } from './read'
@@ -104,6 +104,25 @@ export function putSetting(sql: SqlStorage, key: string, value: unknown, actorId
     sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ${NOW}, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, key, JSON.stringify(value), actorId)
   }
+  invalidatePublicSettings(sql)
+}
+
+/**
+ * Secrets whose `clearOn` settings change value in `writes` (a reset to the default counts) while the secret itself is
+ * not written: they are deleted with the save.
+ */
+function secretsToClear(registry: Registry, rows: Map<string, Row>, writes: Write[]): string[] {
+  const written = new Map(writes.map(({ key, value }) => [key, value]))
+  return Object.entries(registry.settings).flatMap(([key, definition]) => {
+    if (definition.type !== 'secret' || !definition.clearOn || written.has(key)) return []
+    const changed = definition.clearOn.some((other) => {
+      if (!written.has(other)) return false
+      const next = written.get(other)
+      const after = next === null ? (registry.settings[other as keyof Registry['settings']] as { default?: unknown }).default : next
+      return JSON.stringify(after) !== JSON.stringify(stateOf(registry, rows, other).value)
+    })
+    return changed ? [key] : []
+  })
 }
 
 /**
@@ -166,7 +185,9 @@ export async function saveSettings(storage: Storage, env: object, token: string 
         if (previousMode !== 'google-only') storage.sql.exec("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE role <> 'admin')")
       }
     }
+    const cleared = secretsToClear(registry, savedRows(storage.sql), writes)
     for (const { key, value } of writes) putSetting(storage.sql, key, value, actor.id)
+    for (const key of cleared) putSetting(storage.sql, key, null, actor.id)
     return null
   })
   if (failed) return failed

@@ -13,6 +13,7 @@ import { updatePublicSettings } from '@/ui/site'
 import { SecretField, SettingField } from './SettingField'
 import GoogleGuide from '@/features/auth/admin/GoogleGuide'
 import McpGuide from '@/features/mcp/admin/McpGuide'
+import MailTest from '@/features/mail/admin/MailTest'
 
 const ENDPOINT = '/api/admin/settings'
 type Listing = { settings: SettingsMap }
@@ -105,7 +106,8 @@ function SectionCard({ section, settings, onStatus }: {
         const state = settings[key]!
         const id = `setting-${key.replace('.', '-')}`
         if (definition.type === 'secret' && isSecret(state)) {
-          return <SecretField key={key} id={id} definition={definition} state={state} edit={edits[key] as string | null | undefined} error={errorOf(key)} onChange={(edit) => setEdit(key, edit)} />
+          const clearedBy = (definition.clearOn ?? []).filter((other) => other in edits).map((other) => registry.settings[other as keyof typeof registry.settings]!.label)
+          return <SecretField key={key} id={id} definition={definition} state={state} edit={edits[key] as string | null | undefined} error={errorOf(key)} clearedBy={clearedBy} onChange={(edit) => setEdit(key, edit)} />
         }
         if (definition.type === 'secret' || isSecret(state)) return null
         const edited = key in edits
@@ -116,6 +118,7 @@ function SectionCard({ section, settings, onStatus }: {
           onChange={(next) => setEdit(key, same(next, state.value) ? undefined : next)}
           onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
       })}
+      {section.id === 'mail' && !off && <MailTest dirty={dirty} />}
     </CardContent>
     <CardFooter className="justify-end gap-2">
       {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEdits({}); setServerErrors({}) }}>Batalkan</Button>}

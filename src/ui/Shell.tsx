@@ -29,7 +29,8 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { clientModules, clients } from '@/ui/clients'
+import { accountRoleLabel, areaLayout, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -41,10 +42,7 @@ type Area = {
   routes: RouteObject[]
 }
 
-const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
-/** The enabled clients' hooks (start, session, offlineUser, logout, roleLabel), in order. */
-const clients = clientHooks(clientModules, PROJECT)
 const accountItems = clients.flatMap(client => client.account ? [client.account] : [])
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
@@ -139,8 +137,8 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
   const name = user.display_name || user.username
   const profile = pathname.startsWith('/admin') ? '/admin/profile' : '/app/profile'
   useEffect(() => setOpen(false), [pathname])
-  const tab = 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground'
-  const row = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm hover:bg-accent'
+  const tab = 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground select-none'
+  const row = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm select-none hover:bg-accent'
   // A button of the bar shows the entry's short label, if it has one; the full label stays its accessible name.
   const entry = (item: NavItem, className: string, activeClass: string, short = false) => {
     const label = short ? item.shortLabel ?? item.label : item.label
@@ -163,7 +161,7 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerContent>
         <DrawerHeader><DrawerTitle>Lainnya</DrawerTitle><DrawerDescription className="sr-only">Menu lain dan akun</DrawerDescription></DrawerHeader>
-        <div className="space-y-4 overflow-y-auto px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="space-y-4 overflow-y-auto overscroll-contain px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {more.map((group) => <section key={group.label}>
             <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.label}</h3>
             <ul>{group.items.map((item) => <li key={item.path}>{entry(item, row, 'bg-accent font-medium')}</li>)}</ul>
@@ -333,7 +331,7 @@ export function mountArea(area: Area) {
     loader: async () => {
       const me = await session(area)
       const redirect = me.setup ? '/setup'
-        : !me.user ? `/login?next=${encodeURIComponent(window.location.pathname)}`
+        : !me.user ? `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`
         : me.user.must_change_password ? '/password'
         : area.adminOnly && me.user.role !== 'admin' ? '/app'
         : null

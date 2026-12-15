@@ -34,8 +34,40 @@ export const NORMALIZE_USERNAME = LOGIN === 'email' ? undefined : PROJECT.userna
 /** The shortest new password (ProjectConfig `passwordMinLength`). */
 export const PASSWORD_MIN = PROJECT.passwordMinLength ?? 12
 
+/** How many digits the PIN of an account with `role` has (ProjectConfig `memberPin`), or undefined: it has a password. A function, so tests can set the option. */
+export const pinOf = (role: 'admin' | 'member' | undefined) => role === 'member' ? PROJECT.memberPin : undefined
+
+/** What an account with `role` signs in with, inside a sentence: "kata sandi", or "PIN" (ProjectConfig `memberPin`). */
+export const secretWord = (role: 'admin' | 'member' | undefined) => pinOf(role) ? 'PIN' : 'kata sandi'
+
+/** `secretWord` at the start of a label: "Kata sandi" or "PIN". */
+export const secretLabel = (role: 'admin' | 'member' | undefined) => pinOf(role) ? 'PIN' : 'Kata sandi'
+
 /** The account menu's name for a role (ProjectConfig `roleLabels`). */
 export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? role
 
 /** Where the installed app opens (ProjectConfig `startUrl`). */
 export const START_URL = PROJECT.startUrl ?? '/app'
+
+/** `anda` or `kamu`, by how the project addresses people (ProjectConfig `address`). Pure, for tests. */
+export const addressed = (address: ProjectConfig['address'], anda: string, kamu: string) => address === 'kamu' ? kamu : anda
+
+/** A sentence of a starter screen in the project's form of address: `you('akun Anda', 'akunmu')`. */
+export const you = (anda: string, kamu: string) => addressed(PROJECT.address, anda, kamu)
+
+/** Whether login and signup link back to the site (ProjectConfig `siteLink`). */
+export const SITE_LINK = PROJECT.siteLink ?? true
+
+type AuthScreenText = { setup: { title: string; intro: string; submit: string }; forgotPassword: string }
+
+/** The starter's auth screen text with the project's `authScreens` over it. Pure, for tests. */
+export function authScreenText(custom: ProjectConfig['authScreens'], starter: AuthScreenText): AuthScreenText {
+  return {
+    setup: {
+      title: custom?.setup?.title ?? starter.setup.title,
+      intro: custom?.setup?.intro ?? starter.setup.intro,
+      submit: custom?.setup?.submit ?? starter.setup.submit,
+    },
+    forgotPassword: custom?.forgotPassword ?? starter.forgotPassword,
+  }
+}

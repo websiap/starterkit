@@ -21,7 +21,7 @@ type FieldShellProps = {
   definition: SettingDefinition
   error?: string
   meta?: string | null
-  /** Shown as "Reset ke default" when set. */
+  /** Shown as "Kembalikan ke bawaan" when set. */
   onReset?: () => void
   /** The control sits to the right of the label (switches). */
   inline?: boolean
@@ -40,7 +40,7 @@ function FieldShell({ id, definition, error, meta, onReset, inline, children }: 
     {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
       {meta && <span>Diubah {meta}</span>}
-      {onReset && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onReset}>Reset ke default</Button>}
+      {onReset && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onReset}>Kembalikan ke bawaan</Button>}
     </div>
   </div>
 }
@@ -113,11 +113,13 @@ type SecretFieldProps = {
   /** The new value typed so far, `null` for "delete on save", `undefined` for no change. */
   edit: string | null | undefined
   error?: string
+  /** Labels of the unsaved `clearOn` edits: saving them deletes the stored value unless a new one is typed. */
+  clearedBy?: string[]
   onChange: (edit: string | null | undefined) => void
 }
 
 /** A secret is write-only: the form never receives its value, only whether it is set. */
-export function SecretField({ id, definition, state, edit, error, onChange }: SecretFieldProps) {
+export function SecretField({ id, definition, state, edit, error, clearedBy = [], onChange }: SecretFieldProps) {
   const [replacing, setReplacing] = useState(false)
   let body: React.ReactNode
   if (state.source === 'env') {
@@ -126,6 +128,11 @@ export function SecretField({ id, definition, state, edit, error, onChange }: Se
     body = <Alert variant="destructive"><AlertDescription>SETTINGS_KEY belum diatur di server, jadi secret tidak bisa disimpan atau dibaca. Isi lewat <code>.dev.vars</code> atau <code>wrangler secret put SETTINGS_KEY</code>.</AlertDescription></Alert>
   } else if (edit === null) {
     body = <p className="flex flex-wrap items-center gap-3 text-sm"><span>Akan dihapus saat disimpan.</span><Button type="button" variant="outline" size="sm" onClick={() => onChange(undefined)}>Batal</Button></p>
+  } else if (state.configured && !replacing && edit === undefined && clearedBy.length) {
+    body = <div className="flex flex-wrap items-center gap-3 text-sm">
+      <span>Nilai tersimpan akan dihapus saat disimpan karena {clearedBy.join(' dan ')} berubah. Isi lagi jika masih dipakai.</span>
+      <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>Isi nilai baru</Button>
+    </div>
   } else if (state.configured && !replacing) {
     const meta = when(state)
     body = <div className="flex flex-wrap items-center gap-3 text-sm">

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Mail, User } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -14,8 +15,8 @@ import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import { brandOf } from '@/features/brand/brand'
 import { BrandLogo } from '@/features/brand/Logo'
-import type { AuthUser } from '@/features/auth/contract'
-import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT } from '@/app.config'
+import type { AuthRole, AuthUser } from '@/features/auth/contract'
+import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT, SITE_LINK, authScreenText, pinOf, secretLabel, secretWord, you } from '@/app.config'
 
 /**
  * Only follow `?next=` to a path on this site (a public page may send a visitor to log in and come back), never to
@@ -37,10 +38,20 @@ function ScreenLogo() {
 const BY_EMAIL = LOGIN === 'email'
 const NAME_LABEL = LOGIN_LABEL
 
+/** With ProjectConfig `memberPin`, /login asks for a PIN; admins use `/login?admin=1`, as in Google-only mode. */
+const PIN_LOGIN = pinOf('member') !== undefined
+
+/** The setup screen and the login's forgotten-password line for `role`, with the project's `authScreens` over them. */
+const authText = (role: AuthRole) => authScreenText(PROJECT.authScreens, {
+  setup: { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', submit: 'Daftar sebagai admin' },
+  forgotPassword: `Lupa ${secretWord(role)}? Hubungi admin untuk mengatur ulang ${secretWord(role)}${pinOf(role) ? you(' Anda', ' kamu') : you(' Anda', 'mu')}.`,
+})
+const SETUP_TEXT = authText('admin').setup
+
 const screens = {
-  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${LOGIN_WORD} dan kata sandi akun Anda.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
-  '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
-  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => { const next = nextPath(''); return next ? `/login?${new URLSearchParams({ next })}` : '/login' } },
+  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${LOGIN_WORD} dan ${secretWord('member')} ${you('akun Anda', 'akunmu')}.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
+  '/setup': { title: SETUP_TEXT.title, intro: SETUP_TEXT.intro, action: 'register', submit: SETUP_TEXT.submit, target: () => ADMIN_HOME },
+  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => nextPath('/login') },
 } as const
 
 /**
@@ -142,12 +153,14 @@ function useSetupCodeRequired(active: boolean) {
   return required
 }
 
-function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof screens] }) {
+/** `role`: whose password or PIN the form asks for. */
+function CredentialsForm({ screen, role }: { screen: (typeof screens)[keyof typeof screens]; role: AuthRole }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const creating = screen.action === 'register'
   const [login, setLogin] = useState('')
   const askCode = useSetupCodeRequired(screen === screens['/setup'])
+  const forgotPassword = authText(role).forgotPassword
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -158,17 +171,19 @@ function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof scr
     } catch (error) { setError(error instanceof Error ? error.message : 'Tidak dapat terhubung.'); setBusy(false) }
   }
   return <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-5">
-    <div className="space-y-2"><Label htmlFor="username">{NAME_LABEL}</Label>{BY_EMAIL
-      ? <Input id="username" name="username" type="email" autoComplete="email" onChange={(event) => setLogin(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={254} />
-      : <Input id="username" name="username" autoComplete="username" onChange={(event) => setLogin(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} required inputMode={PROJECT.username?.inputMode}
-        {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[A-Za-z0-9_\\-]+' }} />}</div>
-    <div className="space-y-2"><Label htmlFor="password">Kata sandi</Label>{creating
-      ? <NewPasswordField id="password" name="password" required login={login} />
-      : <PasswordInput id="password" name="password" autoComplete="current-password" required minLength={1} maxLength={128} />}</div>
+    <div className="space-y-2"><Label htmlFor="username">{NAME_LABEL}</Label><div className="relative">
+      {BY_EMAIL ? <Mail className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden /> : <User className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />}
+      {BY_EMAIL
+      ? <Input id="username" name="username" type="email" autoComplete="email" className="pl-9" onChange={(event) => setLogin(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={254} />
+      : <Input id="username" name="username" autoComplete="username" className="pl-9" onChange={(event) => setLogin(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} required inputMode={PROJECT.username?.inputMode}
+        {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[A-Za-z0-9_\\-]+' }} />}</div></div>
+    <div className="space-y-2"><Label htmlFor="password">{secretLabel(role)}</Label>{creating
+      ? <NewPasswordField pin={pinOf(role)} id="password" name="password" required login={login} />
+      : <PasswordInput pin={pinOf(role)} id="password" name="password" autoComplete="current-password" required minLength={1} maxLength={128} />}</div>
     {askCode && <div className="space-y-2"><Label htmlFor="setupCode">Kode setup</Label><Input id="setupCode" name="setupCode" defaultValue={codeFromInstaller} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={256} aria-describedby="setup-code-help" /><p id="setup-code-help" className="text-xs text-muted-foreground">Ada di kit pemulihan dari installer.</p></div>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <Button type="submit">{busy ? 'Memproses…' : screen.submit}</Button>
-    {screen.action === 'login' && <p className="text-sm text-muted-foreground">Lupa kata sandi? Hubungi admin untuk mengatur ulang kata sandi Anda.</p>}
+    {screen.action === 'login' && forgotPassword && <p className="text-sm text-muted-foreground">{forgotPassword}</p>}
   </fieldset></form>
 }
 
@@ -188,7 +203,7 @@ function PasswordPage() {
   }
   if (user === undefined) return <main className="px-5 py-16" aria-busy="true" />
   const forced = user?.must_change_password === true
-  return <main className="px-5 py-16"><div className="mx-auto mb-6 max-w-xl"><ScreenLogo /></div><Password forced={forced} login={user?.username} />
+  return <main className="px-5 py-16"><div className="mx-auto mb-6 max-w-xl"><ScreenLogo /></div><Password forced={forced} login={user?.username} role={user?.role} />
     <p className="mt-6 text-center text-sm">{forced
       ? <button type="button" className="underline disabled:opacity-50" disabled={leaving} onClick={() => void logout()}>{leaving ? 'Keluar…' : 'Keluar'}</button>
       : <a className="underline" href="/login">Batal</a>}</p>
@@ -216,7 +231,7 @@ function AuthPage() {
   const settings = getPublicSettings()
   const googleOnly = settings['auth.loginMode'] === 'google-only' && (path === '/login' || path === '/signup')
   const params = new URLSearchParams(window.location.search)
-  const admin = googleOnly && params.get('admin') === '1'
+  const admin = (googleOnly || (PIN_LOGIN && path === '/login')) && params.get('admin') === '1'
   const next = nextPath('')
   const loginParams = new URLSearchParams(next ? { next } : {})
   const backLink = `/login${loginParams.size ? `?${loginParams}` : ''}`
@@ -225,7 +240,7 @@ function AuthPage() {
   const showGoogle = !admin && (path === '/login' || path === '/signup')
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
     <ScreenLogo />
-    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? 'Masuk sebagai admin' : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? `Gunakan ${LOGIN_WORD} dan kata sandi admin Anda.` : googleOnly ? 'Gunakan akun Google Anda untuk masuk.' : screen.intro}</p></div>
+    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? 'Masuk sebagai admin' : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? `Gunakan ${LOGIN_WORD} dan kata sandi admin${you(' Anda', 'mu')}.` : googleOnly ? `Gunakan akun Google${you(' Anda', 'mu')} untuk masuk.` : screen.intro}</p></div>
     {params.has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{params.get('google_error') === 'registration_closed' ? 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.' : 'Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.'}</AlertDescription></Alert>}
     {showGoogle && <>
       {googleError ? <Alert variant="destructive" role="alert"><AlertDescription className="space-y-3"><p>{googleError}</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></AlertDescription></Alert> : google === undefined ? <p role="status" className="text-sm text-muted-foreground">Memeriksa login Google…</p> : google ? <Button variant={googleOnly ? 'default' : 'outline'} className="w-full" asChild><a href={`/api/auth/google/start?${new URLSearchParams({ next: nextPath('/login') })}`}>
@@ -239,12 +254,13 @@ function AuthPage() {
       </a></Button> : googleOnly ? <Alert role="alert"><AlertDescription className="space-y-3"><p>Login Google belum tersedia. Coba lagi atau hubungi admin.</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></AlertDescription></Alert> : null}
       {googleOnly && <p className="text-sm text-muted-foreground">{settings['auth.publicSignup'] ? 'Belum punya akun? Akun member akan dibuat saat pertama kali masuk dengan Google.' : 'Hanya akun terdaftar yang dapat masuk. Untuk akun baru, hubungi admin.'}</p>}
     </>}
-    {(!googleOnly || admin) && <CredentialsForm screen={admin ? screens['/login'] : screen} />}
+    {(!googleOnly || admin) && <CredentialsForm key={String(admin)} screen={admin ? screens['/login'] : screen} role={admin || path === '/setup' ? 'admin' : 'member'} />}
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       {googleOnly && (admin ? <a className="underline" href={backLink}>Kembali ke login Google</a> : <a className="underline" href={`/login?${loginParams}`}>Masuk sebagai admin</a>)}
+      {!googleOnly && PIN_LOGIN && path === '/login' && <a className="underline" href={admin ? backLink : `/login?${loginParams}`}>{admin ? 'Masuk dengan PIN' : 'Masuk sebagai admin'}</a>}
       {!googleOnly && path === '/login' && settings['auth.publicSignup'] && <a className="underline" href={`/signup${next ? `?${new URLSearchParams({ next })}` : ''}`}>Buat akun</a>}
       {!googleOnly && path === '/signup' && <a className="underline" href={backLink}>Sudah punya akun? Masuk</a>}
-      <a className="underline" href="/">Kembali ke situs</a>
+      {SITE_LINK && <a className="underline" href="/">Kembali ke situs</a>}
     </div>
   </main>
 }
