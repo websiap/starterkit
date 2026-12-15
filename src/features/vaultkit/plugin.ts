@@ -17,7 +17,12 @@ const plugin = definePlugin({
       ...['accounts', 'auth-requests', 'ciphers', 'collections', 'config', 'devices', 'emergency-access', 'folders',
         'organizations', 'plans', 'policies', 'sends', 'settings', 'sync', 'two-factor', 'webauthn'].map(name => `api/${name}`),
     ],
-    cors: true,
+    // Bitwarden clients' own request headers (NodeWarden's list), so a browser extension's preflight passes.
+    cors: {
+      allowHeaders: ['Accept', 'Device-Type', 'Device-Identifier', 'Device-Name', 'Bitwarden-Client-Name',
+        'Bitwarden-Client-Version', 'Bitwarden-Package-Type', 'Is-Prerelease', 'X-Request-Email', 'X-Device-Identifier',
+        'X-Device-Name'],
+    },
     error: c => c.json({ message: 'Terjadi kesalahan server.', object: 'error' }, 500),
   },
   rowlessTables: ['vaultkit_refresh_tokens'],

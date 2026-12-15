@@ -47,10 +47,10 @@ The biggest unknown (SPIKE finding 4) does not depend on the `main` change, so i
 
 ### 2. CORS change on `main`, then the browser extension
 On a `feat/server-api-cors-headers` branch from `main`, with the starter's own tests. PR to `main` waits for the user.
-- [ ] `serverApi.cors` takes `{ allowHeaders }` (default unchanged). Tests in `tests/` with a synthetic plugin. README
-  and `docs/plugins/SPEC.md` updated.
-- [ ] `check-branches` green, PR merged by the user. Then `bun run sync-main` on `usecase/vaultkit`. Drop `.fails`
-  from the extension preflight test and extend `cors` in `plugin.ts` with Bitwarden's headers.
+- [x] `serverApi.cors` takes `{ allowHeaders }` (default unchanged). Tests in `tests/` with a synthetic plugin.
+  `docs/plugins/SPEC.md` updated (PR #23).
+- [x] `check-branches` green, PR merged (2026-12-15), merged into `usecase/vaultkit` by Actions. `.fails` dropped;
+  `cors.allowHeaders` in `plugin.ts`; the preflight test covers `/api/bw` and root paths. Released `vaultkit/v0.3.0`.
 - [ ] Chrome or Firefox extension on the test Worker: log in, create, edit, sync. Record in SPEC "Compatibility".
 
 ### 3. Accounts tied to the starter
@@ -126,7 +126,8 @@ Needs open decision 3.
 
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
-- 2026-12-15: Go (user). Next: CORS on `main` (step 2).
+- 2026-12-15: Go (user). CORS on `main` (PR #23) merged; `vaultkit/v0.3.0` allows Bitwarden's client headers.
+  Chrome still to be tried on the deploy.
 - 2026-12-15: v0.2.1 deployed: Android creates items; the null-`name`/`data` fix was the cause.
 - 2026-12-15: No generic Bitwarden conformance suite exists. Vaultwarden's Playwright tests drive the web vault
   (which VaultKit does not have); NodeWarden's tests use its own storage; rwarden tests a client against a live

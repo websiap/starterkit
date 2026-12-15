@@ -157,7 +157,7 @@ The `backupNote` client slot tells admins that attachments and Send files live i
 - **Logs.** Never log request bodies, tokens, EncStrings, or emails with secrets. Errors log the route and status
   only.
 - **CORS.** `Access-Control-Allow-Origin: *` with no credentials (clients send `Authorization`, never cookies).
-  Allowed headers include Bitwarden's client headers. This needs the `main` change in PLAN step 2.
+  Allowed headers include Bitwarden's client headers (`cors.allowHeaders` in `plugin.ts`, NodeWarden's list).
 - **Body size.** Import and key rotation may send several MB. Those route files export `upload = { maxSize: 32 MB }`:
   the starter raises the body limit for any route that exports it (`src/index.tsx`) and skips the Content-Type check
   under `serverApi`, so JSON passes. No `main` change; a test proves a 1 MB import is accepted. Others keep 512 KB.
@@ -170,7 +170,7 @@ The `backupNote` client slot tells admins that attachments and Send files live i
 Each one has its old behaviour as the default and is made on `main` first (AGENTS.md):
 
 1. Done (PRs #21, #22): `serverApi.rootPaths`, so the server URL can be the root.
-2. `serverApi.cors` accepts `{ allowHeaders: string[] }` (or reflects the requested headers), so Bitwarden's
+2. Done (PR #23): `serverApi.cors` accepts `{ allowHeaders: string[] }` (or reflects the requested headers), so Bitwarden's
    preflight passes. Today: fixed `Content-Type, Authorization, X-Private-Api-Key`.
 
 A larger body limit needs no change: see "Body size".
@@ -185,7 +185,7 @@ Target: Bitwarden clients of the last 12 months. Each release records which clie
 |---|---|
 | `bw` CLI 2026.11.2 | ✅ local (spike 2026-12-14): login, sync, create, edit, trash, fresh-client decrypt |
 | Firefox extension 2026.11.1 | ✅ v0.1.0 and v0.2.x deploys (2026-12-15), at `/api/bw` and at the root: login, create item, sync. Works before the CORS change (Firefox lets an extension with host permission skip CORS). |
-| Chrome extension | not tried; expected ❌ until the CORS change on `main` |
+| Chrome extension | not tried; preflight passes in tests since v0.3.0 (CORS headers) |
 | Android | ✅ v0.2.1 deploy (2026-12-15), server URL at the root: login, sync, create item (v0.2.0 refused it: null `name` with encrypted `data`). Version not recorded yet. |
 | Desktop (Windows, macOS, Linux), iOS | not tried |
 

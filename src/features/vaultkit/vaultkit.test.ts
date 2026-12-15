@@ -70,14 +70,19 @@ describe('vaultkit API', () => {
     expect((await register('other@example.test')).status).toBe(403)
   })
 
-  // Fails until `main` lets a serverApi list its CORS headers: src/server/cors.ts allows only Content-Type,
-  // Authorization, and X-Private-Api-Key, so a browser extension's preflight is refused. Drop `.fails` then.
-  it.fails('answers the preflight of a browser extension', async () => {
-    const response = await call('/api/bw/api/sync', {
-      method: 'OPTIONS',
-      headers: { Origin: 'chrome-extension://bitwarden', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization,bitwarden-client-name,device-type' },
-    })
-    expect(response.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toContain('bitwarden-client-name')
+  // Chrome checks CORS for an extension (Firefox does not): every Bitwarden client header must be allowed.
+  it('answers the preflight of a browser extension', async () => {
+    const requested = ['authorization', 'content-type', 'bitwarden-client-name', 'bitwarden-client-version', 'device-type', 'is-prerelease']
+    for (const path of ['/api/bw/api/sync', '/api/sync', '/identity/connect/token']) {
+      const response = await call(path, {
+        method: 'OPTIONS',
+        headers: { Origin: 'chrome-extension://bitwarden', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': requested.join(',') },
+      })
+      expect(response.status, path).toBe(204)
+      expect(response.headers.get('Access-Control-Allow-Origin'), path).toBe('*')
+      const allowed = response.headers.get('Access-Control-Allow-Headers')!.toLowerCase()
+      for (const header of requested) expect(allowed, `${path} ${header}`).toContain(header)
+    }
   })
 })
 

@@ -6,18 +6,18 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
 
 - Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`, pushed. Releases: `vaultkit/v0.1.0` (spike,
   server URL `https://<host>/api/bw`), `vaultkit/v0.2.0` (server URL at the root, `https://<host>`),
-  `vaultkit/v0.2.1` (cipher shapes of other clients, field-level errors).
+  `vaultkit/v0.2.1` (cipher shapes of other clients, field-level errors), `vaultkit/v0.3.0` (CORS headers for
+  browser extensions, PR #23 on `main`).
 - The user deployed v0.1.0 at `https://vaultkit.websiap-dev.workers.dev`: Firefox extension and Android log in and
   sync (SPEC "Compatibility").
 - Server URL at the root: `serverApi.rootPaths` on `main` (PRs #21, #22); VaultKit claims its root paths in
   `plugin.ts`. `/api/bw` still works.
-- `bun run check` and `bun run test` pass. One expected failure (`it.fails`): the browser-extension preflight,
-  blocked on the CORS change in PLAN step 2 (Chrome; Firefox already works).
+- `bun run check` and `bun run test` pass, with no expected failures left.
 - v0.2.0 at the root URL: extension and Android log in and sync; creating an item on Android answered "Item tidak
   valid". v0.2.1 accepts a null `name` with an encrypted `data` (the likely cause, from `bitwarden/android`).
 - v0.2.1 deployed: Firefox extension and Android log in, sync, and create items at the root URL.
-- **Next**: go/no-go with the user (PLAN step 1; desktop and iOS still untried). On go: step 2 (CORS on `main`, for
-  Chrome), then step 3 (accounts tied to the starter, which closes the first-caller registration). Then go/no-go (PLAN step 1), then step 2 (CORS on `main`) and step 3 (accounts tied to the starter).
+- Go decided (PLAN step 1). Step 2 done in code; the user tries the Chrome extension on v0.3.0.
+- **Next**: PLAN step 3 (accounts tied to the starter, which closes the first-caller registration). Then go/no-go (PLAN step 1), then step 2 (CORS on `main`) and step 3 (accounts tied to the starter).
 
 ## Good to know
 
