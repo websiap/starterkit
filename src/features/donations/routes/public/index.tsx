@@ -4,6 +4,7 @@ import { database } from '@/server/db'
 import { siteTitle } from '@/features/site/title'
 import { PublicLayout } from '@/public/layout'
 import { denyFraming } from '@/features/donations/frame'
+import { PUBLIC_DONATIONS_CACHE_CONTROL } from '@/features/donations/cache'
 import { campaignPath } from '@/features/donations/contract'
 import { CampaignList, FeaturedStrip } from '@/features/donations/public/Listing'
 import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
@@ -19,6 +20,7 @@ const PAGE = 12
 
 export const GET: Handler<Env> = async (c) => {
   denyFraming(c)
+  c.header('Cache-Control', PUBLIC_DONATIONS_CACHE_CONTROL)
   const all = await database(c.env).donationsPublicList()
   const query = new URL(c.req.url).searchParams
   const q = (query.get('q') ?? '').trim().slice(0, 60).toLowerCase()

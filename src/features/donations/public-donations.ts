@@ -3,6 +3,7 @@
 import type { PublicDonation } from './contract'
 import { fromSqlMoney, formatAmount, type Currency } from './money'
 import { timezoneOf, yearIn } from './region'
+import { donationsCacheOf, setBounded } from './cache'
 
 /** The public name of a donor: an anonymous gift is never named (DESIGN §6, INVENTORY 3.14). */
 export const publicDonorName = (name: string, anonim: number) => anonim === 1 ? 'Hamba Allah' : name
@@ -18,6 +19,10 @@ export type DonationFilter = { slug?: string | null; year?: number | null; limit
 export function publicDonations(sql: SqlStorage, filter: DonationFilter = {}): PublicDonation[] {
   const limit = Math.min(Math.max(filter.limit ?? 10, 1), 50)
   const slug = filter.slug ?? null
+  const cache = donationsCacheOf(sql)
+  const key = `${slug ?? '*'}:${filter.year ?? '*'}:${limit}`
+  const cached = cache.donors.get(key)
+  if (cached) return cached
   const rows = sql.exec<{ name: string; anonim: number; principal: string; currency: Currency; prayer: string; paid_at: number; slug: string; title: string }>(
     `SELECT donations_donations.name, donations_donations.anonim, CAST(donations_donations.principal AS TEXT) AS principal,
        donations_donations.currency, donations_donations.prayer, donations_donations.paid_at,
@@ -30,11 +35,13 @@ export function publicDonations(sql: SqlStorage, filter: DonationFilter = {}): P
      LIMIT ?`, ...(slug === null ? [limit * 4] : [slug, limit * 4])).toArray()
   const zone = timezoneOf(sql)
   const filtered = filter.year ? rows.filter(row => yearIn(row.paid_at, zone) === filter.year) : rows
-  return filtered.slice(0, limit).map(row => ({
+  const result = filtered.slice(0, limit).map(row => ({
     name: publicDonorName(row.name, row.anonim),
     amount: formatAmount(fromSqlMoney(row.principal)!, row.currency),
     currency: row.currency,
     campaignSlug: row.slug, campaignTitle: row.title, paidAt: row.paid_at,
     prayer: row.prayer,
   }))
+  setBounded(cache.donors, key, result)
+  return result
 }

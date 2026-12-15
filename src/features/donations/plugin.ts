@@ -13,6 +13,7 @@ import * as payments from './payments'
 import * as media from './media'
 import * as reports from './reports'
 import * as publicDonations from './public-donations'
+import { invalidateDonationsCache, invalidatesPublicDonations } from './cache'
 import type { AssetMeta } from './media'
 import { migrations } from './schema'
 
@@ -25,6 +26,7 @@ const plugin = definePlugin({
   migrations,
   // The durable job core (jobs.ts): takes the lock per step.
   alarm: (ctx) => runJobs(ctx, JOB_KINDS),
+  afterWrite: (ctx, method) => { if (invalidatesPublicDonations(method)) invalidateDonationsCache(ctx.sql) },
   rpc: {
     /** Pauses or resumes external and destructive jobs (the operational backup runbook, phase 10). */
     donationsSetDispatchPaused: write(({ storage, env }: RpcContext, paused: boolean, userId: number | null) => setDispatchPaused(storage, env, paused, userId)),

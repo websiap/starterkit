@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { CampaignDetail } from '@/features/donations/public/CampaignDetail'
 import { denyFraming } from '@/features/donations/frame'
+import { PUBLIC_DONATIONS_CACHE_CONTROL } from '@/features/donations/cache'
 import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
 import { helpLine } from '@/features/donations/public/help-line'
 import { absoluteUrl, descriptionFrom, setPageHead } from '@/project/page-head'
@@ -16,6 +17,7 @@ export const GET: Handler<Env> = async (c) => {
   if (!campaign) return c.notFound()
   // The page takes money: it is never framed by another site.
   denyFraming(c)
+  c.header('Cache-Control', PUBLIC_DONATIONS_CACHE_CONTROL)
   const donors = await database(c.env).donationsPublicDonations({ slug: campaign.slug, limit: 20 })
   // The page's own head (PLAN phase 8 item 3): its title, a description taken from the organisation's story, the
   // canonical short link, the cover as the share image, and structured data. Public fields only — a donor's name, a

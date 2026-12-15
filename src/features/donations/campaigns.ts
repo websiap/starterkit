@@ -19,6 +19,7 @@ import {
 import type { FormType } from './form-meta'
 import { formatAmount, fromSqlMoney, parseAmount } from './money'
 import { dateIn, timezoneOf } from './region'
+import { donationsCacheOf, setBounded } from './cache'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -369,7 +370,10 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
  * donations; its link still opens and says so). Newest first. The page filters and paginates this in memory.
  */
 export function publicList(sql: SqlStorage): PublicCampaignCard[] {
-  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; category_position: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number; featured: number }>(
+  const today = dateIn(Date.now(), timezoneOf(sql))
+  const cache = donationsCacheOf(sql)
+  if (cache.list && cache.listDay === today) return cache.list
+  const result = sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; category_position: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number; featured: number }>(
     `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.category_position, campaigns.currency,
        campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type, campaigns.featured,
        (SELECT sum(payable) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS collected,
@@ -378,7 +382,7 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
      WHERE campaigns.status = 'published' AND campaigns.listed = 1 AND campaigns.category_private = 0
        AND (campaigns.deadline IS NULL OR campaigns.deadline >= ?)
-     ORDER BY campaigns.published_at DESC, campaigns.id DESC`, dateIn(Date.now(), timezoneOf(sql))).toArray().map(row => ({
+     ORDER BY campaigns.published_at DESC, campaigns.id DESC`, today).toArray().map(row => ({
       slug: row.slug, title: row.title, category: row.category_name, categorySlug: row.category_slug,
       categoryPosition: row.category_position,
       currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
@@ -386,6 +390,9 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
       collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency), donors: row.donors,
       featured: row.featured === 1,
     }))
+  cache.listDay = today
+  cache.list = result
+  return result
 }
 
 /**
@@ -395,6 +402,13 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
  * session, which arrives with the workspace (phase 2's next slice).
  */
 export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | null {
+  const today = dateIn(Date.now(), timezoneOf(sql))
+  const cache = donationsCacheOf(sql)
+  if (cache.campaignsDay !== today) {
+    cache.campaigns.clear()
+    cache.campaignsDay = today
+  }
+  if (cache.campaigns.has(slug)) return cache.campaigns.get(slug)!
   const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string; cover_key: string | null; collected: string | null; donors: number }>(
     `SELECT donations_campaigns.id, donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
@@ -407,16 +421,19 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
      WHERE (donations_campaigns.slug = ? OR donations_campaigns.id IN (SELECT campaign_id FROM donations_campaign_slugs WHERE slug = ?))
        AND donations_campaigns.status IN ('published', 'archived')
      LIMIT 1`, slug, slug).toArray()[0]
-  if (!row) return null
+  if (!row) {
+    setBounded(cache.campaigns, slug, null)
+    return null
+  }
   // The effective page options (INVENTORY 2.25): the campaign's override, else the institution-wide default.
   const menuType = row.menu_type ?? (getSetting(sql, 'donations.campaignMenuType') === 'list' ? 'list' : 'tab')
   const readmore = row.readmore === null ? getSetting(sql, 'donations.campaignReadmore') !== false : row.readmore === 1
-  return {
+  const result: PublicCampaign = {
     id: row.id,
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
     currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
-    story: row.story, menuType, readmore, ended: row.deadline !== null && row.deadline < dateIn(Date.now(), timezoneOf(sql)), cover: row.cover_key === null ? null : mediaPath(row.cover_key),
+    story: row.story, menuType, readmore, ended: row.deadline !== null && row.deadline < today, cover: row.cover_key === null ? null : mediaPath(row.cover_key),
     updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
     form: formOf(sql, row.id),
     collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency),
@@ -426,4 +443,6 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
     banks: sql.exec<{ id: number; label: string; number: string; holder: string }>(
       'SELECT id, label, number, holder FROM donations_payment_accounts WHERE active = 1 ORDER BY id').toArray(),
   }
+  setBounded(cache.campaigns, slug, result)
+  return result
 }
