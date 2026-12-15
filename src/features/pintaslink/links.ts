@@ -8,6 +8,22 @@ import { CODE_ALPHABET, CODE_LENGTH, dayStart, addDays, hostOf, isDay, QR_DEFAUL
 export type LinkResult = { link: Link } | { error: string; status: 400 | 404 | 409 }
 export type Resolved = { id: number; destination: string } | 'gone' | null
 
+const MAX_RESOLVE_CACHE = 1000
+const resolveCache = new WeakMap<SqlStorage, Map<string, Resolved>>()
+
+function resolveMapOf(sql: SqlStorage): Map<string, Resolved> {
+  let map = resolveCache.get(sql)
+  if (!map) {
+    map = new Map()
+    resolveCache.set(sql, map)
+  }
+  return map
+}
+
+function invalidateResolveCache(sql: SqlStorage): void {
+  resolveCache.delete(sql)
+}
+
 type Row = Omit<Link, 'tags' | 'qr'> & { tags: string; qr_style: string }
 
 // `char(31)` (unit separator) never appears in a tag typed in a form field.
@@ -57,10 +73,14 @@ export const listTags = (sql: SqlStorage): string[] =>
 
 /** What a visitor of `/code` gets: the link, 'gone' for one that is off or deleted, null for an unknown code. */
 export function resolve(sql: SqlStorage, code: string): Resolved {
+  const map = resolveMapOf(sql)
+  if (map.has(code)) return map.get(code)!
   const row = sql.exec<{ id: number; destination: string; state: string; deleted_at: string | null }>(
     'SELECT id, destination, state, deleted_at FROM pintaslink_links WHERE code = ?', code).toArray()[0]
-  if (!row) return null
-  return row.deleted_at || row.state === 'off' ? 'gone' : { id: row.id, destination: row.destination }
+  const result: Resolved = !row ? null : row.deleted_at || row.state === 'off' ? 'gone' : { id: row.id, destination: row.destination }
+  if (map.size >= MAX_RESOLVE_CACHE) map.clear()
+  map.set(code, result)
+  return result
 }
 
 /** A random code. Bytes past the last whole multiple of the alphabet are thrown away, so no character is favoured. */
@@ -111,6 +131,7 @@ export function createLink(storage: DurableObjectStorage, input: LinkInput, host
     const { id } = sql.exec<{ id: number }>('INSERT INTO pintaslink_links (code, destination, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
       code, input.destination, input.title || hostOf(input.destination), now, now).one()
     saveTags(sql, id, input.tags)
+    invalidateResolveCache(sql)
     return { link: getLink(sql, id)! }
   })
 }
@@ -126,6 +147,7 @@ export function updateLink(storage: DurableObjectStorage, id: number, patch: Lin
     sql.exec('UPDATE pintaslink_links SET destination = ?, title = ?, state = ?, qr_style = ?, updated_at = ? WHERE id = ?',
       destination, title, patch.state ?? current.state, JSON.stringify(patch.qr ?? current.qr), new Date().toISOString(), id)
     if (patch.tags) saveTags(sql, id, patch.tags)
+    invalidateResolveCache(sql)
     return { link: getLink(sql, id)! }
   })
 }
@@ -137,7 +159,10 @@ export function deleteLink(storage: DurableObjectStorage, id: number): boolean {
     const now = new Date().toISOString()
     const gone = sql.exec(`UPDATE pintaslink_links SET destination = '', title = '', state = 'off', qr_style = '{}', updated_at = ?, deleted_at = ?
       WHERE id = ? AND deleted_at IS NULL RETURNING id`, now, now, id).toArray().length > 0
-    if (gone) for (const table of ['tags', 'visits', 'daily', 'breakdown']) sql.exec(`DELETE FROM pintaslink_${table} WHERE link_id = ?`, id)
+    if (gone) {
+      for (const table of ['tags', 'visits', 'daily', 'breakdown']) sql.exec(`DELETE FROM pintaslink_${table} WHERE link_id = ?`, id)
+      invalidateResolveCache(sql)
+    }
     return gone
   })
 }
