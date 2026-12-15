@@ -22,7 +22,9 @@
     "import:push": "bun scripts/push-import.ts",
     "test:tools": "bun test scripts/deploy/deploy.test.ts scripts/import-convert.test.ts",
     "init-project": "bun scripts/init-project.mjs",
+    "new-project": "bun scripts/new-project.ts",
     "sync-main": "bash scripts/sync-main.sh",
+    "sync-upstream": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
     "ci:project": "bun run test:tools && bun src/features/infaqlink/site/lib/public-client.check.ts && bun src/features/infaqlink/admin/lib/admin-lib.check.ts",
     "release": "bun scripts/tag-release.ts"
