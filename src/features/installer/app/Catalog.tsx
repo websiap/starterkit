@@ -5,11 +5,12 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CircleAlert, RefreshCw, Search } from 'lucide-react'
 import { DetailDrawer } from '@/ui/DetailDrawer'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
-import { APP_CATEGORIES, R2_NOTICE, releaseSize, type AppCategory, type Catalog, type MyInstallations, type Offer } from '../contract'
-import { AppIcon } from './AppIcon'
+import { R2_NOTICE, releaseSize, type Catalog, type MyInstallations, type Offer, type PublicTag } from '../contract'
+import { AppIcon, AppIconSvg } from './AppIcon'
 import type { Wanted } from './Connect'
 
 function Screenshot({ app }: { app: Offer }) {
@@ -40,12 +41,20 @@ export function AppCatalog({ onInstall }: { onInstall: (wanted: Wanted, offer: O
   const existing = (mine.data?.installations ?? []).filter(item => item.usecase === app && item.worker_name === worker && (!account || item.account_id === account))
   const selected = published ?? (existing.length ? mine.data?.offers[app] : undefined)
   const target = account ?? (!published && existing.length === 1 ? existing[0].account_id : undefined)
-  const [category, setCategory] = useState<AppCategory | null>(null)
+  const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const categories = (Object.keys(APP_CATEGORIES) as AppCategory[]).filter(key => releases.some(entry => entry.category === key))
+  const allTags = catalog.data?.tags ?? []
+  const tagMap = new Map(allTags.map(tag => [tag.slug, tag]))
+  const usedTags = allTags.filter(tag => releases.some(entry => entry.tags.includes(tag.slug)))
+  const pinnedTags = usedTags.filter(tag => tag.pinned)
+  const activeTag = selectedTag ? usedTags.find(tag => tag.slug === selectedTag) ?? null : null
+  const chipTags = activeTag && !activeTag.pinned ? [...pinnedTags, activeTag] : pinnedTags
   const needle = search.trim().toLowerCase()
-  const filtered = releases.filter(entry => (!category || entry.category === category) && (!needle ||
-    [entry.title, entry.usecase, entry.description].some(text => text?.toLowerCase().includes(needle))))
+  const filtered = releases.filter(entry => (!activeTag || entry.tags.includes(activeTag.slug)) && (!needle ||
+    [entry.title, entry.usecase, entry.description, ...entry.tags.map(slug => tagMap.get(slug)?.name), ...entry.tags]
+      .some(text => text?.toLowerCase().includes(needle))))
+  const tagsOf = (entry: Offer): PublicTag[] => usedTags.filter(tag => entry.tags.includes(tag.slug))
+  const selectedTags = selected ? tagsOf(selected) : []
   const retry = () => {
     if (catalog.isError) void catalog.refetch()
     if (app && mine.isError) void mine.refetch()
@@ -70,29 +79,35 @@ export function AppCatalog({ onInstall }: { onInstall: (wanted: Wanted, offer: O
     </div> : !releases.length ? <p className="text-muted-foreground">Belum ada aplikasi yang bisa dipasang.</p> : <>
       {(releases.length >= 4 || search) && <div className="relative max-w-md">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari aplikasi…" aria-label="Cari aplikasi" className="pl-9" />
+        <Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari aplikasi atau tag…" aria-label="Cari aplikasi atau tag" className="pl-9" />
       </div>}
-      {(categories.length > 1 || category) && <div className="flex flex-wrap gap-2">
-        {[null, ...categories].map(key => <Button key={key ?? 'all'} size="sm" variant={category === key ? 'default' : 'outline'} aria-pressed={category === key} className="rounded-full" onClick={() => setCategory(key)}>{key ? APP_CATEGORIES[key] : 'Semua'}</Button>)}
+      {(pinnedTags.length > 1 || activeTag) && <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant={activeTag === null ? 'default' : 'outline'} aria-pressed={activeTag === null} className="rounded-full" onClick={() => setSelectedTag(null)}>Semua</Button>
+        {chipTags.map(tag => <Button key={tag.slug} size="sm" variant={activeTag?.slug === tag.slug ? 'default' : 'outline'} aria-pressed={activeTag?.slug === tag.slug} className="rounded-full" onClick={() => setSelectedTag(tag.slug)}>
+          <AppIconSvg icon={tag.icon} className="size-3.5" />{tag.name}
+        </Button>)}
       </div>}
       {!filtered.length ? <div className="text-center text-sm text-muted-foreground">
         <p>Tidak ada aplikasi yang cocok.</p>
-        <Button variant="link" onClick={() => { setCategory(null); setSearch('') }}>Hapus filter</Button>
+        <Button variant="link" onClick={() => { setSelectedTag(null); setSearch('') }}>Hapus filter</Button>
       </div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map(entry => <button key={entry.usecase} type="button" aria-haspopup="dialog" onClick={() => {
-          const next = new URLSearchParams(params)
-          next.set('app', entry.usecase)
-          setParams(next)
-        }} className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 text-left wrap-anywhere transition-colors hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring">
-          <Screenshot app={entry} />
-          <span className="flex items-center gap-3"><AppIcon icon={entry.icon} /><span>
-            <span className="block font-semibold">{entry.title}</span>
-            {entry.category && <span className="block text-xs text-muted-foreground">{APP_CATEGORIES[entry.category]}</span>}
-          </span></span>
-          {entry.description && <span className="text-sm text-muted-foreground">{entry.description}</span>}
-          <Requirements app={entry} />
-          <span className="mt-auto flex w-full items-center justify-between pt-1 text-sm font-medium text-primary">Lihat detail<ChevronRight className="size-4" /></span>
-        </button>)}
+        {filtered.map(entry => {
+          const entryTags = tagsOf(entry)
+          return <button key={entry.usecase} type="button" aria-haspopup="dialog" onClick={() => {
+            const next = new URLSearchParams(params)
+            next.set('app', entry.usecase)
+            setParams(next)
+          }} className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 text-left wrap-anywhere transition-colors hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring">
+            <Screenshot app={entry} />
+            <span className="flex items-center gap-3"><AppIcon icon={entry.icon} /><span>
+              <span className="block font-semibold">{entry.title}</span>
+              {entryTags.length > 0 && <span className="mt-1 flex flex-wrap gap-1">{entryTags.map(tag => <Badge key={tag.slug} variant="secondary" className="font-normal">{tag.name}</Badge>)}</span>}
+            </span></span>
+            {entry.description && <span className="text-sm text-muted-foreground">{entry.description}</span>}
+            <Requirements app={entry} />
+            <span className="mt-auto flex w-full items-center justify-between pt-1 text-sm font-medium text-primary">Lihat detail<ChevronRight className="size-4" /></span>
+          </button>
+        })}
       </div>}
     </>}
     <DetailDrawer open={!!app} onOpenChange={open => { if (!open) close() }} title={selected?.title ?? 'Detail aplikasi'}
@@ -106,7 +121,15 @@ export function AppCatalog({ onInstall }: { onInstall: (wanted: Wanted, offer: O
       {selected && <div className="space-y-5 wrap-anywhere">
         <Screenshot key={selected.usecase} app={selected} />
         <div className="flex items-center gap-3"><AppIcon icon={selected.icon} />
-          <p className="text-sm text-muted-foreground">{selected.category && `${APP_CATEGORIES[selected.category]} · `}Versi {selected.version}</p>
+          <div className="space-y-1">
+            <p className="text-sm text-muted-foreground">Versi {selected.version}</p>
+            {selectedTags.length > 0 && <div className="flex flex-wrap gap-1.5">
+              {selectedTags.map(tag => <Button key={tag.slug} type="button" size="xs" variant={activeTag?.slug === tag.slug ? 'default' : 'secondary'} className="rounded-full"
+                onClick={() => { setSelectedTag(tag.slug); close() }}>
+                <AppIconSvg icon={tag.icon} className="size-3" />{tag.name}
+              </Button>)}
+            </div>}
+          </div>
         </div>
         {selected.description && <p className="whitespace-pre-line">{selected.description}</p>}
         <div className="space-y-2 rounded-lg bg-muted/50 p-4">

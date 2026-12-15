@@ -2,7 +2,7 @@
 // <usecase>/<version>/<usecase>-<version>.json (release.json), .zip, and .zip.sha256. What members see is decided by an
 // admin (installer_apps): a usecase is listed once it is visible and has an offered version. Screenshots live in the
 // same bucket under _media/, which no release name can match.
-import { compareVersions, screenshotUrl, type AppSettings, type Offer, type Release } from './contract'
+import { compareVersions, screenshotUrl, type AppSettings, type Catalog, type Offer, type PublicTag, type Release } from './contract'
 import { DEFAULT_ICON } from './icons'
 
 const RELEASE_JSON = /^([a-z0-9][a-z0-9-]*)\/(\d+\.\d+\.\d+)\/\1-\2\.json$/
@@ -69,7 +69,7 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: R
     packageBytes: zip && zip.size > 0 ? zip.size : null,
     title: settings.title ?? release.title ?? release.usecase,
     description: settings.description ?? release.description,
-    category: settings.category,
+    tags: settings.tags,
     featured: settings.featured,
     icon: settings.icon ?? DEFAULT_ICON,
     screenshot: settings.screenshot_key ? screenshotUrl(settings.usecase, settings.screenshot_key) : null,
@@ -77,12 +77,14 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: R
   }
 }
 
-/** The published apps (visible, with an offered version), featured first, then by the admin's order and title. */
-export async function catalog(bucket: R2Bucket, apps: AppSettings[], notes?: Record<string, Record<string, string>>): Promise<Offer[]> {
+/** The published apps (visible, with an offered version), featured first, then by the admin's order and title, plus used tags. */
+export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: PublicTag[], notes?: Record<string, Record<string, string>>): Promise<Catalog> {
   const listed = apps.filter(app => app.visible)
   const offers = await Promise.all(listed.map(async app => ({ sort: app.sort, offer: await offerOf(bucket, app, notes?.[app.usecase]) })))
-  return offers
+  const releases = offers
     .filter((entry): entry is { sort: number; offer: Offer } => entry.offer !== null)
     .sort((a, b) => Number(b.offer.featured) - Number(a.offer.featured) || a.sort - b.sort || a.offer.title.localeCompare(b.offer.title, 'id'))
     .map(entry => entry.offer)
+  const used = new Set(releases.flatMap(entry => entry.tags))
+  return { releases, tags: allTags.filter(tag => used.has(tag.slug)) }
 }

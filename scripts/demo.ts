@@ -2,7 +2,7 @@
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { buildDefine } from './lib/build-info'
-import type { Installation, Offer, UsageReport } from '../src/features/installer/contract'
+import type { Installation, Offer, PublicTag, UsageReport } from '../src/features/installer/contract'
 import type { Connection } from '../src/features/installer/deploy/connections'
 
 const account = { id: 'a'.repeat(32), name: 'Usaha Sari (demo)' }
@@ -12,20 +12,29 @@ const connection = (): Connection => ({
   accounts: [account], can: { [account.id]: { r2: true, kv: true, zone: false, vectorize: true } },
 })
 
-function app(usecase: string, title: string, description: string, category: Offer['category'], icon: Offer['icon']): Offer {
+const tags: PublicTag[] = [
+  { slug: 'usaha', name: 'Usaha', icon: 'store', sort: 10, pinned: true },
+  { slug: 'keluarga', name: 'Keluarga', icon: 'house', sort: 20, pinned: true },
+  { slug: 'komunitas', name: 'Komunitas', icon: 'users', sort: 30, pinned: true },
+  { slug: 'pendidikan', name: 'Pendidikan', icon: 'graduation-cap', sort: 40, pinned: true },
+  { slug: 'pribadi', name: 'Pribadi', icon: 'user', sort: 50, pinned: true },
+  { slug: 'keuangan', name: 'Keuangan', icon: 'banknote', sort: 60, pinned: false },
+]
+
+function app(usecase: string, title: string, description: string, appTags: string[], icon: Offer['icon']): Offer {
   return {
-    format: 1, usecase, title, description, category, icon, workerName: usecase, commit: 'demo', version: '1.2.0',
+    format: 1, usecase, title, description, tags: appTags, icon, workerName: usecase, commit: 'demo', version: '1.2.0',
     featured: usecase === 'kasir', screenshot: null, notes: null, packageBytes: null, migrations: [], secrets: [], durableObjects: [],
     worker: { gzipBytes: 480000, freePlan: true }, r2Buckets: usecase === 'keluarga' ? [{ binding: 'FILES', bucketName: 'berkas' }] : [],
   }
 }
 const releases = [
-  app('kasir', 'Kasir Warung', 'Catat penjualan dan pantau stok harian warung.', 'usaha', 'store'),
-  app('keluarga', 'Catatan Keluarga', 'Simpan dokumen dan jadwal penting keluarga.', 'keluarga', 'house'),
-  app('absensi', 'Absensi Tim', 'Lihat kehadiran dan rekap jam kerja anggota tim.', 'usaha', 'calendar-check'),
-  app('iuran', 'Iuran Warga', 'Kelola pembayaran iuran dan kas lingkungan.', 'komunitas', 'hand-coins'),
-  app('kelas', 'Jadwal Kelas', 'Susun jadwal pelajaran dan tugas mingguan.', 'pendidikan', 'graduation-cap'),
-  app('dompet', 'Dompet Pribadi', 'Catat pemasukan dan pengeluaran bulanan.', 'pribadi', 'wallet'),
+  app('kasir', 'Kasir Warung', 'Catat penjualan dan pantau stok harian warung.', ['usaha', 'keuangan'], 'store'),
+  app('keluarga', 'Catatan Keluarga', 'Simpan dokumen dan jadwal penting keluarga.', ['keluarga'], 'house'),
+  app('absensi', 'Absensi Tim', 'Lihat kehadiran dan rekap jam kerja anggota tim.', ['usaha', 'komunitas'], 'calendar-check'),
+  app('iuran', 'Iuran Warga', 'Kelola pembayaran iuran dan kas lingkungan.', ['komunitas', 'keuangan'], 'hand-coins'),
+  app('kelas', 'Jadwal Kelas', 'Susun jadwal pelajaran dan tugas mingguan.', ['pendidikan'], 'graduation-cap'),
+  app('dompet', 'Dompet Pribadi', 'Catat pemasukan dan pengeluaran bulanan.', ['pribadi', 'keuangan'], 'wallet'),
 ]
 const installations: Installation[] = releases.slice(0, 4).map(({ usecase, version }, i) => ({
   id: i + 1, usecase, account_id: account.id, account_name: account.name, worker_name: usecase,
@@ -56,7 +65,7 @@ export default defineConfig({
             if (pathname === '/api/auth/me') return json({ setup: false, user: { id: 1, username: 'sari-demo', role: 'member', active: true, must_change_password: false, created_at: now } })
             if (pathname === '/api/installer/config') return json({ oauthClientId: null })
             if (pathname === '/api/installer/vault') return json({ vault: null })
-            if (pathname === '/api/releases') return json({ releases })
+            if (pathname === '/api/releases') return json({ releases, tags })
             if (pathname === '/api/installations') return json({ installations, offers: Object.fromEntries(releases.map(app => [app.usecase, app])) })
             if (pathname === '/api/probe') {
               const site = installations.find(item => item.host === searchParams.get('host'))
@@ -72,7 +81,7 @@ export default defineConfig({
         const demo = connection()
         if (state === 'expired') demo.expiresAt = 0
         const content = landing
-          ? (await server.ssrLoadModule('/src/features/installer/landing/Landing.tsx')).Landing({ title: 'WebSIAP', apps: releases, category: searchParams.get('kategori'), signedIn: true, signupOpen: false }).toString()
+          ? (await server.ssrLoadModule('/src/features/installer/landing/Landing.tsx')).Landing({ title: 'WebSIAP', apps: releases, tags, tag: searchParams.get('tag') ?? searchParams.get('kategori'), signedIn: true, signupOpen: false }).toString()
           : `<div id="spa-root"></div><script type="module">
               import { setTheme, storedTheme } from '/src/ui/theme.ts'
               setTheme(storedTheme())

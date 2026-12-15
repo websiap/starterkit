@@ -2,16 +2,27 @@
 
 Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.project.md). Branch: `usecase/installer`.
 
-## Current work
+## Where the work stands (2026-12-16)
 
-Member UX through the red WebSIAP branding revision (`eda1e2096b`) is on origin. Option B (Navy) for the member and auth screens is local only; the logo and landing CTAs stay red. No deployment. Next validation: **4.3** (nontechnical participant walkthrough). Read [member handoff](./member-ux/HANDOFF.md), [plan and verification log](./member-ux/PLAN.md) and [spec](./member-ux/SPEC.md). This follows the [earlier UI pass](./ui-ux/PLAN.md); the new spec resolves its branding and backup/kit decisions. Do not repeat the starter work already synced from PR #18.
+- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`.
+- **Current goal:** Flexible admin-managed app grouping (tags + "Tampilkan sebagai filter" / `pinned`), replacing the fixed 5-value `category` field, is implemented, tested, and verified on desktop via `ego-browser`.
+- **Last checks:** `bun run check`, `bun run init-project --check`, `bun run test` (`66` files, `655 passed | 1 skipped`), and `bun run build` passed. Desktop checks via `ego-browser` passed for `/admin/tag`, `/admin/rilis` (`bun run dev -- --port 5199`), `/` (`/?tag=keuangan#aplikasi`), and `/app/pasang` (`bun run demo`).
+- **Carried forward from earlier work:** Member UX through the red WebSIAP branding revision (`eda1e2096b`) is on origin; Option B (Navy) for member/auth screens is local only; no deployment.
 
-- `bun run demo` serves [sample apps](http://127.0.0.1:5299/app) on loopback with no local Worker state or real account. See [README](../../README.md) for limits. For Worker integration, use `bun run dev -- --port 5199` if 8787 is occupied. Never run dev and preview together.
-- The member area includes a launcher, management sheet with a vertical task list and preserved deep links, catalog-first installer and Cloudflare accounts, encrypted vault and usage. CPU P99 is informational, not a quota share. [Accounts and usage](./accounts-usage-vault.md) · [Accounts and releases](./accounts-and-releases.md).
-- Admin dashboard, releases and installation filters are outside this member pass. Keep the pending populated admin checks and physical Android/iOS checks from the earlier plan open. A simulated viewport is not a phone test.
+## Next
 
-## Before deployment
+- Optionally verify `/admin/rilis` tag assignment with a populated release in R2 and check 360px mobile layout in a browser.
+- Next member UX validation remains **4.3** (nontechnical participant walkthrough); see [member handoff](./member-ux/HANDOFF.md), [member plan](./member-ux/PLAN.md), and [member spec](./member-ux/SPEC.md).
 
-- **OAuth blocker:** enable both `vectorize.write` and `account-analytics.read` on the Cloudflare OAuth client before deploying, or OAuth may fail with `invalid_scope`. See [DEPLOY.md](./DEPLOY.md) §3. No deployment or remote tag is requested.
-- Real-account checks remain: `wilayah` install (rate limits, headers, large manifest and package size), vault and usage vs Cloudflare including DO GB-seconds, Vectorize token link and index timing, backup export, R2/KV/Zone probes and OAuth return to the selected task. Local demo data cannot prove these.
-- Preserve uploaded branding and fallback theme-color behavior. The starter brand test expects no fallback theme-color on login before an icon is uploaded. Run `bun run check`, `bun run test` and `bun run init-project --check` after code changes.
+## What exists
+
+- `src/features/installer/admin/Tags.tsx` (`/admin/tag`): manage tags, icons, sort order, and **Tampilkan sebagai filter** (`pinned`).
+- `src/features/installer/admin/Releases.tsx` (`/admin/rilis`): assign up to 10 tags per app and queue new tags inline.
+- `src/features/installer/landing/Landing.tsx` (`/`) and `app/Catalog.tsx` (`/app/pasang`): pinned filter chips, `?tag=<slug>` (and legacy `?kategori=<slug>`) filtering, clickable tag pills, and tag search.
+- Spec & plan: [tags SPEC](./tags/SPEC.md) · [tags PLAN](./tags/PLAN.md).
+
+## Good to know
+
+- `bun run demo` serves [sample apps](http://127.0.0.1:5299/app) on loopback with no local Worker state or real account. For Worker integration, use `bun run dev -- --port 5199` if 8787 is occupied. Never run `dev` and `preview` together.
+- **OAuth blocker before deployment:** enable both `vectorize.write` and `account-analytics.read` on the Cloudflare OAuth client before deploying ([DEPLOY.md](./DEPLOY.md) §3).
+- Preserve uploaded branding and fallback theme-color behavior. Always run `bun run check`, `bun run test`, and `bun run init-project --check` after code changes.

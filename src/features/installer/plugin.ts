@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AppInput, InstallationRecord, Vault } from './contract'
+import type { AppInput, InstallationRecord, TagInput, TagUpdateInput, Vault } from './contract'
 import * as installer from './server'
 
 // The web installer (docs/decisions/0002-web-installer.md): the landing page at `/`, the installer at /app/pasang,
@@ -73,6 +73,36 @@ const plugin = definePlugin({
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );`,
     },
+    {
+      // Flexible admin-managed tags replacing the fixed 5-value category column. Seeds the 5 legacy categories as pinned
+      // filter tags and migrates existing installer_apps.category values into installer_app_tags.
+      name: 'installer_0007_tags',
+      sql: `CREATE TABLE installer_tags (
+    slug TEXT PRIMARY KEY CHECK(length(slug) BETWEEN 1 AND 40),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 40),
+    icon TEXT NOT NULL DEFAULT 'tag' CHECK(length(icon) <= 40),
+    sort INTEGER NOT NULL DEFAULT 0,
+    pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE installer_app_tags (
+    usecase TEXT NOT NULL REFERENCES installer_apps(usecase) ON DELETE CASCADE,
+    tag_slug TEXT NOT NULL REFERENCES installer_tags(slug) ON DELETE CASCADE,
+    sort INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (usecase, tag_slug)
+  );
+  CREATE INDEX installer_app_tags_tag ON installer_app_tags(tag_slug, usecase);
+  INSERT INTO installer_tags (slug, name, icon, sort, pinned) VALUES
+    ('keluarga', 'Keluarga', 'house', 10, 1),
+    ('pribadi', 'Pribadi', 'user', 20, 1),
+    ('usaha', 'Usaha', 'store', 30, 1),
+    ('komunitas', 'Komunitas', 'users', 40, 1),
+    ('pendidikan', 'Pendidikan', 'graduation-cap', 50, 1);
+  INSERT OR IGNORE INTO installer_app_tags (usecase, tag_slug, sort)
+  SELECT usecase, category, 0 FROM installer_apps
+  WHERE category IS NOT NULL AND category IN ('keluarga', 'pribadi', 'usaha', 'komunitas', 'pendidikan');`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),
@@ -85,6 +115,11 @@ const plugin = definePlugin({
     installerSaveApp: write(({ sql }: RpcContext, usecase: string, input: AppInput) => installer.saveApp(sql, usecase, input)),
     installerSetScreenshot: write(({ sql }: RpcContext, usecase: string, key: string | null) => installer.setScreenshot(sql, usecase, key)),
     installerAllNotes: read(({ sql }: RpcContext) => installer.allNotes(sql)),
+    installerCatalogState: read(({ sql }: RpcContext, includeNotes = false) => installer.catalogState(sql, includeNotes)),
+    installerListTags: read(({ sql }: RpcContext) => installer.listTags(sql)),
+    installerCreateTag: write(({ sql }: RpcContext, input: TagInput) => installer.createTag(sql, input)),
+    installerUpdateTag: write(({ sql }: RpcContext, slug: string, input: TagUpdateInput) => installer.updateTag(sql, slug, input)),
+    installerDeleteTag: write(({ sql }: RpcContext, slug: string) => installer.deleteTag(sql, slug)),
     installerGetVault: read(({ sql }: RpcContext, userId: number) => installer.getVault(sql, userId)),
     installerPutVault: write(({ sql }: RpcContext, userId: number, input: Vault) => installer.putVault(sql, userId, input)),
     installerDeleteVault: write(({ sql }: RpcContext, userId: number) => installer.deleteVault(sql, userId)),

@@ -16,6 +16,7 @@ import * as notebookPen from 'lucide-react/icons/notebook-pen'
 import * as qrCode from 'lucide-react/icons/qr-code'
 import * as star from 'lucide-react/icons/star'
 import * as store from 'lucide-react/icons/store'
+import * as tag from 'lucide-react/icons/tag'
 import * as users from 'lucide-react/icons/users'
 import * as user from 'lucide-react/icons/user'
 import * as utensils from 'lucide-react/icons/utensils-crossed'
@@ -48,8 +49,10 @@ export const APP_ICONS = {
   'notebook-pen': { label: 'Catatan', node: nodes(notebookPen) },
   'message-square': { label: 'Pesan', node: nodes(messageSquare) },
   star: { label: 'Ulasan', node: nodes(star) },
+  tag: { label: 'Tag', node: nodes(tag) },
 } satisfies Record<string, { label: string; node: IconNode }>
 
 export type AppIconKey = keyof typeof APP_ICONS
 export const DEFAULT_ICON: AppIconKey = 'app-window'
+export const DEFAULT_TAG_ICON: AppIconKey = 'tag'
 export const isAppIcon = (value: unknown): value is AppIconKey => typeof value === 'string' && Object.hasOwn(APP_ICONS, value)

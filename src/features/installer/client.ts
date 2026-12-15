@@ -1,4 +1,4 @@
-import { AppWindow, Boxes, Cloud, Compass, Home, Rocket } from 'lucide-react'
+import { AppWindow, Boxes, Cloud, Compass, Home, Rocket, Tags } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { MemberBrand, MobileMark } from './app/MemberBrand'
 import { forgetMember } from './deploy/connections'
@@ -18,6 +18,7 @@ export default defineClient({
     { area: 'app', path: '/app/akun', label: 'Akun Cloudflare', shortLabel: 'Cloudflare', icon: Cloud, order: 20 },
     { area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0, group: 'Installer' },
     { area: 'admin', path: '/admin/rilis', label: 'Rilis', icon: Rocket, order: 5, group: 'Installer' },
-    { area: 'admin', path: '/admin/pemasangan', label: 'Pemasangan', icon: Boxes, order: 6, group: 'Installer' },
+    { area: 'admin', path: '/admin/tag', label: 'Tag', icon: Tags, order: 6, group: 'Installer' },
+    { area: 'admin', path: '/admin/pemasangan', label: 'Pemasangan', icon: Boxes, order: 7, group: 'Installer' },
   ],
 })

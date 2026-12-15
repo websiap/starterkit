@@ -6,14 +6,14 @@ import { brandOf } from '@/features/brand/brand'
 import { siteTitle } from '@/features/site/title'
 import { Landing } from '../../landing/Landing'
 import { catalog } from '../../releases'
-import { isAppCategory } from '../../contract'
 
-// `/`: the landing page, with the published apps (`?kategori=` shows one category). A signed-in visitor gets links into
-// /app instead of signup.
+// `/`: the landing page, with the published apps (`?tag=` or legacy `?kategori=` filters by tag). A signed-in visitor
+// gets links into /app instead of signup.
 export const GET: Handler<Env> = async c => {
   const db = database(c.env)
-  const [{ user }, apps] = await Promise.all([db.authStatus(sessionToken(c)), db.installerListApps()])
+  const [{ user }, state] = await Promise.all([db.authStatus(sessionToken(c)), db.installerCatalogState(false)])
   const settings = c.get('publicSettings')
-  const category = c.req.query('kategori')
-  return c.render(<Landing title={siteTitle(settings)} logo={brandOf(settings).logo?.light} apps={await catalog(c.env.RELEASES, apps)} category={isAppCategory(category) ? category : null} signedIn={!!user} signupOpen={settings?.['auth.publicSignup'] === true} />)
+  const { releases, tags } = await catalog(c.env.RELEASES, state.apps, state.tags)
+  const tag = c.req.query('tag') ?? c.req.query('kategori') ?? null
+  return c.render(<Landing title={siteTitle(settings)} logo={brandOf(settings).logo?.light} apps={releases} tags={tags} tag={tag} signedIn={!!user} signupOpen={settings?.['auth.publicSignup'] === true} />)
 }

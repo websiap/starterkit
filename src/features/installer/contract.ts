@@ -1,5 +1,5 @@
 // Shapes shared by the installer's routes and its page.
-import { isAppIcon, type AppIconKey } from './icons'
+import { DEFAULT_TAG_ICON, isAppIcon, type AppIconKey } from './icons'
 
 /** A secret of a release, from its .dev.vars.example (scripts/lib/dev-vars-template.ts). */
 export type ReleaseSecret = { name: string; generate: string | null; prompt: boolean; min: number; help: string }
@@ -33,7 +33,7 @@ export type Release = {
  */
 export type Offer = Release & {
   title: string
-  category: AppCategory | null
+  tags: string[]
   featured: boolean
   icon: AppIconKey
   /** The screenshot's URL, or null. */
@@ -53,8 +53,8 @@ export const releaseSize = ({ worker, packageBytes }: Pick<Offer, 'worker' | 'pa
 export const R2_NOTICE = 'Perlu penyimpanan berkas (R2). Cloudflare meminta metode pembayaran untuk mengaktifkannya.'
 export const TOKEN_NOTICE = 'WebSIAP meneruskan permintaan Anda ke Cloudflare menggunakan token. Jika Anda mengaktifkan sinkronisasi, browser mengenkripsi token sebelum disimpan di WebSIAP.'
 
-/** GET /api/releases: the published apps (visible, with an offered version), featured first, then by order and title. */
-export type Catalog = { releases: Offer[] }
+/** GET /api/releases: published apps (featured first, then sort and title) and the tags attached to them. */
+export type Catalog = { releases: Offer[]; tags: PublicTag[] }
 
 /** GET /api/installer/config. */
 export type InstallerConfig = { oauthClientId: string | null }
@@ -112,16 +112,65 @@ export type InstallationRecord = InstallationInput & { accountName: string; host
 /** GET /api/installations: the member's apps, and the offered release of each of their usecases (hidden ones too). */
 export type MyInstallations = { installations: Installation[]; offers: Record<string, Offer> }
 
-/** Who an app is for: the landing page groups the catalog by it. */
-export const APP_CATEGORIES = {
-  keluarga: 'Keluarga',
-  pribadi: 'Pribadi',
-  usaha: 'Usaha',
-  komunitas: 'Komunitas',
-  pendidikan: 'Pendidikan',
-} as const
-export type AppCategory = keyof typeof APP_CATEGORIES
-export const isAppCategory = (value: unknown): value is AppCategory => typeof value === 'string' && Object.hasOwn(APP_CATEGORIES, value)
+export const TAG_LIMITS = { slug: 40, name: 40, maxPerApp: 10 } as const
+export const TAG_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
+
+/** Admin-managed tag for grouping apps on the landing page and catalog. */
+export type Tag = {
+  slug: string
+  name: string
+  icon: AppIconKey
+  sort: number
+  /** Shown as a filter chip on the landing page and main catalog when used by at least one visible app. */
+  pinned: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type PublicTag = Pick<Tag, 'slug' | 'name' | 'icon' | 'sort' | 'pinned'>
+export type AdminTag = Tag & { appCount: number }
+export type TagInput = { slug: string; name: string; icon: AppIconKey; sort: number; pinned: boolean }
+export type TagUpdateInput = Omit<TagInput, 'slug'>
+
+export function slugifyTag(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, TAG_LIMITS.slug)
+    .replace(/-+$/g, '')
+}
+
+export function parseTagInput(value: unknown): { data: TagInput } | { error: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tag tidak valid.' }
+  const { name, slug, icon = DEFAULT_TAG_ICON, sort = 0, pinned = false } = value as Record<string, unknown>
+  if (typeof name !== 'string') return { error: 'Isi nama tag (maks. 40 karakter).' }
+  const cleanName = name.trim()
+  if (!cleanName || cleanName.length > TAG_LIMITS.name) return { error: 'Isi nama tag (maks. 40 karakter).' }
+  const rawSlug = typeof slug === 'string' && slug.trim() ? slug.trim().toLowerCase() : slugifyTag(cleanName)
+  if (!rawSlug) return { error: 'Nama tag harus memuat huruf atau angka.' }
+  if (typeof slug === 'string' && slug.trim() && !TAG_SLUG.test(rawSlug)) {
+    return { error: 'Kode tag hanya boleh huruf kecil, angka, dan tanda hubung.' }
+  }
+  if (!TAG_SLUG.test(rawSlug)) return { error: 'Kode tag tidak valid.' }
+  if (!isAppIcon(icon)) return { error: 'Ikon tag tidak valid.' }
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return { error: 'Urutan tag harus berupa bilangan bulat.' }
+  if (typeof pinned !== 'boolean') return { error: 'Status filter tag tidak valid.' }
+  return { data: { slug: rawSlug, name: cleanName, icon, sort, pinned } }
+}
+
+export function parseTagUpdateInput(value: unknown): { data: TagUpdateInput } | { error: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tag tidak valid.' }
+  const { name, icon, sort, pinned } = value as Record<string, unknown>
+  if (typeof name !== 'string') return { error: 'Isi nama tag (maks. 40 karakter).' }
+  const cleanName = name.trim()
+  if (!cleanName || cleanName.length > TAG_LIMITS.name) return { error: 'Isi nama tag (maks. 40 karakter).' }
+  if (!isAppIcon(icon)) return { error: 'Ikon tag tidak valid.' }
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return { error: 'Urutan tag harus berupa bilangan bulat.' }
+  if (typeof pinned !== 'boolean') return { error: 'Status filter tag tidak valid.' }
+  return { data: { name: cleanName, icon, sort, pinned } }
+}
 
 /** An admin's choices for one usecase (a row of installer_apps). */
 export type AppSettings = {
@@ -137,8 +186,8 @@ export type AppSettings = {
   sort: number
   featured: boolean
   icon: AppIconKey
-  /** Null: listed only under "Semua". */
-  category: AppCategory | null
+  /** Ordered tag slugs attached to this app (max 10). */
+  tags: string[]
   /** The screenshot's key in the RELEASES bucket, or null. */
   screenshot_key: string | null
   updated_at: string
@@ -148,14 +197,14 @@ export type AppSettings = {
 export const screenshotUrl = (usecase: string, key: string) => `/api/media/${usecase}/screenshot?v=${encodeURIComponent(key.split('/').pop()!)}`
 
 /** PUT /api/admin/releases/:usecase. */
-export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow_latest' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'category'>
+export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow_latest' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'tags'>
 
 export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
 
 /** Validates untrusted input. A visible app in manual mode needs a pinned version. */
 export function parseAppInput(value: unknown): AppInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const { visible, offered_version, follow_latest = false, title, description, sort, featured, icon, category } = value as Record<string, unknown>
+  const { visible, offered_version, follow_latest = false, title, description, sort, featured, icon, tags = [] } = value as Record<string, unknown>
   // A string (trimmed, empty → null), null, or undefined when it is neither.
   const text = (field: unknown) => field === null || field === undefined ? null : typeof field === 'string' ? (field.trim() || null) : undefined
   const cleanTitle = text(title)
@@ -166,9 +215,19 @@ export function parseAppInput(value: unknown): AppInput | null {
   if (cleanTitle === undefined || cleanDescription === undefined) return null
   if ((cleanTitle?.length ?? 0) > APP_LIMITS.title || (cleanDescription?.length ?? 0) > APP_LIMITS.description) return null
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return null
-  if (category !== undefined && category !== null && !isAppCategory(category)) return null
+  if (!Array.isArray(tags)) return null
+  const cleanTags: string[] = []
+  const seen = new Set<string>()
+  for (const item of tags) {
+    if (typeof item !== 'string' || !TAG_SLUG.test(item)) return null
+    if (!seen.has(item)) {
+      seen.add(item)
+      cleanTags.push(item)
+    }
+  }
+  if (cleanTags.length > TAG_LIMITS.maxPerApp) return null
   if (visible && !follow_latest && !offered_version) return null
-  return { visible, offered_version, follow_latest, title: cleanTitle, description: cleanDescription, sort, featured, icon, category: category ?? null }
+  return { visible, offered_version, follow_latest, title: cleanTitle, description: cleanDescription, sort, featured, icon, tags: cleanTags }
 }
 
 /** One usecase in the admin's release list: what the bucket has, and the admin's choices (null: never saved). */

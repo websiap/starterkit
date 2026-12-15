@@ -1,5 +1,5 @@
 import { createElement } from 'hono/jsx'
-import { APP_CATEGORIES, R2_NOTICE, TOKEN_NOTICE, type AppCategory, type Offer } from '../contract'
+import { R2_NOTICE, TOKEN_NOTICE, type Offer, type PublicTag } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, isAppIcon } from '../icons'
 import { GLYPHS } from './glyphs'
 
@@ -11,8 +11,9 @@ export type LandingProps = {
   title: string
   logo?: string
   apps: Offer[]
-  /** The category chosen with `?kategori=`, or null for all. */
-  category: AppCategory | null
+  tags: PublicTag[]
+  /** The tag slug chosen with `?tag=`, or null for all. */
+  tag: string | null
   signedIn: boolean
   signupOpen: boolean
 }
@@ -38,7 +39,8 @@ function tight(text: string) {
   return text.split(/([,.])/).map(part => part === ',' || part === '.' ? <span class="punct">{part}</span> : part)
 }
 
-const CATEGORY_ICONS: Record<AppCategory, string> = { keluarga: 'house', pribadi: 'user', usaha: 'store', komunitas: 'users', pendidikan: 'graduation-cap' }
+/** Links to `/?tag=...` filter the catalog on the server, so the page needs no script. */
+const tagHref = (slug: string | null) => slug ? `/?tag=${encodeURIComponent(slug)}#aplikasi` : '/#aplikasi'
 
 /** Where "Pasang" leads: the installer with the app chosen, through the login page for a visitor. */
 const installHref = (usecase: string, signedIn: boolean) => {
@@ -88,7 +90,8 @@ function Phones() {
   </figure>
 }
 
-function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
+function AppCard({ app, tags, chosenSlug, signedIn }: { app: Offer; tags: PublicTag[]; chosenSlug: string | null; signedIn: boolean }) {
+  const appTags = tags.filter(entry => app.tags.includes(entry.slug))
   return <li class={`app${app.featured ? ' app-featured' : ''}`}>
     {app.screenshot
       ? <img class="app-shot" src={app.screenshot} alt={`Tampilan ${app.title}`} loading="lazy" width="640" height="400" />
@@ -96,6 +99,9 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
     <div class="app-body">
       <h3 class="app-title"><span class="app-icon"><Icon icon={app.icon} size={20} /></span>{app.title}</h3>
       {app.description && <p class="app-text">{app.description}</p>}
+      {appTags.length > 0 && <ul class="app-tags" aria-label="Tag aplikasi">
+        {appTags.map(entry => <li><a class="app-tag" href={tagHref(entry.slug)} aria-current={chosenSlug === entry.slug ? 'page' : undefined}>{entry.name}</a></li>)}
+      </ul>}
       <p class="app-meta">Versi {app.version}{app.r2Buckets.length || app.vectorize?.length ? '.' : ''}{app.r2Buckets.length ? ` ${R2_NOTICE}` : ''}{app.vectorize?.length ? ' Pencarian memerlukan izin untuk mengelola indeks Cloudflare Vectorize.' : ''}{!app.worker.freePlan && ' Ukuran aplikasi ini melebihi batas paket gratis Workers.'}</p>
       <a class="button button-small" href={installHref(app.usecase, signedIn)}>Pasang {app.title}</a>
     </div>
@@ -123,14 +129,14 @@ const GAINS: [string, string, string][] = [
   ['wallet', 'Gratis', 'Pemasangan gratis. Biaya Cloudflare bergantung pada layanan dan pemakaian Anda.'],
 ]
 
-/** Links to `/?kategori=...` filter the catalog on the server, so the page needs no script. */
-const categoryHref = (category: AppCategory | null) => category ? `/?kategori=${category}#aplikasi` : '/#aplikasi'
-
-export function Landing({ title, logo, apps, category, signedIn, signupOpen }: LandingProps) {
+export function Landing({ title, logo, apps, tags, tag, signedIn, signupOpen }: LandingProps) {
   const start = signedIn ? { href: '/app/pasang', label: 'Pasang aplikasi' } : signupOpen ? { href: '/signup', label: 'Daftar gratis' } : { href: '/login', label: 'Masuk' }
-  const used = (Object.keys(APP_CATEGORIES) as AppCategory[]).filter(key => apps.some(app => app.category === key))
-  const chosen = category && used.includes(category) ? category : null
-  const shown = chosen ? apps.filter(app => app.category === chosen) : apps
+  const usedTags = tags.filter(entry => apps.some(app => app.tags.includes(entry.slug)))
+  const pinnedTags = usedTags.filter(entry => entry.pinned)
+  const chosen = tag ? usedTags.find(entry => entry.slug === tag) ?? null : null
+  const shown = chosen ? apps.filter(app => app.tags.includes(chosen.slug)) : apps
+  const chipTags = chosen && !chosen.pinned ? [...pinnedTags, chosen] : pinnedTags
+  const showChips = pinnedTags.length > 1 || chosen !== null
   return <div class="lp">
     <a class="skip" href="#isi">Lewati ke isi</a>
     <header class="bar">
@@ -173,12 +179,12 @@ export function Landing({ title, logo, apps, category, signedIn, signupOpen }: L
           <h2 id="aplikasi-judul">Aplikasi yang bisa Anda pasang</h2>
           <p>Setiap aplikasi dipasang terpisah, dengan alamat dan admin sendiri. Pasang sebanyak yang Anda perlukan.</p>
         </div>
-        {used.length > 1 && <nav class="chips" aria-label="Kategori aplikasi">
-          <a class="chip" href={categoryHref(null)} aria-current={chosen === null ? 'page' : undefined}><Glyph name="app-window" size={17} />Semua</a>
-          {used.map(key => <a class="chip" href={categoryHref(key)} aria-current={chosen === key ? 'page' : undefined}><Glyph name={CATEGORY_ICONS[key]} size={17} />{APP_CATEGORIES[key]}</a>)}
+        {showChips && <nav class="chips" aria-label="Filter aplikasi">
+          <a class="chip" href={tagHref(null)} aria-current={chosen === null ? 'page' : undefined}><Glyph name="app-window" size={17} />Semua</a>
+          {chipTags.map(entry => <a class="chip" href={tagHref(entry.slug)} aria-current={chosen?.slug === entry.slug ? 'page' : undefined}><Glyph name={entry.icon} size={17} />{entry.name}</a>)}
         </nav>}
         {shown.length
-          ? <ul class="apps">{shown.map(app => <AppCard app={app} signedIn={signedIn} />)}</ul>
+          ? <ul class="apps">{shown.map(app => <AppCard app={app} tags={usedTags} chosenSlug={chosen?.slug ?? null} signedIn={signedIn} />)}</ul>
           : <p class="empty">Aplikasi pertama sedang disiapkan. Daftar sekarang, dan aplikasinya muncul di sini begitu siap dipasang.</p>}
       </section>
 

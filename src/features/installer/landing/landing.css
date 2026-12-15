@@ -176,6 +176,17 @@ body {
 .app-title { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.2; }
 .app-icon { display: grid; place-items: center; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: 9px; background: var(--kertas); border: 1.5px solid var(--kabut); }
 .app-text { margin: 0; color: var(--muted); font-size: .9875rem; }
+.app-tags { list-style: none; margin: .1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.app-tag {
+  display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 .6rem;
+  border: 1.5px solid var(--kabut); border-radius: 999px; background: var(--kertas);
+  font-size: .78rem; font-weight: 700; color: var(--muted); text-decoration: none;
+  transition: border-color .12s ease-out, color .12s ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .app-tag:hover { border-color: var(--ink); color: var(--ink); }
+}
+.app-tag[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--white) !important; }
 .app-meta { margin: 0; font-size: .8125rem; color: var(--muted); }
 .app .button { align-self: flex-start; margin-top: auto; }
 .app-body .app-meta + .button { margin-top: .6rem; }

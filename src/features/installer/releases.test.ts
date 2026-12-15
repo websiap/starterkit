@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env, exports } from 'cloudflare:workers'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
-import { releaseSize, type AdminApp, type AdminInstallation, type AppInput, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
+import { releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
 import { CLOUDFLARE_API } from './relay'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
@@ -17,11 +17,12 @@ async function publish(entry: Release) {
 }
 
 const settings = (input: Partial<AppInput> = {}): AppInput =>
-  ({ visible: true, offered_version: '1.0.0', follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: 'store', category: null, ...input })
+  ({ visible: true, offered_version: '1.0.0', follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: 'store', tags: [], ...input })
 
 let admin = ''
 const save = (usecase: string, input: unknown, cookie = admin) => call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: input })
-const catalog = async () => (await (await call('/api/releases')).json<Catalog>()).releases
+const catalogData = async () => (await call('/api/releases')).json<Catalog>()
+const catalog = async () => (await catalogData()).releases
 
 beforeEach(async () => {
   admin = (await bootstrapAdmin()).cookie
@@ -43,14 +44,17 @@ describe('releases an admin manages', () => {
     expect(await catalog()).toEqual([])
   })
 
-  it('publishes the offered version with the admin\'s text and icon, featured first, then by order and title', async () => {
+  it('publishes the offered version with the admin\'s text, tags, and icon, featured first, then by order and title', async () => {
     expect((await save('resto', settings({ offered_version: '1.2.0', sort: 5 }))).status).toBe(200)
-    expect((await save('cms', settings({ offered_version: '0.1.0', title: 'Situs Web', description: 'Profil usaha.', icon: 'newspaper', sort: 9, category: 'usaha' }))).status).toBe(200)
-    expect((await catalog()).map(entry => [entry.usecase, entry.version, entry.title, entry.category])).toEqual([['resto', '1.2.0', 'Resto', null], ['cms', '0.1.0', 'Situs Web', 'usaha']])
-    await save('cms', settings({ offered_version: '0.1.0', featured: true, icon: 'newspaper', sort: 9 }))
+    expect((await save('cms', settings({ offered_version: '0.1.0', title: 'Situs Web', description: 'Profil usaha.', icon: 'newspaper', sort: 9, tags: ['usaha', 'komunitas', 'usaha'] }))).status).toBe(200)
+    expect((await catalog()).map(entry => [entry.usecase, entry.version, entry.title, entry.tags])).toEqual([
+      ['resto', '1.2.0', 'Resto', []],
+      ['cms', '0.1.0', 'Situs Web', ['usaha', 'komunitas']],
+    ])
+    await save('cms', settings({ offered_version: '0.1.0', featured: true, icon: 'newspaper', sort: 9, tags: ['usaha'] }))
     const listed = await catalog()
     expect(listed.map(entry => entry.usecase)).toEqual(['cms', 'resto'])
-    expect(listed[0]).toMatchObject({ title: 'CMS', description: 'CMS untuk usaha Anda.', icon: 'newspaper', featured: true, screenshot: null, notes: null })
+    expect(listed[0]).toMatchObject({ title: 'CMS', description: 'CMS untuk usaha Anda.', icon: 'newspaper', featured: true, tags: ['usaha'], screenshot: null, notes: null })
     await save('cms', settings({ visible: false, offered_version: '0.1.0' }))
     expect((await catalog()).map(entry => entry.usecase)).toEqual(['resto'])
   })
@@ -98,11 +102,12 @@ describe('releases an admin manages', () => {
     expect(releaseSize({ worker: { gzipBytes: 300_000, freePlan: true }, packageBytes: null })).toBe('Worker 0.3 MB terkompresi')
   })
 
-  it('refuses a visible app without a version, a version the bucket lacks, a bad icon or category, and a member', async () => {
+  it('refuses a visible app without a version, a version the bucket lacks, a bad icon, unknown or too many tags, and a member', async () => {
     expect((await save('resto', settings({ offered_version: null }))).status).toBe(400)
     expect((await save('resto', settings({ offered_version: '9.9.9' }))).status).toBe(400)
     expect((await save('resto', { ...settings(), icon: 'rocket-launcher' })).status).toBe(400)
-    expect((await save('resto', { ...settings(), category: 'hobi' })).status).toBe(400)
+    expect((await save('resto', { ...settings(), tags: ['hobi'] })).status).toBe(400)
+    expect((await save('resto', { ...settings(), tags: Array.from({ length: 11 }, (_, i) => `tag-${i}`) })).status).toBe(400)
     expect((await save('resto', settings({ title: 'x'.repeat(81) }))).status).toBe(400)
     expect((await save('resto', settings({ visible: false, offered_version: null }))).status).toBe(200)
     const member = await accountSession(admin, 'alice')
@@ -204,5 +209,58 @@ describe('installations an admin sees', () => {
     expect(await catalog()).toEqual([])
     const automatic = await (await call('/api/installations', { cookie: alice })).json<MyInstallations>()
     expect(automatic.offers.resto).toMatchObject({ version: '1.10.0' })
+  })
+})
+
+describe('tags an admin manages', () => {
+  it('seeds legacy categories as pinned tags, enforces validation/access, cascades deletes, and invalidates catalog cache', async () => {
+    expect(slugifyTag('  Keuangan & Kas!  ')).toBe('keuangan-kas')
+
+    const initial = await (await call('/api/admin/tags', { cookie: admin })).json<{ tags: AdminTag[] }>()
+    expect(initial.tags.map(tag => [tag.slug, tag.pinned])).toEqual([
+      ['keluarga', true], ['pribadi', true], ['usaha', true], ['komunitas', true], ['pendidikan', true],
+    ])
+
+    const member = await accountSession(admin, 'alice')
+    expect((await call('/api/admin/tags', { cookie: member })).status).toBe(403)
+    expect((await call('/api/admin/tags', { method: 'POST', cookie: member, body: { name: 'Hobi' } })).status).toBe(403)
+
+    // Validation errors and duplicate slug
+    expect((await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: '   ' } })).status).toBe(400)
+    expect((await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: '!!!' } })).status).toBe(400)
+    expect((await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: 'Bad Icon', icon: 'nope' } })).status).toBe(400)
+    expect((await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: 'Usaha Baru', slug: 'usaha' } })).status).toBe(409)
+
+    // Create an unpinned tag with auto-slug, plus a custom-slug pinned tag
+    const created = await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: 'Keuangan Usaha' } })
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({ tag: { slug: 'keuangan-usaha', name: 'Keuangan Usaha', icon: 'tag', sort: 0, pinned: false, appCount: 0 } })
+
+    const offline = await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: 'Offline', slug: 'offline', icon: 'qr-code', sort: 5, pinned: true } })
+    expect(offline.status).toBe(201)
+
+    // Assign both to visible resto and hidden cms; public catalog returns only tags used by visible apps, sorted by sort ASC
+    expect((await save('resto', settings({ offered_version: '1.2.0', tags: ['keuangan-usaha', 'usaha'] }))).status).toBe(200)
+    expect((await save('cms', settings({ visible: false, offered_version: '0.1.0', tags: ['offline'] }))).status).toBe(200)
+
+    const cat1 = await catalogData()
+    expect(cat1.tags.map(tag => [tag.slug, tag.pinned])).toEqual([['keuangan-usaha', false], ['usaha', true]])
+    expect(cat1.releases[0]!.tags).toEqual(['keuangan-usaha', 'usaha'])
+
+    // Update tag order and pin status; cache invalidates immediately
+    const updated = await call('/api/admin/tags/keuangan-usaha', { method: 'PUT', cookie: admin, body: { name: 'Keuangan', icon: 'banknote', sort: 100, pinned: true } })
+    expect(updated.status).toBe(200)
+    expect(await updated.json()).toMatchObject({ tag: { slug: 'keuangan-usaha', name: 'Keuangan', icon: 'banknote', sort: 100, pinned: true, appCount: 1 } })
+    expect((await call('/api/admin/tags/tidak-ada', { method: 'PUT', cookie: admin, body: { name: 'X', icon: 'tag', sort: 0, pinned: false } })).status).toBe(404)
+
+    const cat2 = await catalogData()
+    expect(cat2.tags.map(tag => [tag.slug, tag.name, tag.pinned])).toEqual([['usaha', 'Usaha', true], ['keuangan-usaha', 'Keuangan', true]])
+
+    // Deleting tag cascades installer_app_tags and invalidates cached apps
+    expect((await call('/api/admin/tags/tidak-ada', { method: 'DELETE', cookie: admin })).status).toBe(404)
+    expect((await call('/api/admin/tags/keuangan-usaha', { method: 'DELETE', cookie: admin })).status).toBe(200)
+    const cat3 = await catalogData()
+    expect(cat3.tags.map(tag => tag.slug)).toEqual(['usaha'])
+    expect(cat3.releases[0]!.tags).toEqual(['usaha'])
   })
 })

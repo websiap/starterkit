@@ -40,28 +40,49 @@ describe('landing page', () => {
     expect(signedIn).toContain('Aplikasi saya')
   })
 
-  it('groups the catalog by category with links, once two categories are in use', async () => {
+  it('groups the catalog by pinned tags with links, allows multiple tags per app, and filters by unpinned tags', async () => {
     const { cookie } = await bootstrapAdmin()
-    const publish = async (usecase: string, title: string, category: string) => {
+    await call('/api/admin/tags', { method: 'POST', cookie, body: { name: 'Keuangan', slug: 'keuangan', pinned: false } })
+    const publish = async (usecase: string, title: string, tags: string[]) => {
       await env.RELEASES.put(`${usecase}/1.0.0/${usecase}-1.0.0.json`, JSON.stringify({ ...release, usecase, title, workerName: usecase }))
-      await call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: { visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', category } })
+      await call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: { visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', tags } })
     }
-    await publish('resto', 'Kasir Resto', 'usaha')
-    expect(await (await call('/')).text()).not.toContain('href="/?kategori=usaha#aplikasi"') // one category: no filter
-    await publish('keluarga', 'Catatan Keluarga', 'keluarga')
+    await publish('resto', 'Kasir Resto', ['usaha', 'keuangan'])
+    const onePinned = await (await call('/')).text()
+    expect(onePinned).not.toContain('class="chips"') // one pinned tag: no filter bar yet
+    expect(onePinned).toContain('href="/?tag=keuangan#aplikasi"') // card tag link still appears
+
+    await publish('keluarga', 'Agenda Keluarga', ['keluarga', 'keuangan'])
 
     const all = await (await call('/')).text()
-    expect(all).toContain('href="/?kategori=usaha#aplikasi"')
-    expect(all).toContain('href="/?kategori=keluarga#aplikasi"')
-    expect(all).not.toContain('kategori=pendidikan') // no app in it
+    expect(all).toContain('class="chip" href="/?tag=usaha#aplikasi"')
+    expect(all).toContain('class="chip" href="/?tag=keluarga#aplikasi"')
+    expect(all).not.toContain('tag=pendidikan') // no app in it
+    expect(all).not.toContain('class="chip" href="/?tag=keuangan#aplikasi"') // unpinned: not in main filter bar by default
     expect(all).toContain('Kasir Resto')
-    expect(all).toContain('Catatan Keluarga')
+    expect(all).toContain('Agenda Keluarga')
     expect(all).not.toContain('Perlu penyimpanan berkas (R2)')
 
+    // Multi-tag app appears under both tags, and legacy ?kategori= still works
+    await publish('iuran', 'Iuran Warga', ['komunitas', 'usaha'])
+    const business = await (await call('/?tag=usaha')).text()
+    expect(business).toContain('Kasir Resto')
+    expect(business).toContain('Iuran Warga')
+    expect(business).not.toContain('Agenda Keluarga')
+
     const family = await (await call('/?kategori=keluarga')).text()
-    expect(family).toContain('Catatan Keluarga')
+    expect(family).toContain('Agenda Keluarga')
     expect(family).not.toContain('Kasir Resto')
-    expect(await (await call('/?kategori=hobi')).text()).toContain('Kasir Resto') // unknown: all
+
+    // Filtering by an unpinned tag shows matching apps and surfaces the active tag chip + Semua
+    const finance = await (await call('/?tag=keuangan')).text()
+    expect(finance).toContain('Kasir Resto')
+    expect(finance).toContain('Agenda Keluarga')
+    expect(finance).not.toContain('Iuran Warga')
+    expect(finance).toContain('class="chip" href="/?tag=keuangan#aplikasi"')
+
+    // Unknown tag falls back to showing all
+    expect(await (await call('/?tag=hobi')).text()).toContain('Kasir Resto')
   })
 })
 

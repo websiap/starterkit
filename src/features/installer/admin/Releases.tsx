@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CircleAlert, ExternalLink, ImageUp, Search, Star, Trash2 } from 'lucide-react'
+import { CircleAlert, ExternalLink, ImageUp, Plus, Search, Star, Tags, Trash2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -14,10 +15,10 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
-import { queryClient, request } from '@/ui/shared'
-import { APP_CATEGORIES, APP_LIMITS, isAppCategory, screenshotUrl, type AdminApp, type AppInput, type InstallationsSummary } from '../contract'
-import { APP_ICONS, DEFAULT_ICON, type AppIconKey } from '../icons'
-import { AppIcon } from '../app/AppIcon'
+import { queryClient, request, RequestError } from '@/ui/shared'
+import { APP_LIMITS, screenshotUrl, slugifyTag, TAG_LIMITS, type AdminApp, type AdminTag, type AppInput, type InstallationsSummary } from '../contract'
+import { APP_ICONS, DEFAULT_ICON, DEFAULT_TAG_ICON, type AppIconKey } from '../icons'
+import { AppIcon, AppIconSvg } from '../app/AppIcon'
 
 // `/admin/rilis`: what members see of each usecase in the RELEASES bucket. New usecases stay hidden until published.
 
@@ -33,8 +34,8 @@ const offeredOf = (app: AdminApp) => app.settings?.follow_latest ? app.latestCom
 const hasNewer = (app: AdminApp) => !app.settings?.follow_latest && !!offeredOf(app) && offeredOf(app) !== app.versions[0]
 
 const draftOf = (app: AdminApp): AppInput => app.settings
-  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, follow_latest: app.settings.follow_latest, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, category: app.settings.category }
-  : { visible: false, offered_version: app.latest.version, follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, category: null }
+  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, follow_latest: app.settings.follow_latest, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, tags: app.settings.tags }
+  : { visible: false, offered_version: app.latest.version, follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, tags: [] }
 
 /** Sends the screenshot form: a file, or `remove`. Multipart, as the route asks. */
 async function sendScreenshot(usecase: string, file: File | null) {
@@ -47,15 +48,19 @@ async function sendScreenshot(usecase: string, file: File | null) {
   await queryClient.invalidateQueries()
 }
 
-function ReleaseEditorSheet({ app, onClose }: { app: AdminApp | null; onClose: () => void }) {
+function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; allTags: AdminTag[]; onClose: () => void }) {
   const initialDraft = useMemo(() => app ? draftOf(app) : null, [app?.usecase, app?.settings?.updated_at])
   const [draft, setDraft] = useState<AppInput | null>(initialDraft)
   const [notes, setNotes] = useState('')
+  const [tagQuery, setTagQuery] = useState('')
+  const [pendingTags, setPendingTags] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setDraft(initialDraft)
+    setTagQuery('')
+    setPendingTags({})
   }, [initialDraft])
 
   const version = app && draft ? (draft.follow_latest ? app.latestCompleteVersion : draft.offered_version) : null
@@ -68,6 +73,62 @@ function ReleaseEditorSheet({ app, onClose }: { app: AdminApp | null; onClose: (
   const dirty = !!draft && !!initialDraft && (JSON.stringify(draft) !== JSON.stringify(initialDraft) || notes.trim() !== initialNotes.trim())
   const set = <K extends keyof AppInput>(key: K, value: AppInput[K]) => setDraft(old => old ? ({ ...old, [key]: value }) : old)
 
+  const tagBySlug = useMemo(() => {
+    const map = new Map<string, { slug: string; name: string; icon: AppIconKey; pinned: boolean }>(
+      allTags.map(tag => [tag.slug, { slug: tag.slug, name: tag.name, icon: tag.icon, pinned: tag.pinned }]),
+    )
+    for (const [slug, name] of Object.entries(pendingTags)) {
+      if (!map.has(slug)) map.set(slug, { slug, name, icon: DEFAULT_TAG_ICON, pinned: false })
+    }
+    return map
+  }, [allTags, pendingTags])
+
+  function addTag(slug: string) {
+    if (!draft) return
+    if (draft.tags.includes(slug)) {
+      setTagQuery('')
+      return
+    }
+    if (draft.tags.length >= TAG_LIMITS.maxPerApp) {
+      toast.error(`Maksimal ${TAG_LIMITS.maxPerApp} tag per aplikasi.`)
+      return
+    }
+    set('tags', [...draft.tags, slug])
+    setTagQuery('')
+  }
+
+  function removeTag(slug: string) {
+    if (!draft) return
+    set('tags', draft.tags.filter(entry => entry !== slug))
+  }
+
+  const trimmedQuery = tagQuery.trim().slice(0, TAG_LIMITS.name)
+  const candidateSlug = slugifyTag(trimmedQuery)
+  const canCreateInline = !!candidateSlug && !tagBySlug.has(candidateSlug)
+  const availableTags = useMemo(() => {
+    const needle = trimmedQuery.toLowerCase()
+    const selected = new Set(draft?.tags ?? [])
+    const combined = [
+      ...allTags.map(tag => ({ slug: tag.slug, name: tag.name, icon: tag.icon, pinned: tag.pinned })),
+      ...Object.entries(pendingTags)
+        .filter(([slug]) => !allTags.some(tag => tag.slug === slug))
+        .map(([slug, name]) => ({ slug, name, icon: DEFAULT_TAG_ICON, pinned: false })),
+    ]
+    return combined.filter(tag => !selected.has(tag.slug) && (!needle || tag.name.toLowerCase().includes(needle) || tag.slug.includes(needle)))
+  }, [allTags, pendingTags, draft?.tags, trimmedQuery])
+
+  function addInlineTag() {
+    if (!draft || !candidateSlug) return
+    if (draft.tags.length >= TAG_LIMITS.maxPerApp) {
+      toast.error(`Maksimal ${TAG_LIMITS.maxPerApp} tag per aplikasi.`)
+      return
+    }
+    if (!tagBySlug.has(candidateSlug)) {
+      setPendingTags(old => ({ ...old, [candidateSlug]: trimmedQuery || candidateSlug }))
+    }
+    addTag(candidateSlug)
+  }
+
   async function save() {
     if (!app || !draft) return
     if (needsVersion) {
@@ -76,6 +137,16 @@ function ReleaseEditorSheet({ app, onClose }: { app: AdminApp | null; onClose: (
     }
     setBusy(true)
     try {
+      const serverSlugs = new Set(allTags.map(tag => tag.slug))
+      for (const slug of draft.tags) {
+        if (!serverSlugs.has(slug) && pendingTags[slug]) {
+          try {
+            await request('/api/admin/tags', 'POST', { name: pendingTags[slug], slug, icon: DEFAULT_TAG_ICON, sort: 0, pinned: false })
+          } catch (error) {
+            if (!(error instanceof RequestError && error.status === 409)) throw error
+          }
+        }
+      }
       await request(`${ENDPOINT}/${app.usecase}`, 'PUT', draft)
       if (version && notes.trim() !== (app.notes[version] ?? '')) await request(`${ENDPOINT}/${app.usecase}/notes/${version}`, 'PUT', { notes })
       toast.success(`${draft.title ?? app.latest.title ?? app.usecase} disimpan.`)
@@ -144,16 +215,43 @@ function ReleaseEditorSheet({ app, onClose }: { app: AdminApp | null; onClose: (
         <p className="text-xs text-muted-foreground">Kosongkan untuk memakai teks dari rilis.</p>
       </div>
 
-      <div className="space-y-2">
-        <Label>Kategori</Label>
-        <Select value={draft.category ?? 'none'} onValueChange={value => set('category', isAppCategory(value) ? value : null)}>
-          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">Tanpa kategori</SelectItem>
-            {Object.entries(APP_CATEGORIES).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <p className="text-xs text-muted-foreground">Halaman depan mengelompokkan aplikasi menurut kategori. Tanpa kategori, aplikasi hanya muncul di Semua.</p>
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="tag-search">Tag ({draft.tags.length}/{TAG_LIMITS.maxPerApp})</Label>
+          <Button asChild type="button" variant="link" size="xs" className="h-auto p-0 text-xs">
+            <Link to="/admin/tag">Atur filter & ikon tag</Link>
+          </Button>
+        </div>
+        {draft.tags.length > 0 && <div className="flex flex-wrap gap-1.5">
+          {draft.tags.map(slug => {
+            const meta = tagBySlug.get(slug)
+            return <Badge key={slug} variant={meta?.pinned ? 'default' : 'secondary'} className="gap-1 pr-1">
+              <AppIconSvg icon={meta?.icon ?? DEFAULT_TAG_ICON} className="size-3" />
+              <span>{meta?.name ?? slug}</span>
+              <button type="button" aria-label={`Hapus tag ${meta?.name ?? slug}`} className="rounded-full p-0.5 hover:bg-black/15 dark:hover:bg-white/15" onClick={() => removeTag(slug)}>
+                <X className="size-3" />
+              </button>
+            </Badge>
+          })}
+        </div>}
+        <Input id="tag-search" value={tagQuery} maxLength={TAG_LIMITS.name} placeholder="Cari atau ketik tag baru…"
+          onChange={event => setTagQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            if (availableTags.length === 1 && !canCreateInline) addTag(availableTags[0]!.slug)
+            else if (canCreateInline) addInlineTag()
+            else if (candidateSlug && tagBySlug.has(candidateSlug)) addTag(candidateSlug)
+          }} />
+        {canCreateInline && <Button type="button" size="xs" variant="secondary" className="rounded-full" onClick={addInlineTag}>
+          <Plus />Buat tag "{trimmedQuery}"
+        </Button>}
+        {availableTags.length > 0 && <div className="flex flex-wrap gap-1.5">
+          {availableTags.map(tag => <Button key={tag.slug} type="button" size="xs" variant="outline" className="rounded-full" onClick={() => addTag(tag.slug)}>
+            <AppIconSvg icon={tag.icon} className="size-3" />{tag.name}{tag.pinned ? ' · Filter' : ''}
+          </Button>)}
+        </div>}
+        <p className="text-xs text-muted-foreground">Satu aplikasi bisa punya hingga {TAG_LIMITS.maxPerApp} tag. Tag yang ditandai sebagai filter tampil di tombol filter utama.</p>
       </div>
 
       <div className="space-y-2">
@@ -207,11 +305,14 @@ function ReleasesSkeleton() {
 
 export default function Releases() {
   const { data, error } = useQuery<{ apps: AdminApp[] }>({ queryKey: [ENDPOINT] })
+  const tagsQuery = useQuery<{ tags: AdminTag[] }>({ queryKey: ['/api/admin/tags'] })
   const installations = useQuery<{ summary: InstallationsSummary }>({ queryKey: ['/api/admin/installations'] })
   const [editing, setEditing] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const apps = data?.apps ?? []
+  const allTags = tagsQuery.data?.tags ?? []
+  const tagNameMap = useMemo(() => new Map(allTags.map(tag => [tag.slug, tag.name])), [allTags])
   const app = apps.find(entry => entry.usecase === editing) ?? null
 
   const counts = useMemo(() => {
@@ -237,9 +338,12 @@ export default function Releases() {
   }, [apps, filter, search])
 
   return <div className="max-w-5xl space-y-6">
-    <header className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Rilis</h1>
-      <p className="text-muted-foreground">Rilis diunggah oleh alur kerja rilis ke bucket R2 installer. Di sini Anda memilih yang tampil ke pengguna, versi yang ditawarkan, dan cara menampilkannya.</p>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Rilis</h1>
+        <p className="text-muted-foreground">Rilis diunggah oleh alur kerja rilis ke bucket R2 installer. Di sini Anda memilih yang tampil ke pengguna, versi yang ditawarkan, dan cara menampilkannya.</p>
+      </div>
+      <Button asChild type="button" variant="outline"><Link to="/admin/tag"><Tags />Kelola tag</Link></Button>
     </header>
     {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error.message}</AlertDescription></Alert>
       : !data ? <ReleasesSkeleton />
@@ -268,7 +372,7 @@ export default function Releases() {
                 <AppIcon icon={entry.settings?.icon ?? DEFAULT_ICON} />
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
-                  <span className="block text-xs text-muted-foreground">{entry.settings?.category ? `${APP_CATEGORIES[entry.settings.category]} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}{installedCount > 0 ? ` · ${installedCount} terpasang` : ''}</span>
+                  <span className="block text-xs text-muted-foreground">{entry.settings?.tags.length ? `${entry.settings.tags.map(slug => tagNameMap.get(slug) ?? slug).join(', ')} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}{installedCount > 0 ? ` · ${installedCount} terpasang` : ''}</span>
                   {automatic ? <span className="block text-xs text-muted-foreground">Ikuti rilis terbaru</span> : hasNewer(entry) && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
                 </span>
                 <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -277,6 +381,6 @@ export default function Releases() {
           })}</div>}
       </>}
 
-    <ReleaseEditorSheet app={app} onClose={() => setEditing(null)} />
+    <ReleaseEditorSheet app={app} allTags={allTags} onClose={() => setEditing(null)} />
   </div>
 }

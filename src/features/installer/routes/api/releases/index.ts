@@ -8,7 +8,6 @@ import { catalog } from '../../../releases'
 export const access = 'public'
 
 export const GET: Handler<Env> = async c => {
-  const db = database(c.env)
-  const [apps, notes] = await Promise.all([db.installerListApps(), db.installerAllNotes()])
-  return c.json({ releases: await catalog(c.env.RELEASES, apps, notes) } satisfies Catalog)
+  const { apps, tags, notes } = await database(c.env).installerCatalogState(true)
+  return c.json(await catalog(c.env.RELEASES, apps, tags, notes) satisfies Catalog)
 }
