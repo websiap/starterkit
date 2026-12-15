@@ -8,7 +8,9 @@ import { registry as defaultRegistry, type Registry } from './registry'
 export type Row = { key: string; value: string; updated_at: string; updated_by: string | null }
 
 // Per-DO-instance cache for publicSettings() on the default registry. Keyed by SqlStorage so fresh test DBs
-// never share entries. Invalidated synchronously in putSetting(), so reads cost 0 SQLite rows while staying fresh.
+// never share entries. Invalidated synchronously in putSetting(), and after every write in the Db's write lock
+// (src/server/db.ts), which also covers a plugin that writes the table with its own SQL. Reads between writes cost
+// 0 SQLite rows while staying fresh.
 const publicSettingsCache = new WeakMap<SqlStorage, Record<string, unknown>>()
 
 export function invalidatePublicSettings(sql: SqlStorage): void {
