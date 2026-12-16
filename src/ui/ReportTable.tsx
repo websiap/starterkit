@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 export type ReportColumn = {
   id: string
@@ -36,7 +37,7 @@ export type ReportRow = {
  * an amount calls `onCellClick` (drill down to the ledger). `format` writes the amounts (negatives in parentheses,
  * as statements usually do, is the caller's choice).
  */
-export function ReportTable({ columns, rows, format, onCellClick, labelHeader = 'Akun', totalPrefix = 'Total', empty = 'Tidak ada data untuk periode ini.', className }: {
+export function ReportTable({ columns, rows, format, onCellClick, labelHeader = t('Akun'), totalPrefix = t('Total'), empty = t('Tidak ada data untuk periode ini.'), className }: {
   columns: ReportColumn[]
   rows: ReportRow[]
   format: (value: number, column: ReportColumn) => string
@@ -58,7 +59,7 @@ export function ReportTable({ columns, rows, format, onCellClick, labelHeader = 
         style={{ paddingLeft: `${0.75 + depth * 1.25}rem` }}>
         <span className="inline-flex min-w-0 items-center gap-1.5">
           {options.group && <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground print:hidden" aria-expanded={isOpen(row)}
-            aria-label={isOpen(row) ? 'Lipat' : 'Buka'} onClick={() => setOpen({ ...open, [row.id]: !isOpen(row) })}>
+            aria-label={isOpen(row) ? t('Lipat') : t('Buka')} onClick={() => setOpen({ ...open, [row.id]: !isOpen(row) })}>
             {isOpen(row) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </button>}
           {row.code && !options.total && <span className="text-muted-foreground tabular-nums whitespace-nowrap">{row.code}</span>}
@@ -106,7 +107,7 @@ export function ReportTable({ columns, rows, format, onCellClick, labelHeader = 
 }
 
 /** The statement as cells for CopyTsv: indentation as leading spaces, group totals included, amounts formatted. */
-export function reportCells(columns: ReportColumn[], rows: ReportRow[], format: (value: number, column: ReportColumn) => string, labelHeader = 'Akun', totalPrefix = 'Total'): string[][] {
+export function reportCells(columns: ReportColumn[], rows: ReportRow[], format: (value: number, column: ReportColumn) => string, labelHeader = t('Akun'), totalPrefix = t('Total')): string[][] {
   const text = (row: ReportRow) => row.text ?? (typeof row.label === 'string' ? row.label : row.id)
   const cells: string[][] = [[labelHeader, ...columns.map((column) => column.label ?? (typeof column.header === 'string' ? column.header : column.id))]]
   const amounts = (row: ReportRow) => columns.map((column) => {

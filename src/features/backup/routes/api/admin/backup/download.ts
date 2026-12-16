@@ -4,6 +4,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { isBackupMode } from '@/features/backup/contract'
+import { t } from '@/locale'
 
 /**
  * Opened by the browser itself (a link click), so the download streams to disk. Errors before the
@@ -12,7 +13,7 @@ import { isBackupMode } from '@/features/backup/contract'
 export const GET: Handler<Env> = async c => {
   // Checked before the ticket is redeemed, so a bad mode does not use the ticket up.
   const mode = c.req.query('mode') ?? 'full'
-  if (!isBackupMode(mode)) return c.json({ error: 'Mode backup tidak dikenal.' }, 400)
+  if (!isBackupMode(mode)) return c.json({ error: t('Mode backup tidak dikenal.') }, 400)
   const result = await database(c.env).startBackup(sessionToken(c), c.req.query('ticket') ?? null, mode)
   if ('error' in result) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
   return new Response(result.stream, {

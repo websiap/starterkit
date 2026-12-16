@@ -11,6 +11,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { guessMapping, type ImportField, type ImportIssue, type ImportRecord } from '@/ui/paste/mapping'
 import { parsePaste, toTsv } from '@/ui/paste/parse'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 /**
  * Import by pasting cells copied from Excel or Google Sheets, in four steps: paste, match columns to fields (guessed
@@ -48,7 +49,7 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
 
   const cells = useMemo(() => parsePaste(text), [text])
   const width = Math.max(0, ...cells.map((row) => row.length))
-  const headers = hasHeader && cells[0] ? Array.from({ length: width }, (_, i) => cells[0]![i] || `Kolom ${i + 1}`) : Array.from({ length: width }, (_, i) => `Kolom ${i + 1}`)
+  const headers = hasHeader && cells[0] ? Array.from({ length: width }, (_, i) => cells[0]![i] || t('Kolom {number}', { number: i + 1 })) : Array.from({ length: width }, (_, i) => t('Kolom {number}', { number: i + 1 }))
   const body = hasHeader ? cells.slice(1) : cells
   const records = useMemo(() => body.map((row) => Object.fromEntries(fields.map((field) => {
     const index = mapping[field.id]
@@ -69,8 +70,8 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
   }
 
   function toMap() {
-    if (!body.length) return setError('Tidak ada baris data. Tempel judul kolom dan datanya.')
-    if (body.length > maxRows) return setError(`Maksimal ${maxRows} baris sekali impor; yang ditempel ${body.length}. Bagi jadi beberapa kali.`)
+    if (!body.length) return setError(t('Tidak ada baris data. Tempel judul kolom dan datanya.'))
+    if (body.length > maxRows) return setError(t('Maksimal {maxRows} baris sekali impor; yang ditempel {length}. Bagi jadi beberapa kali.', { maxRows, length: body.length }))
     setError(null)
     setMapping(guessMapping(fields, headers))
     setStep('map')
@@ -85,7 +86,7 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
       setIssues(found.map((issue) => ({ ...issue, row: rows[issue.row]?.row ?? issue.row })))
       setStep('preview')
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Gagal memeriksa data.')
+      setError(problem instanceof Error ? problem.message : t('Gagal memeriksa data.'))
     } finally { setBusy(false) }
   }
 
@@ -96,7 +97,7 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
       setStep('done')
       onDone?.()
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Gagal menyimpan.')
+      setError(problem instanceof Error ? problem.message : t('Gagal menyimpan.'))
     } finally { setBusy(false) }
   }
 
@@ -104,8 +105,8 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
     if (!example) return
     try {
       await navigator.clipboard.writeText(toTsv(example))
-      toast.success('Contoh disalin. Tempel di Excel atau Google Sheets, isi, lalu salin kembali ke sini.')
-    } catch { toast.error('Gagal menyalin contoh.') }
+      toast.success(t('Contoh disalin. Tempel di Excel atau Google Sheets, isi, lalu salin kembali ke sini.'))
+    } catch { toast.error(t('Gagal menyalin contoh.')) }
   }
 
   const issueAt = (row: number, field?: string) => issues.find((issue) => issue.row === row && issue.field === field)
@@ -115,10 +116,10 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
     <SheetContent className="w-full gap-0 p-0 sm:max-w-4xl">
       <SheetHeader className="border-b">
         <SheetTitle>{title}</SheetTitle>
-        <SheetDescription>{description ?? 'Salin sel dari Excel atau Google Sheets, lalu tempel di sini.'}</SheetDescription>
+        <SheetDescription>{description ?? t('Salin sel dari Excel atau Google Sheets, lalu tempel di sini.')}</SheetDescription>
         <ol className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs">
           {(['paste', 'map', 'preview', 'done'] as const).map((id, index) => <li key={id} className={cn('text-muted-foreground', step === id && 'font-medium text-foreground')}>
-            {index + 1}. {{ paste: 'Tempel', map: 'Cocokkan kolom', preview: 'Periksa', done: 'Selesai' }[id]}
+            {index + 1}. {{ paste: t('Tempel'), map: t('Cocokkan kolom'), preview: t('Periksa'), done: t('Selesai') }[id]}
           </li>)}
         </ol>
       </SheetHeader>
@@ -128,23 +129,23 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
 
         {step === 'paste' && <>
           <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={12} autoFocus spellCheck={false}
-            placeholder={'Tempel di sini (Ctrl/⌘+V).\n\nBaris pertama berisi judul kolom, misalnya:\n' + fields.map((field) => field.label).join('\t')}
+            placeholder={`${t('Tempel di sini (Ctrl/⌘+V).')}\n\n${t('Baris pertama berisi judul kolom, misalnya:')}\n` + fields.map((field) => field.label).join('\t')}
             className="font-mono text-xs whitespace-pre" />
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <label className="flex items-center gap-2"><Checkbox checked={hasHeader} onCheckedChange={(value) => setHasHeader(value === true)} />Baris pertama adalah judul kolom</label>
-            <span className="text-muted-foreground">{cells.length ? `${body.length} baris, ${width} kolom` : 'Belum ada data'}</span>
+            <label className="flex items-center gap-2"><Checkbox checked={hasHeader} onCheckedChange={(value) => setHasHeader(value === true)} />{t('Baris pertama adalah judul kolom')}</label>
+            <span className="text-muted-foreground">{cells.length ? t('{length} baris, {width} kolom', { length: body.length, width }) : t('Belum ada data')}</span>
           </div>
           <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-            <p className="font-medium">Kolom yang dibaca</p>
+            <p className="font-medium">{t('Kolom yang dibaca')}</p>
             <ul className="mt-1 grid gap-x-6 gap-y-0.5 text-muted-foreground sm:grid-cols-2">
               {fields.map((field) => <li key={field.id}>{field.label}{field.required && <span className="text-destructive"> *</span>}{field.hint && <span className="text-xs"> — {field.hint}</span>}</li>)}
             </ul>
-            {example && <Button type="button" variant="link" size="sm" className="mt-1 h-auto px-0" onClick={copyExample}><Copy />Salin contoh untuk diisi di spreadsheet</Button>}
+            {example && <Button type="button" variant="link" size="sm" className="mt-1 h-auto px-0" onClick={copyExample}><Copy />{t('Salin contoh untuk diisi di spreadsheet')}</Button>}
           </div>
         </>}
 
         {step === 'map' && <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Pilih kolom tempelan untuk setiap isian. Yang bertanda * wajib.</p>
+          <p className="text-sm text-muted-foreground">{t('Pilih kolom tempelan untuk setiap isian. Yang bertanda * wajib.')}</p>
           <div className="divide-y rounded-lg border">
             {fields.map((field) => <div key={field.id} className="grid items-center gap-2 p-3 sm:grid-cols-[1fr_16rem]">
               <div>
@@ -155,7 +156,7 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
                 onValueChange={(value) => setMapping({ ...mapping, [field.id]: value === NONE ? null : Number(value) })}>
                 <SelectTrigger className="w-full" aria-label={field.label}><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>— Tidak diisi —</SelectItem>
+                  <SelectItem value={NONE}>{t('— Tidak diisi —')}</SelectItem>
                   {headers.map((header, index) => <SelectItem key={index} value={String(index)}>{header}{body[0]?.[index] ? <span className="text-muted-foreground"> · {body[0][index]}</span> : null}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -165,19 +166,19 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
 
         {step === 'preview' && <div className="space-y-3">
           {blocking.length
-            ? <Alert variant="destructive"><AlertCircle /><AlertDescription>{new Set(blocking.map((issue) => issue.row)).size} baris bermasalah. Perbaiki di spreadsheet lalu tempel ulang, atau lewati baris itu.</AlertDescription></Alert>
-            : <Alert><CheckCircle2 /><AlertDescription>{included.length} baris siap disimpan.</AlertDescription></Alert>}
+            ? <Alert variant="destructive"><AlertCircle /><AlertDescription>{t('{count} baris bermasalah. Perbaiki di spreadsheet lalu tempel ulang, atau lewati baris itu.', { count: new Set(blocking.map((issue) => issue.row)).size })}</AlertDescription></Alert>
+            : <Alert><CheckCircle2 /><AlertDescription>{t('{count} baris siap disimpan.', { count: included.length })}</AlertDescription></Alert>}
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs text-muted-foreground">
-                <tr><th className="w-10 p-2 text-left">Ikut</th><th className="w-10 p-2 text-right">#</th>{fields.map((field) => <th key={field.id} className="p-2 text-left font-medium whitespace-nowrap">{field.label}</th>)}</tr>
+                <tr><th className="w-10 p-2 text-left">{t('Ikut')}</th><th className="w-10 p-2 text-right">#</th>{fields.map((field) => <th key={field.id} className="p-2 text-left font-medium whitespace-nowrap">{field.label}</th>)}</tr>
               </thead>
               <tbody>
                 {records.map((record, row) => {
                   const skip = excluded.has(row)
                   const general = rowIssue(row)
                   return <tr key={row} className={cn('border-t align-top', skip && 'opacity-40')}>
-                    <td className="p-2"><Checkbox checked={!skip} aria-label={`Ikutkan baris ${row + 1}`} onCheckedChange={(value) => {
+                    <td className="p-2"><Checkbox checked={!skip} aria-label={t('Ikutkan baris {row}', { row: row + 1 })} onCheckedChange={(value) => {
                       const next = new Set(excluded)
                       if (value === true) next.delete(row); else next.add(row)
                       setExcluded(next)
@@ -206,25 +207,25 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
 
       <SheetFooter className="flex-row items-center justify-between border-t">
         <div>
-          {(step === 'map' || step === 'preview') && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setError(null); setStep(step === 'preview' ? 'map' : 'paste') }}>Kembali</Button>}
+          {(step === 'map' || step === 'preview') && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setError(null); setStep(step === 'preview' ? 'map' : 'paste') }}>{t('Kembali')}</Button>}
         </div>
         <div className="flex gap-2">
-          {step !== 'done' && <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>Batal</Button>}
-          {step === 'paste' && <Button type="button" disabled={!cells.length} onClick={toMap}><ClipboardPaste />Lanjut</Button>}
-          {step === 'map' && <Button type="button" disabled={busy || missing.length > 0} title={missing.length ? `Belum dipilih: ${missing.map((f) => f.label).join(', ')}` : undefined} onClick={() => check()}>
-            {busy && <Loader2 className="animate-spin" />}Periksa
+          {step !== 'done' && <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>{t('Batal')}</Button>}
+          {step === 'paste' && <Button type="button" disabled={!cells.length} onClick={toMap}><ClipboardPaste />{t('Lanjut')}</Button>}
+          {step === 'map' && <Button type="button" disabled={busy || missing.length > 0} title={missing.length ? t('Belum dipilih: {fields}', { fields: missing.map((f) => f.label).join(', ') }) : undefined} onClick={() => check()}>
+            {busy && <Loader2 className="animate-spin" />}{t('Periksa')}
           </Button>}
           {step === 'preview' && <>
             {blocking.length > 0 && <Button type="button" variant="outline" disabled={busy} onClick={() => {
               const next = new Set([...excluded, ...blocking.map((issue) => issue.row)])
               setExcluded(next)
               void check(next)
-            }}>Lewati baris bermasalah</Button>}
-            <Button type="button" disabled={busy || blocking.length > 0 || !included.length} onClick={save}>{busy && <Loader2 className="animate-spin" />}Simpan {included.length} baris</Button>
+            }}>{t('Lewati baris bermasalah')}</Button>}
+            <Button type="button" disabled={busy || blocking.length > 0 || !included.length} onClick={save}>{busy && <Loader2 className="animate-spin" />}{t('Simpan {count} baris', { count: included.length })}</Button>
           </>}
           {step === 'done' && <>
-            <Button type="button" variant="outline" onClick={reset}>Impor lagi</Button>
-            <Button type="button" onClick={() => close(false)}>Tutup</Button>
+            <Button type="button" variant="outline" onClick={reset}>{t('Impor lagi')}</Button>
+            <Button type="button" onClick={() => close(false)}>{t('Tutup')}</Button>
           </>}
         </div>
       </SheetFooter>
