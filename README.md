@@ -28,7 +28,7 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 - **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
 - **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
 
-UI text and API error messages are in Indonesian. Code and docs are in English.
+UI text and API error messages are in Indonesian, or in Malay (Malaysia) with `locale: 'ms-MY'` in a project ([Language](#language)). Code and docs are in English.
 
 Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it). The steps of a project (start it, write its spec, prototype, plan, build a plugin, hand off, sync, release) are agent skills in `.agents/skills/websiap-*/SKILL.md`; see [Agent skills](#agent-skills).
 
@@ -124,6 +124,7 @@ src/
     app/  admin/             React pages for /app or /admin
     public/                  Hono JSX views for public pages
     *.test.ts                The plugin's tests
+  locale/                    t(): the starter's text in the project's language (ms-MY.ts: the Malay catalog)
   ui/                        Shared React code for both SPAs
     Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
     pages.ts                 SPA pages and sidebar entries collected from the plugins
@@ -139,7 +140,7 @@ src/
     FormPage.tsx             A full-page form with a sticky action bar (Simpan + menu, Simpan draf), Ctrl/⌘+Enter, unsaved guard
     line-editor/             LineEditor: editable rows (journal lines, invoice items) with keyboard moves, paste, cards on a phone
     Combobox.tsx             Searchable picker with async search and "+ Buat «text»"
-    NumberInput.tsx          Integer field shown in Indonesian notation (number.ts: formatNumber, parseNumber on scaled integers)
+    NumberInput.tsx          Integer field shown in the locale's notation, 1.234,5 or 1,234.5 (number.ts: formatNumber, parseNumber on scaled integers)
     PeriodPicker.tsx         Date range with presets that follow a fiscal year (period.ts: presetRange, todayIn, formatRange)
     ReportTable.tsx          Financial statement table: nested groups, totals, clickable amounts (reportCells for copying)
     paste/                   parsePaste/toTsv (cells from Excel or Google Sheets) and PasteImport, an import by pasting
@@ -326,6 +327,22 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recove
 ```
 
 A project that signs in by email sets `ADMIN_EMAIL` instead of `ADMIN_USERNAME`. This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
+
+## Language
+
+The starter's own screens, API errors, and emails are in Indonesian. A project for Malaysia gets them in Malay:
+
+```ts
+// src/project/config.ts
+export default { appName: 'Nicostore', locale: 'ms-MY' } satisfies ProjectConfig
+```
+
+- `locale` is fixed at build time (restart `bun run dev` after changing it). It also sets `<html lang>`, the dates, and the number notation (`1,234.50` instead of `1.234,50`, also in `NumberInput`). There is no language switcher. The time zone and the currency do not follow it.
+- In the starter's source, the Indonesian text is the key: `t('Simpan')` from `@/locale`, `t('Hapus {name}?', { name })` with a variable, `rich(...)` (`src/ui/rich.tsx`) with an element inside the sentence. The Malay is in `src/locale/ms-MY.ts`; a build without it does not carry the file.
+- `tests/locale.test.ts` fails when a text has no Malay, when a translation is no longer used, and when common Indonesian words appear outside `t`. Tests always run in Indonesian, also in a project with another locale.
+- A project writes its own text directly in its language, without `t`.
+
+Why it works this way: `docs/decisions/0004-build-time-locale.md`.
 
 ## Settings
 
@@ -644,6 +661,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
+| The language of the starter's screens, errors, and emails | `locale: 'ms-MY'` in `src/project/config.ts` ([Language](#language)) |
 | Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |

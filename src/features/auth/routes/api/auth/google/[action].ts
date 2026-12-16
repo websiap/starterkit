@@ -3,6 +3,7 @@ import { getCookie, setCookie } from 'hono/cookie'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 import { clientKey, sessionCookie } from '@/features/auth/http'
+import { t } from '@/locale'
 
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
 const safeNext = (value: string | undefined) => value && /^\/(?![/\\])[^\\\s]*$/.test(value) ? value : '/login'
@@ -12,7 +13,7 @@ export const GET: Handler<Env> = async c => {
   c.header('Referrer-Policy', 'no-referrer')
   const db = database(c.env)
   const config = await db.authGoogleConfig()
-  if (!config) return c.json({ error: 'Login Google tidak tersedia.' }, 404)
+  if (!config) return c.json({ error: t('Login Google tidak tersedia.') }, 404)
   const { id, secret } = config
   const action = c.req.param('action')
   if (action !== 'start' && action !== 'callback') return c.notFound()
