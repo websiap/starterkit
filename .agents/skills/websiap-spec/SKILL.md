@@ -29,7 +29,7 @@ description: Write or change a websiap project's requirements in docs/<project>/
 
 ## Rules
 
-- SPEC, PLAN, and code use English; UI text, error messages, the prototypes, and `spec-interactive.html` use Indonesian.
+- SPEC, PLAN, and code use English; UI text, error messages, the prototypes, and `spec-interactive.html` use the app's language: Indonesian, unless the app is for Malaysia (`locale: 'ms-MY'`, which also puts the starter's own screens in Malay). Say which in **Scope**.
 - A requirement that needs a starter change (a filter or slot) says so; it is built on the starter first.
 - Do not plan a check the starter or another project already proves.
 - Keep it short: a rule appears once, in the feature it belongs to.

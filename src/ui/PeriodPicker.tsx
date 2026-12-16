@@ -7,6 +7,7 @@ import { Label } from '@/ui/components/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/popover'
 import { PERIOD_LABELS, PERIOD_PRESETS, detectPreset, formatRange, presetRange, todayIn, type DateRange } from '@/ui/period'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 /**
  * A date range for a report or list: presets (this month, last quarter, this fiscal year …) or two dates. `today`
@@ -43,10 +44,10 @@ export function PeriodPicker({ value, onChange, today, fiscalStartMonth = 1, pre
         <form className="space-y-3 p-3" onSubmit={(event) => { event.preventDefault(); if (!invalid) { onChange(draft); setOpen(false) } }}>
           <p className="text-sm font-medium">{PERIOD_LABELS.custom}</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-1">
-            <div className="space-y-1"><Label htmlFor="period-from" className="text-xs">Dari</Label><Input id="period-from" type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => setDraft({ ...draft, from: event.target.value })} /></div>
-            <div className="space-y-1"><Label htmlFor="period-to" className="text-xs">Sampai</Label><Input id="period-to" type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => setDraft({ ...draft, to: event.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="period-from" className="text-xs">{t('Dari')}</Label><Input id="period-from" type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => setDraft({ ...draft, from: event.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="period-to" className="text-xs">{t('Sampai')}</Label><Input id="period-to" type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => setDraft({ ...draft, to: event.target.value })} /></div>
           </div>
-          <Button type="submit" size="sm" className="w-full" disabled={invalid}>Terapkan</Button>
+          <Button type="submit" size="sm" className="w-full" disabled={invalid}>{t('Terapkan')}</Button>
         </form>
       </div>
     </PopoverContent>
