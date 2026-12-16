@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pembayaran · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pembayaran" data-title="Pembayaran" data-roles="admin" class="space-y-6"></main>
+<script>
+const pay = () => S.db.payment
+const set = (fn) => { fn(); S.save(); render() }
+function addBank() {
+  const v = (id) => document.getElementById(id).value.trim()
+  if (!v('bank') || !v('number') || !v('owner')) return P.toast('Bank, nomor rekening, dan nama pemilik wajib diisi.', 'error')
+  if (pay().banks.length >= 10) return P.toast('Maksimal 10 rekening.', 'error')
+  set(() => pay().banks.push({ bank: v('bank'), number: v('number'), name: v('owner') }))
+}
+function render() {
+  const p = pay()
+  const card = (title, inner) => `<section class="max-w-2xl space-y-4 rounded-xl border bg-card p-5"><h2 class="font-semibold">${title}</h2>${inner}</section>`
+  const check = (on, label, js) => `<label class="flex gap-2 text-sm"><input type="checkbox" ${on ? 'checked' : ''} onchange="${js}">${label}</label>`
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Pembayaran', 'Uang masuk langsung ke akun Duitku atau rekening Anda.')}
+    ${card('Duitku (otomatis)', `${check(p.duitku.on, 'Terima QRIS, virtual account, dan e-wallet', 'set(()=>pay().duitku.on=this.checked)')}
+      ${UI.field('Merchant Code', `<input class="input" value="${S.esc(p.duitku.merchant)}">`)}
+      ${UI.field('API Key', '<input class="input" type="password" placeholder="Tersimpan, isi untuk mengganti">')}
+      ${UI.field('Mode', `<select class="input" onchange="set(()=>pay().duitku.mode=this.value)"><option value="sandbox">Sandbox (uji coba)</option><option value="production" ${p.duitku.mode === 'production' ? 'selected' : ''}>Production</option></select>`)}
+      <button class="btn btn-outline" onclick="P.toast('Koneksi ke Duitku berhasil (simulasi).')">Tes koneksi</button>
+      <p class="text-xs text-muted-foreground">Pembayaran online minimal Rp10.000.</p>`)}
+    ${card('Transfer bank', `${p.banks.map((b, i) => `<div class="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm"><span><b>${S.esc(b.bank)}</b> ${S.esc(b.number)} a.n. ${S.esc(b.name)}</span><button class="btn btn-ghost btn-icon size-8" aria-label="Hapus rekening" onclick="set(()=>pay().banks.splice(${i},1))"><i data-lucide="trash-2"></i></button></div>`).join('')}
+      <div class="grid gap-2 sm:grid-cols-3"><input id="bank" class="input" placeholder="Bank" aria-label="Bank"><input id="number" class="input" placeholder="Nomor rekening" aria-label="Nomor rekening"><input id="owner" class="input" placeholder="Nama pemilik" aria-label="Nama pemilik"></div>
+      <button class="btn btn-outline" onclick="addBank()"><i data-lucide="plus"></i>Tambah rekening</button>
+      ${check(p.uniqueCode, 'Tambahkan kode unik (1 sampai 999) pada total transfer', 'set(()=>pay().uniqueCode=this.checked)')}`)}
+    ${card('Batas waktu dan email', `${UI.field('Pesanan belum dibayar kedaluwarsa setelah (jam)', `<input class="input" type="number" min="1" max="168" value="${p.expiryHours}" onchange="set(()=>pay().expiryHours=Math.min(168,Math.max(1,Number(this.value)||24)))">`, '1 jam sampai 7 hari.')}
+      ${check(S.db.mailReady, 'Email (SMTP) sudah diatur (simulasi). Tanpa email, toko tidak menerima pesanan.', 'set(()=>S.db.mailReady=this.checked)')}`)}`
+  P.icons()
+}
+</script>
+</body>
+</html>

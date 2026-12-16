@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beranda · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="beranda" data-title="Beranda" data-roles="admin" class="space-y-6"></main>
+<script>
+let days = 7
+function render() {
+  const paid = S.db.orders.filter((o) => o.status === 'paid')
+  const k = days === 7 ? 1 : 4
+  const stat = (label, value, icon) => `<div class="stat"><p class="flex items-center gap-2 text-sm text-muted-foreground"><i data-lucide="${icon}" class="size-4"></i>${label}</p><p class="text-2xl font-semibold">${value}</p></div>`
+  const todo = [['Email sudah diatur', S.db.mailReady, 'app-pembayaran.html'], ['Metode pembayaran aktif', S.db.payment.duitku.on || S.db.payment.banks.length > 0, 'app-pembayaran.html'], ['Produk pertama dibuat', S.db.products.some((p) => !p.deleted), 'app-halaman.html']]
+  const waiting = S.db.orders.filter((o) => o.status === 'reported').length
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Beranda', 'Ringkasan toko.', `<span class="tabs-list">${[7, 30].map((d) => `<button class="tabs-trigger" aria-selected="${days === d}" onclick="days=${d};render()">${d} hari</button>`).join('')}</span>`)}
+    <div class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4"><div class="min-w-0 flex-1"><p class="text-sm text-muted-foreground">Link toko Anda</p><a class="block truncate font-medium text-primary underline" href="toko.html">https://toko-dina.example.com</a></div>
+      <button class="btn btn-outline" onclick="navigator.clipboard?.writeText('https://toko-dina.example.com');P.toast('Link disalin.')"><i data-lucide="copy"></i>Salin</button>
+      <button class="btn btn-primary" onclick="P.toast('Membuka menu bagikan (simulasi).')"><i data-lucide="share-2"></i>Bagikan</button></div>
+    ${waiting ? `<a href="app-pesanan.html" class="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm"><i data-lucide="bell" class="size-4 text-warning"></i>${waiting} transfer menunggu konfirmasi Anda.</a>` : ''}
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">${stat('Dilihat', (342 * k).toLocaleString('id-ID'), 'eye')}${stat('Klik', (118 * k).toLocaleString('id-ID'), 'mouse-pointer-click')}${stat('Pesanan lunas', paid.length, 'package-check')}${stat('Pendapatan', S.rp(paid.reduce((a, o) => a + o.total, 0)), 'banknote')}</div>
+    <section class="space-y-2 rounded-xl border bg-card p-5"><h2 class="font-semibold">Mulai berjualan</h2>${todo.map(([label, done, href]) => `<a href="${href}" class="flex items-center gap-2 text-sm"><i data-lucide="${done ? 'circle-check' : 'circle'}" class="size-4 ${done ? 'text-success' : 'text-muted-foreground'}"></i>${label}</a>`).join('')}</section>`
+  P.icons()
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<script>
+let p, voucher = '', method = ''
+const val = (id) => document.getElementById(id)?.value ?? ''
+const form = () => ({
+  email: val('email'), name: val('name'), phone: val('phone'), qty: Number(val('qty') || 1), amount: P.digits(val('amount')),
+  answers: p.questions.map((_, i) => val('q' + i)), consent: document.getElementById('consent').checked, voucher, method,
+})
+
+// The summary follows the form; the "server" computes every amount.
+function summary() {
+  const box = document.getElementById('summary'), pay = document.getElementById('methods'), button = document.getElementById('buy')
+  try {
+    const q = S.quote(p, { qty: Number(val('qty') || 1), amount: P.digits(val('amount')), voucher })
+    const list = q.total ? S.methods(q.total) : []
+    if (!list.some((m) => m.id === method)) method = list[0]?.id ?? ''
+    box.innerHTML = `<div class="kv"><span>Subtotal</span><span>${S.rp(q.subtotal)}</span></div><div class="kv"><span>Diskon</span><span>- ${S.rp(q.discount)}</span></div>
+      ${method === 'transfer' && S.db.payment.uniqueCode ? '<div class="kv"><span>Kode unik</span><span>ditambahkan saat memesan</span></div>' : ''}
+      <div class="kv border-t font-semibold"><span>Total</span><span>${S.rp(q.total)}</span></div>`
+    pay.innerHTML = q.total ? list.map((m) => `<label class="flex items-center gap-3 rounded-lg border p-3 text-sm"><input type="radio" name="m" ${m.id === method ? 'checked' : ''} onchange="method='${m.id}';summary()">${m.label}</label>`).join('') || '<p class="text-sm text-[#b3382b]">Belum ada metode pembayaran.</p>' : '<p class="text-sm opacity-70">Gratis, tidak perlu pembayaran.</p>'
+    button.textContent = `${p.button} - ${q.total ? S.rp(q.total) : 'Gratis'}`
+  } catch (e) { box.innerHTML = `<p class="text-sm text-[#b3382b]">${S.esc(e.message)}</p>`; button.textContent = p.button }
+}
+
+function applyVoucher() {
+  try {
+    const code = val('voucher').trim()
+    if (code) S.quote(p, { qty: Number(val('qty') || 1), amount: P.digits(val('amount')), voucher: code })
+    voucher = code; summary(); if (code) P.toast('Voucher dipakai.')
+  } catch (e) { voucher = ''; summary(); P.toast(e.message, 'error') }
+}
+
+function buy() {
+  try {
+    const o = S.createOrder(p.id, form())
+    location.href = `pesanan.html?n=${o.number}&s=${o.secret}&baru=1`
+  } catch (e) { P.toast(e.message, 'error') }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  p = S.db.products.find((x) => x.code === PUB.q.get('code')) ?? S.db.products[0]
+  if (!S.productLive(p)) return PUB.frame('<div class="py-20 text-center"><h1 class="text-xl font-semibold">Halaman tidak ditemukan</h1><a class="underline" href="toko.html">Ke toko</a></div>')
+  const input = (id, label, type = 'text', attrs = '') => UI_field(label, `<input id="${id}" type="${type}" class="input" ${attrs}>`)
+  const UI_field = (label, html) => `<div class="space-y-1.5"><label class="label">${label}</label>${html}</div>`
+  PUB.frame(`
+    <a href="produk.html?code=${p.code}" class="inline-flex items-center gap-1 text-sm"><i data-lucide="arrow-left" class="size-4"></i>Kembali</a>
+    <div class="space-y-5 rounded-2xl bg-white p-5 text-[#1f2a24] shadow">
+      <h1 class="text-xl font-semibold">Checkout</h1>
+      <div class="flex items-center gap-3">${PUB.art(p.id, 'size-14 shrink-0 rounded-lg', 'file-down')}<div class="flex-1"><p class="font-medium leading-snug">${S.esc(p.title)}</p><p class="text-sm">${PUB.price(p)}</p></div>
+        <input id="qty" type="number" min="1" value="1" class="input w-16" aria-label="Jumlah" oninput="summary()"></div>
+      ${p.priceType === 'pwyw' ? input('amount', `Mau bayar berapa? (minimal ${S.rp(p.min)})`, 'text', `inputmode="numeric" value="${p.suggested}" oninput="summary()"`) : ''}
+      <h2 class="border-t pt-4 text-xs font-semibold uppercase opacity-60">Data pembeli</h2>
+      ${input('email', 'Email *', 'email', 'autocomplete="email"')}
+      ${p.askName !== 'off' ? input('name', 'Nama' + (p.askName === 'required' ? ' *' : '')) : ''}
+      ${p.askPhone !== 'off' ? input('phone', 'Nomor telepon' + (p.askPhone === 'required' ? ' *' : ''), 'tel') : ''}
+      ${p.questions.map((x, i) => input('q' + i, S.esc(x.label) + (x.required ? ' *' : ''))).join('')}
+      <div class="flex gap-2"><input id="voucher" class="input uppercase" placeholder="Kode voucher" aria-label="Kode voucher"><button class="btn btn-outline" onclick="applyVoucher()">Pakai</button></div>
+      <div id="summary"></div>
+      <div id="methods" class="space-y-2"></div>
+      <label class="flex gap-2 text-sm"><input id="consent" type="checkbox" class="mt-1">Saya setuju dengan syarat toko dan boleh dihubungi soal pesanan ini.</label>
+      <button id="buy" class="w-full py-3 font-semibold" style="${PUB.buttonCss()}" onclick="buy()"></button>
+      <p class="proto-note">Semua nominal dihitung server. Tanpa akun: cukup email.</p>
+    </div>`)
+  summary()
+})
+</script>
+</body>
+</html>

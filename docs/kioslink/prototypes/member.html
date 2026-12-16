@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Area Pembeli · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<script>
+let step = 'email'
+const card = (inner) => PUB.frame(`<a href="toko.html" class="inline-flex items-center gap-1 text-sm"><i data-lucide="arrow-left" class="size-4"></i>Toko</a><div class="space-y-4 rounded-2xl bg-white p-5 text-[#1f2a24] shadow">${inner}</div>`)
+function send() {
+  try { const message = S.requestCode(document.getElementById('email').value); step = 'code'; draw(); P.toast(message) } catch (e) { P.toast(e.message, 'error') }
+}
+function verify() {
+  try { S.verifyCode(document.getElementById('code').value); draw() } catch (e) { P.toast(e.message, 'error') }
+}
+function logout() { S.ui.buyer = null; S.saveUi(); step = 'email'; draw() }
+function download() { P.toast('Unduhan dimulai (simulasi).') }
+
+function draw() {
+  const email = S.ui.buyer
+  if (!email && step === 'email') return card(`<h1 class="text-xl font-semibold">Pembelian Saya</h1><p class="text-sm opacity-70">Masuk dengan email yang dipakai saat membeli. Tidak perlu kata sandi.</p>
+    <input id="email" type="email" class="input" placeholder="email@contoh.com" aria-label="Email" value="${S.esc(PUB.q.get('email') ?? 'budi@example.com')}">
+    <button class="w-full py-3 font-semibold" style="${PUB.buttonCss()}" onclick="send()">Kirim Kode</button>`)
+  if (!email) return card(`<h1 class="text-xl font-semibold">Masukkan kode</h1><p class="text-sm opacity-70">Kode 6 angka berlaku 10 menit.</p>
+    <input id="code" inputmode="numeric" maxlength="6" class="input text-center text-2xl tracking-[.4em]" aria-label="Kode">
+    <button class="w-full py-3 font-semibold" style="${PUB.buttonCss()}" onclick="verify()">Masuk</button>
+    <button class="w-full text-sm underline" onclick="step='email';draw()">Ganti email</button>
+    <p class="proto-note">${S.ui.code?.code ? `Simulasi email: kode Anda <b>${S.ui.code.code}</b>` : 'Email ini tidak punya pesanan, jadi tidak ada kode yang dikirim. Pesan di layar tetap sama.'}</p>`)
+  const mine = S.db.orders.filter((o) => o.email === email)
+  card(`<div class="flex items-center justify-between gap-2"><h1 class="text-xl font-semibold">Pembelian Saya</h1><button class="btn btn-ghost btn-sm" onclick="logout()"><i data-lucide="log-out"></i>Keluar</button></div>
+    <p class="text-sm opacity-70">${S.esc(email)}</p>
+    ${mine.map((o) => `<div class="space-y-2 rounded-xl border p-3"><div class="flex items-start justify-between gap-2"><p class="font-medium leading-snug">${S.esc(o.title)}</p>${S.badge(o.status)}</div>
+      <p class="text-xs opacity-60">${o.number}</p>
+      ${o.status === 'paid' ? (S.productById(o.productId)?.files ?? []).map((f) => f.kind === 'link' ? `<a class="btn btn-outline w-full" href="${S.esc(f.url)}" target="_blank" rel="noopener"><i data-lucide="external-link"></i>${S.esc(f.name)}</a>` : `<button class="btn btn-outline w-full" onclick="download()"><i data-lucide="download"></i>${S.esc(f.name)}</button>`).join('')
+        : `<a class="btn btn-outline w-full" href="pesanan.html?n=${o.number}&s=${o.secret}">Lihat pesanan</a>`}</div>`).join('') || '<p class="py-6 text-center text-sm opacity-60">Belum ada pembelian.</p>'}`)
+}
+document.addEventListener('DOMContentLoaded', draw)
+</script>
+</body>
+</html>

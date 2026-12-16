@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Produk · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const p = S.db.products.find((x) => x.code === PUB.q.get('code')) ?? S.db.products[0]
+  if (!S.productLive(p)) return PUB.frame('<div class="py-20 text-center"><h1 class="text-xl font-semibold">Halaman tidak ditemukan</h1><a class="underline" href="toko.html">Ke toko</a></div>')
+  const shown = S.db.vouchers.filter((v) => v.shown && (!v.productIds.length || v.productIds.includes(p.id)) && p.price > 0)
+  const open = S.db.mailReady && p.stock !== 0
+  PUB.frame(`
+    <a href="toko.html" class="inline-flex items-center gap-1 text-sm"><i data-lucide="arrow-left" class="size-4"></i>Toko</a>
+    <div class="overflow-hidden rounded-2xl bg-white text-[#1f2a24] shadow">
+      ${PUB.art(p.id, 'h-52', 'book-open')}
+      <div class="space-y-3 p-5">
+        <h1 class="text-xl font-semibold">${S.esc(p.title)}</h1>
+        <p>${PUB.price(p)}</p>
+        ${p.stock !== null ? `<p class="text-sm opacity-70">${p.stock ? `Sisa ${p.stock}` : 'Stok habis'}</p>` : ''}
+        <h2 class="border-t pt-3 text-xs font-semibold uppercase opacity-60">Deskripsi</h2>
+        <p class="whitespace-pre-line text-sm">${S.esc(p.description)}</p>
+        ${shown.map((v) => `<p class="rounded-lg border border-dashed p-3 text-sm">Pakai voucher <b>${v.code}</b> untuk ${v.type === 'persen' ? v.value + '%' : S.rp(v.value)} potongan.</p>`).join('')}
+      </div>
+    </div>
+    ${open ? `<a href="checkout.html?code=${p.code}" class="sticky bottom-4 block py-3 text-center font-semibold" style="${PUB.buttonCss()}">${S.esc(p.button)}</a>`
+      : `<p class="rounded-xl bg-white p-3 text-center text-sm text-[#b3382b]">${p.stock === 0 ? 'Stok habis' : 'Toko belum menerima pesanan.'}</p>`}`)
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Produk Digital · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="halaman" data-title="Produk Digital" data-roles="admin" class="space-y-6"></main>
+<script>
+const params = new URLSearchParams(location.search)
+const pageId = Number(params.get('page')) || 1
+let p
+const val = (id) => document.getElementById(id)?.value ?? ''
+const num = (id) => val(id) === '' ? null : P.digits(val(id))
+
+// Keeps what is typed when the form is drawn again (a file added, the price type switched).
+function read() {
+  if (!document.getElementById('title')) return
+  Object.assign(p, {
+    title: val('title'), description: val('description'), price: P.digits(val('price')), compare: num('compare'), min: P.digits(val('min')), suggested: P.digits(val('suggested')),
+    stock: num('stock'), maxPerOrder: num('max'), button: val('button') || 'Beli Sekarang', from: val('from'), until: val('until'), success: val('success'), layout: val('layout'), askName: val('askName'), askPhone: val('askPhone'),
+  })
+  p.files.forEach((f, i) => { f.name = val('fname' + i); if (f.kind === 'link') f.url = val('furl' + i) })
+  p.questions.forEach((q, i) => { q.label = val('ql' + i); q.required = document.getElementById('qr' + i).checked })
+}
+const redraw = (fn) => { read(); fn(); render() }
+
+function render() {
+  if (!p) {
+    const found = S.productById(Number(params.get('id')))
+    p = found ? structuredClone(found) : { title: '', description: '', priceType: 'fixed', price: 0, compare: null, min: 0, suggested: 0, stock: null, maxPerOrder: null, button: 'Beli Sekarang', success: '', layout: 'default', from: '', until: '', files: [], askName: 'required', askPhone: 'off', questions: [] }
+  }
+  const input = (id, label, value, attrs = '', hint = '') => UI.field(label, `<input id="${id}" class="input" value="${S.esc(value ?? '')}" ${attrs}>`, hint)
+  const select = (id, label, value, options) => UI.field(label, `<select id="${id}" class="input">${options.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select>`)
+  const card = (title, inner) => `<section class="space-y-4 rounded-xl border bg-card p-5"><h2 class="font-semibold">${title}</h2>${inner}</section>`
+  const files = p.files.map((f, i) => `<div class="flex flex-wrap items-center gap-2 rounded-lg border p-2"><span class="badge badge-secondary">${f.kind === 'upload' ? 'File' : 'Link'}</span>
+      <input id="fname${i}" class="input flex-1 basis-40" placeholder="Nama" aria-label="Nama" value="${S.esc(f.name)}">
+      ${f.kind === 'link' ? `<input id="furl${i}" class="input flex-[2] basis-52" placeholder="https://" aria-label="Alamat" value="${S.esc(f.url ?? '')}">` : ''}
+      <button class="btn btn-ghost btn-icon size-8" aria-label="Hapus file" onclick="redraw(()=>p.files.splice(${i},1))"><i data-lucide="trash-2"></i></button></div>`).join('')
+  document.getElementById('page').innerHTML = `
+    ${UI.head(p.id ? 'Ubah Produk Digital' : 'Tambah Produk Digital', 'Urutan isian mengikuti SPEC 7.')}
+    <div class="max-w-2xl space-y-4">
+      ${card('Rincian', `${UI.field('Gambar', '<input type="file" accept="image/*" class="input">', 'Maksimal 2 MB.')}
+        ${input('title', 'Judul', p.title, 'maxlength="100"')}
+        ${UI.field('Deskripsi', `<textarea id="description" class="textarea min-h-28">${S.esc(p.description)}</textarea>`)}`)}
+      ${card('File atau link', `${files || '<p class="text-sm text-muted-foreground">Belum ada file.</p>'}
+        <div class="flex flex-wrap gap-2"><label class="btn btn-outline cursor-pointer"><i data-lucide="upload"></i>Unggah file<input type="file" class="hidden" onchange="upload(this)"></label>
+        <button class="btn btn-outline" onclick="redraw(()=>p.files.push({kind:'link',name:'',url:''}))"><i data-lucide="link"></i>Tambah link</button></div>
+        <p class="text-xs text-muted-foreground">Maksimal 10, ukuran file unggahan maksimal 25 MB.</p>`)}
+      ${card('Harga', `<span class="tabs-list">${[['fixed', 'Harga tetap'], ['pwyw', 'Bayar sesukamu']].map(([v, t]) => `<button class="tabs-trigger" aria-selected="${p.priceType === v}" onclick="redraw(()=>p.priceType='${v}')">${t}</button>`).join('')}</span>
+        <div class="grid gap-4 sm:grid-cols-2">${p.priceType === 'fixed'
+          ? input('price', 'Harga (Rp)', p.price, 'inputmode="numeric"', '0 untuk gratis.') + input('compare', 'Harga coret (opsional)', p.compare, 'inputmode="numeric"')
+          : input('min', 'Minimal (Rp)', p.min, 'inputmode="numeric"') + input('suggested', 'Saran (Rp)', p.suggested, 'inputmode="numeric"')}</div>`)}
+      ${card('Jumlah dan tombol', `<div class="grid gap-4 sm:grid-cols-2">${input('stock', 'Stok', p.stock, 'inputmode="numeric"', 'Kosong berarti tanpa batas.')}${input('max', 'Maksimal per pesanan', p.maxPerOrder, 'inputmode="numeric"')}
+        ${input('button', 'Teks tombol', p.button)}${select('layout', 'Tata letak blok', p.layout, [['default', 'Biasa'], ['grid', 'Grid'], ['besar', 'Gambar besar'], ['ringkas', 'Ringkas']])}</div>`)}
+      ${card('Lanjutan', `<div class="grid gap-4 sm:grid-cols-2">${input('from', 'Tayang mulai', p.from, 'type="date"')}${input('until', 'Sampai', p.until, 'type="date"')}</div>
+        ${UI.field('Pesan setelah membeli', `<textarea id="success" class="textarea">${S.esc(p.success)}</textarea>`)}`)}
+      ${card('Pertanyaan untuk pembeli', `<div class="grid gap-4 sm:grid-cols-2">${select('askName', 'Nama', p.askName, [['required', 'Wajib'], ['on', 'Boleh kosong'], ['off', 'Tidak ditanya']])}${select('askPhone', 'Nomor telepon', p.askPhone, [['required', 'Wajib'], ['on', 'Boleh kosong'], ['off', 'Tidak ditanya']])}</div>
+        ${p.questions.map((q, i) => `<div class="flex flex-wrap items-center gap-2"><input id="ql${i}" class="input flex-1 basis-48" value="${S.esc(q.label)}" aria-label="Pertanyaan"><label class="label"><input id="qr${i}" type="checkbox" ${q.required ? 'checked' : ''}>Wajib</label><button class="btn btn-ghost btn-icon size-8" aria-label="Hapus pertanyaan" onclick="redraw(()=>p.questions.splice(${i},1))"><i data-lucide="trash-2"></i></button></div>`).join('')}
+        ${p.questions.length < 5 ? `<button class="btn btn-outline btn-sm" onclick="redraw(()=>p.questions.push({label:'',required:false}))"><i data-lucide="plus"></i>Tambah pertanyaan</button>` : ''}`)}
+      <div class="flex justify-end gap-2"><a class="btn btn-outline" href="app-halaman.html">Batal</a><button class="btn btn-primary" onclick="save()">${p.id ? 'Simpan' : 'Tambah Produk'}</button></div>
+    </div>`
+  P.icons()
+}
+function upload(el) {
+  const file = el.files[0]
+  if (!file) return
+  if (file.size > 25 * 1024 * 1024) return P.toast('File lebih besar dari 25 MB.', 'error')
+  redraw(() => p.files.push({ kind: 'upload', name: file.name }))
+}
+function save() {
+  read()
+  try { const saved = S.saveProduct(p, pageId); location.href = `app-halaman.html?page=${pageId}&saved=${saved.id}` }
+  catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>

@@ -5,14 +5,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-16)
 
 - Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, branched from `main` at `eede865`. Committed locally, not pushed.
-- Current goal: PLAN Phase 0. SPEC approved (2026-12-16). No feature code yet.
-- Uncommitted: none.
+- Current goal: PLAN Phase 0, prototype review by the user. SPEC approved (2026-12-16). No feature code yet.
+- Uncommitted: none. Prototypes committed locally, not pushed; the user has not reported a review yet.
 - Checks: `bun run init-project --check`, `bun run check`, and `bun run test` (683 passed, 1 skipped) pass.
 
 ## Next
 
-1. Finish Phase 0: disable `home` and `notes`, add the `FILES` R2 binding, ask whether the user wants prototypes first (`websiap-prototype`).
-2. Phase 1: the `kios` plugin with pages, blocks, and storefront.
+1. Apply the user's review of the prototypes (SPEC first when a rule changes).
+2. Finish Phase 0: disable `home` and `notes`, add the `FILES` R2 binding.
+3. Phase 1: the `kios` plugin with pages, blocks, and storefront.
 
 ## What exists
 
@@ -22,6 +23,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Good to know
 
+- Prototypes: `python3 -m http.server -d docs/kioslink/prototypes 8080`; data is in the browser's `localStorage`. ego-browser could not screenshot them (the checks used page evaluation; screenshots came from `chrome-devtools-axi`).
 - Reuse sources per phase are named in PLAN; read them with `git show origin/usecase/<name>:<path>`.
 - Shopkit's Duitku has not had a real sandbox payment yet (its handoff); Phase 5 needs the user's Duitku sandbox account.
 - R2 must be enabled on the Cloudflare account before the first deploy.

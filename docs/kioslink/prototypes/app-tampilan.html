@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tampilan · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="tampilan" data-title="Tampilan" data-roles="admin" class="space-y-6"></main>
+<script>
+const PRESETS = {
+  daun: ['Daun', { bg: '#eef5ee', bg2: '#d7eadb', button: '#296c4e', buttonText: '#ffffff', text: '#1f2a24' }],
+  senja: ['Senja', { bg: '#fff1e6', bg2: '#ffd2b3', button: '#c2541b', buttonText: '#ffffff', text: '#3a2314' }],
+  laut: ['Laut', { bg: '#e8f3fb', bg2: '#c3ddf3', button: '#1b64a3', buttonText: '#ffffff', text: '#122b40' }],
+  malam: ['Malam', { bg: '#15181d', bg2: '#242a34', button: '#8ab4f8', buttonText: '#0d1b30', text: '#eef1f6' }],
+  kertas: ['Kertas', { bg: '#faf7f0', bg2: '#faf7f0', button: '#222222', buttonText: '#ffffff', text: '#222222' }],
+}
+const set = (obj, key, value) => { obj[key] = value; S.save(); render() }
+function preset(id) { Object.assign(S.db.theme, PRESETS[id][1], { preset: id }); S.save(); render() }
+
+function render() {
+  const t = S.db.theme, pr = S.db.profile
+  const card = (title, inner) => `<section class="space-y-4 rounded-xl border bg-card p-5"><h2 class="font-semibold">${title}</h2>${inner}</section>`
+  const choose = (key, options) => `<span class="flex flex-wrap gap-2">${options.map(([v, l]) => `<button class="btn btn-sm ${t[key] === v ? 'btn-primary' : 'btn-outline'}" onclick="set(S.db.theme,'${key}','${v}')">${l}</button>`).join('')}</span>`
+  const color = (key, label) => `<label class="flex items-center justify-between gap-3 rounded-lg border p-2 text-sm">${label}<input type="color" value="${t[key]}" onchange="set(S.db.theme,'${key}',this.value)"></label>`
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Tampilan', 'Perubahan langsung terlihat di pratinjau.')}
+    <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <div class="min-w-0 flex-1 space-y-4">
+        ${card('Profil', `${UI.field('Foto profil', '<input type="file" accept="image/*" class="input">')}${UI.field('Banner', '<input type="file" accept="image/*" class="input">', '1200 × 628 px.')}
+          ${UI.field('Nama', `<input class="input" value="${S.esc(pr.name)}" onchange="set(S.db.profile,'name',this.value)">`)}
+          ${UI.field('Tentang', `<textarea class="textarea" onchange="set(S.db.profile,'about',this.value)">${S.esc(pr.about)}</textarea>`)}`)}
+        ${card('Link sosial', Object.entries(pr.socials).map(([k, v]) => UI.field(k[0].toUpperCase() + k.slice(1), `<input class="input" placeholder="https://" value="${S.esc(v)}" onchange="set(S.db.profile.socials,'${k}',this.value)">`)).join(''))}
+        ${card('Tema', `<div class="grid grid-cols-3 gap-2 sm:grid-cols-5">${Object.entries(PRESETS).map(([id, [name, c]]) => `<button class="rounded-lg border-2 p-2 text-xs ${t.preset === id ? 'border-primary' : 'border-transparent'}" onclick="preset('${id}')"><span class="mb-1 block h-14 rounded-md" style="background:linear-gradient(${c.bg},${c.bg2})"><span class="mx-2 block translate-y-8 rounded" style="height:8px;background:${c.button}"></span></span>${name}</button>`).join('')}</div>`)}
+        ${card('Latar', `${choose('bgType', [['polos', 'Warna polos'], ['atas', 'Gradasi ke atas'], ['bawah', 'Gradasi ke bawah']])}<div class="grid gap-2 sm:grid-cols-2">${color('bg', 'Warna latar')}${color('bg2', 'Warna gradasi')}${color('text', 'Warna teks')}</div>`)}
+        ${card('Tombol', `${choose('style', [['isi', 'Isi'], ['garis', 'Garis'], ['tegas', 'Bayangan tegas'], ['halus', 'Bayangan halus']])}${choose('shape', [['kotak', 'Kotak'], ['membulat', 'Membulat'], ['pil', 'Pil']])}<div class="grid gap-2 sm:grid-cols-2">${color('button', 'Warna tombol')}${color('buttonText', 'Teks tombol')}</div>`)}
+        ${card('Huruf', choose('font', [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]))}
+      </div>
+      <div class="mx-auto w-[320px] max-w-full shrink-0 lg:sticky lg:top-20">
+        <div class="overflow-hidden rounded-[2rem] border-8 border-foreground/80 bg-card"><iframe title="Pratinjau halaman" class="h-[580px] w-full" src="toko.html?embed=1"></iframe></div>
+      </div>
+    </div>`
+  P.icons()
+}
+</script>
+</body>
+</html>

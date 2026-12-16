@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 0, plugins and R2 binding (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 0, prototype review (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -20,7 +20,7 @@ Status: Phase 0, plugins and R2 binding (2026-12-16). Requirements: [`SPEC.md`](
 - [x] SPEC approved by the user, open questions answered.
 - [ ] `src/project/config.ts`: disable `home` and `notes`, combined areas; `/app` redirects to `/admin` (shopkit).
 - [ ] `FILES` R2 binding in `wrangler.jsonc` (shopkit). R2 must be enabled on the Cloudflare account before deploy.
-- [ ] Prototypes of the block editor, storefront, checkout, and Area Pembeli reviewed (`websiap-prototype`). Skip if the user prefers to review the built screens.
+- [ ] Prototypes in `prototypes/` reviewed by the user (built 2026-12-16).
 
 Exit: SPEC approved; `check` and `test` pass with the plugins disabled.
 
@@ -104,3 +104,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 
 - 2026-12-16: research of the reference product; branch, names, SPEC draft, and plan (user chose the name, one installation per creator, and version 1 scope).
 - 2026-12-16: SPEC approved with decisions 8 to 13; Indonesian admin labels (user).
+- 2026-12-16: clickable prototypes of the version 1 screens (user asked for them before the build).

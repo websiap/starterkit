@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toko · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<script>
+function draw() {
+  const pages = S.db.pages.filter((p) => p.visible)
+  const page = pages.find((p) => p.id === Number(PUB.q.get('page'))) ?? pages[0]
+  const blocks = S.db.blocks.filter((b) => b.pageId === page.id && S.blockLive(b))
+  const out = []
+  for (let i = 0; i < blocks.length; i++) {
+    // Neighbouring grid products share a two-column row.
+    const isGrid = (b) => b?.type === 'product' && S.productById(b.productId).layout === 'grid'
+    if (!isGrid(blocks[i])) { out.push(PUB.block(blocks[i])); continue }
+    let row = ''
+    while (isGrid(blocks[i])) row += PUB.block(blocks[i++])
+    i--; out.push(`<div class="grid grid-cols-2 gap-3">${row}</div>`)
+  }
+  PUB.frame(`
+    <div class="flex justify-end gap-2"><input id="cari" class="input max-w-48 bg-white text-[#1f2a24]" placeholder="Cari produk..." aria-label="Cari produk">
+      <a href="member.html" class="btn btn-outline bg-white text-[#1f2a24]"><i data-lucide="user"></i>Pembelian</a></div>
+    <header class="space-y-2 text-center">
+      <div class="mx-auto flex size-20 items-center justify-center rounded-full bg-white text-2xl font-semibold text-[#296c4e] shadow">${S.db.profile.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</div>
+      <h1 class="text-lg font-semibold">${S.esc(S.db.profile.name)}</h1>
+      <p class="text-sm opacity-80">${S.esc(S.db.profile.about)}</p>
+      ${PUB.socials()}
+    </header>
+    ${pages.length > 1 ? `<nav class="flex justify-center gap-2 overflow-x-auto">${pages.map((p) => `<a href="?page=${p.id}${PUB.embed ? '&embed=1' : ''}" class="px-4 py-1.5 text-sm font-medium" style="${p.id === page.id ? PUB.buttonCss() : ''}">${S.esc(p.title)}</a>`).join('')}</nav>` : ''}
+    <div id="blocks" class="space-y-3">${out.join('') || '<p class="py-10 text-center text-sm opacity-60">Belum ada blok.</p>'}</div>
+    <p class="pt-6 text-center text-xs opacity-50">dibuat dengan Kioslink</p>`)
+  document.getElementById('cari').addEventListener('input', (e) => {
+    const term = e.target.value.toLowerCase()
+    document.querySelectorAll('#blocks > *, #blocks .grid-item').forEach((el) => {
+      const titles = el.dataset.title ? [el.dataset.title] : [...el.querySelectorAll('[data-title]')].map((x) => x.dataset.title)
+      el.hidden = !!term && !titles.some((x) => x.includes(term))
+    })
+  })
+}
+document.addEventListener('DOMContentLoaded', draw)
+window.addEventListener('message', () => location.reload())
+</script>
+</body>
+</html>

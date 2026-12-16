@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voucher · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="voucher" data-title="Voucher" data-roles="admin" class="space-y-6"></main>
+<script>
+let id = null
+const val = (x) => document.getElementById(x).value
+function render() {
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Voucher', 'Satu voucher per pesanan.', '<button class="btn btn-primary" onclick="form()"><i data-lucide="plus"></i>Buat Voucher</button>')}
+    <div class="overflow-x-auto rounded-xl border bg-card"><table class="tbl"><thead><tr><th>Kode</th><th>Nama</th><th>Potongan</th><th>Terpakai</th><th>Berlaku sampai</th><th>Tampil</th></tr></thead><tbody>
+      ${S.db.vouchers.map((v) => `<tr class="cursor-pointer" onclick="form(${v.id})"><td class="font-semibold">${v.code}</td><td>${S.esc(v.name)}</td><td>${v.type === 'persen' ? v.value + '%' : S.rp(v.value)}</td><td>${v.used}${v.quota ? ' / ' + v.quota : ''}</td><td>${UI.date(v.end)}</td><td>${v.shown ? 'Ke pembeli' : 'Privat'}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${UI.sheet('voucher', 'Voucher', '', '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="save()">Simpan</button>')}`
+  P.icons()
+}
+function form(vid) {
+  id = vid ?? null
+  const v = S.db.vouchers.find((x) => x.id === id) ?? { name: '', code: '', type: 'persen', value: 10, max: '', minBuy: 0, quota: '', start: S.today, end: '', productIds: [], shown: true }
+  const input = (key, label, value, attrs = '', hint = '') => UI.field(label, `<input id="${key}" class="input" value="${S.esc(value ?? '')}" ${attrs}>`, hint)
+  document.querySelector('#voucher [data-body]').innerHTML = `
+    ${input('name', 'Nama voucher', v.name)}${input('code', 'Kode', v.code, 'maxlength="20"', '3 sampai 20 huruf atau angka.')}
+    ${UI.field('Jenis potongan', `<select id="type" class="input"><option value="persen">Persentase</option><option value="nominal" ${v.type === 'nominal' ? 'selected' : ''}>Nominal</option></select>`)}
+    ${input('value', 'Nilai', v.value, 'inputmode="numeric"')}${input('max', 'Potongan maksimal (persentase)', v.max, 'inputmode="numeric"')}
+    ${input('minBuy', 'Minimal belanja', v.minBuy, 'inputmode="numeric"')}${input('quota', 'Kuota', v.quota, 'inputmode="numeric"', 'Kosong berarti tanpa batas.')}
+    ${input('start', 'Mulai', v.start, 'type="date"')}${input('end', 'Berakhir', v.end, 'type="date"')}
+    <fieldset class="space-y-2"><legend class="label">Berlaku untuk (kosong = semua produk)</legend>${S.db.products.filter((p) => !p.deleted).map((p) => `<label class="flex gap-2 text-sm"><input type="checkbox" name="prod" value="${p.id}" ${v.productIds.includes(p.id) ? 'checked' : ''}>${S.esc(p.title)}</label>`).join('')}</fieldset>
+    <label class="flex gap-2 text-sm"><input id="shown" type="checkbox" ${v.shown ? 'checked' : ''}>Tampilkan ke pembeli di halaman produk</label>`
+  P.open('voucher')
+}
+function save() {
+  try {
+    S.saveVoucher({ ...(id ? { id } : {}), name: val('name'), code: val('code'), type: val('type'), value: P.digits(val('value')), max: P.digits(val('max')) || null, minBuy: P.digits(val('minBuy')), quota: P.digits(val('quota')) || null, start: val('start'), end: val('end'), productIds: [...document.querySelectorAll('[name=prod]:checked')].map((c) => Number(c.value)), shown: document.getElementById('shown').checked })
+    P.close('voucher'); P.toast('Voucher disimpan.'); render()
+  } catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>

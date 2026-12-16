@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pesanan · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<script>
+let o
+function report() {
+  try { S.act(o.number, 'report', { sender: document.getElementById('sender').value, bank: document.getElementById('bank').value }); draw(); P.toast('Terima kasih, transfer akan diperiksa.') }
+  catch (e) { P.toast(e.message, 'error') }
+}
+function duitku() { S.act(o.number, 'pay'); draw(); P.toast('Pembayaran diterima.') }
+function draw() {
+  o = S.db.orders.find((x) => x.number === PUB.q.get('n') && x.secret === PUB.q.get('s'))
+  if (!o && !PUB.q.get('n')) o = S.db.orders.find((x) => x.status === 'pending') ?? S.db.orders[0]
+  if (!o) return PUB.frame('<div class="py-20 text-center"><h1 class="text-xl font-semibold">Halaman tidak ditemukan</h1></div>')
+  const bank = S.db.payment.banks[0]
+  const steps = {
+    pending: o.method === 'transfer' ? `<p class="text-sm">Transfer tepat sesuai nominal ke:</p>
+        <div class="rounded-lg border p-3"><p class="text-sm">${bank.bank} a.n. ${S.esc(bank.name)}</p><p class="text-lg font-semibold">${bank.number}</p><p class="text-2xl font-bold">${S.rp(o.total)}</p></div>
+        <input id="sender" class="input" placeholder="Nama pengirim" aria-label="Nama pengirim"><input id="bank" class="input" placeholder="Bank pengirim" aria-label="Bank pengirim">
+        <button class="w-full py-3 font-semibold" style="${PUB.buttonCss()}" onclick="report()">Sudah Transfer</button>`
+      : `<p class="text-sm">Selesaikan pembayaran di halaman Duitku.</p><button class="w-full py-3 font-semibold" style="${PUB.buttonCss()}" onclick="duitku()">Bayar Sekarang</button><p class="proto-note">Simulasi. Aslinya pembeli diarahkan ke Duitku, dan hanya jawaban status dari Duitku yang menandai lunas.</p>`,
+    reported: '<p class="text-sm">Laporan transfer diterima. Penjual sedang memeriksanya.</p>',
+    paid: `<p class="text-sm">Pembayaran diterima. File ada di Area Pembeli, masuk dengan email <b>${S.esc(o.email)}</b>.</p><a href="member.html?email=${encodeURIComponent(o.email)}" class="block py-3 text-center font-semibold" style="${PUB.buttonCss()}">Buka Area Pembeli</a>`,
+    cancelled: '<p class="text-sm">Pesanan ini dibatalkan.</p>', expired: '<p class="text-sm">Batas waktu pembayaran sudah lewat.</p>',
+  }
+  PUB.frame(`<div class="space-y-4 rounded-2xl bg-white p-5 text-[#1f2a24] shadow">
+      <div class="flex items-start justify-between gap-2"><div><h1 class="text-lg font-semibold">Pesanan ${o.number}</h1><p class="text-sm opacity-70">${S.esc(o.title)} × ${o.qty}</p></div>${S.badge(o.status)}</div>
+      <div class="kv border-y"><span>Total</span><span class="font-semibold">${o.total ? S.rp(o.total) : 'Gratis'}</span></div>
+      ${steps[o.status]}
+      <p class="proto-note">Halaman ini hanya bisa dibuka dengan tautan rahasia, dan tidak pernah menampilkan file.</p>
+    </div><a href="toko.html" class="block text-center text-sm underline">Kembali ke toko</a>`)
+}
+document.addEventListener('DOMContentLoaded', draw)
+</script>
+</body>
+</html>

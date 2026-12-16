@@ -2,7 +2,7 @@
 
 Status: approved by the user on 2026-12-16.
 
-Kioslink is a self-hosted "link in bio" storefront for one creator per installation: a mobile page made of blocks, selling digital products with automatic payment or bank transfer. The reference product is lynk.id (behaviour only, never its code, text, images, themes, name, or logo); observations in [`research/lynk-id.md`](research/lynk-id.md). Build order: [`PLAN.md`](PLAN.md).
+Kioslink is a self-hosted "link in bio" storefront for one creator per installation: a mobile page made of blocks, selling digital products with automatic payment or bank transfer. The reference product is lynk.id (behaviour only, never its code, text, images, themes, name, or logo); observations in [`research/lynk-id.md`](research/lynk-id.md). Build order: [`PLAN.md`](PLAN.md). Screens: [`prototypes/`](prototypes/index.html); this file wins on any disagreement.
 
 ## 1. Scope
 
@@ -95,13 +95,15 @@ Form in this order: image, title (≤ 100), description, files or links, price, 
 - Up to 10 files and links; an uploaded file is at most 25 MB and lives in R2 (`FILES`). Error: "File lebih besar dari 25 MB."
 - Price: `fixed` (0 = free, or ≥ Rp1.000) with an optional higher compare price shown struck through; or `pwyw` with a minimum (≥ 0) and a suggested price. Errors: "Harga minimal Rp1.000 atau 0 untuk gratis.", "Harga coret harus lebih tinggi dari harga jual."
 - Stock is optional. A sold-out product shows "Stok habis" and refuses orders.
+- An optional maximum per order. Error: "Maksimal x per pesanan."
+- A title is required. Error: "Judul wajib diisi."
 
 ## 8. Checkout
 
 `/p/:code/checkout`, one page: product and quantity, email (required), the built-in and custom questions, voucher, summary (subtotal, diskon, kode unik, total), payment method, consent checkbox, button "Beli Sekarang - Rp x".
 
 - The server computes every amount; it never accepts a price except a `pwyw` amount, which must reach the minimum. Error: "Minimal pembayaran Rp x."
-- Errors: "Email tidak valid.", "Stok tidak mencukupi.", "Setujui syarat terlebih dahulu.", "<question> wajib diisi."
+- Errors: "Email tidak valid.", "Stok tidak mencukupi.", "Pilih metode pembayaran.", "Setujui syarat terlebih dahulu.", "<question> wajib diisi."
 - The order, its stock reservation, voucher use, and unique code are written in one write.
 - A total of 0 makes a `paid` order at once, method `free`.
 - Order creation is rate limited per client and per email. Error: "Terlalu banyak percobaan. Coba lagi nanti."
@@ -141,6 +143,7 @@ Form in this order: image, title (≤ 100), description, files or links, price, 
 
 - Errors at checkout: "Voucher tidak ditemukan.", "Voucher sudah tidak berlaku.", "Kuota voucher habis.", "Minimal belanja Rp x.", "Voucher tidak berlaku untuk produk ini."
 - One voucher per order. The discount never exceeds the subtotal.
+- Errors in the form: "Nama wajib diisi.", "Kode 3 sampai 20 huruf atau angka.", "Kode sudah dipakai.", "Persentase 1 sampai 100.", "Nominal potongan wajib diisi.", "Tanggal berakhir harus setelah tanggal mulai."
 
 ## 13. Beranda and Statistik
 

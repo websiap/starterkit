@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pesanan · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pesanan" data-title="Pesanan" data-roles="admin" class="space-y-6"></main>
+<script>
+const TABS = [['all', 'Semua'], ['pending', 'Menunggu'], ['reported', 'Perlu Konfirmasi'], ['paid', 'Lunas'], ['closed', 'Batal/Kedaluwarsa']]
+let tab = 'all', term = '', productId = 0, open = null
+
+const rows = () => S.db.orders.filter((o) =>
+  (tab === 'all' || (tab === 'closed' ? ['cancelled', 'expired'].includes(o.status) : o.status === tab))
+  && (!productId || o.productId === productId)
+  && (o.number + ' ' + o.email).toLowerCase().includes(term.toLowerCase())).reverse()
+
+function render() {
+  const list = rows()
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Pesanan', 'Semua pembelian dari toko.', '<button class="btn btn-outline" onclick="csv()"><i data-lucide="download"></i>Ekspor CSV</button>')}
+    <div class="flex max-w-full overflow-x-auto"><span class="tabs-list">${TABS.map(([v, l]) => `<button class="tabs-trigger" aria-selected="${tab === v}" onclick="tab='${v}';render()">${l}</button>`).join('')}</span></div>
+    <div class="flex flex-wrap gap-2"><input class="input max-w-xs" placeholder="Cari nomor atau email" aria-label="Cari" value="${S.esc(term)}" onchange="term=this.value;render()">
+      <select class="input w-auto" aria-label="Produk" onchange="productId=Number(this.value);render()"><option value="0">Semua produk</option>${S.db.products.map((p) => `<option value="${p.id}" ${p.id === productId ? 'selected' : ''}>${S.esc(p.title)}</option>`).join('')}</select></div>
+    <div class="overflow-x-auto rounded-xl border bg-card">${list.length ? `<table class="tbl"><thead><tr><th>Nomor</th><th>Pembeli</th><th>Produk</th><th class="text-right">Total</th><th>Status</th></tr></thead><tbody>
+      ${list.map((o) => `<tr class="cursor-pointer" onclick="detail('${o.number}')"><td class="font-medium">${o.number}</td><td>${S.esc(o.email)}</td><td>${S.esc(o.title)}</td><td class="text-right">${S.rp(o.total)}</td><td>${S.badge(o.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="p-8 text-center text-sm text-muted-foreground">Tidak ada pesanan.</p>'}</div>
+    ${UI.sheet('detail', 'Detail pesanan', '', '<span></span>')}`
+  P.icons()
+}
+
+function detail(number) {
+  open = number
+  const o = S.db.orders.find((x) => x.number === number)
+  const sheet = document.getElementById('detail')
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`
+  sheet.querySelector('h2').textContent = 'Pesanan ' + o.number
+  sheet.querySelector('[data-body]').innerHTML = `${S.badge(o.status)}
+    <div>${kv('Email', S.esc(o.email))}${kv('Nama', S.esc(o.name || '-'))}${kv('Produk', `${S.esc(o.title)} × ${o.qty}`)}${kv('Subtotal', S.rp(o.subtotal))}${kv('Diskon', S.rp(o.discount) + (o.voucher ? ` (${o.voucher})` : ''))}${o.uniq ? kv('Kode unik', o.uniq) : ''}${kv('Total', `<b>${S.rp(o.total)}</b>`)}${kv('Cara bayar', { transfer: 'Transfer Bank', online: 'Pembayaran Online', free: 'Gratis' }[o.method])}</div>
+    ${o.report ? `<p class="rounded-lg border p-3 text-sm">Dilaporkan transfer oleh <b>${S.esc(o.report.sender)}</b> dari ${S.esc(o.report.bank)}.</p>` : ''}
+    ${o.answers?.filter(Boolean).length ? `<p class="text-sm">Jawaban: ${o.answers.map(S.esc).join(', ')}</p>` : ''}
+    ${UI.field('Catatan', `<textarea class="textarea" onchange="note(this.value)">${S.esc(o.note)}</textarea>`)}
+    <div class="text-sm"><p class="font-medium">Riwayat</p><ul class="list-disc pl-5 text-muted-foreground">${o.events.map((e) => `<li>${e}</li>`).join('')}</ul></div>`
+  const button = (label, js, cls = 'btn-outline') => `<button class="btn ${cls}" onclick="${js}">${label}</button>`
+  sheet.querySelector('[data-foot]').innerHTML = [
+    o.status === 'reported' ? button('Tolak', `act('reject')`) + button('Konfirmasi Lunas', `act('confirm')`, 'btn-primary') : '',
+    o.status === 'pending' ? button('Batalkan', `act('cancel')`, 'btn-destructive') + (o.method === 'transfer' ? button('Konfirmasi Lunas', `act('confirm')`, 'btn-primary') : '') : '',
+    o.status === 'paid' ? button('Kirim ulang email akses', `P.toast('Email akses dikirim ulang.')`) : '',
+  ].join('')
+  P.open('detail')
+}
+function note(v) { S.db.orders.find((x) => x.number === open).note = v; S.save() }
+function act(action) { S.act(open, action); P.close('detail'); P.toast('Pesanan diperbarui.'); render() }
+function csv() {
+  const text = ['nomor,email,produk,total,status', ...rows().map((o) => [o.number, o.email, `"${o.title}"`, o.total, S.labels[o.status]].join(','))].join('\n')
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = 'pesanan.csv'; a.click()
+}
+</script>
+</body>
+</html>

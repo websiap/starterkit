@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistik · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="statistik" data-title="Statistik" data-roles="admin" class="space-y-6"></main>
+<script>
+let days = 7
+function render() {
+  // Illustrative numbers: a repeating week, so the three ranges differ.
+  const series = Array.from({ length: days }, (_, i) => ({ views: 30 + ((i * 17) % 40), clicks: 8 + ((i * 11) % 19) }))
+  const max = Math.max(...series.map((d) => d.views))
+  const paid = S.db.orders.filter((o) => o.status === 'paid')
+  const sum = (k) => series.reduce((a, d) => a + d[k], 0).toLocaleString('id-ID')
+  const stat = (label, value) => `<div class="stat"><p class="text-sm text-muted-foreground">${label}</p><p class="text-2xl font-semibold">${value}</p></div>`
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Statistik', 'Angka contoh.', `<span class="tabs-list">${[7, 30, 90].map((d) => `<button class="tabs-trigger" aria-selected="${days === d}" onclick="days=${d};render()">${d} hari</button>`).join('')}</span>`)}
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">${stat('Dilihat', sum('views'))}${stat('Klik', sum('clicks'))}${stat('Terjual', paid.length)}${stat('Pendapatan', S.rp(paid.reduce((a, o) => a + o.total, 0)))}</div>
+    <section class="space-y-3 rounded-xl border bg-card p-5"><h2 class="font-semibold">Dilihat dan klik per hari</h2>
+      <div class="flex h-40 items-end gap-px">${series.map((d) => `<div class="flex h-full min-w-0 flex-1 items-end gap-px" title="${d.views} dilihat, ${d.clicks} klik"><div class="w-1/2 rounded-t bg-primary/40" style="height:${d.views / max * 100}%"></div><div class="w-1/2 rounded-t bg-primary" style="height:${d.clicks / max * 100}%"></div></div>`).join('')}</div>
+      <p class="text-xs text-muted-foreground">Terang: dilihat. Gelap: klik.</p></section>
+    <div class="overflow-x-auto rounded-xl border bg-card"><table class="tbl"><thead><tr><th>Produk</th><th class="text-right">Dilihat</th><th class="text-right">Terjual</th><th class="text-right">Jumlah</th><th class="text-right">Konversi</th></tr></thead><tbody>
+      ${S.db.products.filter((p) => !p.deleted).map((p) => { const mine = paid.filter((o) => o.productId === p.id); const views = 20 + p.id * 13; return `<tr><td>${S.esc(p.title)}</td><td class="text-right">${views}</td><td class="text-right">${mine.length}</td><td class="text-right">${S.rp(mine.reduce((a, o) => a + o.total, 0))}</td><td class="text-right">${(mine.length / views * 100).toFixed(1)}%</td></tr>` }).join('')}
+    </tbody></table></div>`
+  P.icons()
+}
+</script>
+</body>
+</html>

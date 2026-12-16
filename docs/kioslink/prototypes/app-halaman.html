@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halaman Saya · Prototype Kioslink</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="halaman" data-title="Halaman Saya" data-roles="admin" class="space-y-6"></main>
+<script>
+const params = new URLSearchParams(location.search)
+let pageId = Number(params.get('page')) || 1, menu = null, editing = null, drag = null
+const TYPES = {
+  image: ['Gambar', 'image', 'Tambahkan gambar'], text: ['Teks', 'type', 'Judul dan keterangan'], link: ['Link', 'link', 'Tombol pintasan'],
+  video: ['Video', 'square-play', 'YouTube atau TikTok'], social: ['Sosial', 'at-sign', 'Akun media sosial'], product: ['Produk Digital', 'file-down', 'Jual file atau link'],
+}
+const name = (b) => b.type === 'product' ? S.productById(b.productId).title : b.title || (b.type === 'text' ? b.html.replace(/<[^>]*>/g, ' ').trim().slice(0, 40) : b.type === 'video' ? b.url : TYPES[b.type][0])
+const val = (id) => document.getElementById(id)?.value ?? ''
+const attempt = (fn) => { try { fn(); return true } catch (e) { P.toast(e.message, 'error'); return false } }
+const origin = 'https://toko-dina.example.com'
+
+function render() {
+  const list = S.db.blocks.filter((b) => b.pageId === pageId)
+  const item = (b, i) => `<li draggable="true" data-id="${b.id}" class="flex items-center gap-2 rounded-xl border bg-card p-3 ${b.visible ? '' : 'opacity-50'}">
+      <i data-lucide="grip-vertical" class="size-4 shrink-0 cursor-grab text-muted-foreground"></i>
+      <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${TYPES[b.type][1]}" class="size-4"></i></span>
+      <button class="min-w-0 flex-1 text-left" onclick="edit(${b.id})"><span class="block truncate text-sm font-medium">${S.esc(name(b))}</span><span class="block text-xs text-muted-foreground">${TYPES[b.type][0]}${b.visible ? '' : ' · tersembunyi'}${b.highlight ? ' · disorot' : ''}${b.wiggle ? ' · goyang' : ''}</span></button>
+      <button class="btn btn-ghost btn-icon size-8" aria-label="Naikkan" ${i === 0 ? 'disabled' : ''} onclick="S.moveBlock(${b.id},${i - 1});changed()"><i data-lucide="chevron-up"></i></button>
+      <button class="btn btn-ghost btn-icon size-8" aria-label="Turunkan" ${i === list.length - 1 ? 'disabled' : ''} onclick="S.moveBlock(${b.id},${i + 1});changed()"><i data-lucide="chevron-down"></i></button>
+      <span class="relative"><button class="btn btn-ghost btn-icon size-8" aria-label="Opsi lain" onclick="menu=menu===${b.id}?null:${b.id};render()"><i data-lucide="ellipsis-vertical"></i></button>${menu === b.id ? blockMenu(b) : ''}</span>
+    </li>`
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Halaman Saya', `Alamat toko: <a class="text-primary underline" href="toko.html">${origin}</a>`)}
+    <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <div class="min-w-0 flex-1 space-y-4">
+        <div class="flex flex-wrap items-center gap-2">${S.db.pages.map((p) => `<button class="btn btn-sm ${p.id === pageId ? 'btn-primary' : 'btn-outline'}" onclick="pageId=${p.id};menu=null;render()">${S.esc(p.title)}</button>`).join('')}
+          <button class="btn btn-sm btn-ghost" onclick="P.open('newpage')"><i data-lucide="plus"></i>Halaman</button></div>
+        <button class="btn btn-primary btn-lg w-full" onclick="P.open('add')"><i data-lucide="plus"></i>Tambah blok</button>
+        <ul id="list" class="space-y-2">${list.map(item).join('') || '<li class="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Belum ada blok di halaman ini.</li>'}</ul>
+      </div>
+      <div class="mx-auto w-[320px] max-w-full shrink-0 lg:sticky lg:top-20">
+        <p class="mb-2 text-center text-xs text-muted-foreground">Pratinjau</p>
+        <div class="overflow-hidden rounded-[2rem] border-8 border-foreground/80 bg-card"><iframe title="Pratinjau halaman" class="h-[580px] w-full" src="toko.html?embed=1&page=${pageId}"></iframe></div>
+      </div>
+    </div>
+    ${addDialog()}
+    ${UI.dialog('newpage', 'Tambah halaman', UI.field('Judul halaman', '<input id="pageTitle" class="input">', 'Maksimal 10 halaman.'), '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="newPage()">Simpan</button>')}
+    ${UI.sheet('edit', 'Blok', '', '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveEdit()">Simpan</button>')}
+    ${UI.dialog('saved', 'Produk tersimpan', '<div id="savedBody" class="space-y-3"></div>', '<button class="btn btn-primary" data-close>Tutup</button>')}
+    ${UI.dialog('del', 'Hapus blok?', '<p id="delText" class="text-sm"></p>', '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" id="delYes">Hapus</button>')}`
+  bindDrag()
+  P.icons()
+}
+
+function addDialog() {
+  const group = (title, types) => `<div class="space-y-2"><p class="text-xs font-semibold text-muted-foreground">${title}</p><div class="grid gap-2 sm:grid-cols-2">${types.map((t) => `<button class="flex items-center gap-3 rounded-lg border p-3 text-left hover:border-primary" onclick="add('${t}')"><i data-lucide="${TYPES[t][1]}" class="size-5 shrink-0 text-primary"></i><span><span class="block text-sm font-medium">${TYPES[t][0]}</span><span class="block text-xs text-muted-foreground">${TYPES[t][2]}</span></span></button>`).join('')}</div></div>`
+  return UI.dialog('add', 'Tambah blok', group('Dasar', ['image', 'text', 'link', 'video', 'social']) + group('Jualan', ['product']))
+}
+
+function blockMenu(b) {
+  const entry = (icon, label, js, danger = '') => `<button class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent ${danger}" onclick="${js}"><i data-lucide="${icon}" class="size-4"></i>${label}</button>`
+  const others = S.db.pages.filter((p) => p.id !== b.pageId)
+  return `<div class="absolute top-9 right-0 z-10 w-56 rounded-lg border bg-popover p-1 shadow-lg">
+    ${entry(b.visible ? 'eye-off' : 'eye', b.visible ? 'Sembunyikan' : 'Tampilkan', `toggle(${b.id},'visible')`)}
+    ${entry('star', b.highlight ? 'Hapus sorotan' : 'Sorot', `toggle(${b.id},'highlight')`)}
+    ${entry('vibrate', b.wiggle ? 'Matikan efek goyang' : 'Efek goyang', `toggle(${b.id},'wiggle')`)}
+    ${entry('chart-column', 'Statistik', `location.href='app-statistik.html'`)}
+    ${b.type === 'product' ? entry('copy', 'Salin link checkout', `copy('${origin}/p/${S.productById(b.productId).code}/checkout')`) : ''}
+    ${entry('copy-plus', 'Duplikat', `S.duplicateBlock(${b.id});changed()`)}
+    ${others.map((p) => entry('corner-down-right', 'Pindahkan ke ' + S.esc(p.title), `movePage(${b.id},${p.id})`)).join('')}
+    ${entry('trash-2', 'Hapus', `askDelete(${b.id})`, 'text-destructive')}</div>`
+}
+
+function changed() { menu = null; render() }
+function toggle(id, key) { const b = S.db.blocks.find((x) => x.id === id); b[key] = !b[key]; S.save(); changed() }
+function movePage(id, to) { S.db.blocks.find((x) => x.id === id).pageId = to; S.save(); P.toast('Blok dipindahkan.'); changed() }
+function copy(text) { navigator.clipboard?.writeText(text); P.toast('Link disalin.'); changed() }
+function newPage() { attempt(() => { pageId = S.addPage(val('pageTitle')).id; P.close('newpage'); render() }) }
+function askDelete(id) {
+  const b = S.db.blocks.find((x) => x.id === id)
+  menu = null; render()
+  document.getElementById('delText').textContent = b.type === 'product' ? 'Produk ini ikut dihapus. Pesanan lama dan akses pembeli tetap ada.' : 'Blok ini akan dihapus.'
+  document.getElementById('delYes').onclick = () => { S.deleteBlock(id); P.close('del'); P.toast('Blok dihapus.'); changed() }
+  P.open('del')
+}
+
+function add(type) {
+  P.close('add')
+  if (type === 'product') return (location.href = `app-produk.html?page=${pageId}`)
+  if (type === 'social') { S.saveBlock({ pageId, type }); P.toast('Blok sosial ditambahkan. Atur akunnya di Tampilan.'); return changed() }
+  openForm({ pageId, type, title: '', url: '', html: '', color: '', bg: '', layout: 'default', from: '', until: '' })
+}
+function edit(id) {
+  const b = S.db.blocks.find((x) => x.id === id)
+  if (b.type === 'product') return (location.href = `app-produk.html?id=${b.productId}`)
+  if (b.type === 'social') return (location.href = 'app-tampilan.html')
+  openForm({ ...b })
+}
+function openForm(b) {
+  editing = b
+  const input = (id, label, value, attrs = '', hint = '') => UI.field(label, `<input id="${id}" class="input" value="${S.esc(value ?? '')}" ${attrs}>`, hint)
+  const fields = {
+    image: UI.field('Gambar', '<input id="file" type="file" accept="image/*" class="input">', 'JPG, PNG, WebP, atau GIF, maksimal 2 MB.') + input('title', 'Judul', b.title) + input('url', 'Link saat diklik', b.url),
+    text: UI.field('Teks (boleh HTML)', `<textarea id="html" class="textarea min-h-40 font-mono text-xs">${S.esc(b.html)}</textarea>`, 'Skrip, iframe, dan form dibuang saat disimpan.') + input('color', 'Warna teks', b.color, 'placeholder="#1f2a24"') + input('bg', 'Warna latar', b.bg, 'placeholder="#ffffff"'),
+    link: input('title', 'Judul', b.title) + input('url', 'Alamat link', b.url, 'placeholder="https://"') + UI.field('Tata letak', `<select id="layout" class="input"><option value="default">Biasa</option><option value="besar" ${b.layout === 'besar' ? 'selected' : ''}>Gambar besar</option></select>`) + input('from', 'Tampil mulai', b.from, 'type="date"') + input('until', 'Sampai', b.until, 'type="date"'),
+    video: input('url', 'Link video', b.url, 'placeholder="https://www.youtube.com/watch?v="', 'Hanya YouTube atau TikTok.'),
+  }
+  const sheet = document.getElementById('edit')
+  sheet.querySelector('h2').textContent = (b.id ? 'Ubah ' : 'Tambah ') + TYPES[b.type][0]
+  sheet.querySelector('[data-body]').innerHTML = fields[b.type]
+  P.open('edit')
+}
+function saveEdit() {
+  const b = { ...editing }
+  for (const k of ['title', 'url', 'html', 'color', 'bg', 'layout', 'from', 'until']) if (document.getElementById(k)) b[k] = val(k).trim()
+  const file = document.getElementById('file')?.files[0]
+  if (file && file.size > 2 * 1024 * 1024) return P.toast('Gambar lebih besar dari 2 MB.', 'error')
+  attempt(() => { S.saveBlock(b); P.close('edit'); P.toast('Blok disimpan.'); render() })
+}
+
+function bindDrag() {
+  const list = document.getElementById('list')
+  list.addEventListener('dragstart', (e) => { drag = Number(e.target.closest('[data-id]')?.dataset.id); e.dataTransfer.effectAllowed = 'move' })
+  list.addEventListener('dragover', (e) => e.preventDefault())
+  list.addEventListener('drop', (e) => {
+    e.preventDefault()
+    const over = e.target.closest('[data-id]')
+    if (!over || !drag) return
+    S.moveBlock(drag, [...list.querySelectorAll('[data-id]')].indexOf(over)); drag = null; changed()
+  })
+}
+
+const baseRender = render
+document.addEventListener('click', (e) => { if (menu !== null && !e.target.closest('.relative')) changed() })
+// After the product form: show the product and checkout links.
+window.addEventListener('load', () => {
+  const p = S.productById(Number(params.get('saved')))
+  if (!p) return
+  history.replaceState(null, '', 'app-halaman.html?page=' + pageId)
+  document.getElementById('savedBody').innerHTML = [['Link Produk', `${origin}/p/${p.code}`], ['Link Checkout', `${origin}/p/${p.code}/checkout`]]
+    .map(([label, url]) => `<div class="space-y-1"><p class="label">${label}</p><div class="flex gap-2"><input class="input" readonly value="${url}" aria-label="${label}"><button class="btn btn-outline" onclick="navigator.clipboard?.writeText('${url}');P.toast('Link disalin.')">Salin</button></div></div>`).join('')
+  P.open('saved')
+})
+</script>
+</body>
+</html>
