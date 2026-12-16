@@ -30,7 +30,7 @@ import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
 import { clientModules, clients } from '@/ui/clients'
-import { accountRoleLabel, areaLayout, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, areaLink, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 import { t } from '@/locale'
 
 type Area = {
@@ -209,7 +209,7 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
   if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}{updateBanner}<Toaster /></>
-  const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
+  const cross = areaLink(area.crossLink?.(data.user), PROJECT)
   const links = linksOf(area, data.user)
   const groups = groupsOf(area, data.user)
   const mobileNav = Boolean(PROJECT.mobileNav)
