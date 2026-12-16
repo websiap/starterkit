@@ -1,0 +1,82 @@
+/* The storefront's stylesheet (SPEC 4): one centred column, 360 px and up. Plain CSS, no framework: the page stays
+   small. The theme variables get their values from /admin/tampilan in phase 2; these are the defaults. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --k-bg: #eef5ee; --k-bg2: #d7eadb; --k-text: #1f2a24; --k-button: #296c4e; --k-button-text: #ffffff;
+  --k-radius: 14px; --k-font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100dvh; font: 16px/1.55 var(--k-font); color: var(--k-text);
+  background: linear-gradient(180deg, var(--k-bg), var(--k-bg2)) fixed; -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--k-button); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.k-main { width: 100%; max-width: 30rem; margin: 0 auto; padding: 1.5rem 1rem 2rem; display: flex; flex-direction: column; gap: .875rem; }
+.k-banner { margin: -1.5rem -1rem 0; aspect-ratio: 3 / 1; object-fit: cover; width: calc(100% + 2rem); max-width: none; }
+.k-head { text-align: center; display: grid; justify-items: center; gap: .375rem; }
+.k-avatar { width: 5.5rem; height: 5.5rem; border-radius: 999px; object-fit: cover; background: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .12);
+  display: grid; place-items: center; font-size: 1.75rem; font-weight: 600; color: var(--k-button); }
+.k-banner + .k-head .k-avatar { margin-top: -3.25rem; border: 4px solid #fff; }
+.k-head h1 { margin: .25rem 0 0; font-size: 1.25rem; line-height: 1.3; }
+.k-about { margin: 0; opacity: .8; font-size: .9375rem; white-space: pre-line; }
+.k-social { display: flex; justify-content: center; flex-wrap: wrap; gap: .25rem; padding: 0; margin: 0; list-style: none; }
+.k-social a { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 999px; }
+.k-social a:hover { background: rgb(0 0 0 / .06); }
+.k-social svg { width: 1.25rem; height: 1.25rem; }
+
+.k-tabs { display: flex; gap: .5rem; overflow-x: auto; padding: .125rem; scrollbar-width: none; justify-content: safe center; }
+.k-tabs a { flex: none; padding: .375rem 1rem; border-radius: var(--k-radius); font-size: .875rem; font-weight: 500; text-decoration: none; }
+.k-tabs a[aria-current="page"] { background: var(--k-button); color: var(--k-button-text); }
+
+.k-search input { width: 100%; height: 2.75rem; padding: 0 1rem; border: 1px solid rgb(0 0 0 / .12); border-radius: var(--k-radius);
+  font: inherit; color: #1f2a24; background: #fff; }
+
+.k-blocks { display: flex; flex-direction: column; gap: .75rem; }
+.k-empty { padding: 2.5rem 0; text-align: center; font-size: .875rem; opacity: .6; }
+
+.k-button { display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; padding: .5rem .75rem; border: 2px solid var(--k-button);
+  border-radius: var(--k-radius); background: var(--k-button); color: var(--k-button-text); text-decoration: none; font-weight: 500;
+  overflow: hidden; transition: transform .15s; }
+.k-button:hover { transform: translateY(-1px); }
+.k-button > span { flex: 1; text-align: center; padding: 0 .25rem; overflow-wrap: anywhere; }
+.k-button .k-thumb { width: 2.25rem; height: 2.25rem; border-radius: calc(var(--k-radius) - 6px); object-fit: cover; flex: none; }
+.k-button .k-thumb + span { margin-right: 2.25rem; }
+.k-button.k-large { flex-direction: column; padding: 0; gap: 0; }
+.k-button.k-large .k-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.k-button.k-large > span { padding: .75rem 1rem; margin: 0; }
+
+.k-image { display: block; text-decoration: none; }
+.k-image img { width: 100%; border-radius: var(--k-radius); }
+.k-image p { margin: .5rem 0 0; text-align: center; font-size: .875rem; }
+
+.k-text { padding: .5rem; border-radius: var(--k-radius); overflow-wrap: anywhere; }
+.k-text > :first-child { margin-top: 0; } .k-text > :last-child { margin-bottom: 0; }
+.k-text h2, .k-text h3, .k-text h4 { font-size: 1.0625rem; line-height: 1.35; margin: .75em 0 .25em; }
+.k-text p { margin: .5em 0; }
+.k-text ul, .k-text ol { padding-left: 1.25rem; margin: .5em 0; }
+.k-text a { text-decoration: underline; }
+.k-text img { border-radius: .5rem; }
+.k-text table { width: 100%; border-collapse: collapse; display: block; overflow-x: auto; }
+.k-text td, .k-text th { border: 1px solid rgb(0 0 0 / .15); padding: .25rem .5rem; }
+.k-text blockquote { margin: .5em 0; padding-left: .75rem; border-left: 3px solid currentColor; opacity: .85; }
+
+.k-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--k-radius); overflow: hidden; background: #000; }
+.k-video.k-tiktok { aspect-ratio: 9 / 16; max-width: 20rem; margin: 0 auto; }
+.k-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+.k-highlight { outline: 3px solid #f2b252; outline-offset: 2px; }
+@keyframes k-wiggle { 0%, 88%, 100% { transform: rotate(0); } 91% { transform: rotate(-2deg); } 95% { transform: rotate(2deg); } }
+.k-wiggle { animation: k-wiggle 3s infinite; }
+@media (prefers-reduced-motion: reduce) { .k-wiggle { animation: none; } .k-button { transition: none; } }
+
+.k-foot { padding-top: 1.5rem; text-align: center; font-size: .75rem; opacity: .5; }
+.k-notfound { text-align: center; padding: 3rem 0; display: grid; gap: .75rem; justify-items: center; }
+.k-notfound h1 { margin: 0; font-size: 1.25rem; }
+.k-notfound p { margin: 0; opacity: .8; }
+.k-notfound a { padding: .5rem 1.25rem; border-radius: var(--k-radius); background: var(--k-button); color: var(--k-button-text); text-decoration: none; }

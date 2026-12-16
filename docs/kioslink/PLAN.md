@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 1, `/admin/halaman` next (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 2 next; Phase 1 done (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -29,8 +29,8 @@ Exit: SPEC approved; `check` and `test` pass with the plugins disabled.
 - [x] Plugin skeleton (serves `/`, `/app` sends admins to `/admin`, `/admin` Beranda; login lands admins on `/admin` through `auth.homeAfterLogin`), migration `kios_0001_pages` (profile, pages with the home page, blocks).
 - [x] Rules for the five basic blocks (`blocks.ts`, messages in `contract.ts`), HTML sanitiser (`sanitize.ts`, copied from donations). TC-03 and TC-04 at rule level; the save route repeats them through `call()`.
 - [x] Image upload to R2: `POST /api/admin/kios/media`, served at `/media/:key` (shopkit `media.ts`, `image.ts`, and their tests; GIF added and sent uncompressed). Removing unused images comes with the block save.
-- [ ] `/admin/halaman`: page tabs, add block, edit forms, block menu, drag to reorder, phone preview.
-- [ ] Storefront `/`, `/h/:slug`, product search box (empty until phase 3), server cache invalidated on write (shopkit `invalidateStorefrontCache`).
+- [x] `/admin/halaman`: page tabs (add, rename, hide, delete), add block, edit forms, block menu (show/hide, highlight, wiggle, copy link, duplicate, move to page, delete), drag and arrows to reorder, phone preview. Statistik and the product entries of the menu come with phases 3 and 8.
+- [x] Storefront `/`, `/h/:slug` (own document and `site/store.css`), cached in the Durable Object (`cache.ts`, cleared by `afterWrite`) and for 30 s in the Worker isolate (`public-cache.ts`, cleared by admin writes), `Cache-Control: public, max-age=60`. The product search box shows once a page has product blocks (phase 3).
 
 Exit: the creator builds a link page and visitors see it. Tests: TC-01, TC-02, TC-03, TC-04, TC-20.
 
@@ -109,3 +109,5 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: prototypes accepted without changes; `home` and `notes` disabled, `FILES` R2 binding added. Phase 0 done.
 - 2026-12-16: kios plugin skeleton and `kios_0001_pages`. `/app` sends admins on with a full page load: a router `<Navigate>` to `/admin` ends on the `/app` SPA's 404 (shopkit's `AppHome` has the same bug).
 - 2026-12-16: block rules and the text sanitiser. The sanitiser keeps tables, `span`/`div`, and an allowlist of inline style properties and values, and drops every iframe (donations kept YouTube and Vimeo players). TikTok short links (`vm.tiktok.com`) are refused: their video id needs a network call.
+- 2026-12-16: image upload to R2.
+- 2026-12-16: `/admin/halaman` and the storefront; browser-checked with ego-browser at desktop width and 360 px. Phase 1 done. The show window uses the browser's time zone until the store's time zone setting exists. Tests that write SQL directly clear both storefront caches.

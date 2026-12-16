@@ -25,7 +25,7 @@ export type BlockData = {
 /** An image stored by the upload route, served at /media/:key. */
 export const MEDIA_KEY = /^m-[0-9a-f]{32}\.(webp|jpg|png|gif)$/
 
-export const LIMITS = { title: 100, url: 2000, html: 50_000, pages: 10, imageBytes: 2 * 1024 * 1024 }
+export const LIMITS = { pageTitle: 40, slug: 40, title: 100, url: 2000, html: 50_000, pages: 10, imageBytes: 2 * 1024 * 1024 }
 
 export const MESSAGES = {
   imageRequired: 'Gambar wajib diisi.',
@@ -43,6 +43,46 @@ export const MESSAGES = {
   window: 'Waktu selesai harus setelah waktu mulai.',
   type: 'Jenis blok tidak dikenal.',
   pages: 'Maksimal 10 halaman.',
+  pageTitleRequired: 'Judul halaman wajib diisi.',
+  pageTitleTooLong: 'Judul halaman maksimal 40 karakter.',
+  homeHidden: 'Beranda tidak bisa disembunyikan.',
+  homeDeleted: 'Beranda tidak bisa dihapus.',
+  order: 'Urutan blok tidak cocok. Muat ulang halaman.',
+  samePage: 'Blok sudah ada di halaman ini.',
+  productBlock: 'Blok produk diubah dari formulir produk.',
 } as const
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
+
+export type Page = { id: number; slug: string; title: string; position: number; visible: boolean; home: boolean }
+export type Block = {
+  id: number; pageId: number; type: BlockType; position: number; visible: boolean; highlight: boolean; wiggle: boolean
+  showFrom: number | null; showUntil: number | null; data: Record<string, unknown>; productId: number | null
+}
+export type Profile = { name: string; about: string; avatarKey: string | null; bannerKey: string | null; social: SocialLink[] }
+export type SocialLink = { kind: string; url: string }
+
+/** What the editor at /admin/halaman reads. */
+export type Editor = { pages: Page[]; blocks: Block[] }
+
+/** A basic block as the editor sends it, after `readBlockData` and `readWindow` (the route runs them). */
+export type BlockInput<T extends BasicBlockType = BasicBlockType> = {
+  type: T; data: BlockData[T]; showFrom: number | null; showUntil: number | null
+}
+
+export type BlockAction =
+  | { kind: 'toggle'; field: 'visible' | 'highlight' | 'wiggle' }
+  | { kind: 'duplicate' }
+  | { kind: 'move'; pageId: number }
+
+/** A write's answer: the result, and the R2 keys of images nothing uses any more (the route deletes them). */
+export type Written<T> = { ok: true; value: T; unusedKeys: string[] } | { ok: false; error: string }
+
+/** The storefront's page: the profile, the visible pages for the tabs, and the page's visible blocks in order. */
+export type Storefront = {
+  profile: Profile
+  pages: { slug: string; title: string; home: boolean }[]
+  page: { slug: string; title: string; home: boolean }
+  /** Visible blocks; the show window is applied when rendering, since the data is cached. */
+  blocks: Omit<Block, 'pageId' | 'position' | 'visible'>[]
+}

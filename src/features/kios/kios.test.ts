@@ -1,9 +1,13 @@
 import { env, runInDurableObject } from 'cloudflare:test'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
+import { invalidateStorefront } from './cache'
+import { forgetStorefront } from './public-cache'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 const html = (path: string, cookie = '') => call(path, { cookie, headers: { 'Content-Type': 'text/html' } })
+// The Worker's storefront cache lives across tests in this isolate; each test starts with an empty database.
+beforeEach(forgetStorefront)
 const inDb = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
 
 describe('kios skeleton', () => {
@@ -11,7 +15,9 @@ describe('kios skeleton', () => {
     const response = await html('/')
     expect(response.status).toBe(200)
     expect(await response.text()).toContain(`<h1>${APP_NAME}</h1>`)
-    await inDb((sql) => sql.exec(`UPDATE kios_profile SET name = 'Kios <Rina>', about = 'Template & ebook' WHERE id = 1`))
+    // Written around the RPC methods and routes, which forget both caches themselves.
+    await inDb((sql) => { sql.exec(`UPDATE kios_profile SET name = 'Kios <Rina>', about = 'Template & ebook' WHERE id = 1`); invalidateStorefront(sql) })
+    forgetStorefront()
     const text = await (await html('/')).text()
     expect(text).toContain('<h1>Kios &lt;Rina&gt;</h1>')
     expect(text).toContain('Template &amp; ebook')
