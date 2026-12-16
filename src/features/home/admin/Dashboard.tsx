@@ -8,12 +8,13 @@ import { Button } from '@/ui/components/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { type Workspace } from '@/ui/shared'
+import { t } from '@/locale'
 
 const TILES: { key: keyof UserStats; label: string }[] = [
-  { key: 'total', label: 'Total pengguna' },
-  { key: 'admins', label: 'Admin' },
-  { key: 'inactive', label: 'Nonaktif' },
-  { key: 'mustChange', label: 'Wajib ganti sandi' },
+  { key: 'total', label: t('Total pengguna') },
+  { key: 'admins', label: t('Admin') },
+  { key: 'inactive', label: t('Nonaktif') },
+  { key: 'mustChange', label: t('Wajib ganti sandi') },
 ]
 
 export default function Dashboard() {
@@ -21,7 +22,7 @@ export default function Dashboard() {
   const { data: stats, error: failure } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
   const error = failure?.message
   return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.display_name || user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Dashboard')}</h1><p className="text-sm text-muted-foreground">{t('Halo, {name}. Kelola akun dan pengaturan aplikasi dari sini.', { name: user.display_name || user.username })}</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {TILES.map(({ key, label }) => <Card key={key}>
@@ -29,8 +30,8 @@ export default function Dashboard() {
       </Card>)}
     </div>
     <Card className="max-w-xl">
-      <CardHeader><CardTitle>Pengguna</CardTitle><CardDescription>Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus akun.</CardDescription></CardHeader>
-      <CardFooter><Button asChild><Link to="/admin/users">Kelola pengguna<ArrowRight /></Link></Button></CardFooter>
+      <CardHeader><CardTitle>{t('Pengguna')}</CardTitle><CardDescription>{t('Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus akun.')}</CardDescription></CardHeader>
+      <CardFooter><Button asChild><Link to="/admin/users">{t('Kelola pengguna')}<ArrowRight /></Link></Button></CardFooter>
     </Card>
   </div>
 }
