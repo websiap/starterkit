@@ -5,6 +5,7 @@ import { Button } from '@/ui/components/button'
 import { parsePaste } from '@/ui/paste/parse'
 import { useIsMobile } from '@/ui/use-mobile'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 /** A row needs a stable `key` (made by `newRow`), so React keeps each row's inputs while rows move. */
 export type LineRow = { key: string }
@@ -36,7 +37,7 @@ const FOCUSABLE = 'input:not([disabled]), textarea:not([disabled]), select:not([
  * lines calls `onPasteRows` with the parsed cells and where the paste landed, so the page fills the rows. Below the
  * `md` breakpoint each row is a card. At least `minRows` rows are always shown (empty ones are added).
  */
-export function LineEditor<T extends LineRow>({ rows, onChange, columns, newRow, minRows = 1, onPasteRows, footer, numbered = true, addLabel = 'Tambah baris', invalid, className }: {
+export function LineEditor<T extends LineRow>({ rows, onChange, columns, newRow, minRows = 1, onPasteRows, footer, numbered = true, addLabel = t('Tambah baris'), invalid, className }: {
   rows: T[]
   onChange: (rows: T[]) => void
   columns: LineColumn<T>[]
@@ -131,10 +132,10 @@ export function LineEditor<T extends LineRow>({ rows, onChange, columns, newRow,
     return <div ref={grid} onKeyDown={onKeyDown} onPaste={onPaste} className={cn('space-y-3', className)}>
       {shown.map((row, index) => <div key={row.key} className={cn('space-y-3 rounded-lg border p-3', invalid?.has(row.key) && 'border-destructive')}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-muted-foreground">Baris {index + 1}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t('Baris {number}', { number: index + 1 })}</span>
           <div className="flex gap-1">
-            <Button type="button" size="icon-sm" variant="ghost" aria-label="Naikkan" disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp /></Button>
-            <Button type="button" size="icon-sm" variant="ghost" aria-label="Hapus baris" onClick={() => remove(index)}><Trash2 /></Button>
+            <Button type="button" size="icon-sm" variant="ghost" aria-label={t('Naikkan')} disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp /></Button>
+            <Button type="button" size="icon-sm" variant="ghost" aria-label={t('Hapus baris')} onClick={() => remove(index)}><Trash2 /></Button>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -156,14 +157,14 @@ export function LineEditor<T extends LineRow>({ rows, onChange, columns, newRow,
         <div role="row" className="grid items-center gap-2 border-b bg-muted/50 px-2 py-2 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: template }}>
           <div role="columnheader" className="text-center">{numbered ? '#' : ''}</div>
           {columns.map((column) => <div key={column.id} role="columnheader" className={cn(column.align === 'right' && 'text-right')}>{column.header}</div>)}
-          <div role="columnheader"><span className="sr-only">Aksi</span></div>
+          <div role="columnheader"><span className="sr-only">{t('Aksi')}</span></div>
         </div>
         {shown.map((row, index) => <div key={row.key} role="row" draggable={dragging === index}
           onDragOver={(event) => { if (dragging !== null) event.preventDefault() }} onDrop={(event) => onDrop(event, index)} onDragEnd={() => setDragging(null)}
           className={cn('group grid items-start gap-2 border-b px-2 py-1.5 last:border-b-0', dragging === index && 'opacity-50', invalid?.has(row.key) && 'bg-destructive/5 outline outline-1 -outline-offset-1 outline-destructive')}
           style={{ gridTemplateColumns: template }}>
           <div className="flex h-9 items-center justify-center text-xs text-muted-foreground">
-            <span className="cursor-grab" title="Seret untuk memindah (Alt+↑/↓)" onMouseDown={() => setDragging(index)} onMouseUp={() => setDragging(null)}>
+            <span className="cursor-grab" title={t('Seret untuk memindah (Alt+↑/↓)')} onMouseDown={() => setDragging(index)} onMouseUp={() => setDragging(null)}>
               {numbered && <span className="group-hover:hidden">{index + 1}</span>}
               <GripVertical className={cn('size-4', numbered && 'hidden group-hover:block')} />
             </span>
@@ -172,7 +173,7 @@ export function LineEditor<T extends LineRow>({ rows, onChange, columns, newRow,
             {column.cell(row, update(index), index)}
           </div>)}
           <div className="flex h-9 items-center justify-center">
-            <Button type="button" size="icon-sm" variant="ghost" tabIndex={-1} aria-label="Hapus baris (Ctrl+Backspace)" onClick={() => remove(index)}
+            <Button type="button" size="icon-sm" variant="ghost" tabIndex={-1} aria-label={t('Hapus baris (Ctrl+Backspace)')} onClick={() => remove(index)}
               className="text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"><Trash2 /></Button>
           </div>
         </div>)}

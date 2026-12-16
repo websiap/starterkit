@@ -1,11 +1,15 @@
 /** @jsxImportSource react */
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
-import { formatNumber, groupAsTyped, parseNumber } from '@/ui/number'
+import { DECIMAL, formatNumber, groupAsTyped, parseNumber } from '@/ui/number'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
+
+/** Characters that regrouping the thousands leaves in place. */
+const isKept = (char: string) => /\d/.test(char) || char === DECIMAL
 
 /**
  * A number field that holds an integer scaled by 10^decimals (money in minor units, a quantity in thousandths) and
- * shows it in Indonesian notation. While focused it regroups thousands as the person types (the caret stays on its digit; a paste is left as pasted); on blur it reformats fully, or keeps the
+ * shows it in the notation of the project's locale. While focused it regroups thousands as the person types (the caret stays on its digit; a paste is left as pasted); on blur it reformats fully, or keeps the
  * text and reports the error (`onError`, and `aria-invalid`) when it cannot be read. `null` means empty.
  */
 export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min, max, trimZeros = false, onError, className, inputClassName, ...props }: {
@@ -21,7 +25,7 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
   max?: number
   /** Drop trailing zero decimals when formatting (quantities). */
   trimZeros?: boolean
-  /** The reading error in Indonesian, or null once the text is valid again. */
+  /** The reading error in the project's language, or null once the text is valid again. */
   onError?: (error: string | null) => void
   className?: string
   inputClassName?: string
@@ -31,7 +35,7 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
   const [focused, setFocused] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  /** Digits and commas that were left of the caret before the text was regrouped. */
+  /** Digits and decimal marks that were left of the caret before the text was regrouped. */
   const caret = useRef<number | null>(null)
 
   // Put the caret back after the same digit once regrouping has changed the text.
@@ -40,7 +44,7 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
     caret.current = null
     if (keep === null || !input.current) return
     let seen = 0, at = 0
-    while (at < text.length && seen < keep) { if (/[\d,]/.test(text[at]!)) seen++; at++ }
+    while (at < text.length && seen < keep) { if (isKept(text[at]!)) seen++; at++ }
     input.current.setSelectionRange(at, at)
   }, [text])
 
@@ -55,8 +59,8 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
   function read(raw: string) {
     const result = parseNumber(raw, { decimals })
     if (!result.ok) return report(result.error)
-    if (result.value !== null && min !== undefined && result.value < min) return report(`Minimal ${formatNumber(min, { decimals, trimZeros: true })}.`)
-    if (result.value !== null && max !== undefined && result.value > max) return report(`Maksimal ${formatNumber(max, { decimals, trimZeros: true })}.`)
+    if (result.value !== null && min !== undefined && result.value < min) return report(t('Minimal {min}.', { min: formatNumber(min, { decimals, trimZeros: true }) }))
+    if (result.value !== null && max !== undefined && result.value > max) return report(t('Maksimal {max}.', { max: formatNumber(max, { decimals, trimZeros: true }) }))
     report(null)
     if (result.value !== value) onChange(result.value)
   }
@@ -77,7 +81,8 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
         const raw = event.target.value
         const pasted = (event.nativeEvent as InputEvent).inputType === 'insertFromPaste'
         const next = pasted ? raw : groupAsTyped(raw, { decimals })
-        if (next !== raw) caret.current = raw.slice(0, event.target.selectionStart ?? raw.length).replace(/[^\d,]/g, '').length
+        if (next !== raw) caret.current = raw.slice(0, event.target.selectionStart ?? raw.length)
+          .split('').filter(isKept).length
         setText(next); read(next)
       }}
       onBlur={(event) => {

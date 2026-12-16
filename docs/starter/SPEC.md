@@ -13,7 +13,8 @@ This repository becomes a reusable starter for Cloudflare Workers apps. `main` h
 ## Non-goals
 
 - No shared package or upstream-update mechanism. Copied projects are independent.
-- No i18n, multi-tenancy, email, OAuth, passkeys, or public signup flow in core. Add them per project when needed.
+- No language switcher or per-user language (a project picks one at build time, `docs/decisions/0004-build-time-locale.md`).
+- No multi-tenancy, email, OAuth, passkeys, or public signup flow in core. Add them per project when needed.
 - No generator or `init` script.
 
 ## Repository and branches
@@ -28,7 +29,7 @@ The branch `usecase/cms` was created at commit `8d42059` (state before the start
 ## Language
 
 - Code, comments, docs, commit messages: English.
-- User-facing UI text and API error messages: Indonesian, hardcoded.
+- User-facing UI text and API error messages: Indonesian in the source, shown through `t`. A project may build the starter in Malay (`locale: 'ms-MY'`).
 
 ## Runtime and stack (unchanged)
 

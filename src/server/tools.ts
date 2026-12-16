@@ -7,6 +7,7 @@ import type { McpScope } from '@/features/mcp/contract'
 import { BUSY_MESSAGE, isBusy } from './lock'
 import { plugins, type ResolvedPlugins } from './plugins'
 import type { ToolConsent, ToolDb, ToolDefinition, ToolSchema } from './tool'
+import { t } from '@/locale'
 
 export type RegisteredTool = ToolDefinition & {
   /** `<plugin>.<operation>`: also the MCP tool name. */
@@ -73,12 +74,12 @@ export const tools = resolveTools(modules, plugins)
 export type ConsentLine = { scope: McpScope; text: string }
 
 const GENERIC: Record<McpScope, (plugin: string) => string> = {
-  'mcp:read': plugin => `Membaca data fitur ${plugin} yang bisa dibuka akun Anda.`,
-  'mcp:write': plugin => `Mengubah data fitur ${plugin} atas nama Anda.`,
+  'mcp:read': plugin => t('Membaca data fitur {plugin} yang bisa dibuka akun Anda.', { plugin }),
+  'mcp:write': plugin => t('Mengubah data fitur {plugin} atas nama Anda.', { plugin }),
 }
 const NOTHING: Record<McpScope, string> = {
-  'mcp:read': 'Membaca data yang bisa dibuka akun Anda.',
-  'mcp:write': 'Mengubah data atas nama Anda.',
+  'mcp:read': t('Membaca data yang bisa dibuka akun Anda.'),
+  'mcp:write': t('Mengubah data atas nama Anda.'),
 }
 
 /**
@@ -112,11 +113,11 @@ const failure = (code: string, message: string): ToolOutcome => ({ ok: false, co
 
 async function execute(tool: RegisteredTool, db: ToolDb, caller: ToolCaller, args: unknown, env?: Cloudflare.Env): Promise<ToolOutcome> {
   const input = args === undefined ? {} : args
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return failure('invalid_input', `Masukan ${tool.id} harus berupa objek.`)
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return failure('invalid_input', t('Masukan {id} harus berupa objek.', { id: tool.id }))
   const unknown = Object.keys(input).find(key => !Object.hasOwn(tool.inputSchema.properties, key))
-  if (unknown !== undefined) return failure('invalid_input', `Masukan ${tool.id} memuat field yang tidak dikenal: ${unknown.slice(0, 40)}.`)
+  if (unknown !== undefined) return failure('invalid_input', t('Masukan {id} memuat field yang tidak dikenal: {field}.', { id: tool.id, field: unknown.slice(0, 40) }))
   const parsed = tool.parse(input)
-  if (parsed === null) return failure('invalid_input', `Masukan ${tool.id} tidak valid. Periksa skema masukan tool ini.`)
+  if (parsed === null) return failure('invalid_input', t('Masukan {id} tidak valid. Periksa skema masukan tool ini.', { id: tool.id }))
   const result = await tool.run(db, caller.user, parsed, env)
   if ('error' in result) return failure(result.error.code, result.error.message)
   if (!tool.checkOutput(result.data)) throw new Error(`${tool.id} returned data outside its output schema.`)
@@ -132,15 +133,15 @@ export async function callTool(registry: ToolRegistry, db: ToolDb, caller: ToolC
   const started = Date.now()
   const tool = registry.get(name)
   let outcome: ToolOutcome
-  if (!tool) outcome = failure('unknown_tool', 'Tool tidak ditemukan.')
+  if (!tool) outcome = failure('unknown_tool', t('Tool tidak ditemukan.'))
   else {
     const refused = denial(tool, caller)
-    if (refused) outcome = failure(refused, refused === 'insufficient_scope' ? 'Izin koneksi ini tidak mencakup tool tersebut.' : 'Tool ini hanya untuk administrator.')
+    if (refused) outcome = failure(refused, refused === 'insufficient_scope' ? t('Izin koneksi ini tidak mencakup tool tersebut.') : t('Tool ini hanya untuk administrator.'))
     else {
       outcome = await execute(tool, db, caller, args, env).catch((error: unknown) => {
         if (isBusy(error)) return failure('busy', BUSY_MESSAGE)
         console.error(`mcp tool ${tool.id} failed: ${error instanceof Error ? error.name : 'unknown error'}`)
-        return failure('internal', 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.')
+        return failure('internal', t('Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.'))
       })
     }
   }
