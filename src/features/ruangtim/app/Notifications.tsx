@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Notifications (SPEC "Notifications"): the bell in the top bar (Semua / Belum dibaca, "Tandai semua dibaca") and the
-// page /app/notifikasi. The count comes from the socket; opening a line marks it read.
+// page /app/notifikasi. Opening a line marks it read.
 import { useState } from 'react'
 import { AlarmClock, AtSign, Bell, CalendarClock, CalendarPlus, CheckCheck, CircleCheckBig, Mail, Megaphone, MessageCircleQuestion, MessageSquare, PartyPopper, Reply, Users } from 'lucide-react'
 import { Button } from '@/ui/components/button'
@@ -12,9 +12,7 @@ import type { NotificationKind } from '../contract'
 import type { Notification } from '../contract-comm'
 import { NOTIFICATIONS, quietPost, useNotifications } from './comm'
 import { relativeTime } from './format'
-import { useLiveUnread } from './live'
 import { act } from './tasks'
-import { queryClient } from '@/ui/shared'
 import { AppLink as Link, useAppNavigate } from './nav'
 
 export const NOTIFICATION_ICONS: Record<NotificationKind, typeof Bell> = {
@@ -22,17 +20,12 @@ export const NOTIFICATION_ICONS: Record<NotificationKind, typeof Bell> = {
   event: CalendarPlus, event_reminder: CalendarClock, checkin: MessageCircleQuestion, due: AlarmClock,
 }
 
-const markRead = (ids: number[]) => {
-  quietPost(`${NOTIFICATIONS}/read`, { ids })
-  void queryClient.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith(NOTIFICATIONS) })
-}
-
 function Line({ item, onOpen }: { item: Notification; onOpen?: () => void }) {
   const navigate = useAppNavigate()
   const Icon = NOTIFICATION_ICONS[item.kind]
   return <li>
     <button type="button" className={cn('flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-accent/60', !item.read && 'bg-primary/5')}
-      onClick={() => { if (!item.read) markRead([item.id]); onOpen?.(); navigate(item.link) }}>
+      onClick={() => { if (!item.read) quietPost(`${NOTIFICATIONS}/read`, { ids: [item.id] }); onOpen?.(); navigate(item.link) }}>
       <Icon className={cn('mt-0.5 size-4 shrink-0', item.read ? 'text-muted-foreground' : 'text-primary')} />
       <span className="min-w-0 flex-1">
         <span className={cn('block text-sm', !item.read && 'font-medium')}>{item.text}</span>
@@ -51,13 +44,12 @@ function List({ unreadOnly, onOpen, limit }: { unreadOnly: boolean; onOpen?: () 
   return <ul className="divide-y">{items.map(item => <Line key={item.id} item={item} onOpen={onOpen} />)}</ul>
 }
 
-/** The bell: the unread count from the socket (or the first load), and the newest notifications. */
+/** The bell and the page share the same unread count. */
 export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const live = useLiveUnread()
   const { data } = useNotifications()
-  const unread = live ?? data?.unread ?? 0
+  const unread = data?.unread ?? 0
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <Button variant="ghost" size="icon" className="relative" aria-label={unread ? `Notifikasi, ${unread} belum dibaca` : 'Notifikasi'}>

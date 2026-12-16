@@ -2,7 +2,6 @@
 // Saya: my profile, and on phones the pages the bottom navigation has no room for.
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { Activity, BarChart3, Bell, Calendar, ChevronRight, CircleCheckBig, KeyRound, Settings, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -11,15 +10,14 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
+import { write } from './write'
 import { can, ROLE_LABELS } from '../access'
 import { LIMITS, NOTIFICATION_KINDS, type Me, type NotificationKind } from '../contract'
 import { NOTIFICATION_LABELS } from '../contract-comm'
-import { refreshMe, useMe, usePrefs } from './me'
+import { useMe, usePrefs } from './me'
 import { PersonAvatar } from './people'
 
 function ProfileForm({ me }: { me: Me }) {
-  const client = useQueryClient()
   const [fullName, setFullName] = useState(me.fullName)
   const [status, setStatus] = useState(me.status)
   const [busy, setBusy] = useState(false)
@@ -27,7 +25,7 @@ function ProfileForm({ me }: { me: Me }) {
   async function submit(event: FormEvent) {
     event.preventDefault()
     setBusy(true)
-    try { await request('/api/ruangtim/me', 'PATCH', { fullName, status }); await refreshMe(client); toast.success('Profil disimpan.') }
+    try { await write('/api/ruangtim/me', 'PATCH', { fullName, status }); toast.success('Profil disimpan.') }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
     finally { setBusy(false) }
   }

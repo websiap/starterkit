@@ -24,7 +24,7 @@ import { dateTimeFormat, relativeTime } from '../format'
 import { PersonAvatar } from '../people'
 import { RichEditor, RichView } from '../RichText'
 import { RoomWorkspace } from '../RoomWorkspace'
-import { request } from '@/ui/shared'
+import { write } from '../write'
 import { act } from '../tasks'
 
 function Versions({ doc, me, open, onOpenChange, onRestore }: { doc: DocDetail; me: Me; open: boolean; onOpenChange: (open: boolean) => void; onRestore: (version: { title: string; body: RichDoc | null }) => void }) {
@@ -92,7 +92,7 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
     if (!next.title.trim()) { toast.error('Judul wajib diisi.'); return }
     setBusy(true)
     try {
-      await request(docKey(docId), 'PATCH', { title: next.title, body: next.body })
+      await write(docKey(docId), 'PATCH', { title: next.title, body: next.body })
       toast.success('Dokumen disimpan.')
       setEditing(false)
     } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan.') }

@@ -1,8 +1,9 @@
 // Server data for rooms and tasks: query keys (the URL, as the starter's default query function expects), hooks, and
-// a wrapper that turns a failed write into a toast. `request` refetches every mounted query after a write.
+// a wrapper that turns a failed write into a toast.
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { queryClient, request } from '@/ui/shared'
+import { queryClient } from '@/ui/shared'
+import { write } from './write'
 import type { CompanyRole } from '../access'
 import type { Room } from '../contract'
 import type { Board, CardDetail, Comment, FileTarget, MyWork } from '../contract-tasks'
@@ -29,7 +30,7 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : '
 /** Runs a write; a failure becomes an error toast and the answer `null`. `success` shows a toast when it works. */
 export async function act<T>(path: string, method: string, body?: unknown, success?: string): Promise<T | null> {
   try {
-    const result = await request<T>(path, method, body)
+    const result = await write<T>(path, method, body)
     if (success) toast.success(success)
     return result
   } catch (error) {
@@ -49,12 +50,5 @@ export async function uploadFile(file: File, targetType: FileTarget, targetId: n
   form.set('file', file)
   form.set('targetType', targetType)
   form.set('targetId', String(targetId))
-  const response = await fetch('/api/ruangtim/files', { method: 'POST', body: form })
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { error?: string }
-    toast.error(body.error ?? 'Gagal mengunggah berkas.')
-    return false
-  }
-  void queryClient.invalidateQueries()
-  return true
+  return !!await act('/api/ruangtim/files', 'POST', form)
 }

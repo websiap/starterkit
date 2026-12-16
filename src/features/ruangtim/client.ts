@@ -4,7 +4,7 @@ import { can } from './access'
 import { SEARCH_KIND_LABELS, type SearchPage } from './contract-search'
 import Layout from './app/Layout'
 import { cachedMe, primeMe } from './app/me'
-import { forgetOffline, keepDataWhenOffline, offlineSession, rememberSession, startOffline, translateNetworkErrors } from './app/offline'
+import { endSession, keepDataWhenOffline, offlineSession, rememberSession, startOffline, translateNetworkErrors } from './app/offline'
 
 // Both areas use the plugin's own layout (rooms in the sidebar, a bottom navigation on phones), so /app and
 // Pengelolaan's pages (/admin) read as one app. The nav entries feed the command palette (the layout places its
@@ -59,15 +59,13 @@ export default defineClient({
     if (area === 'app') void startOffline().catch((error: unknown) => console.warn('Mode offline belum siap.', error))
   },
   session: async (user) => {
-    await Promise.all([
-      rememberSession(user).catch((error: unknown) => console.warn('Salinan offline gagal disimpan.', error)),
-      user && !user.must_change_password ? primeMe() : undefined,
-    ])
+    await rememberSession(user)
+    if (user && !user.must_change_password) await primeMe()
   },
   offlineUser: async (area) => area === 'app' ? await offlineSession().catch(() => null) : null,
   logout: async (_user, next) => {
     const out = await next()
-    if (out) await forgetOffline()
+    if (out) await endSession()
     return out
   },
 })

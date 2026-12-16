@@ -1,6 +1,7 @@
 // Server data for chats, announcements, documents, notifications, and Beranda: query keys (the URL) and hooks. The
-// live socket (live.ts) invalidates them by prefix.
+// live socket and local writes share the same refresh queue.
 import { useQuery } from '@tanstack/react-query'
+import { write } from './write'
 import type { Comment } from '../contract-tasks'
 import type { ConversationSummary, DocDetail, FolderPage, HomeFeed, MessagePage, NotificationPage, PostDetail, PostSummary, RoomOverview } from '../contract-comm'
 
@@ -38,9 +39,9 @@ export function useUnread() {
   }
 }
 
-/** A write that refreshes nothing by itself (read marks): the socket tells the pages that care. */
+/** Automatic read marks are best effort, including while the socket is down. */
 export function quietPost(path: string, body: unknown = {}) {
-  void fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
+  void write(path, 'POST', body).catch(() => {})
 }
 
 /** A multipart upload of a chat file or voice note. Answers the error message, or null. */
@@ -50,8 +51,10 @@ export async function sendChatFile(conversationId: number, file: File, fields: {
   if (fields.text) form.set('text', fields.text)
   if (fields.replyToId) form.set('replyToId', String(fields.replyToId))
   if (fields.voice) form.set('voice', '1')
-  const response = await fetch(`/api/ruangtim/conversations/${conversationId}/files`, { method: 'POST', body: form })
-  if (response.ok) return null
-  const body = await response.json().catch(() => ({})) as { error?: string }
-  return body.error ?? 'Gagal mengirim berkas.'
+  try {
+    await write(`/api/ruangtim/conversations/${conversationId}/files`, 'POST', form)
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Gagal mengirim berkas.'
+  }
 }

@@ -5,6 +5,11 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
+- **Instant UX (2026-12-17):** UX-1 implemented and measured locally, not pushed.
+  Typecheck, starter guard, production build and all 181
+  Ruang Tim tests passed. See `PLAN.md` for latency, network counts and browser checks. No full starter suite run.
+  Local sample database `.wrangler/state-ux1` (seeded via `seed:demo`) includes QA writes. Dev and preview stopped.
+
 - **Sample data (2026-12-12)** is done and pushed:
   "Isi data contoh" on Beranda for the owner of an empty workspace, "Hapus data contoh" from the top-bar badge (SPEC
   "Data contoh", `sample.ts`, `sample.test.ts`). Tests pass, and the whole loop was checked in the browser
@@ -40,8 +45,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - **Release `ruangtim/v0.1.0`** (2026-11-19, asked by the user): phases 0–4 and the PWA; `src/project/installer.json`
   lists it in the installer's catalog. R2 must still be enabled on the account that installs it.
 - **Phase 4 is done**, manual pass included (below). **Phase 5: PWA is done** (below, `a675ca0`).
-  The user chose PWA first; email is postponed ("ini belum dulu"); direct messages stay private. Next: ask which of
-  open API, Web Push, or the installer manifest comes next.
+  Direct messages stay private. Open API and Web Push are separate from Instant UX.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -171,7 +175,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Client: `app/live.ts` (socket, backoff, invalidation by URL prefix, online set, unread count), `app/comm.ts`
   (keys, hooks, `useUnread`), `app/chat/` (ChatView, Pesan, room chat, Jadikan tugas), `app/posts/`, `app/docs/`,
   `Notifications.tsx` (bell and `/app/notifikasi`), Beranda's new lines, Ringkasan tiles, text size and notification
-  preferences in Saya. `request()` refetches everything after a write; read marks use `quietPost` instead.
+  preferences in Saya. Since UX-1, `app/write.ts` and `app/live.ts` use the same targeted refresh queue for routine
+  writes and socket events. `quietPost` uses it for automatic read marks. Starter `request()` remains broad.
 
 ## Phase 1: what was built and decided
 
@@ -348,10 +353,11 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Decided while doing it (write into SPEC with `reports.ts`): cards in archived rooms still count (history), archived
   cards do not.
 
-## Next (suggested order)
+## Next
 
-1. Phase 5 (SPEC "Phase 5"): open API, Web Push, installer manifest and the release tag; email later (the user's
-   call). Each is optional and behind a setting; confirm the order with the user. Try installing on a real phone.
+[Instant UX](PLAN.md#instant-ux), **UX-2 step 1** when requested: show a pending checklist edit and progress
+without waiting for write + GET. Keep pending changes separate from confirmed snapshots. UX-1 reduced GETs but
+not all timings improved, especially unthrottled desktop. No offline write queue.
 
 ## What the product is
 
@@ -404,7 +410,7 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 ## Open questions (ask the user)
 
 1. Answered 2026-11-19: Administrators do not read direct messages.
-2. Phase 5 email provider: postponed by the user (2026-11-19).
+2. Answered 2026-12-12: invitation email uses the company's SMTP server.
 3. R2 must be enabled on the user's Cloudflare account before the first deploy (as for `usecase/event`).
 
 ## Patterns to copy from other branches (read them with `git show <branch>:<path>`)

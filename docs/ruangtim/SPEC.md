@@ -37,6 +37,7 @@ Cicle is proprietary (PT Bit Aplikasi Masa Depan). Therefore:
 | Push notifications | In-app notifications from phase 2 (bell + WebSocket). Web Push in phase 5. |
 | Time zone, language | One company time zone (setting, default `Asia/Jakarta`); timestamps stored as UTC milliseconds. Indonesian UI. |
 | Scale | Small and medium companies: up to about 150 accounts, 50 rooms, and a few hundred chat messages per hour. Not a SaaS for many companies. |
+| Instant UX | **Scope approved by the user on 2026-12-16:** UX-1 through UX-5 below. Online writes, offline reading as before. No offline write queue. |
 
 ## Vocabulary
 
@@ -192,6 +193,24 @@ up in the right place. Cicle's weak points seen during the exploration (deep nav
 9. **Phone first for members, desktop first for leaders.** Members mostly read, answer, comment, and move their own
    cards; leaders plan and review on a wide screen. Every member action works one-handed on a phone; status changes
    never require drag and drop.
+
+## Instant UX
+
+These acceptance checks cover the existing screens, not a replacement for product phases 1–5. Timing targets are
+for the first visible response on the device, not the time it takes the server to save. A pending change is not
+proof of success. Confirm sensitive actions as above; wait for the server before showing a change to access,
+visibility, cross-room moves, invitations or permanent deletion as successful.
+
+| Check | Observable result | Proof |
+|---|---|---|
+| TC-UX-01 | Ticking a checklist item does not reload people or conversations. Sending a chat does not reload the board. Related counts and a second authorized tab converge, even after a missed event and reconnect. | Browser, network log |
+| TC-UX-02 | Logout, account change or confirmed access loss removes affected previews and pending state. Late responses cannot restore them. Offline reading shows only the permitted saved copy, never a pending write. | Browser, production preview |
+| TC-UX-03 | Checklist ticks and progress, same-room moves/status, dates, labels, ordinary assignments and archive/restore update locally before the response. A rejection corrects the affected item, explains the failure and preserves other edits. The existing 8-second “Urungkan” works even if pressed before acknowledgement. | Browser |
+| TC-UX-04 | Returning to a cached board shows it without a loading page. Opening a card immediately shows available summary fields and a close control, then details and comments. Preparing a link never marks it read or seen. A denied detail replaces the preview with the access error. | Browser |
+| TC-UX-05 | Chat Grup, Pesan pribadi, comments and replies show a local pending entry and free the composer immediately. “Mengirim…” becomes a confirmed entry or “Gagal mengirim” with “Kirim ulang” for retryable failures. A late response never clears the next draft. Going offline does not schedule a send on reconnect. | Browser |
+| TC-UX-06 | Retrying the same send after a lost response creates one entry and one set of side effects. Two intentional identical sends remain distinct. Access is checked on every attempt. | Worker API and browser |
+| TC-UX-07 | Cheers and notification read state update the item and counts at once, reconcile with live updates and recover on failure without double counting. | Browser |
+| TC-UX-08 | Returning from Chat Grup or closing a sheet restores the board view, filters, scroll and focus. Keyboard and touch both work. Reduced motion removes nonessential transitions without hiding feedback. | Browser |
 
 ## Key flows
 

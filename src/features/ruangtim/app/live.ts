@@ -1,16 +1,18 @@
-// The live socket in the browser (SPEC "Realtime"): one per tab, opened by the layout. Events only say what changed;
-// this file turns them into query invalidations, so every page refetches through the API. Reconnects with backoff
-// and refetches what is shown after a reconnect. Also keeps who is online and the unread notification count.
+// One socket per tab. Only the authenticated HTTP API returns item contents.
 import { useEffect, useSyncExternalStore } from 'react'
 import { queryClient } from '@/ui/shared'
 import type { LiveEvent } from '../realtime'
-import { ME } from './me'
+import type { NotificationPage } from '../contract-comm'
+import { NOTIFICATIONS } from './comm'
+import { endSession } from './offline'
+import { fromSocket } from './refresh'
+import { refresh } from './write'
 
 export type LiveStatus = 'connecting' | 'online' | 'offline' | 'ended'
 
-type State = { status: LiveStatus; online: ReadonlySet<number>; unread: number | null }
+type State = { status: LiveStatus; online: ReadonlySet<number> }
 
-let state: State = { status: 'connecting', online: new Set(), unread: null }
+let state: State = { status: 'connecting', online: new Set() }
 const listeners = new Set<() => void>()
 function set(change: Partial<State>) {
   state = { ...state, ...change }
@@ -20,21 +22,6 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 
 export const useLiveStatus = () => useSyncExternalStore(subscribe, () => state.status)
 export const useOnline = () => useSyncExternalStore(subscribe, () => state.online)
-/** Unread notifications pushed by the socket (null until the first push; the bell's query has the first value). */
-export const useLiveUnread = () => useSyncExternalStore(subscribe, () => state.unread)
-
-const startsWith = (...prefixes: string[]) => (query: { queryKey: readonly unknown[] }) => {
-  const key = String(query.queryKey[0])
-  return prefixes.some(prefix => key.startsWith(prefix))
-}
-const refetch = (...prefixes: string[]) => void queryClient.invalidateQueries({ predicate: startsWith(...prefixes) })
-
-/** Listeners of conversations (an open chat reloads its messages). */
-const conversationListeners = new Set<(id: number) => void>()
-export function onConversation(listener: (id: number) => void) {
-  conversationListeners.add(listener)
-  return () => { conversationListeners.delete(listener) }
-}
 
 function handle(event: LiveEvent) {
   switch (event.t) {
@@ -48,28 +35,10 @@ function handle(event: LiveEvent) {
       set({ online })
       return
     }
-    case 'room': {
-      const room = `/api/ruangtim/rooms/${event.roomId}`
-      if (event.what === 'room') refetch(room, ME, '/api/ruangtim/rooms?', '/api/ruangtim/rooms')
-      else if (event.what === 'cards') refetch(`${room}/board`, `${room}/archive`, `${room}/summary`, '/api/ruangtim/cards/', '/api/ruangtim/tugas-saya', '/api/ruangtim/home')
-      else refetch(`${room}/${event.what}`, `${room}/summary`, '/api/ruangtim/posts/', '/api/ruangtim/docs/', '/api/ruangtim/events', '/api/ruangtim/checkins/', '/api/ruangtim/home')
-      return
-    }
-    case 'conversation':
-      for (const listener of conversationListeners) listener(event.id)
-      refetch('/api/ruangtim/conversations', '/api/ruangtim/home', ...(event.roomId ? [`/api/ruangtim/rooms/${event.roomId}/summary`] : []))
-      return
-    case 'me':
-      refetch(ME, '/api/ruangtim/rooms', '/api/ruangtim/home', '/api/ruangtim/tugas-saya')
-      return
-    case 'people':
-      refetch('/api/ruangtim/people', ME, '/api/ruangtim/rooms/')
-      return
     case 'notifications':
-      set({ unread: event.unread })
-      refetch('/api/ruangtim/notifications', '/api/ruangtim/home')
-      return
+      queryClient.setQueryData<NotificationPage>([NOTIFICATIONS], old => old && { ...old, unread: event.unread })
   }
+  refresh.enqueue(fromSocket(event))
 }
 
 const PING_MS = 30_000
@@ -92,14 +61,14 @@ export function useLive(enabled: boolean) {
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(url)
       socket.onopen = () => {
-        attempts = 0
         // After a gap, whatever is on screen may be stale.
-        if (connectedBefore) void queryClient.invalidateQueries()
+        if (connectedBefore || attempts > 0) refresh.enqueue(() => true)
         connectedBefore = true
+        attempts = 0
         ping = window.setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send('ping') }, PING_MS)
       }
       socket.onmessage = message => {
-        if (message.data === 'pong') return
+        if (stopped || message.data === 'pong') return
         try { handle(JSON.parse(String(message.data)) as LiveEvent) } catch { /* not ours */ }
       }
       socket.onerror = () => socket?.close()
@@ -109,7 +78,7 @@ export function useLive(enabled: boolean) {
         set({ online: new Set() })
         if (event.code === 4001) {
           set({ status: 'ended' })
-          void queryClient.invalidateQueries({ queryKey: [ME] })
+          void endSession().finally(() => location.replace('/login'))
           return
         }
         set({ status: 'offline' })

@@ -3,7 +3,10 @@
 // and shows the last opened boards and chats. Writes always need the connection: nothing is queued. One user's copy
 // at a time: another account, an ended session, logging out, or the setting turned off deletes it.
 import type { AuthUser } from '@/features/auth/contract'
-import { queryClient } from '@/ui/shared'
+import { queryClient, RequestError } from '@/ui/shared'
+import type { Me } from '../contract'
+import { ME } from './me'
+import { refresh } from './write'
 import { getPublicSettings } from '@/ui/site'
 import { evicted, groupOf } from './offline-keys'
 
@@ -51,7 +54,7 @@ async function run<T>(mode: IDBTransactionMode, work: (entries: IDBObjectStore, 
 const storedUser = () => run('readonly', async (_, meta) => (await done(meta.get('user'))) as AuthUser | undefined)
 
 /** Deletes the offline copy and the cached shell (logout, another account, the setting turned off). */
-export async function forgetOffline(): Promise<void> {
+async function forgetOffline(): Promise<void> {
   persistFor = null
   if ('indexedDB' in globalThis) {
     await run('readwrite', async (entries, meta) => { entries.clear(); meta.clear() }).catch(() => {})
@@ -65,6 +68,17 @@ export async function forgetOffline(): Promise<void> {
   }
 }
 
+let sessionId: number | null = null
+let previous: Me | undefined
+
+export async function endSession() {
+  sessionId = null
+  previous = undefined
+  refresh.clear()
+  queryClient.clear()
+  await forgetOffline()
+}
+
 // --- Keeping answers -----------------------------------------------------------------------------------------------
 
 let persistFor: number | null = null
@@ -72,7 +86,8 @@ let persistFor: number | null = null
 async function save(userId: number, key: string, data: unknown, at: number) {
   const rule = groupOf(key)
   if (!rule) return
-  await run('readwrite', async (entries) => {
+  await run('readwrite', async (entries, meta) => {
+    if (persistFor !== userId || (await done(meta.get('user')) as AuthUser | undefined)?.id !== userId) return
     entries.put({ key, userId, group: rule.group, data, at } satisfies Entry)
     const same = (await done(entries.index('group').getAll(rule.group))) as Entry[]
     for (const old of evicted(same, key, rule.max)) entries.delete(old)
@@ -119,22 +134,70 @@ export function keepDataWhenOffline(): void {
   } } })
 }
 
-// Every successful fetch of a kept kind is copied (setQueryData calls are `manual` and skipped: the next fetch saves).
-queryClient.getQueryCache().subscribe((event) => {
-  if (persistFor === null || event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return
-  const data = event.query.state.data
+// A denied item can also appear in a board, search result or home feed. Drop old snapshots and outstanding
+// reads together, then let visible queries rebuild from the API. Never reset the failed query into a retry loop.
+function discardPreviews(except: string) {
+  const owner = persistFor
+  if (owner !== null) void run('readwrite', async (entries, meta) => {
+    if ((await done(meta.get('user')) as AuthUser | undefined)?.id !== owner) return
+    entries.clear()
+    const me = queryClient.getQueryData<Me>([ME])
+    if (me && me.id === owner) entries.put({ key: ME, userId: owner, group: ME, data: me, at: Date.now() } satisfies Entry)
+  }).catch(() => {})
+  const predicate = ({ queryKey: [key] }: { queryKey: readonly unknown[] }) =>
+    typeof key === 'string' && key.startsWith('/api/ruangtim/') && key !== except && key !== ME
+  queryClient.removeQueries({ predicate, type: 'inactive' })
+  void queryClient.resetQueries({ predicate, type: 'active' })
+}
+
+queryClient.getQueryCache().subscribe(event => {
+  if (event.type !== 'updated') return
+  const { query, action } = event
+  const key = query.queryKey[0]
+  if (typeof key !== 'string' || !key.startsWith('/api/ruangtim/')) return
+  if (action.type === 'error' && action.error instanceof RequestError) {
+    const { status } = action.error
+    if (status === 401 || (key === ME && status === 403)) {
+      void endSession().finally(() => location.replace('/login'))
+    } else if ((status === 403 || status === 404) && query.state.data !== undefined) {
+      query.setState({ data: undefined, dataUpdatedAt: 0 })
+      discardPreviews(key)
+    }
+    return
+  }
+  if (action.type !== 'success' || action.manual) return
+  const data = query.state.data
   if (typeof data === 'object' && data !== null && stale.has(data)) return
-  const key = event.query.queryKey[0]
-  if (typeof key !== 'string' || !groupOf(key)) return
-  const userId = persistFor
-  void save(userId, key, event.query.state.data, event.query.state.dataUpdatedAt).catch(() => {})
+  if (key === ME) {
+    const me = data as Me
+    if (sessionId !== null && me.id !== sessionId) {
+      void endSession().finally(() => location.reload())
+      return
+    }
+    if (previous && (previous.rooms !== me.rooms || previous.role !== me.role)) {
+      const visible = new Set(me.rooms.map(room => room.id))
+      if (previous.role !== me.role || previous.rooms.some(room => !visible.has(room.id))) discardPreviews(key)
+    }
+    previous = me
+  }
+  if (persistFor !== null && groupOf(key)) void save(persistFor, key, data, query.state.dataUpdatedAt).catch(() => {})
 })
 
 // --- Hooks (client.ts) ---------------------------------------------------------------------------------------------
 
 /** After `/api/auth/me` answered: keep this user's copy, or delete it when the session ended or the user changed. */
 export async function rememberSession(user: AuthUser | null): Promise<void> {
-  if (!('indexedDB' in globalThis)) return
+  const next = user && !user.must_change_password ? user.id : null
+  if (sessionId !== null && sessionId !== next) {
+    await endSession()
+    if (next !== null) { location.reload(); throw new Error('Akun berganti. Muat ulang halaman.') }
+  }
+  sessionId = next
+  if (!('indexedDB' in globalThis) || (persistFor !== null && persistFor === next && offlineEnabled())) return
+  await storeSession(user).catch((error: unknown) => console.warn('Salinan offline gagal disimpan.', error))
+}
+
+async function storeSession(user: AuthUser | null) {
   if (!user || user.must_change_password || !offlineEnabled()) {
     if (!offlineEnabled() || await storedUser().catch(() => undefined)) await forgetOffline()
     return
@@ -142,7 +205,7 @@ export async function rememberSession(user: AuthUser | null): Promise<void> {
   const before = await storedUser().catch(() => undefined)
   if (before && before.id !== user.id) await forgetOffline()
   await run('readwrite', async (_, meta) => { meta.put(user, 'user') })
-  persistFor = user.id
+  if (sessionId === user.id) persistFor = user.id
 }
 
 /** No connection at start: the stored user, with the kept answers put back into the query cache. */
@@ -150,9 +213,14 @@ export async function offlineSession(): Promise<AuthUser | null> {
   if (!('indexedDB' in globalThis) || !offlineEnabled()) return null
   const user = await storedUser().catch(() => undefined)
   if (!user) return null
+  if (sessionId !== null && sessionId !== user.id) return null
+  sessionId = user.id
+  if (persistFor === user.id) return user
   const entries = await run('readonly', async (store) => (await done(store.getAll())) as Entry[])
   for (const entry of entries) {
-    if (entry.userId === user.id) queryClient.setQueryData([entry.key], entry.data, { updatedAt: entry.at })
+    if (entry.userId !== user.id) continue
+    if (entry.key === ME) previous = entry.data as Me
+    queryClient.setQueryData([entry.key], entry.data, { updatedAt: entry.at })
   }
   persistFor = user.id // the connection may come back: later fetches refresh the copy
   return user
