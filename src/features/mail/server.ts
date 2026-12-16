@@ -10,6 +10,7 @@ import type { RpcContext } from '@/server/plugin'
 import { isAddress, type TestMailResult } from './contract'
 import { compose, type Mailbox } from './mime'
 import { openSmtp, SmtpError, type SmtpConfig, type SmtpSession } from './smtp'
+import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type DeliveryContext = { storage: Storage; env: object; write: RpcContext['write'] }
@@ -94,17 +95,17 @@ export function nextMailDue(sql: SqlStorage): number | null {
 /** The SMTP settings and sender, or why mail cannot go out now. Reads the password, so it runs outside any transaction. */
 async function configOf(storage: Storage, env: object): Promise<{ config: SmtpConfig; from: Mailbox } | { error: string }> {
   const sql = storage.sql
-  if (!getSetting(sql, 'mail.enabled')) return { error: 'Pengiriman email belum diaktifkan.' }
+  if (!getSetting(sql, 'mail.enabled')) return { error: t('Pengiriman email belum diaktifkan.') }
   const host = getSetting(sql, 'mail.host')
   const fromAddress = getSetting(sql, 'mail.fromAddress')
-  if (!host || !fromAddress) return { error: 'Host SMTP dan alamat pengirim belum diisi.' }
+  if (!host || !fromAddress) return { error: t('Host SMTP dan alamat pengirim belum diisi.') }
   let password: string | null
   try {
     password = await getSecret(storage, env, 'mail.password')
   } catch {
-    return { error: 'Kata sandi SMTP tidak bisa dibaca: SETTINGS_KEY belum diatur di server.' }
+    return { error: t('Kata sandi SMTP tidak bisa dibaca: SETTINGS_KEY belum diatur di server.') }
   }
-  if (!password) return { error: 'Kata sandi SMTP belum diisi atau tidak bisa dibaca. Isi lagi di Pengaturan.' }
+  if (!password) return { error: t('Kata sandi SMTP belum diisi atau tidak bisa dibaca. Isi lagi di Pengaturan.') }
   return {
     config: {
       host, port: getSetting(sql, 'mail.port'), security: getSetting(sql, 'mail.security') === 'starttls' ? 'starttls' : 'tls',
@@ -216,7 +217,7 @@ export async function sendTestMail(storage: Storage, env: object, token: string 
   const hash = await sessionHash(token)
   const actor = storage.transactionSync(() => administrator(storage.sql, hash))
   if ('error' in actor) return { error: actor.error, status: actor.status === 401 ? 401 : 403 }
-  if (!isAddress(to)) return { error: 'Isi alamat email tujuan yang valid.', status: 400 }
+  if (!isAddress(to)) return { error: t('Isi alamat email tujuan yang valid.'), status: 400 }
   const setup = await configOf(storage, env)
   if ('error' in setup) return { error: setup.error, status: 422 }
   const transcript: string[] = []
@@ -226,8 +227,8 @@ export async function sendTestMail(storage: Storage, env: object, token: string 
     const site = getSetting(storage.sql, 'site.title')
     const reply = await session.send({
       from: setup.from.address, to, data: compose({
-        from: setup.from, to, subject: `Email tes dari ${site}`,
-        text: `Email ini dikirim dari Pengaturan > Email (SMTP) di ${site}.\n\nJika Anda menerimanya, pengaturan SMTP sudah benar.`,
+        from: setup.from, to, subject: t('Email tes dari {site}', { site }),
+        text: t('Email ini dikirim dari Pengaturan > Email (SMTP) di {site}.\n\nJika Anda menerimanya, pengaturan SMTP sudah benar.', { site }),
       }),
     })
     await session.close()
@@ -235,6 +236,6 @@ export async function sendTestMail(storage: Storage, env: object, token: string 
     return { success: true, reply, transcript }
   } catch (error) {
     await session?.close()
-    return { error: `Gagal mengirim: ${shortError(error)}`, status: 502, transcript }
+    return { error: t('Gagal mengirim: {error}', { error: shortError(error) }), status: 502, transcript }
   }
 }
