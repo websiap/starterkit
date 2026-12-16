@@ -5,11 +5,12 @@ import { accountName, administrator, clearAttemptKeys, reserveAttemptKeys, sessi
 import type { Held, WriteLock } from '@/server/lock'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes } from './dump'
 import type { BackupTickets } from './tickets'
+import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
-const wrongPassword: AuthError = { error: 'Kata sandi salah.', status: 400 }
-const invalidTicket: AuthError = { error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 }
+const wrongPassword: AuthError = { error: t('Kata sandi salah.'), status: 400 }
+const invalidTicket: AuthError = { error: t('Tiket tidak valid atau kedaluwarsa. Ulangi.'), status: 403 }
 
 /** Size and row counts for the backup page. Admins only. */
 export async function backupInfo(storage: Storage, token: string | null): Promise<BackupInfo | AuthError> {
@@ -72,7 +73,7 @@ export async function startBackup(storage: Storage, lock: WriteLock, tickets: Ba
 // app. The code works once and for at most an hour, so a forgotten secret stops working by itself.
 const EXPORT_CODE = /^(\d{10})\.([a-f0-9]{64})$/
 export const EXPORT_MAX_LIFETIME = 60 * 60 * 1000
-const invalidExportCode: AuthError = { error: 'Kode backup salah, sudah dipakai, atau kedaluwarsa.', status: 403 }
+const invalidExportCode: AuthError = { error: t('Kode backup salah, sudah dipakai, atau kedaluwarsa.'), status: 403 }
 
 const sha256 = async (value: string) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -98,7 +99,7 @@ export async function startBackupExport(storage: Storage, lock: WriteLock, expec
   })
   if (!fresh) { held.release(); return invalidExportCode }
   return {
-    stream: backupStream(storage.sql, held, { userId: 0, username: 'kode backup (Cloudflare)', now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
+    stream: backupStream(storage.sql, held, { userId: 0, username: t('kode backup (Cloudflare)'), now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
     fileName: backupFileName(APP_NAME, now, mode),
   }
 }
@@ -128,7 +129,7 @@ function backupStream(sql: SqlStorage, held: Held, meta: StreamMeta): ReadableSt
   return new ReadableStream<Uint8Array>({
     start(controller) {
       // Erroring the stream leaves the file without COMMIT, so a cut-off dump never loads half.
-      timer = setTimeout(() => { if (finish('timeout')) controller.error(new Error('Backup melewati batas waktu.')) }, meta.limitMs)
+      timer = setTimeout(() => { if (finish('timeout')) controller.error(new Error(t('Backup melewati batas waktu.'))) }, meta.limitMs)
     },
     pull(controller) {
       if (finished) return
