@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { JSX } from 'hono/jsx/jsx-runtime'
 import type { Env } from './types'
+import { t } from '@/locale'
 
 // Loading indicator for the SPA shell, also used by the router's HydrateFallback (src/ui/Shell.tsx).
 // Inline so it is styled before the external stylesheet arrives. Its colors are CSS variables with the starter's
@@ -30,9 +31,9 @@ export function spaPage(c: Context<Env>, script: JSX.Element) {
   c.set('spa', true)
   return c.render(<>
     <style dangerouslySetInnerHTML={{ __html: loadingCss }} />
-    <div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div>
+    <div id="spa-root"><div class="spa-loading" role="status"><span>{t('Memuat…')}</span></div></div>
     <script id="public-settings" type="application/json" dangerouslySetInnerHTML={{ __html: embeddedSettings(c) }} />
-    <noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>
+    <noscript>{t('Aktifkan JavaScript untuk melanjutkan.')}</noscript>
     {script}
   </>)
 }
