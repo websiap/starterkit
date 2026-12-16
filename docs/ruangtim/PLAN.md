@@ -8,7 +8,7 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-1
 Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation email built 2026-12-12 on the starter's
 `mail` plugin (own SMTP server).
 
-**[Instant UX](#instant-ux) complete** (2026-12-17). Installer version `ruangtim/v0.5.0`. See results below for timing variation and checks.
+ **[Instant UX](#instant-ux) complete** (2026-12-17), including the create follow-up below. Installer version `ruangtim/v0.5.0`. See results below for timing variation and checks.
 
 ## Phase 0: project and accounts
 
@@ -352,11 +352,39 @@ the first write response across tick/move/send. Acknowledgement does not block t
   filters, all four views, board scroll (580 px restored), keyboard, touch, 360/1328 px screenshots, 120 ms menu,
   150 ms sheet and 0 ms reduced-motion sheet. The chat composer kept a draft typed during session revalidation.
 
+### Instant create follow-up
+
+- [x] Audit Ruang Tim POSTs and other create triggers, distinguishing rapid entry from publication and access changes.
+- [x] Reuse send IDs, pending state and scoped refreshes for cards, lists, checklists and their items. Test concurrent input, failures, permissions and retry.
+- [x] Cover the other composers, dialogs and upload paths with immediate feedback and safe recovery. Verify on desktop and mobile with 1,000 ms added latency.
+
+Exit: Creating work no longer blocks entering the next task or erases a newer draft. Pending work stays separate from confirmed data. Tests: TC-UX-09–11.
+
+Verification (2026-12-17, isolated production preview with sample data, 1,000 ms added latency):
+- `bun run check`, `bun run init-project --check`, and `bun run test` pass: 84 test files passed, 6 skipped;
+  817 tests passed, 65 skipped. New Worker tests cover create-ID replay, sender-only correlation, permissions,
+  deleted results, copies and duplicate side effects. `creates.test.ts` covers queue ordering, retry, socket
+  echoes, offline/session reset and forbidden creates.
+- TC-UX-09/10 (browser, 1328 px and 390 px): rapid board and checklist entries cleared only their draft, kept focus,
+  showed pending rows at 8–46 ms, kept the next draft, and persisted identical names as distinct records. Failures
+  kept the name with Coba lagi, retried with the same client ID and saved once. Offline entry kept the draft and
+  queued nothing. A blocked request and a blocked dialog create both recovered after retry without duplicates.
+- TC-UX-11 (browser): new list, Ceklis, folder, global Buat tugas, document, announcement, event, room, question,
+  label, upload, new conversation and chat all showed immediate pending feedback and settled to one confirmed
+  record. New list/Ceklis/folder were 11–36 ms; dialogs were 22–63 ms. Upload failure offered an explicit retry
+  rather than silently resending multipart data. Invitation creation in the sample workspace is intentionally
+  blocked by the sample-data notice; Worker tests cover invitation creates.
+- UI details: pending rows are dashed and marked Menyimpan…; dialogs keep drafts open on failure and reject
+  repeated submit; sensitive dialogs guard duplicate confirmation. No starter file edits or new dependencies.
+
 ## Progress log
 
 - 2026-12-16 — Planned Instant UX 1–5; implemented and measured UX-1 locally. Offline writes deferred.
 - 2026-12-17 — UX-1 committed as `0a373e457b`. Implemented and verified UX-2–5 in `5451c0e7c1`.
-- 2026-12-17 — Installer release `ruangtim/v0.5.0` includes Instant UX and the starter locale merge (`184686439e`).
+ - 2026-12-17 — Installer release `ruangtim/v0.5.0` includes Instant UX and the starter locale merge (`184686439e`).
+- 2026-12-17 — Audited and fixed all Ruang Tim create interactions (create IDs, pending rows, drafts, retry and
+  dialog guards). `bun run check`, `bun run init-project --check`, full tests (817 passed) and browser QA on desktop
+  and mobile pass; PLAN progress: create follow-up complete.
 
 ## Open questions
 

@@ -2,9 +2,10 @@
 // Create or edit an announcement (SPEC "Pengumuman"): room, title, rich body, when it finishes (never, after N days,
 // or a date), recipients (everyone in the room by default), and the secret switch. Also "Jadikan pengumuman" from a
 // chat message. Loaded lazily with the editor.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Lock } from 'lucide-react'
 import { toast } from 'sonner'
+import { useCreateRequest } from '../Creates'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
@@ -48,12 +49,17 @@ export default function PostDialog({ me, open, onOpenChange, roomId: preferredRo
   const [recipients, setRecipients] = useState<number[]>([])
   const [secret, setSecret] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const submitting = useRef(false)
+  const publish = useCreateRequest()
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [editorKey, setEditorKey] = useState(0)
   const { data: room } = useRoom(open ? roomId : 0)
   const people = useMemo(() => room?.members.filter(member => member.id !== (post?.author?.id ?? me.id)).map(member => ({ id: member.id, fullName: member.fullName })) ?? [], [room, post, me.id])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || submitting.current || failed) return
     setRoomId(initialRoom)
     if (post) {
       setTitle(post.title); setBody(post.body); setSecret(post.secret)
@@ -79,9 +85,13 @@ export default function PostDialog({ me, open, onOpenChange, roomId: preferredRo
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (submitting.current || !title.trim() || !roomId) return
     const close = closeValue()
     if (!close) { toast.error('Isi kapan pengumuman selesai.'); return }
     if (!everyone && !recipients.length) { toast.error('Pilih paling sedikit satu penerima.'); return }
+    const origin = window.location.href
+    submitting.current = true
+    setFailed(false)
     setBusy(true)
     if (post) {
       // Sending the same closing time again would reopen a finished announcement.
@@ -89,26 +99,34 @@ export default function PostDialog({ me, open, onOpenChange, roomId: preferredRo
       const ok = await act(`/api/ruangtim/posts/${post.id}`, 'PATCH', {
         title, body: body ?? { type: 'doc', content: [] }, ...(sameClose ? {} : { close }), recipientIds: everyone ? people.map(person => person.id) : recipients,
       })
+      submitting.current = false
+      if (!mounted.current) return
       setBusy(false)
+      setFailed(!ok)
+      if (window.location.href !== origin) return
       if (ok) { toast.success('Pengumuman disimpan.'); onOpenChange(false) }
       return
     }
-    const created = await act<{ id: number }>('/api/ruangtim/posts', 'POST', {
+    const created = await publish('/api/ruangtim/posts', {
       roomId, title, body, close, recipientIds: everyone ? null : recipients, secret, sourceMessageId: source?.messageId ?? null,
     })
+    submitting.current = false
+    if (!mounted.current) return
     setBusy(false)
-    if (!created) return
+    setFailed(!created)
+    if (!created || window.location.href !== origin) return
     onOpenChange(false)
     toast.success('Pengumuman dikirim.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${roomId}/pengumuman/${created.id}`) } })
   }
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
+  return <Dialog open={open} onOpenChange={next => { if (!submitting.current) onOpenChange(next) }}>
     <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{post ? 'Ubah pengumuman' : source ? 'Jadikan pengumuman' : 'Buat pengumuman'}</DialogTitle>
         <DialogDescription>Penerima mendapat notifikasi dan bisa menandai sudah membaca.</DialogDescription>
       </DialogHeader>
-      <form id="post-form" onSubmit={submit} className="space-y-4">
+      <form id="post-form" onSubmit={submit} aria-busy={busy}>
+        <fieldset disabled={busy} inert={busy} className="space-y-4">
         {!post && <div className="space-y-1.5"><Label htmlFor="post-room">Ruang</Label>
           <Select value={String(roomId)} onValueChange={value => { setRoomId(Number(value)); setRecipients([]) }}>
             <SelectTrigger id="post-room" className="w-full"><SelectValue /></SelectTrigger>
@@ -154,7 +172,9 @@ export default function PostDialog({ me, open, onOpenChange, roomId: preferredRo
           </div>
           <Switch id="post-secret" checked={secret} onCheckedChange={setSecret} />
         </div>}
+        </fieldset>
       </form>
+      {(busy || failed) && <p role={failed ? 'alert' : 'status'} className="text-sm text-muted-foreground">{busy ? 'Mengirim pengumuman. Tunggu konfirmasi server…' : 'Pengumuman belum terkonfirmasi. Draf tetap tersedia; periksa pengumuman sebelum mengirim lagi.'}</p>}
       <DialogFooter><Button type="submit" form="post-form" disabled={!title.trim() || busy}>{busy ? 'Menyimpan…' : post ? 'Simpan' : 'Kirim pengumuman'}</Button></DialogFooter>
     </DialogContent>
   </Dialog>

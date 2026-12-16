@@ -15,7 +15,8 @@ import { Avatars } from '../board/CardTile'
 import { fromInputValue } from '../format'
 import { PeoplePicker } from '../pickers'
 import { roomsFor } from '../QuickCreate'
-import { act, useBoard, useRoom } from '../tasks'
+import { useBoard, useRoom } from '../tasks'
+import { create } from '../Creates'
 import { DatePicker } from '../DatePicker'
 
 export function MakeTaskDialog({ message, me, defaultRoomId, onClose }: { message: Message | null; me: Me; defaultRoomId: number | null; onClose: () => void }) {
@@ -28,7 +29,6 @@ export function MakeTaskDialog({ message, me, defaultRoomId, onClose }: { messag
   const [listId, setListId] = useState<number | null>(null)
   const [members, setMembers] = useState<number[]>([])
   const [due, setDue] = useState('')
-  const [busy, setBusy] = useState(false)
   const { data: board } = useBoard(open ? roomId : 0)
   const { data: room } = useRoom(open ? roomId : 0)
 
@@ -47,17 +47,13 @@ export function MakeTaskDialog({ message, me, defaultRoomId, onClose }: { messag
   const people = room?.members.map(member => ({ id: member.id, fullName: member.fullName })) ?? []
   useEffect(() => { if (room) setMembers(list => list.filter(id => room.members.some(member => member.id === id))) }, [room])
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault()
-    if (!message || !listId || !name.trim()) return
-    setBusy(true)
-    const made = await act<{ id: number; roomId: number }>(`/api/ruangtim/messages/${message.id}/task`, 'POST', {
-      listId, name, memberIds: members, dueAt: due ? fromInputValue(due, me.company.timeZone) : null,
-    })
-    setBusy(false)
-    if (!made) return
-    onClose()
-    toast.success('Tugas dibuat dari pesan.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${made.roomId}/tugas?kartu=${made.id}`) } })
+    if (!message || !listId || !name.trim() || !board?.lists.some(list => list.id === listId)) return
+    if (create({ kind: 'card', parent: listId, name, path: `/api/ruangtim/messages/${message.id}/task`, notify: true,
+      body: { listId, name, memberIds: members, dueAt: due ? fromInputValue(due, me.company.timeZone) : null },
+      onSaved: id => toast.success('Tugas dibuat dari pesan.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${roomId}/tugas?kartu=${id}`) } }),
+    })) onClose()
   }
   return <Dialog open={open} onOpenChange={value => { if (!value) onClose() }}>
     <DialogContent className="sm:max-w-lg">
@@ -89,7 +85,7 @@ export function MakeTaskDialog({ message, me, defaultRoomId, onClose }: { messag
           </div>
         </div>
       </form>
-      <DialogFooter><Button type="submit" form="make-task" disabled={!name.trim() || !listId || busy}>{busy ? 'Membuat…' : 'Buat tugas'}</Button></DialogFooter>
+      <DialogFooter><Button type="submit" form="make-task" disabled={!name.trim() || !listId}>Buat tugas</Button></DialogFooter>
     </DialogContent>
   </Dialog>
 }

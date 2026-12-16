@@ -212,6 +212,14 @@ visibility, cross-room moves, invitations or permanent deletion as successful.
 | TC-UX-07 | Cheers and notification read state update the item and counts at once, reconcile with live updates and recover on failure without double counting. | Browser |
 | TC-UX-08 | Returning from Chat Grup or closing a sheet restores the board view, filters, scroll and focus. Keyboard and touch both work. Reduced motion removes nonessential transitions without hiding feedback. | Browser |
 
+### Creating records
+
+| Check | Observable result | Proof |
+|---|---|---|
+| TC-UX-09 | Enter in a board list or checklist accepts a valid name immediately, clears just that draft and keeps focus. Rapid entries (including identical names) stay distinct and ordered. Buat tugas, new lists and checklists expose pending work immediately; no late response clears a later draft. | Browser at 1,000 ms latency |
+| TC-UX-10 | A pending row is not a saved record. Failures keep the name and allow safe retry. Replaying the same create ID after a lost response returns the same record only with current access, without repeating side effects. Do not persist or replay pending work on reconnect, logout or access loss. | Worker and browser |
+| TC-UX-11 | Other creates, copies and uploads give immediate feedback, prevent accidental repeat submission, and keep a recovery path. Confirm server-created destinations, publishing, files, credentials and membership before reporting success. | Browser and Worker |
+
 ## Key flows
 
 ### Owner setup (about three minutes)

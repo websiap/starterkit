@@ -61,7 +61,7 @@ function Preview({ src, name }: { src: string; name: string }) {
   </div>
 }
 
-export function AppIdentity({ onDone }: { onDone?: () => void }) {
+export function AppIdentity({ onDone, onBusyChange }: { onDone?: () => void; onBusyChange?: (busy: boolean) => void }) {
   const company = useSiteTitle()
   const [version, setVersion] = useState(versionNow)
   const [shortName, setShortName] = useState(shortNameNow)
@@ -69,6 +69,7 @@ export function AppIdentity({ onDone }: { onDone?: () => void }) {
   const [background, setBackground] = useState('#ffffff')
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   const input = useRef<HTMLInputElement>(null)
 
   // The chosen image as the apple icon would look, before it is saved.
@@ -80,7 +81,7 @@ export function AppIdentity({ onDone }: { onDone?: () => void }) {
       if (!live) return
       url = URL.createObjectURL(blob)
       setPreview(url)
-    }, (error: unknown) => { toast.error(error instanceof Error ? error.message : 'Gambar tidak bisa dibaca.'); setFile(null) })
+    }, (error: unknown) => { if (live) { toast.error(error instanceof Error ? error.message : 'Gambar tidak bisa dibaca.'); setFile(null) } })
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
   }, [file, background])
 
@@ -95,7 +96,9 @@ export function AppIdentity({ onDone }: { onDone?: () => void }) {
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    setBusy(true)
+    if (pending.current) return
+    pending.current = true
+    setBusy(true); onBusyChange?.(true)
     try {
       if (shortName.trim() !== shortNameNow()) {
         await request('/api/admin/settings/ruangtim-app', 'PUT', { changes: { 'ruangtim.appShortName': shortName.trim() } })
@@ -118,22 +121,24 @@ export function AppIdentity({ onDone }: { onDone?: () => void }) {
       toast.success('Logo dan nama aplikasi disimpan.')
       onDone?.()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false); onBusyChange?.(false) }
   }
 
   async function remove() {
-    setBusy(true)
+    if (pending.current) return
+    pending.current = true
+    setBusy(true); onBusyChange?.(true)
     try {
       await request('/api/admin/ruangtim/logo', 'DELETE')
       updatePublicSettings({ 'ruangtim.logo': 0 })
       setVersion(0)
       toast.success('Logo dihapus. Ikon bawaan dipakai lagi.')
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus.') }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false); onBusyChange?.(false) }
   }
 
   const dirty = !!file || shortName.trim() !== shortNameNow()
-  return <form onSubmit={save} className="space-y-4">
+  return <form onSubmit={save} aria-busy={busy}><fieldset disabled={busy} className="space-y-4">
     <Alert><Info /><AlertDescription>{APP_IDENTITY_NOTE}</AlertDescription></Alert>
     <div className="flex flex-col gap-5 sm:flex-row">
       <Preview src={preview ?? current} name={shownName} />
@@ -161,7 +166,7 @@ export function AppIdentity({ onDone }: { onDone?: () => void }) {
     </div>
     <div className="flex gap-2">
       <Button type="submit" disabled={busy || !dirty}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
-      {onDone && <Button type="button" variant="ghost" onClick={onDone}>Nanti saja</Button>}
+      {onDone && <Button type="button" variant="ghost" disabled={busy} onClick={onDone}>Nanti saja</Button>}
     </div>
-  </form>
+  </fieldset></form>
 }

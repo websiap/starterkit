@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 // A room's Dokumen & File tab (SPEC "Dokumen & File"): a folder's documents, files, and subfolders with a path back
 // to the root; search, type filter, sort, archive; "Tambah berkas" (Buat dokumen, Buat folder, Unggah file).
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Archive, ArchiveRestore, ChevronRight, Download, FileText, FileIcon, Folder, FolderPlus, ImageIcon, Lock, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/ui/components/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { Label } from '@/ui/components/label'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -20,7 +22,9 @@ import { useFolder } from '../comm'
 import { undoToast } from '../feedback'
 import { fileSize, relativeTime } from '../format'
 import { RoomWorkspace } from '../RoomWorkspace'
-import { act, fileUrl, uploadFile } from '../tasks'
+import { act, fileUrl } from '../tasks'
+import { create, PendingRow, useCreations } from '../Creates'
+import { useUploads } from '../Uploads'
 import { NewDocDialog } from './NewDocDialog'
 import { ArchiveToggle, Loading, Toolbar } from '../page'
 
@@ -88,7 +92,10 @@ function Docs({ room, me, folderId }: { room: Room; me: Me; folderId: number | n
   const [kind, setKind] = useState<Kind>('all')
   const [sort, setSort] = useState<Sort>('name')
   const [creating, setCreating] = useState<'doc' | 'folder' | null>(null)
-  const [uploading, setUploading] = useState(0)
+  const [folderName, setFolderName] = useState('')
+  // Folder IDs are positive; a negative room ID denotes its root.
+  const parent = folderId ?? -room.id
+  const folders = useCreations('folder', parent, page?.entries.filter(entry => entry.type === 'folder') ?? [])
   const input = useRef<HTMLInputElement>(null)
   const entries = useMemo(() => {
     const list = (page?.entries ?? []).filter(entry => (kind === 'all' || entry.type === kind) && entry.name.toLowerCase().includes(query.trim().toLowerCase()))
@@ -96,17 +103,22 @@ function Docs({ room, me, folderId }: { room: Room; me: Me; folderId: number | n
     return list
   }, [page, kind, query, sort])
   const mayCreate = !!page?.allowed.create && !archived
-  async function upload(files: File[]) {
-    setUploading(count => count + files.length)
-    for (const file of files) { await uploadFile(file, folderId ? 'folder' : 'room', folderId ?? room.id); setUploading(count => count - 1) }
+  const { send: upload, busy, feedback } = useUploads(folderId ? 'folder' : 'room', folderId ?? room.id, mayCreate)
+  function createFolder(event: FormEvent) {
+    event.preventDefault()
+    const name = folderName.trim()
+    if (!name || !mayCreate) return
+    if (create({ kind: 'folder', parent, name, path: '/api/ruangtim/folders', body: { roomId: room.id, parentId: folderId, name } })) {
+      setFolderName(''); setCreating(null)
+    }
   }
   if (error) return <EmptyState icon={Folder} title="Folder tidak ditemukan" description={error.message} />
   const add = mayCreate ? <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button disabled={uploading > 0}><Plus />{uploading ? `Mengunggah ${uploading}…` : 'Tambah berkas'}</Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild><Button><Plus />Tambah berkas</Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end">
       <DropdownMenuItem onSelect={() => setCreating('doc')}><FileText />Buat dokumen</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => setCreating('folder')}><FolderPlus />Buat folder</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => input.current?.click()}><Upload />Unggah file</DropdownMenuItem>
+      <DropdownMenuItem disabled={busy} onSelect={() => input.current?.click()}><Upload />Unggah file</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu> : null
   return <DropZone onFiles={files => void upload(files)} disabled={!mayCreate}>
@@ -128,19 +140,29 @@ function Docs({ room, me, folderId }: { room: Room; me: Me; folderId: number | n
         <ArchiveToggle on={archived} onChange={setArchived} />
       </Toolbar>
       {page?.folder && <Breadcrumb room={room} page={page} />}
+      {!archived && folders.map(row => <PendingRow key={row.clientId} row={row} />)}
+      {feedback}
       {!page ? <Loading />
-        : !entries.length ? <EmptyState icon={archived ? Archive : Folder} title={archived ? 'Arsip kosong' : query || kind !== 'all' ? 'Tidak ada yang cocok' : 'Folder ini masih kosong'}
+        : !entries.length ? ((!archived && folders.length) || feedback ? null : <EmptyState icon={archived ? Archive : Folder} title={archived ? 'Arsip kosong' : query || kind !== 'all' ? 'Tidak ada yang cocok' : 'Folder ini masih kosong'}
           description={archived || query || kind !== 'all' ? undefined : 'Contoh: dokumen "SOP gudang", folder "Kontrak 2026", atau unggah PDF penawaran. Seret berkas ke sini untuk mengunggah.'}
-          />
+          />)
         : <ul className="divide-y rounded-lg border">{entries.map(entry => <EntryRow key={`${entry.type}-${entry.id}`} entry={entry} room={room} me={me} archived={archived} />)}</ul>}
     </div>
     <NewDocDialog me={me} open={creating === 'doc'} onOpenChange={open => { if (!open) setCreating(null) }} roomId={room.id} folderId={folderId} />
-    <NameDialog title="Buat folder" value="" open={creating === 'folder'} onOpenChange={open => { if (!open) setCreating(null) }} maxLength={120}
-      onSave={name => void act('/api/ruangtim/folders', 'POST', { roomId: room.id, parentId: folderId, name }, 'Folder dibuat.')} />
+    <Dialog open={creating === 'folder'} onOpenChange={open => { if (!open) setCreating(null) }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Buat folder</DialogTitle><DialogDescription>Folder langsung muncul di lokasi ini. Jika gagal disimpan, kamu bisa mencoba lagi.</DialogDescription></DialogHeader>
+        <form id="new-folder" onSubmit={createFolder} className="space-y-3">
+          <Label htmlFor="folder-name">Nama folder</Label>
+          <Input id="folder-name" value={folderName} onChange={event => setFolderName(event.target.value)} maxLength={120} required autoFocus />
+        </form>
+        <DialogFooter><Button type="submit" form="new-folder" disabled={!folderName.trim() || !mayCreate}>Buat folder</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   </DropZone>
 }
 
 export default function RoomDocs() {
   const folderId = Number(useParams().folderId) || null
-  return <RoomWorkspace>{(room, me) => <Docs key={folderId ?? 0} room={room} me={me} folderId={folderId} />}</RoomWorkspace>
+  return <RoomWorkspace>{(room, me) => <Docs key={`${room.id}-${folderId ?? 0}`} room={room} me={me} folderId={folderId} />}</RoomWorkspace>
 }

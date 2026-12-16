@@ -2,6 +2,7 @@
 // closing date (never, after N days, or a date; past it the post counts as finished), comments, cheers, and who has
 // read it. Also used as a discussion thread. Runs inside the Durable Object.
 import { can } from './access'
+import { recordCreate, replayCreate } from './task-creates'
 import { logActivity } from './activity'
 import { cheersFor } from './cheers'
 import { systemLine } from './chat'
@@ -121,12 +122,20 @@ export function createPost(storage: Storage, userId: number, input: PostInput): 
       if (isFailure(source)) return source
       if (source.message.kind === 'system') return { error: 'Baris sistem tidak bisa dijadikan pengumuman.', status: 400 }
     }
+    const destination = `${room.id}:${input.sourceMessageId ?? 0}`
+    const replay = replayCreate(sql, person.id, 'post.create', destination, input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const scope = postScope(sql, person, replay.id)
+      return isFailure(scope) ? scope : { id: replay.id }
+    }
     const recipients = recipientsOf(sql, room.id, input.recipientIds, person.id)
     if (input.recipientIds !== null && !recipients.length) return { error: 'Pilih paling sedikit satu penerima di ruang ini.', status: 400 }
     const at = Date.now()
     const id = sql.exec<{ id: number }>(`INSERT INTO rt_posts (room_id, title, body, body_text, closes_at, secret, source_message_id, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, room.id, input.title, input.body.doc ? JSON.stringify(input.body.doc) : null, input.body.text,
     closesAt(input.close, at), input.secret ? 1 : 0, input.sourceMessageId, person.id, at, at).one().id
+    recordCreate(sql, person.id, 'post.create', destination, input.clientId, 'post', { id })
     for (const user of recipients) sql.exec('INSERT INTO rt_post_recipients (post_id, user_id) VALUES (?, ?)', id, user)
     schedulePostClose(sql, id)
     saveMentions(sql, id, room.id, input.body.mentions)

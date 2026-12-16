@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 // Create or edit a check-in (SPEC "Pertanyaan"): the question, the days and time it is asked, recipients (the room by
 // default), and the secret switch.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lock } from 'lucide-react'
 import { toast } from 'sonner'
+import { useCreateRequest } from '../Creates'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
@@ -37,11 +38,16 @@ export function CheckinDialog({ me, open, onOpenChange, roomId, checkin, questio
   const [recipients, setRecipients] = useState<number[]>([])
   const [secret, setSecret] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const submitting = useRef(false)
+  const schedule = useCreateRequest()
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const { data: room } = useRoom(open ? roomId : 0)
   const people = useMemo(() => room?.members.map(member => ({ id: member.id, fullName: member.fullName })) ?? [], [room])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || submitting.current || failed) return
     if (checkin) {
       setQuestion(checkin.question); setDays(checkin.days); setTime(checkin.time); setEveryone(false)
       setRecipients(checkin.recipientList.map(person => person.id)); setSecret(checkin.secret)
@@ -52,30 +58,41 @@ export function CheckinDialog({ me, open, onOpenChange, roomId, checkin, questio
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (submitting.current || !question.trim()) return
     if (!days.length) { toast.error('Pilih paling sedikit satu hari.'); return }
     if (!everyone && !recipients.length) { toast.error('Pilih paling sedikit satu penerima.'); return }
+    const origin = window.location.href
+    submitting.current = true
+    setFailed(false)
     setBusy(true)
     if (checkin) {
       const ok = await act(`/api/ruangtim/checkins/${checkin.id}`, 'PATCH', { question, days, time, recipientIds: everyone ? people.map(person => person.id) : recipients })
+      submitting.current = false
+      if (!mounted.current) return
       setBusy(false)
+      setFailed(!ok)
+      if (window.location.href !== origin) return
       if (ok) { toast.success('Pertanyaan disimpan.'); onOpenChange(false) }
       return
     }
-    const created = await act<{ id: number }>('/api/ruangtim/checkins', 'POST', { roomId, question, days, time, recipientIds: everyone ? null : recipients, secret })
+    const created = await schedule('/api/ruangtim/checkins', { roomId, question, days, time, recipientIds: everyone ? null : recipients, secret })
+    submitting.current = false
+    if (!mounted.current) return
     setBusy(false)
-    if (!created) return
+    setFailed(!created)
+    if (!created || window.location.href !== origin) return
     onOpenChange(false)
-    navigate(`/app/ruang/${roomId}/pertanyaan/${created.id}`)
-    toast.success('Pertanyaan dijadwalkan. Penerima mendapat notifikasi setiap kali waktunya tiba.')
+    toast.success('Pertanyaan dijadwalkan. Penerima mendapat notifikasi setiap kali waktunya tiba.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${roomId}/pertanyaan/${created.id}`) } })
   }
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
+  return <Dialog open={open} onOpenChange={next => { if (!submitting.current) onOpenChange(next) }}>
     <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{checkin ? 'Ubah pertanyaan' : 'Buat pertanyaan rutin'}</DialogTitle>
         <DialogDescription>Ditanyakan otomatis pada hari dan jam yang dipilih. Jawaban semua orang terkumpul per hari.</DialogDescription>
       </DialogHeader>
-      <form id="checkin-form" onSubmit={submit} className="space-y-4">
+      <form id="checkin-form" onSubmit={submit} aria-busy={busy}>
+        <fieldset disabled={busy} inert={busy} className="space-y-4">
         <div className="space-y-1.5"><Label htmlFor="checkin-question">Pertanyaan</Label>
           <Input id="checkin-question" value={question} onChange={change => setQuestion(change.target.value)} maxLength={SCHEDULE_LIMITS.question} required autoFocus placeholder="Apa yang kamu kerjakan hari ini?" />
         </div>
@@ -108,7 +125,9 @@ export function CheckinDialog({ me, open, onOpenChange, roomId, checkin, questio
           </div>
           <Switch id="checkin-secret" checked={secret} onCheckedChange={setSecret} />
         </div>}
+        </fieldset>
       </form>
+      {(busy || failed) && <p role={failed ? 'alert' : 'status'} className="text-sm text-muted-foreground">{busy ? 'Menjadwalkan pertanyaan. Tunggu konfirmasi server…' : 'Pertanyaan belum terkonfirmasi. Draf tetap tersedia; periksa pertanyaan sebelum menyimpan lagi.'}</p>}
       <DialogFooter><Button type="submit" form="checkin-form" disabled={!question.trim() || busy}>{busy ? 'Menyimpan…' : checkin ? 'Simpan' : 'Jadwalkan'}</Button></DialogFooter>
     </DialogContent>
   </Dialog>

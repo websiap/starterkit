@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // One document: read it, or edit its title and body (each save keeps the previous version for 30 days), its
 // attachments, then the shared footer (Cheers · Komentar · Dilihat oleh). Versions can be viewed and restored.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ChevronRight, History, Lock, LockOpen, MoreHorizontal, Pencil, ShieldCheck } from 'lucide-react'
 import { ItemAccessDialog } from '../ItemAccess'
@@ -75,6 +75,9 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
   const [body, setBody] = useState<RichDoc | null>(null)
   const [editorKey, setEditorKey] = useState(0)
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [history, setHistory] = useState(false)
   const [secretChange, setSecretChange] = useState(false)
   const [access, setAccess] = useState(false)
@@ -89,14 +92,18 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
   const base = `/app/ruang/${room.id}/dokumen`
 
   async function save(next = { title, body }) {
+    if (submitting.current) return
     if (!next.title.trim()) { toast.error('Judul wajib diisi.'); return }
+    const origin = window.location.href
+    submitting.current = true
     setBusy(true)
     try {
       await write(docKey(docId), 'PATCH', { title: next.title, body: next.body })
+      if (!mounted.current || window.location.href !== origin) return
       toast.success('Dokumen disimpan.')
       setEditing(false)
     } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan.') }
-    finally { setBusy(false) }
+    finally { submitting.current = false; if (mounted.current) setBusy(false) }
   }
   const change = (patch: Record<string, unknown>, message: string) => void act(docKey(docId), 'PATCH', patch, message)
 
@@ -107,12 +114,14 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
     </nav>
     {doc.archived && <Alert><Archive className="size-4" /><AlertDescription>Dokumen ini diarsipkan.</AlertDescription></Alert>}
     {editing
-      ? <div className="space-y-3">
+      ? <div className="space-y-3" aria-busy={busy}>
+        <fieldset disabled={busy} inert={busy} className="space-y-3">
         <Input value={title} onChange={event => setTitle(event.target.value)} maxLength={COMM_LIMITS.docTitle} aria-label="Judul dokumen" className="h-11 text-lg font-semibold" />
-        <RichEditor key={editorKey} initial={body} people={people} placeholder="Tulis isi dokumen… (@ untuk menyebut)" onChange={setBody} onSubmit={() => void save()} className="min-h-72" autoFocus />
+        <RichEditor key={editorKey} initial={body} people={people} placeholder="Tulis isi dokumen… (@ untuk menyebut)" onChange={setBody} onSubmit={value => void save({ title, body: value })} className="min-h-72" autoFocus />
+        </fieldset>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => void save()} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
-          <Button variant="ghost" onClick={() => setEditing(false)}>Batal</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Batal</Button>
           <span className="text-xs text-muted-foreground">Ctrl+Enter untuk menyimpan. Versi sebelumnya tetap tersimpan.</span>
         </div>
       </div>

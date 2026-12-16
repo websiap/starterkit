@@ -1,6 +1,7 @@
 // Boards (one per room), their lists and labels, and the board as the Tugas page reads it. Runs inside the Durable
 // Object; every exported operation checks access in the same transaction as its write.
 import { can } from './access'
+import { createIdSql, recordCreate, removedCreate, replayCreate } from './task-creates'
 import { logActivity } from './activity'
 import type { Failure, Ok } from './contract'
 import { LIST_TYPE_LABELS, TASK_LIMITS, TEMPLATES, type ArchivedCard, type ArchivedList, type Board, type CardSummary, type Label, type LabelInput, type ListChange, type ListInput, type ListType, type TemplateId } from './contract-tasks'
@@ -96,7 +97,7 @@ export const listRow = (sql: SqlStorage, listId: number) => sql.exec<ListRow>(`S
 type CardSummaryRow = {
   id: number; room_id: number; list_id: number; name: string; position: number; start_at: number | null; due_at: number | null; complete_type: ListType
   secret: number; checklist_items_total: number; checklist_items_completed: number; cover_file_id: number | null; created_by: number | null
-  labels: string | null; members: string | null; comments: number; attachments: number
+  labels: string | null; members: string | null; comments: number; attachments: number; client_id?: string | null
 }
 
 /** SELECT list for card summaries of `c` (labels and members as comma lists, comment and attachment counts). */
@@ -114,20 +115,21 @@ export const cardSummaryOf = (row: CardSummaryRow): CardSummary => ({
   completeType: row.complete_type, secret: row.secret === 1, labels: ids(row.labels), members: ids(row.members),
   checklist: { total: row.checklist_items_total, completed: row.checklist_items_completed }, comments: row.comments, attachments: row.attachments,
   cover: row.cover_file_id, createdBy: row.created_by,
+  ...(row.client_id ? { clientId: row.client_id } : {}),
 })
 
 export function getBoard(storage: Storage, userId: number, roomId: number): Board | Failure {
   return asPerson(storage, userId, person => {
     const room = roomScope(storage.sql, person, roomId)
     if (isFailure(room)) return room
-    const lists = storage.sql.exec<{ id: number; name: string; complete_type: ListType; position: number }>(
-      'SELECT id, name, complete_type, position FROM rt_lists WHERE board_id = ? AND archived_at IS NULL ORDER BY position, id', room.boardId).toArray()
+    const lists = storage.sql.exec<{ id: number; name: string; complete_type: ListType; position: number; client_id: string | null }>(
+      `SELECT l.id, l.name, l.complete_type, l.position, ${createIdSql('list', 'l', person.id)} FROM rt_lists l WHERE l.board_id = ? AND l.archived_at IS NULL ORDER BY l.position, l.id`, room.boardId).toArray()
     const labels = storage.sql.exec<Label>('SELECT id, name, color FROM rt_labels WHERE board_id = ? ORDER BY name COLLATE NOCASE', room.boardId).toArray()
-    const cards = storage.sql.exec<CardSummaryRow>(`SELECT ${CARD_SUMMARY_COLUMNS} FROM rt_cards c JOIN rt_lists l ON l.id = c.list_id
+    const cards = storage.sql.exec<CardSummaryRow>(`SELECT ${CARD_SUMMARY_COLUMNS}, ${createIdSql('card', 'c', person.id)} FROM rt_cards c JOIN rt_lists l ON l.id = c.list_id
       WHERE c.board_id = ? AND c.archived_at IS NULL AND l.archived_at IS NULL AND ${visibleCardSql(person)} ORDER BY c.position, c.id`, room.boardId, person.id).toArray()
     return {
       boardId: room.boardId,
-      lists: lists.map(list => ({ id: list.id, name: list.name, completeType: list.complete_type, position: list.position })),
+      lists: lists.map(list => ({ id: list.id, name: list.name, completeType: list.complete_type, position: list.position, ...(list.client_id ? { clientId: list.client_id } : {}) })),
       labels: labels.map(label => ({ ...label })),
       cards: cards.map(cardSummaryOf),
       myRole: room.role,
@@ -156,11 +158,17 @@ export function createList(storage: Storage, userId: number, roomId: number, inp
     const room = writableRoom(storage.sql, person, roomId)
     if (isFailure(room)) return room
     if (!can(room.role, 'list.manage')) return forbidden
+    const replay = replayCreate(storage.sql, person.id, 'list.create', String(roomId), input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      return storage.sql.exec('SELECT 1 FROM rt_lists WHERE id = ? AND board_id = ?', replay.id, room.boardId).toArray().length ? { id: replay.id } : removedCreate
+    }
     const at = Date.now()
     const position = positionIn(storage.sql, 'rt_lists', room.boardId, null, null)
     const id = storage.sql.exec<{ id: number }>(`INSERT INTO rt_lists (board_id, name, complete_type, complete_set_at, position, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, room.boardId, input.name, input.completeType, input.completeType === 'todo' ? null : at, position, person.id, at, at).one().id
     logActivity(storage.sql, { roomId, actorId: person.id, action: 'list.create', targetType: 'list', targetId: id, summary: { name: input.name } }, at)
+    recordCreate(storage.sql, person.id, 'list.create', String(roomId), input.clientId, 'list', { id })
     return { id }
   })
 }
@@ -223,10 +231,10 @@ export function createLabel(storage: Storage, userId: number, roomId: number, in
     const room = writableRoom(storage.sql, person, roomId)
     if (isFailure(room)) return room
     if (!can(room.role, 'item.create')) return forbidden
-    const count = storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_labels WHERE board_id = ?', room.boardId).one().n
-    if (count >= TASK_LIMITS.labelsPerBoard) return { error: `Paling banyak ${TASK_LIMITS.labelsPerBoard} label per ruang.`, status: 409 }
     const existing = storage.sql.exec<Label>('SELECT id, name, color FROM rt_labels WHERE board_id = ? AND name = ?', room.boardId, input.name).toArray()[0]
     if (existing) return { ...existing }
+    const count = storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_labels WHERE board_id = ?', room.boardId).one().n
+    if (count >= TASK_LIMITS.labelsPerBoard) return { error: `Paling banyak ${TASK_LIMITS.labelsPerBoard} label per ruang.`, status: 409 }
     const at = Date.now()
     const label = storage.sql.exec<Label>('INSERT INTO rt_labels (board_id, name, color, created_by, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, name, color',
       room.boardId, input.name, input.color, person.id, at).one()

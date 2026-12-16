@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Check, Copy, Mail, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -45,8 +45,8 @@ export function MailBadge({ mail }: { mail: Invitation['mail'] }) {
 export const whatsappHref = (message: string) => `https://wa.me/?text=${encodeURIComponent(message)}`
 
 async function copy(text: string, done: string) {
-  try { await navigator.clipboard.writeText(text); toast.success(done) }
-  catch { toast.error('Tidak bisa menyalin. Salin manual dari kotak di atas.') }
+  try { await navigator.clipboard.writeText(text); toast.success(done); return true }
+  catch { toast.error('Tidak bisa menyalin. Salin manual dari kotak di atas.'); return false }
 }
 
 /** The links just made or resent: per person WhatsApp and copy, plus one message for a group. */
@@ -64,7 +64,7 @@ export function IssuedLinks({ invitations, me }: { invitations: IssuedInvitation
           <MailBadge mail={invitation.mail} />
           <Button asChild size="sm" variant="outline"><a href={whatsappHref(message)} target="_blank" rel="noreferrer"><MessageCircle />WhatsApp</a></Button>
           <Button size="sm" variant="outline" aria-label={`Salin tautan untuk ${invitation.email}`}
-            onClick={() => { void copy(message, 'Pesan undangan disalin.'); setCopied(invitation.id) }}>
+            onClick={async () => { if (await copy(message, 'Pesan undangan disalin.')) setCopied(invitation.id) }}>
             {copied === invitation.id ? <Check /> : <Copy />}Salin
           </Button>
         </li>
@@ -89,6 +89,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   const [rooms, setRooms] = useState<number[]>(roomId ? [roomId] : [])
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<CreateInvitationsResult | null>(null)
   const choosable = me.rooms.filter(room => room.kind !== 'hq' && !room.archived && (room.member || me.role === 'owner' || me.role === 'admin'))
@@ -105,17 +106,19 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   </Dialog>
 
   function close(next: boolean) {
-    if (busy) return
+    if (pending.current) return
     onOpenChange(next)
     if (!next) { setText(''); setResult(null); setError(''); setRole('member'); setRooms(roomId ? [roomId] : []); setSendEmail(true) }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (pending.current || !lines || lines > LIMITS.invitationsAtOnce) return
+    pending.current = true
     setBusy(true); setError('')
     try { setResult(await request<CreateInvitationsResult>('/api/ruangtim/invitations', 'POST', { text, role, roomIds: rooms, sendEmail: me.company.mail && sendEmail })) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal membuat undangan.') }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false) }
   }
 
   return <Dialog open={open} onOpenChange={close}>
@@ -134,7 +137,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
         </AlertDescription></Alert>}
         <DialogFooter><Button onClick={() => close(false)}>Selesai</Button></DialogFooter>
       </div>
-      : <form onSubmit={submit} className="space-y-5">
+      : <form onSubmit={submit} aria-busy={busy}><fieldset disabled={busy} className="space-y-5">
         <div className="space-y-2">
           <Label htmlFor="invite-text">Nama dan email</Label>
           <Textarea id="invite-text" value={text} onChange={event => setText(event.target.value)} rows={5} required autoFocus
@@ -165,7 +168,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
           <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>Batal</Button>
           <Button type="submit" disabled={busy || lines === 0 || lines > LIMITS.invitationsAtOnce}>{busy ? 'Membuat…' : lines > 1 ? `Buat ${lines} undangan` : 'Buat undangan'}</Button>
         </DialogFooter>
-      </form>}
+      </fieldset></form>}
     </DialogContent>
   </Dialog>
 }

@@ -8,6 +8,7 @@ import type { Me } from '../contract'
 import { ME } from './me'
 import { refresh } from './write'
 import { clearSends } from './sends'
+import { clearCreates } from './Creates'
 import { clearNavigation } from './navigation'
 import { clearTaskEdits } from './tasks'
 import { clearCheers } from './reactions'
@@ -18,6 +19,7 @@ import { evicted, groupOf } from './offline-keys'
 function resetLocal() {
   clearNavigation()
   clearSends()
+  clearCreates()
   clearTaskEdits()
   clearCheers()
   reads.clear()

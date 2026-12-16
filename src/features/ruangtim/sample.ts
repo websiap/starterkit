@@ -686,7 +686,7 @@ export const RESET_CLEARS = [
   'rt_activity', 'rt_card_labels', 'rt_card_members', 'rt_card_moves', 'rt_cards', 'rt_checkin_answers', 'rt_checkin_recipients', 'rt_checkin_rounds',
   'rt_checkins', 'rt_checklist_item_members', 'rt_checklist_items', 'rt_checklists', 'rt_cheers', 'rt_comments', 'rt_doc_versions', 'rt_docs',
   'rt_event_exceptions', 'rt_event_participants', 'rt_events', 'rt_files', 'rt_folders', 'rt_invitations', 'rt_item_access', 'rt_mentions',
-  'rt_messages', 'rt_notifications', 'rt_post_recipients', 'rt_posts', 'rt_reads', 'rt_recurrences', 'rt_seen',
+  'rt_messages', 'rt_notifications', 'rt_post_recipients', 'rt_posts', 'rt_reads', 'rt_recurrences', 'rt_seen', 'rt_task_creates',
 ]
 /** Kept up by triggers on the tables above. */
 export const RESET_DERIVED = ['rt_search']

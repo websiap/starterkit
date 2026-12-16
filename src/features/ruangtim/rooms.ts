@@ -2,6 +2,7 @@
 // Runs inside the Durable Object.
 import { can, canRemoveFromRoom, canSeeRoom, canSetRoomRole, effectiveRole, isCompanyAdmin, isOverrideRole, type CompanyRole, type OverrideRole } from './access'
 import { logActivity } from './activity'
+import { recordCreate, replayCreate } from './task-creates'
 import { dropRoomItemAccess } from './item-access'
 import { createRoomConversation, roomConversationId } from './chat'
 import { notify } from './notifications'
@@ -122,8 +123,15 @@ function insertRoom(sql: SqlStorage, person: Person, input: Omit<RoomInput, 'mem
 export function createRoom(storage: Storage, userId: number, input: RoomInput): { id: number } | Failure {
   return asPerson(storage, userId, person => {
     if (!can(person.role, 'room.create')) return forbidden
+    const replay = replayCreate(storage.sql, person.id, 'room.create', 'company', input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const room = roomScope(storage.sql, person, replay.id)
+      return isFailure(room) ? room : { id: replay.id }
+    }
     const at = Date.now()
     const id = insertRoom(storage.sql, person, input, at)
+    recordCreate(storage.sql, person.id, 'room.create', 'company', input.clientId, 'room', { id })
     for (const memberId of activePeople(storage.sql, input.memberIds)) {
       if (memberId === person.id) continue
       joinRoom(storage.sql, id, memberId, at)

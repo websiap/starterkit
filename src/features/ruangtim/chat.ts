@@ -7,6 +7,7 @@ import { logActivity } from './activity'
 import { insertCard, listRow, setCardLabels, setCardMembers } from './boards'
 import { cheersFor } from './cheers'
 import type { Failure, Ok } from './contract'
+import { recordCreate, replayCreate } from './task-creates'
 import { COMM_LIMITS, type ConversationSummary, type Message, type MessageFileInput, type MessageInput, type MessagePage, type MessageTaskInput } from './contract-comm'
 import { fileKind, type FileInfo } from './contract-tasks'
 import { filesById } from './files'
@@ -14,7 +15,7 @@ import { notify, readNotificationsOf } from './notifications'
 import type { Person } from './person'
 import { changed } from './realtime'
 import { richFromText } from './richtext'
-import { asPerson, forbidden, isFailure, roomPeople, writableRoom, type Storage } from './scope'
+import { asPerson, cardScope, forbidden, isFailure, roomPeople, writableRoom, type Storage } from './scope'
 import { cardLink, conversationLink, conversationScope, messageNotFound, messageScope, roomAudience, type ConversationScope } from './targets'
 
 /** Creates a room's conversation (with the room). */
@@ -334,6 +335,13 @@ export function messageToCard(storage: Storage, userId: number, messageId: numbe
     const room = writableRoom(sql, person, list.room_id)
     if (isFailure(room)) return room.status === 404 ? { error: 'List tidak ditemukan.', status: 404 } : room
     if (!can(room.role, 'item.create')) return forbidden
+    const destination = `${messageId}:${list.id}`
+    const replay = replayCreate(sql, person.id, 'message.card', destination, input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = cardScope(sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id, roomId: result.room.id }
+    }
     const at = Date.now()
     const quote = quoteOf(sql, messageId)
     const description = richFromText(`Dari pesan ${quote.author}: “${quote.text}”`)
@@ -348,6 +356,7 @@ export function messageToCard(storage: Storage, userId: number, messageId: numbe
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'card.create', targetType: 'card', targetId: id, summary: { name: input.name, list: list.name } }, at)
     notify(sql, { kind: 'assigned', userIds: members, actorId: person.id, targetType: 'card', targetId: id, roomId: room.id, link: cardLink(room.id, id), summary: { name: input.name } }, at)
     systemLine(sql, person, messageId, { type: 'card', id, name: input.name }, at)
+    recordCreate(sql, person.id, 'message.card', destination, input.clientId, 'card', { id })
     return { id, roomId: room.id }
   })
 }

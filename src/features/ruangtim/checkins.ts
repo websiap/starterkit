@@ -3,6 +3,7 @@
 // text (with attachments), others comment and cheer on answers. Pause and resume, archive. A missed week opens one
 // round, not five. Runs inside the Durable Object.
 import { can } from './access'
+import { recordCreate, replayCreate } from './task-creates'
 import { logActivity } from './activity'
 import { cheersFor } from './cheers'
 import { clockNow } from './clock'
@@ -134,11 +135,18 @@ export function createCheckin(storage: Storage, userId: number, input: CheckinIn
     const room = writableRoom(sql, person, input.roomId)
     if (isFailure(room)) return room
     if (!can(room.role, 'item.create')) return forbidden
+    const replay = replayCreate(sql, person.id, 'checkin.create', String(room.id), input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const scope = checkinScope(sql, person, replay.id)
+      return isFailure(scope) ? scope : { id: replay.id }
+    }
     const recipients = recipientsOf(sql, room.id, input.recipientIds)
     if (!recipients.length) return { error: 'Pilih paling sedikit satu penerima di ruang ini.', status: 400 }
     const at = Date.now()
     const id = sql.exec<{ id: number }>(`INSERT INTO rt_checkins (room_id, question, days, time, secret, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, room.id, input.question, JSON.stringify(input.days), input.time, input.secret ? 1 : 0, person.id, at, at).one().id
+    recordCreate(sql, person.id, 'checkin.create', String(room.id), input.clientId, 'checkin', { id })
     for (const user of recipients) sql.exec('INSERT INTO rt_checkin_recipients (checkin_id, user_id) VALUES (?, ?)', id, user)
     scheduleRounds(sql, id, clockNow())
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'checkin.create', targetType: 'checkin', targetId: id, summary: { name: input.question } }, at)

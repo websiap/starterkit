@@ -1,6 +1,6 @@
 // Types and input parsing for schedules and automation (phase 3): events (Jadwal), check-ins (Pertanyaan), and
 // recurring cards (Ulangi). Shared by routes, server files, and the browser. Pure.
-import { positiveId, type Failure } from './contract'
+import { positiveId, sendId, type Failure } from './contract'
 import { idList, type CheerSummary, type FileInfo } from './contract-tasks'
 import { COPY_OPTIONS, dayValue, timeOfDay, type CardRule, type EventRepeat, type Weekday } from './recurrence'
 import { parseRich, type RichDoc, type RichText } from './richtext'
@@ -44,6 +44,7 @@ function weekdays(value: unknown): Weekday[] | null {
 // ---- Events ----
 
 export type EventInput = {
+  clientId?: string
   roomId: number
   title: string
   startsAt: number
@@ -107,7 +108,9 @@ export function eventInput(body: Record<string, unknown>): EventInput | Failure 
   if (!notes) return bad('Catatan tidak valid.')
   const location = body.location === undefined || body.location === null || body.location === '' ? '' : textOf(body.location, SCHEDULE_LIMITS.location)
   if (location === null) return bad(`Tempat atau tautan paling banyak ${SCHEDULE_LIMITS.location} karakter.`)
-  return { roomId, title, ...times, allDay: body.allDay === true, repeat, participantIds, reminderMinutes, notes, location, secret: body.secret === true }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { roomId, title, ...times, allDay: body.allDay === true, repeat, participantIds, reminderMinutes, notes, location, secret: body.secret === true, clientId }
 }
 
 export type EventChange = {
@@ -240,6 +243,7 @@ export const occurrenceParam = (value: string | undefined) => value ? timeValue(
 // ---- Check-ins ----
 
 export type CheckinInput = {
+  clientId?: string
   roomId: number
   question: string
   days: Weekday[]
@@ -260,7 +264,9 @@ export function checkinInput(body: Record<string, unknown>): CheckinInput | Fail
   if (!time) return bad('Jam tidak valid.')
   const recipientIds = body.recipientIds === undefined || body.recipientIds === null ? null : idList(body.recipientIds, 500)
   if (body.recipientIds !== undefined && body.recipientIds !== null && !recipientIds?.length) return bad('Pilih paling sedikit satu penerima.')
-  return { roomId, question, days, time, recipientIds, secret: body.secret === true }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { roomId, question, days, time, recipientIds, secret: body.secret === true, clientId }
 }
 
 export type CheckinChange = { question?: string; days?: Weekday[]; time?: string; recipientIds?: number[]; secret?: boolean; paused?: boolean; archived?: boolean }

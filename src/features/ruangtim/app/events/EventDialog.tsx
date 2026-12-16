@@ -2,9 +2,10 @@
 // Create or edit an event (SPEC "Jadwal"): room, title, start and end (or all day), repeat (daily, weekly on days,
 // monthly; until a day or a number of times), reminder, participants (the room by default), a meeting link or place,
 // notes, and the secret switch. Loaded lazily with the editor.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Lock } from 'lucide-react'
 import { toast } from 'sonner'
+import { useCreateRequest } from '../Creates'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
@@ -60,12 +61,17 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
   const [notes, setNotes] = useState<RichDoc | null>(null)
   const [secret, setSecret] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const submitting = useRef(false)
+  const schedule = useCreateRequest()
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [editorKey, setEditorKey] = useState(0)
   const { data: room } = useRoom(open ? roomId : 0)
   const people = useMemo(() => room?.members.map(member => ({ id: member.id, fullName: member.fullName })) ?? [], [room])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || submitting.current || failed) return
     setRoomId(initialRoom)
     if (event) {
       setTitle(event.title); setAllDay(event.allDay); setLocation(event.location); setNotes(event.notes)
@@ -120,6 +126,7 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
 
   async function submit(form: FormEvent) {
     form.preventDefault()
+    if (submitting.current || !title.trim() || !roomId) return
     const times = timing()
     if (!times) { toast.error('Waktu selesai harus setelah waktu mulai.'); return }
     const repeat = repeatValue(times.startsAt)
@@ -128,28 +135,39 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
     const body = {
       title, ...times, allDay, repeat, reminderMinutes: reminder === 'none' ? null : Number(reminder), location, notes: notes ?? { type: 'doc', content: [] },
     }
+    const origin = window.location.href
+    submitting.current = true
+    setFailed(false)
     setBusy(true)
     if (event) {
       const ok = await act(`/api/ruangtim/events/${event.id}`, 'PATCH', { ...body, participantIds: everyone ? people.map(person => person.id) : participants })
+      submitting.current = false
+      if (!mounted.current) return
       setBusy(false)
+      setFailed(!ok)
+      if (window.location.href !== origin) return
       if (ok) { toast.success('Jadwal disimpan.'); onOpenChange(false) }
       return
     }
-    const created = await act<{ id: number }>('/api/ruangtim/events', 'POST', { ...body, roomId, participantIds: everyone ? null : participants, secret })
+    const created = await schedule('/api/ruangtim/events', { ...body, roomId, participantIds: everyone ? null : participants, secret })
+    submitting.current = false
+    if (!mounted.current) return
     setBusy(false)
-    if (!created) return
+    setFailed(!created)
+    if (!created || window.location.href !== origin) return
     onOpenChange(false)
     toast.success('Jadwal dibuat. Peserta mendapat undangan.', { action: { label: 'Buka', onClick: () => navigate(eventHref(roomId, created.id)) } })
   }
 
   const startDay = start.slice(0, 10)
-  return <Dialog open={open} onOpenChange={onOpenChange}>
+  return <Dialog open={open} onOpenChange={next => { if (!submitting.current) onOpenChange(next) }}>
     <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{event ? 'Ubah jadwal' : 'Buat jadwal'}</DialogTitle>
         <DialogDescription>Peserta mendapat undangan dan pengingat sebelum acara dimulai.</DialogDescription>
       </DialogHeader>
-      <form id="event-form" onSubmit={submit} className="space-y-4">
+      <form id="event-form" onSubmit={submit} aria-busy={busy}>
+        <fieldset disabled={busy} inert={busy} className="space-y-4">
         {!event && <div className="space-y-1.5"><Label htmlFor="event-room">Ruang</Label>
           <Select value={String(roomId)} onValueChange={value => { setRoomId(Number(value)); setParticipants([]) }}>
             <SelectTrigger id="event-room" className="w-full"><SelectValue /></SelectTrigger>
@@ -241,7 +259,9 @@ export default function EventDialog({ me, open, onOpenChange, roomId: preferredR
           </div>
           <Switch id="event-secret" checked={secret} onCheckedChange={setSecret} />
         </div>}
+        </fieldset>
       </form>
+      {(busy || failed) && <p role={failed ? 'alert' : 'status'} className="text-sm text-muted-foreground">{busy ? 'Menyimpan jadwal. Tunggu konfirmasi server…' : 'Jadwal belum terkonfirmasi. Draf tetap tersedia; periksa jadwal sebelum menyimpan lagi.'}</p>}
       <DialogFooter><Button type="submit" form="event-form" disabled={!title.trim() || !start || busy}>{busy ? 'Menyimpan…' : event ? 'Simpan' : 'Buat jadwal'}</Button></DialogFooter>
     </DialogContent>
   </Dialog>

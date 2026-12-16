@@ -2,7 +2,7 @@
 // One check-in: when it is asked, its recipients, then its rounds, newest first. Each round shows the answers (rich
 // text, attachments, cheers, comments) and who has not answered; a recipient answers (or edits their answer) in place.
 // Its author and room leaders edit, pause or resume, make it secret or public (with confirmation), and archive it.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, ChevronLeft, Clock, Lock, LockOpen, MessageSquare, MoreHorizontal, Pause, Pencil, Play, Trash2, Users, ShieldCheck } from 'lucide-react'
@@ -34,15 +34,31 @@ type Mentionable = { id: number; fullName: string }
 export function AnswerForm({ roundId, initial, people, onDone, autoFocus = false }: { roundId: number; initial: RichDoc | null; people: Mentionable[]; onDone?: () => void; autoFocus?: boolean }) {
   const [doc, setDoc] = useState<RichDoc | null>(initial)
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const submitting = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   async function send(content = doc) {
-    if (!content || busy) return
+    if (!content || submitting.current || sent) return
+    submitting.current = true
+    setDoc(content)
+    setFailed(false)
     setBusy(true)
     const ok = await act(`/api/ruangtim/checkin-rounds/${roundId}/answers`, 'POST', { body: content })
+    submitting.current = false
+    if (!mounted.current) return
     setBusy(false)
-    if (ok) { toast.success(initial ? 'Jawaban disimpan.' : 'Jawaban terkirim.'); onDone?.() }
+    if (ok) { setSent(true); toast.success(initial ? 'Jawaban disimpan.' : 'Jawaban terkirim.'); onDone?.() }
+    else setFailed(true)
   }
+  if (busy || sent) return <div className="space-y-1.5" aria-busy={busy}>
+    <RichView doc={doc} />
+    <p role="status" className="text-xs text-muted-foreground">{busy ? 'Mengirim jawaban…' : 'Jawaban tersimpan.'}</p>
+  </div>
   return <div className="space-y-1.5">
-    <RichEditor initial={initial} people={people} placeholder="Tulis jawabanmu…" onChange={setDoc} onSubmit={value => void send(value)} autoFocus={autoFocus} className="min-h-20" />
+    {failed && <p role="alert" className="text-xs text-destructive">Jawaban belum terkonfirmasi. Draf tetap tersedia; periksa jawaban sebelum mengirim lagi.</p>}
+    <RichEditor initial={doc} people={people} placeholder="Tulis jawabanmu…" onChange={setDoc} onSubmit={value => void send(value)} autoFocus={autoFocus || failed} className="min-h-20" />
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">Ctrl+Enter untuk kirim</span>
       <span className="flex gap-1.5">
@@ -166,11 +182,11 @@ function Checkin({ checkinId, room, me }: { checkinId: number; room: Room; me: M
     <SensitiveDialog open={secretChange} onOpenChange={setSecretChange} title={detail.secret ? 'Jadikan pertanyaan publik?' : 'Rahasiakan pertanyaan?'}
       effect={detail.secret ? `Semua anggota ${room.name} akan bisa melihat pertanyaan dan jawabannya.` : `Pertanyaan dan jawabannya hanya akan terlihat oleh ${detail.recipients} penerimanya, pembuatnya, dan Administrator.`}
       action={detail.secret ? 'Jadikan publik' : 'Rahasiakan pertanyaan'}
-      onConfirm={async () => { if (await act(checkinKey(detail.id), 'PATCH', { secret: !detail.secret })) toast.success(detail.secret ? 'Pertanyaan kini publik.' : 'Pertanyaan dirahasiakan.'); setSecretChange(false) }} />
+      onConfirm={async () => { if (await act(checkinKey(detail.id), 'PATCH', { secret: !detail.secret })) { toast.success(detail.secret ? 'Pertanyaan kini publik.' : 'Pertanyaan dirahasiakan.'); setSecretChange(false) } }} />
   </article>
 }
 
 export default function CheckinPage() {
   const checkinId = Number(useParams().checkinId)
-  return <RoomWorkspace>{(room, me) => <Checkin checkinId={checkinId} room={room} me={me} />}</RoomWorkspace>
+  return <RoomWorkspace>{(room, me) => <Checkin key={checkinId} checkinId={checkinId} room={room} me={me} />}</RoomWorkspace>
 }

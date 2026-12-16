@@ -2,7 +2,7 @@
 // Sample data on screen (SPEC "Data contoh"): the offer in the owner's setup, the "Data contoh" badge in the top bar
 // and the banner on Beranda while it is there, and the dialog that removes it. Making or removing it reloads the app:
 // every cached list changes at once.
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { FlaskConical, Trash2 } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -24,12 +24,15 @@ const EXPLAINED = 'Perusahaan fiktif "CV Karya Bangun Nusantara" dengan 9 rekan 
 export function SampleOffer({ me }: { me: Me }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   if (!isOwner(me) || me.company.sample) return null
   async function make() {
+    if (pending.current) return
+    pending.current = true
     setBusy(true)
     const made = await act(SAMPLE_PATH, 'POST', {})
     if (made) location.assign('/app')
-    else setBusy(false)
+    else { pending.current = false; setBusy(false) }
   }
   return <>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed px-3 py-2.5 text-sm">
@@ -37,7 +40,7 @@ export function SampleOffer({ me }: { me: Me }) {
       <span className="min-w-0 flex-1">Belum yakin? Coba dulu dengan data contoh, lalu hapus sekaligus saat siap mulai.</span>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Isi data contoh</Button>
     </div>
-    <Dialog open={open} onOpenChange={next => !busy && setOpen(next)}>
+    <Dialog open={open} onOpenChange={next => !pending.current && setOpen(next)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Coba dengan data contoh?</DialogTitle>
@@ -57,15 +60,17 @@ export function SampleOffer({ me }: { me: Me }) {
 export function SampleResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [word, setWord] = useState('')
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (word !== RESET_WORD) return
+    if (pending.current || word !== RESET_WORD) return
+    pending.current = true
     setBusy(true)
     const removed = await act(SAMPLE_PATH, 'DELETE', { confirm: word })
     if (removed) location.assign('/app')
-    else setBusy(false)
+    else { pending.current = false; setBusy(false) }
   }
-  return <Dialog open={open} onOpenChange={next => { if (busy) return; setWord(''); onOpenChange(next) }}>
+  return <Dialog open={open} onOpenChange={next => { if (pending.current) return; setWord(''); onOpenChange(next) }}>
     <DialogContent>
       <form onSubmit={event => void submit(event)} className="grid gap-4">
         <DialogHeader>
@@ -74,7 +79,7 @@ export function SampleResetDialog({ open, onOpenChange }: { open: boolean; onOpe
         </DialogHeader>
         <div className="grid gap-2">
           <Label htmlFor="sample-reset-word">Ketik {RESET_WORD} untuk melanjutkan</Label>
-          <Input id="sample-reset-word" value={word} onChange={event => setWord(event.target.value)} autoComplete="off" autoFocus />
+          <Input disabled={busy} id="sample-reset-word" value={word} onChange={event => setWord(event.target.value)} autoComplete="off" autoFocus />
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Batal</Button>

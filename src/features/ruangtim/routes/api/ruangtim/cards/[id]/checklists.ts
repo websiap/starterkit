@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { jsonInput } from '@/features/auth/http'
 import { checklistName } from '../../../../../contract-tasks'
+import { sendId } from '../../../../../contract'
 import { answer, idParam, invalid, userIdOf } from '../../../../../http'
 
 /** `{ name }`: a new checklist on the card. */
@@ -13,5 +14,7 @@ export const POST: Handler<Env> = async c => {
   if (!body) return invalid(c)
   const name = checklistName(body)
   if (typeof name !== 'string') return answer(c, name)
-  return answer(c, await database(c.env).ruangtimCreateChecklist(userIdOf(c), id, name), 201)
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return answer(c, clientId)
+  return answer(c, await database(c.env).ruangtimCreateChecklist(userIdOf(c), id, name, clientId), 201)
 }

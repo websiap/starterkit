@@ -2,6 +2,7 @@
 // complete, delete. Every write keeps the cached counts on the card and its checklists in step. Runs inside the
 // Durable Object.
 import { logActivity } from './activity'
+import { recordCreate, replayCreate } from './task-creates'
 import { notify } from './notifications'
 import { cardLink } from './targets'
 import { positionIn } from './boards'
@@ -35,16 +36,23 @@ const touch = (sql: SqlStorage, scope: CardScope, at: number) => {
   cardChanged(sql, scope)
 }
 
-export function createChecklist(storage: Storage, userId: number, cardId: number, name: string): { id: number } | Failure {
+export function createChecklist(storage: Storage, userId: number, cardId: number, name: string, clientId?: string): { id: number } | Failure {
   return asPerson(storage, userId, person => {
     const scope = writableCard(storage.sql, person, cardId)
     if (isFailure(scope)) return scope
     if (!scope.canEdit) return forbidden
+    const replay = replayCreate(storage.sql, person.id, 'checklist.create', String(cardId), clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = checklistScope(storage.sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id }
+    }
     const at = Date.now()
     const id = storage.sql.exec<{ id: number }>('INSERT INTO rt_checklists (card_id, name, position, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
       cardId, name, positionIn(storage.sql, 'rt_checklists', cardId, null, null), person.id, at, at).one().id
     touch(storage.sql, scope, at)
     logActivity(storage.sql, { roomId: scope.room.id, actorId: person.id, action: 'checklist.create', targetType: 'checklist', targetId: id, item: { type: 'card', id: scope.card.id }, summary: { name, card: scope.card.name } }, at)
+    recordCreate(storage.sql, person.id, 'checklist.create', String(cardId), clientId, 'checklist', { id })
     return { id }
   })
 }
@@ -71,12 +79,19 @@ export function changeChecklist(storage: Storage, userId: number, checklistId: n
 }
 
 /** Copies a checklist on the same card, below the original ("Salinan …"); items keep members and dates, not completion. */
-export function copyChecklist(storage: Storage, userId: number, checklistId: number): { id: number } | Failure {
+export function copyChecklist(storage: Storage, userId: number, checklistId: number, clientId?: string): { id: number } | Failure {
   return asPerson(storage, userId, person => {
     const found = checklistScope(storage.sql, person, checklistId)
     if (isFailure(found)) return found
     const { checklist, scope } = found
     const sql = storage.sql
+    const destination = `${checklistId}:${checklist.card_id}`
+    const replay = replayCreate(sql, person.id, 'checklist.copy', destination, clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = checklistScope(sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id }
+    }
     const at = Date.now()
     const index = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM rt_checklists WHERE card_id = ?
       AND position <= (SELECT position FROM rt_checklists WHERE id = ?)`, checklist.card_id, checklistId).one().n
@@ -86,6 +101,7 @@ export function copyChecklist(storage: Storage, userId: number, checklistId: num
       copyItemRow(sql, item, id, item.position, person.id, at)
     }
     touch(sql, scope, at)
+    recordCreate(sql, person.id, 'checklist.copy', destination, clientId, 'checklist', { id })
     return { id }
   })
 }
@@ -100,16 +116,23 @@ function copyItemRow(sql: SqlStorage, item: Pick<ItemRow, 'id' | 'name' | 'start
 
 // ---- Items ----
 
-export function createItem(storage: Storage, userId: number, checklistId: number, name: string): { id: number } | Failure {
+export function createItem(storage: Storage, userId: number, checklistId: number, name: string, clientId?: string): { id: number } | Failure {
   return asPerson(storage, userId, person => {
     const found = checklistScope(storage.sql, person, checklistId)
     if (isFailure(found)) return found
     const sql = storage.sql
+    const replay = replayCreate(sql, person.id, 'item.create', String(checklistId), clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = itemScope(sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id }
+    }
     if (itemsIn(sql, checklistId) >= TASK_LIMITS.checklistItems) return tooMany
     const at = Date.now()
     const id = sql.exec<{ id: number }>(`INSERT INTO rt_checklist_items (checklist_id, card_id, name, position, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, checklistId, found.checklist.card_id, name, positionIn(sql, 'rt_checklist_items', checklistId, null, null), person.id, at, at).one().id
     touch(sql, found.scope, at)
+    recordCreate(sql, person.id, 'item.create', String(checklistId), clientId, 'item', { id })
     return { id }
   })
 }
@@ -183,19 +206,27 @@ export function deleteItem(storage: Storage, userId: number, itemId: number): Ok
 }
 
 /** Copies an item right below itself. */
-export function copyItem(storage: Storage, userId: number, itemId: number): { id: number } | Failure {
+export function copyItem(storage: Storage, userId: number, itemId: number, clientId?: string): { id: number } | Failure {
   return asPerson(storage, userId, person => {
     const found = itemScope(storage.sql, person, itemId)
     if (isFailure(found)) return found
     if (!found.scope.canEdit) return forbidden
     const sql = storage.sql
     const { item } = found
+    const destination = `${itemId}:${item.checklist_id}`
+    const replay = replayCreate(sql, person.id, 'item.copy', destination, clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = itemScope(sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id }
+    }
     if (itemsIn(sql, item.checklist_id) >= TASK_LIMITS.checklistItems) return tooMany
     const at = Date.now()
     const index = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM rt_checklist_items WHERE checklist_id = ?
       AND position <= (SELECT position FROM rt_checklist_items WHERE id = ?)`, item.checklist_id, itemId).one().n
     const id = copyItemRow(sql, item, item.checklist_id, positionIn(sql, 'rt_checklist_items', item.checklist_id, null, index), person.id, at)
     touch(sql, found.scope, at)
+    recordCreate(sql, person.id, 'item.copy', destination, clientId, 'item', { id })
     return { id }
   })
 }

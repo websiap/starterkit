@@ -41,14 +41,17 @@ import { sendEntry, useSends } from './sends'
 import { useCheers } from './reactions'
 import { SendFeedback } from './chat/SendFeedback'
 
-function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
+function CompanyForm({ me, onDone, onBusyChange }: { me: Me; onDone: () => void; onBusyChange: (busy: boolean) => void }) {
   const client = useQueryClient()
   const [name, setName] = useState(me.company.configured ? me.company.name : '')
   const [timeZone, setTimeZone] = useState(me.company.timeZone)
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setBusy(true)
+    if (pending.current || !name.trim()) return
+    pending.current = true
+    setBusy(true); onBusyChange(true)
     try {
       await request('/api/admin/ruangtim/company', 'POST', { name, timeZone })
       updatePublicSettings({ 'site.title': name.trim() })
@@ -56,9 +59,9 @@ function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
       toast.success('Profil perusahaan disimpan.')
       onDone()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false); onBusyChange(false) }
   }
-  return <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_14rem_auto] sm:items-end">
+  return <form onSubmit={submit} aria-busy={busy}><fieldset disabled={busy} className="grid gap-3 sm:grid-cols-[1fr_14rem_auto] sm:items-end">
     <div className="space-y-1.5"><Label htmlFor="company-name">Nama perusahaan</Label><Input id="company-name" value={name} onChange={event => setName(event.target.value)} required maxLength={80} placeholder="CV Maju Bersama" autoFocus /></div>
     <div className="space-y-1.5"><Label htmlFor="company-tz">Zona waktu</Label>
       <Select value={timeZone} onValueChange={setTimeZone}><SelectTrigger id="company-tz" className="w-full"><SelectValue /></SelectTrigger>
@@ -66,32 +69,37 @@ function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
     </div>
     <Button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
     <p className="text-xs text-muted-foreground sm:col-span-3">Nama ini juga menjadi nama aplikasi saat Ruang Tim dipasang di HP. Atur sebelum mengundang tim: aplikasi yang sudah terpasang tidak selalu ikut berubah.</p>
-  </form>
+  </fieldset></form>
 }
 
 /** "Tim kamu kerja seperti apa?": one room per choice, with its board and two example cards. */
-function WorkStylesForm({ onDone }: { onDone: () => void }) {
+function WorkStylesForm({ onDone, onBusyChange }: { onDone: () => void; onBusyChange: (busy: boolean) => void }) {
   const client = useQueryClient()
   const [styles, setStyles] = useState<WorkStyle[]>(['divisions'])
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setBusy(true)
-    const made = await act<{ roomIds: number[] }>('/api/admin/ruangtim/work-styles', 'POST', { styles })
-    setBusy(false)
-    if (!made) return
-    await refreshMe(client)
-    toast.success(made.roomIds.length ? `${made.roomIds.length} ruang dibuat, lengkap dengan papan tugasnya.` : 'Ruangnya sudah ada.')
-    onDone()
+    if (pending.current || !styles.length) return
+    pending.current = true
+    setBusy(true); onBusyChange(true)
+    try {
+      const made = await act<{ roomIds: number[] }>('/api/admin/ruangtim/work-styles', 'POST', { styles })
+      if (!made) return
+      await refreshMe(client)
+      toast.success(made.roomIds.length ? `${made.roomIds.length} ruang dibuat, lengkap dengan papan tugasnya.` : 'Ruangnya sudah ada.')
+      onDone()
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal memuat ruang.') }
+    finally { pending.current = false; setBusy(false); onBusyChange(false) }
   }
-  return <form onSubmit={submit} className="space-y-3">
+  return <form onSubmit={submit} aria-busy={busy}><fieldset disabled={busy} className="space-y-3">
     <p className="text-sm font-medium">Tim kamu kerja seperti apa? <span className="font-normal text-muted-foreground">Pilih satu atau lebih.</span></p>
     <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(WORK_STYLES) as WorkStyle[]).map(style => <label key={style} className="flex items-start gap-2 rounded-md border p-3 text-sm">
       <Checkbox className="mt-0.5" checked={styles.includes(style)} onCheckedChange={on => setStyles(current => on ? [...current, style] : current.filter(s => s !== style))} />
       <span><span className="block font-medium">{WORK_STYLES[style].label}</span><span className="text-xs text-muted-foreground">Ruang "{WORK_STYLES[style].room}" · {TEMPLATES[WORK_STYLES[style].template].label}</span></span>
     </label>)}</div>
-    <div className="flex gap-2"><Button type="submit" disabled={!styles.length || busy}>{busy ? 'Membuat…' : 'Buat ruang'}</Button><Button type="button" variant="ghost" onClick={onDone}>Nanti saja</Button></div>
-  </form>
+    <div className="flex gap-2"><Button type="submit" disabled={!styles.length || busy}>{busy ? 'Membuat…' : 'Buat ruang'}</Button><Button type="button" variant="ghost" disabled={busy} onClick={onDone}>Nanti saja</Button></div>
+  </fieldset></form>
 }
 
 /** The Super User's first steps; each can be done later, and the card can be closed. */
@@ -99,6 +107,9 @@ function SetupChecklist({ me }: { me: Me }) {
   const save = usePrefs()
   const hasRooms = me.rooms.some(room => room.kind !== 'hq')
   const [step, setStep] = useState<'company' | 'app' | 'styles' | null>(!me.company.configured ? 'company' : !hasRooms ? 'styles' : null)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const onBusyChange = (next: boolean) => { pending.current = next; setBusy(next) }
   const hasLogo = (getPublicSettings()['ruangtim.logo'] ?? 0) !== 0
   // "Nanti saja" on the logo step counts as done (kept with the seen tips, so it needs no setting of its own).
   const logoSkipped = me.prefs.tipsSeen.includes('setup-logo')
@@ -110,16 +121,22 @@ function SetupChecklist({ me }: { me: Me }) {
     { done: me.company.people > 1, label: 'Undang tim' },
   ]
   return <Card className="relative">
-    <Button variant="ghost" size="icon" className="absolute top-3 right-3" aria-label="Tutup daftar persiapan" onClick={() => void save({ setupDismissed: true })}><X /></Button>
+    <Button variant="ghost" size="icon" disabled={busy} className="absolute top-3 right-3" aria-label="Tutup daftar persiapan" onClick={async () => {
+      if (pending.current) return
+      onBusyChange(true)
+      try { await save({ setupDismissed: true }) }
+      catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menutup daftar persiapan.') }
+      finally { onBusyChange(false) }
+    }}><X /></Button>
     <CardHeader className="pr-14"><CardTitle>Siapkan ruang kerja</CardTitle><CardDescription>Beberapa langkah singkat. Isi logo sebelum mengundang tim.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       <ol className="space-y-2">{steps.map(item => <li key={item.label} className="flex items-center gap-2 text-sm">
         {item.done ? <CheckCircle2 className="size-4 text-success" /> : <Circle className="size-4 text-muted-foreground" />}
         <span className={item.done ? 'text-muted-foreground' : ''}>{item.label}</span>
       </li>)}</ol>
-      {step === 'company' && <CompanyForm me={me} onDone={() => setStep('app')} />}
-      {step === 'app' && <AppIdentity onDone={() => { if (!hasLogo) void save({ tipSeen: 'setup-logo' }).catch(() => {}); setStep(hasRooms ? null : 'styles') }} />}
-      {step === 'styles' && <WorkStylesForm onDone={() => setStep(null)} />}
+      {step === 'company' && <CompanyForm me={me} onBusyChange={onBusyChange} onDone={() => setStep('app')} />}
+      {step === 'app' && <AppIdentity onBusyChange={onBusyChange} onDone={() => { if (!hasLogo) void save({ tipSeen: 'setup-logo' }).catch(error => toast.error(error instanceof Error ? error.message : 'Gagal menyimpan persiapan.')); setStep(hasRooms ? null : 'styles') }} />}
+      {step === 'styles' && <WorkStylesForm onBusyChange={onBusyChange} onDone={() => setStep(null)} />}
       {/* Any step: trying with sample data first is the alternative to setting up for real. */}
       {me.company.people === 1 && !hasRooms && <SampleOffer me={me} />}
       {step === null && <div className="flex flex-wrap gap-2">
@@ -240,21 +257,32 @@ function RoundRow({ round }: { round: HomeRound }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const submitting = useRef(false)
   async function send(event: FormEvent) {
     event.preventDefault()
-    if (!text.trim()) return
+    if (!text.trim() || submitting.current || sent) return
+    submitting.current = true
+    setFailed(false)
     setBusy(true)
     const ok = await act(`/api/ruangtim/checkin-rounds/${round.roundId}/answers`, 'POST', { body: richFromText(text.trim()) })
+    submitting.current = false
     setBusy(false)
-    if (ok) { toast.success('Jawaban terkirim.'); setOpen(false); setText('') }
+    if (ok) { setSent(true); toast.success('Jawaban terkirim.') }
+    else setFailed(true)
   }
   const link = `/app/ruang/${round.roomId}/pertanyaan/${round.checkinId}`
   return <Row icon={MessageCircleQuestion} tone="text-emerald-600" title={`Pertanyaan menunggu: “${round.question}”`} detail={round.roomName}
-    below={open && <form onSubmit={send} className="mt-2 flex gap-2 pl-8">
+    below={open && (busy || sent ? <div className="mt-2 space-y-1 pl-8" aria-busy={busy}>
+      <p className="whitespace-pre-wrap text-sm">{text}</p>
+      <p role="status" className="text-xs text-muted-foreground">{busy ? 'Mengirim jawaban…' : 'Jawaban tersimpan.'}</p>
+    </div> : <form onSubmit={send} className="mt-2 flex flex-wrap gap-2 pl-8">
+      {failed && <p role="alert" className="w-full text-xs text-destructive">Jawaban belum terkonfirmasi. Draf tetap tersedia; periksa jawaban sebelum mengirim lagi.</p>}
       <Textarea value={text} onChange={event => setText(event.target.value)} rows={3} autoFocus placeholder="Tulis jawabanmu…" aria-label="Jawaban" className="min-h-0 flex-1"
         onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send(event) }} />
-      <Button type="submit" size="sm" disabled={busy || !text.trim()}>{busy ? 'Mengirim…' : 'Kirim'}</Button>
-    </form>}>
+      <Button type="submit" size="sm" disabled={!text.trim()}>Kirim</Button>
+    </form>)}>
     {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Jawab</Button>}
     <Button asChild size="sm" variant="ghost"><Link to={link}>Buka</Link></Button>
   </Row>

@@ -16,8 +16,10 @@ export const POST: Handler<Env> = async c => {
   const result = await database(c.env).ruangtimCopyCard(userIdOf(c), id, copy)
   if ('error' in result) return answer(c, result)
   for (const file of result.files) {
+    if (await c.env.FILES.head(file.to)) continue
     const object = await c.env.FILES.get(file.from)
-    if (object) await c.env.FILES.put(file.to, object.body, { httpMetadata: object.httpMetadata })
+    if (!object) return c.json({ error: 'Lampiran sumber tidak tersedia. Salinan belum lengkap.' }, 409)
+    await c.env.FILES.put(file.to, object.body, { httpMetadata: object.httpMetadata, onlyIf: { etagDoesNotMatch: '*' } })
   }
   return c.json({ id: result.id }, 201)
 }

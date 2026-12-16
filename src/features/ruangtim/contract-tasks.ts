@@ -86,7 +86,7 @@ export type RoomCard = {
   updatedAt: number
 }
 
-export type RoomInput = { name: string; kind: Exclude<RoomKind, 'hq'>; description: string; color: RoomColor; template: TemplateId; memberIds: number[] }
+export type RoomInput = { name: string; kind: Exclude<RoomKind, 'hq'>; description: string; color: RoomColor; template: TemplateId; memberIds: number[]; clientId?: string }
 
 export type RoomChange = {
   name?: string
@@ -108,12 +108,14 @@ export const WORKLOAD_UNITS = ['hour', 'day', 'point'] as const
 export type WorkloadUnit = (typeof WORKLOAD_UNITS)[number]
 export const WORKLOAD_LABELS: Record<WorkloadUnit, string> = { hour: 'jam', day: 'hari', point: 'poin' }
 
-export type BoardList = { id: number; name: string; completeType: ListType; position: number }
+export type BoardList = { id: number; name: string; completeType: ListType; position: number; clientId?: string }
 export type Label = { id: number; name: string; color: LabelColor }
 
 /** A card as boards, lists, and Tugas Saya show it. */
 export type CardSummary = {
   id: number
+  /** Correlation ID, visible only to the actor that created this row. */
+  clientId?: string
   roomId: number
   listId: number
   name: string
@@ -157,6 +159,7 @@ export type CheerSummary = { content: string; count: number; mine: boolean; name
 
 export type ChecklistItem = {
   id: number
+  clientId?: string
   checklistId: number
   name: string
   completed: boolean
@@ -166,7 +169,7 @@ export type ChecklistItem = {
   position: number
   files: FileInfo[]
 }
-export type Checklist = { id: number; name: string; position: number; total: number; completed: number; items: ChecklistItem[] }
+export type Checklist = { id: number; name: string; position: number; total: number; completed: number; items: ChecklistItem[]; clientId?: string }
 
 export type CardDetail = CardSummary & {
   roomName: string
@@ -260,7 +263,9 @@ export function roomInput(body: Record<string, unknown>): RoomInput | Failure {
   if (!oneOf(TEMPLATE_IDS, template)) return bad('Template tidak valid.')
   const memberIds = idList(body.memberIds ?? [])
   if (!memberIds) return bad('Daftar anggota tidak valid.')
-  return { name, kind: body.kind, description, color, template, memberIds }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { name, kind: body.kind, description, color, template, memberIds, clientId }
 }
 
 export function roomChange(body: Record<string, unknown>): RoomChange | Failure {
@@ -317,13 +322,15 @@ export function workStylesInput(body: Record<string, unknown>): WorkStyle[] | Fa
   return [...new Set(styles as WorkStyle[])]
 }
 
-export type ListInput = { name: string; completeType: ListType }
+export type ListInput = { name: string; completeType: ListType; clientId?: string }
 export function listInput(body: Record<string, unknown>): ListInput | Failure {
   const name = textOf(body.name, TASK_LIMITS.listName)
   if (!name) return bad(`Nama list wajib diisi, paling banyak ${TASK_LIMITS.listName} karakter.`)
   const completeType = body.completeType ?? 'todo'
   if (!oneOf(LIST_TYPES, completeType)) return bad('Jenis list tidak valid.')
-  return { name, completeType }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { name, completeType, ...(clientId ? { clientId } : {}) }
 }
 
 export type ListChange = { name?: string; completeType?: ListType; index?: number; archived?: boolean }
@@ -358,7 +365,7 @@ export function labelInput(body: Record<string, unknown>): LabelInput | Failure 
   return { name, color: body.color }
 }
 
-export type CardInput = { listId: number; name: string; index: number | null; memberIds: number[]; dueAt: number | null; labelIds: number[] }
+export type CardInput = { listId: number; name: string; index: number | null; memberIds: number[]; dueAt: number | null; labelIds: number[]; labelNames?: string[]; clientId?: string }
 export function cardInput(body: Record<string, unknown>): CardInput | Failure {
   const listId = positiveId(body.listId)
   if (!listId) return bad('List tidak valid.')
@@ -371,7 +378,17 @@ export function cardInput(body: Record<string, unknown>): CardInput | Failure {
   if (!memberIds || !labelIds) return bad('Anggota atau label tidak valid.')
   const dueAt = timeValue(body.dueAt ?? null)
   if (dueAt === undefined) return bad('Tenggat tidak valid.')
-  return { listId, name, index, memberIds, dueAt, labelIds }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  const names = body.labelNames === undefined ? [] : body.labelNames
+  if (!Array.isArray(names) || names.length > TASK_LIMITS.labelsPerBoard) return bad('Label tidak valid.')
+  const labelNames: string[] = []
+  for (const value of names) {
+    const name = textOf(value, TASK_LIMITS.labelName)
+    if (!name) return bad(`Nama label wajib diisi, paling banyak ${TASK_LIMITS.labelName} karakter.`)
+    if (!labelNames.some(label => label.toLowerCase() === name.toLowerCase())) labelNames.push(name)
+  }
+  return { listId, name, index, memberIds, dueAt, labelIds, labelNames, ...(clientId ? { clientId } : {}) }
 }
 
 export type CardChange = {
@@ -464,7 +481,7 @@ export type CopyPart = (typeof COPY_PARTS)[number]
 export const COPY_LABELS: Record<CopyPart, string> = {
   labels: 'Label', members: 'Anggota', checklists: 'Ceklis', itemMembers: 'Anggota item ceklis', itemDates: 'Tanggal item ceklis', attachments: 'Lampiran',
 }
-export type CardCopy = { listId: number; name: string; keep: CopyPart[]; position: 'top' | 'bottom' }
+export type CardCopy = { listId: number; name: string; keep: CopyPart[]; position: 'top' | 'bottom'; clientId?: string }
 export function cardCopy(body: Record<string, unknown>): CardCopy | Failure {
   const listId = positiveId(body.listId)
   if (!listId) return bad('List tujuan tidak valid.')
@@ -474,7 +491,9 @@ export function cardCopy(body: Record<string, unknown>): CardCopy | Failure {
   if (!Array.isArray(keep) || keep.some(part => !oneOf(COPY_PARTS, part))) return bad('Pilihan salinan tidak valid.')
   const position = body.position ?? 'bottom'
   if (position !== 'top' && position !== 'bottom') return bad('Posisi tidak valid.')
-  return { listId, name, keep: [...new Set(keep as CopyPart[])], position }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { listId, name, keep: [...new Set(keep as CopyPart[])], position, ...(clientId ? { clientId } : {}) }
 }
 
 export function checklistName(body: Record<string, unknown>): string | Failure {

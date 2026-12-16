@@ -18,7 +18,8 @@ import { PeoplePicker } from './pickers'
 import { Avatars } from './board/CardTile'
 import { dayKey, fromInputValue, toInputValue } from './format'
 import { usePrefs } from './me'
-import { act, useBoard, useRoom } from './tasks'
+import { useBoard, useRoom } from './tasks'
+import { create } from './Creates'
 import { useAppNavigate } from './nav'
 import { DatePicker } from './DatePicker'
 
@@ -64,7 +65,6 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
   const [listId, setListId] = useState<number | null>(null)
   const [members, setMembers] = useState<number[]>([])
   const [due, setDue] = useState('')
-  const [busy, setBusy] = useState(false)
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
   const nameInput = useRef<HTMLInputElement>(null)
   const { data: board } = useBoard(open ? roomId : 0)
@@ -86,24 +86,21 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
     setListId((remembered ?? board.lists.find(list => list.completeType === 'todo') ?? board.lists[0])?.id ?? null)
   }, [board, roomId, open, listId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault()
     const cardName = parsed.name || name.trim()
-    if (!listId || !cardName) return
-    setBusy(true)
+    if (!listId || !cardName || !board?.lists.some(list => list.id === listId)) return
     // The explicit field wins over a date in the text; a day without a time is due at 17.00.
     const dueAt = due ? fromInputValue(due, timeZone) : parsed.due ? fromInputValue(`${parsed.due.day}T${parsed.due.time ?? '17:00'}`, timeZone) : null
-    const labelIds: number[] = []
-    for (const label of parsed.labels) {
-      const id = label.id ?? (await act<{ id: number }>(`/api/ruangtim/rooms/${roomId}/labels`, 'POST', { name: label.name, color: 'gray' }))?.id
-      if (id) labelIds.push(id)
-    }
-    const created = await act<{ id: number }>('/api/ruangtim/cards', 'POST', { listId, name: cardName, memberIds: [...new Set([...members, ...parsed.memberIds])], dueAt, labelIds })
-    setBusy(false)
-    if (!created) return
-    void save({ lastCreate: { roomId, listId } }).catch(() => {})
-    onOpenChange(false)
-    toast.success('Tugas dibuat.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${roomId}/tugas?kartu=${created.id}`) } })
+    const labelIds = parsed.labels.flatMap(label => label.id === null ? [] : [label.id])
+    const labelNames = parsed.labels.filter(label => label.id === null).map(label => label.name)
+    if (create({ kind: 'card', parent: listId, name: cardName, path: '/api/ruangtim/cards', notify: true,
+      body: { listId, name: cardName, memberIds: [...new Set([...members, ...parsed.memberIds])], dueAt, labelIds, labelNames },
+      onSaved: id => {
+        void save({ lastCreate: { roomId, listId } }).catch(() => {})
+        toast.success('Tugas dibuat.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${roomId}/tugas?kartu=${id}`) } })
+      },
+    })) onOpenChange(false)
   }
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
@@ -146,7 +143,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
             </div>
           </div>
         </form>}
-      <DialogFooter><Button type="submit" form="quick-create" disabled={!(parsed.name || name.trim()) || !listId || busy}>{busy ? 'Membuat…' : 'Buat tugas'}</Button></DialogFooter>
+      <DialogFooter><Button type="submit" form="quick-create" disabled={!(parsed.name || name.trim()) || !listId}>Buat tugas</Button></DialogFooter>
     </DialogContent>
   </Dialog>
 }

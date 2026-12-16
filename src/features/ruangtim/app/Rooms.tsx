@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Semua ruang (SPEC "Ruang"): tabs Semua / HQ / Tim / Proyek / Arsip, search, sort, favorite stars, and "Buat ruang"
 // (name, kind, description, members, template); the new room opens at once.
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { LayoutGrid, Plus, Search, Star } from 'lucide-react'
@@ -24,7 +24,8 @@ import { TEMPLATES, type RoomCard, type TemplateId } from '../contract-tasks'
 import { useMe, usePrefs } from './me'
 import { PersonAvatar } from './people'
 import { roomHref, RoomTile } from './RoomWorkspace'
-import { act, usePeople } from './tasks'
+import { usePeople } from './tasks'
+import { useCreateRequest } from './Creates'
 import { useAppNavigate } from './nav'
 
 type Filter = 'all' | RoomKind | 'archived'
@@ -46,14 +47,20 @@ export function CreateRoomDialog({ me, open, onOpenChange }: { me: Me; open: boo
   const [template, setTemplate] = useState<TemplateId>('daily')
   const [members, setMembers] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const createRoom = useCreateRequest()
   function close(next: boolean) {
+    if (pending.current) return
     onOpenChange(next)
     if (!next) { setName(''); setDescription(''); setMembers([]); setTemplate('daily'); setKind('project') }
   }
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (pending.current || !name.trim()) return
+    pending.current = true
     setBusy(true)
-    const created = await act<{ id: number }>('/api/ruangtim/rooms', 'POST', { name, kind, description, template, memberIds: members })
+    const created = await createRoom('/api/ruangtim/rooms', { name, kind, description, template, memberIds: members })
+    pending.current = false
     setBusy(false)
     if (created) { toast.success(`${name} dibuat.`); close(false); navigate(`/app/ruang/${created.id}/tugas`) }
   }
@@ -61,7 +68,7 @@ export function CreateRoomDialog({ me, open, onOpenChange }: { me: Me; open: boo
   return <Dialog open={open} onOpenChange={close}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
       <DialogHeader><DialogTitle>Buat ruang</DialogTitle><DialogDescription>Satu ruang untuk satu tim atau satu proyek: tugas, chat, dan dokumennya di satu tempat.</DialogDescription></DialogHeader>
-      <form id="create-room" onSubmit={submit} className="space-y-4">
+      <form id="create-room" onSubmit={submit} aria-busy={busy}><fieldset disabled={busy} className="space-y-4">
         <div className="space-y-1.5"><Label htmlFor="new-room-name">Nama</Label><Input id="new-room-name" value={name} onChange={event => setName(event.target.value)} maxLength={80} required autoFocus placeholder="Renovasi Rumah Bu Sari" /></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5"><Label>Jenis</Label>
@@ -87,7 +94,7 @@ export function CreateRoomDialog({ me, open, onOpenChange }: { me: Me; open: boo
           </li>)}</ul>
           <p className="text-xs text-muted-foreground">Kamu otomatis jadi anggota. Orang lain bisa ditambahkan nanti.</p>
         </fieldset>}
-      </form>
+      </fieldset></form>
       <DialogFooter><Button type="submit" form="create-room" disabled={!name.trim() || busy}>{busy ? 'Membuat…' : 'Buat ruang'}</Button></DialogFooter>
     </DialogContent>
   </Dialog>

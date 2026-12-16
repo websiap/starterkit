@@ -563,6 +563,20 @@ const plugin = definePlugin({
   ALTER TABLE rt_comments ADD COLUMN client_id TEXT;
   CREATE UNIQUE INDEX rt_comments_send ON rt_comments(created_by, client_id) WHERE client_id IS NOT NULL;`,
     },
+    {
+      name: 'ruangtim_0009_task_create_ids',
+      sql: `CREATE TABLE rt_task_creates (
+    actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    operation TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    result_type TEXT NOT NULL CHECK(result_type IN ('card', 'list', 'checklist', 'item', 'folder', 'doc', 'post', 'event', 'checkin', 'room')),
+    result_id INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    PRIMARY KEY (actor_id, operation, destination, client_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_task_creates_result ON rt_task_creates(actor_id, result_type, result_id);`,
+    },
   ],
   rowlessTables: ['rt_jobs'],
   rpc: {
@@ -611,13 +625,13 @@ const plugin = definePlugin({
     ruangtimMyWork: read(({ storage }: RpcContext, userId: number) => home.myWork(storage, userId)),
 
     // Checklists
-    ruangtimCreateChecklist: write(({ storage }: RpcContext, userId: number, cardId: number, name: string) => checklists.createChecklist(storage, userId, cardId, name)),
+    ruangtimCreateChecklist: write(({ storage }: RpcContext, userId: number, cardId: number, name: string, clientId?: string) => checklists.createChecklist(storage, userId, cardId, name, clientId)),
     ruangtimChangeChecklist: write(({ storage }: RpcContext, userId: number, checklistId: number, change: ChecklistChange | null) => checklists.changeChecklist(storage, userId, checklistId, change)),
-    ruangtimCopyChecklist: write(({ storage }: RpcContext, userId: number, checklistId: number) => checklists.copyChecklist(storage, userId, checklistId)),
-    ruangtimCreateItem: write(({ storage }: RpcContext, userId: number, checklistId: number, name: string) => checklists.createItem(storage, userId, checklistId, name)),
+    ruangtimCopyChecklist: write(({ storage }: RpcContext, userId: number, checklistId: number, clientId?: string) => checklists.copyChecklist(storage, userId, checklistId, clientId)),
+    ruangtimCreateItem: write(({ storage }: RpcContext, userId: number, checklistId: number, name: string, clientId?: string) => checklists.createItem(storage, userId, checklistId, name, clientId)),
     ruangtimChangeItem: write(({ storage }: RpcContext, userId: number, itemId: number, change: ItemChange) => checklists.changeItem(storage, userId, itemId, change)),
     ruangtimDeleteItem: write(({ storage }: RpcContext, userId: number, itemId: number) => checklists.deleteItem(storage, userId, itemId)),
-    ruangtimCopyItem: write(({ storage }: RpcContext, userId: number, itemId: number) => checklists.copyItem(storage, userId, itemId)),
+    ruangtimCopyItem: write(({ storage }: RpcContext, userId: number, itemId: number, clientId?: string) => checklists.copyItem(storage, userId, itemId, clientId)),
 
     // Comments
     ruangtimComments: read(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number, at: number | null = null) => comments.listComments(storage, userId, type, targetId, at)),

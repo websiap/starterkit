@@ -88,12 +88,12 @@ function Post({ postId, room, me }: { postId: number; room: Room; me: Me }) {
       <ReadBy post={post} />
     </div>
     <PostComments post={post} people={people} />
-    {editing && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={setEditing} post={post} /></Suspense>}
+    {editing && <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Membuka pengumuman…</p>}><PostDialog me={me} open onOpenChange={setEditing} post={post} /></Suspense>}
     <ItemAccessDialog type="post" id={post.id} open={access} onOpenChange={setAccess} />
     <SensitiveDialog open={secretChange} onOpenChange={setSecretChange} title={post.secret ? 'Jadikan pengumuman publik?' : 'Rahasiakan pengumuman?'}
       effect={post.secret ? `Semua anggota ${room.name} akan bisa melihat pengumuman ini.` : `Pengumuman ini hanya akan terlihat oleh ${post.recipients} penerimanya, pembuatnya, dan Administrator.`}
       action={post.secret ? 'Jadikan publik' : 'Rahasiakan pengumuman'}
-      onConfirm={async () => { if (await act(postKey(post.id), 'PATCH', { secret: !post.secret })) toast.success(post.secret ? 'Pengumuman kini publik.' : 'Pengumuman dirahasiakan.'); setSecretChange(false) }} />
+      onConfirm={async () => { if (await act(postKey(post.id), 'PATCH', { secret: !post.secret })) { toast.success(post.secret ? 'Pengumuman kini publik.' : 'Pengumuman dirahasiakan.'); setSecretChange(false) } }} />
   </article>
 }
 

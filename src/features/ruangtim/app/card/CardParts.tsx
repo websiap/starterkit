@@ -13,12 +13,14 @@ import { LABEL_COLORS, type CardDetail, type CheerSummary, type CheerTarget, typ
 import type { RichDoc } from '../../richtext'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { NameDialog } from '../board/BoardTools'
+import { create, PendingRow, useCreations } from '../Creates'
 import { Avatars, LabelChip, type People } from '../board/CardTile'
 import { fileSize, relativeTime, shortDue } from '../format'
 import { PersonAvatar } from '../people'
 import { RichEditor, RichView, type Mentionable } from '../RichText'
 import { LABEL_COLOR_NAMES, LABEL_STYLES } from '../styles'
-import { act, changeItem, fileUrl, roomKey, uploadFile } from '../tasks'
+import { act, changeItem, fileUrl, roomKey } from '../tasks'
+import { useUploads } from '../Uploads'
 import { useCheers } from '../reactions'
 import { useSends, sendEntry, type PendingSend } from '../sends'
 import { SendFeedback } from '../chat/SendFeedback'
@@ -65,14 +67,19 @@ export function Cheers({ target, id, cheers: confirmed, disabled = false, compac
 export function LabelPicker({ roomId, labels, value, onChange, disabled }: { roomId: number; labels: Label[]; value: number[]; onChange: (ids: number[]) => void; disabled: boolean }) {
   const [q, setQ] = useState('')
   const [color, setColor] = useState<LabelColor>('blue')
+  const [creating, setCreating] = useState(false)
+  const latest = useRef(value)
+  latest.current = value
   const name = q.trim()
   const shown = labels.filter(label => label.name.toLowerCase().includes(name.toLowerCase()))
   const exact = labels.some(label => label.name.toLowerCase() === name.toLowerCase())
-  async function create(event: FormEvent) {
+  async function createLabel(event: FormEvent) {
     event.preventDefault()
-    if (!name || exact) return
+    if (!name || exact || creating) return
+    setCreating(true)
     const label = await act<Label>(`${roomKey(roomId)}/labels`, 'POST', { name, color })
-    if (label) { onChange([...value, label.id]); setQ('') }
+    setCreating(false)
+    if (label) { onChange([...new Set([...latest.current, label.id])]); setQ('') }
   }
   const chosen = labels.filter(label => value.includes(label.id))
   return <div className="flex flex-wrap items-center gap-1">
@@ -80,17 +87,17 @@ export function LabelPicker({ roomId, labels, value, onChange, disabled }: { roo
     {!disabled && <Popover>
       <PopoverTrigger asChild><Button variant="ghost" size="sm" className="h-6 px-1.5 text-muted-foreground" aria-label="Ubah label"><Plus className="size-3.5" />{chosen.length ? '' : 'Label'}</Button></PopoverTrigger>
       <PopoverContent align="start" className="w-64 space-y-2 p-2">
-        <form onSubmit={create}><Input value={q} onChange={event => setQ(event.target.value)} placeholder="Cari atau buat label…" maxLength={40} className="h-8" aria-label="Label" /></form>
+        <form onSubmit={createLabel}><Input value={q} readOnly={creating} onChange={event => setQ(event.target.value)} placeholder="Cari atau buat label…" maxLength={40} className="h-8" aria-label="Label" /></form>
         <ul className="max-h-48 overflow-y-auto">{shown.map(label => <li key={label.id}>
           <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-accent">
-            <Checkbox checked={value.includes(label.id)} onCheckedChange={on => onChange(on ? [...value, label.id] : value.filter(id => id !== label.id))} />
+            <Checkbox disabled={creating} checked={value.includes(label.id)} onCheckedChange={on => onChange(on ? [...value, label.id] : value.filter(id => id !== label.id))} />
             <LabelChip label={label} className="text-xs" />
           </label>
         </li>)}</ul>
-        {name && !exact && <form onSubmit={create} className="space-y-2 border-t pt-2">
+        {name && (!exact || creating) && <form onSubmit={createLabel} className="space-y-2 border-t pt-2">
           <div className="flex flex-wrap gap-1">{LABEL_COLORS.map(option => <button key={option} type="button" aria-label={LABEL_COLOR_NAMES[option]} aria-pressed={color === option}
-            onClick={() => setColor(option)} className={cn('size-6 rounded', LABEL_STYLES[option], color === option && 'ring-2 ring-primary ring-offset-1')} />)}</div>
-          <Button type="submit" size="sm" className="w-full">Buat label "{name}"</Button>
+            disabled={creating} onClick={() => setColor(option)} className={cn('size-6 rounded', LABEL_STYLES[option], color === option && 'ring-2 ring-primary ring-offset-1')} />)}</div>
+          <Button type="submit" size="sm" className="w-full" disabled={creating}>{creating ? 'Menyimpan…' : `Buat label "${name}"`}</Button>
         </form>}
       </PopoverContent>
     </Popover>}
@@ -119,12 +126,8 @@ export function Attachments({ files, card = null, archived = card?.archived ?? f
   files: FileInfo[]; card?: CardDetail | null; archived?: boolean; canEdit: boolean; meId: number; leader: boolean; targetType?: FileTarget; targetId: number; where?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(0)
+  const { busy, feedback, send } = useUploads(targetType, targetId, canEdit)
   const [removing, setRemoving] = useState<FileInfo | null>(null)
-  async function send(list: File[]) {
-    setBusy(count => count + list.length)
-    for (const file of list) { await uploadFile(file, targetType, targetId); setBusy(count => count - 1) }
-  }
   const [renaming, setRenaming] = useState<FileInfo | null>(null)
   return <DropZone onFiles={files => void send(files)} disabled={!canEdit}>
     <div className="space-y-2">
@@ -153,9 +156,10 @@ export function Attachments({ files, card = null, archived = card?.archived ?? f
           </DropdownMenu>
         </li>
       })}</ul>}
+      {feedback}
       {canEdit && <div className="flex items-center gap-2">
         <input ref={input} type="file" multiple hidden onChange={event => { void send([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="outline" size="sm" onClick={() => input.current?.click()} disabled={busy > 0}><Upload />{busy ? `Mengunggah ${busy}…` : 'Unggah'}</Button>
+        <Button variant="outline" size="sm" onClick={() => input.current?.click()} disabled={busy}><Upload />{busy ? 'Mengunggah…' : 'Unggah'}</Button>
         <span className="hidden text-xs text-muted-foreground sm:inline">atau seret berkas ke sini, atau tempel gambar</span>
       </div>}
     </div>
@@ -205,7 +209,7 @@ function ItemRow({ item, checklist, checklists, card, canEdit, meId, people, peo
             <DropdownMenuSubContent>{checklists.filter(other => other.id !== checklist.id).map(other =>
               <DropdownMenuItem key={other.id} onSelect={() => void act(path, 'PATCH', { checklistId: other.id })}>{other.name}</DropdownMenuItem>)}</DropdownMenuSubContent>
           </DropdownMenuSub>}
-          <DropdownMenuItem onSelect={() => void act(`${path}/copy`, 'POST')}><Copy />Salin</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => { create({ kind: 'item', parent: checklist.id, name: item.name, path: `${path}/copy`, body: {} }) }}><Copy />Salin</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => void act(path, 'DELETE')}><Trash2 />Hapus</DropdownMenuItem>
         </DropdownMenuContent>
@@ -220,16 +224,36 @@ function ItemRow({ item, checklist, checklists, card, canEdit, meId, people, peo
   </li>
 }
 
-export function Checklists({ card, canEdit, meId, people, peopleById, timeZone, leader }: { card: CardDetail; canEdit: boolean; meId: number; people: Mentionable[]; peopleById: People; timeZone: string; leader: boolean }) {
-  const [adding, setAdding] = useState<Record<number, string>>({})
-  async function addItem(event: FormEvent, checklistId: number) {
+function AddItem({ checklist, canEdit }: { checklist: Checklist; canEdit: boolean }) {
+  const [name, setName] = useState('')
+  const pending = useCreations('item', checklist.id, checklist.items)
+  function submit(event: FormEvent) {
     event.preventDefault()
-    const name = adding[checklistId]?.trim()
-    if (!name) return
-    if (await act(`/api/ruangtim/checklists/${checklistId}/items`, 'POST', { name })) setAdding(current => ({ ...current, [checklistId]: '' }))
+    if (name.trim() && create({ kind: 'item', parent: checklist.id, name: name.trim(), path: `/api/ruangtim/checklists/${checklist.id}/items`, body: { name } })) {
+      setName('')
+      const input = event.currentTarget.querySelector('input')
+      requestAnimationFrame(() => { if (document.activeElement === input) input?.scrollIntoView({ block: 'nearest' }) })
+    }
   }
+  return <>
+    {pending.map(row => <PendingRow key={row.clientId} row={row} className="ml-6" />)}
+    {canEdit && <form onSubmit={submit} className="flex gap-2 pl-6">
+      <Input value={name} onChange={event => setName(event.target.value)} placeholder="Tambah item, lalu Enter" maxLength={200} className="h-8 text-sm" aria-label={`Item baru di ${checklist.name}`} />
+    </form>}
+  </>
+}
+
+export function Checklists({ card, canEdit, meId, people, peopleById, timeZone, leader }: { card: CardDetail; canEdit: boolean; meId: number; people: Mentionable[]; peopleById: People; timeZone: string; leader: boolean }) {
+  const pending = useCreations('checklist', card.id, card.checklists)
+  const count = card.checklists.length + pending.filter(row => row.status !== 'failed').length
   const [renaming, setRenaming] = useState<Checklist | null>(null)
-  return <div className="space-y-4">{card.checklists.map((checklist, index) => {
+  function add() {
+    const name = count ? `Ceklis ${count + 1}` : 'Ceklis'
+    create({ kind: 'checklist', parent: card.id, name, path: `/api/ruangtim/cards/${card.id}/checklists`, body: { name } })
+  }
+  return <Section title="Ceklis" action={canEdit && <Button size="sm" variant="ghost" onClick={add}><Plus />Ceklis</Button>}>
+    {!count && <p className="text-sm text-muted-foreground">Pecah tugas ini jadi langkah-langkah kecil.</p>}
+    <div className="space-y-4">{card.checklists.map((checklist, index) => {
     const percent = checklist.total ? Math.round((checklist.completed / checklist.total) * 100) : 0
     return <div key={checklist.id} className="space-y-1.5">
       <div className="flex items-center gap-2">
@@ -242,7 +266,7 @@ export function Checklists({ card, canEdit, meId, people, peopleById, timeZone, 
             <DropdownMenuItem onSelect={() => setRenaming(checklist)}><Pencil />Ganti nama</DropdownMenuItem>
             <DropdownMenuItem disabled={index === 0} onSelect={() => void act(`/api/ruangtim/checklists/${checklist.id}`, 'PATCH', { index: index - 1 })}><ArrowUp />Naik</DropdownMenuItem>
             <DropdownMenuItem disabled={index === card.checklists.length - 1} onSelect={() => void act(`/api/ruangtim/checklists/${checklist.id}`, 'PATCH', { index: index + 1 })}><ArrowDown />Turun</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void act(`/api/ruangtim/checklists/${checklist.id}/copy`, 'POST')}><Copy />Salin ceklis</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { create({ kind: 'checklist', parent: card.id, name: `Salinan ${checklist.name}`, path: `/api/ruangtim/checklists/${checklist.id}/copy`, body: {} }) }}><Copy />Salin ceklis</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={() => void act(`/api/ruangtim/checklists/${checklist.id}`, 'DELETE')}><Trash2 />Hapus ceklis</DropdownMenuItem>
           </DropdownMenuContent>
@@ -252,14 +276,14 @@ export function Checklists({ card, canEdit, meId, people, peopleById, timeZone, 
         <div className={cn('h-full rounded-full motion-safe:transition-[width] motion-safe:duration-150', percent === 100 ? 'bg-success' : 'bg-primary')} style={{ width: `${percent}%` }} />
       </div>
       <ul>{checklist.items.map(item => <ItemRow key={item.id} item={item} checklist={checklist} checklists={card.checklists} card={card} canEdit={canEdit} meId={meId} people={people} peopleById={peopleById} timeZone={timeZone} leader={leader} />)}</ul>
-      {canEdit && <form onSubmit={event => void addItem(event, checklist.id)} className="flex gap-2 pl-6">
-        <Input value={adding[checklist.id] ?? ''} onChange={event => setAdding(current => ({ ...current, [checklist.id]: event.target.value }))} placeholder="Tambah item, lalu Enter" maxLength={200} className="h-8 text-sm" aria-label={`Item baru di ${checklist.name}`} />
-      </form>}
+      <AddItem checklist={checklist} canEdit={canEdit} />
     </div>
   })}
+    {pending.map(row => <PendingRow key={row.clientId} row={row} />)}
     <NameDialog title="Ganti nama ceklis" value={renaming?.name ?? ''} open={!!renaming} onOpenChange={open => { if (!open) setRenaming(null) }} maxLength={120}
       onSave={name => { if (renaming && name !== renaming.name) void act(`/api/ruangtim/checklists/${renaming.id}`, 'PATCH', { name }) }} />
-  </div>
+    </div>
+  </Section>
 }
 
 // ---- Comments ----

@@ -2,7 +2,7 @@
 // A card's sheet (SPEC "Card sheet"): beside the board on wide screens (the board stays visible and clickable; ↑/↓
 // open the neighbouring cards), full screen on phones. Its status menu moves the card without drag and drop.
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Eye, Lock, LockOpen, MoreHorizontal, MoveRight, Plus, Repeat, ShieldCheck, UserPlus, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Eye, Lock, LockOpen, MoreHorizontal, MoveRight, Repeat, ShieldCheck, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -206,11 +206,7 @@ export default function CardSheet({ cardId, summary, me, onClose, onOpen, neighb
 
       <Section title="Catatan"><Description key={card.id} card={card} canEdit={canEdit} people={people} /></Section>
 
-      <Section title="Ceklis" action={canEdit && <Button size="sm" variant="ghost" onClick={() => void act(`${path}/checklists`, 'POST', { name: card.checklists.length ? `Ceklis ${card.checklists.length + 1}` : 'Ceklis' })}><Plus />Ceklis</Button>}>
-        {card.checklists.length
-          ? <Checklists card={card} canEdit={canEdit} meId={me.id} people={people} peopleById={peopleById} timeZone={me.company.timeZone} leader={leader} />
-          : <p className="text-sm text-muted-foreground">Pecah tugas ini jadi langkah-langkah kecil.</p>}
-      </Section>
+      <Checklists card={card} canEdit={canEdit} meId={me.id} people={people} peopleById={peopleById} timeZone={me.company.timeZone} leader={leader} />
 
       <Section title={`Lampiran${card.files.length ? ` (${card.files.length})` : ''}`}>
         <Attachments files={card.files} card={card} canEdit={canEdit} meId={me.id} leader={leader} targetId={card.id} />

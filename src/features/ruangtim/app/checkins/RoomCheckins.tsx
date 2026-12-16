@@ -57,5 +57,5 @@ function Checkins({ room, me }: { room: Room; me: Me }) {
 }
 
 export default function RoomCheckins() {
-  return <RoomWorkspace>{(room, me) => <Checkins room={room} me={me} />}</RoomWorkspace>
+  return <RoomWorkspace>{(room, me) => <Checkins key={room.id} room={room} me={me} />}</RoomWorkspace>
 }

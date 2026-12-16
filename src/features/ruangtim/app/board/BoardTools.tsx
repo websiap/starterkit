@@ -14,6 +14,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { cn } from '@/ui/utils'
 import { LIST_TYPE_LABELS, LIST_TYPES, type BoardList, type CardSummary, type Label, type ListType } from '../../contract-tasks'
 import { undoToast } from '../feedback'
+import { create } from '../Creates'
 import { dateFormat, dayKey, dueState } from '../format'
 import { act, roomKey, useArchive } from '../tasks'
 import { LabelChip } from './CardTile'
@@ -207,10 +208,11 @@ export function NewList({ roomId, className }: { roomId: number; className?: str
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [type, setType] = useState<ListType>('todo')
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
-    if (await act(`${roomKey(roomId)}/lists`, 'POST', { name, completeType: type })) { setName(''); setType('todo'); setOpen(false) }
+    if (!create({ kind: 'list', parent: roomId, name: name.trim(), path: `${roomKey(roomId)}/lists`, body: { name, completeType: type } })) return
+    setName(''); setType('todo'); setOpen(false)
   }
   return <>
     <Button variant="outline" size="sm" className={className} onClick={() => setOpen(true)}><Plus />Tambah list</Button>
@@ -234,17 +236,17 @@ export function NewList({ roomId, className }: { roomId: number; className?: str
 export function QuickAdd({ listId, className }: { listId: number; className?: string }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  async function add() {
-    if (!name.trim() || busy) return
-    setBusy(true)
-    const created = await act(`/api/ruangtim/cards`, 'POST', { listId, name })
-    setBusy(false)
-    if (created) { setName(''); box.current?.focus() }
+  function add() {
+    if (!name.trim()) return
+    if (!create({ kind: 'card', parent: listId, name: name.trim(), path: '/api/ruangtim/cards', body: { listId, name } })) return
+    setName('')
+    box.current?.focus()
+    requestAnimationFrame(() => { if (document.activeElement === box.current) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) })
   }
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void add() }
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); add() }
     if (event.key === 'Escape') { setOpen(false); setName('') }
   }
   if (!open) return <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', className)}><Plus className="size-4" />Buat tugas</button>
@@ -252,7 +254,7 @@ export function QuickAdd({ listId, className }: { listId: number; className?: st
     <Textarea ref={box} value={name} onChange={event => setName(event.target.value)} onKeyDown={onKey} autoFocus rows={2} maxLength={200}
       placeholder="Nama tugas, lalu Enter" aria-label="Nama tugas baru" className="min-h-0 resize-none bg-card text-sm" />
     <div className="flex gap-1.5">
-      <Button size="sm" disabled={!name.trim() || busy} onClick={() => void add()}>Tambah</Button>
+      <Button size="sm" disabled={!name.trim()} onClick={add}>Tambah</Button>
       <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setName('') }}>Selesai</Button>
     </div>
   </div>

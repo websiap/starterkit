@@ -84,19 +84,23 @@ export function AddMembersDialog({ room, me, open, onOpenChange }: { room: Room;
   const [query, setQuery] = useState('')
   const [role, setRole] = useState<'company' | OverrideRole>('company')
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   const [inviting, setInviting] = useState(false)
   const inRoom = useMemo(() => new Set(room.members.map(member => member.id)), [room.members])
   const candidates = people.filter(person => !inRoom.has(person.id) && person.fullName.toLowerCase().includes(query.trim().toLowerCase()))
   useEffect(() => { if (open) { setChosen([]); setQuery(''); setRole('company') } }, [open])
 
   async function save() {
+    if (pending.current || !chosen.length) return
+    pending.current = true
     setBusy(true)
     const result = await act<{ added: number }>(`${roomKey(room.id)}/members`, 'POST', { userIds: chosen, role: role === 'company' ? null : role })
+    pending.current = false
     setBusy(false)
     if (result) { toast.success(`${result.added} orang ditambahkan ke ${room.name}.`); onOpenChange(false) }
   }
   return <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Tambah anggota ke {room.name}</DialogTitle>
@@ -104,13 +108,13 @@ export function AddMembersDialog({ room, me, open, onOpenChange }: { room: Room;
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari nama…" className="pl-8" aria-label="Cari nama" />
+          <Input disabled={busy} value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari nama…" className="pl-8" aria-label="Cari nama" />
         </div>
         <ul className="max-h-64 space-y-1 overflow-y-auto">
           {candidates.length === 0 && <li className="py-4 text-center text-sm text-muted-foreground">Semua orang sudah ada di ruang ini.</li>}
           {candidates.map(person => <li key={person.id}>
             <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-accent">
-              <Checkbox checked={chosen.includes(person.id)} onCheckedChange={on => setChosen(list => on ? [...list, person.id] : list.filter(id => id !== person.id))} />
+              <Checkbox disabled={busy} checked={chosen.includes(person.id)} onCheckedChange={on => setChosen(list => on ? [...list, person.id] : list.filter(id => id !== person.id))} />
               <PersonAvatar id={person.id} name={person.fullName} className="size-7" />
               <span className="flex-1 truncate text-sm">{person.fullName}</span>
               <span className="text-xs text-muted-foreground">{ROLE_LABELS[person.role]}</span>
@@ -119,7 +123,7 @@ export function AddMembersDialog({ room, me, open, onOpenChange }: { room: Room;
         </ul>
         <div className="space-y-1.5">
           <Label htmlFor="room-role">Peran di ruang ini</Label>
-          <Select value={role} onValueChange={value => setRole(value as typeof role)}>
+          <Select disabled={busy} value={role} onValueChange={value => setRole(value as typeof role)}>
             <SelectTrigger id="room-role" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="company">Sama dengan peran di perusahaan</SelectItem>
@@ -128,7 +132,7 @@ export function AddMembersDialog({ room, me, open, onOpenChange }: { room: Room;
           </Select>
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
-          {can(me.role, 'company.invite') ? <Button variant="ghost" onClick={() => { onOpenChange(false); setInviting(true) }}><UserPlus />Undang orang baru</Button> : <span />}
+          {can(me.role, 'company.invite') ? <Button disabled={busy} variant="ghost" onClick={() => { onOpenChange(false); setInviting(true) }}><UserPlus />Undang orang baru</Button> : <span />}
           <Button disabled={!chosen.length || busy} onClick={() => void save()}>{busy ? 'Menambahkan…' : `Tambahkan${chosen.length ? ` (${chosen.length})` : ''}`}</Button>
         </DialogFooter>
       </DialogContent>

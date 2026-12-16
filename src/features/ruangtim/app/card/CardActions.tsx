@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import type { Me } from '../../contract'
 import { COPY_LABELS, COPY_PARTS, type CardDetail, type CopyPart, type MovePreview } from '../../contract-tasks'
 import { act, moveCard, useBoard } from '../tasks'
+import { useCreateRequest } from '../Creates'
 
 /** Room and list pickers. When the list is not in the chosen room, it becomes the room's first list of type "Biasa". */
 function Destination({ me, roomId, listId, onRoom, onList }: { me: Me; roomId: number; listId: number | null; onRoom: (id: number) => void; onList: (id: number) => void }) {
@@ -99,6 +100,7 @@ export function CopyDialog({ card, me, open, onOpenChange, onCopied }: { card: C
   const [position, setPosition] = useState<'top' | 'bottom'>('bottom')
   const [busy, setBusy] = useState(false)
   const { data: sourceBoard } = useBoard(card.roomId)
+  const copyCard = useCreateRequest()
   // A copy of a finished or cancelled card starts in the first "Biasa" list: it is new work.
   useEffect(() => {
     if (!open) return
@@ -106,16 +108,16 @@ export function CopyDialog({ card, me, open, onOpenChange, onCopied }: { card: C
     setListId(card.completeType === 'todo' ? card.listId : sourceBoard?.lists.find(list => list.completeType === 'todo')?.id ?? card.listId)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   async function copy() {
-    if (!listId || !name.trim()) return
+    if (!listId || !name.trim() || busy) return
     setBusy(true)
-    const result = await act<{ id: number }>(`/api/ruangtim/cards/${card.id}/copy`, 'POST', { listId, name, keep, position })
+    const result = await copyCard(`/api/ruangtim/cards/${card.id}/copy`, { listId, name, keep, position })
     setBusy(false)
     if (result) { toast.success('Tugas disalin.'); onOpenChange(false); onCopied(result.id, roomId) }
   }
-  return <Dialog open={open} onOpenChange={onOpenChange}>
+  return <Dialog open={open} onOpenChange={next => { if (!busy) onOpenChange(next) }}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
       <DialogHeader><DialogTitle>Salin tugas</DialogTitle><DialogDescription>Catatan dan tanggal selalu ikut. Pilih yang lain.</DialogDescription></DialogHeader>
-      <div className="space-y-4">
+      <fieldset disabled={busy} inert={busy} className="space-y-4">
         <div className="space-y-1.5"><Label htmlFor="copy-name">Nama</Label><Input id="copy-name" value={name} onChange={event => setName(event.target.value)} maxLength={200} /></div>
         <fieldset className="grid grid-cols-2 gap-2">
           <legend className="mb-1.5 text-sm font-medium">Ikut disalin</legend>
@@ -125,7 +127,7 @@ export function CopyDialog({ card, me, open, onOpenChange, onCopied }: { card: C
         </fieldset>
         <Destination me={me} roomId={roomId} listId={listId} onRoom={setRoomId} onList={setListId} />
         <Tabs value={position} onValueChange={value => setPosition(value as 'top' | 'bottom')}><TabsList><TabsTrigger value="top">Paling atas</TabsTrigger><TabsTrigger value="bottom">Paling bawah</TabsTrigger></TabsList></Tabs>
-      </div>
+      </fieldset>
       <DialogFooter><Button onClick={() => void copy()} disabled={!listId || !name.trim() || busy}>{busy ? 'Menyalin…' : 'Salin tugas'}</Button></DialogFooter>
     </DialogContent>
   </Dialog>

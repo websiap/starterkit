@@ -114,7 +114,7 @@ export function messageFileInput(form: FormData): MessageFileInput | Failure {
 }
 
 /** "Jadikan tugas": a card from a message. */
-export type MessageTaskInput = { listId: number; name: string; memberIds: number[]; dueAt: number | null }
+export type MessageTaskInput = { listId: number; name: string; memberIds: number[]; dueAt: number | null; clientId?: string }
 
 export function messageTaskInput(body: Record<string, unknown>): MessageTaskInput | Failure {
   const listId = positiveId(body.listId)
@@ -125,7 +125,9 @@ export function messageTaskInput(body: Record<string, unknown>): MessageTaskInpu
   if (!memberIds) return bad('Anggota tidak valid.')
   const dueAt = body.dueAt === undefined || body.dueAt === null ? null : typeof body.dueAt === 'number' && Number.isFinite(body.dueAt) && body.dueAt > 0 ? Math.round(body.dueAt) : undefined
   if (dueAt === undefined) return bad('Tenggat tidak valid.')
-  return { listId, name, memberIds, dueAt }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { listId, name, memberIds, dueAt, ...(clientId ? { clientId } : {}) }
 }
 
 // ---- Announcements ----
@@ -133,6 +135,7 @@ export function messageTaskInput(body: Record<string, unknown>): MessageTaskInpu
 export type PostClose = { kind: 'never' } | { kind: 'days'; days: number } | { kind: 'date'; at: number }
 
 export type PostInput = {
+  clientId?: string
   roomId: number
   title: string
   body: RichText
@@ -167,7 +170,9 @@ export function postInput(body: Record<string, unknown>): PostInput | Failure {
   if (recipientIds && !recipientIds.length) return bad('Pilih paling sedikit satu penerima.')
   const sourceMessageId = optionalId(body.sourceMessageId)
   if (sourceMessageId === undefined) return bad('Pesan asal tidak valid.')
-  return { roomId, title, body: rich, close, recipientIds, secret: body.secret === true, sourceMessageId }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { roomId, title, body: rich, close, recipientIds, secret: body.secret === true, sourceMessageId, clientId }
 }
 
 export type PostChange = { title?: string; body?: RichText; close?: PostClose; recipientIds?: number[]; secret?: boolean; closed?: boolean; archived?: boolean }
@@ -233,7 +238,7 @@ export type PostDetail = PostSummary & {
 
 // ---- Documents and files ----
 
-export type DocInput = { roomId: number; folderId: number | null; title: string; body: RichText; secret: boolean }
+export type DocInput = { roomId: number; folderId: number | null; title: string; body: RichText; secret: boolean; clientId?: string }
 
 export function docInput(body: Record<string, unknown>): DocInput | Failure {
   const roomId = positiveId(body.roomId)
@@ -244,7 +249,9 @@ export function docInput(body: Record<string, unknown>): DocInput | Failure {
   if (!title) return bad(`Judul wajib diisi, paling banyak ${COMM_LIMITS.docTitle} karakter.`)
   const rich = body.body === undefined || body.body === null ? { doc: null, text: '', mentions: [] } : parseRich(body.body, COMM_LIMITS.docBody)
   if (!rich) return bad('Isi dokumen tidak valid.')
-  return { roomId, folderId, title, body: rich, secret: body.secret === true }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { roomId, folderId, title, body: rich, secret: body.secret === true, clientId }
 }
 
 export type DocChange = { title?: string; body?: RichText; folderId?: number | null; secret?: boolean; archived?: boolean }
@@ -275,7 +282,7 @@ export function docChange(body: Record<string, unknown>): DocChange | Failure {
   return change
 }
 
-export type FolderInput = { roomId: number; parentId: number | null; name: string }
+export type FolderInput = { roomId: number; parentId: number | null; name: string; clientId?: string }
 
 export function folderInput(body: Record<string, unknown>): FolderInput | Failure {
   const roomId = positiveId(body.roomId)
@@ -284,7 +291,9 @@ export function folderInput(body: Record<string, unknown>): FolderInput | Failur
   if (parentId === undefined) return bad('Folder induk tidak valid.')
   const name = textOf(body.name, COMM_LIMITS.folderName)
   if (!name) return bad(`Nama folder wajib diisi, paling banyak ${COMM_LIMITS.folderName} karakter.`)
-  return { roomId, parentId, name }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { roomId, parentId, name, clientId }
 }
 
 export type FolderChange = { name?: string; parentId?: number | null; archived?: boolean }
@@ -310,7 +319,7 @@ export function folderChange(body: Record<string, unknown>): FolderChange | Fail
 }
 
 export type DocEntry =
-  | { type: 'folder'; id: number; name: string; updatedAt: number; items: number }
+  | { type: 'folder'; id: number; name: string; updatedAt: number; items: number; clientId?: string }
   | { type: 'doc'; id: number; name: string; updatedAt: number; secret: boolean; author: string | null }
   | { type: 'file'; id: number; name: string; updatedAt: number; file: FileInfo }
 

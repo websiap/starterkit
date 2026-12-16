@@ -2,6 +2,7 @@
 // files, and subfolders. A document keeps its earlier versions (each save keeps the previous body, at most 20, for 30
 // days). Runs inside the Durable Object.
 import { can } from './access'
+import { createIdSql, recordCreate, replayCreate } from './task-creates'
 import { logActivity } from './activity'
 import { cheersFor } from './cheers'
 import type { Failure, Ok } from './contract'
@@ -47,13 +48,14 @@ export function folderPage(storage: Storage, userId: number, roomId: number, fol
     const archivedSql = archived ? 'IS NOT NULL' : 'IS NULL'
     const parent = folderId === null ? 'IS NULL' : '= ?2'
     const entries: DocEntry[] = []
-    for (const row of sql.exec<{ id: number; name: string; updated_at: number; items: number }>(`SELECT f.id, f.name, f.updated_at,
+    for (const row of sql.exec<{ id: number; name: string; updated_at: number; items: number; client_id: string | null }>(`SELECT f.id, f.name, f.updated_at,
+        ${createIdSql('folder', 'f', person.id)},
         (SELECT count(*) FROM rt_folders c WHERE c.parent_id = f.id AND c.archived_at IS NULL)
         + (SELECT count(*) FROM rt_docs d WHERE d.folder_id = f.id AND d.archived_at IS NULL)
         + (SELECT count(*) FROM rt_files x WHERE x.folder_id = f.id AND x.target_type IS NULL AND x.deleted_at IS NULL) AS items
       FROM rt_folders f WHERE f.room_id = ?3 AND f.parent_id ${parent} AND f.archived_at ${archivedSql} AND ?1 > 0 ORDER BY f.name COLLATE NOCASE`,
     person.id, folderId ?? 0, roomId).toArray()) {
-      entries.push({ type: 'folder', id: row.id, name: row.name, updatedAt: row.updated_at, items: row.items })
+      entries.push({ type: 'folder', id: row.id, name: row.name, updatedAt: row.updated_at, items: row.items, ...(row.client_id ? { clientId: row.client_id } : {}) })
     }
     for (const row of sql.exec<{ id: number; title: string; updated_at: number; secret: number; author: string | null }>(`SELECT d.id, d.title, d.updated_at, d.secret, m.full_name AS author
       FROM rt_docs d LEFT JOIN rt_members m ON m.user_id = d.created_by
@@ -95,9 +97,17 @@ export function createFolder(storage: Storage, userId: number, input: FolderInpu
     if (!can(room.role, 'item.create')) return forbidden
     const parent = parentFolder(sql, person, room.id, input.parentId)
     if (parent) return parent
+    const destination = `${room.id}:${input.parentId ?? 0}`
+    const replay = replayCreate(sql, person.id, 'folder.create', destination, input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const folder = folderScope(sql, person, replay.id)
+      return isFailure(folder) ? folder : { id: replay.id }
+    }
     const at = Date.now()
     const id = sql.exec<{ id: number }>('INSERT INTO rt_folders (room_id, parent_id, name, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
       room.id, input.parentId, input.name, person.id, at, at).one().id
+    recordCreate(sql, person.id, 'folder.create', destination, input.clientId, 'folder', { id })
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'folder.create', targetType: 'folder', targetId: id, summary: { name: input.name } }, at)
     return { id }
   })
@@ -138,10 +148,18 @@ export function createDoc(storage: Storage, userId: number, input: DocInput): { 
     if (!can(room.role, 'item.create')) return forbidden
     const parent = parentFolder(sql, person, room.id, input.folderId)
     if (parent) return parent
+    const destination = `${room.id}:${input.folderId ?? 0}`
+    const replay = replayCreate(sql, person.id, 'doc.create', destination, input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const doc = docScope(sql, person, replay.id)
+      return isFailure(doc) ? doc : { id: replay.id }
+    }
     const at = Date.now()
     const id = sql.exec<{ id: number }>(`INSERT INTO rt_docs (room_id, folder_id, title, body, body_text, secret, created_by, updated_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, room.id, input.folderId, input.title, input.body.doc ? JSON.stringify(input.body.doc) : null, input.body.text,
     input.secret ? 1 : 0, person.id, person.id, at, at).one().id
+    recordCreate(sql, person.id, 'doc.create', destination, input.clientId, 'doc', { id })
     const mentioned = saveMentions(sql, id, room.id, input.body.mentions, input.secret)
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'doc.create', targetType: 'doc', targetId: id, summary: { name: input.title } }, at)
     notify(sql, { kind: 'mention', userIds: mentioned, actorId: person.id, targetType: 'doc', targetId: id, roomId: room.id, link: docLink(room.id, id), summary: { name: input.title } }, at)

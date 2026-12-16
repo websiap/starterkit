@@ -2,7 +2,7 @@
 // Pesan (`/app/pesan`, `/app/pesan/:id`): my direct chats and the chats of my rooms on the left, the open one on the
 // right; on phones the list or the chat fills the screen. "Pesan baru" picks a colleague. Direct messages are seen by
 // their two people only.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Hash, Mail, PenSquare, Search } from 'lucide-react'
 import { Button } from '@/ui/components/button'
@@ -25,21 +25,28 @@ function NewChat({ open, onOpenChange, meId }: { open: boolean; onOpenChange: (o
   const navigate = useNavigate()
   const { data: people = [] } = usePeople()
   const [query, setQuery] = useState('')
+  const [starting, setStarting] = useState<number | null>(null)
+  const pending = useRef(false)
   const shown = people.filter(person => person.id !== meId && person.fullName.toLowerCase().includes(query.trim().toLowerCase()))
   async function start(userId: number) {
+    if (pending.current) return
+    pending.current = true
+    setStarting(userId)
     const opened = await act<{ id: number }>('/api/ruangtim/conversations', 'POST', { userId })
+    pending.current = false
+    setStarting(null)
     if (opened) { onOpenChange(false); navigate(`/app/pesan/${opened.id}`) }
   }
-  return <Dialog open={open} onOpenChange={onOpenChange}>
+  return <Dialog open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}>
     <DialogContent className="sm:max-w-sm">
       <DialogHeader><DialogTitle>Pesan baru</DialogTitle><DialogDescription>Hanya kalian berdua yang bisa membacanya.</DialogDescription></DialogHeader>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari rekan kerja…" className="pl-8" autoFocus aria-label="Cari rekan kerja" />
+        <Input disabled={starting !== null} value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari rekan kerja…" className="pl-8" autoFocus aria-label="Cari rekan kerja" />
       </div>
       <ul className="max-h-72 overflow-y-auto">{shown.map(person => <li key={person.id}>
-        <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => void start(person.id)}>
-          <PersonAvatar id={person.id} name={person.fullName} className="size-7" />{person.fullName}
+        <button type="button" disabled={starting !== null} aria-busy={starting === person.id} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent disabled:opacity-60" onClick={() => void start(person.id)}>
+          <PersonAvatar id={person.id} name={person.fullName} className="size-7" />{person.fullName}{starting === person.id && <span role="status" className="ml-auto text-xs text-muted-foreground">Membuka…</span>}
         </button>
       </li>)}</ul>
     </DialogContent>

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Feedback patterns every page uses (SPEC "UX principles"): undo instead of confirm for what can be reversed, a
 // dialog that names its effect for what cannot, and tips shown once per person.
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Lightbulb, X } from 'lucide-react'
 import { Button } from '@/ui/components/button'
@@ -36,7 +36,17 @@ export function SensitiveDialog({ open, onOpenChange, title, effect, action, des
   onConfirm: () => unknown
   children?: ReactNode
 }) {
-  return <ConfirmDialog open={open} onOpenChange={onOpenChange} title={title} description={effect} confirmLabel={action} destructive={destructive} onConfirm={onConfirm}>{children}</ConfirmDialog>
+  const pending = useRef<Promise<unknown> | null>(null)
+  const [busy, setBusy] = useState(false)
+  function confirm() {
+    if (pending.current) return pending.current
+    setBusy(true)
+    pending.current = Promise.resolve().then(onConfirm).finally(() => { pending.current = null; setBusy(false) })
+    return pending.current
+  }
+  return <ConfirmDialog open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }} title={title} description={effect} confirmLabel={busy ? 'Memproses…' : action} destructive={destructive} onConfirm={confirm}>
+    {children && <fieldset disabled={busy} aria-busy={busy}>{children}</fieldset>}
+  </ConfirmDialog>
 }
 
 /** Whether tip `id` should still show to me, and the function that marks it seen. */

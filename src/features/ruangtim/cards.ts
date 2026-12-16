@@ -1,12 +1,13 @@
 // Cards: create, read, change, move (within the board and to another room), copy, and "Dilihat oleh". Runs inside the
 // Durable Object; checks and writes share one transaction.
 import { can } from './access'
+import { createIdSql, recordCreate, replayCreate } from './task-creates'
 import { logActivity } from './activity'
 import { keepCardAccessIn } from './item-access'
 import { CARD_SUMMARY_COLUMNS, cardSummaryOf, insertCard, listRow, positionIn, setCardLabels, setCardMembers } from './boards'
 import { cheersFor } from './cheers'
 import type { Failure, Ok } from './contract'
-import { fileKey, type CardChange, type CardCopy, type CardDetail, type CardInput, type CardMove, type Checklist, type ChecklistItem, type ListType, type MovePreview, type WorkloadUnit } from './contract-tasks'
+import { TASK_LIMITS, fileKey, type CardChange, type CardCopy, type CardDetail, type CardInput, type CardMove, type Checklist, type ChecklistItem, type ListType, type MovePreview, type WorkloadUnit } from './contract-tasks'
 import { filesFor } from './files'
 import { recurrenceOf } from './recurring'
 import { notify } from './notifications'
@@ -36,13 +37,37 @@ export function createCard(storage: Storage, userId: number, input: CardInput): 
     const target = targetList(storage.sql, person, input.listId)
     if (isFailure(target)) return target
     const { list, room } = target
+    const sql = storage.sql
+    const replay = replayCreate(sql, person.id, 'card.create', String(list.id), input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = cardScope(sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id }
+    }
+    const names = input.labelNames ?? []
+    const labelIds = names.length ? [...input.labelIds] : input.labelIds
+    const missing = names.filter(name => {
+      const existing = sql.exec<{ id: number }>('SELECT id FROM rt_labels WHERE board_id = ? AND name = ?', list.board_id, name).toArray()[0]
+      if (existing) labelIds.push(existing.id)
+      return !existing
+    })
+    if (missing.length) {
+      const count = sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_labels WHERE board_id = ?', list.board_id).one().n
+      if (count + missing.length > TASK_LIMITS.labelsPerBoard) return { error: `Paling banyak ${TASK_LIMITS.labelsPerBoard} label per ruang.`, status: 409 }
+    }
     const at = Date.now()
+    for (const name of missing) {
+      const label = sql.exec<{ id: number }>("INSERT INTO rt_labels (board_id, name, color, created_by, created_at) VALUES (?, ?, 'gray', ?, ?) RETURNING id", list.board_id, name, person.id, at).one()
+      labelIds.push(label.id)
+      logActivity(sql, { roomId: room.id, actorId: person.id, action: 'label.create', targetType: 'label', targetId: label.id, summary: { name } }, at)
+    }
     const id = insertCard(storage.sql, {
       roomId: room.id, boardId: list.board_id, listId: list.id, listType: list.complete_type, name: input.name, index: input.index, createdBy: person.id, dueAt: input.dueAt,
     }, at)
     const members = roomPeople(storage.sql, room.id, input.memberIds)
     setCardMembers(storage.sql, id, members, person.id, at)
-    setCardLabels(storage.sql, id, list.board_id, input.labelIds)
+    setCardLabels(storage.sql, id, list.board_id, labelIds)
+    recordCreate(sql, person.id, 'card.create', String(list.id), input.clientId, 'card', { id })
     logActivity(storage.sql, { roomId: room.id, actorId: person.id, action: 'card.create', targetType: 'card', targetId: id, summary: { name: input.name, list: list.name } }, at)
     notify(storage.sql, { kind: 'assigned', userIds: members, actorId: person.id, targetType: 'card', targetId: id, roomId: room.id, link: cardLink(room.id, id), summary: { name: input.name } }, at)
     return { id }
@@ -69,7 +94,7 @@ export function cardDetail(storage: Storage, userId: number, cardId: number): Ca
     const scope = cardScope(storage.sql, person, cardId)
     if (isFailure(scope)) return scope
     const sql = storage.sql
-    const summary = cardSummaryOf(sql.exec<Parameters<typeof cardSummaryOf>[0]>(`SELECT ${CARD_SUMMARY_COLUMNS} FROM rt_cards c WHERE c.id = ?`, cardId).one())
+    const summary = cardSummaryOf(sql.exec<Parameters<typeof cardSummaryOf>[0]>(`SELECT ${CARD_SUMMARY_COLUMNS}, ${createIdSql('card', 'c', person.id)} FROM rt_cards c WHERE c.id = ?`, cardId).one())
     const row = sql.exec<DetailRow>(`SELECT c.description, c.workload_value, c.workload_unit, c.created_at, c.updated_at, l.name AS list_name, r.name AS room_name,
         m.full_name AS creator FROM rt_cards c JOIN rt_lists l ON l.id = c.list_id JOIN rt_rooms r ON r.id = c.room_id
         LEFT JOIN rt_members m ON m.user_id = c.created_by WHERE c.id = ?`, cardId).one()
@@ -98,18 +123,20 @@ export function cardDetail(storage: Storage, userId: number, cardId: number): Ca
 }
 
 function checklistsOf(sql: SqlStorage, cardId: number, viewerId: number): Checklist[] {
-  const lists = sql.exec<{ id: number; name: string; position: number; items_total: number; items_completed: number }>(
-    'SELECT id, name, position, items_total, items_completed FROM rt_checklists WHERE card_id = ? ORDER BY position, id', cardId).toArray()
-  const items = sql.exec<{ id: number; checklist_id: number; name: string; completed: number; start_at: number | null; due_at: number | null; position: number; members: string | null }>(
-    `SELECT i.id, i.checklist_id, i.name, i.completed, i.start_at, i.due_at, i.position,
+  const lists = sql.exec<{ id: number; name: string; position: number; items_total: number; items_completed: number; client_id: string | null }>(
+    `SELECT l.id, l.name, l.position, l.items_total, l.items_completed, ${createIdSql('checklist', 'l', viewerId)} FROM rt_checklists l WHERE l.card_id = ? ORDER BY l.position, l.id`, cardId).toArray()
+  const items = sql.exec<{ id: number; checklist_id: number; name: string; completed: number; start_at: number | null; due_at: number | null; position: number; members: string | null; client_id: string | null }>(
+    `SELECT i.id, i.checklist_id, i.name, i.completed, i.start_at, i.due_at, i.position, ${createIdSql('item', 'i', viewerId)},
       (SELECT group_concat(user_id) FROM rt_checklist_item_members WHERE item_id = i.id) AS members
     FROM rt_checklist_items i WHERE i.card_id = ? ORDER BY i.position, i.id`, cardId).toArray()
   const files = filesFor(sql, 'checklist_item', items.map(item => item.id), viewerId)
   return lists.map(list => ({
     id: list.id, name: list.name, position: list.position, total: list.items_total, completed: list.items_completed,
+    ...(list.client_id ? { clientId: list.client_id } : {}),
     items: items.filter(item => item.checklist_id === list.id).map((item): ChecklistItem => ({
       id: item.id, checklistId: item.checklist_id, name: item.name, completed: item.completed === 1, startAt: item.start_at, dueAt: item.due_at,
       position: item.position, members: item.members ? item.members.split(',').map(Number) : [], files: files.get(item.id) ?? [],
+      ...(item.client_id ? { clientId: item.client_id } : {}),
     })),
   }))
 }
@@ -318,6 +345,13 @@ export function copyCard(storage: Storage, userId: number, cardId: number, copy:
     const target = targetList(sql, person, copy.listId)
     if (isFailure(target)) return target
     const { list, room } = target
+    const destination = `${cardId}:${list.id}`
+    const replay = replayCreate(sql, person.id, 'card.copy', destination, copy.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const result = cardScope(sql, person, replay.id)
+      return isFailure(result) ? result : { id: replay.id, files: replay.files ?? [] }
+    }
     const at = Date.now()
     const keep = new Set(copy.keep)
     const result = copyCardInto(sql, cardId, { roomId: room.id, list }, {
@@ -326,6 +360,7 @@ export function copyCard(storage: Storage, userId: number, cardId: number, copy:
       itemMembers: keep.has('itemMembers'), itemDates: keep.has('itemDates'), attachments: keep.has('attachments'),
     }, at)
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'card.copy', targetType: 'card', targetId: result.id, summary: { name: copy.name, from: scope.card.name } }, at)
+    recordCreate(sql, person.id, 'card.copy', destination, copy.clientId, 'card', result)
     return result
   })
 }

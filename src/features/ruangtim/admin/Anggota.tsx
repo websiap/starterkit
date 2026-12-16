@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Anggota (Pengelolaan): the company's people and open invitations. Roles, deactivation, removal, temporary
 // passwords, and handing over Super User. The server decides; this page hides what the signed-in person cannot do.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Crown, KeyRound, Mail, RotateCw, Shield, Trash2, UserCheck, UserPlus, UserX, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -59,16 +59,22 @@ function copy(text: string) {
 
 function Invitations({ me, onLinks, onRevoke }: { me: Me; onLinks: (invitations: IssuedInvitation[]) => void; onRevoke: (invitation: Invitation) => void }) {
   const { data, error } = useQuery<Invitation[]>({ queryKey: ['/api/ruangtim/invitations'] })
+  const [resending, setResending] = useState<number | null>(null)
+  const pending = useRef(false)
   const format = dateFormat(me.company.timeZone)
   if (error) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!data) return null
   if (!data.length) return <EmptyState icon={Mail} title="Tidak ada undangan terbuka" description="Undangan yang belum dipakai tampil di sini sampai orangnya bergabung." />
   async function resend(invitation: Invitation) {
+    if (pending.current) return
+    pending.current = true
+    setResending(invitation.id)
     try {
       onLinks([await request<IssuedInvitation>(`/api/ruangtim/invitations/${invitation.id}/resend`, 'POST', { sendEmail: me.company.mail })])
       void queryClient.invalidateQueries({ queryKey: ['/api/ruangtim/invitations'] })
     }
     catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal mengirim ulang.') }
+    finally { pending.current = false; setResending(null) }
   }
   return <ul className="divide-y rounded-lg border">{data.map(invitation => <li key={invitation.id} className="flex flex-wrap items-center gap-3 p-3">
     <div className="min-w-0 flex-1">
@@ -83,8 +89,8 @@ function Invitations({ me, onLinks, onRevoke }: { me: Me; onLinks: (invitations:
       ? <Badge variant="outline" className="text-destructive">Kedaluwarsa</Badge>
       : <Badge variant="secondary">Berlaku s.d. {format.format(invitation.expiresAt)}</Badge>}
     <div className="flex gap-1">
-      <Button size="sm" variant="outline" onClick={() => void resend(invitation)}><RotateCw />Kirim ulang</Button>
-      <Button size="sm" variant="ghost" aria-label={`Cabut undangan ${invitation.email}`} onClick={() => onRevoke(invitation)}><XCircle /></Button>
+      <Button size="sm" variant="outline" disabled={resending !== null} onClick={() => void resend(invitation)}><RotateCw />{resending === invitation.id ? 'Mengirim ulang…' : 'Kirim ulang'}</Button>
+      <Button size="sm" variant="ghost" disabled={resending !== null} aria-label={`Cabut undangan ${invitation.email}`} onClick={() => onRevoke(invitation)}><XCircle /></Button>
     </div>
   </li>)}</ul>
 }
@@ -94,14 +100,21 @@ export default function Anggota() {
   const table = useDataTable<Member>({ endpoint: '/api/admin/ruangtim/members', facets: FACET_IDS, defaultSort: 'name' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [inviting, setInviting] = useState(false)
+  const [activating, setActivating] = useState<number | null>(null)
+  const activationPending = useRef(false)
   const close = () => setDialog(null)
   if (!me) return null
   if (!can(me.role, 'members.manage')) return <Alert variant="destructive"><AlertDescription>Hanya Super User dan Administrator yang mengelola anggota.</AlertDescription></Alert>
   const format = dateFormat(me.company.timeZone)
 
   async function setActive(member: Member, active: boolean) {
-    await request(`/api/admin/ruangtim/members/${member.id}`, 'PATCH', { active })
-    toast.success(active ? `${member.fullName} aktif kembali.` : `${member.fullName} dinonaktifkan.`)
+    if (activationPending.current) return
+    activationPending.current = true
+    setActivating(member.id)
+    try {
+      await request(`/api/admin/ruangtim/members/${member.id}`, 'PATCH', { active })
+      toast.success(active ? `${member.fullName} aktif kembali.` : `${member.fullName} dinonaktifkan.`)
+    } finally { activationPending.current = false; setActivating(null) }
   }
 
   const columns: Column<Member>[] = [
@@ -111,7 +124,7 @@ export default function Anggota() {
         <span className="block truncate text-xs text-muted-foreground">{m.email}</span></span>
     </span> },
     { id: 'role', header: 'Peran', sortable: true, cell: m => <RoleBadge role={m.role} /> },
-    { id: 'status', header: 'Status', cell: m => m.active ? <Badge variant="outline">Aktif</Badge> : <Badge variant="destructive">Nonaktif</Badge> },
+    { id: 'status', header: 'Status', cell: m => activating === m.id ? <span role="status" className="text-muted-foreground">Memproses…</span> : m.active ? <Badge variant="outline">Aktif</Badge> : <Badge variant="destructive">Nonaktif</Badge> },
     { id: 'rooms', header: 'Ruang', cell: m => <span className="text-muted-foreground">{m.rooms ? `${m.rooms} ruang` : 'HQ saja'}</span> },
     { id: 'joined_at', header: 'Bergabung', sortable: true, cell: m => <span className="text-muted-foreground">{format.format(m.joinedAt)}</span> },
   ]
@@ -127,7 +140,7 @@ export default function Anggota() {
             actions={[
               { label: 'Ubah peran', icon: Shield, hidden: m.role === 'owner' || m.id === me.id, onSelect: () => setDialog({ kind: 'role', member: m }) },
               { label: 'Atur ulang kata sandi', icon: KeyRound, hidden: !canManagePerson(me, m), onSelect: () => setDialog({ kind: 'password', member: m }) },
-              { label: 'Aktifkan kembali', icon: UserCheck, hidden: m.active || !canManagePerson(me, m), onSelect: () => { setActive(m, true).catch(error => toast.error(error instanceof Error ? error.message : 'Gagal.')) } },
+              { label: 'Aktifkan kembali', icon: UserCheck, hidden: m.active || activating !== null || !canManagePerson(me, m), onSelect: () => { setActive(m, true).catch(error => toast.error(error instanceof Error ? error.message : 'Gagal.')) } },
               { label: 'Jadikan Super User', icon: Crown, hidden: !can(me.role, 'owner.transfer') || m.id === me.id || !m.active, onSelect: () => setDialog({ kind: 'transfer', member: m }) },
             ]}
             danger={[

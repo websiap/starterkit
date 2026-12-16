@@ -20,6 +20,7 @@ import { can, type CompanyRole } from '../../access'
 import type { Board, BoardList, CardSummary, Label } from '../../contract-tasks'
 import { addDays, dayKey, fromInputValue, toInputValue, weekday } from '../format'
 import { act, changeFields, moveCard } from '../tasks'
+import { PendingRow, useCreations } from '../Creates'
 import { Avatars, CardMeta, CardTile, DueBadge, LabelChip, type People } from './CardTile'
 import { ListMenu, QuickAdd, StatusIcon, stageOf } from './BoardTools'
 
@@ -83,6 +84,11 @@ function Column({ list, cardIds, disabled, children, header }: { list: BoardList
       <div data-continuity-key={`list-${list.id}`} className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">{children}</div>
     </SortableContext>
   </section>
+}
+
+function NewCards({ listId, board }: { listId: number; board: Board }) {
+  const pending = useCreations('card', listId, board.cards)
+  return pending.map(row => <PendingRow key={row.clientId} row={row} />)
 }
 
 export function KanbanView({ board, cards, meId, role, people, labels, timeZone, selected, onOpen, readOnly }: ViewProps) {
@@ -170,6 +176,7 @@ export function KanbanView({ board, cards, meId, role, people, labels, timeZone,
                   selected={selected === card.id} dragging={dragging} role="button" tabIndex={0} aria-label={card.name}
                   onClick={() => onOpen(card.id)} onKeyDown={event => { if (event.key === 'Enter') onOpen(card.id) }} />}
               </SortableCard>)}
+            <NewCards listId={list.id} board={board} />
             {!readOnly && <QuickAdd listId={list.id} />}
           </Column>
         })}
@@ -219,6 +226,7 @@ export function ListView({ board, cards, meId, role, people, labels, timeZone, s
         {!readOnly && canMoveCard(role, meId, card) && <StatusMenu board={board} card={card}
           trigger={<Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Pindahkan ${card.name}`}><MoveRight /></Button>} />}
       </li>)}</ul>
+      <NewCards listId={list.id} board={board} />
       {!readOnly && <QuickAdd listId={list.id} />}
     </section>
   })}</div>

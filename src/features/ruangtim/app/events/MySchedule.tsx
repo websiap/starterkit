@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Jadwal Saya (/app/jadwal): my events across rooms (those I take part in or made), as an agenda or a month, and the
 // private calendar feed for Google or Apple Calendar (the link is shown once when made; a new one replaces it).
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CalendarDays, CalendarPlus, Copy, Link2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -22,12 +22,24 @@ const EventDialog = lazy(() => import('./EventDialog'))
 function CalendarFeed({ me }: { me: Me }) {
   const { data: feed } = useCalendarFeed()
   const [url, setUrl] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'make' | 'remove' | null>(null)
+  const pending = useRef(false)
   async function make() {
-    setBusy(true)
+    if (pending.current) return
+    pending.current = true
+    setBusy('make')
     const made = await act<{ url: string }>(CALENDAR_FEED, 'POST')
-    setBusy(false)
+    pending.current = false
+    setBusy(null)
     if (made) setUrl(made.url)
+  }
+  async function remove() {
+    if (pending.current) return
+    pending.current = true
+    setBusy('remove')
+    if (await act(CALENDAR_FEED, 'DELETE', undefined, 'Langganan kalender dimatikan.')) setUrl(null)
+    pending.current = false
+    setBusy(null)
   }
   async function copy() {
     if (!url) return
@@ -46,8 +58,8 @@ function CalendarFeed({ me }: { me: Me }) {
         : feed?.active ? <p className="text-sm text-muted-foreground">Tautan dibuat {dateFormat(me.company.timeZone).format(feed.createdAt!)}. Buat tautan baru jika tautan lama hilang atau tersebar; yang lama langsung berhenti.</p>
         : <p className="text-sm text-muted-foreground">Belum ada tautan.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void make()} disabled={busy}><CalendarPlus />{feed?.active || url ? 'Buat tautan baru' : 'Buat tautan'}</Button>
-        {(feed?.active || url) && <Button variant="ghost" onClick={async () => { if (await act(CALENDAR_FEED, 'DELETE', undefined, 'Langganan kalender dimatikan.')) setUrl(null) }}>Matikan</Button>}
+        <Button onClick={() => void make()} disabled={busy !== null}><CalendarPlus />{busy === 'make' ? 'Membuat…' : feed?.active || url ? 'Buat tautan baru' : 'Buat tautan'}</Button>
+        {(feed?.active || url) && <Button variant="ghost" disabled={busy !== null} onClick={() => void remove()}>{busy === 'remove' ? 'Mematikan…' : 'Matikan'}</Button>}
       </div>
     </CardContent>
   </Card>

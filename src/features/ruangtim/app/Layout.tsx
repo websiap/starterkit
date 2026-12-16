@@ -286,8 +286,10 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
     <BottomNav me={me} onCreate={setCreating} />
     <InviteDialog me={me} open={creating === 'invite'} onOpenChange={close} />
     <QuickCreate me={me} open={creating === 'task'} onOpenChange={close} onSwitch={setCreating} />
-    {creating === 'post' && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={close} /></Suspense>}
-    {creating === 'event' && <Suspense fallback={null}><EventDialog me={me} open onOpenChange={close} /></Suspense>}
+    <Suspense fallback={<div role="status" className="fixed inset-x-0 top-16 z-50 mx-auto w-fit rounded-lg border bg-background px-4 py-2 text-sm shadow-sm">Menyiapkan formulir…</div>}>
+      {creating === 'post' && <PostDialog me={me} open onOpenChange={close} />}
+      {creating === 'event' && <EventDialog me={me} open onOpenChange={close} />}
+    </Suspense>
     <NewDocDialog me={me} open={creating === 'doc'} onOpenChange={close} />
     <CreateRoomDialog me={me} open={creating === 'room'} onOpenChange={close} />
   </SidebarProvider>

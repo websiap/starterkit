@@ -18,6 +18,7 @@ import { RoomWorkspace } from './RoomWorkspace'
 import RoomChat from './chat/RoomChat'
 import { act, roomKey, useBoard } from './tasks'
 import { CardLoading } from './CardLoading'
+import { PendingRow, useCreations } from './Creates'
 import { useContinuity, useIntent } from './continuity'
 import { recalledBoard, rememberBoard } from './navigation'
 import { loadCardSheet, warmCard } from './warm'
@@ -66,6 +67,7 @@ export function useCardParam() {
 }
 
 function EmptyBoard({ room, canManage }: { room: Room; canManage: boolean }) {
+  const [applying, setApplying] = useState<TemplateId | null>(null)
   if (!canManage) return <EmptyState icon={Columns3} title="Belum ada list" description="Minta pengelola ruang ini membuat list, misalnya Antrean, Dikerjakan, Selesai." />
   const choices = (Object.keys(TEMPLATES) as TemplateId[]).filter(id => id !== 'blank')
   return <div className="space-y-4">
@@ -75,14 +77,20 @@ function EmptyBoard({ room, canManage }: { room: Room; canManage: boolean }) {
         <p className="font-medium">{TEMPLATES[id].label}</p>
         <p className="text-sm text-muted-foreground">{TEMPLATES[id].lists.map(([name]) => name).join(' → ')}</p>
       </div>
-      <Button variant="outline" onClick={() => void act(`${roomKey(room.id)}/template`, 'POST', { template: id }, 'Papan siap.')}>Pakai</Button>
+      <Button variant="outline" disabled={applying !== null} onClick={async () => {
+        if (applying) return
+        setApplying(id)
+        await act(`${roomKey(room.id)}/template`, 'POST', { template: id }, 'Papan siap.')
+        setApplying(null)
+      }}>{applying === id ? 'Menyiapkan…' : 'Pakai'}</Button>
     </CardContent></Card>)}</div>
-    <NewList roomId={room.id} />
+    {!applying && <NewList roomId={room.id} />}
   </div>
 }
 
 function Tasks({ room, me }: { room: Room; me: Me }) {
   const { data: board } = useBoard(room.id)
+  const pendingLists = useCreations('list', room.id, board?.lists ?? [])
   const { cardId, open, close, params } = useCardParam()
   const requested = params.get('view') as ViewId | null
   const remembered = recalledBoard(room.id)
@@ -142,8 +150,10 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
   const View = VIEWS[view].view
 
   return <div ref={root} className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
+    {pendingLists.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{pendingLists.map(row =>
+      <PendingRow key={row.clientId} row={row} className="w-72 max-w-full" />)}</div>}
     {board.lists.length === 0
-      ? <EmptyBoard room={room} canManage={manageLists} />
+      ? pendingLists.some(row => row.status !== 'failed') ? <NewList roomId={room.id} /> : <EmptyBoard room={room} canManage={manageLists} />
       : <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Tabs value={view} onValueChange={setView}>

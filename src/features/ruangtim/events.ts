@@ -4,6 +4,7 @@
 // never stored. Jadwal Saya lists my events across rooms; the private calendar feed (ICS) serves the same. Runs inside
 // the Durable Object.
 import { can } from './access'
+import { recordCreate, replayCreate } from './task-creates'
 import { addDays, dayKey, fromInputValue } from './app/format'
 import { logActivity } from './activity'
 import { clockNow } from './clock'
@@ -174,6 +175,12 @@ export function createEvent(storage: Storage, userId: number, input: EventInput)
     const room = writableRoom(sql, person, input.roomId)
     if (isFailure(room)) return room
     if (!can(room.role, 'item.create')) return forbidden
+    const replay = replayCreate(sql, person.id, 'event.create', String(room.id), input.clientId)
+    if (replay) {
+      if (isFailure(replay)) return replay
+      const scope = eventScope(sql, person, replay.id)
+      return isFailure(scope) ? scope : { id: replay.id }
+    }
     const participants = participantsOf(sql, room.id, input.participantIds, person.id)
     if (input.participantIds !== null && !roomPeople(sql, room.id, input.participantIds).length) return { error: 'Pilih paling sedikit satu peserta di ruang ini.', status: 400 }
     const at = Date.now()
@@ -181,6 +188,7 @@ export function createEvent(storage: Storage, userId: number, input: EventInput)
         created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     room.id, input.title, input.startsAt, input.endsAt, input.allDay ? 1 : 0, JSON.stringify(input.repeat), input.reminderMinutes, clockNow(),
     input.notes.doc ? JSON.stringify(input.notes.doc) : null, input.notes.text, input.location, input.secret ? 1 : 0, person.id, at, at).one().id
+    recordCreate(sql, person.id, 'event.create', String(room.id), input.clientId, 'event', { id })
     for (const user of participants) sql.exec('INSERT INTO rt_event_participants (event_id, user_id) VALUES (?, ?)', id, user)
     scheduleEventReminder(sql, id, clockNow())
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'event.create', targetType: 'event', targetId: id, summary: { name: input.title } }, at)

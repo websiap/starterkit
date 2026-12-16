@@ -57,10 +57,10 @@ function Posts({ room, me }: { room: Room; me: Me }) {
         description={archived ? undefined : 'Contoh: "Libur 25 Desember, kantor tutup" atau "Isu vendor A, selesaikan sebelum 28 Nov". Penerima menandai sudah membaca.'}
         />
       : <ul className="divide-y rounded-lg border">{posts.map(post => <PostRow key={post.id} post={post} timeZone={me.company.timeZone} />)}</ul>}
-    {creating && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={setCreating} roomId={room.id} /></Suspense>}
+    {creating && <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Membuka pengumuman…</p>}><PostDialog me={me} open onOpenChange={setCreating} roomId={room.id} /></Suspense>}
   </div>
 }
 
 export default function RoomPosts() {
-  return <RoomWorkspace>{(room, me) => <Posts room={room} me={me} />}</RoomWorkspace>
+  return <RoomWorkspace>{(room, me) => <Posts key={room.id} room={room} me={me} />}</RoomWorkspace>
 }
