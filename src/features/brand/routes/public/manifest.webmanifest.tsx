@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { START_URL } from '@/app.config'
 import { THEME_COLORS, brandOf } from '@/features/brand/brand'
 import { siteTitle } from '@/features/site/title'
+import { LANG } from '@/locale'
 
 /** The web app manifest, once an icon exists: without one the site is not installable (404). */
 export const GET: Handler<Env> = (c) => {
@@ -13,7 +14,7 @@ export const GET: Handler<Env> = (c) => {
     id: START_URL,
     name: siteTitle(settings),
     short_name: shortName,
-    lang: 'id',
+    lang: LANG,
     start_url: START_URL,
     scope: '/',
     display: 'standalone',

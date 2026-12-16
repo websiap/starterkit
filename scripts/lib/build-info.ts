@@ -2,6 +2,7 @@
 // GET /api/version (src/features/site/routes/api/version.ts). The release workflow (.github/workflows/release.yml)
 // sets RELEASE_USECASE and RELEASE_VERSION from the tag `<usecase>/v<semver>`; elsewhere the build is a dev build.
 import { execFileSync } from 'node:child_process'
+import type { Locale } from '../../src/locale'
 
 export type BuildInfo = { usecase: string | null; version: string; commit: string }
 
@@ -24,5 +25,5 @@ export function buildInfo(env: Record<string, string | undefined> = process.env)
   return { usecase, version, commit: env.GITHUB_SHA || gitCommit() }
 }
 
-/** The `define` entry both Vite configs add. */
-export const buildDefine = () => ({ __APP_BUILD__: JSON.stringify(buildInfo()) })
+/** The `define` entries both Vite configs add: the build, and the language of the starter's text (src/locale/index.ts). */
+export const buildDefine = (locale: Locale = 'id-ID') => ({ __APP_BUILD__: JSON.stringify(buildInfo()), __LOCALE__: JSON.stringify(locale) })

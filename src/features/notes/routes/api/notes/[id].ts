@@ -2,13 +2,14 @@ import type { Context, Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { save } from './index'
+import { t } from '@/locale'
 
 const noteId = (c: Context<Env>) => {
   const id = c.req.param('id')
   return id && /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null
 }
-const invalid = (c: Context<Env>) => c.json({ error: 'ID tidak valid.' }, 400)
-const missing = (c: Context<Env>) => c.json({ error: 'Catatan tidak ditemukan.' }, 404)
+const invalid = (c: Context<Env>) => c.json({ error: t('ID tidak valid.') }, 400)
+const missing = (c: Context<Env>) => c.json({ error: t('Catatan tidak ditemukan.') }, 404)
 
 export const GET: Handler<Env> = async (c) => {
   const id = noteId(c)
