@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 1, block rules next (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 1, image upload next (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -27,7 +27,7 @@ Exit: SPEC approved; `check` and `test` pass with the plugins disabled.
 ### 1. Pages, blocks, storefront (SPEC 4, 5)
 
 - [x] Plugin skeleton (serves `/`, `/app` sends admins to `/admin`, `/admin` Beranda; login lands admins on `/admin` through `auth.homeAfterLogin`), migration `kios_0001_pages` (profile, pages with the home page, blocks).
-- [ ] Rules for the five basic blocks, HTML sanitiser (HTMLRewriter).
+- [x] Rules for the five basic blocks (`blocks.ts`, messages in `contract.ts`), HTML sanitiser (`sanitize.ts`, copied from donations). TC-03 and TC-04 at rule level; the save route repeats them through `call()`.
 - [ ] Image upload to R2 (event `media.ts`, `app/image.ts`; shopkit `media.ts`).
 - [ ] `/admin/halaman`: page tabs, add block, edit forms, block menu, drag to reorder, phone preview.
 - [ ] Storefront `/`, `/h/:slug`, product search box (empty until phase 3), server cache invalidated on write (shopkit `invalidateStorefrontCache`).
@@ -108,3 +108,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: clickable prototypes of the version 1 screens (user asked for them before the build).
 - 2026-12-16: prototypes accepted without changes; `home` and `notes` disabled, `FILES` R2 binding added. Phase 0 done.
 - 2026-12-16: kios plugin skeleton and `kios_0001_pages`. `/app` sends admins on with a full page load: a router `<Navigate>` to `/admin` ends on the `/app` SPA's 404 (shopkit's `AppHome` has the same bug).
+- 2026-12-16: block rules and the text sanitiser. The sanitiser keeps tables, `span`/`div`, and an allowlist of inline style properties and values, and drops every iframe (donations kept YouTube and Vimeo players). TikTok short links (`vm.tiktok.com`) are refused: their video id needs a network call.

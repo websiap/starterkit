@@ -5,20 +5,20 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-16)
 
 - Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, branched from `main` at `eede865`. Committed locally, not pushed.
-- Phase 0 done. Phase 1: the `kios` plugin skeleton and migration `kios_0001_pages` are done (PLAN). `/` shows only the profile name (or the site title) and about; blocks come with the storefront step.
+- Phase 0 done. Phase 1: the `kios` plugin skeleton, migration `kios_0001_pages`, and the basic block rules with the HTML sanitiser are done (PLAN). Nothing saves blocks yet: the rules have no route or RPC method. `/` shows only the profile name (or the site title) and about; blocks come with the storefront step.
 - Uncommitted: none.
-- Checks: `bun run init-project --check`, `bun run check`, and `bun run test` (665 passed, 7 skipped) pass. Browser-checked `/`, `/app`, `/admin` at 1200 px and 360 px.
+- Checks: `bun run init-project --check`, `bun run check`, and `bun run test` (685 passed, 7 skipped) pass. Browser-checked `/`, `/app`, `/admin` at 1200 px and 360 px.
 
 ## Next
 
-1. Phase 1: rules for the five basic blocks (`blocks.ts`, pure, with messages from SPEC 5) and the HTML sanitiser (HTMLRewriter), with TC-03 and TC-04 tests. Then image upload to R2, `/admin/halaman`, and the storefront (PLAN Phase 1).
+1. Phase 1: image upload to R2 (copy event `media.ts`, `app/image.ts`, shopkit `media.ts`; 2 MB, JPG/PNG/WebP/GIF, message `MESSAGES.imageTooLarge`). Then `/admin/halaman` with the block RPC methods and routes (calling `readBlockData` and `readWindow`), and the storefront (PLAN Phase 1).
 
 ## What exists
 
 - `docs/kioslink/SPEC.md` (approved), `PLAN.md` (phases 0 to 9), `research/lynk-id.md` (the reference product), `prototypes/` (accepted).
 - `AGENTS.project.md`: terms and project rules.
 - `src/project/config.ts` (disabled `home`, `notes`), `src/project/env.d.ts` (`FILES`), `src/project/filters.ts` (admins land on `/admin`), R2 in `wrangler.jsonc`.
-- `src/features/kios/`: `plugin.ts` (`kiosGetProfile`), `migrations.ts`, `server.ts`, `client.ts` (nav: Beranda), `admin/AppHome.tsx`, `admin/Beranda.tsx`, public `/`, `kios.test.ts`.
+- `src/features/kios/`: `plugin.ts` (`kiosGetProfile`), `migrations.ts`, `server.ts`, `contract.ts` (block types, limits, messages), `blocks.ts` (`readBlockData`, `readWindow`, `blockShows`), `sanitize.ts` (`sanitizeHtml`), `client.ts` (nav: Beranda), `admin/AppHome.tsx`, `admin/Beranda.tsx`, public `/`, tests `kios.test.ts`, `blocks.test.ts`, `sanitize.test.ts`.
 
 ## Good to know
 
