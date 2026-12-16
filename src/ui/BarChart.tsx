@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 export type BarDatum = {
   /** The bar's name on the axis and in the tooltip ("12 Mei"). */
@@ -24,7 +25,7 @@ export function niceMax(value: number): number {
  * A bar chart for a series over time or categories: bars in SVG, axis labels in HTML (they keep their size at any
  * width), a tooltip on hover or focus (arrow keys move it), and a hidden table for screen readers. No dependency.
  */
-export function BarChart({ data, label, format = (value) => String(value), height = 200, empty = 'Belum ada data.', className }: {
+export function BarChart({ data, label, format = (value) => String(value), height = 200, empty = t('Belum ada data.'), className }: {
   data: BarDatum[]
   /** What the chart shows, for screen readers ("Penjualan per hari"). */
   label: string

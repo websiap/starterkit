@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import { QueryClient } from '@tanstack/react-query'
 import { useBlocker, useBeforeUnload } from 'react-router-dom'
 import type { AuthUser } from '@/features/auth/contract'
+import { LOCALE, t } from '@/locale'
 
-export const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+export const date = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
 /** Outlet context shared by every page in both SPAs. */
 /** What an area's pages get from the Shell (`useOutletContext`): the user, a reload, and the name of their role. */
 export type Workspace = { user: AuthUser; refresh: () => Promise<void>; roleLabel: string }
@@ -24,7 +25,7 @@ export class RequestError extends Error {
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = await response.json() as T & { error?: string }
-  if (!response.ok) throw new RequestError(data.error || 'Permintaan gagal. Coba lagi.', response.status, data)
+  if (!response.ok) throw new RequestError(data.error || t('Permintaan gagal. Coba lagi.'), response.status, data)
   if (method !== 'GET') void queryClient.invalidateQueries() // a write may change any list or stat; mounted queries refetch
   return data
 }
@@ -35,7 +36,7 @@ export function useUnsaved(dirty: boolean, busy: boolean) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !bypass.current && (dirty || busy) && currentLocation.pathname !== nextLocation.pathname)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (!busy && window.confirm('Perubahan belum disimpan. Abaikan perubahan?')) blocker.proceed()
+    if (!busy && window.confirm(t('Perubahan belum disimpan. Abaikan perubahan?'))) blocker.proceed()
     else blocker.reset()
   }, [blocker, busy])
   useBeforeUnload((event) => { if (!bypass.current && (dirty || busy)) { event.preventDefault(); event.returnValue = '' } })

@@ -2,6 +2,7 @@
 // No client is trusted unless an admin selects its preset. Each URL and redirect comes from the client's own
 // documentation or published metadata document (docs/mcp/PLAN.md, Task 1 log), never from a guess.
 
+import { t } from '@/locale'
 export type ClientPreset = {
   /** What the admin selects (`mcp.allowedClients`) and what is stored. */
   id: string
@@ -25,7 +26,7 @@ export type ClientPreset = {
 }
 
 export const CLIENT_PRESETS: ClientPreset[] = [
-  { id: 'claude', name: 'Claude', label: 'Claude (claude.ai, aplikasi desktop dan seluler)', clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata', redirectUris: ['https://claude.ai/api/mcp/auth_callback'] },
+  { id: 'claude', name: 'Claude', label: t('Claude (claude.ai, aplikasi desktop dan seluler)'), clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata', redirectUris: ['https://claude.ai/api/mcp/auth_callback'] },
   { id: 'chatgpt', name: 'ChatGPT', label: 'ChatGPT', clientId: 'https://chatgpt.com/oauth/client.json', redirectUris: ['https://chatgpt.com/connector_platform_oauth_redirect'] },
   // Gemini registers itself (DCR) and then uses a per-user path on Google's OAuth relay. The six patterns are the ones
   // Google documents (the production, sandbox and test relay hosts, `/r/` and `/a/` paths); no query string.
@@ -34,7 +35,7 @@ export const CLIENT_PRESETS: ClientPreset[] = [
     redirectPatterns: [/^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/[ra]\/[A-Za-z0-9_.~-]+(?:\/[A-Za-z0-9_.~-]+)*$/],
   },
   // The Inspector has no hosted metadata document: it runs with `--client-id mcp-inspector-dev`, never fetched.
-  { id: 'inspector', name: 'MCP Inspector', label: 'MCP Inspector (khusus pengembangan lokal)', clientId: 'mcp-inspector-dev', redirectUris: ['http://127.0.0.1:6274/oauth/callback', 'http://127.0.0.1:6276/oauth/callback'], development: true },
+  { id: 'inspector', name: 'MCP Inspector', label: t('MCP Inspector (khusus pengembangan lokal)'), clientId: 'mcp-inspector-dev', redirectUris: ['http://127.0.0.1:6274/oauth/callback', 'http://127.0.0.1:6276/oauth/callback'], development: true },
 ]
 
 /** Whether `uri` is one of the preset's exact redirect URIs or matches its patterns. */
