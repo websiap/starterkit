@@ -2,7 +2,7 @@
 // Durable Object. `createOrder` checks the product, stock, and rate, picks the unique code, and writes the order in
 // one synchronous transaction: two buyers racing for the last unit cannot both get it.
 import { reserveAttemptKeys } from '@/features/auth/server'
-import { deliverDue, nextMailDue } from '@/features/mail/server'
+import { nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import { blockShows } from './blocks'
@@ -22,7 +22,7 @@ type AlarmStorage = Storage & Pick<DurableObjectStorage, 'getAlarm' | 'setAlarm'
 export type Failure = { ok: false; error: string; status: 404 | 409 | 422 | 429 }
 const fail = (error: string, status: Failure['status'] = 422): Failure => ({ ok: false, error, status })
 
-type OrderRowDb = {
+export type OrderRowDb = {
   id: number; number: string; secret: string; email: string; name: string; phone: string; answers: string; subtotal: number; discount: number
   voucher_code: string; unique_code: number; total: number; method: PaymentMethod; bank: string | null; status: OrderStatus; report: string | null
   note: string; stock_held: number; stock_short: number; expires_at: number | null; paid_at: number | null; created_at: number
@@ -44,7 +44,7 @@ function publicOf(sql: SqlStorage, o: OrderRowDb): PublicOrder {
   }
 }
 
-const event = (sql: SqlStorage, orderId: number, type: string, detail: string, at: number) =>
+export const event = (sql: SqlStorage, orderId: number, type: string, detail: string, at: number) =>
   sql.exec('INSERT INTO kios_order_events (order_id, type, detail, at) VALUES (?, ?, ?, ?)', orderId, type, detail, at)
 
 export const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -80,7 +80,7 @@ function releaseStock(sql: SqlStorage, o: Pick<OrderRowDb, 'id' | 'stock_held'>)
 }
 
 /** Marks an order paid once (SPEC 9: a repeated confirmation changes nothing). Takes stock back if expiry released it. */
-function markPaid(sql: SqlStorage, o: OrderRowDb, detail: string, origin: string, now: number, notifyCreator: boolean) {
+export function markPaid(sql: SqlStorage, o: OrderRowDb, detail: string, origin: string, now: number, notifyCreator: boolean) {
   if (o.status === 'paid') return
   let short = 0
   if (!o.stock_held) for (const item of itemsOf(sql, o.id)) short += takeStock(sql, item.product_id, item.quantity)
@@ -261,7 +261,7 @@ export function orderAction(storage: Storage, number: string, action: OrderActio
   })
 }
 
-// Expiry and the alarm (copied from shopkit's expiry.ts).
+// Expiry and the alarm's schedule (copied from shopkit's expiry.ts; the alarm itself is in online.ts).
 
 /** Expires every pending order due by `now`: stock released (SPEC 8). A reported order never expires (SPEC 9). */
 export function expireDue(storage: Storage, now: number): number {
@@ -279,22 +279,15 @@ export function expireDue(storage: Storage, now: number): number {
   })
 }
 
-/** Points the alarm at the next expiry or mail due, or clears it. The kios plugin owns the object's alarm. */
+/** Points the alarm at the next expiry, online payment check, or mail due, or clears it. The kios plugin owns the alarm. */
 export async function scheduleAlarm(storage: AlarmStorage) {
   const expiry = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM kios_orders WHERE status = 'pending' AND expires_at IS NOT NULL`).one().at
-  const due = [expiry, nextMailDue(storage.sql)].filter((v): v is number => v !== null)
+  const online = storage.sql.exec<{ at: number | null }>('SELECT min(check_at) AS at FROM kios_online_payments WHERE check_at IS NOT NULL').one().at
+  const due = [expiry, online, nextMailDue(storage.sql)].filter((v): v is number => v !== null)
   const next = due.length ? Math.min(...due) : null
   const current = await storage.getAlarm()
   if (next === null) { if (current !== null) await storage.deleteAlarm(); return }
   if (current !== next) await storage.setAlarm(next)
-}
-
-/** The alarm: expiry under the write lock, then mail delivery (which takes the lock per step), then the next wake-up. */
-export async function runAlarm(ctx: RpcContext) {
-  await ctx.write(() => expireDue(ctx.storage, Date.now()))
-  const due = nextMailDue(ctx.storage.sql)
-  if (due !== null && due <= Date.now()) await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)
-  await ctx.write(() => scheduleAlarm(ctx.storage))
 }
 
 /** For write methods that change an order's expiry or queue mail: point the alarm again before answering. */

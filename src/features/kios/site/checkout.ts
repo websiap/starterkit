@@ -65,7 +65,11 @@ function checkout(form: HTMLFormElement) {
     button.textContent = 'Memproses...'
     const result = await post('/api/kios/pesanan', { code: product.code, ...data })
     if (result.ok) {
-      location.href = `/pesanan/${String(result.value.number)}?s=${String(result.value.secret)}`
+      const { number, secret } = result.value as { number: string; secret: string }
+      const page = `/pesanan/${number}?s=${secret}`
+      // An online order goes straight to Duitku; if its page cannot open now, the order page offers it again.
+      const online = checked.value.method === 'online' ? await post(`/api/kios/pesanan/${number}/online`, { secret }) : null
+      location.href = online?.ok ? String(online.value.url) : page
       return
     }
     button.disabled = false
@@ -97,6 +101,31 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
   })
 }
 
+/** The order page of an online order: "Bayar Sekarang", and a status check (also on the buyer's return from Duitku). */
+function online(box: HTMLElement) {
+  const body = { secret: box.dataset.secret }
+  const url = `/api/kios/pesanan/${box.dataset.number}/online`
+  const check = async (quiet: boolean) => {
+    const result = await post(url, { ...body, check: true })
+    if (result.ok && result.value.settled) return location.replace(location.pathname + `?s=${box.dataset.secret}`)
+    if (!quiet) showError(result.ok ? 'Pembayaran belum diterima. Jika baru saja membayar, tunggu sebentar lalu cek lagi.' : result.error)
+  }
+  box.addEventListener('click', async (e) => {
+    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-online]')
+    if (!button || button.disabled) return
+    button.disabled = true
+    if (button.dataset.online === 'pay') {
+      const result = await post(url, body)
+      if (result.ok) { location.href = String(result.value.url); return }
+      showError(result.error)
+    } else await check(false)
+    button.disabled = false
+  })
+  if (new URLSearchParams(location.search).get('bayar') === '1') void check(true)
+}
+
+const onlineBox = $('k-online')
+if (onlineBox) online(onlineBox)
 const checkoutForm = $<HTMLFormElement>('k-checkout')
 if (checkoutForm) checkout(checkoutForm)
 const reportForm = $<HTMLFormElement>('k-report')

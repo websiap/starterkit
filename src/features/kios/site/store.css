@@ -187,3 +187,5 @@ a { color: inherit; }
 .k-report { display: grid; gap: .75rem; }
 .k-message { padding: .75rem; border-radius: calc(var(--k-radius) - 4px); background: #f3f6f4; white-space: pre-line; overflow-wrap: anywhere; }
 .k-nowrap { white-space: nowrap; }
+.k-link { padding: .25rem; border: 0; background: none; font: inherit; font-size: .875rem; color: inherit; text-decoration: underline; cursor: pointer; }
+.k-link:disabled { opacity: .6; cursor: progress; }

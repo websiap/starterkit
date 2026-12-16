@@ -1,6 +1,7 @@
 // Payment settings and bank accounts (SPEC 9). Runs only inside the Durable Object. Copied from shopkit's payments.ts.
 import { mailEnabled } from '@/features/mail/server'
 import { getSetting, putSetting } from '@/features/settings/server'
+import { duitkuMode, onlineReady } from './duitku'
 import type { BankAccount, PaymentSettings, PaymentSettingsView, ShopState } from './order'
 
 export function listBankAccounts(sql: SqlStorage): BankAccount[] {
@@ -8,7 +9,11 @@ export function listBankAccounts(sql: SqlStorage): BankAccount[] {
 }
 
 export function paymentSettings(sql: SqlStorage): PaymentSettingsView {
-  return { accounts: listBankAccounts(sql), uniqueCode: getSetting(sql, 'kios.uniqueCode'), expiryHours: getSetting(sql, 'kios.expiryHours'), mailReady: mailEnabled(sql) }
+  return {
+    accounts: listBankAccounts(sql), uniqueCode: getSetting(sql, 'kios.uniqueCode'), expiryHours: getSetting(sql, 'kios.expiryHours'), mailReady: mailEnabled(sql),
+    duitku: { online: getSetting(sql, 'kios.online'), merchantCode: getSetting(sql, 'kios.duitkuMerchantCode'), mode: getSetting(sql, 'kios.duitkuMode') as 'sandbox' | 'production',
+      keySaved: sql.exec(`SELECT 1 FROM settings WHERE key = 'kios.duitkuApiKey'`).toArray().length > 0, ready: duitkuMode(sql) !== null },
+  }
 }
 
 /** Saves a checked form (`readPaymentSettings`). Accounts keep their ids; one left out is removed. */
@@ -25,12 +30,12 @@ export function savePaymentSettings(sql: SqlStorage, actorId: number | null, inp
   return paymentSettings(sql)
 }
 
-/** Whether the shop takes orders (email set up, SPEC 8) and which methods it offers. Duitku arrives in phase 5. */
+/** Whether the shop takes orders (email set up, SPEC 8) and which methods it offers (SPEC 9). */
 export function shopState(sql: SqlStorage): ShopState {
   return {
     open: mailEnabled(sql),
     transfer: sql.exec('SELECT 1 FROM kios_bank_accounts LIMIT 1').toArray().length > 0,
-    online: false,
+    online: onlineReady(sql),
     uniqueCode: getSetting(sql, 'kios.uniqueCode'),
   }
 }

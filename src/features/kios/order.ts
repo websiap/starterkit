@@ -162,10 +162,12 @@ export function pickUniqueCode(taken: Set<number>, max: number, random: () => nu
   return null
 }
 
-// Payment settings (/admin/settings/payment). Duitku joins in phase 5.
+// Payment settings (/admin/settings/payment). Duitku's keys are settings of their own (settings.ts).
 export type BankAccount = { id: number | null; bank: string; name: string; number: string }
 export type PaymentSettings = { accounts: BankAccount[]; uniqueCode: boolean; expiryHours: number }
-export type PaymentSettingsView = PaymentSettings & { mailReady: boolean }
+/** Duitku as the payment page shows it: never the key, only whether one is stored. */
+export type DuitkuView = { online: boolean; merchantCode: string; mode: 'sandbox' | 'production'; keySaved: boolean; ready: boolean }
+export type PaymentSettingsView = PaymentSettings & { mailReady: boolean; duitku: DuitkuView }
 export const PAYMENT_LIMITS = { accounts: 10, bank: 40, name: 80, number: 30, minHours: 1, maxHours: 168 } as const
 export const BANKS = ['BCA', 'BRI', 'BNI', 'Mandiri', 'BSI', 'CIMB Niaga', 'Permata', 'BTN', 'Danamon', 'Bank Jago', 'SeaBank', 'blu by BCA Digital', 'Jenius']
 

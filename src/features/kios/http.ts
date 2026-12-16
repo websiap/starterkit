@@ -35,7 +35,7 @@ export const originOf = (c: Context<Env>) => new URL(c.req.url).origin
 export const deliverMailSoon = (c: Context<Env>) => c.executionCtx.waitUntil(database(c.env).mailDeliver().catch(() => undefined))
 
 /** Answers an order write: 404 for null, the failure's status and message, or the value. Forgets cached stock. */
-export function orderAnswer<T>(c: Context<Env>, result: { ok: true; value: T } | { ok: false; error: string; status: 404 | 409 | 422 | 429 } | null, status: 200 | 201 = 200) {
+export function orderAnswer<T>(c: Context<Env>, result: { ok: true; value: T } | { ok: false; error: string; status: 404 | 409 | 422 | 429 | 502 } | null, status: 200 | 201 = 200) {
   if (!result) return c.json({ error: 'Tidak ditemukan.' }, 404)
   if (!result.ok) return c.json({ error: result.error }, result.status)
   forgetStorefront()

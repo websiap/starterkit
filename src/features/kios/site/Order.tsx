@@ -100,7 +100,13 @@ function Steps({ order, secret, zone }: { order: PublicOrder; secret: string; zo
           <button type="submit" class="k-cta">Sudah Transfer</button>
         </form>
       </>
-      return <p>Menunggu pembayaran ({METHOD_LABELS[order.method]}).</p>
+      return <div class="k-report" id="k-online" data-number={order.number} data-secret={secret}>
+        <p>Selesaikan pembayaran (QRIS, virtual account, atau e-wallet) di halaman Duitku.</p>
+        {order.expiresAt && <p class="k-hint">Bayar sebelum {formatTime(order.expiresAt, zone)}.</p>}
+        <p class="k-error" id="k-error" role="alert" hidden />
+        <button type="button" class="k-cta" data-online="pay">Bayar Sekarang</button>
+        <button type="button" class="k-link" data-online="check">Sudah bayar? Cek status pembayaran</button>
+      </div>
     case 'reported':
       return <p>Laporan transfer diterima. Penjual sedang memeriksanya; email dikirim setelah pembayaran dikonfirmasi.</p>
     case 'paid':

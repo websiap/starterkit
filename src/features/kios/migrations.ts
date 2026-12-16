@@ -153,4 +153,26 @@ export const migrations = [
   );
   CREATE INDEX kios_order_events_order ON kios_order_events(order_id, id);`,
   },
+  {
+    name: 'kios_0004_online',
+    sql: `CREATE TABLE kios_online_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES kios_orders(id) ON DELETE CASCADE,
+    merchant_order_id TEXT NOT NULL UNIQUE,
+    amount INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'paid', 'failed', 'expired')),
+    reference TEXT NOT NULL DEFAULT '',
+    payment_url TEXT NOT NULL DEFAULT '',
+    -- The site's address when the page was opened: links in the mail a later payment sends.
+    origin TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    -- When the alarm asks Duitku next; null once settled.
+    check_at INTEGER,
+    checks INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    paid_at INTEGER
+  );
+  CREATE INDEX kios_online_payments_order ON kios_online_payments(order_id);
+  CREATE INDEX kios_online_payments_check ON kios_online_payments(check_at);`,
+  },
 ]

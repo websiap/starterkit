@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 5 next; Phase 4 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 6 next; Phase 5 built and tested, waiting only for the user's real sandbox payment (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -61,8 +61,8 @@ Exit: a product is sold by bank transfer end to end. Tests: TC-08, TC-09, TC-11,
 
 ### 5. Duitku (SPEC 9)
 
-- [ ] Secret settings, `duitku.ts`, `online.ts`, `/api/webhook/duitku`, checks in the alarm (copy shopkit with its tests).
-- [ ] One real sandbox payment on a deployed Worker with the creator's merchant code (the user's action; shopkit has not done it either).
+- [x] Secret settings, `duitku.ts`, `online.ts`, `/api/webhook/duitku`, checks in the alarm (copy shopkit with its tests).
+- [ ] One real sandbox payment on a deployed Worker with the creator's merchant code (the user's action; shopkit has not done it either). Everything up to Duitku's own servers is checked: the local server reached the real sandbox, which refused a made-up merchant code.
 
 Exit: a sandbox payment marks the order paid by itself. Tests: TC-13, TC-14.
 
@@ -114,3 +114,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: Tampilan. Phase 2 done; browser-checked with ego-browser at desktop width and 360 px.
 - 2026-12-17: Digital products. Phase 3 done; browser-checked with ego-browser at desktop width and 360 px.
 - 2026-12-17: Checkout, orders, transfer. Phase 4 done; browser-checked with ego-browser at desktop width and 360 px. The checkout has no voucher field until phase 7, and the payment page no Duitku card until phase 5. A creator who confirms a transfer gets no "new paid order" email (only free and online payments send it). Admin confirm also pays an expired transfer order (SPEC 9: a late payment still pays); stock missing then is kept in `stock_short`. Orders of a product page are refused while email is off, free ones included (SPEC 8).
+- 2026-12-17: Duitku. Built and tested (TC-13, TC-14, with Duitku played by a `fetch` mock as in shopkit); browser-checked at desktop width and 360 px up to Duitku's refusal of a made-up merchant code. The keys are the settings section `kios-duitku`, visible on Pengaturan, because hidden settings cannot be saved through the settings API that encrypts the key; the payment page edits that section through the same API. An online order goes straight from checkout to Duitku. The creator cannot confirm an online order by hand (only Duitku's answer pays it, AGENTS.project.md); money that does not fit (wrong amount, a cancelled order, a second payment) is noted on the order's timeline for the creator to return. The real sandbox payment waits for the user's Duitku account.

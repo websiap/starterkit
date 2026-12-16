@@ -1,5 +1,5 @@
 import { getSetting } from '@/features/settings/server'
-import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { invalidateStorefront, invalidatesStorefront } from './cache'
 import type { BlockAction, BlockInput } from './contract'
 import type { ProfileInput } from './profile'
@@ -10,6 +10,7 @@ import type { ProductInput } from './product'
 import * as products from './products'
 import { productView, storefront } from './storefront'
 import type { CheckoutInput, OrderAction, OrderFilter, PaymentSettings, TransferReport } from './order'
+import * as online from './online'
 import * as orders from './orders'
 import * as payments from './payments'
 
@@ -50,8 +51,14 @@ const plugin = definePlugin({
     kiosSaveOrderNote: write(({ sql }: RpcContext, number: string, note: string) => orders.saveOrderNote(sql, number, note)),
     kiosOrderAction: write((ctx: RpcContext, number: string, action: OrderAction, origin: string) =>
       orders.rescheduled(ctx, orders.orderAction(ctx.storage, number, action, origin))),
+    kiosStartOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string, origin: string) => online.startOnline(ctx, number, secret, clientKey, origin)),
+    kiosCheckOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string) => online.checkOnline(ctx, number, secret, clientKey)),
+    kiosDuitkuCallback: steps((ctx: RpcContext, fields: Record<string, string>) => online.duitkuCallback(ctx, fields)),
+    kiosTestDuitku: read((ctx: RpcContext) => online.testDuitku(ctx)),
   },
-  alarm: (ctx) => orders.runAlarm(ctx),
+  // Duitku's callback: a form post from its servers, signed (checked in online.ts), without a session or Origin.
+  serverApi: { prefix: '/api/webhook/duitku' },
+  alarm: (ctx) => online.runAlarm(ctx),
   afterWrite: (ctx, method) => { if (invalidatesStorefront(method)) invalidateStorefront(ctx.sql) },
 })
 export default plugin

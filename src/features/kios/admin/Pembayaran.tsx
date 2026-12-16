@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// /admin/settings/payment (SPEC 9): bank accounts, the unique code, and how long an unpaid order waits. Duitku joins
-// in phase 5. Selling needs email: until it is set up the page says so, with a link to Pengaturan.
+// /admin/settings/payment (SPEC 9): Duitku (its keys are the settings section `kios-duitku`, saved through the settings
+// API, which encrypts the key), bank accounts, the unique code, and how long an unpaid order waits. Selling needs email: until it is set up the page says so, with a link to Pengaturan.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,17 +15,21 @@ import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { PageHeader } from '@/ui/page'
 import { request, useUnsaved } from '@/ui/shared'
-import { BANKS, PAYMENT_LIMITS, type BankAccount, type PaymentSettingsView } from '../order'
+import { BANKS, ONLINE_MIN, PAYMENT_LIMITS, type BankAccount, type PaymentSettingsView } from '../order'
+import { rp } from '../product'
 
 const API = '/api/admin/kios/pembayaran'
-type Form = { accounts: BankAccount[]; uniqueCode: boolean; expiryHours: string }
-const formOf = (s: PaymentSettingsView): Form => ({ accounts: s.accounts, uniqueCode: s.uniqueCode, expiryHours: String(s.expiryHours) })
+type Duitku = { online: boolean; merchantCode: string; mode: 'sandbox' | 'production'; apiKey: string }
+type Form = { accounts: BankAccount[]; uniqueCode: boolean; expiryHours: string; duitku: Duitku }
+const formOf = (s: PaymentSettingsView): Form => ({ accounts: s.accounts, uniqueCode: s.uniqueCode, expiryHours: String(s.expiryHours),
+  duitku: { online: s.duitku.online, merchantCode: s.duitku.merchantCode, mode: s.duitku.mode, apiKey: '' } })
 
 export default function Pembayaran() {
   const client = useQueryClient()
   const query = useQuery({ queryKey: ['kios-payment'], queryFn: () => request<PaymentSettingsView>(API) })
   const [form, setForm] = useState<Form | null>(null)
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
   useEffect(() => { if (query.data && !form) setForm(formOf(query.data)) }, [query.data, form])
   const saved = query.data ? JSON.stringify(formOf(query.data)) : ''
   const dirty = !!form && JSON.stringify(form) !== saved
@@ -34,11 +38,30 @@ export default function Pembayaran() {
   if (!form || !query.data) return <div className="space-y-6"><PageHeader title="Pembayaran" /><Skeleton className="h-64 max-w-2xl" /></div>
   const update = (changes: Partial<Form>) => setForm({ ...form, ...changes })
   const account = (i: number, changes: Partial<BankAccount>) => update({ accounts: form.accounts.map((a, j) => (i === j ? { ...a, ...changes } : a)) })
+  const duitku = (changes: Partial<Duitku>) => update({ duitku: { ...form.duitku, ...changes } })
+  const view = query.data.duitku
+
+  async function test() {
+    setTesting(true)
+    try {
+      const result = await request<{ ok: boolean; message: string }>(`${API}/tes`, 'POST')
+      if (result.ok) toast.success(result.message)
+      else toast.error(result.message)
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menguji koneksi.') }
+    finally { setTesting(false) }
+  }
 
   async function save() {
     setBusy(true)
     try {
-      const next = await request<PaymentSettingsView>(API, 'PUT', { ...form, expiryHours: Number(form!.expiryHours) })
+      const d = form!.duitku, before = formOf(query.data!).duitku
+      if (JSON.stringify(d) !== JSON.stringify(before)) {
+        await request('/api/admin/settings/kios-duitku', 'PUT', { changes: {
+          'kios.online': d.online, 'kios.duitkuMerchantCode': d.merchantCode.trim(), 'kios.duitkuMode': d.mode, ...(d.apiKey.trim() ? { 'kios.duitkuApiKey': d.apiKey.trim() } : {}),
+        } })
+      }
+      const { accounts, uniqueCode, expiryHours } = form!
+      const next = await request<PaymentSettingsView>(API, 'PUT', { accounts, uniqueCode, expiryHours: Number(expiryHours) })
       client.setQueryData(['kios-payment'], next)
       setForm(formOf(next))
       toast.success('Pengaturan pembayaran disimpan.')
@@ -47,11 +70,39 @@ export default function Pembayaran() {
   }
 
   return <div className="space-y-6">
-    <PageHeader title="Pembayaran" description="Uang masuk langsung ke rekening Anda." />
+    <PageHeader title="Pembayaran" description="Uang masuk langsung ke akun Duitku atau rekening Anda." />
     {!query.data.mailReady && <Alert className="max-w-2xl">
       <AlertTitle>Toko belum menerima pesanan</AlertTitle>
       <AlertDescription><p>Atur pengiriman email di <Link className="underline" to="/admin/settings">Pengaturan &gt; Email (SMTP)</Link> lebih dulu: pembeli menerima tautan pesanan dan produk lewat email.</p></AlertDescription>
     </Alert>}
+    <Card className="max-w-2xl">
+      <CardHeader>
+        <CardTitle>Duitku (otomatis)</CardTitle>
+        <CardDescription>QRIS, virtual account, dan e-wallet lewat akun Duitku Anda. Pesanan lunas sendiri setelah Duitku menjawab bahwa pembayaran diterima.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox className="mt-0.5" checked={form.duitku.online} onCheckedChange={(v) => duitku({ online: v === true })} />
+          <span>Terima pembayaran online<span className="block text-xs text-muted-foreground">Ditawarkan di checkout untuk total minimal {rp(ONLINE_MIN)}.</span></span>
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2"><Label htmlFor="duitku-code">Merchant code</Label>
+            <Input id="duitku-code" value={form.duitku.merchantCode} maxLength={20} autoComplete="off" onChange={(e) => duitku({ merchantCode: e.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="duitku-mode">Mode</Label>
+            <select id="duitku-mode" className="h-9 w-full rounded-md border bg-transparent px-3 text-sm" value={form.duitku.mode}
+              onChange={(e) => duitku({ mode: e.target.value as Duitku['mode'] })}>
+              <option value="sandbox">Sandbox (uji coba)</option><option value="production">Produksi (uang sungguhan)</option>
+            </select></div>
+        </div>
+        <div className="space-y-2"><Label htmlFor="duitku-key">API key</Label>
+          <Input id="duitku-key" type="password" autoComplete="new-password" value={form.duitku.apiKey} maxLength={128}
+            placeholder={view.keySaved ? 'Tersimpan. Isi untuk mengganti.' : 'Belum diisi'} onChange={(e) => duitku({ apiKey: e.target.value })} />
+          <p className="text-xs text-muted-foreground">Disimpan terenkripsi. Mengganti merchant code menghapus API key yang tersimpan.</p></div>
+        {form.duitku.online && !view.ready && !dirty && <p className="text-sm text-warning">Isi merchant code dan API key agar pembayaran online muncul di checkout.</p>}
+        <Button variant="outline" disabled={!view.ready || dirty || testing} onClick={() => void test()}>{testing && <Loader2 className="animate-spin" />}Uji koneksi</Button>
+        <p className="text-xs text-muted-foreground">Alamat callback di dasbor Duitku: <code className="break-all">{location.origin}/api/webhook/duitku</code></p>
+      </CardContent>
+    </Card>
     <Card className="max-w-2xl">
       <CardHeader>
         <CardTitle>Transfer bank</CardTitle>
