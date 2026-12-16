@@ -77,7 +77,7 @@ Some return as later options (PLAN.md, "Later").
   `hashPassword`, `verifyPassword`, `reserveAttemptKeys`, and `sessionHash` from `src/features/auth/server.ts`.
 - **Pembeli tamu** (guest buyer): no account; reaches an order through its invoice link (`/invoice/<number>?s=<secret>`).
 
-`/app` redirects to `/admin`. `home` and `notes` are disabled; Shopkit serves `/`, `/app`, and `/admin`.
+`/app` redirects to `/admin`, and the account menu has no link to it; Koneksi MCP (`/app/mcp`) is in the admin sidebar. `home` and `notes` are disabled; Shopkit serves `/`, `/app`, and `/admin`.
 
 ## Admin (follows Berdu)
 
