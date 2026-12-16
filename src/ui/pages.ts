@@ -257,6 +257,14 @@ export function navGroups(area: AreaName, user: AuthUser, modules: ClientModules
   return [...groups].map(([label, items]) => ({ label, items }))
 }
 
+/**
+ * The account menu's link to the other area: none when the areas are combined, or when `nav.hide` names its path (a
+ * project whose admins have nothing to do in /app). Pure, for tests.
+ */
+export function areaLink<T extends { href: string }>(link: T | null | undefined, project: ProjectConfig): T | null {
+  return !link || project.areas === 'combined' || project.nav?.hide?.includes(link.href) ? null : link
+}
+
 /** The components for the right end of an area's top bar. Pure, for tests. */
 export function headerSlots(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType[] {
   // Combined areas: the /app components on every page, then the /admin ones on admin pages (each once).
