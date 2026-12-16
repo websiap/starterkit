@@ -22,11 +22,16 @@ export type BlockData = {
   social: SocialBlockData
 }
 
+/** An image stored by the upload route, served at /media/:key. */
+export const MEDIA_KEY = /^m-[0-9a-f]{32}\.(webp|jpg|png|gif)$/
+
 export const LIMITS = { title: 100, url: 2000, html: 50_000, pages: 10, imageBytes: 2 * 1024 * 1024 }
 
 export const MESSAGES = {
   imageRequired: 'Gambar wajib diisi.',
   imageTooLarge: 'Gambar lebih besar dari 2 MB.',
+  imageType: 'Gunakan gambar JPG, PNG, WebP, atau GIF.',
+  imageMissing: 'Kirim gambar pada field file.',
   textRequired: 'Teks wajib diisi.',
   textTooLong: 'Teks maksimal 50.000 karakter.',
   titleRequired: 'Judul wajib diisi.',

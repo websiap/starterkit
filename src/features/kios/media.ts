@@ -1,0 +1,53 @@
+// Images in R2 (binding FILES), from the Worker's routes: upload checks, storage under a random key, and serving.
+// Copied from shopkit's media.ts (itself from usecase/event), with GIF added (SPEC 5). The browser shrinks JPG, PNG,
+// and WebP before upload (image.ts); a GIF is sent as is, to keep its animation. Removing images nothing uses comes
+// with the records that use them.
+import type { Context } from 'hono'
+import type { Env } from '@/server/types'
+import { LIMITS, MEDIA_KEY, MESSAGES } from './contract'
+
+/** Route option for multipart uploads: one image plus the form around it. */
+export const imageUpload = { maxSize: LIMITS.imageBytes + 64 * 1024 }
+
+const TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif' } as const
+const ascii = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.slice(from, to))
+
+/** The image's kind from its first bytes (the declared type is not trusted). */
+function sniff(bytes: Uint8Array): keyof typeof TYPES | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg'
+  if (bytes[0] === 0x89 && ascii(bytes, 1, 4) === 'PNG') return 'png'
+  if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return 'webp'
+  if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return 'gif'
+  return null
+}
+
+/** Stores the `file` field of a multipart request. Returns its key, or a response explaining why not. */
+export async function storeImage(c: Context<Env>): Promise<{ key: string } | { error: Response }> {
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!(file instanceof File)) return { error: c.json({ error: MESSAGES.imageMissing }, 415) }
+  if (file.size > LIMITS.imageBytes) return { error: c.json({ error: MESSAGES.imageTooLarge }, 413) }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const kind = sniff(bytes)
+  if (!kind) return { error: c.json({ error: MESSAGES.imageType }, 415) }
+  const key = `m-${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}.${kind}`
+  await c.env.FILES.put(key, bytes, { httpMetadata: { contentType: TYPES[kind], cacheControl: 'public, max-age=31536000, immutable' } })
+  return { key }
+}
+
+/** An image by key, cached for a year (keys never change content). */
+export async function serveImage(c: Context<Env>, key: string): Promise<Response | null> {
+  if (!MEDIA_KEY.test(key)) return null
+  const object = await c.env.FILES.get(key)
+  if (!object) return null
+  const headers = new Headers()
+  object.writeHttpMetadata(headers)
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable')
+  headers.set('X-Content-Type-Options', 'nosniff')
+  return new Response(object.body, { headers })
+}
+
+/** Deletes images the database says nothing uses any more. A failed delete only leaves a stray file. */
+export async function removeUnused(env: Cloudflare.Env, keys: string[]) {
+  if (keys.length) await env.FILES.delete(keys).catch(() => undefined)
+}

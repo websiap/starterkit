@@ -16,10 +16,11 @@ describe('link block (TC-04)', () => {
   })
 
   it('takes a layout and a thumbnail key', async () => {
-    expect(await readBlockData('link', { title: 'A', url: 'https://a.id', layout: 'besar', thumbnailKey: 'images/ab12.webp' }))
-      .toMatchObject({ ok: true, value: { layout: 'besar', thumbnailKey: 'images/ab12.webp' } })
+    expect(await readBlockData('link', { title: 'A', url: 'https://a.id', layout: 'besar', thumbnailKey: 'm-abababababababababababababababab.webp' }))
+      .toMatchObject({ ok: true, value: { layout: 'besar', thumbnailKey: 'm-abababababababababababababababab.webp' } })
     expect(error(await readBlockData('link', { title: 'A', url: 'https://a.id', layout: 'kecil' }))).toBe(MESSAGES.layout)
-    expect(error(await readBlockData('link', { title: 'A', url: 'https://a.id', thumbnailKey: '../rahasia' }))).not.toBeNull()
+    for (const thumbnailKey of ['../rahasia', 'd-' + 'ab'.repeat(16), 'm-' + 'ab'.repeat(16) + '.svg'])
+      expect(error(await readBlockData('link', { title: 'A', url: 'https://a.id', thumbnailKey })), thumbnailKey).toBe(MESSAGES.imageRequired)
   })
 })
 
@@ -60,9 +61,9 @@ describe('text block', () => {
 describe('image and social blocks', () => {
   it('needs an uploaded image; the click address is optional but must be http(s)', async () => {
     expect(error(await readBlockData('image', { title: 'A' }))).toBe(MESSAGES.imageRequired)
-    expect(await readBlockData('image', { imageKey: 'images/a1.png', title: 'Promo', url: '' }))
-      .toEqual({ ok: true, value: { imageKey: 'images/a1.png', title: 'Promo', url: '' } })
-    expect(error(await readBlockData('image', { imageKey: 'images/a1.png', url: 'contoh.id' }))).toBe(MESSAGES.url)
+    expect(await readBlockData('image', { imageKey: 'm-0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f.png', title: 'Promo', url: '' }))
+      .toEqual({ ok: true, value: { imageKey: 'm-0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f.png', title: 'Promo', url: '' } })
+    expect(error(await readBlockData('image', { imageKey: 'm-0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f.png', url: 'contoh.id' }))).toBe(MESSAGES.url)
   })
 
   it('has no fields of its own (social)', async () => {

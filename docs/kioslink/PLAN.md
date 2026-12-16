@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 1, image upload next (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 1, `/admin/halaman` next (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -28,7 +28,7 @@ Exit: SPEC approved; `check` and `test` pass with the plugins disabled.
 
 - [x] Plugin skeleton (serves `/`, `/app` sends admins to `/admin`, `/admin` Beranda; login lands admins on `/admin` through `auth.homeAfterLogin`), migration `kios_0001_pages` (profile, pages with the home page, blocks).
 - [x] Rules for the five basic blocks (`blocks.ts`, messages in `contract.ts`), HTML sanitiser (`sanitize.ts`, copied from donations). TC-03 and TC-04 at rule level; the save route repeats them through `call()`.
-- [ ] Image upload to R2 (event `media.ts`, `app/image.ts`; shopkit `media.ts`).
+- [x] Image upload to R2: `POST /api/admin/kios/media`, served at `/media/:key` (shopkit `media.ts`, `image.ts`, and their tests; GIF added and sent uncompressed). Removing unused images comes with the block save.
 - [ ] `/admin/halaman`: page tabs, add block, edit forms, block menu, drag to reorder, phone preview.
 - [ ] Storefront `/`, `/h/:slug`, product search box (empty until phase 3), server cache invalidated on write (shopkit `invalidateStorefrontCache`).
 

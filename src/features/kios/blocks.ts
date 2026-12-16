@@ -1,6 +1,6 @@
 // Rules of the basic blocks (SPEC 5). Runs in the Durable Object and the Worker (the text block is sanitized with
 // HTMLRewriter); the editor shows the messages it returns.
-import { LIMITS, LINK_LAYOUTS, MESSAGES, type BasicBlockType, type BlockData, type LinkLayout, type Result, type VideoBlockData } from './contract'
+import { LIMITS, LINK_LAYOUTS, MEDIA_KEY, MESSAGES, type BasicBlockType, type BlockData, type LinkLayout, type Result, type VideoBlockData } from './contract'
 import { hasContent, sanitizeHtml } from './sanitize'
 
 type Raw = Record<string, unknown>
@@ -39,10 +39,10 @@ export function parseVideo(value: unknown): Omit<VideoBlockData, 'url'> | null {
   return null
 }
 
-/** A key of an uploaded file in R2 (written by the upload route), or '' when none was given. */
+/** The key of an image stored by the upload route, '' when none was given, or null. */
 function fileKey(value: unknown): string | null {
   const key = text(value)
-  return key === '' || /^[a-z0-9][a-z0-9/_.-]{0,199}$/i.test(key) && !key.includes('..') ? key : null
+  return key === '' || MEDIA_KEY.test(key) ? key : null
 }
 
 function title(value: unknown, required: boolean): Result<string> {
