@@ -5,14 +5,13 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-17)
 
 - Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, branched from `main` at `eede865`. Committed locally, not pushed.
-- Phases 0 to 5 built (PLAN): pages and blocks, Tampilan, digital products, checkout with bank transfer, and Duitku. Phase 5 still has one open step: a real sandbox payment, which needs the user's Duitku sandbox merchant code and API key on a deployed Worker (Duitku must reach `/api/webhook/duitku`).
+- Phases 0 to 5 done (PLAN): pages and blocks, Tampilan, digital products, checkout with bank transfer, and Duitku. The user made a real Duitku sandbox payment through a quick tunnel to the dev server; the order became Lunas by itself. `/member` ("Buka Area Pembeli" on a paid order and in its email) answers 404 until phase 6.
 - Uncommitted: none.
 - Checks: `bun run init-project --check`, `bun run check`, `bun run test` (747 passed, 7 skipped), and `bun run build` pass. Browser-checked with ego-browser at desktop width and 360 px.
 
 ## Next
 
-1. When the user has a Duitku sandbox account: deploy, enter the merchant code and API key on `/admin/settings/payment`, press "Uji koneksi", turn on "Terima pembayaran online", buy a product of at least Rp10.000 with online payment, pay in Duitku's sandbox, and check that the order becomes Lunas by itself (PLAN phase 5, second step).
-2. Phase 6, Area Pembeli (SPEC 11): `/member` with email codes (`kios_buyer_codes`, `kios_buyer_sessions` as `rowlessTables`), "Pembelian Saya", downloads of `d-` files through the Worker. The paid-order email and the order page already link to `/member`. TC-17, TC-18, TC-19.
+1. Phase 6, Area Pembeli (SPEC 11): `/member` with email codes (`kios_buyer_codes`, `kios_buyer_sessions` as `rowlessTables`), "Pembelian Saya", downloads of `d-` files through the Worker. The paid-order email and the order page already link to `/member`. TC-17, TC-18, TC-19.
 
 ## What exists
 
@@ -39,7 +38,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - R2 must be enabled on the Cloudflare account before the first deploy.
 - The research used a test account on lynk.id with test data ("[Tes]" link and product); nothing there is needed by this project.
 - Dev: `bun run dev` (other worktrees' servers use 5173 and 5174; this session ran `bun run dev --port 5180 --strictPort`); local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).
-- Local data has Duitku keys made up for a browser check (`DS00000`; the sandbox refuses them) with online payment turned off, and an online order `KL-261217-0002` that will expire.
+- Local data has the user's real Duitku sandbox keys (entered by the user; never print them) and paid online order `KL-261217-0004`.
+- Testing Duitku's callback locally: run the dev server with `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.trycloudflare.com` and `cloudflared --config <empty file> tunnel --url http://localhost:<port>` (this Mac's `/usr/local/etc/cloudflared/config.yaml` enables `proxy-dns`, which quick tunnels refuse), then use the store through the tunnel's address.
 - Local data has mail turned on with a made-up SMTP host (`smtp.contoh-lokal.test`) so the shop takes orders; its mail stays in the outbox and fails. Replace it with a real SMTP server in Pengaturan > Email to see the mail. Local data also has one bank account and order `KL-261217-0001` (paid).
 - Orders need email set up (SPEC 8). Tests turn it on with an unreadable password (`orders.test.ts`, `enableMail`), so delivery never opens a socket.
 - A setting saved elsewhere reaches a product page within about a minute (browser cache 60 s, Worker isolate cache 30 s).
