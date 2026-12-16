@@ -8,7 +8,7 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-1
 Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation email built 2026-12-12 on the starter's
 `mail` plugin (own SMTP server).
 
- **[Instant UX](#instant-ux) complete** (2026-12-17), including the create follow-up below. Installer version `ruangtim/v0.5.0`. See results below for timing variation and checks.
+ **[Instant UX](#instant-ux) complete** (2026-12-17), including the create follow-up below. Installer version `ruangtim/v0.6.0`. See results below for timing variation and checks.
 
 ## Phase 0: project and accounts
 
@@ -140,8 +140,9 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation e
       checked in a production preview (offline reload of a board and a chat, an offline send refused, logout clears)
 - [x] `src/project/installer.json`, release tag `ruangtim/v0.1.0` (2026-11-19, phases 0–4 and the PWA; the user chose
       0.1.0). A later tag follows the open API and Web Push
-- [x] `ruangtim/v0.5.0`: Instant UX 1–5 and the sender-ID migration. No Worker deployment.
-- [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
+ - [x] `ruangtim/v0.5.0`: Instant UX 1–5 and the sender-ID migration. No Worker deployment.
+ - [x] `ruangtim/v0.6.0`: Instant create follow-up (create receipts, pending rows, retry-safe dialogs and uploads) plus the starter merge for PR #27. No Worker deployment.
+ - [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
 
 ## UI pass (2026-12-12, benchmark Linear)
 
@@ -382,9 +383,11 @@ Verification (2026-12-17, isolated production preview with sample data, 1,000 ms
 - 2026-12-16 — Planned Instant UX 1–5; implemented and measured UX-1 locally. Offline writes deferred.
 - 2026-12-17 — UX-1 committed as `0a373e457b`. Implemented and verified UX-2–5 in `5451c0e7c1`.
  - 2026-12-17 — Installer release `ruangtim/v0.5.0` includes Instant UX and the starter locale merge (`184686439e`).
-- 2026-12-17 — Audited and fixed all Ruang Tim create interactions (create IDs, pending rows, drafts, retry and
-  dialog guards). `bun run check`, `bun run init-project --check`, full tests (817 passed) and browser QA on desktop
-  and mobile pass; PLAN progress: create follow-up complete.
+ - 2026-12-17 — Audited and fixed all Ruang Tim create interactions (create IDs, pending rows, drafts, retry and
+   dialog guards). `bun run check`, `bun run init-project --check`, full tests (817 passed) and browser QA on desktop
+   and mobile pass; PLAN progress: create follow-up complete.
+- 2026-12-17 — Merged starter update (PR #27), reran full checks (818 passed), built installer package and released
+  `ruangtim/v0.6.0`.
 
 ## Open questions
 

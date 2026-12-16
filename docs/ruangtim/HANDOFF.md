@@ -8,16 +8,17 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - **Repository/branch:** `websiap/starterkit`, branch `usecase/ruangtim`, worktree
   `/Users/fadlee/Projects/websiap-starterkit-ruangtim` (tracks `origin/usecase/ruangtim`). The starter's
   checkout is `/Users/fadlee/Projects/websiap-starterkit` on `main`; starter changes belong there.
-- **Latest release:** lightweight tag `ruangtim/v0.5.0` on commit `d5a3c987ae` (pushed and installer workflow
-  passed). It contains Instant UX phases 1–5 and the starter locale merge (`184686439e`). No Worker deployment.
-- **Current local work:** completed and committed locally on this branch (not pushed, not tagged): the Instant
-  create follow-up. It covers all Ruang Tim create triggers, including quick-add cards, lists, checklist items,
-  copies, folders, documents, announcements, events, rooms, check-ins, labels, uploads, chats and dialogs. See
-  `PLAN.md` "Instant create follow-up" and progress log.
+- **Latest release:** lightweight tag `ruangtim/v0.6.0` on the release commit (pushed and installer workflow
+  passed). It contains the Instant create follow-up, starter PR #27, and the earlier Instant UX phases 1–5. No
+  Worker deployment.
+- **Current local work:** the Instant create follow-up is complete, merged with the latest starter branch and
+  released as `ruangtim/v0.6.0`. It covers all Ruang Tim create triggers, including quick-add cards, lists,
+  checklist items, copies, folders, documents, announcements, events, rooms, check-ins, labels, uploads, chats and
+  dialogs. See `PLAN.md` "Instant create follow-up" and progress log. The working tree is clean.
 - **Verification on this working tree (2026-12-17):**
   - `bun run check` passes.
   - `bun run init-project --check` passes; no starter file edited.
-  - `bun run test`: 84 files passed, 6 skipped; **817 tests passed, 65 skipped**.
+  - `bun run test`: 84 files passed, 6 skipped; **818 tests passed, 65 skipped** (after merging starter PR #27).
   - Production build with the isolated preview config passed. Browser QA used an isolated production preview
     with sample data in `.wrangler/state-ux1`, desktop 1328 px and mobile 390 px, plus 1,000 ms added latency.
     Browser/preview and temporary test servers are stopped; the throwaway config was removed.
@@ -25,14 +26,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
     identical names as distinct rows; new lists/checklists/folders in 11–36 ms; dialog creates in 22–63 ms.
     Failure/retry, offline draft retention, upload retry, and dialog draft retention were exercised. Invitation
     creation in the sample workspace is blocked by the existing sample-data notice; Worker tests cover it.
-- No uncommitted or half-done files remain after the local commit. No new dependencies. Migration
+- No uncommitted or half-done files remain after the release commit. No new dependencies. Migration
   `ruangtim_0009_task_create_ids` is appended; `ruangtim_0008_send_ids` remains from UX-4.
 
 ## Next
 
-- The planned Instant UX and create follow-up phases have no remaining implementation steps. The next action is
-  the user's call: push the local create commit, then release the next tag with `websiap-release` if asked (do not
-  push or tag without an explicit request), or deploy the Worker when separately authorised.
+- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.0`
+  is pushed and tagged. The next action is the user's call: deploy the Worker when separately authorised, or start
+  a new feature/spec.
 - Before any production deploy, review the new server migrations `ruangtim_0008_send_ids` and
   `ruangtim_0009_task_create_ids` (unique send IDs and durable create receipts). Offline write queue remains
   deliberately deferred; only confirmed data is persisted.
