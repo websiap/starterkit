@@ -2,6 +2,7 @@
 // session for several messages. Cloudflare blocks port 25, so a server is reached on 465 or 587. The socket factory
 // is a parameter so tests can play a server's side.
 import { base64 } from './mime'
+import { t } from '@/locale'
 
 export type SmtpConfig = {
   host: string
@@ -78,9 +79,9 @@ class Connection {
         return line
       }
       let timer: ReturnType<typeof setTimeout> | undefined
-      const timedOut = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SmtpError('Server SMTP tidak menjawab (batas waktu habis).')), this.timeout) })
+      const timedOut = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SmtpError(t('Server SMTP tidak menjawab (batas waktu habis).'))), this.timeout) })
       const { value, done } = await Promise.race([this.#reader.read(), timedOut]).finally(() => clearTimeout(timer))
-      if (done) throw new SmtpError('Server SMTP menutup koneksi.')
+      if (done) throw new SmtpError(t('Server SMTP menutup koneksi.'))
       this.#buffer += this.#decoder.decode(value, { stream: true })
     }
   }
@@ -91,7 +92,7 @@ class Connection {
     for (;;) {
       const line = await this.#line()
       const match = /^(\d{3})([ -])(.*)$/.exec(line) ?? /^(\d{3})()$/.exec(line)
-      if (!match) throw new SmtpError(`Jawaban server SMTP tidak dikenali: ${line.slice(0, 100)}`)
+      if (!match) throw new SmtpError(t('Jawaban server SMTP tidak dikenali: {line}', { line: line.slice(0, 100) }))
       lines.push(match[3] ?? '')
       if (match[2] !== '-') return { code: Number(match[1]), lines }
     }
@@ -124,39 +125,39 @@ async function authenticate(connection: Connection, caps: string[], username: st
     await connection.command(`AUTH PLAIN ${base64(`\0${username}\0${password}`)}`, [235], 'AUTH PLAIN')
   } else if (methods.includes('LOGIN')) {
     await connection.command('AUTH LOGIN', [334])
-    await connection.command(base64(username), [334], 'AUTH LOGIN (nama pengguna)')
-    await connection.command(base64(password), [235], 'AUTH LOGIN (kata sandi)')
+    await connection.command(base64(username), [334], `AUTH LOGIN (${t('nama pengguna')})`)
+    await connection.command(base64(password), [235], `AUTH LOGIN (${t('kata sandi')})`)
   } else {
-    throw new SmtpError('Server SMTP tidak menawarkan AUTH PLAIN atau LOGIN.')
+    throw new SmtpError(t('Server SMTP tidak menawarkan AUTH PLAIN atau LOGIN.'))
   }
 }
 
 /** Connects, greets, upgrades to TLS when asked, and signs in. The session then sends any number of messages. */
 /** `log`, when given, receives the conversation (`C:` client, `S:` server), credentials left out. */
 export async function openSmtp(config: SmtpConfig, connect: Connect, timeout = TIMEOUT, log?: string[]): Promise<SmtpSession> {
-  log?.push(`Menghubungi ${config.host}:${config.port} (${config.security === 'tls' ? 'TLS langsung' : 'STARTTLS'})`)
+  log?.push(t('Menghubungi {host}:{port} ({security})', { host: config.host, port: config.port, security: config.security === 'tls' ? t('TLS langsung') : 'STARTTLS' }))
   let socket: SmtpSocket
   try {
     socket = connect({ hostname: config.host, port: config.port }, { secureTransport: config.security === 'tls' ? 'on' : 'starttls', allowHalfOpen: false })
   } catch (error) {
-    throw new SmtpError(`Tidak bisa terhubung ke ${config.host}:${config.port}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new SmtpError(t('Tidak bisa terhubung ke {host}:{port}: {error}', { host: config.host, port: config.port, error: error instanceof Error ? error.message : String(error) }))
   }
   const connection = new Connection(socket, timeout, log)
   try {
-    await connection.expect([220], 'Sapaan server')
+    await connection.expect([220], t('Sapaan server'))
     let caps = capabilities(await connection.command(`EHLO ${config.clientName}`, [250]))
     if (config.security === 'starttls') {
-      if (!caps.includes('STARTTLS')) throw new SmtpError('Server SMTP tidak mendukung STARTTLS. Pilih TLS langsung atau port lain.')
+      if (!caps.includes('STARTTLS')) throw new SmtpError(t('Server SMTP tidak mendukung STARTTLS. Pilih TLS langsung atau port lain.'))
       await connection.command('STARTTLS', [220])
       connection.upgrade()
-      log?.push('TLS aktif')
+      log?.push(t('TLS aktif'))
       caps = capabilities(await connection.command(`EHLO ${config.clientName}`, [250]))
     }
     if (config.username) await authenticate(connection, caps, config.username, config.password)
   } catch (error) {
     await connection.socket.close().catch(() => {})
     if (error instanceof SmtpError) throw error
-    throw new SmtpError(`Koneksi SMTP gagal: ${error instanceof Error ? error.message : String(error)}`)
+    throw new SmtpError(t('Koneksi SMTP gagal: {error}', { error: error instanceof Error ? error.message : String(error) }))
   }
 
   return {
@@ -165,8 +166,8 @@ export async function openSmtp(config: SmtpConfig, connect: Connect, timeout = T
         await connection.command(`MAIL FROM:<${from}>`, [250])
         await connection.command(`RCPT TO:<${to}>`, [250, 251])
         await connection.command('DATA', [354])
-        await connection.write(dotStuff(data), `<isi email, ${data.length} karakter>`)
-        const reply = await connection.expect([250], 'Isi email')
+        await connection.write(dotStuff(data), t('<isi email, {length} karakter>', { length: data.length }))
+        const reply = await connection.expect([250], t('Isi email'))
         return `${reply.code} ${reply.lines.join(' ')}`.trim()
       } catch (error) {
         // A refused message leaves the session usable for the next one once it is reset.

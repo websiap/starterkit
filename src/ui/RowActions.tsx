@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
+import { t } from '@/locale'
 
 export type RowAction = {
   label: string
@@ -36,7 +37,7 @@ export function RowActions({ label, actions, danger = [], align = 'end' }: {
       {shown.map((action) => <Item key={action.label} action={action} />)}
       {dangerous.length > 0 && <>
         {shown.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Zona bahaya</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t('Zona bahaya')}</DropdownMenuLabel>
         {dangerous.map((action) => <Item key={action.label} action={action} destructive />)}
       </>}
     </DropdownMenuContent>
