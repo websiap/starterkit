@@ -3,8 +3,9 @@ import type { ComponentType, ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { Skeleton } from '@/ui/components/skeleton'
 import { cn } from '@/ui/utils'
+import { LOCALE, t } from '@/locale'
 
-const percent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+const percent = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 
 /** The change from `previous` to `current` as a fraction (0.12 = 12%); null when there is nothing to compare with. */
 export function change(current: number, previous: number | null | undefined): number | null {
@@ -38,7 +39,7 @@ export function StatCard({ label, value, delta, hint, icon: Icon, loading = fals
 }
 
 function Delta({ value }: { value: number }) {
-  if (Math.abs(value) < 0.0005) return <span>Tidak berubah</span>
+  if (Math.abs(value) < 0.0005) return <span>{t('Tidak berubah')}</span>
   const up = value > 0
   const Arrow = up ? ArrowUpRight : ArrowDownRight
   return <span className={cn('inline-flex items-center gap-0.5 font-medium', up ? 'text-success' : 'text-destructive')}>

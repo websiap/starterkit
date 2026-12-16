@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { Check, ChevronsUpDown, Loader2, Plus, X } from 'lucide-react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/ui/components/popover'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]'
 
@@ -24,7 +25,7 @@ export type ComboboxOption = {
  * quick to use from the keyboard inside a grid. `onCreate` adds a "+ Buat «text»" row: it gets the typed text,
  * opens whatever form it needs, and resolves with the new option (selected at once) or null.
  */
-export function Combobox({ value, onChange, search, placeholder = 'Pilih…', emptyText = 'Tidak ada yang cocok.', createLabel = 'Buat', onCreate, clearable = false, disabled = false, invalid = false, className, id, 'aria-label': ariaLabel }: {
+export function Combobox({ value, onChange, search, placeholder = t('Pilih…'), emptyText = t('Tidak ada yang cocok.'), createLabel = t('Buat'), onCreate, clearable = false, disabled = false, invalid = false, className, id, 'aria-label': ariaLabel }: {
   /** The selected option, kept by the caller (it knows the label of what is stored). */
   value: ComboboxOption | null
   onChange: (option: ComboboxOption | null) => void
@@ -147,13 +148,13 @@ export function Combobox({ value, onChange, search, placeholder = 'Pilih…', em
           <span className={cn('min-w-0 flex-1 truncate', !value && 'text-muted-foreground')}>{value ? value.label : placeholder}</span>
           <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
         </button>
-        {clearable && value && !disabled && <button type="button" aria-label="Kosongkan" tabIndex={-1} onClick={() => onChange(null)}
+        {clearable && value && !disabled && <button type="button" aria-label={t('Kosongkan')} tabIndex={-1} onClick={() => onChange(null)}
           className="absolute top-1/2 right-8 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>}
       </div>
     </PopoverAnchor>
     <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
       <div className="flex items-center gap-2 border-b px-3">
-        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onSearchKey} placeholder="Cari…"
+        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onSearchKey} placeholder={t('Cari…')}
           aria-controls={listId} aria-activedescendant={rows ? `${listId}-${active}` : undefined}
           className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
@@ -176,7 +177,7 @@ export function Combobox({ value, onChange, search, placeholder = 'Pilih…', em
             </div>
           </div>
         })}
-        {!loading && !options.length && !canCreate && <div className="px-2 py-6 text-center text-sm text-muted-foreground">{failed ? 'Gagal memuat. Coba lagi.' : emptyText}</div>}
+        {!loading && !options.length && !canCreate && <div className="px-2 py-6 text-center text-sm text-muted-foreground">{failed ? t('Gagal memuat. Coba lagi.') : emptyText}</div>}
         {canCreate && <div id={`${listId}-${options.length}`} role="option" aria-selected={false} onMouseMove={() => setActive(options.length)}
           onMouseDown={(event) => event.preventDefault()} onClick={() => void create()}
           className={cn('flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-primary', active === options.length && 'bg-accent')}>

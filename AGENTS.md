@@ -19,6 +19,11 @@ The workflow of a project is in agent skills, `.agents/skills/websiap-*/SKILL.md
 
 UI text and API error messages are in Indonesian. Code, comments, commit messages, and docs are in English.
 
+- In the starter, every text a person can see goes through `t('Simpan')` from `@/locale`: the Indonesian text is the key, written as a literal. Variables are placeholders (`t('Hapus {name}?', { name })`); translate whole sentences, never glued pieces. Elements inside a sentence: `rich` (`src/ui/rich.tsx`). A sentence that says "Anda": `you(anda, kamu)` from `@/app.config`. Dates and numbers take `LOCALE`, never `'id-ID'`.
+- A new or changed text needs its Malay in `src/locale/ms-MY.ts` in the same commit: Malaysian Malay, not Indonesian with small edits. `tests/locale.test.ts` fails without it, and on Indonesian text outside `t`.
+- A project picks the language with `locale` in `src/project/config.ts`, and writes its own text directly in that language, without `t`. Tests always run in Indonesian (`id-ID`).
+- MCP tool descriptions (for models) and errors thrown for developers stay in English, without `t`.
+
 ## Reuse before building
 
 - Before you design, plan, or build a piece (a feature, a helper, a test, a step in a spec), look for it on `main` (`README.md`, `docs/plugins/SPEC.md`, `src/features/`) and in the other `usecase/*` branches (`git grep <pattern> origin/usecase/<name>`). Most pieces exist somewhere already: uploads, rate limits, slugs, Markdown, search, sockets, jobs.
