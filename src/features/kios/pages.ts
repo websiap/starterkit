@@ -98,7 +98,7 @@ export function imageKeys(data: Record<string, unknown>): string[] {
 export function unusedKeys(sql: SqlStorage, keys: string[]): string[] {
   return [...new Set(keys)].filter((key) => !sql.exec(
     `SELECT 1 FROM kios_blocks WHERE json_extract(data, '$.imageKey') = ?1 OR json_extract(data, '$.thumbnailKey') = ?1
-     UNION ALL SELECT 1 FROM kios_profile WHERE avatar_key = ?1 OR banner_key = ?1 LIMIT 1`, key).toArray().length)
+     UNION ALL SELECT 1 FROM kios_profile WHERE avatar_key = ?1 OR banner_key = ?1 OR json_extract(theme, '$.bgImageKey') = ?1 LIMIT 1`, key).toArray().length)
 }
 
 /** Adds a basic block at the end of a page. Null: no such page. */

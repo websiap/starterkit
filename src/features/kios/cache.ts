@@ -6,9 +6,9 @@ import type { Storefront } from './contract'
 export const PUBLIC_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 
 const MAX_ENTRIES = 50
-const caches = new WeakMap<SqlStorage, Map<string, Storefront | null>>()
+const caches = new WeakMap<SqlStorage, Map<string, Storefront>>()
 
-export function cached(sql: SqlStorage, slug: string, load: () => Storefront | null): Storefront | null {
+export function cached(sql: SqlStorage, slug: string, load: () => Storefront): Storefront {
   let pages = caches.get(sql)
   if (!pages) caches.set(sql, (pages = new Map()))
   if (pages.has(slug)) return pages.get(slug)!

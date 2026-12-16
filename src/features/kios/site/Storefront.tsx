@@ -7,22 +7,26 @@ import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 import { blockShows } from '../blocks'
 import type { ImageBlockData, LinkBlockData, Profile, Storefront, TextBlockData, VideoBlockData } from '../contract'
+import { SOCIAL_KINDS, socialHref } from '../profile'
+import { initialsOf, themeClass, themeStyle, type Theme } from '../theme'
+import { SocialIcon } from './icons'
 
 export const mediaUrl = (key: string) => `/media/${key}`
 export const pagePath = (page: { slug: string; home: boolean }) => (page.home ? '/' : `/h/${page.slug}`)
 
-type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean }
+type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme }
 
 /**
- * The document of every storefront page: its own small stylesheet (site/store.css), no app bundle. Write `<Link>`
- * literally: vite-ssr-components finds it by scanning the source.
+ * The document of every storefront page: its own small stylesheet (site/store.css), no app bundle, and the creator's
+ * theme as CSS variables and a class on <html>. Write `<Link>` literally: vite-ssr-components finds it by scanning the
+ * source.
  */
 export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
   const settings = c.get('publicSettings')
   const url = new URL(meta.path, c.req.url).toString()
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   c.header('Cache-Control', meta.cacheControl)
-  const page = <html lang="id">
+  const page = <html lang="id" class={themeClass(meta.theme)} style={themeStyle(meta.theme)}>
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -49,15 +53,12 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
 /** The name shown for the creator: the profile's, or the site's title until one is saved. */
 export const creatorName = (profile: Profile, c: Context<Env>) => profile.name || siteTitle(c.get('publicSettings'))
 
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 
-const LinkIcon = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>
-
-/** The profile's social links (edited on /admin/tampilan in phase 2, with their own icons). */
+/** The profile's social links (edited on /admin/tampilan). */
 function Social({ profile }: { profile: Profile }) {
   if (!profile.social.length) return null
   return <ul class="k-social" aria-label="Media sosial">
-    {profile.social.map((s) => <li><a href={s.url} target="_blank" rel="noopener" aria-label={s.kind}><LinkIcon /></a></li>)}
+    {profile.social.map((s) => <li><a href={socialHref(s)} target={s.kind === 'email' ? undefined : '_blank'} rel="noopener" aria-label={SOCIAL_KINDS[s.kind]} title={SOCIAL_KINDS[s.kind]}><SocialIcon kind={s.kind} /></a></li>)}
   </ul>
 }
 
@@ -67,7 +68,7 @@ function Header({ profile, name }: { profile: Profile; name: string }) {
     <header class="k-head">
       {profile.avatarKey
         ? <img class="k-avatar" src={mediaUrl(profile.avatarKey)} alt={name} width="88" height="88" />
-        : <div class="k-avatar" aria-hidden="true">{initials(name)}</div>}
+        : <div class="k-avatar" aria-hidden="true">{initialsOf(name)}</div>}
       <h1>{name}</h1>
       {profile.about && <p class="k-about">{profile.about}</p>}
       <Social profile={profile} />
@@ -114,7 +115,7 @@ function Block({ block, profile }: { block: Storefront['blocks'][number]; profil
 }
 
 /** A storefront page: header, tabs (when more than one page shows), and the blocks showing now. */
-export function StorefrontPage({ data, name, now }: { data: Storefront; name: string; now: number }) {
+export function StorefrontPage({ data, name, now }: { data: Storefront & { page: NonNullable<Storefront['page']> }; name: string; now: number }) {
   const blocks = data.blocks.filter((b) => blockShows({ visible: true, show_from: b.showFrom, show_until: b.showUntil }, now))
   const hasProducts = blocks.some((b) => b.type === 'product')
   return <>
@@ -130,6 +131,6 @@ export function StorefrontPage({ data, name, now }: { data: Storefront; name: st
   </>
 }
 
-export function NotFound() {
-  return <div class="k-notfound"><h1>Halaman tidak ditemukan</h1><p>Halaman ini tidak ada atau sedang disembunyikan.</p><a href="/">Ke beranda</a></div>
+export function NotFound({ data, name }: { data: Storefront; name: string }) {
+  return <><Header profile={data.profile} name={name} /><div class="k-notfound"><h1>Halaman tidak ditemukan</h1><p>Halaman ini tidak ada atau sedang disembunyikan.</p><a href="/">Ke beranda</a></div></>
 }

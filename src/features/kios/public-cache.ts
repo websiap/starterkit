@@ -3,9 +3,9 @@
 import type { Storefront } from './contract'
 
 const TTL = 30_000
-const entries = new Map<string, { at: number; value: Storefront | null }>()
+const entries = new Map<string, { at: number; value: Storefront }>()
 
-export async function storefrontOf(slug: string | null, load: () => Promise<Storefront | null>): Promise<Storefront | null> {
+export async function storefrontOf(slug: string | null, load: () => Promise<Storefront>): Promise<Storefront> {
   const key = slug ?? ''
   const hit = entries.get(key)
   if (hit && Date.now() - hit.at < TTL) return hit.value

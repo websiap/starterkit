@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { invalidateStorefront, invalidatesStorefront } from './cache'
 import type { BlockAction, BlockInput } from './contract'
+import type { ProfileInput } from './profile'
 import { migrations } from './migrations'
 import * as pages from './pages'
 import * as profile from './server'
@@ -14,6 +15,7 @@ const plugin = definePlugin({
   migrations,
   rpc: {
     kiosGetProfile: read(({ sql }: RpcContext) => profile.getProfile(sql)),
+    kiosSaveProfile: write(({ sql }: RpcContext, input: ProfileInput) => profile.saveProfile(sql, input)),
     kiosStorefront: read(({ sql }: RpcContext, slug: string | null) => storefront(sql, slug)),
     kiosEditor: read(({ sql }: RpcContext) => pages.editor(sql)),
     kiosCreatePage: write(({ sql }: RpcContext, title: unknown) => pages.createPage(sql, title)),

@@ -1,4 +1,6 @@
 // Types, limits, and messages of the kios plugin, shared by routes, pages, and the Durable Object. Browser-safe.
+import type { SocialLink } from './profile'
+import type { Theme } from './theme'
 
 export const BLOCK_TYPES = ['image', 'text', 'link', 'video', 'social', 'product'] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -59,8 +61,7 @@ export type Block = {
   id: number; pageId: number; type: BlockType; position: number; visible: boolean; highlight: boolean; wiggle: boolean
   showFrom: number | null; showUntil: number | null; data: Record<string, unknown>; productId: number | null
 }
-export type Profile = { name: string; about: string; avatarKey: string | null; bannerKey: string | null; social: SocialLink[] }
-export type SocialLink = { kind: string; url: string }
+export type Profile = { name: string; about: string; avatarKey: string; bannerKey: string; social: SocialLink[]; theme: Theme }
 
 /** What the editor at /admin/halaman reads. */
 export type Editor = { pages: Page[]; blocks: Block[] }
@@ -82,7 +83,8 @@ export type Written<T> = { ok: true; value: T; unusedKeys: string[] } | { ok: fa
 export type Storefront = {
   profile: Profile
   pages: { slug: string; title: string; home: boolean }[]
-  page: { slug: string; title: string; home: boolean }
+  /** Null when the page asked for is missing or hidden: the storefront answers 404 in the creator's look. */
+  page: { slug: string; title: string; home: boolean } | null
   /** Visible blocks; the show window is applied when rendering, since the data is cached. */
   blocks: Omit<Block, 'pageId' | 'position' | 'visible'>[]
 }

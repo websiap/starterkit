@@ -1,16 +1,20 @@
-/* The storefront's stylesheet (SPEC 4): one centred column, 360 px and up. Plain CSS, no framework: the page stays
-   small. The theme variables get their values from /admin/tampilan in phase 2; these are the defaults. */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+/* The storefront's stylesheet (SPEC 4, 6): one centred column, 360 px and up. Plain CSS, no framework: the page stays
+   small. The creator's theme sets the variables and the `k-btn-*` class on <html> (theme.ts); these are the defaults. */
+@font-face { font-family: 'Kios Sans'; src: url('./fonts/dm-sans.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Kios Serif'; src: url('./fonts/lora.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Kios Mono'; src: url('./fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
 
 :root {
   --k-bg: #eef5ee; --k-bg2: #d7eadb; --k-text: #1f2a24; --k-button: #296c4e; --k-button-text: #ffffff;
-  --k-radius: 14px; --k-font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --k-radius: 14px; --k-font: 'Kios Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --k-bg-angle: 180deg; --k-bg-image: none;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100dvh; font: 16px/1.55 var(--k-font); color: var(--k-text);
-  background: linear-gradient(180deg, var(--k-bg), var(--k-bg2)) fixed; -webkit-font-smoothing: antialiased;
+  background: var(--k-bg-image) center / cover no-repeat fixed, linear-gradient(var(--k-bg-angle), var(--k-bg), var(--k-bg2)) fixed;
+  background-color: var(--k-bg); -webkit-font-smoothing: antialiased;
 }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }
@@ -44,6 +48,11 @@ a { color: inherit; }
   border-radius: var(--k-radius); background: var(--k-button); color: var(--k-button-text); text-decoration: none; font-weight: 500;
   overflow: hidden; transition: transform .15s; }
 .k-button:hover { transform: translateY(-1px); }
+/* Button styles (theme `buttonStyle`): isi is the default above. */
+.k-btn-garis .k-button { background: transparent; color: var(--k-button); }
+.k-btn-tegas .k-button { background: var(--k-bg); color: var(--k-text); box-shadow: 4px 4px 0 var(--k-button); }
+.k-btn-halus .k-button { background: var(--k-bg); color: var(--k-text); border-color: transparent; box-shadow: 0 4px 14px rgb(0 0 0 / .14); }
+.k-btn-garis .k-tabs a[aria-current="page"] { background: transparent; color: var(--k-button); box-shadow: inset 0 0 0 2px var(--k-button); }
 .k-button > span { flex: 1; text-align: center; padding: 0 .25rem; overflow-wrap: anywhere; }
 .k-button .k-thumb { width: 2.25rem; height: 2.25rem; border-radius: calc(var(--k-radius) - 6px); object-fit: cover; flex: none; }
 .k-button .k-thumb + span { margin-right: 2.25rem; }

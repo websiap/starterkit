@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 2 next; Phase 1 done (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 3 next; Phase 2 done (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -36,8 +36,8 @@ Exit: the creator builds a link page and visitors see it. Tests: TC-01, TC-02, T
 
 ### 2. Appearance (SPEC 6)
 
-- [ ] Theme data and contract; own presets; self-hosted fonts in `public/`.
-- [ ] `/admin/tampilan` with the preview from phase 1; theme applied to every public page.
+- [x] Theme data and contract (`theme.ts`, `profile.ts`): five own presets, background flat, gradient up or down, or image; four button styles, three shapes; three self-hosted fonts in `site/fonts/` (bundled by Vite with `store.css`, not in `public/`); eight social networks with Lucide symbols (no brand logos).
+- [x] `/admin/tampilan` (profile, social links, theme) with a live preview: the editor sets the theme's CSS variables in the preview's document before saving. The theme sits on `<html>` of every storefront page, the 404 page included. TC-23.
 
 Exit: the creator changes the look and sees it live. Tests: TC-23.
 
@@ -111,3 +111,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: block rules and the text sanitiser. The sanitiser keeps tables, `span`/`div`, and an allowlist of inline style properties and values, and drops every iframe (donations kept YouTube and Vimeo players). TikTok short links (`vm.tiktok.com`) are refused: their video id needs a network call.
 - 2026-12-16: image upload to R2.
 - 2026-12-16: `/admin/halaman` and the storefront; browser-checked with ego-browser at desktop width and 360 px. Phase 1 done. The show window uses the browser's time zone until the store's time zone setting exists. Tests that write SQL directly clear both storefront caches.
+- 2026-12-16: Tampilan. Phase 2 done; browser-checked with ego-browser at desktop width and 360 px.
