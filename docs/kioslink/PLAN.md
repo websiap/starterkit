@@ -1,0 +1,106 @@
+# Kioslink: build plan
+
+Status: Phase 0, plugins and R2 binding (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+
+## Execution rules
+
+- Work on `usecase/kioslink` in its worktree; take starter changes with `bun run sync-main`.
+- One plugin, `src/features/kios/`: migrations `kios_000N_*`, `Db` methods `kios*`, the `alarm` hook, `serverApi` for `/api/webhook/duitku`. Topic files (`blocks.ts`, `products.ts`, `orders.ts`, `online.ts`, `vouchers.ts`, `buyers.ts`, `stats.ts`, pure rules apart).
+- Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`; network calls go in `steps(...)`.
+- Each step ends with `bun run check`, `bun run test`, and, for a screen, a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
+- Reuse first: the named source is read and copied with its tests before writing new code. `shopkit`, `event`, `pintaslink` below mean `origin/usecase/<name>`, `src/features/<name>/`.
+- A step that needs a starter change (a filter, a slot) is marked "needs main first". None is known yet.
+- Free Plan: a storefront visit reads cached data and writes at most one stats row.
+
+## Phases
+
+### 0. Project setup
+
+- [x] Branch `usecase/kioslink` and worktree created from `main`; names set by `bun run init-project kioslink`.
+- [x] SPEC approved by the user, open questions answered.
+- [ ] `src/project/config.ts`: disable `home` and `notes`, combined areas; `/app` redirects to `/admin` (shopkit).
+- [ ] `FILES` R2 binding in `wrangler.jsonc` (shopkit). R2 must be enabled on the Cloudflare account before deploy.
+- [ ] Prototypes of the block editor, storefront, checkout, and Area Pembeli reviewed (`websiap-prototype`). Skip if the user prefers to review the built screens.
+
+Exit: SPEC approved; `check` and `test` pass with the plugins disabled.
+
+### 1. Pages, blocks, storefront (SPEC 4, 5)
+
+- [ ] Plugin skeleton, migration `kios_0001_pages` (profile, pages, blocks), rules for the five basic blocks, HTML sanitiser (HTMLRewriter).
+- [ ] Image upload to R2 (event `media.ts`, `app/image.ts`; shopkit `media.ts`).
+- [ ] `/admin/halaman`: page tabs, add block, edit forms, block menu, drag to reorder, phone preview.
+- [ ] Storefront `/`, `/h/:slug`, product search box (empty until phase 3), server cache invalidated on write (shopkit `invalidateStorefrontCache`).
+
+Exit: the creator builds a link page and visitors see it. Tests: TC-01, TC-02, TC-03, TC-04, TC-20.
+
+### 2. Appearance (SPEC 6)
+
+- [ ] Theme data and contract; own presets; self-hosted fonts in `public/`.
+- [ ] `/admin/tampilan` with the preview from phase 1; theme applied to every public page.
+
+Exit: the creator changes the look and sees it live. Tests: TC-23.
+
+### 3. Digital products (SPEC 7)
+
+- [ ] Migration `kios_0002_products`, product rules, files and links (shopkit `digital.ts`, `digital-files.ts`, 25 MB upload).
+- [ ] Product block: form in SPEC order, save dialog with both links, duplicate, soft delete.
+- [ ] `/p/:code` product page, layouts, sold out state.
+
+Exit: a product is visible with price and description. Tests: TC-05, TC-06, TC-07.
+
+### 4. Checkout, orders, transfer (SPEC 8, 9 transfer, 10)
+
+- [ ] Migration `kios_0003_orders`; checkout write: totals, stock, unique code, free order (shopkit `order.ts`, `orders.ts`, `payment.ts`); rate limits with `reserveAttemptKeys`.
+- [ ] `/p/:code/checkout` and `/pesanan/:number`; "Sudah Transfer".
+- [ ] Payment settings and bank accounts (shopkit `payments.ts`); setup gate when email is off.
+- [ ] Emails through `enqueueMail`; alarm for expiry and mail retries (shopkit `expiry.ts`).
+- [ ] `/admin/pesanan`: tabs, filters, detail, confirm, reject, cancel, resend, CSV.
+
+Exit: a product is sold by bank transfer end to end. Tests: TC-08, TC-09, TC-11, TC-12, TC-15, TC-16, TC-24, TC-25.
+
+### 5. Duitku (SPEC 9)
+
+- [ ] Secret settings, `duitku.ts`, `online.ts`, `/api/webhook/duitku`, checks in the alarm (copy shopkit with its tests).
+- [ ] One real sandbox payment on a deployed Worker with the creator's merchant code (the user's action; shopkit has not done it either).
+
+Exit: a sandbox payment marks the order paid by itself. Tests: TC-13, TC-14.
+
+### 6. Area Pembeli (SPEC 11)
+
+- [ ] Migration `kios_0004_buyers` (codes, sessions, `rowlessTables`), code request and check, session cookie (shopkit customer sessions; `sessionHash`).
+- [ ] `/member`: Pembelian Saya, file download through the Worker.
+
+Exit: a buyer signs in with a code and downloads. Tests: TC-17, TC-18, TC-19.
+
+### 7. Vouchers (SPEC 12)
+
+- [ ] Migration `kios_0005_vouchers`, pure evaluation (shopkit `discounts.ts`), quota released on expiry.
+- [ ] `/admin/voucher`, voucher box at checkout, shown vouchers on the product page.
+
+Exit: a voucher lowers a total and runs out. Tests: TC-10.
+
+### 8. Beranda and statistics (SPEC 13)
+
+- [ ] Migration `kios_0006_stats`, beacon, days by time zone (pintaslink `zoneOf`, day helpers).
+- [ ] Beranda with setup checklist; `/admin/statistik`; block menu "Statistik".
+
+Exit: the creator sees views, clicks, and sales. Tests: TC-21.
+
+### 9. End to end
+
+- [ ] Full browser pass of TC-22; empty states and errors; `README.md` of the project; `src/project/installer.json` (title, Indonesian description).
+
+Exit: TC-22 passes at both widths. Tests: TC-22.
+
+### Last. Release
+
+- [ ] Tag `kioslink/v<version>` only when the user asks (`websiap-release`). Never deploy without an explicit request.
+
+## Later
+
+Events and check-in (event), video courses (lms), supports (donations), blog (blog), appointments (sapabot's Cal.com), affiliate links, email collection, physical products (shopkit), cart, add-ons, flash sale, reviews, landing page builder, pixel and GA4, public API and webhooks, product import through lynk.id's Open API, staff accounts.
+
+## Progress log
+
+- 2026-12-16: research of the reference product; branch, names, SPEC draft, and plan (user chose the name, one installation per creator, and version 1 scope).
+- 2026-12-16: SPEC approved with decisions 8 to 13; Indonesian admin labels (user).
