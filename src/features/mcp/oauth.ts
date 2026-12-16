@@ -11,6 +11,7 @@ import { MCP_SCOPES, parseScopes, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { issueGrant, prune, refreshGrant, revoke, runtime, type Issued } from './server'
 import { newToken, sha256Hex, tokenHash } from './tokens'
+import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -53,14 +54,14 @@ export function parseAuthorize(query: URLSearchParams, config: McpRuntime): Auth
   const challenge = once('code_challenge')
   const scope = once('scope')
   const resource = once('resource')
-  if ([state, responseType, method, challenge, scope, resource].includes(undefined)) return fail('invalid_request', 'Parameter tidak boleh diulang.')
-  if (typeof state === 'string' && state.length > MAX_STATE) return fail('invalid_request', 'Parameter state terlalu panjang.')
-  if (responseType !== 'code') return fail('unsupported_response_type', 'Hanya response_type=code yang didukung.')
-  if (method !== 'S256' || typeof challenge !== 'string' || !CHALLENGE.test(challenge)) return fail('invalid_request', 'Gunakan PKCE dengan code_challenge_method=S256.')
-  if (resource !== config.resource) return fail('invalid_target', 'Parameter resource harus berupa alamat /mcp server ini.')
+  if ([state, responseType, method, challenge, scope, resource].includes(undefined)) return fail('invalid_request', t('Parameter tidak boleh diulang.'))
+  if (typeof state === 'string' && state.length > MAX_STATE) return fail('invalid_request', t('Parameter state terlalu panjang.'))
+  if (responseType !== 'code') return fail('unsupported_response_type', t('Hanya response_type=code yang didukung.'))
+  if (method !== 'S256' || typeof challenge !== 'string' || !CHALLENGE.test(challenge)) return fail('invalid_request', t('Gunakan PKCE dengan code_challenge_method=S256.'))
+  if (resource !== config.resource) return fail('invalid_target', t('Parameter resource harus berupa alamat /mcp server ini.'))
   // No scope asked means read only: the least a client can have.
   const scopes = scope === null ? (['mcp:read'] satisfies McpScope[]) : parseScopes(scope)
-  if (!scopes) return fail('invalid_scope', `Scope yang didukung: ${MCP_SCOPES.join(', ')}.`)
+  if (!scopes) return fail('invalid_scope', t('Scope yang didukung: {scopes}.', { scopes: MCP_SCOPES.join(', ') }))
   return { ok: true, request: { clientId: client.clientId, redirectUri, scopes, state: typeof state === 'string' ? state : null, challenge } }
 }
 
@@ -97,13 +98,13 @@ export type Registered =
  */
 export function registerClient(sql: SqlStorage, state: DurableObjectState, ip: unknown, body: unknown, now = Date.now()): Registered {
   const wait = throttled(state, ip, now)
-  if (wait !== null) return { ok: false, status: 429, error: 'temporarily_unavailable', description: 'Terlalu banyak permintaan.', retryAfter: wait }
+  if (wait !== null) return { ok: false, status: 429, error: 'temporarily_unavailable', description: t('Terlalu banyak permintaan.'), retryAfter: wait }
   const dynamic = runtime(sql)?.clients.filter(client => client.dynamic) ?? []
   if (dynamic.length === 0) return { ok: false, status: 404, error: 'not_found' }
   const uris = typeof body === 'object' && body !== null ? (body as { redirect_uris?: unknown }).redirect_uris : undefined
   const valid = Array.isArray(uris) && uris.length > 0 && uris.length <= MAX_REGISTERED_REDIRECTS && uris.every((uri): uri is string => typeof uri === 'string')
   const client = valid ? dynamic.find(preset => uris.every(uri => allowsRedirect(preset, uri))) : undefined
-  if (!valid || !client) return { ok: false, status: 400, error: 'invalid_redirect_uri', description: 'redirect_uris tidak diizinkan.' }
+  if (!valid || !client) return { ok: false, status: 400, error: 'invalid_redirect_uri', description: t('redirect_uris tidak diizinkan.') }
   return { ok: true, body: { client_id: client.clientId, client_name: client.name, redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } }
 }
 
@@ -182,8 +183,8 @@ export async function decideAuthorization(storage: Storage, token: string | null
     const client = config.clients.find(preset => preset.clientId === row.client_id)
     if (!client || !allowsRedirect(client, row.redirect_uri)) return { status: 'invalid' }
     const to = (params: Record<string, string>): Decision => ({ status: 'redirect', url: clientRedirect(row.redirect_uri, config.origin, params, row.state) })
-    if (!approve) return to({ error: 'access_denied', error_description: 'Pengguna menolak permintaan akses.' })
-    if (pending(sql, now) >= MAX_PENDING) return to({ error: 'temporarily_unavailable', error_description: 'Terlalu banyak permintaan. Coba lagi sebentar.' })
+    if (!approve) return to({ error: 'access_denied', error_description: t('Pengguna menolak permintaan akses.') })
+    if (pending(sql, now) >= MAX_PENDING) return to({ error: 'temporarily_unavailable', error_description: t('Terlalu banyak permintaan. Coba lagi sebentar.') })
     sql.exec(`INSERT INTO mcp_codes (code_hash, user_id, client_id, redirect_uri, resource, scopes, code_challenge, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, codeHash, row.user_id, row.client_id, row.redirect_uri, config.resource, row.scopes, row.code_challenge, now + CODE_TTL)
     return to({ code })
@@ -202,7 +203,7 @@ const bodyOf = (issued: Issued): TokenResult => ({
   body: { access_token: issued.accessToken, token_type: 'Bearer', expires_in: issued.expiresIn, refresh_token: issued.refreshToken, scope: issued.scopes.join(' ') },
 })
 const refuse = (error: string, description: string): TokenResult => ({ ok: false, status: 400, error, description })
-const invalidGrant = refuse('invalid_grant', 'Kode atau token tidak valid, sudah dipakai, atau kedaluwarsa.')
+const invalidGrant = refuse('invalid_grant', t('Kode atau token tidak valid, sudah dipakai, atau kedaluwarsa.'))
 
 /** The PKCE S256 challenge of a verifier: base64url of its SHA-256. */
 async function s256(verifier: string) {
@@ -216,22 +217,22 @@ type CodeRow = { user_id: number; client_id: string; redirect_uri: string; resou
 export async function tokenRequest(storage: Storage, state: DurableObjectState, ip: unknown, params: Record<string, string>, now = Date.now()): Promise<TokenResult> {
   const { sql } = storage
   const wait = throttled(state, ip, now)
-  if (wait !== null) return { ok: false, status: 429, error: 'temporarily_unavailable', description: 'Terlalu banyak permintaan.', retryAfter: wait }
+  if (wait !== null) return { ok: false, status: 429, error: 'temporarily_unavailable', description: t('Terlalu banyak permintaan.'), retryAfter: wait }
   const config = runtime(sql)
   if (!config) return { ok: false, status: 404, error: 'not_found' }
   const field = (name: string) => (params && Object.hasOwn(params, name) && typeof params[name] === 'string' ? params[name]! : undefined)
   const clientId = field('client_id')
-  if (!config.clients.some(preset => preset.clientId === clientId)) return refuse('invalid_client', 'Klien tidak dikenal atau tidak diizinkan.')
+  if (!config.clients.some(preset => preset.clientId === clientId)) return refuse('invalid_client', t('Klien tidak dikenal atau tidak diizinkan.'))
 
   if (field('grant_type') === 'refresh_token') {
     const issued = await refreshGrant(storage, field('refresh_token'), clientId!, now)
     return 'error' in issued ? invalidGrant : bodyOf(issued)
   }
-  if (field('grant_type') !== 'authorization_code') return refuse('unsupported_grant_type', 'Gunakan authorization_code atau refresh_token.')
+  if (field('grant_type') !== 'authorization_code') return refuse('unsupported_grant_type', t('Gunakan authorization_code atau refresh_token.'))
 
   const verifier = field('code_verifier')
   const redirectUri = field('redirect_uri')
-  if (!verifier || !VERIFIER.test(verifier) || !redirectUri) return refuse('invalid_request', 'code_verifier dan redirect_uri wajib diisi.')
+  if (!verifier || !VERIFIER.test(verifier) || !redirectUri) return refuse('invalid_request', t('code_verifier dan redirect_uri wajib diisi.'))
   const [codeHash, challenge] = await Promise.all([tokenHash(field('code'), 'ac'), s256(verifier)])
   if (!codeHash) return invalidGrant
   // One statement, so of two concurrent exchanges exactly one gets the row. A wrong verifier or redirect still spends the code.
@@ -241,7 +242,7 @@ export async function tokenRequest(storage: Storage, state: DurableObjectState, 
   if (!claimed || !scopes || claimed.expires_at <= now || claimed.client_id !== clientId || claimed.redirect_uri !== redirectUri
     || claimed.code_challenge !== challenge || claimed.resource !== config.resource || (resource !== undefined && resource !== claimed.resource)) return invalidGrant
   const issued = await issueGrant(storage, { userId: claimed.user_id, clientId: claimed.client_id, scopes }, now)
-  if ('error' in issued) return issued.error === 'too_many_grants' ? refuse('invalid_grant', 'Terlalu banyak koneksi aktif. Cabut salah satu di halaman Koneksi MCP lalu coba lagi.') : invalidGrant
+  if ('error' in issued) return issued.error === 'too_many_grants' ? refuse('invalid_grant', t('Terlalu banyak koneksi aktif. Cabut salah satu di halaman Koneksi MCP lalu coba lagi.')) : invalidGrant
   return bodyOf(issued)
 }
 

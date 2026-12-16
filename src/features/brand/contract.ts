@@ -1,4 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
+import { t } from '@/locale'
 
 /** The two logos an admin may upload. Each is stored as uploaded (PNG, JPG, or WebP); an SVG is turned into a PNG first. */
 export const LOGO_KINDS = ['logo', 'logo-dark'] as const
@@ -51,18 +52,18 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
 
 /** Checks an uploaded logo. Returns its type, or an Indonesian error message. */
 export function checkLogo(bytes: Uint8Array): { type: ImageType } | { error: string } {
-  if (!bytes.length) return { error: 'Pilih gambar logonya.' }
-  if (bytes.length > LOGO_MAX_BYTES) return { error: `Logo lebih besar dari ${LOGO_MAX_BYTES / 1024} KB.` }
+  if (!bytes.length) return { error: t('Pilih gambar logonya.') }
+  if (bytes.length > LOGO_MAX_BYTES) return { error: t('Logo lebih besar dari {size} KB.', { size: LOGO_MAX_BYTES / 1024 }) }
   const type = imageType(bytes)
-  return type ? { type } : { error: 'Logo harus berupa gambar PNG, JPG, atau WebP.' }
+  return type ? { type } : { error: t('Logo harus berupa gambar PNG, JPG, atau WebP.') }
 }
 
 /** Checks one PNG made from the icon. Returns an Indonesian error message, or null when it is fine. */
 export function checkIconFile(name: IconName, bytes: Uint8Array): string | null {
-  if (!bytes.length) return 'Ikon tidak lengkap. Pilih gambarnya lagi.'
-  if (bytes.length > ICON_MAX_BYTES) return `Ikon lebih besar dari ${ICON_MAX_BYTES / 1024} KB.`
+  if (!bytes.length) return t('Ikon tidak lengkap. Pilih gambarnya lagi.')
+  if (bytes.length > ICON_MAX_BYTES) return t('Ikon lebih besar dari {size} KB.', { size: ICON_MAX_BYTES / 1024 })
   const size = pngSize(bytes)
-  if (!size || size.width !== ICON_FILES[name] || size.height !== ICON_FILES[name]) return 'Ikon harus berupa gambar PNG persegi dengan ukuran yang benar.'
+  if (!size || size.width !== ICON_FILES[name] || size.height !== ICON_FILES[name]) return t('Ikon harus berupa gambar PNG persegi dengan ukuran yang benar.')
   return null
 }
 

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { NewPasswordField } from '@/ui/NewPasswordField'
+import { t } from '@/locale'
 
 /** `login`: the account's login name, which the new password should not contain. `role`: whether it has a password or a PIN. */
 export function PasswordForm({ forced = false, login, role, onBusyChange }: { forced?: boolean; login?: string; role?: AuthRole; onBusyChange?: (busy: boolean) => void }) {
@@ -34,7 +35,7 @@ export function PasswordForm({ forced = false, login, role, onBusyChange }: { fo
       await request('/api/auth/password', 'POST', { currentPassword: form.get('currentPassword'), newPassword: next })
       window.location.assign('/login')
     } catch (error) {
-      setError(error instanceof Error ? error.message : `Gagal mengganti ${word}.`)
+      setError(error instanceof Error ? error.message : t('Gagal mengganti {word}.', { word }))
       saving.current = false
       setBusy(false)
       onBusyChange?.(false)
@@ -42,22 +43,22 @@ export function PasswordForm({ forced = false, login, role, onBusyChange }: { fo
   }
   return <form onSubmit={save} aria-busy={busy}><fieldset disabled={busy} className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="current-password">{label} {forced ? 'sementara' : 'saat ini'}</Label>
+            <Label htmlFor="current-password">{forced ? t('{label} sementara', { label }) : t('{label} saat ini', { label })}</Label>
             <PasswordInput pin={pin} id="current-password" name="currentPassword" autoComplete="current-password" required maxLength={128} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="new-password">{label} baru</Label>
+            <Label htmlFor="new-password">{t('{label} baru', { label })}</Label>
             <NewPasswordField pin={pin} id="new-password" name="newPassword" required login={login} value={next} onChange={(event) => setNext(event.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="confirmation">Ulangi {word} baru</Label>
+            <Label htmlFor="confirmation">{t('Ulangi {word} baru', { word })}</Label>
             <PasswordInput pin={pin} id="confirmation" name="confirmation" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128}
               value={confirmation} onChange={(event) => setConfirmation(event.target.value)} onBlur={() => setConfirmTouched(true)}
               aria-invalid={mismatch || undefined} aria-describedby={mismatch ? 'confirmation-error' : undefined} />
-            {mismatch && <p id="confirmation-error" className="text-sm text-destructive" role="alert">{label} tidak sama dengan {word} baru.</p>}
+            {mismatch && <p id="confirmation-error" className="text-sm text-destructive" role="alert">{t('{label} tidak sama dengan {word} baru.', { label, word })}</p>}
           </div>
           {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-          <Button type="submit" className="w-full sm:w-auto">{busy ? 'Menyimpan…' : `Simpan ${word} baru`}</Button>
+          <Button type="submit" className="w-full sm:w-auto">{busy ? t('Menyimpan…') : t('Simpan {word} baru', { word })}</Button>
   </fieldset></form>
 }
 
@@ -66,13 +67,13 @@ export default function Password({ forced = false, login, role }: { forced?: boo
   const word = secretWord(role)
   return <div className="mx-auto max-w-xl space-y-6">
     <div>
-      <h1 className="text-3xl font-semibold">{forced ? `Buat ${word} baru` : `Ganti ${word}`}</h1>
+      <h1 className="text-3xl font-semibold">{forced ? t('Buat {word} baru', { word }) : t('Ganti {word}', { word })}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{forced
-        ? `${you('Akun Anda', 'Akunmu')} masih memakai ${word} sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan ${word} baru.`
-        : `Setelah berhasil, masuk kembali dengan ${word} baru.`}</p>
+        ? you('Akun Anda masih memakai {word} sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan {word} baru.', 'Akunmu masih memakai {word} sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan {word} baru.', { word })
+        : t('Setelah berhasil, masuk kembali dengan {word} baru.', { word })}</p>
     </div>
     <Card>
-      <CardHeader><CardTitle>{secretLabel(role)} akun</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{t('{label} akun', { label: secretLabel(role) })}</CardTitle></CardHeader>
       <CardContent><PasswordForm forced={forced} login={login} role={role} /></CardContent>
     </Card>
   </div>

@@ -3,12 +3,13 @@ import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
+import { t } from '@/locale'
 
 /**
  * Asks before an action. `onConfirm` may be async: the dialog stays open and disabled while it runs, closes when it
  * succeeds, and shows its error as a toast (staying open) when it throws.
  */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = 'Lanjutkan', cancelLabel = 'Batal', destructive = false, onConfirm, children }: {
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = t('Lanjutkan'), cancelLabel = t('Batal'), destructive = false, onConfirm, children }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: ReactNode
@@ -25,7 +26,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
   async function confirm() {
     setBusy(true)
     try { await onConfirm(); onOpenChange(false) }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.') }
+    catch (error) { toast.error(error instanceof Error ? error.message : t('Gagal. Coba lagi.')) }
     finally { setBusy(false) }
   }
 
