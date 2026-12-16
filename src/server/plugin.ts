@@ -141,7 +141,8 @@ export type ProjectConfig = {
   disabled?: string[]
   /**
    * Sidebar changes by path: `order` lists paths that come first, `rename` changes labels, `group` moves entries under
-   * another heading (an empty string puts one back under the default), `hide` removes entries.
+   * another heading (an empty string puts one back under the default), `hide` removes entries. Hiding `/app` or
+   * `/admin` also removes the account menu's link to that area.
    */
   nav?: { order?: string[]; rename?: Record<string, string>; group?: Record<string, string>; hide?: string[] }
   /**
