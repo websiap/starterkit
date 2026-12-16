@@ -451,7 +451,8 @@ berlisensi MIT", linking to `/atribusi`) on every public page, the 404 page incl
 - `/atribusi`: the sources pinned to their commits, the decree, the data version, and `LICENSE-DATA.txt` (both MIT
   notices) in full. `/atribusi.txt` serves that file as plain text.
 - `/perubahan` and `/perubahan/{version}`: the data changelog (see "Data changelog").
-- `/app` sends an admin to `/admin` (another account sees a short note); `/admin` ("Data wilayah") shows the counts,
+- `/app` sends an admin to `/admin` (another account sees a short note), and the account menu has no link to it;
+  Koneksi MCP (`/app/mcp`) is in the admin sidebar; `/admin` ("Data wilayah") shows the counts,
   the version, and the sources' dates and commits from `version.json`, and how data is updated (build and deploy).
   No data management in the admin.
 
