@@ -6,6 +6,7 @@ import type { RouteObject } from 'react-router-dom'
 import type { ProjectConfig } from '@/server/plugin'
 import type { AuthUser } from '@/features/auth/contract'
 import Missing from '@/ui/Missing'
+import { t } from '@/locale'
 
 export type AreaName = 'app' | 'admin'
 
@@ -244,8 +245,8 @@ export function mobileNavSplit(groups: NavGroup[], primary: readonly string[]): 
  */
 export function navGroups(area: AreaName, user: AuthUser, modules: ClientModules, project: ProjectConfig): NavGroup[] {
   const lists: [NavItem[], string][] = project.areas === 'combined'
-    ? [[navItems('app', modules, project, user), 'Menu'], ...(user.role === 'admin' ? [[navItems('admin', modules, project, user), 'Pengelolaan'] as [NavItem[], string]] : [])]
-    : [[navItems(area, modules, project, user), 'Menu']]
+    ? [[navItems('app', modules, project, user), t('Menu')], ...(user.role === 'admin' ? [[navItems('admin', modules, project, user), t('Pengelolaan')] as [NavItem[], string]] : [])]
+    : [[navItems(area, modules, project, user), t('Menu')]]
   const groups = new Map<string, NavItem[]>()
   for (const [items, fallback] of lists) {
     for (const item of items) {
