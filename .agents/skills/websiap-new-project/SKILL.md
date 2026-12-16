@@ -31,6 +31,7 @@ When a step fails, the script says which; fix it in the new folder and finish th
 ## After it runs
 
 - `cd` into the new folder; from now on work there. Read `AGENTS.md`, then `AGENTS.project.md`.
+- An app in Malay sets `locale: 'ms-MY'` in `src/project/config.ts`: the starter's own screens, errors, and emails follow. The project writes its own text in Malay.
 - Starter plugins the app does not need are chosen in the spec and disabled in the plan's setup phase (`disabled: ['notes']` in `src/project/config.ts`). Keep their folders: merges from the starter would conflict.
 - New secrets: `.dev.vars.example`, `secrets.required` in `wrangler.jsonc`, `src/project/env.d.ts` (README, "Start a new project", step 4).
 - Next: write the spec (`websiap-spec`).
