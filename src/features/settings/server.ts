@@ -7,17 +7,18 @@ import { decryptSecret, encryptSecret, settingsKeyUsable } from './crypto'
 import type { SecretSetting } from './define'
 import { invalidatePublicSettings, savedRows, stateOf, type Row } from './read'
 import { registry as defaultRegistry, type Registry } from './registry'
+import { t } from '@/locale'
 
 export { getSetting, publicSettings, readSetting } from './read'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
-const badRequest: SettingsError = { error: 'Permintaan tidak valid.', status: 400 }
-const unknownSection: SettingsError = { error: 'Bagian pengaturan tidak ditemukan.', status: 404 }
-const notEditable = 'Pengaturan tidak dikenal.'
-const envLocked = 'Diatur lewat environment dan tidak bisa diubah di sini.'
-const keyMissing = 'SETTINGS_KEY belum diatur di server.'
+const badRequest: SettingsError = { error: t('Permintaan tidak valid.'), status: 400 }
+const unknownSection: SettingsError = { error: t('Bagian pengaturan tidak ditemukan.'), status: 404 }
+const notEditable = t('Pengaturan tidak dikenal.')
+const envLocked = t('Diatur lewat environment dan tidak bisa diubah di sini.')
+const keyMissing = t('SETTINGS_KEY belum diatur di server.')
 
 /** A non-empty string binding or variable, otherwise `undefined`. */
 function envString(env: object, name: string): string | undefined {
@@ -180,7 +181,7 @@ export async function saveSettings(storage: Storage, env: object, token: string 
         if (!stateOf(registry, rows, 'auth.googleEnabled').value || !stateOf(registry, rows, 'auth.googleClientId').value || !googleSecretReady
           || (!secretWrite && rows.get('auth.googleClientSecret')?.value !== secretSnapshot)) {
           const key = section.id === 'auth' ? 'auth.loginMode' : writes.find(write => write.key.startsWith('auth.google'))!.key
-          return { errors: { [key]: 'Mode Google-only memerlukan login Google aktif, Client ID, dan Client Secret yang dapat dibaca. Simpan konfigurasi Google terlebih dahulu, atau ubah mode login sebelum menonaktifkannya.' }, status: 422 as const }
+          return { errors: { [key]: t('Mode Google-only memerlukan login Google aktif, Client ID, dan Client Secret yang dapat dibaca. Simpan konfigurasi Google terlebih dahulu, atau ubah mode login sebelum menonaktifkannya.') }, status: 422 as const }
         }
         if (previousMode !== 'google-only') storage.sql.exec("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE role <> 'admin')")
       }

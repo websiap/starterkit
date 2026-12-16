@@ -1,5 +1,6 @@
 // Shared by client and server: no React, Hono, or database imports.
 import type { SettingDefinition, SettingValues } from './define'
+import { t } from '@/locale'
 
 export const SETTING_LIMITS = { text: 200, textarea: 10_000, secret: 4_096 } as const
 
@@ -11,11 +12,11 @@ const fail = (error: string): SettingCheck => ({ ok: false, error })
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function checkString(value: unknown, { required, maxLength, pattern }: { required: boolean; maxLength: number; pattern?: RegExp }): SettingCheck {
-  if (typeof value !== 'string') return fail('Nilai harus berupa teks.')
+  if (typeof value !== 'string') return fail(t('Nilai harus berupa teks.'))
   const text = value.trim()
-  if (required && !text) return fail('Wajib diisi.')
-  if (text.length > maxLength) return fail(`Maksimal ${maxLength} karakter.`)
-  if (pattern && text && !pattern.test(text)) return fail('Format tidak sesuai.')
+  if (required && !text) return fail(t('Wajib diisi.'))
+  if (text.length > maxLength) return fail(t('Maksimal {maxLength} karakter.', { maxLength }))
+  if (pattern && text && !pattern.test(text)) return fail(t('Format tidak sesuai.'))
   return pass(text)
 }
 
@@ -28,29 +29,29 @@ function checkBuiltIn(definition: SettingDefinition, value: unknown): SettingChe
     case 'secret':
       return checkString(value, { required: true, maxLength: definition.maxLength ?? SETTING_LIMITS.secret })
     case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) return fail('Nilai harus berupa angka.')
-      if (definition.integer && !Number.isInteger(value)) return fail('Nilai harus berupa bilangan bulat.')
-      if (definition.min !== undefined && value < definition.min) return fail(`Minimal ${definition.min}.`)
-      if (definition.max !== undefined && value > definition.max) return fail(`Maksimal ${definition.max}.`)
+      if (typeof value !== 'number' || !Number.isFinite(value)) return fail(t('Nilai harus berupa angka.'))
+      if (definition.integer && !Number.isInteger(value)) return fail(t('Nilai harus berupa bilangan bulat.'))
+      if (definition.min !== undefined && value < definition.min) return fail(t('Minimal {min}.', { min: definition.min }))
+      if (definition.max !== undefined && value > definition.max) return fail(t('Maksimal {max}.', { max: definition.max }))
       return pass(value)
     }
     case 'boolean':
-      return typeof value === 'boolean' ? pass(value) : fail('Nilai harus berupa ya atau tidak.')
+      return typeof value === 'boolean' ? pass(value) : fail(t('Nilai harus berupa ya atau tidak.'))
     case 'select':
-      return typeof value === 'string' && definition.options.some(option => option.value === value) ? pass(value) : fail('Pilihan tidak valid.')
+      return typeof value === 'string' && definition.options.some(option => option.value === value) ? pass(value) : fail(t('Pilihan tidak valid.'))
     case 'multiselect': {
-      if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) return fail('Pilihan tidak valid.')
-      if (value.some(item => !definition.options.some(option => option.value === item))) return fail('Pilihan tidak valid.')
-      if (new Set(value).size !== value.length) return fail('Pilihan tidak boleh berulang.')
-      if (definition.min !== undefined && value.length < definition.min) return fail(`Pilih minimal ${definition.min}.`)
-      if (definition.max !== undefined && value.length > definition.max) return fail(`Pilih maksimal ${definition.max}.`)
+      if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) return fail(t('Pilihan tidak valid.'))
+      if (value.some(item => !definition.options.some(option => option.value === item))) return fail(t('Pilihan tidak valid.'))
+      if (new Set(value).size !== value.length) return fail(t('Pilihan tidak boleh berulang.'))
+      if (definition.min !== undefined && value.length < definition.min) return fail(t('Pilih minimal {min}.', { min: definition.min }))
+      if (definition.max !== undefined && value.length > definition.max) return fail(t('Pilih maksimal {max}.', { max: definition.max }))
       return pass(value)
     }
     case 'time': {
-      if (typeof value !== 'string' || !TIME.test(value)) return fail('Gunakan format JJ:MM (24 jam).')
+      if (typeof value !== 'string' || !TIME.test(value)) return fail(t('Gunakan format JJ:MM (24 jam).'))
       // Zero-padded HH:MM strings compare correctly as text.
-      if (definition.min !== undefined && value < definition.min) return fail(`Paling awal ${definition.min}.`)
-      if (definition.max !== undefined && value > definition.max) return fail(`Paling lambat ${definition.max}.`)
+      if (definition.min !== undefined && value < definition.min) return fail(t('Paling awal {min}.', { min: definition.min }))
+      if (definition.max !== undefined && value > definition.max) return fail(t('Paling lambat {max}.', { max: definition.max }))
       return pass(value)
     }
   }

@@ -15,9 +15,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PasswordInput } from '@/ui/PasswordInput'
 import { request, type Workspace } from '@/ui/shared'
 import { clients } from '@/ui/clients'
+import { LOCALE, t } from '@/locale'
+import { rich } from '@/ui/rich'
 
 const ENDPOINT = '/api/admin/backup'
-const number = new Intl.NumberFormat('id-ID')
+const number = new Intl.NumberFormat(LOCALE)
 /** Notes from plugins (`backupNote` in a client): what this file leaves out, such as uploaded files. */
 const notes = clients.flatMap(client => client.backupNote ? [client.backupNote] : [])
 
@@ -46,7 +48,7 @@ export default function Backup() {
   const [started, setStarted] = useState(false)
   const [mode, setMode] = useState<BackupMode>('full')
 
-  if (user.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>Hanya admin yang dapat membuat backup.</AlertDescription></Alert>
+  if (user.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>{t('Hanya admin yang dapat membuat backup.')}</AlertDescription></Alert>
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -58,7 +60,7 @@ export default function Backup() {
       startDownload(ticket, mode)
       setStarted(true)
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Gagal memulai backup.')
+      setError(error instanceof Error ? error.message : t('Gagal memulai backup.'))
     } finally {
       setBusy(false)
     }
@@ -70,28 +72,28 @@ export default function Backup() {
 
   return <div className="max-w-3xl space-y-6">
     <div className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Backup database</h1>
-      <p className="text-sm text-muted-foreground">Unduh seluruh data sebagai satu file, untuk disimpan atau dipindahkan ke server lain.</p>
+      <h1 className="text-2xl font-semibold tracking-tight">{t('Backup database')}</h1>
+      <p className="text-sm text-muted-foreground">{t('Unduh seluruh data sebagai satu file, untuk disimpan atau dipindahkan ke server lain.')}</p>
     </div>
 
     {/* Static notes, not live alerts: role="note" so screen readers do not announce them on load. */}
     <Alert role="note">
       <ShieldAlert aria-hidden />
-      <AlertTitle>File ini berisi data sensitif</AlertTitle>
+      <AlertTitle>{t('File ini berisi data sensitif')}</AlertTitle>
       <AlertDescription>
         {/* One paragraph: AlertDescription is a grid, so loose text and <code> would stack as separate rows. */}
-        <p>Kata sandi semua pengguna (dalam bentuk acak) dan pengaturan rahasia ikut tersimpan. Simpan file di tempat yang aman.</p>
+        <p>{t('Kata sandi semua pengguna (dalam bentuk acak) dan pengaturan rahasia ikut tersimpan. Simpan file di tempat yang aman.')}</p>
         <details className="mt-2 text-xs">
-          <summary className="cursor-pointer select-none">Detail teknis</summary>
-          <p className="mt-1">File <code>.sql</code> bisa dibuka dengan <code>sqlite3</code> atau DB Browser for SQLite. Hash kata sandi dan pengaturan rahasia hanya bisa dipakai bersama <code>AUTH_PEPPER</code> dan <code>SETTINGS_KEY</code> yang sama dengan server ini.</p>
+          <summary className="cursor-pointer select-none">{t('Detail teknis')}</summary>
+          <p className="mt-1">{rich('File {sql} bisa dibuka dengan {sqlite} atau DB Browser for SQLite. Hash kata sandi dan pengaturan rahasia hanya bisa dipakai bersama {pepper} dan {key} yang sama dengan server ini.', { sql: <code>.sql</code>, sqlite: <code>sqlite3</code>, pepper: <code>AUTH_PEPPER</code>, key: <code>SETTINGS_KEY</code> })}</p>
         </details>
       </AlertDescription>
     </Alert>
 
     <Card>
       <CardHeader>
-        <CardTitle>Unduh backup</CardTitle>
-        <CardDescription>Masukkan kata sandi{you(' Anda', 'mu')} untuk memulai. Selama backup dibuat, penyimpanan data lain ditahan sebentar.</CardDescription>
+        <CardTitle>{t('Unduh backup')}</CardTitle>
+        <CardDescription>{you('Masukkan kata sandi Anda untuk memulai. Selama backup dibuat, penyimpanan data lain ditahan sebentar.', 'Masukkan kata sandimu untuk memulai. Selama backup dibuat, penyimpanan data lain ditahan sebentar.')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {loadError && <Alert variant="destructive" role="alert"><AlertDescription>{loadError.message}</AlertDescription></Alert>}
@@ -100,17 +102,17 @@ export default function Backup() {
         {data && <details className="group rounded-md border">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
             <ChevronRight aria-hidden className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
-            <span>Isi database: {number.format(data.tables.length)} tabel, {number.format(data.tables.reduce((sum, table) => sum + table.rows, 0))} baris, {size(data.sizeBytes)}</span>
-            <span className="ml-auto text-xs text-muted-foreground group-open:hidden">Lihat rincian</span>
+            <span>{t('Isi database: {tables} tabel, {rows} baris, {size}', { tables: number.format(data.tables.length), rows: number.format(data.tables.reduce((sum, table) => sum + table.rows, 0)), size: size(data.sizeBytes) })}</span>
+            <span className="ml-auto text-xs text-muted-foreground group-open:hidden">{t('Lihat rincian')}</span>
           </summary>
           <div className="border-t px-3 pb-1">
             <Table>
-              <TableHeader><TableRow><TableHead>Tabel</TableHead><TableHead className="text-right">Baris</TableHead><TableHead>Di file backup</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>{t('Tabel')}</TableHead><TableHead className="text-right">{t('Baris')}</TableHead><TableHead>{t('Di file backup')}</TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.tables.map((table) => <TableRow key={table.name}>
                   <TableCell className="font-mono text-sm">{table.name}</TableCell>
                   <TableCell className="text-right tabular-nums">{number.format(table.rows)}</TableCell>
-                  <TableCell>{rowsIncluded(table.name) ? <Badge variant="outline">Struktur + isi</Badge> : <Badge variant="secondary">Struktur saja</Badge>}</TableCell>
+                  <TableCell>{rowsIncluded(table.name) ? <Badge variant="outline">{t('Struktur + isi')}</Badge> : <Badge variant="secondary">{t('Struktur saja')}</Badge>}</TableCell>
                 </TableRow>)}
               </TableBody>
             </Table>
@@ -118,10 +120,10 @@ export default function Backup() {
         </details>}
         <form onSubmit={submit}><fieldset disabled={busy} className="space-y-4">
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Isi file</legend>
+            <legend className="text-sm font-medium">{t('Isi file')}</legend>
             {([
-              ['full', 'Lengkap (struktur + data)', 'Semua tabel beserta isinya, kecuali data sementara (sesi login, percobaan login).'],
-              ['schema', 'Struktur saja', 'Tabel, index, view dan trigger tanpa isi. Hanya daftar migrasi yang ikut, agar salinannya tidak menjalankan migrasi lagi.'],
+              ['full', t('Lengkap (struktur + data)'), t('Semua tabel beserta isinya, kecuali data sementara (sesi login, percobaan login).')],
+              ['schema', t('Struktur saja'), t('Tabel, index, view dan trigger tanpa isi. Hanya daftar migrasi yang ikut, agar salinannya tidak menjalankan migrasi lagi.')],
             ] as const).map(([value, title, hint]) => <label key={value} className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-[:checked]:border-primary has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50">
               <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)} className="mt-1 accent-primary" aria-labelledby={`mode-${value}-title`} aria-describedby={`mode-${value}-hint`} />
               <span className="space-y-0.5">
@@ -131,14 +133,14 @@ export default function Backup() {
             </label>)}
           </fieldset>
           <div className="space-y-2">
-            <Label htmlFor="backup-password">Kata sandi{you(' Anda', 'mu')}</Label>
+            <Label htmlFor="backup-password">{you('Kata sandi Anda', 'Kata sandimu')}</Label>
             <PasswordInput id="backup-password" name="password" autoComplete="current-password" required maxLength={128}
               value={password} onChange={(event) => { setPassword(event.target.value); setError('') }}
               aria-invalid={error ? true : undefined} aria-describedby={error ? 'backup-error' : undefined} />
             {error && <p id="backup-error" className="text-sm text-destructive" role="alert">{error}</p>}
           </div>
-          <Button type="submit" disabled={!password}><Download />{busy ? 'Memeriksa…' : 'Unduh backup'}</Button>
-          {started && <p className="text-sm text-muted-foreground" role="status">Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi.</p>}
+          <Button type="submit" disabled={!password}><Download />{busy ? t('Memeriksa…') : t('Unduh backup')}</Button>
+          {started && <p className="text-sm text-muted-foreground" role="status">{t('Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi.')}</p>}
         </fieldset></form>
       </CardContent>
     </Card>
@@ -147,9 +149,9 @@ export default function Backup() {
 
     <Alert role="note">
       <Info aria-hidden />
-      <AlertTitle>Memulihkan production</AlertTitle>
+      <AlertTitle>{t('Memulihkan production')}</AlertTitle>
       <AlertDescription>
-        Untuk mengembalikan database production setelah kesalahan, gunakan point-in-time recovery dari Cloudflare (hingga 30 hari ke belakang), bukan file ini.
+        {t('Untuk mengembalikan database production setelah kesalahan, gunakan point-in-time recovery dari Cloudflare (hingga 30 hari ke belakang), bukan file ini.')}
       </AlertDescription>
     </Alert>
   </div>
