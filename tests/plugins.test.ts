@@ -11,7 +11,7 @@ import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/rou
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import type { Env } from '@/server/types'
-import { accountRoleLabel, areaLayout, clientHooks, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, areaLink, clientHooks, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -230,6 +230,15 @@ describe('serverRoutes', () => {
 })
 
 describe('pageRoutes and navItems', () => {
+  it('the account menu links to the other area unless the areas are combined or nav.hide names it', () => {
+    const link = { href: '/app', label: 'Buka aplikasi' }
+    expect(areaLink(link, {})).toBe(link)
+    expect(areaLink(link, { nav: { hide: ['/admin'] } })).toBe(link)
+    expect(areaLink(link, { nav: { hide: ['/app'] } })).toBeNull()
+    expect(areaLink(link, { areas: 'combined' })).toBeNull()
+    expect(areaLink(null, {})).toBeNull()
+  })
+
   const Page = () => null
   it('maps page files to paths, skips disabled plugins, and ends with a 404 page', () => {
     const routes = pageRoutes('app', {
