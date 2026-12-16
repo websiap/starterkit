@@ -1,6 +1,7 @@
 // The storefront's data (SPEC 4), read once per page and cached (cache.ts). Runs only inside the Durable Object.
 import { cached } from './cache'
-import type { Storefront } from './contract'
+import type { ProductView, Storefront } from './contract'
+import { cardsOf, productPage } from './products'
 import { getProfile } from './server'
 import { toBlock } from './pages'
 
@@ -11,7 +12,7 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
       'SELECT id, slug, title, home FROM kios_pages WHERE visible = 1 ORDER BY position, id').toArray()
     const page = pages.find((p) => (slug === null ? p.home === 1 : p.slug === slug))
     const tabs = pages.map((p) => ({ slug: p.slug, title: p.title, home: p.home === 1 }))
-    if (!page) return { profile: getProfile(sql), pages: tabs, page: null, blocks: [] }
+    if (!page) return { profile: getProfile(sql), pages: tabs, page: null, blocks: [], products: {} }
     const blocks = sql.exec<Parameters<typeof toBlock>[0]>(
       `SELECT id, page_id, type, position, visible, highlight, wiggle, show_from, show_until, data, product_id
        FROM kios_blocks WHERE page_id = ? AND visible = 1 ORDER BY position, id`, page.id).toArray()
@@ -21,6 +22,11 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
       pages: tabs,
       page: { slug: page.slug, title: page.title, home: page.home === 1 },
       blocks,
+      products: Object.fromEntries(cardsOf(sql, blocks.flatMap((b) => (b.productId === null ? [] : [b.productId])))),
     }
   })
 }
+
+/** A product page's data, cached like the storefront's. */
+export const productView = (sql: SqlStorage, code: string): ProductView =>
+  cached(sql, `p:${code}`, () => ({ profile: getProfile(sql), product: productPage(sql, code) }))

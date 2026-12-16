@@ -1,5 +1,7 @@
 // Pages and blocks: the SQL and rules behind /admin/halaman (SPEC 5). Runs only inside the Durable Object.
 // The block data arrives already read by `readBlockData` (blocks.ts) in the route; positions and pages are checked here.
+import { priceText } from './product'
+import { duplicateProduct, softDeleteProduct } from './products'
 import { LIMITS, MESSAGES, type Block, type BlockAction, type BlockInput, type BlockType, type Editor, type Page, type Written } from './contract'
 
 type PageRow = { id: number; slug: string; title: string; position: number; visible: number; home: number }
@@ -28,6 +30,9 @@ export function editor(sql: SqlStorage): Editor {
   return {
     pages: sql.exec<PageRow>(`SELECT ${PAGE_COLUMNS} FROM kios_pages ORDER BY position, id`).toArray().map(toPage),
     blocks: sql.exec<BlockRow>(`SELECT ${BLOCK_COLUMNS} FROM kios_blocks ORDER BY page_id, position, id`).toArray().map(toBlock),
+    products: Object.fromEntries(sql.exec<{ id: number; title: string; code: string; price_type: 'fixed' | 'pwyw'; price: number; min_price: number }>(
+      'SELECT id, title, code, price_type, price, min_price FROM kios_products WHERE deleted_at IS NULL').toArray()
+      .map((p) => [p.id, { title: p.title, code: p.code, price: priceText({ priceType: p.price_type, price: p.price, minPrice: p.min_price }) }])),
   }
 }
 
@@ -82,7 +87,9 @@ export function deletePage(sql: SqlStorage, id: number): Written<true> | null {
   const page = pageRow(sql, id)
   if (!page) return null
   if (page.home) return fail(MESSAGES.homeDeleted)
-  // Product blocks arrive in phase 3; deleting their page will delete their products softly, like deleting the block.
+  // Deleting a page deletes its products softly, like deleting their blocks (SPEC 5).
+  for (const { product_id } of sql.exec<{ product_id: number }>('SELECT product_id FROM kios_blocks WHERE page_id = ? AND product_id IS NOT NULL', id).toArray())
+    softDeleteProduct(sql, product_id)
   const keys = sql.exec<BlockRow>(`SELECT ${BLOCK_COLUMNS} FROM kios_blocks WHERE page_id = ?`, id).toArray().flatMap((r) => imageKeys(JSON.parse(r.data)))
   sql.exec('DELETE FROM kios_blocks WHERE page_id = ?', id)
   sql.exec('DELETE FROM kios_pages WHERE id = ?', id)
@@ -98,7 +105,9 @@ export function imageKeys(data: Record<string, unknown>): string[] {
 export function unusedKeys(sql: SqlStorage, keys: string[]): string[] {
   return [...new Set(keys)].filter((key) => !sql.exec(
     `SELECT 1 FROM kios_blocks WHERE json_extract(data, '$.imageKey') = ?1 OR json_extract(data, '$.thumbnailKey') = ?1
-     UNION ALL SELECT 1 FROM kios_profile WHERE avatar_key = ?1 OR banner_key = ?1 OR json_extract(theme, '$.bgImageKey') = ?1 LIMIT 1`, key).toArray().length)
+     UNION ALL SELECT 1 FROM kios_profile WHERE avatar_key = ?1 OR banner_key = ?1 OR json_extract(theme, '$.bgImageKey') = ?1
+     UNION ALL SELECT 1 FROM kios_products WHERE image_key = ?1
+     UNION ALL SELECT 1 FROM kios_product_files WHERE file_key = ?1 LIMIT 1`, key).toArray().length)
 }
 
 /** Adds a basic block at the end of a page. Null: no such page. */
@@ -135,13 +144,13 @@ export function blockAction(sql: SqlStorage, id: number, action: BlockAction): W
       return done(toBlock(row))
     }
     case 'duplicate': {
-      // A product block's copy is a new product (SPEC 5); that comes with products in phase 3.
-      if (block.type === 'product') return fail(MESSAGES.productBlock)
+      // A product block's copy is a new product with a new code (SPEC 5).
+      const productId = block.product_id === null ? null : duplicateProduct(sql, block.product_id)
       // The copy goes right below the original.
       sql.exec('UPDATE kios_blocks SET position = position + 1 WHERE page_id = ? AND position > ?', block.page_id, block.position)
       const row = sql.exec<BlockRow>(
-        `INSERT INTO kios_blocks (page_id, type, position, visible, highlight, wiggle, show_from, show_until, data)
-         SELECT page_id, type, position + 1, visible, highlight, wiggle, show_from, show_until, data FROM kios_blocks WHERE id = ? RETURNING ${BLOCK_COLUMNS}`, id).one()
+        `INSERT INTO kios_blocks (page_id, type, position, visible, highlight, wiggle, show_from, show_until, data, product_id)
+         SELECT page_id, type, position + 1, visible, highlight, wiggle, show_from, show_until, data, ? FROM kios_blocks WHERE id = ? RETURNING ${BLOCK_COLUMNS}`, productId, id).one()
       return done(toBlock(row))
     }
     case 'move': {
@@ -158,8 +167,8 @@ export function blockAction(sql: SqlStorage, id: number, action: BlockAction): W
 export function deleteBlock(sql: SqlStorage, id: number): Written<true> | null {
   const block = blockRow(sql, id)
   if (!block) return null
-  // Deleting a product block deletes its product softly (SPEC 5); that comes with products in phase 3.
-  if (block.type === 'product') return fail(MESSAGES.productBlock)
+  // Deleting a product block deletes its product softly (SPEC 5): its orders and buyers keep it.
+  if (block.product_id !== null) softDeleteProduct(sql, block.product_id)
   sql.exec('DELETE FROM kios_blocks WHERE id = ?', id)
   return done(true as const, unusedKeys(sql, imageKeys(JSON.parse(block.data))))
 }

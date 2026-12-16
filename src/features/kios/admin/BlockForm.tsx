@@ -18,12 +18,12 @@ export type Draft = { id?: number; pageId: number; type: BasicBlockType; data: R
 export const draftOf = (block: Block): Draft => ({ id: block.id, pageId: block.pageId, type: block.type as BasicBlockType, data: block.data, showFrom: block.showFrom, showUntil: block.showUntil })
 
 /** Epoch milliseconds to and from a `datetime-local` value, in the browser's time zone. */
-const toLocal = (ms: number | null) => {
+export const toLocal = (ms: number | null) => {
   if (ms === null) return ''
   const d = new Date(ms)
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
-const fromLocal = (value: string) => (value ? new Date(value).getTime() : null)
+export const fromLocal = (value: string) => (value ? new Date(value).getTime() : null)
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return <div className="space-y-2"><Label htmlFor={id}>{label}</Label>{children}{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>

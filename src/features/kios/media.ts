@@ -5,6 +5,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { LIMITS, MEDIA_KEY, MESSAGES } from './contract'
+import { PRODUCT_LIMITS, PRODUCT_MESSAGES } from './product'
 
 /** Route option for multipart uploads: one image plus the form around it. */
 export const imageUpload = { maxSize: LIMITS.imageBytes + 64 * 1024 }
@@ -45,6 +46,25 @@ export async function serveImage(c: Context<Env>, key: string): Promise<Response
   headers.set('Cache-Control', 'public, max-age=31536000, immutable')
   headers.set('X-Content-Type-Options', 'nosniff')
   return new Response(object.body, { headers })
+}
+
+/** Route option for a digital product's file: one file up to 25 MB plus the form around it. */
+export const digitalUpload = { maxSize: PRODUCT_LIMITS.fileBytes + 64 * 1024 }
+
+/**
+ * Stores a digital product's file (multipart field `file`) under a private key: /media never serves `d-` keys; only a
+ * buyer's download does (phase 5). Any file type; the name is kept for the download. Copied from shopkit's media.ts.
+ */
+export async function storeDigitalFile(c: Context<Env>): Promise<{ key: string; name: string; size: number } | { error: Response }> {
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!(file instanceof File)) return { error: c.json({ error: 'Kirim file pada field file.' }, 415) }
+  if (file.size === 0) return { error: c.json({ error: 'File kosong.' }, 422) }
+  if (file.size > PRODUCT_LIMITS.fileBytes) return { error: c.json({ error: PRODUCT_MESSAGES.fileTooLarge }, 413) }
+  const name = file.name.replace(/[\u0000-\u001f\\/]/g, '').trim().slice(0, PRODUCT_LIMITS.fileName) || 'file'
+  const key = `d-${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`
+  await c.env.FILES.put(key, file, { httpMetadata: { contentType: 'application/octet-stream' }, customMetadata: { name } })
+  return { key, name, size: file.size }
 }
 
 /** Deletes images the database says nothing uses any more. A failed delete only leaves a stray file. */

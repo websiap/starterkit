@@ -1,6 +1,8 @@
 // Types, limits, and messages of the kios plugin, shared by routes, pages, and the Durable Object. Browser-safe.
 import type { SocialLink } from './profile'
 import type { Theme } from './theme'
+import type { ProductCard } from './product'
+import type { ProductPage } from './products'
 
 export const BLOCK_TYPES = ['image', 'text', 'link', 'video', 'social', 'product'] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -64,7 +66,8 @@ export type Block = {
 export type Profile = { name: string; about: string; avatarKey: string; bannerKey: string; social: SocialLink[]; theme: Theme }
 
 /** What the editor at /admin/halaman reads. */
-export type Editor = { pages: Page[]; blocks: Block[] }
+/** The editor's data; `products` names each product block's product (deleted products are left out). */
+export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, { title: string; code: string; price: string }> }
 
 /** A basic block as the editor sends it, after `readBlockData` and `readWindow` (the route runs them). */
 export type BlockInput<T extends BasicBlockType = BasicBlockType> = {
@@ -87,4 +90,9 @@ export type Storefront = {
   page: { slug: string; title: string; home: boolean } | null
   /** Visible blocks; the show window is applied when rendering, since the data is cached. */
   blocks: Omit<Block, 'pageId' | 'position' | 'visible'>[]
+  /** The products of the page's product blocks, by product id; a deleted product is missing and its block not shown. */
+  products: Record<number, ProductCard>
 }
+
+/** A product page (`/p/:code`): null when the product is deleted, or its block or page hidden. */
+export type ProductView = { profile: Profile; product: ProductPage | null }

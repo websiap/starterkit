@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 3 next; Phase 2 done (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 4 next; Phase 3 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -43,9 +43,9 @@ Exit: the creator changes the look and sees it live. Tests: TC-23.
 
 ### 3. Digital products (SPEC 7)
 
-- [ ] Migration `kios_0002_products`, product rules, files and links (shopkit `digital.ts`, `digital-files.ts`, 25 MB upload).
-- [ ] Product block: form in SPEC order, save dialog with both links, duplicate, soft delete.
-- [ ] `/p/:code` product page, layouts, sold out state.
+- [x] Migration `kios_0002_products`, product rules (`product.ts`), files and links (shopkit's `storeDigitalFile`, private `d-` keys, 25 MB; the size is read from R2).
+- [x] Product block: form in SPEC order at `/admin/halaman/produk/...`, save dialog with both links, duplicate (a new product and code), soft delete (also when its page is deleted), "Salin link checkout".
+- [x] `/p/:code` product page, layouts (two grid products share a row), sold out state, product search. The buy button reads "Toko belum menerima pesanan." until checkout (phase 4).
 
 Exit: a product is visible with price and description. Tests: TC-05, TC-06, TC-07.
 
@@ -112,3 +112,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: image upload to R2.
 - 2026-12-16: `/admin/halaman` and the storefront; browser-checked with ego-browser at desktop width and 360 px. Phase 1 done. The show window uses the browser's time zone until the store's time zone setting exists. Tests that write SQL directly clear both storefront caches.
 - 2026-12-16: Tampilan. Phase 2 done; browser-checked with ego-browser at desktop width and 360 px.
+- 2026-12-17: Digital products. Phase 3 done; browser-checked with ego-browser at desktop width and 360 px.

@@ -5,7 +5,9 @@ import type { ProfileInput } from './profile'
 import { migrations } from './migrations'
 import * as pages from './pages'
 import * as profile from './server'
-import { storefront } from './storefront'
+import type { ProductInput } from './product'
+import * as products from './products'
+import { productView, storefront } from './storefront'
 
 // Kioslink: the creator's storefront (`/`), its pages and blocks, digital products, checkout, orders, and Area Pembeli.
 // It replaces the starter's `home` plugin, so it serves `/`, `/app` (sends admins to /admin), and `/admin`.
@@ -25,6 +27,10 @@ const plugin = definePlugin({
     kiosUpdateBlock: write(({ sql }: RpcContext, id: number, input: BlockInput) => pages.updateBlock(sql, id, input)),
     kiosBlockAction: write(({ sql }: RpcContext, id: number, action: BlockAction) => pages.blockAction(sql, id, action)),
     kiosDeleteBlock: write(({ sql }: RpcContext, id: number) => pages.deleteBlock(sql, id)),
+    kiosGetProduct: read(({ sql }: RpcContext, id: number) => products.getProduct(sql, id)),
+    kiosAddProduct: write(({ sql }: RpcContext, pageId: number, input: ProductInput) => products.addProduct(sql, pageId, input)),
+    kiosUpdateProduct: write(({ sql }: RpcContext, id: number, input: ProductInput) => products.updateProduct(sql, id, input)),
+    kiosProductView: read(({ sql }: RpcContext, code: string) => productView(sql, code)),
     kiosReorderBlocks: write(({ sql }: RpcContext, pageId: number, ids: number[]) => pages.reorderBlocks(sql, pageId, ids)),
   },
   afterWrite: (ctx, method) => { if (invalidatesStorefront(method)) invalidateStorefront(ctx.sql) },

@@ -89,3 +89,45 @@ a { color: inherit; }
 .k-notfound h1 { margin: 0; font-size: 1.25rem; }
 .k-notfound p { margin: 0; opacity: .8; }
 .k-notfound a { padding: .5rem 1.25rem; border-radius: var(--k-radius); background: var(--k-button); color: var(--k-button-text); text-decoration: none; }
+
+/* Products (SPEC 7). A card stays light on any theme so prices read well; the button colours come from the theme. */
+.k-product { display: flex; gap: .75rem; align-items: center; padding: .5rem; border-radius: var(--k-radius); background: #fff; color: #1f2a24;
+  text-decoration: none; box-shadow: 0 1px 4px rgb(0 0 0 / .08); overflow: hidden; transition: transform .15s; }
+.k-product:hover { transform: translateY(-1px); }
+.k-product > img, .k-noimage { width: 4.5rem; height: 4.5rem; flex: none; object-fit: cover; border-radius: calc(var(--k-radius) - 4px);
+  background: linear-gradient(135deg, var(--k-bg), var(--k-bg2)); }
+.k-info { display: grid; gap: .125rem; min-width: 0; }
+.k-info b { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.k-price { font-size: .9375rem; color: var(--k-button); font-weight: 600; }
+.k-price s { margin-left: .5rem; font-weight: 400; opacity: .55; color: #1f2a24; }
+.k-soldout { font-size: .8125rem; font-weight: 600; color: #b3382b; }
+.k-product-besar { flex-direction: column; align-items: stretch; padding: 0; }
+.k-product-besar > img, .k-product-besar .k-noimage { width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 0; }
+.k-product-besar .k-info { padding: .5rem .875rem .875rem; }
+.k-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.k-grid[hidden], [data-product][hidden] { display: none; }
+.k-product-grid { flex-direction: column; align-items: stretch; padding: 0; }
+.k-product-grid > img, .k-product-grid .k-noimage { width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; }
+.k-product-grid .k-info { padding: .375rem .625rem .625rem; font-size: .875rem; }
+.k-product-grid .k-price { font-size: .875rem; }
+.k-product-grid .k-price s { display: block; margin: 0; }
+.k-ringkas > span { text-align: left; }
+.k-ringkas .k-price { flex: none; color: inherit; font-size: .875rem; }
+.k-ringkas .k-price s { color: inherit; }
+
+/* The product page. */
+.k-back { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; font-weight: 600; text-decoration: none; align-self: flex-start; }
+.k-back img, .k-back span { width: 2rem; height: 2rem; border-radius: 999px; object-fit: cover; background: #fff; display: grid; place-items: center;
+  font-size: .75rem; color: var(--k-button); }
+.k-detail { border-radius: var(--k-radius); background: #fff; color: #1f2a24; overflow: hidden; box-shadow: 0 1px 6px rgb(0 0 0 / .1); }
+.k-detail > img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.k-detail-body { padding: 1rem 1.125rem 1.25rem; display: grid; gap: .5rem; }
+.k-detail h1 { margin: 0; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; }
+.k-detail-price, .k-stock, .k-detail .k-soldout { margin: 0; }
+.k-detail-price .k-price { font-size: 1.125rem; }
+.k-stock { font-size: .875rem; opacity: .7; }
+.k-detail h2 { margin: .5rem 0 0; padding-top: .75rem; border-top: 1px solid rgb(0 0 0 / .1); font-size: .75rem; letter-spacing: .04em;
+  text-transform: uppercase; opacity: .6; }
+.k-description { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: .9375rem; }
+.k-buy { position: sticky; bottom: 1rem; }
+.k-closed { margin: 0; padding: .75rem; border-radius: var(--k-radius); background: #fff; color: #b3382b; text-align: center; font-size: .875rem; font-weight: 500; }

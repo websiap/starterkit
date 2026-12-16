@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type DragEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp, CornerDownRight, Copy, CopyPlus, Eye, EyeOff, GripVertical, LayoutList, MoreVertical, Pencil, Plus, Star, Trash2, Vibrate } from 'lucide-react'
@@ -24,7 +24,8 @@ const pathOf = (page: Page) => (page.home ? '/' : `/h/${page.slug}`)
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Permintaan gagal. Coba lagi.')
 
 /** A short name for a block in the list. */
-function nameOf(block: Block) {
+function nameOf(block: Block, products: Editor['products']) {
+  if (block.productId !== null) return products[block.productId]?.title ?? 'Produk'
   const d = block.data
   const text = (k: string) => (typeof d[k] === 'string' ? d[k] as string : '')
   if (block.type === 'text') return text('html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Teks'
@@ -38,6 +39,9 @@ const outsideWindow = (b: Block, now: number) => (b.showFrom !== null && now < b
 export default function Halaman() {
   const { data, error } = useQuery<Editor>({ queryKey: [`${API}/halaman`] })
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const products = data?.products ?? {}
+  const name = (b: Block) => nameOf(b, products)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [adding, setAdding] = useState(false)
   const [pageDialog, setPageDialog] = useState<{ id?: number; title: string } | null>(null)
@@ -71,9 +75,10 @@ export default function Halaman() {
     return null
   }
 
-  function add(type: BasicBlockType) {
+  function add(type: BasicBlockType | 'product') {
     setAdding(false)
     if (!page) return
+    if (type === 'product') { navigate(`/admin/halaman/produk/baru?halaman=${page.id}`); return }
     if (type === 'social') {
       void run(() => request(`${API}/blok`, 'POST', { pageId: page.id, type, data: {} }), 'Blok sosial ditambahkan. Akun media sosial diatur di Tampilan.')
       return
@@ -144,29 +149,30 @@ export default function Halaman() {
           : <ul className="space-y-2" aria-label="Blok">
             {shown.map((b, i) => {
               const { icon: Icon, label } = BLOCK_LABELS[b.type]
-              const notes = [label, !b.visible && 'tersembunyi', b.visible && outsideWindow(b, now) && 'di luar jadwal', b.highlight && 'disorot', b.wiggle && 'goyang'].filter(Boolean).join(' · ')
+              const notes = [b.productId !== null ? products[b.productId]?.price ?? label : label, !b.visible && 'tersembunyi', b.visible && outsideWindow(b, now) && 'di luar jadwal', b.highlight && 'disorot', b.wiggle && 'goyang'].filter(Boolean).join(' · ')
               return <li key={b.id} draggable onDragStart={(e) => { setDragging(b.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => setDragging(null)}
                 onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, b.id)}
                 className={cn('flex items-center gap-2 rounded-xl border bg-card p-2 sm:p-3', !b.visible && 'opacity-60', dragging === b.id && 'ring-2 ring-ring')}>
                 <GripVertical className="hidden size-4 shrink-0 cursor-grab text-muted-foreground sm:block" aria-hidden="true" />
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" /></span>
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => b.type !== 'product' && b.type !== 'social' ? setDraft(draftOf(b)) : toast.info(b.type === 'social' ? 'Akun media sosial diatur di Tampilan.' : 'Produk diubah dari formulir produk.')}>
-                  <span className="block truncate text-sm font-medium">{nameOf(b)}</span>
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => b.productId !== null ? navigate(`/admin/halaman/produk/${b.productId}`) : b.type !== 'social' ? setDraft(draftOf(b)) : toast.info('Akun media sosial diatur di Tampilan.')}>
+                  <span className="block truncate text-sm font-medium">{name(b)}</span>
                   <span className="block truncate text-xs text-muted-foreground">{notes}</span>
                 </button>
                 <Button size="icon-sm" variant="ghost" aria-label="Naikkan" disabled={i === 0} onClick={() => shift(i, -1)}><ChevronUp /></Button>
                 <Button size="icon-sm" variant="ghost" aria-label="Turunkan" disabled={i === shown.length - 1} onClick={() => shift(i, 1)}><ChevronDown /></Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label={`Opsi blok ${nameOf(b)}`}><MoreVertical /></Button></DropdownMenuTrigger>
+                  <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label={`Opsi blok ${name(b)}`}><MoreVertical /></Button></DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'toggle', field: 'visible' }, b.visible ? 'Blok disembunyikan.' : 'Blok ditampilkan.')}>{b.visible ? <><EyeOff />Sembunyikan</> : <><Eye />Tampilkan</>}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'toggle', field: 'highlight' })}><Star />{b.highlight ? 'Hapus sorotan' : 'Sorot'}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'toggle', field: 'wiggle' })}><Vibrate />{b.wiggle ? 'Matikan efek goyang' : 'Efek goyang'}</DropdownMenuItem>
+                    {b.productId !== null && products[b.productId] && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(`${window.location.origin}/p/${products[b.productId!].code}/checkout`); toast.success('Link checkout disalin.') }}><Copy />Salin link checkout</DropdownMenuItem>}
                     {b.type === 'link' && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(String(b.data.url ?? '')); toast.success('Link disalin.') }}><Copy />Salin link</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'duplicate' }, 'Blok diduplikat.')}><CopyPlus />Duplikat</DropdownMenuItem>
                     {pages.filter((p) => p.id !== page.id).map((p) => <DropdownMenuItem key={p.id} onSelect={() => void act(b, { kind: 'move', pageId: p.id }, `Blok dipindahkan ke ${p.title}.`)}><CornerDownRight />Pindahkan ke {p.title}</DropdownMenuItem>)}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({ title: 'Hapus blok?', text: 'Blok ini akan dihapus.', run: async () => { await run(() => request(`${API}/blok/${b.id}`, 'DELETE'), 'Blok dihapus.') } })}><Trash2 />Hapus</DropdownMenuItem>
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({ title: b.productId !== null ? 'Hapus produk?' : 'Hapus blok?', text: b.productId !== null ? 'Produk hilang dari toko dan tidak bisa dibeli lagi. Pesanan dan akses pembeli yang sudah ada tetap tersimpan.' : 'Blok ini akan dihapus.', run: async () => { await run(() => request(`${API}/blok/${b.id}`, 'DELETE'), 'Blok dihapus.') } })}><Trash2 />Hapus</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </li>
@@ -191,9 +197,8 @@ export default function Halaman() {
           <div className="grid gap-2 sm:grid-cols-2">
             {(types as readonly (BasicBlockType | 'product')[]).map((t) => {
               const { icon: Icon, label, hint } = BLOCK_LABELS[t]
-              const soon = t === 'product'
-              return <button key={t} type="button" disabled={soon} onClick={() => !soon && add(t)} className="flex items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50">
-                <Icon className="size-5 shrink-0 text-primary" /><span><span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted-foreground">{soon ? 'Segera hadir' : hint}</span></span>
+              return <button key={t} type="button" onClick={() => add(t)} className="flex items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50">
+                <Icon className="size-5 shrink-0 text-primary" /><span><span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
               </button>
             })}
           </div>

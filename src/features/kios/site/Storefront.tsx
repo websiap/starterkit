@@ -6,7 +6,8 @@ import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 import { blockShows } from '../blocks'
-import type { ImageBlockData, LinkBlockData, Profile, Storefront, TextBlockData, VideoBlockData } from '../contract'
+import type { ImageBlockData, LinkBlockData, Profile, ProductView, Storefront, TextBlockData, VideoBlockData } from '../contract'
+import { priceText, rp, type ProductCard } from '../product'
 import { SOCIAL_KINDS, socialHref } from '../profile'
 import { initialsOf, themeClass, themeStyle, type Theme } from '../theme'
 import { SocialIcon } from './icons'
@@ -78,7 +79,24 @@ function Header({ profile, name }: { profile: Profile; name: string }) {
 
 const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
 
-function Block({ block, profile }: { block: Storefront['blocks'][number]; profile: Profile }) {
+export const productPath = (code: string) => `/p/${code}`
+
+/** A product's price: the price (or pay-what-you-want), and the higher compare price struck through. */
+function Price({ product }: { product: Pick<ProductCard, 'priceType' | 'price' | 'minPrice' | 'comparePrice'> }) {
+  return <span class="k-price">{priceText(product)}{product.priceType === 'fixed' && product.comparePrice !== null && <s>{rp(product.comparePrice)}</s>}</span>
+}
+
+/** A product block in its layout (SPEC 7): default, grid (two per row), besar (large image), ringkas (a button). */
+function ProductBlock({ product, effects }: { product: ProductCard; effects: (base: string) => string }) {
+  const soldOut = product.stock === 0
+  const image = product.imageKey ? <img src={mediaUrl(product.imageKey)} alt="" loading="lazy" /> : <span class="k-noimage" aria-hidden="true" />
+  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{soldOut && <span class="k-soldout">Stok habis</span>}</span>
+  const attrs = { href: productPath(product.code), 'data-product': product.title.toLowerCase() }
+  if (product.layout === 'ringkas') return <a class={effects('k-button k-ringkas')} {...attrs}><span>{product.title}</span><Price product={product} /></a>
+  return <a class={effects(`k-product k-product-${product.layout}`)} {...attrs}>{image}{info}</a>
+}
+
+function Block({ block, profile, products }: { block: Storefront['blocks'][number]; profile: Profile; products: Storefront['products'] }) {
   const effects = (base: string) => classes(base, block.highlight && 'k-highlight', block.wiggle && 'k-wiggle')
   switch (block.type) {
     case 'text': {
@@ -108,29 +126,76 @@ function Block({ block, profile }: { block: Storefront['blocks'][number]; profil
     }
     case 'social':
       return <Social profile={profile} />
-    default:
-      // Product blocks are rendered from phase 3.
-      return null
+    case 'product': {
+      const product = block.productId === null ? undefined : products[block.productId]
+      return product ? <ProductBlock product={product} effects={effects} /> : null
+    }
   }
 }
+
+/** Groups consecutive grid products, so they show two per row. */
+function rows(blocks: Storefront['blocks'], products: Storefront['products']) {
+  const isGrid = (b: Storefront['blocks'][number]) => b.productId !== null && products[b.productId]?.layout === 'grid'
+  const out: Storefront['blocks'][] = []
+  for (const b of blocks) {
+    const last = out.at(-1)
+    if (isGrid(b) && last && isGrid(last[0])) last.push(b)
+    else out.push([b])
+  }
+  return out
+}
+
+// Product search (SPEC 4): hides the product blocks whose title does not hold the words typed. Small enough to inline.
+const SEARCH = `const q=document.getElementById('k-search'),none=document.getElementById('k-none');q.addEventListener('input',()=>{const w=q.value.toLowerCase().trim().split(/\\s+/).filter(Boolean);let n=0;for(const e of document.querySelectorAll('[data-product]')){const ok=w.every(x=>e.dataset.product.includes(x));e.hidden=!ok;if(ok)n++}document.querySelectorAll('.k-grid').forEach(g=>{g.hidden=![...g.children].some(c=>!c.hidden)});none.hidden=n>0})`
 
 /** A storefront page: header, tabs (when more than one page shows), and the blocks showing now. */
 export function StorefrontPage({ data, name, now }: { data: Storefront & { page: NonNullable<Storefront['page']> }; name: string; now: number }) {
   const blocks = data.blocks.filter((b) => blockShows({ visible: true, show_from: b.showFrom, show_until: b.showUntil }, now))
-  const hasProducts = blocks.some((b) => b.type === 'product')
+  const hasProducts = blocks.some((b) => b.productId !== null && data.products[b.productId])
   return <>
     <Header profile={data.profile} name={name} />
     {data.pages.length > 1 && <nav class="k-tabs" aria-label="Halaman">
       {data.pages.map((p) => <a href={pagePath(p)} aria-current={p.slug === data.page.slug ? 'page' : undefined}>{p.title}</a>)}
     </nav>}
-    {hasProducts && <div class="k-search" role="search"><label class="sr-only" for="k-search">Cari produk</label><input id="k-search" type="search" placeholder="Cari produk..." /></div>}
+    {hasProducts && <div class="k-search" role="search"><label class="sr-only" for="k-search">Cari produk</label><input id="k-search" type="search" placeholder="Cari produk..." autocomplete="off" /></div>}
     <div class="k-blocks">
-      {blocks.length ? blocks.map((b) => <Block block={b} profile={data.profile} />) : <p class="k-empty">Belum ada isi di halaman ini.</p>}
+      {blocks.length ? rows(blocks, data.products).map((row) => row.length > 1 || (row[0].productId !== null && data.products[row[0].productId]?.layout === 'grid')
+        ? <div class="k-grid">{row.map((b) => <Block block={b} profile={data.profile} products={data.products} />)}</div>
+        : <Block block={row[0]} profile={data.profile} products={data.products} />) : <p class="k-empty">Belum ada isi di halaman ini.</p>}
+      {hasProducts && <p id="k-none" class="k-empty" hidden>Produk tidak ditemukan.</p>}
     </div>
+    {hasProducts && <script>{raw(SEARCH)}</script>}
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>
 }
 
 export function NotFound({ data, name }: { data: Storefront; name: string }) {
   return <><Header profile={data.profile} name={name} /><div class="k-notfound"><h1>Halaman tidak ditemukan</h1><p>Halaman ini tidak ada atau sedang disembunyikan.</p><a href="/">Ke beranda</a></div></>
+}
+
+/**
+ * A product page (`/p/:code`): image, title, price, stock, description, and the buy button. Checkout comes in phase 4;
+ * until then the button says the shop does not take orders yet.
+ */
+export function ProductPageView({ data, name }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string }) {
+  const { product, profile } = data
+  const soldOut = product.stock === 0
+  return <>
+    <a class="k-back" href="/">
+      {profile.avatarKey ? <img src={mediaUrl(profile.avatarKey)} alt="" /> : <span aria-hidden="true">{initialsOf(name)}</span>}{name}
+    </a>
+    <article class="k-detail">
+      {product.imageKey && <img src={mediaUrl(product.imageKey)} alt={product.title} />}
+      <div class="k-detail-body">
+        <h1>{product.title}</h1>
+        <p class="k-detail-price"><Price product={product} /></p>
+        {product.stock !== null && <p class={soldOut ? 'k-soldout' : 'k-stock'}>{soldOut ? 'Stok habis' : `Sisa ${product.stock}`}</p>}
+        {product.description && <><h2>Deskripsi</h2><p class="k-description">{product.description}</p></>}
+      </div>
+    </article>
+    <div class="k-buy">
+      {soldOut ? <p class="k-closed">Stok habis</p> : <p class="k-closed">Toko belum menerima pesanan.</p>}
+    </div>
+    <p class="k-foot">dibuat dengan Kioslink</p>
+  </>
 }
