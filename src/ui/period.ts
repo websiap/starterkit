@@ -1,5 +1,6 @@
 // Date ranges for reports and list filters. Dates are `YYYY-MM-DD` strings (a calendar date, no time zone), computed
 // with UTC arithmetic so the result never shifts by a day. Pure; used by PeriodPicker and by server code alike.
+import { LOCALE, t } from '@/locale'
 
 export type DateRange = { from: string; to: string }
 
@@ -7,15 +8,15 @@ export const PERIOD_PRESETS = ['today', 'this_month', 'last_month', 'this_quarte
 export type PeriodPreset = typeof PERIOD_PRESETS[number] | 'custom'
 
 export const PERIOD_LABELS: Record<PeriodPreset, string> = {
-  today: 'Hari ini',
-  this_month: 'Bulan ini',
-  last_month: 'Bulan lalu',
-  this_quarter: 'Kuartal ini',
-  last_quarter: 'Kuartal lalu',
-  this_year: 'Tahun ini',
-  last_year: 'Tahun lalu',
-  year_to_date: 'Awal tahun s.d. hari ini',
-  custom: 'Pilih tanggal',
+  today: t('Hari ini'),
+  this_month: t('Bulan ini'),
+  last_month: t('Bulan lalu'),
+  this_quarter: t('Kuartal ini'),
+  last_quarter: t('Kuartal lalu'),
+  this_year: t('Tahun ini'),
+  last_year: t('Tahun lalu'),
+  year_to_date: t('Awal tahun s.d. hari ini'),
+  custom: t('Pilih tanggal'),
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -65,11 +66,11 @@ export function todayIn(timeZone: string, now = new Date()): string {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 
-/** A range as Indonesian text: "1–30 Nov 2026", "1 Okt – 31 Des 2026", "1 Jul 2025 – 30 Jun 2026". */
+/** A range as text in the project's language: "1–30 Nov 2026", "1 Okt – 31 Des 2026", "1 Jul 2025 – 30 Jun 2026". */
 export function formatRange({ from, to }: DateRange): string {
   const [fy, fm, fd] = from.split('-').map(Number) as [number, number, number]
   const [ty, tm, td] = to.split('-').map(Number) as [number, number, number]
-  const month = (m: number) => new Intl.DateTimeFormat('id-ID', { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m - 1, 1)))
+  const month = (m: number) => new Intl.DateTimeFormat(LOCALE, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m - 1, 1)))
   if (from === to) return `${fd} ${month(fm)} ${fy}`
   if (fy === ty && fm === tm) return `${fd}–${td} ${month(tm)} ${ty}`
   if (fy === ty) return `${fd} ${month(fm)} – ${td} ${month(tm)} ${ty}`
