@@ -1,6 +1,7 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '@/features/list/contract'
 import { defineTool, toolError, type ToolConsent, type ToolSchema } from '@/server/tool'
 import { NOTE_LIMITS, parseNote, type Note, type NoteInput, type NoteStatus, type NoteSummary } from './contract'
+import { t } from '@/locale'
 
 // Tools of the notes plugin (docs/mcp/SPEC.md 5). Each calls the same RPC methods as the routes in routes/api/notes, with
 // the signed-in user's ID, so ownership stays in server.ts: a note of someone else answers like a missing one.
@@ -25,7 +26,7 @@ const summarySchema = { type: 'object', properties: summaryProperties, required:
 const noteProperties = { ...summaryProperties, content: { type: 'string' } } as const
 const noteSchema: ToolSchema = { type: 'object', properties: noteProperties, required: Object.keys(noteProperties), additionalProperties: false }
 
-const notFound = () => toolError('not_found', 'Catatan tidak ditemukan.')
+const notFound = () => toolError('not_found', t('Catatan tidak ditemukan.'))
 
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 const isStatus = (value: unknown): value is NoteStatus => typeof value === 'string' && (STATUSES as readonly string[]).includes(value)
@@ -57,8 +58,8 @@ const parseId = (args: unknown) => {
 
 /** The consent page's words for these tools (`ToolConsent`). */
 export const consent: ToolConsent = {
-  read: 'Membaca catatan Anda.',
-  write: 'Membuat, mengubah, dan menghapus catatan Anda, termasuk menerbitkannya agar bisa dibaca siapa saja.',
+  read: t('Membaca catatan Anda.'),
+  write: t('Membuat, mengubah, dan menghapus catatan Anda, termasuk menerbitkannya agar bisa dibaca siapa saja.'),
 }
 
 export default {

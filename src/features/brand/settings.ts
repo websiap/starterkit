@@ -1,29 +1,30 @@
 // The brand: logo, icon, and installable app. Every value is edited on the page "Logo & aplikasi" (/admin/brand), not
 // on the settings page, so all are hidden there. The versions are written by the plugin when a file changes.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { t } from '@/locale'
 
 const version = (label: string) => ({ section: 'brand', type: 'number', label, default: 0, min: 0, integer: true, public: true, hidden: true }) as const
 
 const declaration = defineSettings({
-  sections: [{ id: 'brand', title: 'Logo & aplikasi', order: 10 }],
+  sections: [{ id: 'brand', title: t('Logo & aplikasi'), order: 10 }],
   settings: {
-    'brand.logoVersion': version('Versi logo'),
-    'brand.logoDarkVersion': version('Versi logo mode gelap'),
-    'brand.iconVersion': version('Versi ikon'),
+    'brand.logoVersion': version(t('Versi logo')),
+    'brand.logoDarkVersion': version(t('Versi logo mode gelap')),
+    'brand.iconVersion': version(t('Versi ikon')),
     'brand.logoDisplay': {
       section: 'brand',
       type: 'select',
-      label: 'Tampilan logo di menu samping',
+      label: t('Tampilan logo di menu samping'),
       default: 'logo-name',
-      options: [{ value: 'logo-name', label: 'Logo dan nama' }, { value: 'logo', label: 'Logo saja' }],
+      options: [{ value: 'logo-name', label: t('Logo dan nama') }, { value: 'logo', label: t('Logo saja') }],
       public: true,
       hidden: true,
     },
     'brand.shortName': {
       section: 'brand',
       type: 'text',
-      label: 'Nama singkat aplikasi',
-      description: 'Tampil di bawah ikon di HP. Kosongkan untuk memakai nama situs.',
+      label: t('Nama singkat aplikasi'),
+      description: t('Tampil di bawah ikon di HP. Kosongkan untuk memakai nama situs.'),
       default: '',
       maxLength: 12,
       public: true,
@@ -32,8 +33,8 @@ const declaration = defineSettings({
     'brand.maskableColor': {
       section: 'brand',
       type: 'text',
-      label: 'Warna latar ikon',
-      description: 'Untuk HP yang memotong ikon menjadi bulat.',
+      label: t('Warna latar ikon'),
+      description: t('Untuk HP yang memotong ikon menjadi bulat.'),
       default: '#ffffff',
       required: true,
       maxLength: 7,
