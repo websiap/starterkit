@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 0, prototype review (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 1 next; Phase 0 done (2026-12-16). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -18,15 +18,15 @@ Status: Phase 0, prototype review (2026-12-16). Requirements: [`SPEC.md`](SPEC.m
 
 - [x] Branch `usecase/kioslink` and worktree created from `main`; names set by `bun run init-project kioslink`.
 - [x] SPEC approved by the user, open questions answered.
-- [ ] `src/project/config.ts`: disable `home` and `notes`, combined areas; `/app` redirects to `/admin` (shopkit).
-- [ ] `FILES` R2 binding in `wrangler.jsonc` (shopkit). R2 must be enabled on the Cloudflare account before deploy.
-- [ ] Prototypes in `prototypes/` reviewed by the user (built 2026-12-16).
+- [x] `src/project/config.ts`: disable `home` and `notes` (as shopkit; no `areas` setting, since only admins sign in). The `/app` redirect to `/admin` is served by the kios plugin in phase 1.
+- [x] `FILES` R2 binding in `wrangler.jsonc` and `src/project/env.d.ts` (shopkit). R2 must be enabled on the Cloudflare account before deploy.
+- [x] Prototypes in `prototypes/` reviewed and accepted by the user without changes (2026-12-16).
 
 Exit: SPEC approved; `check` and `test` pass with the plugins disabled.
 
 ### 1. Pages, blocks, storefront (SPEC 4, 5)
 
-- [ ] Plugin skeleton, migration `kios_0001_pages` (profile, pages, blocks), rules for the five basic blocks, HTML sanitiser (HTMLRewriter).
+- [ ] Plugin skeleton (serves `/`, `/app` redirect to `/admin`, `/admin`), migration `kios_0001_pages` (profile, pages, blocks), rules for the five basic blocks, HTML sanitiser (HTMLRewriter).
 - [ ] Image upload to R2 (event `media.ts`, `app/image.ts`; shopkit `media.ts`).
 - [ ] `/admin/halaman`: page tabs, add block, edit forms, block menu, drag to reorder, phone preview.
 - [ ] Storefront `/`, `/h/:slug`, product search box (empty until phase 3), server cache invalidated on write (shopkit `invalidateStorefrontCache`).
@@ -105,3 +105,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: research of the reference product; branch, names, SPEC draft, and plan (user chose the name, one installation per creator, and version 1 scope).
 - 2026-12-16: SPEC approved with decisions 8 to 13; Indonesian admin labels (user).
 - 2026-12-16: clickable prototypes of the version 1 screens (user asked for them before the build).
+- 2026-12-16: prototypes accepted without changes; `home` and `notes` disabled, `FILES` R2 binding added. Phase 0 done.

@@ -5,21 +5,20 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-16)
 
 - Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, branched from `main` at `eede865`. Committed locally, not pushed.
-- Current goal: PLAN Phase 0, prototype review by the user. SPEC approved (2026-12-16). No feature code yet.
-- Uncommitted: none. Prototypes committed locally, not pushed; the user has not reported a review yet.
-- Checks: `bun run init-project --check`, `bun run check`, and `bun run test` (683 passed, 1 skipped) pass.
+- Phase 0 done: prototypes accepted by the user without changes, `home` and `notes` disabled, `FILES` R2 binding added. No feature code yet.
+- Until the kios plugin exists, `/`, `/app`, and `/admin` answer 404 (nothing serves them).
+- Uncommitted: none.
+- Checks: `bun run init-project --check`, `bun run check`, and `bun run test` (660 passed, 7 skipped; the notes tests are skipped) pass.
 
 ## Next
 
-1. Apply the user's review of the prototypes (SPEC first when a rule changes).
-2. Finish Phase 0: disable `home` and `notes`, add the `FILES` R2 binding.
-3. Phase 1: the `kios` plugin with pages, blocks, and storefront.
+1. Phase 1, first step: the `kios` plugin skeleton serving `/`, `/app` (redirect to `/admin`), and `/admin`, then migration `kios_0001_pages` (PLAN Phase 1; reuse shopkit's plugin and `invalidateStorefrontCache`).
 
 ## What exists
 
-- `docs/kioslink/SPEC.md` (approved), `PLAN.md` (phases 0 to 9), `research/lynk-id.md` (the reference product).
+- `docs/kioslink/SPEC.md` (approved), `PLAN.md` (phases 0 to 9), `research/lynk-id.md` (the reference product), `prototypes/` (accepted).
 - `AGENTS.project.md`: terms and project rules.
-- Code is the starter only.
+- `src/project/config.ts` (disabled plugins), `src/project/env.d.ts` (`FILES`), R2 in `wrangler.jsonc`.
 
 ## Good to know
 
