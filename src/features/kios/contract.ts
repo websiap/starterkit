@@ -3,6 +3,7 @@ import type { SocialLink } from './profile'
 import type { Theme } from './theme'
 import type { ProductCard } from './product'
 import type { ProductPage } from './products'
+import type { ShopState } from './order'
 
 export const BLOCK_TYPES = ['image', 'text', 'link', 'video', 'social', 'product'] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -95,4 +96,4 @@ export type Storefront = {
 }
 
 /** A product page (`/p/:code`): null when the product is deleted, or its block or page hidden. */
-export type ProductView = { profile: Profile; product: ProductPage | null }
+export type ProductView = { profile: Profile; product: ProductPage | null; shop: ShopState }

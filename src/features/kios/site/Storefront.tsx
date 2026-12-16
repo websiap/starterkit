@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import { raw } from 'hono/html'
-import { Link, ViteClient } from 'vite-ssr-components/hono'
+import { Link, Script, ViteClient } from 'vite-ssr-components/hono'
 import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
@@ -15,12 +15,13 @@ import { SocialIcon } from './icons'
 export const mediaUrl = (key: string) => `/media/${key}`
 export const pagePath = (page: { slug: string; home: boolean }) => (page.home ? '/' : `/h/${page.slug}`)
 
-type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme }
+/** `script`: the page loads site/checkout.ts (checkout and order pages only). */
+type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme; script?: boolean }
 
 /**
  * The document of every storefront page: its own small stylesheet (site/store.css), no app bundle, and the creator's
- * theme as CSS variables and a class on <html>. Write `<Link>` literally: vite-ssr-components finds it by scanning the
- * source.
+ * theme as CSS variables and a class on <html>. Write `<Link>` and `<Script>` literally: vite-ssr-components finds them
+ * by scanning the source.
  */
 export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
   const settings = c.get('publicSettings')
@@ -43,6 +44,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
       <BrandHead settings={settings} />
       <ViteClient />
       <Link href="/src/features/kios/site/store.css" rel="stylesheet" />
+      {meta.script && <Script src="/src/features/kios/site/checkout.ts" />}
     </head>
     <body>
       <main class="k-main">{body}</main>
@@ -173,12 +175,9 @@ export function NotFound({ data, name }: { data: Storefront; name: string }) {
   return <><Header profile={data.profile} name={name} /><div class="k-notfound"><h1>Halaman tidak ditemukan</h1><p>Halaman ini tidak ada atau sedang disembunyikan.</p><a href="/">Ke beranda</a></div></>
 }
 
-/**
- * A product page (`/p/:code`): image, title, price, stock, description, and the buy button. Checkout comes in phase 4;
- * until then the button says the shop does not take orders yet.
- */
+/** A product page (`/p/:code`): image, title, price, stock, description, and the buy button (SPEC 7, 8). */
 export function ProductPageView({ data, name }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string }) {
-  const { product, profile } = data
+  const { product, profile, shop } = data
   const soldOut = product.stock === 0
   return <>
     <a class="k-back" href="/">
@@ -194,7 +193,9 @@ export function ProductPageView({ data, name }: { data: ProductView & { product:
       </div>
     </article>
     <div class="k-buy">
-      {soldOut ? <p class="k-closed">Stok habis</p> : <p class="k-closed">Toko belum menerima pesanan.</p>}
+      {soldOut ? <p class="k-closed">Stok habis</p>
+        : !shop.open ? <p class="k-closed">Toko belum menerima pesanan.</p>
+        : <a class="k-cta" href={`${productPath(product.code)}/checkout`}>{product.buttonLabel}</a>}
     </div>
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>

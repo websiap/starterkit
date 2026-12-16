@@ -1,0 +1,23 @@
+// Times in the store's time zone (setting `kios.timezone`). Browser-safe.
+
+/** `YYYY-MM-DD` of an instant in a time zone. */
+export const dayOf = (at: number, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+
+/** How far the zone is ahead of UTC at an instant (ms). */
+function offsetOf(at: number, zone: string): number {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(at).map((p) => [p.type, Number(p.value)]))
+  return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!) - Math.floor(at / 1000) * 1000
+}
+
+/** The first instant of a `YYYY-MM-DD` day in a time zone. */
+export function dayStart(day: string, zone: string): number {
+  const [y, m, d] = day.split('-').map(Number)
+  const utc = Date.UTC(y!, m! - 1, d!)
+  return utc - offsetOf(utc, zone)
+}
+
+/** `17 Des 2026 14.05 WIB`-style text for emails and pages. */
+export const formatTime = (at: number, zone: string) =>
+  new Intl.DateTimeFormat('id-ID', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(at)

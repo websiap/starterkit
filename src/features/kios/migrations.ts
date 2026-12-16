@@ -87,4 +87,70 @@ export const migrations = [
   CREATE INDEX kios_product_files_product ON kios_product_files(product_id, position);
   CREATE INDEX kios_blocks_product ON kios_blocks(product_id);`,
   },
+  {
+    name: 'kios_0003_orders',
+    sql: `CREATE TABLE kios_bank_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    bank TEXT NOT NULL CHECK(length(bank) BETWEEN 1 AND 40),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    number TEXT NOT NULL CHECK(length(number) BETWEEN 1 AND 30)
+  );
+  CREATE TABLE kios_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE,
+    secret TEXT NOT NULL CHECK(length(secret) = 24),
+    email TEXT NOT NULL CHECK(length(email) BETWEEN 3 AND 254),
+    name TEXT NOT NULL DEFAULT '' CHECK(length(name) <= 80),
+    phone TEXT NOT NULL DEFAULT '' CHECK(length(phone) <= 20),
+    -- [{ label, answer }], the product's questions as they were asked.
+    answers TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(answers)),
+    subtotal INTEGER NOT NULL CHECK(subtotal >= 0),
+    discount INTEGER NOT NULL DEFAULT 0 CHECK(discount >= 0 AND discount <= subtotal),
+    voucher_code TEXT NOT NULL DEFAULT '',
+    unique_code INTEGER NOT NULL DEFAULT 0 CHECK(unique_code BETWEEN 0 AND 999),
+    total INTEGER NOT NULL CHECK(total = subtotal - discount + unique_code),
+    method TEXT NOT NULL CHECK(method IN ('online', 'transfer', 'free')),
+    -- The bank account shown to the buyer (JSON { bank, name, number }), kept as it was.
+    bank TEXT CHECK(bank IS NULL OR json_valid(bank)),
+    status TEXT NOT NULL CHECK(status IN ('pending', 'reported', 'paid', 'cancelled', 'expired')),
+    -- "Sudah Transfer": JSON { sender, bank, at }.
+    report TEXT CHECK(report IS NULL OR json_valid(report)),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 2000),
+    -- 1 while the order holds its quantity of the product's stock.
+    stock_held INTEGER NOT NULL DEFAULT 0 CHECK(stock_held IN (0, 1)),
+    -- Units a late payment could not take from stock (SPEC 9: stock below zero is noted on the order).
+    stock_short INTEGER NOT NULL DEFAULT 0 CHECK(stock_short >= 0),
+    expires_at INTEGER,
+    paid_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK((method = 'free') = (total = 0)),
+    CHECK((status = 'paid') = (paid_at IS NOT NULL))
+  );
+  CREATE INDEX kios_orders_created ON kios_orders(created_at);
+  CREATE INDEX kios_orders_email ON kios_orders(email, created_at);
+  CREATE INDEX kios_orders_status ON kios_orders(status, expires_at);
+  -- Two unpaid transfer orders never share a total, so a transfer of that amount names one order (SPEC 9).
+  CREATE UNIQUE INDEX kios_orders_open_total ON kios_orders(total)
+    WHERE method = 'transfer' AND unique_code > 0 AND status IN ('pending', 'reported');
+  CREATE TABLE kios_order_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES kios_orders(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES kios_products(id),
+    title TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK(price >= 0),
+    quantity INTEGER NOT NULL CHECK(quantity >= 1)
+  );
+  CREATE INDEX kios_order_items_order ON kios_order_items(order_id);
+  CREATE INDEX kios_order_items_product ON kios_order_items(product_id);
+  CREATE TABLE kios_order_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES kios_orders(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX kios_order_events_order ON kios_order_events(order_id, id);`,
+  },
 ]

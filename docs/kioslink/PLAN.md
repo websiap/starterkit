@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 4 next; Phase 3 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 5 next; Phase 4 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -51,11 +51,11 @@ Exit: a product is visible with price and description. Tests: TC-05, TC-06, TC-0
 
 ### 4. Checkout, orders, transfer (SPEC 8, 9 transfer, 10)
 
-- [ ] Migration `kios_0003_orders`; checkout write: totals, stock, unique code, free order (shopkit `order.ts`, `orders.ts`, `payment.ts`); rate limits with `reserveAttemptKeys`.
-- [ ] `/p/:code/checkout` and `/pesanan/:number`; "Sudah Transfer".
-- [ ] Payment settings and bank accounts (shopkit `payments.ts`); setup gate when email is off.
-- [ ] Emails through `enqueueMail`; alarm for expiry and mail retries (shopkit `expiry.ts`).
-- [ ] `/admin/pesanan`: tabs, filters, detail, confirm, reject, cancel, resend, CSV.
+- [x] Migration `kios_0003_orders`; checkout write: totals, stock, unique code, free order (shopkit `order.ts`, `orders.ts`, `payment.ts`); rate limits with `reserveAttemptKeys`.
+- [x] `/p/:code/checkout` and `/pesanan/:number`; "Sudah Transfer".
+- [x] Payment settings and bank accounts (shopkit `payments.ts`); setup gate when email is off.
+- [x] Emails through `enqueueMail`; alarm for expiry and mail retries (shopkit `expiry.ts`).
+- [x] `/admin/pesanan`: tabs, filters, detail, confirm, reject, cancel, resend, CSV.
 
 Exit: a product is sold by bank transfer end to end. Tests: TC-08, TC-09, TC-11, TC-12, TC-15, TC-16, TC-24, TC-25.
 
@@ -113,3 +113,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-16: `/admin/halaman` and the storefront; browser-checked with ego-browser at desktop width and 360 px. Phase 1 done. The show window uses the browser's time zone until the store's time zone setting exists. Tests that write SQL directly clear both storefront caches.
 - 2026-12-16: Tampilan. Phase 2 done; browser-checked with ego-browser at desktop width and 360 px.
 - 2026-12-17: Digital products. Phase 3 done; browser-checked with ego-browser at desktop width and 360 px.
+- 2026-12-17: Checkout, orders, transfer. Phase 4 done; browser-checked with ego-browser at desktop width and 360 px. The checkout has no voucher field until phase 7, and the payment page no Duitku card until phase 5. A creator who confirms a transfer gets no "new paid order" email (only free and online payments send it). Admin confirm also pays an expired transfer order (SPEC 9: a late payment still pays); stock missing then is kept in `stock_short`. Orders of a product page are refused while email is off, free ones included (SPEC 8).

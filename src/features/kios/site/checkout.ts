@@ -1,0 +1,103 @@
+// The storefront's only script beyond product search: the checkout's live summary and order request (SPEC 8), and the
+// order page's copy buttons and "Sudah Transfer" (SPEC 9). Totals shown here come from the same rules the server
+// applies (order.ts); the server computes them again and decides.
+import { checkCheckout, methodsFor, quote, readCheckout, type CheckoutProduct, type ShopState } from '../order'
+import { rp } from '../product'
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null
+
+async function post(url: string, body: unknown): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const value = await r.json().catch(() => ({})) as Record<string, unknown>
+    return r.ok ? { ok: true, value } : { ok: false, error: typeof value.error === 'string' ? value.error : 'Terjadi kesalahan. Coba lagi.' }
+  } catch {
+    return { ok: false, error: 'Koneksi terputus. Periksa internet, lalu coba lagi.' }
+  }
+}
+
+function showError(message: string) {
+  const box = $('k-error')
+  if (!box) return
+  box.textContent = message
+  box.hidden = !message
+  if (message) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+
+function checkout(form: HTMLFormElement) {
+  const { product, shop } = JSON.parse($('k-data')!.textContent!) as { product: CheckoutProduct; shop: ShopState }
+  const button = $<HTMLButtonElement>('k-buy')
+  const value = (id: string) => $<HTMLInputElement>(id)?.value ?? ''
+  const input = () => readCheckout({
+    quantity: value('quantity') || '1', amount: product.priceType === 'pwyw' ? value('amount').replace(/\D/g, '') : null,
+    email: value('email'), name: value('name'), phone: value('phone'), answers: product.questions.map((_, i) => value(`q${i}`)),
+    method: form.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? '', consent: $<HTMLInputElement>('consent')?.checked === true,
+  })
+  const set = (key: string, text: string) => { const el = form.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text }
+
+  function summary() {
+    const q = quote(product, input())
+    if (!q.ok) { if (button) button.textContent = button.dataset.label!; return }
+    const { subtotal, discount, total } = q.value
+    set('subtotal', rp(subtotal)); set('discount', `-${rp(discount)}`); set('total', total ? rp(total) : 'Gratis')
+    const methods = methodsFor(shop, total)
+    for (const radio of form.querySelectorAll<HTMLInputElement>('input[name="method"]')) {
+      radio.disabled = !methods.includes(radio.value as 'online' | 'transfer')
+      if (radio.disabled) radio.checked = false
+    }
+    if (methods.length && !form.querySelector('input[name="method"]:checked')) form.querySelector<HTMLInputElement>(`input[value="${methods[0]}"]`)!.checked = true
+    $('k-methods')!.hidden = total === 0
+    $('k-free')!.hidden = total > 0
+    const unique = form.querySelector<HTMLElement>('[data-sum="unique"]')
+    if (unique) unique.hidden = !(total > 0 && shop.uniqueCode && form.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value === 'transfer')
+    if (button) button.textContent = `${button.dataset.label} - ${total ? rp(total) : 'Gratis'}`
+  }
+
+  form.addEventListener('input', () => { summary(); showError('') })
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    if (!button || button.disabled) return
+    const data = input()
+    const checked = checkCheckout(product, shop, data)
+    if (!checked.ok) return showError(checked.error)
+    button.disabled = true
+    const label = button.textContent
+    button.textContent = 'Memproses...'
+    const result = await post('/api/kios/pesanan', { code: product.code, ...data })
+    if (result.ok) {
+      location.href = `/pesanan/${String(result.value.number)}?s=${String(result.value.secret)}`
+      return
+    }
+    button.disabled = false
+    button.textContent = label
+    showError(result.error)
+  })
+  summary()
+}
+
+function report(form: HTMLFormElement) {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const sender = $<HTMLInputElement>('sender')!.value.trim(), bank = $<HTMLInputElement>('bank')!.value.trim()
+    if (!sender || !bank) return showError('Nama pengirim dan bank wajib diisi.')
+    button.disabled = true
+    const result = await post(`/api/kios/pesanan/${form.dataset.number}/transfer`, { secret: form.dataset.secret, sender, bank })
+    if (result.ok) { location.reload(); return }
+    button.disabled = false
+    showError(result.error)
+  })
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(button.dataset.copy!).catch(() => undefined)
+    button.textContent = 'Tersalin'
+    setTimeout(() => { button.textContent = 'Salin' }, 1500)
+  })
+}
+
+const checkoutForm = $<HTMLFormElement>('k-checkout')
+if (checkoutForm) checkout(checkoutForm)
+const reportForm = $<HTMLFormElement>('k-report')
+if (reportForm) report(reportForm)

@@ -122,8 +122,8 @@ export function cardsOf(sql: SqlStorage, productIds: number[]): Map<number, Prod
  * The product page's data (SPEC 4): the product as a visitor sees it, and what decides whether it shows: deleted,
  * its block hidden, its page hidden, and the block's window (applied when rendering, since this is cached).
  */
-export type ProductPage = ProductCard & Pick<Product, 'description' | 'buttonLabel' | 'suggestedPrice' | 'maxPerOrder'> & {
-  showFrom: number | null; showUntil: number | null
+export type ProductPage = ProductCard & Pick<Product, 'description' | 'buttonLabel' | 'suggestedPrice' | 'maxPerOrder' | 'askName' | 'askPhone' | 'questions'> & {
+  id: number; showFrom: number | null; showUntil: number | null
 }
 
 export function productPage(sql: SqlStorage, code: string): ProductPage | null {
@@ -133,6 +133,6 @@ export function productPage(sql: SqlStorage, code: string): ProductPage | null {
     `SELECT b.show_from, b.show_until FROM kios_blocks b JOIN kios_pages g ON g.id = b.page_id
      WHERE b.product_id = ? AND b.visible = 1 AND g.visible = 1`, r.id).toArray()[0]
   if (!block) return null
-  return { ...cardOf(r), description: r.description, buttonLabel: r.button_label, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
-    showFrom: block.show_from, showUntil: block.show_until }
+  return { ...cardOf(r), id: r.id, description: r.description, buttonLabel: r.button_label, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
+    askName: r.ask_name, askPhone: r.ask_phone, questions: JSON.parse(r.questions) as Question[], showFrom: block.show_from, showUntil: block.show_until }
 }

@@ -3,6 +3,7 @@ import { cached } from './cache'
 import type { ProductView, Storefront } from './contract'
 import { cardsOf, productPage } from './products'
 import { getProfile } from './server'
+import { shopState } from './payments'
 import { toBlock } from './pages'
 
 /** A visible page by slug (null for the home page) with its visible blocks; `page` is null for a missing or hidden one. */
@@ -29,4 +30,4 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
 
 /** A product page's data, cached like the storefront's. */
 export const productView = (sql: SqlStorage, code: string): ProductView =>
-  cached(sql, `p:${code}`, () => ({ profile: getProfile(sql), product: productPage(sql, code) }))
+  cached(sql, `p:${code}`, () => ({ profile: getProfile(sql), product: productPage(sql, code), shop: shopState(sql) }))

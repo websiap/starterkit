@@ -5,6 +5,7 @@ import { PUBLIC_CACHE_CONTROL } from '../cache'
 import { blockShows } from '../blocks'
 import { productViewOf, storefrontOf } from '../public-cache'
 import { creatorName, NotFound, pagePath, productPath, ProductPageView, StorefrontPage, storePage } from './Storefront'
+import { CheckoutView, OrderView } from './Order'
 
 /** Renders the storefront's home page (`slug` null) or a tab, or its 404 page, in the creator's theme. */
 export async function renderStorefront(c: Context<Env>, slug: string | null) {
@@ -22,7 +23,7 @@ export async function renderStorefront(c: Context<Env>, slug: string | null) {
 }
 
 /** A product page, or the storefront's 404 when the product is deleted, hidden, or outside its block's show window. */
-export async function renderProduct(c: Context<Env>, code: string) {
+export async function renderProduct(c: Context<Env>, code: string, checkout = false) {
   const data = await productViewOf(code, () => database(c.env).kiosProductView(code))
   const name = creatorName(data.profile, c)
   const theme = data.profile.theme
@@ -32,6 +33,24 @@ export async function renderProduct(c: Context<Env>, code: string) {
     return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme },
       <NotFound data={{ profile: data.profile, pages: [], page: null, blocks: [], products: {} }} name={name} />)
   }
+  if (checkout) {
+    return storePage(c, { title: `Checkout ${product.title} · ${name}`, path: `${productPath(product.code)}/checkout`, cacheControl: PUBLIC_CACHE_CONTROL, noindex: true, theme, script: true },
+      <CheckoutView data={{ ...data, product }} name={name} />)
+  }
   return storePage(c, { title: `${product.title} · ${name}`, description: product.description, path: productPath(product.code), cacheControl: PUBLIC_CACHE_CONTROL, theme },
     <ProductPageView data={{ ...data, product }} name={name} />)
+}
+
+/** The buyer's order page: never cached, and 404 unless the secret matches (SPEC 10, TC-16). */
+export async function renderOrder(c: Context<Env>, number: string, secret: string) {
+  const db = database(c.env)
+  const [order, view] = await Promise.all([/^KL-\d{6}-\d{4,}$/.test(number) && /^[0-9a-f]{24}$/.test(secret) ? db.kiosOrder(number, secret) : null, db.kiosOrderPage()])
+  const name = creatorName(view.profile, c)
+  if (!order) {
+    c.status(404)
+    return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme },
+      <NotFound data={{ profile: view.profile, pages: [], page: null, blocks: [], products: {} }} name={name} />)
+  }
+  return storePage(c, { title: `Pesanan ${order.number} · ${name}`, path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: true },
+    <OrderView order={order} secret={secret} zone={view.zone} profile={view.profile} name={name} />)
 }
