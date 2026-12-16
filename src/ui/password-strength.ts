@@ -1,5 +1,6 @@
 // Feedback while a new password is typed. The server checks only the length (ProjectConfig `passwordMinLength` to
 // 128 characters); everything else here is advice: it colours the meter but never blocks the form.
+import { t } from '@/locale'
 
 export type PasswordCheck = { label: string; ok: boolean; required: boolean }
 
@@ -9,7 +10,7 @@ export type PasswordStrength = {
   label: string
 }
 
-export const STRENGTH_LABELS = ['Terlalu pendek', 'Lemah', 'Cukup', 'Kuat', 'Sangat kuat'] as const
+export const STRENGTH_LABELS = [t('Terlalu pendek'), t('Lemah'), t('Cukup'), t('Kuat'), t('Sangat kuat')] as const
 
 const COMMON = ['password', 'passw0rd', 'katasandi', 'sandi', 'qwerty', 'asdf', 'admin', 'welcome', 'rahasia', 'bismillah', 'indonesia', 'letmein']
 
@@ -51,9 +52,9 @@ function rawScore(password: string, min: number, name: string): PasswordStrength
 }
 
 /** The checklist under the field: the length (required), and not containing the login name (advice). */
-export function passwordChecks(password: string, min: number, login?: string, nameLabel = 'nama pengguna'): PasswordCheck[] {
-  const checks: PasswordCheck[] = [{ label: `Minimal ${min} karakter`, ok: password.length >= min, required: true }]
+export function passwordChecks(password: string, min: number, login?: string, nameLabel = t('nama pengguna')): PasswordCheck[] {
+  const checks: PasswordCheck[] = [{ label: t('Minimal {min} karakter', { min }), ok: password.length >= min, required: true }]
   const name = nameToken(login)
-  if (name) checks.push({ label: `Tidak memuat ${nameLabel}`, ok: password !== '' && !password.toLowerCase().includes(name), required: false })
+  if (name) checks.push({ label: t('Tidak memuat {nameLabel}', { nameLabel }), ok: password !== '' && !password.toLowerCase().includes(name), required: false })
   return checks
 }

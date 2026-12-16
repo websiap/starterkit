@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { toTsv } from '@/ui/paste/parse'
+import { t } from '@/locale'
 
 type Cell = string | number | null | undefined
 
@@ -12,7 +13,7 @@ type Cell = string | number | null | undefined
  * Sheets. `rows` may be a function, so a long table is only built when the button is pressed (it may be async, to
  * fetch every page first).
  */
-export function CopyTsv({ rows, label = 'Salin', size = 'sm', variant = 'outline' }: {
+export function CopyTsv({ rows, label = t('Salin'), size = 'sm', variant = 'outline' }: {
   rows: Cell[][] | (() => Cell[][] | Promise<Cell[][]>)
   label?: string
   size?: 'sm' | 'default'
@@ -26,11 +27,11 @@ export function CopyTsv({ rows, label = 'Salin', size = 'sm', variant = 'outline
     try {
       const data = typeof rows === 'function' ? await rows() : rows
       await navigator.clipboard.writeText(toTsv(data))
-      toast.success(`${Math.max(0, data.length - 1)} baris disalin. Tempel di Excel atau Google Sheets.`)
+      toast.success(t('{count} baris disalin. Tempel di Excel atau Google Sheets.', { count: Math.max(0, data.length - 1) }))
       setDone(true)
       setTimeout(() => setDone(false), 1500)
     } catch {
-      toast.error('Gagal menyalin. Izinkan akses papan klip di browser, lalu coba lagi.')
+      toast.error(t('Gagal menyalin. Izinkan akses papan klip di browser, lalu coba lagi.'))
     } finally { setBusy(false) }
   }
 
