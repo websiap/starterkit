@@ -12,6 +12,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { PasswordForm } from '@/ui/Password'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/ui/components/dialog'
+import { t } from '@/locale'
 
 export default function Profile() {
   const { user, refresh, roleLabel } = useOutletContext<Workspace>()
@@ -45,7 +46,7 @@ export default function Profile() {
     setError(''); setSuccess(false)
     const trimmed = name.trim()
     if (!trimmed || trimmed.length > 200 || /[\u0000-\u001f\u007f-\u009f]/.test(trimmed)) {
-      setError('Nama tampilan wajib diisi, maksimal 200 karakter, dan tidak boleh mengandung karakter kontrol.')
+      setError(t('Nama tampilan wajib diisi, maksimal 200 karakter, dan tidak boleh mengandung karakter kontrol.'))
       return
     }
     saving.current = true
@@ -57,7 +58,7 @@ export default function Profile() {
       setSuccess(true)
       setNameOpen(false)
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Gagal menyimpan profil. Coba lagi.')
+      setError(error instanceof Error ? error.message : t('Gagal menyimpan profil. Coba lagi.'))
     } finally {
       saving.current = false
       setBusy(false)
@@ -66,49 +67,49 @@ export default function Profile() {
 
   return <div className="max-w-xl space-y-6">
     <div>
-      <h1 className="text-3xl font-semibold">Profil akun</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Kelola nama tampilan dan lihat informasi akun Anda.</p>
+      <h1 className="text-3xl font-semibold">{t('Profil akun')}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{t('Kelola nama tampilan dan lihat informasi akun Anda.')}</p>
     </div>
     <Card>
-      <CardHeader><CardTitle>Informasi akun</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{t('Informasi akun')}</CardTitle></CardHeader>
       <CardContent className="space-y-6">
         <div className="flex items-center gap-4">
           <Avatar className="size-16">
-            {user.avatar_url && <AvatarImage src={user.avatar_url} alt={`Foto profil ${accountName}`} referrerPolicy="no-referrer" />}
-            <AvatarFallback aria-label={`Inisial ${accountName}`}>{accountName.slice(0, 2).toUpperCase()}</AvatarFallback>
+            {user.avatar_url && <AvatarImage src={user.avatar_url} alt={t('Foto profil {accountName}', { accountName })} referrerPolicy="no-referrer" />}
+            <AvatarFallback aria-label={t('Inisial {accountName}', { accountName })}>{accountName.slice(0, 2).toUpperCase()}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
             <p className="break-words font-medium">{accountName}</p>
             <p className="text-sm text-muted-foreground">{roleLabel}</p>
           </div>
         </div>
-        {success && <Alert role="status"><AlertDescription>Profil berhasil disimpan.</AlertDescription></Alert>}
+        {success && <Alert role="status"><AlertDescription>{t('Profil berhasil disimpan.')}</AlertDescription></Alert>}
         <div className="border-t" role="separator" />
         <dl className="space-y-4">
           <div>
-            <dt className="text-muted-foreground">Nama tampilan</dt>
+            <dt className="text-muted-foreground">{t('Nama tampilan')}</dt>
             <dd className="mt-1 flex items-start justify-between gap-4">
               <span className="min-w-0 break-words font-medium">{accountName}</span>
             <Dialog open={nameOpen} onOpenChange={changeNameOpen}>
-              <DialogTrigger asChild><Button variant="outline" size="sm">Edit</Button></DialogTrigger>
+              <DialogTrigger asChild><Button variant="outline" size="sm">{t('Edit')}</Button></DialogTrigger>
               <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
                 <DialogHeader>
-                  <DialogTitle>Edit nama tampilan</DialogTitle>
-                  <DialogDescription>Ubah nama yang ditampilkan pada akun Anda. {USERNAME_LABEL} tidak berubah.</DialogDescription>
+                  <DialogTitle>{t('Edit nama tampilan')}</DialogTitle>
+                  <DialogDescription>{t('Ubah nama yang ditampilkan pada akun Anda. {label} tidak berubah.', { label: USERNAME_LABEL })}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} aria-busy={busy}>
                   <fieldset disabled={busy} className="space-y-5">
                     <div className="space-y-2">
-                      <Label htmlFor="profile-display-name">Nama tampilan</Label>
+                      <Label htmlFor="profile-display-name">{t('Nama tampilan')}</Label>
                       <Input id="profile-display-name" name="display_name" autoComplete="name" required maxLength={200}
                         value={name} onChange={(event) => { setName(event.target.value); setError('') }}
                         aria-describedby={error ? 'profile-name-help profile-error' : 'profile-name-help'} aria-invalid={error ? true : undefined} />
-                      <p id="profile-name-help" className="text-xs text-muted-foreground">Maksimal 200 karakter.</p>
+                      <p id="profile-name-help" className="text-xs text-muted-foreground">{t('Maksimal 200 karakter.')}</p>
                     </div>
                     {error && <Alert id="profile-error" variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button type="button" variant="outline" onClick={() => changeNameOpen(false)}>Batal</Button>
-                      <Button type="submit">{busy ? 'Menyimpan…' : 'Simpan profil'}</Button>
+                      <Button type="button" variant="outline" onClick={() => changeNameOpen(false)}>{t('Batal')}</Button>
+                      <Button type="submit">{busy ? t('Menyimpan…') : t('Simpan profil')}</Button>
                     </div>
                   </fieldset>
                 </form>
@@ -117,19 +118,19 @@ export default function Profile() {
             </dd>
           </div>
           <div><dt className="text-muted-foreground">{USERNAME_LABEL}</dt><dd className="mt-1 break-words font-medium">{user.username}</dd></div>
-          <div><dt className="text-muted-foreground">Email</dt><dd className="mt-1 break-words font-medium">{user.email || 'Belum tersedia'}</dd></div>
-          <div><dt className="text-muted-foreground">Peran</dt><dd className="mt-1 font-medium">{roleLabel}</dd></div>
-          <div><dt className="text-muted-foreground">Bergabung</dt><dd className="mt-1 font-medium">{date.format(new Date(user.created_at))}</dd></div>
+          <div><dt className="text-muted-foreground">{t('Email')}</dt><dd className="mt-1 break-words font-medium">{user.email || t('Belum tersedia')}</dd></div>
+          <div><dt className="text-muted-foreground">{t('Peran')}</dt><dd className="mt-1 font-medium">{roleLabel}</dd></div>
+          <div><dt className="text-muted-foreground">{t('Bergabung')}</dt><dd className="mt-1 font-medium">{date.format(new Date(user.created_at))}</dd></div>
         </dl>
         {user.has_password && (user.role === 'admin' || getPublicSettings()['auth.loginMode'] !== 'google-only') && <Dialog open={passwordOpen} onOpenChange={changePasswordOpen}>
-          <DialogTrigger asChild><Button variant="outline">Ganti {secretWord(user.role)}</Button></DialogTrigger>
+          <DialogTrigger asChild><Button variant="outline">{t('Ganti {word}', { word: secretWord(user.role) })}</Button></DialogTrigger>
           <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!passwordBusy}>
             <DialogHeader>
-              <DialogTitle>Ganti {secretWord(user.role)}</DialogTitle>
-              <DialogDescription>Setelah berhasil, semua sesi akan berakhir. Masuk kembali dengan {secretWord(user.role)} baru.</DialogDescription>
+              <DialogTitle>{t('Ganti {word}', { word: secretWord(user.role) })}</DialogTitle>
+              <DialogDescription>{t('Setelah berhasil, semua sesi akan berakhir. Masuk kembali dengan {word} baru.', { word: secretWord(user.role) })}</DialogDescription>
             </DialogHeader>
             {passwordOpen && <PasswordForm login={user.username} role={user.role} onBusyChange={(value) => { passwordSaving.current = value; setPasswordBusy(value) }} />}
-            <Button type="button" variant="outline" disabled={passwordBusy} onClick={() => changePasswordOpen(false)}>Batal</Button>
+            <Button type="button" variant="outline" disabled={passwordBusy} onClick={() => changePasswordOpen(false)}>{t('Batal')}</Button>
           </DialogContent>
         </Dialog>}
       </CardContent>
