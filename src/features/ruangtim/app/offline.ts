@@ -7,8 +7,21 @@ import { queryClient, RequestError } from '@/ui/shared'
 import type { Me } from '../contract'
 import { ME } from './me'
 import { refresh } from './write'
+import { clearSends } from './sends'
+import { clearNavigation } from './navigation'
+import { clearTaskEdits } from './tasks'
+import { clearCheers } from './reactions'
+import { reads } from './comm'
 import { getPublicSettings } from '@/ui/site'
 import { evicted, groupOf } from './offline-keys'
+
+function resetLocal() {
+  clearNavigation()
+  clearSends()
+  clearTaskEdits()
+  clearCheers()
+  reads.clear()
+}
 
 const DATABASE = 'ruangtim-offline'
 const CACHE_PREFIX = 'ruangtim-shell-'
@@ -75,6 +88,7 @@ export async function endSession() {
   sessionId = null
   previous = undefined
   refresh.clear()
+  resetLocal()
   queryClient.clear()
   await forgetOffline()
 }
@@ -137,6 +151,7 @@ export function keepDataWhenOffline(): void {
 // A denied item can also appear in a board, search result or home feed. Drop old snapshots and outstanding
 // reads together, then let visible queries rebuild from the API. Never reset the failed query into a retry loop.
 function discardPreviews(except: string) {
+  resetLocal()
   const owner = persistFor
   if (owner !== null) void run('readwrite', async (entries, meta) => {
     if ((await done(meta.get('user')) as AuthUser | undefined)?.id !== owner) return
@@ -150,7 +165,14 @@ function discardPreviews(except: string) {
   void queryClient.resetQueries({ predicate, type: 'active' })
 }
 
+const unvisited = new WeakSet<object>()
 queryClient.getQueryCache().subscribe(event => {
+  if (event.type === 'observerAdded' && unvisited.delete(event.query)) {
+    const key = event.query.queryKey[0]
+    if (persistFor !== null && typeof key === 'string' && groupOf(key) && event.query.state.data !== undefined) {
+      void save(persistFor, key, event.query.state.data, event.query.state.dataUpdatedAt).catch(() => {})
+    }
+  }
   if (event.type !== 'updated') return
   const { query, action } = event
   const key = query.queryKey[0]
@@ -166,6 +188,8 @@ queryClient.getQueryCache().subscribe(event => {
     return
   }
   if (action.type !== 'success' || action.manual) return
+  if (query.meta?.navigationPreview && !query.getObserversCount()) { unvisited.add(query); return }
+  unvisited.delete(query)
   const data = query.state.data
   if (typeof data === 'object' && data !== null && stale.has(data)) return
   if (key === ME) {

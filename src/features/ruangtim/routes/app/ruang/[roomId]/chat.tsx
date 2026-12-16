@@ -1,2 +1,2 @@
 /** @jsxImportSource react */
-export { default } from '../../../../app/chat/RoomChat'
+export { default } from '../../../../app/RoomTasks'

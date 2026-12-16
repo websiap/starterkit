@@ -5,7 +5,7 @@ import { jsonInput } from '@/features/auth/http'
 import { notificationIds } from '../../../../contract-comm'
 import { answer, invalid, userIdOf } from '../../../../http'
 
-/** `{ ids }` or `{ all: true }`. */
+/** `{ ids }` or `{ all: true, through? }` (keep notifications newer than the displayed page unread). */
 export const POST: Handler<Env> = async c => {
   const body = await jsonInput(c)
   if (!body) return invalid(c)

@@ -27,7 +27,7 @@ import { QuickCreate } from './QuickCreate'
 import { roomHref } from './RoomWorkspace'
 import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
-import { AppLink, AppNavLink } from './nav'
+import { AppLink, AppNavLink, useWarmNavigation } from './nav'
 import { SampleBadge } from './SampleMark'
 
 type Item = { to: string; label: string; icon: ComponentType; end?: boolean; badge?: number }
@@ -242,6 +242,7 @@ function OfflineBanner() {
 export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   const { data: me, error } = useMe()
   const [creating, setCreating] = useState<Creating>(null)
+  useWarmNavigation(!!me)
   useLive(!!me)
   // N opens Quick create (tasks) and / the command palette, from anywhere but a text field; the palette's commands
   // ask for a create dialog with a `ruangtim:create` event (client.ts).
@@ -268,7 +269,14 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   const known = new Set([...MAIN, ...LEADERS].map(item => item.to).concat('/app/ruang'))
   const extra = groups.filter(group => group !== admin).flatMap(group => group.items)
     .filter(item => !known.has(item.path)).map(item => ({ to: item.href, label: item.label, icon: item.icon }))
-  return <SidebarProvider defaultOpen={sidebarOpen()}>
+  return <SidebarProvider defaultOpen={sidebarOpen()} data-ruangtim="">
+    <style>{`
+      body:has([data-ruangtim]) :is([role=menu], [data-slot=popover-content]) { animation-duration: 120ms; }
+      [data-ruangtim] [data-card-id] { transition: background-color 150ms, box-shadow 150ms; }
+      @media (prefers-reduced-motion: reduce) {
+        body:has([data-ruangtim]) :is(*, *::before, *::after) { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+      }
+    `}</style>
     <DesktopSidebar me={me} admin={admin} extra={extra} logout={logout} />
     <SidebarInset className="min-w-0">
       <TopBar me={me} logout={logout} onCreate={setCreating} />

@@ -18,9 +18,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { cn } from '@/ui/utils'
 import { can, type CompanyRole } from '../../access'
 import type { Board, BoardList, CardSummary, Label } from '../../contract-tasks'
-import { undoToast } from '../feedback'
 import { addDays, dayKey, fromInputValue, toInputValue, weekday } from '../format'
-import { act, patchBoard } from '../tasks'
+import { act, changeFields, moveCard } from '../tasks'
 import { Avatars, CardMeta, CardTile, DueBadge, LabelChip, type People } from './CardTile'
 import { ListMenu, QuickAdd, StatusIcon, stageOf } from './BoardTools'
 
@@ -43,29 +42,6 @@ export type ViewProps = {
 export const canMoveCard = (role: CompanyRole, meId: number, card: CardSummary) => can(role, 'card.move', { onCard: card.members.includes(meId) || card.createdBy === meId })
 /** Whether I may edit `card` (dates in the calendar). */
 export const canEditCard = (role: CompanyRole, meId: number, card: CardSummary) => can(role, 'item.edit', { own: card.members.includes(meId) || card.createdBy === meId })
-
-/**
- * Moves a card through the API (index among all the list's cards, filters ignored) and offers "Urungkan" when it
- * changed list. The board cache is updated first so the card does not jump back while the request runs.
- */
-export async function moveCard(roomId: number, board: Board, cardId: number, listId: number, index: number) {
-  const card = board.cards.find(c => c.id === cardId)
-  if (!card) return
-  patchBoard(roomId, current => {
-    const others = current.cards.filter(c => c.id !== cardId)
-    const inList = others.filter(c => c.listId === listId)
-    const before = inList[index - 1]
-    const after = inList[index]
-    const position = before && after ? (before.position + after.position) / 2 : before ? before.position + 1024 : after ? after.position - 1024 : 1024
-    const target = current.lists.find(list => list.id === listId)
-    return { ...current, cards: [...others, { ...card, listId, position, completeType: target?.completeType ?? card.completeType }].sort((a, b) => a.position - b.position) }
-  })
-  const result = await act<{ fromListId: number; fromIndex: number }>(`/api/ruangtim/cards/${cardId}/move`, 'POST', { listId, index })
-  if (result && result.fromListId !== listId) {
-    const list = board.lists.find(l => l.id === listId)
-    undoToast(`"${card.name}" dipindahkan ke ${list?.name ?? 'list lain'}.`, () => act(`/api/ruangtim/cards/${cardId}/move`, 'POST', { listId: result.fromListId, index: result.fromIndex }))
-  }
-}
 
 /** The index in the full list (filters ignored) for a card dropped after `previous` (null: at the top). */
 function serverIndex(board: Board, cardId: number, listId: number, previous: number | null, next: number | null) {
@@ -93,7 +69,7 @@ const listDnd = (id: number) => `list-${id}`
 const parseDnd = (id: string | number) => { const [type, value] = String(id).split('-'); return { type: type as 'card' | 'list', id: Number(value) } }
 
 function SortableCard({ card, disabled, children }: { card: CardSummary; disabled: boolean; children: (props: { ref: (node: HTMLElement | null) => void; style: React.CSSProperties; dragging: boolean; attributes: object; listeners: object | undefined }) => ReactNode }) {
-  const { setNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id: cardDnd(card.id), disabled, data: { type: 'card' } })
+  const { setNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id: cardDnd(card.id), disabled, data: { type: 'card' }, transition: { duration: 180, easing: 'ease-out' } })
   return children({ ref: setNodeRef, style: { transform: CSS.Translate.toString(transform), transition }, dragging: isDragging, attributes, listeners })
 }
 
@@ -104,18 +80,18 @@ function Column({ list, cardIds, disabled, children, header }: { list: BoardList
     className={cn('flex max-h-[calc(100dvh-15rem)] w-72 shrink-0 flex-col rounded-xl bg-muted/60 md:max-h-[calc(100dvh-14rem)]', isDragging && 'opacity-50')}>
     {header(handle)}
     <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
-      <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">{children}</div>
+      <div data-continuity-key={`list-${list.id}`} className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">{children}</div>
     </SortableContext>
   </section>
 }
 
-export function KanbanView({ roomId, board, cards, meId, role, people, labels, timeZone, selected, onOpen, readOnly }: ViewProps) {
+export function KanbanView({ board, cards, meId, role, people, labels, timeZone, selected, onOpen, readOnly }: ViewProps) {
   const grouped = useMemo(() => Object.fromEntries(board.lists.map(list => [list.id, cards.filter(card => card.listId === list.id).map(card => card.id)])) as Record<number, number[]>, [board.lists, cards])
   const [columns, setColumns] = useState(grouped)
-  const [order, setOrder] = useState(board.lists.map(list => list.id))
+  const [order, setOrder] = useState(() => board.lists.map(list => list.id))
   const [active, setActive] = useState<{ type: 'card' | 'list'; id: number } | null>(null)
   useEffect(() => { if (!active) setColumns(grouped) }, [grouped, active])
-  useEffect(() => { if (!active) setOrder(board.lists.map(list => list.id)) }, [board.lists, active])
+  useEffect(() => { setOrder(board.lists.map(list => list.id)) }, [board.lists])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
@@ -157,7 +133,9 @@ export function KanbanView({ roomId, board, cards, meId, role, people, labels, t
       if (to === null || to === item.id) return
       const next = arrayMove(order, order.indexOf(item.id), order.indexOf(to))
       setOrder(next)
-      void act(`/api/ruangtim/lists/${item.id}`, 'PATCH', { index: next.indexOf(item.id) })
+      void act(`/api/ruangtim/lists/${item.id}`, 'PATCH', { index: next.indexOf(item.id) }).then(ok => {
+        if (!ok) setOrder(current => current === next ? order : current)
+      })
       return
     }
     const listId = containerOf(dragged.id)
@@ -167,18 +145,17 @@ export function KanbanView({ roomId, board, cards, meId, role, people, labels, t
     if (overItem.type === 'card' && overItem.id !== item.id && ids.includes(overItem.id)) ids = arrayMove(ids, ids.indexOf(item.id), ids.indexOf(overItem.id))
     setColumns({ ...columns, [listId]: ids })
     const at = ids.indexOf(item.id)
-    const card = byId.get(item.id)!
-    const unchanged = card.listId === listId && grouped[listId]!.indexOf(item.id) === at
-    if (unchanged) return
-    void moveCard(roomId, board, item.id, listId, serverIndex(board, item.id, listId, ids[at - 1] ?? null, ids[at + 1] ?? null))
+    const card = byId.get(item.id)
+    if (!card || at < 0 || !grouped[listId] || (card.listId === listId && grouped[listId].indexOf(item.id) === at)) return
+    moveCard(board, item.id, listId, serverIndex(board, item.id, listId, ids[at - 1] ?? null, ids[at + 1] ?? null))
   }
 
   const dragged = active?.type === 'card' ? byId.get(active.id) : null
   return <DndContext accessibility={DND_TEXT} sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActive(null); setColumns(grouped) }}>
-    <div className="-mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
+    <div data-continuity-key="board" className="-mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
       <SortableContext items={order.map(listDnd)} strategy={horizontalListSortingStrategy}>
         {order.map(listId => listsById.get(listId)).filter((list): list is BoardList => !!list).map(list => {
-          const ids = columns[list.id] ?? []
+          const ids = (active ? columns : grouped)[list.id] ?? []
           return <Column key={list.id} list={list} cardIds={ids.map(cardDnd)} disabled={!manageLists}
             header={handle => <header className="flex items-center gap-1.5 px-3 pt-2.5 pb-2">
               {handle}
@@ -198,20 +175,22 @@ export function KanbanView({ roomId, board, cards, meId, role, people, labels, t
         })}
       </SortableContext>
     </div>
-    <DragOverlay>{dragged ? <CardTile card={dragged} labels={labels} people={people} timeZone={timeZone} className="w-68 rotate-2 shadow-lg" /> : null}</DragOverlay>
+    <DragOverlay dropAnimation={window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { duration: 180, easing: 'ease-out' }}>
+      {dragged ? <CardTile card={dragged} labels={labels} people={people} timeZone={timeZone} className="w-68 rotate-2 shadow-lg" /> : null}
+    </DragOverlay>
   </DndContext>
 }
 
 // ---- List ----
 
 /** "Pindah ke…": every list of the board, for moving without drag and drop. */
-export function StatusMenu({ board, card, roomId, trigger }: { board: Board; card: CardSummary; roomId: number; trigger: ReactNode }) {
+export function StatusMenu({ board, card, trigger }: { board: Board; card: CardSummary; trigger: ReactNode }) {
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuLabel>Pindah ke</DropdownMenuLabel>
       {board.lists.map(list => {
-        return <DropdownMenuItem key={list.id} disabled={list.id === card.listId} onSelect={() => void moveCard(roomId, board, card.id, list.id, board.cards.filter(c => c.listId === list.id && c.id !== card.id).length)}>
+        return <DropdownMenuItem key={list.id} disabled={list.id === card.listId} onSelect={() => moveCard(board, card.id, list.id, null)}>
           <StatusIcon stage={stageOf(list, board.lists)} />{list.name}
         </DropdownMenuItem>
       })}
@@ -219,7 +198,7 @@ export function StatusMenu({ board, card, roomId, trigger }: { board: Board; car
   </DropdownMenu>
 }
 
-export function ListView({ roomId, board, cards, meId, role, people, labels, timeZone, selected, onOpen, readOnly }: ViewProps) {
+export function ListView({ board, cards, meId, role, people, labels, timeZone, selected, onOpen, readOnly }: ViewProps) {
   const manageLists = !readOnly && can(role, 'list.manage')
   return <div className="space-y-6">{board.lists.map(list => {
     const inList = cards.filter(card => card.listId === list.id)
@@ -230,14 +209,14 @@ export function ListView({ roomId, board, cards, meId, role, people, labels, tim
         {manageLists && <ListMenu list={list} cardCount={board.cards.filter(card => card.listId === list.id).length} />}
       </header>
       <ul className="divide-y">{inList.map(card => <li key={card.id} className={cn('flex items-center gap-2 py-1', selected === card.id && 'bg-accent/50')}>
-        <button type="button" className="min-w-0 flex-1 space-y-1 rounded px-1 py-1 text-left hover:bg-accent/50" onClick={() => onOpen(card.id)}>
+        <button type="button" data-card-id={card.id} className="min-w-0 flex-1 space-y-1 rounded px-1 py-1 text-left hover:bg-accent/50" onClick={() => onOpen(card.id)}>
           <span className="flex flex-wrap items-center gap-1.5">
             <span className={cn('text-sm font-medium', card.completeType === 'done' && 'text-muted-foreground line-through')}>{card.name}</span>
             {card.labels.map(id => labels.get(id)).filter((label): label is Label => !!label).map(label => <LabelChip key={label.id} label={label} />)}
           </span>
           <CardMeta card={card} people={people} timeZone={timeZone} />
         </button>
-        {!readOnly && canMoveCard(role, meId, card) && <StatusMenu board={board} card={card} roomId={roomId}
+        {!readOnly && canMoveCard(role, meId, card) && <StatusMenu board={board} card={card}
           trigger={<Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Pindahkan ${card.name}`}><MoveRight /></Button>} />}
       </li>)}</ul>
       {!readOnly && <QuickAdd listId={list.id} />}
@@ -263,11 +242,11 @@ export function TableView({ board, cards, people, labels, timeZone, selected, on
     </button>
   </TableHead>
   const lists = new Map(board.lists.map(list => [list.id, list.name]))
-  return <div className="overflow-x-auto rounded-lg border">
+  return <div data-continuity-key="table" className="overflow-x-auto rounded-lg border">
     <Table>
       <TableHeader><TableRow>{header('name', 'Nama')}{header('list', 'Status')}{header('due', 'Tenggat')}<TableHead>Anggota</TableHead><TableHead>Label</TableHead>{header('checklist', 'Ceklis')}</TableRow></TableHeader>
-      <TableBody>{sorted.map(card => <TableRow key={card.id} data-state={selected === card.id ? 'selected' : undefined} className="cursor-pointer" onClick={() => onOpen(card.id)}>
-        <TableCell className="max-w-80"><button type="button" className="truncate text-left font-medium" onClick={() => onOpen(card.id)}>{card.name}</button></TableCell>
+      <TableBody>{sorted.map(card => <TableRow key={card.id} data-card-id={card.id} data-state={selected === card.id ? 'selected' : undefined} className="cursor-pointer" onClick={() => onOpen(card.id)}>
+        <TableCell className="max-w-80"><button type="button" data-card-id={card.id} className="truncate text-left font-medium">{card.name}</button></TableCell>
         <TableCell><Badge variant="outline">{lists.get(card.listId)}</Badge></TableCell>
         <TableCell><DueBadge dueAt={card.dueAt} open={card.completeType === 'todo'} timeZone={timeZone} /></TableCell>
         <TableCell><Avatars ids={card.members} people={people} /></TableCell>
@@ -288,7 +267,7 @@ const keyDate = (key: string) => { const [y, m, d] = key.split('-').map(Number);
 function CalendarCard({ card, disabled, onOpen, labels }: { card: CardSummary; disabled: boolean; onOpen: (id: number) => void; labels: Map<number, Label> }) {
   const { setNodeRef, attributes, listeners, transform, isDragging } = useDraggable({ id: cardDnd(card.id), disabled })
   const label = card.labels.map(id => labels.get(id)).find(Boolean)
-  return <button ref={setNodeRef} type="button" {...attributes} {...listeners} onClick={() => onOpen(card.id)}
+  return <button ref={setNodeRef} type="button" data-card-id={card.id} {...attributes} {...listeners} onClick={() => onOpen(card.id)}
     style={{ transform: CSS.Translate.toString(transform) }}
     className={cn('block w-full truncate rounded border-l-2 bg-card px-1.5 py-0.5 text-left text-xs shadow-xs hover:bg-accent', isDragging && 'z-10 opacity-60',
       card.completeType !== 'todo' ? 'border-l-muted-foreground text-muted-foreground line-through' : label ? 'border-l-primary' : 'border-l-primary/40')}>
@@ -304,7 +283,7 @@ function DayCell({ day, today, outside, children }: { day: string; today: boolea
   </div>
 }
 
-export function CalendarView({ roomId, cards, meId, role, labels, timeZone, onOpen, readOnly }: ViewProps) {
+export function CalendarView({ cards, meId, role, labels, timeZone, onOpen, readOnly }: ViewProps) {
   const today = dayKey(Date.now(), timeZone)
   const [mode, setMode] = useState<'month' | 'week'>('month')
   const [anchor, setAnchor] = useState(today)
@@ -326,8 +305,7 @@ export function CalendarView({ roomId, cards, meId, role, labels, timeZone, onOp
     if (!card || (card.dueAt !== null && dayKey(card.dueAt, timeZone) === day)) return
     const time = card.dueAt === null ? '17:00' : toInputValue(card.dueAt, timeZone).slice(11)
     const dueAt = fromInputValue(`${day}T${time}`, timeZone)
-    patchBoard(roomId, board => ({ ...board, cards: board.cards.map(c => c.id === card.id ? { ...c, dueAt } : c) }))
-    void act(`/api/ruangtim/cards/${card.id}`, 'PATCH', { dueAt })
+    void changeFields(card, { dueAt })
   }
 
   return <div className="space-y-3">
@@ -339,7 +317,7 @@ export function CalendarView({ roomId, cards, meId, role, labels, timeZone, onOp
       <Tabs value={mode} onValueChange={value => setMode(value as 'month' | 'week')} className="ml-auto"><TabsList><TabsTrigger value="month">Bulan</TabsTrigger><TabsTrigger value="week">Minggu</TabsTrigger></TabsList></Tabs>
     </div>
     <DndContext accessibility={DND_TEXT} sensors={sensors} onDragEnd={onDragEnd}>
-      <div className="overflow-x-auto">
+      <div data-continuity-key="calendar" className="overflow-x-auto">
         <div className="grid min-w-[640px] grid-cols-7 border-r border-b">
           {DAY_NAMES.map(name => <div key={name} className="border-t border-l bg-muted/60 px-1.5 py-1 text-xs font-medium text-muted-foreground">{name}</div>)}
           {days.map(day => <DayCell key={day} day={day} today={day === today} outside={mode === 'month' && day.slice(0, 7) !== anchor.slice(0, 7)}>
@@ -350,7 +328,7 @@ export function CalendarView({ roomId, cards, meId, role, labels, timeZone, onOp
     </DndContext>
     {undated.length > 0 && <details className="rounded-lg border p-3">
       <summary className="cursor-pointer text-sm font-medium">Tanpa tenggat ({undated.length})</summary>
-      <ul className="mt-2 space-y-1">{undated.map(card => <li key={card.id}><button type="button" className="text-sm hover:underline" onClick={() => onOpen(card.id)}>{card.name}</button></li>)}</ul>
+      <ul className="mt-2 space-y-1">{undated.map(card => <li key={card.id}><button type="button" data-card-id={card.id} className="text-sm hover:underline" onClick={() => onOpen(card.id)}>{card.name}</button></li>)}</ul>
     </details>}
   </div>
 }

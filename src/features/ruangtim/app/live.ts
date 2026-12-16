@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { queryClient } from '@/ui/shared'
 import type { LiveEvent } from '../realtime'
 import type { NotificationPage } from '../contract-comm'
-import { NOTIFICATIONS } from './comm'
+import { NOTIFICATIONS, reads } from './comm'
 import { endSession } from './offline'
 import { fromSocket } from './refresh'
 import { refresh } from './write'
@@ -36,7 +36,7 @@ function handle(event: LiveEvent) {
       return
     }
     case 'notifications':
-      queryClient.setQueryData<NotificationPage>([NOTIFICATIONS], old => old && { ...old, unread: event.unread })
+      if (!reads.snapshot().length) queryClient.setQueryData<NotificationPage>([NOTIFICATIONS], old => old && { ...old, unread: event.unread })
   }
   refresh.enqueue(fromSocket(event))
 }

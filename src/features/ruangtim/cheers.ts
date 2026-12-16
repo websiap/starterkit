@@ -52,6 +52,12 @@ export function toggleCheer(storage: Storage, userId: number, input: CheerInput)
     const scope = targetScope(sql, person, input.targetType, input.targetId)
     if (isFailure(scope)) return scope
     if (!scope.canReact) return { error: scope.room?.archived ? 'Ruang ini diarsipkan.' : 'Percakapan ini hanya bisa dibaca.', status: 409 }
+    // Explicit intent survives two rapid taps even if the first request failed or its reply was lost.
+    if (input.on !== undefined) {
+      const mine = sql.exec('SELECT 1 FROM rt_cheers WHERE primary_type = ? AND primary_id = ? AND created_by = ? AND content = ?',
+        input.targetType, input.targetId, person.id, input.content).toArray().length > 0
+      if (mine === input.on) return { on: mine }
+    }
     const receiver = scope.authorId === person.id ? null : scope.authorId
     const at = Date.now()
     const on = toggleCheerRow(sql, {

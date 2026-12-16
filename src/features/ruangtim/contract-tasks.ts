@@ -1,6 +1,6 @@
 // Types and input parsing for rooms and tasks (phase 1), shared by routes, server files, and the browser. Pure.
 import { isOverrideRole, type CompanyRole, type OverrideRole } from './access'
-import { FEATURES, LIMITS, positiveId, type Failure, type Feature, type RoomKind } from './contract'
+import { FEATURES, LIMITS, positiveId, sendId, type Failure, type Feature, type RoomKind } from './contract'
 import type { RecurrenceInfo } from './contract-schedule'
 import { parseRich, type RichDoc, type RichText } from './richtext'
 
@@ -192,6 +192,8 @@ export type CardDetail = CardSummary & {
 
 export type Comment = {
   id: number
+  /** Correlation ID, visible only to the sender. */
+  clientId?: string
   parentId: number | null
   content: RichDoc | null
   author: { id: number; fullName: string } | null
@@ -373,6 +375,7 @@ export function cardInput(body: Record<string, unknown>): CardInput | Failure {
 }
 
 export type CardChange = {
+  ifUpdatedAt?: number
   name?: string
   description?: RichText
   startAt?: number | null
@@ -432,18 +435,28 @@ export function cardChange(body: Record<string, unknown>): CardChange | Failure 
     }
   }
   if (!Object.keys(change).length) return bad('Tidak ada perubahan.')
+  if ('ifUpdatedAt' in body) {
+    const stamp = positiveId(body.ifUpdatedAt)
+    if (!stamp) return bad('Versi tugas tidak valid.')
+    change.ifUpdatedAt = stamp
+  }
   return change
 }
 
-export type CardMove = { listId: number; index: number | null }
+export type CardMove = { listId: number; index: number | null; ifUpdatedAt?: number; roomId?: number }
 export function cardMove(body: Record<string, unknown>): CardMove | Failure {
   const listId = positiveId(body.listId)
   if (!listId) return bad('List tujuan tidak valid.')
-  const index = body.index ?? null
-  if (index === 'top') return { listId, index: 0 }
-  if (index === 'bottom' || index === null) return { listId, index: null }
-  if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) return bad('Posisi tidak valid.')
-  return { listId, index }
+  const index = body.index === 'top' ? 0 : body.index === 'bottom' ? null : body.index ?? null
+  if (index !== null && (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0)) return bad('Posisi tidak valid.')
+  const move: CardMove = { listId, index }
+  for (const key of ['ifUpdatedAt', 'roomId'] as const) {
+    if (!(key in body)) continue
+    const id = positiveId(body[key])
+    if (!id) return bad('Versi atau ruang tugas tidak valid.')
+    move[key] = id
+  }
+  return move
 }
 
 export const COPY_PARTS = ['labels', 'members', 'checklists', 'itemMembers', 'itemDates', 'attachments'] as const
@@ -530,25 +543,28 @@ export function itemChange(body: Record<string, unknown>): ItemChange | Failure 
   return change
 }
 
-export type CommentInput = { content: RichText; parentId: number | null }
+export type CommentInput = { content: RichText; parentId: number | null; clientId?: string }
 export function commentInput(body: Record<string, unknown>): CommentInput | Failure {
   const content = parseRich(body.content, TASK_LIMITS.comment)
   if (!content || !content.doc) return bad(`Komentar wajib diisi, paling banyak ${TASK_LIMITS.comment} karakter.`)
   const parentId = body.parentId === undefined || body.parentId === null ? null : positiveId(body.parentId)
   if (parentId === null && body.parentId !== undefined && body.parentId !== null) return bad('Komentar induk tidak valid.')
-  return { content, parentId }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { content, parentId, ...(clientId ? { clientId } : {}) }
 }
 
 export const CHEER_TARGETS = ['card', 'comment', 'file', 'message', 'post', 'doc', 'checkin_answer'] as const
 export type CheerTarget = (typeof CHEER_TARGETS)[number]
-export type CheerInput = { targetType: CheerTarget; targetId: number; content: string }
+export type CheerInput = { targetType: CheerTarget; targetId: number; content: string; on?: boolean }
 export function cheerInput(body: Record<string, unknown>): CheerInput | Failure {
   if (!oneOf(CHEER_TARGETS, body.targetType)) return bad('Sasaran tidak valid.')
   const targetId = positiveId(body.targetId)
   if (!targetId) return bad('Sasaran tidak valid.')
   const content = textOf(body.content, TASK_LIMITS.cheer)
   if (!content) return bad(`Cheers paling banyak ${TASK_LIMITS.cheer} karakter.`)
-  return { targetType: body.targetType, targetId, content }
+  if (body.on !== undefined && typeof body.on !== 'boolean') return bad('Status apresiasi tidak valid.')
+  return { targetType: body.targetType, targetId, content, on: body.on }
 }
 
 /** What an upload attaches to: a card, a checklist item, an announcement, a document, or a folder (`room`: the root of

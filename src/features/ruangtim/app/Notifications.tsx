@@ -10,9 +10,8 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { cn } from '@/ui/utils'
 import type { NotificationKind } from '../contract'
 import type { Notification } from '../contract-comm'
-import { NOTIFICATIONS, quietPost, useNotifications } from './comm'
+import { markRead, useNotifications } from './comm'
 import { relativeTime } from './format'
-import { act } from './tasks'
 import { AppLink as Link, useAppNavigate } from './nav'
 
 export const NOTIFICATION_ICONS: Record<NotificationKind, typeof Bell> = {
@@ -25,7 +24,7 @@ function Line({ item, onOpen }: { item: Notification; onOpen?: () => void }) {
   const Icon = NOTIFICATION_ICONS[item.kind]
   return <li>
     <button type="button" className={cn('flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-accent/60', !item.read && 'bg-primary/5')}
-      onClick={() => { if (!item.read) quietPost(`${NOTIFICATIONS}/read`, { ids: [item.id] }); onOpen?.(); navigate(item.link) }}>
+      onClick={() => { if (!item.read) markRead({ id: item.id }); onOpen?.(); navigate(item.link) }}>
       <Icon className={cn('mt-0.5 size-4 shrink-0', item.read ? 'text-muted-foreground' : 'text-primary')} />
       <span className="min-w-0 flex-1">
         <span className={cn('block text-sm', !item.read && 'font-medium')}>{item.text}</span>
@@ -62,7 +61,7 @@ export function NotificationBell() {
         <Tabs value={unreadOnly ? 'unread' : 'all'} onValueChange={value => setUnreadOnly(value === 'unread')}>
           <TabsList className="h-8"><TabsTrigger value="all" className="text-xs">Semua</TabsTrigger><TabsTrigger value="unread" className="text-xs">Belum dibaca</TabsTrigger></TabsList>
         </Tabs>
-        <Button variant="ghost" size="sm" disabled={!unread} onClick={() => void act(`${NOTIFICATIONS}/read`, 'POST', { all: true })}><CheckCheck />Tandai semua dibaca</Button>
+        <Button variant="ghost" size="sm" disabled={!unread || !data?.through} onClick={() => data && markRead({ through: data.through })}><CheckCheck />Tandai semua dibaca</Button>
       </div>
       <div className="max-h-[60vh] overflow-y-auto"><List unreadOnly={unreadOnly} onOpen={() => setOpen(false)} limit={20} /></div>
       <div className="border-t p-1 text-center"><Button asChild variant="ghost" size="sm" className="w-full"><Link to="/app/notifikasi" onClick={() => setOpen(false)}>Lihat semua</Link></Button></div>
@@ -75,7 +74,7 @@ export default function NotificationsPage() {
   const { data } = useNotifications()
   return <div className="max-w-3xl space-y-6">
     <PageHeader title="Notifikasi" description="Yang terjadi pada tugas, pesan, dan pengumumanmu. Atur jenisnya di Saya."
-      actions={<Button variant="outline" disabled={!data?.unread} onClick={() => void act(`${NOTIFICATIONS}/read`, 'POST', { all: true })}><CheckCheck />Tandai semua dibaca</Button>} />
+      actions={<Button variant="outline" disabled={!data?.unread || !data.through} onClick={() => data && markRead({ through: data.through })}><CheckCheck />Tandai semua dibaca</Button>} />
     <Tabs value={unreadOnly ? 'unread' : 'all'} onValueChange={value => setUnreadOnly(value === 'unread')}>
       <TabsList><TabsTrigger value="all">Semua</TabsTrigger><TabsTrigger value="unread">Belum dibaca{data?.unread ? ` (${data.unread})` : ''}</TabsTrigger></TabsList>
     </Tabs>

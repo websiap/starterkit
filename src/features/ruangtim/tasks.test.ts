@@ -3,6 +3,8 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { Board, CardDetail, Comment, FileInfo, MovePreview, MyWork, ArchivedCard } from './contract-tasks'
 import { call } from '../../../tests/helpers'
+import { pendingEdits } from './app/pending'
+import { projectDetail, projectBoard, projectWork, type Edit } from './app/task-edits'
 import { api, company, room, upload, type Company } from './test-kit'
 
 // Phase 1: lists, labels, cards, moves and copies, secret cards, checklists, comments, cheers, files, Tugas Saya.
@@ -27,6 +29,42 @@ const card = async (who: Company[keyof Company], listId: number, name: string, e
   return created.body.id
 }
 const detail = async (who: Company[keyof Company], id: number) => (await api<CardDetail>(who, `/api/ruangtim/cards/${id}`)).body
+
+describe('pending edits', () => {
+  it('rebases two rapid ticks over a concurrent edit without counting twice or rolling back the new intent', async () => {
+    const { people, todo, roomId } = await setup()
+    const me = people.manager
+    const id = await card(me, todo, 'Serah terima', { memberIds: [me.id] })
+    const list = (await api<{ id: number }>(me, `/api/ruangtim/cards/${id}/checklists`, 'POST', { name: 'Dokumen' })).body.id
+    const item = (await api<{ id: number }>(me, `/api/ruangtim/checklists/${list}/items`, 'POST', { name: 'BAST' })).body.id
+    const board = (await api<Board>(me, `/api/ruangtim/rooms/${roomId}/board`)).body
+    const original = await detail(me, id)
+    const tick: Edit = { kind: 'item', card: original, id: item, fields: { completed: true } }
+    const queue = pendingEdits<Edit>()
+    const first = Promise.withResolvers<boolean>()
+    const second = Promise.withResolvers<boolean>()
+    const committed: boolean[] = []
+    const failed = queue.run('tick', tick, () => first.promise, ok => committed.push(ok))
+    const view = projectDetail(original, tick)
+    expect(projectDetail(view, tick).checklist.completed).toBe(1)
+    expect(projectBoard(board, tick, view).cards[0]!.checklist.completed).toBe(1)
+    expect(projectWork({ cards: [], items: [] }, tick, me.id, board, view).cards[0]!.checklist.completed).toBe(1)
+    expect(original.checklist.completed).toBe(0)
+    const retry = queue.run('tick', { ...tick, fields: { completed: false } }, () => second.promise, ok => committed.push(ok))
+    const concurrent = { ...view, name: 'Baru' }
+    first.reject(new Error('Ditolak'))
+    await expect(failed).rejects.toThrow('Ditolak')
+    expect(queue.snapshot().reduce(projectDetail, concurrent)).toMatchObject({ name: 'Baru', checklist: { completed: 0 } })
+    second.resolve(true)
+    await retry
+    expect(committed).toEqual([true])
+    expect(queue.snapshot()).toEqual([])
+    const late = queue.run('tick', tick, async () => false, ok => committed.push(ok))
+    queue.clear()
+    await late
+    expect(committed).toEqual([true])
+  })
+})
 
 describe('lists', () => {
   it('lets room leaders create, rename, retype, reorder, archive, and restore lists; cards follow the type', async () => {
@@ -74,7 +112,7 @@ describe('cards', () => {
     expect((await api(people.contributor, `/api/ruangtim/cards/${theirs}`, 'PATCH', { name: 'RAB renovasi' })).status).toBe(200)
     expect((await api(people.member, `/api/ruangtim/cards/${theirs}/move`, 'POST', { listId: doing })).status).toBe(403)
     const moved = await api<{ fromListId: number; fromIndex: number }>(people.member, `/api/ruangtim/cards/${mine}/move`, 'POST', { listId: doing, index: 0 })
-    expect(moved.body).toEqual({ fromListId: todo, fromIndex: 0 })
+    expect(moved.body).toMatchObject({ fromListId: todo, fromIndex: 0 })
     const after = await detail(people.member, mine)
     expect(after).toMatchObject({ listId: doing, listName: 'Dikerjakan', name: 'Denah lantai 2', allowed: { edit: true, move: true, comment: true } })
     expect(await inMain(sql => sql.exec('SELECT from_list_id, to_list_id FROM rt_card_moves WHERE card_id = ? ORDER BY id', mine).toArray()))
@@ -83,6 +121,24 @@ describe('cards', () => {
       .toEqual(['card.create', 'card.rename', 'card.move'])
   })
 
+  it('only undoes the acknowledged version, never a later move, archive or room transfer', async () => {
+    const { people, roomId, todo, doing, done } = await setup()
+    const id = await card(people.manager, todo, 'Tinjau')
+    const path = `/api/ruangtim/cards/${id}`
+    const move = (listId: number, ifUpdatedAt?: number) => api<{ updatedAt: number }>(people.manager, `${path}/move`, 'POST', { listId, ifUpdatedAt, roomId })
+    const first = await move(doing)
+    expect((await move(todo, first.body.updatedAt)).status).toBe(200)
+    await move(done)
+    expect((await move(todo, first.body.updatedAt)).status).toBe(409)
+    expect((await detail(people.manager, id)).listId).toBe(done)
+    expect((await move(todo, 0)).status).toBe(400)
+    expect((await api(people.manager, `${path}/move`, 'POST', { listId: todo, roomId: roomId + 1 })).status).toBe(409)
+    const archived = await api<{ updatedAt: number }>(people.manager, path, 'PATCH', { archived: true })
+    await api(people.manager, path, 'PATCH', { archived: false, ifUpdatedAt: archived.body.updatedAt })
+    await api(people.manager, path, 'PATCH', { archived: true })
+    expect((await api(people.manager, path, 'PATCH', { archived: false, ifUpdatedAt: archived.body.updatedAt })).status).toBe(409)
+    expect((await detail(people.manager, id)).archived).toBe(true)
+  })
   it('copies the list type onto a card that enters it, for reports', async () => {
     const { people, todo, done, cancelled } = await setup()
     const id = await card(people.member, todo, 'Brief', { memberIds: [people.member.id] })

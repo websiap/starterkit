@@ -96,12 +96,12 @@ export function openDirect(storage: Storage, userId: number, otherId: number): {
 // ---- Messages ----
 
 type MessageRow = {
-  id: number; kind: Message['kind']; body_text: string; author_id: number | null; author_name: string | null; created_at: number; edited_at: number | null
+  id: number; client_id: string | null; kind: Message['kind']; body_text: string; author_id: number | null; author_name: string | null; created_at: number; edited_at: number | null
   deleted_at: number | null; reply_to_id: number | null; file_id: number | null; ref_type: 'card' | 'post' | null; ref_id: number | null
   reply_text: string | null; reply_author: string | null; reply_deleted: number | null; reply_kind: string | null
 }
 
-const MESSAGE_SELECT = `SELECT m.id, m.kind, m.body_text, m.author_id, a.full_name AS author_name, m.created_at, m.edited_at, m.deleted_at, m.reply_to_id, m.file_id,
+const MESSAGE_SELECT = `SELECT m.id, m.client_id, m.kind, m.body_text, m.author_id, a.full_name AS author_name, m.created_at, m.edited_at, m.deleted_at, m.reply_to_id, m.file_id,
     m.ref_type, m.ref_id, r.body_text AS reply_text, ra.full_name AS reply_author, r.deleted_at AS reply_deleted, r.kind AS reply_kind
   FROM rt_messages m LEFT JOIN rt_members a ON a.user_id = m.author_id
   LEFT JOIN rt_messages r ON r.id = m.reply_to_id LEFT JOIN rt_members ra ON ra.user_id = r.author_id`
@@ -120,7 +120,7 @@ function messagesOf(sql: SqlStorage, rows: MessageRow[], viewerId: number): Mess
   return rows.map(row => {
     const deleted = row.deleted_at !== null
     return {
-      id: row.id, kind: row.kind, text: deleted ? '' : row.body_text,
+      id: row.id, ...(row.author_id === viewerId && row.client_id ? { clientId: row.client_id } : {}), kind: row.kind, text: deleted ? '' : row.body_text,
       author: row.author_id === null ? null : { id: row.author_id, fullName: row.author_name ?? 'Mantan anggota' },
       createdAt: row.created_at, editedAt: row.edited_at, deleted,
       replyTo: row.reply_to_id === null ? null : {
@@ -205,18 +205,23 @@ function afterSend(sql: SqlStorage, person: Person, chat: ConversationScope, mes
   changed(sql, { t: 'conversation', id: conversation.id })
 }
 
-export function sendMessage(storage: Storage, userId: number, conversationId: number, input: MessageInput): { id: number } | Failure {
+export function sendMessage(storage: Storage, userId: number, conversationId: number, input: MessageInput): { id: number; clientId?: string } | Failure {
   return asPerson(storage, userId, person => {
     const sql = storage.sql
     const chat = writableChat(sql, person, conversationId)
     if (isFailure(chat)) return chat
     const reply = replyTarget(sql, conversationId, input.replyToId)
     if (reply) return reply
+    if (input.clientId) {
+      const prior = sql.exec<{ id: number; conversation_id: number; reply_to_id: number | null }>('SELECT id, conversation_id, reply_to_id FROM rt_messages WHERE author_id = ? AND client_id = ?', person.id, input.clientId).toArray()[0]
+      if (prior) return prior.conversation_id === conversationId && prior.reply_to_id === input.replyToId
+        ? { id: prior.id, clientId: input.clientId } : { error: 'ID pengiriman sudah dipakai untuk tujuan lain.', status: 409 }
+    }
     const at = Date.now()
-    const id = sql.exec<{ id: number }>(`INSERT INTO rt_messages (conversation_id, author_id, kind, body_text, reply_to_id, created_at)
-      VALUES (?, ?, 'text', ?, ?, ?) RETURNING id`, conversationId, person.id, input.text, input.replyToId, at).one().id
+    const id = sql.exec<{ id: number }>(`INSERT INTO rt_messages (conversation_id, author_id, kind, body_text, reply_to_id, created_at, client_id)
+      VALUES (?, ?, 'text', ?, ?, ?, ?) RETURNING id`, conversationId, person.id, input.text, input.replyToId, at, input.clientId ?? null).one().id
     afterSend(sql, person, chat, id, input.text, input.mentions, at)
-    return { id }
+    return { id, ...(input.clientId ? { clientId: input.clientId } : {}) }
   })
 }
 

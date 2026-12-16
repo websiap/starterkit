@@ -18,7 +18,9 @@ import { useMyWork } from './tasks'
 import { StatusIcon } from './board/BoardTools'
 
 // The sheet carries the rich text editor: loaded when a card opens.
-const CardSheet = lazy(() => import('./card/CardSheet'))
+import { CardLoading } from './CardLoading'
+import { loadCardSheet } from './warm'
+const CardSheet = lazy(loadCardSheet)
 
 type Row =
   | { kind: 'card'; id: number; cardId: number; name: string; where: string; dueAt: number | null; card: MyWork['cards'][number] }
@@ -45,6 +47,7 @@ function RowView({ row, timeZone, onOpen }: { row: Row; timeZone: string; onOpen
         <span className="block text-sm font-medium break-words">{row.name}</span>
         <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           {row.where}
+          {row.kind === 'card' && row.card.checklist.total > 0 && <span className="inline-flex items-center gap-1"><ListChecks className="size-3" />{row.card.checklist.completed}/{row.card.checklist.total}</span>}
           {row.kind === 'card' && row.card.labelList.map(label => <LabelChip key={label.id} label={label} />)}
         </span>
       </span>
@@ -108,6 +111,7 @@ function Content({ me, work }: { me: Me; work: MyWork }) {
     <ul className="divide-y rounded-lg border">{list.map(row => <RowView key={`${row.kind}-${row.id}`} row={row} timeZone={timeZone} onOpen={id => open(id)} />)}</ul>
   </section>)}{rows.length === 0 && <p className="text-sm text-muted-foreground">Tidak ada yang cocok dengan filter.</p>}</div>
 
+  const summary = cardId ? work.cards.find(c => c.id === cardId) : undefined
   return <div className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
     <div className="space-y-6">
       <PageHeader title="Tugas Saya" description="Tugas dan item ceklis yang kamu ikuti, dari semua ruang." />
@@ -126,7 +130,7 @@ function Content({ me, work }: { me: Me; work: MyWork }) {
       </div>
       {body}
     </div>
-    {cardId && <Suspense fallback={null}><CardSheet key={cardId} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} /></Suspense>}
+    {cardId && <Suspense fallback={<CardLoading summary={summary} onClose={close} />}><CardSheet key={cardId} cardId={cardId} summary={summary} me={me} onClose={close} onOpen={id => open(id)} /></Suspense>}
   </div>
 }
 

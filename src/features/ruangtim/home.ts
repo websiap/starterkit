@@ -52,8 +52,9 @@ type MentionRow = { id: number; kind: 'mention' | 'reply'; actor_id: number | nu
 /** Where an inline reply to a notification goes. */
 function replyTarget(sql: SqlStorage, type: string, id: number): ReplyTarget | null {
   if (type === 'comment') {
-    const comment = sql.exec<{ target_type: 'card' | 'post' | 'doc'; target_id: number; parent_id: number | null }>('SELECT target_type, target_id, parent_id FROM rt_comments WHERE id = ?', id).toArray()[0]
-    return comment ? { type: 'comment', targetType: comment.target_type, targetId: comment.target_id, parentId: comment.parent_id ?? id } : null
+    const comment = sql.exec<{ target_type: 'card' | 'post' | 'doc' | 'event' | 'checkin_answer'; target_id: number; parent_id: number | null; occurrence_at: number | null }>('SELECT target_type, target_id, parent_id, occurrence_at FROM rt_comments WHERE id = ? AND deleted_at IS NULL', id).toArray()[0]
+    return comment ? { type: 'comment', targetType: comment.target_type, targetId: comment.target_id, parentId: comment.parent_id ?? id,
+      ...(comment.target_type === 'event' ? { occurrenceAt: comment.occurrence_at } : {}) } : null
   }
   if (type === 'message') {
     const message = sql.exec<{ conversation_id: number }>('SELECT conversation_id FROM rt_messages WHERE id = ?', id).toArray()[0]

@@ -12,12 +12,12 @@ import { useMe, usePrefs } from './me'
  * A reversible action already happened: say so, with "Urungkan" for 8 seconds. `undo` puts things back; its
  * failure shows as an error toast.
  */
-export function undoToast(message: string, undo: () => Promise<unknown>) {
-  toast(message, {
-    duration: 8000,
+export function undoToast(message: string, undo: () => Promise<unknown>, clear?: () => void) {
+  return toast(message, {
+    duration: 8000, onDismiss: clear, onAutoClose: clear,
     action: {
       label: 'Urungkan',
-      onClick: () => { undo().then(() => toast.success('Dibatalkan.'), (error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal membatalkan.')) },
+      onClick: () => { undo().catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal membatalkan.')) },
     },
   })
 }

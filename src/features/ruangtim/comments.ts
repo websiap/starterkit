@@ -19,7 +19,7 @@ import { isOccurrence, type EventRepeat } from './recurrence'
 export type CommentTarget = 'card' | 'post' | 'doc' | 'event' | 'checkin_answer'
 export const COMMENT_TARGETS: readonly CommentTarget[] = ['card', 'post', 'doc', 'event', 'checkin_answer']
 
-type CommentRow = { id: number; parent_id: number | null; content: string; created_by: number | null; full_name: string | null; created_at: number; updated_at: number }
+type CommentRow = { id: number; client_id: string | null; parent_id: number | null; content: string; created_by: number | null; full_name: string | null; created_at: number; updated_at: number }
 
 /** The item a comment is on, as `person` sees it (room scope required: comments live in rooms). */
 function itemScope(sql: SqlStorage, person: Person, type: CommentTarget, id: number) {
@@ -51,13 +51,13 @@ export function listComments(storage: Storage, userId: number, type: CommentTarg
     if (isFailure(scope)) return scope
     const occurrence = occurrenceOf(storage.sql, person, type, targetId, at)
     if (occurrence === undefined) return badOccurrence
-    const rows = storage.sql.exec<CommentRow>(`SELECT c.id, c.parent_id, c.content, c.created_by, m.full_name, c.created_at, c.updated_at
+    const rows = storage.sql.exec<CommentRow>(`SELECT c.id, c.client_id, c.parent_id, c.content, c.created_by, m.full_name, c.created_at, c.updated_at
       FROM rt_comments c LEFT JOIN rt_members m ON m.user_id = c.created_by
       WHERE c.target_type = ? AND c.target_id = ? AND c.occurrence_at IS ? AND c.deleted_at IS NULL ORDER BY c.id`, type, targetId, occurrence).toArray()
     const cheers = cheersFor(storage.sql, 'comment', rows.map(row => row.id), person.id)
     const leader = can(scope.room.role, 'item.edit')
     const toComment = (row: CommentRow): Comment => ({
-      id: row.id, parentId: row.parent_id, content: JSON.parse(row.content) as RichDoc, createdAt: row.created_at, updatedAt: row.updated_at,
+      id: row.id, ...(row.created_by === person.id && row.client_id ? { clientId: row.client_id } : {}), parentId: row.parent_id, content: JSON.parse(row.content) as RichDoc, createdAt: row.created_at, updatedAt: row.updated_at,
       author: row.created_by === null ? null : { id: row.created_by, fullName: row.full_name ?? 'Mantan anggota' },
       cheers: cheers.get(row.id) ?? [], replies: [], mine: row.created_by === person.id,
       canDelete: !scope.room.archived && (row.created_by === person.id || leader),
@@ -97,7 +97,7 @@ function followers(sql: SqlStorage, scope: TargetScope): number[] {
 const activityTarget = (scope: TargetScope, type: CommentTarget, targetId: number) =>
   type === 'checkin_answer' ? { targetType: 'checkin' as const, targetId: scope.parent!.id } : { targetType: type, targetId }
 
-export function createComment(storage: Storage, userId: number, type: CommentTarget, targetId: number, input: CommentInput, at: number | null = null): { id: number } | Failure {
+export function createComment(storage: Storage, userId: number, type: CommentTarget, targetId: number, input: CommentInput, at: number | null = null): { id: number; clientId?: string } | Failure {
   return asPerson(storage, userId, person => {
     const sql = storage.sql
     const scope = itemScope(sql, person, type, targetId)
@@ -117,9 +117,17 @@ export function createComment(storage: Storage, userId: number, type: CommentTar
       parentId = parent.parent_id ?? parentId
       parentAuthor = parent.created_by
     }
+    if (input.clientId) {
+      const prior = sql.exec<{ id: number; target_type: string; target_id: number; occurrence_at: number | null; parent_id: number | null; deleted_at: number | null }>(
+        'SELECT id, target_type, target_id, occurrence_at, parent_id, deleted_at FROM rt_comments WHERE created_by = ? AND client_id = ?', person.id, input.clientId).toArray()[0]
+      if (prior) {
+        if (prior.target_type !== type || prior.target_id !== targetId || prior.occurrence_at !== occurrence || prior.parent_id !== parentId) return { error: 'ID pengiriman sudah dipakai untuk tujuan lain.', status: 409 }
+        return prior.deleted_at === null ? { id: prior.id, clientId: input.clientId } : commentNotFound
+      }
+    }
     const now = Date.now()
-    const id = sql.exec<{ id: number }>(`INSERT INTO rt_comments (room_id, target_type, target_id, occurrence_at, parent_id, content, content_text, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, scope.room.id, type, targetId, occurrence, parentId, JSON.stringify(input.content.doc), input.content.text, person.id, now, now).one().id
+    const id = sql.exec<{ id: number }>(`INSERT INTO rt_comments (room_id, target_type, target_id, occurrence_at, parent_id, content, content_text, created_by, created_at, updated_at, client_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, scope.room.id, type, targetId, occurrence, parentId, JSON.stringify(input.content.doc), input.content.text, person.id, now, now, input.clientId ?? null).one().id
     const mentioned = saveMentions(sql, scope, id, input.content)
     logActivity(sql, { roomId: scope.room.id, actorId: person.id, action: parentId ? 'comment.reply' : 'comment.create', ...activityTarget(scope, type, targetId),
       summary: { name: scope.name, text: input.content.text.slice(0, 140) } }, now)
@@ -134,7 +142,7 @@ export function createComment(storage: Storage, userId: number, type: CommentTar
     notify(sql, { ...base, kind: 'comment', userIds: followers(sql, scope).filter(user => !told.has(user)) }, now)
     // Answering is reading: my notifications about this item's comments are done.
     readNotificationsOf(sql, person.id, commentIdsOf(sql, type, targetId).map(comment => ({ type: 'comment' as const, id: comment })))
-    return { id }
+    return { id, ...(input.clientId ? { clientId: input.clientId } : {}) }
   })
 }
 
@@ -159,7 +167,8 @@ export function changeComment(storage: Storage, userId: number, commentId: numbe
       sql.exec(`DELETE FROM rt_mentions WHERE source_type = 'comment' AND source_id IN (${list})`, ...ids)
       sql.exec(`DELETE FROM rt_notifications WHERE target_type = 'comment' AND target_id IN (${list})`, ...ids)
       sql.exec(`UPDATE rt_files SET deleted_at = ? WHERE target_type = 'comment' AND target_id IN (${list}) AND deleted_at IS NULL`, at, ...ids)
-      sql.exec('DELETE FROM rt_comments WHERE id = ?', commentId)
+      // Keep send IDs reserved so a delayed retry cannot recreate a deleted comment or reply.
+      sql.exec(`UPDATE rt_comments SET deleted_at = ?, content = '{"type":"doc","content":[]}', content_text = '' WHERE id IN (${list})`, at, ...ids)
       logActivity(sql, { roomId: scope.room.id, actorId: person.id, action: 'comment.delete', ...activityTarget(scope, comment.target_type, comment.target_id), summary: { name: scope.name } }, at)
       return { success: true }
     }

@@ -2,7 +2,7 @@
 // The frame of every room page (SPEC "Room workspace"): the header (favorite star, kind, members with "Tambah anggota",
 // Akses, Pengaturan) and one tab per enabled feature. Pages render their feature inside it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigation, useParams, useSearchParams } from 'react-router-dom'
 import { Archive, CalendarDays, Check, CircleCheckBig, FileText, LayoutDashboard, Megaphone, MessageSquare, MessagesSquare, Search, Settings, ShieldCheck, Star, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -25,6 +25,9 @@ import { useMe, usePrefs } from './me'
 import { PersonAvatar } from './people'
 import { ROOM_STYLES } from './styles'
 import { act, roomKey, usePeople, useRoom } from './tasks'
+import { useContinuity } from './continuity'
+import { CardLoading } from './CardLoading'
+import { warmCard } from './warm'
 
 export const FEATURE_ICONS: Record<Feature, typeof Star> = {
   summary: LayoutDashboard, tasks: CircleCheckBig, chat: MessageSquare, posts: Megaphone, events: CalendarDays, checkins: MessagesSquare, docs: FileText,
@@ -142,14 +145,27 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
   const unread = useUnread()
   const [adding, setAdding] = useState(false)
   const { pathname } = useLocation()
+  const { location: pending } = useNavigation()
+  const [params, setParams] = useSearchParams()
+  const loadingCard = pathname.endsWith('/tugas') ? Number(params.get('kartu')) || null : null
+  useEffect(() => { if (loadingCard) warmCard(loadingCard, true) }, [loadingCard])
   const tabs = useRef<HTMLElement>(null)
-  // Phones show a few tabs at a time: keep the current one in view.
-  useEffect(() => { tabs.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [pathname, room?.id])
+  useContinuity(tabs, `workspace-${roomId}-${pathname}`, !!room && !!me, !pathname.endsWith('/tugas'))
+  // Keep the active phone tab visible without scrolling the restored board back to its header.
+  useEffect(() => {
+    const host = tabs.current
+    const current = host?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!host || !current) return
+    const frame = host.getBoundingClientRect()
+    const tab = current.getBoundingClientRect()
+    if (tab.left < frame.left) host.scrollLeft += tab.left - frame.left
+    else if (tab.right > frame.right) host.scrollLeft += tab.right - frame.right
+  }, [pathname, room?.id])
   // Remember the room for "Terakhir dibuka" in the sidebar.
-  useEffect(() => { if (room) void save({ opened: room.id }).catch(() => {}) }, [room?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (room && me && me.prefs.recent[0] !== room.id && navigator.onLine) void save({ opened: room.id }).catch(() => {}) }, [room?.id, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
-  if (!room || !me) return <div className="h-40" role="status" aria-label="Memuat" />
+  if (error && !room) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
+  if (!room || !me) return <><div className="h-40" role="status" aria-label="Memuat" />{loadingCard && <CardLoading onClose={() => setParams(current => { const next = new URLSearchParams(current); next.delete('kartu'); return next })} />}</>
   const favorite = me.prefs.favorites.includes(room.id)
   async function toggleFavorite() {
     try { await save({ favorite: { roomId: room!.id, on: !favorite } }) }
@@ -191,11 +207,12 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
         <li>Beri tanda jempol sebagai tanda sudah membaca.</li>
       </ol>
     </Tip>}
-    <nav ref={tabs} aria-label="Fitur ruang" className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+    <nav ref={tabs} data-continuity-key="tabs" aria-label="Fitur ruang" className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 [scrollbar-width:none] md:mx-0 md:px-0">
       {room.features.map(feature => {
         const Icon = FEATURE_ICONS[feature]
         return <NavLink key={feature} to={`${base}${FEATURE_PATHS[feature]}`} end={feature === 'summary'}
-          className="-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground">
+          className={({ isActive, isPending }) => cn('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground active:bg-accent',
+            (pending ? isPending : isActive) && 'border-primary font-medium text-foreground')}>
           <Icon className="size-4" />{FEATURE_LABELS[feature]}
           {((feature === 'chat' && unread.rooms.has(room.id)) || (feature === 'posts' && unread.posts.has(room.id))) && <span className="size-2 rounded-full bg-primary" aria-label="Ada yang baru" />}
         </NavLink>

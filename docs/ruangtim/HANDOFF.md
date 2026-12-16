@@ -5,10 +5,10 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **Instant UX (2026-12-17):** UX-1 implemented and measured locally, not pushed.
-  Typecheck, starter guard, production build and all 181
-  Ruang Tim tests passed. See `PLAN.md` for latency, network counts and browser checks. No full starter suite run.
-  Local sample database `.wrangler/state-ux1` (seeded via `seed:demo`) includes QA writes. Dev and preview stopped.
+- **Instant UX (2026-12-17):** UX-1 (`0a373e457b`) and UX-2–5 complete locally. Not pushed or deployed.
+  Typecheck, starter guard, production build and 215 tests in 23 files (Ruang Tim + backup lock) passed. No full
+  starter suite run. See `PLAN.md` for TC-UX-01–08, benchmark data and outliers. Isolated `.wrangler/state-ux1`
+  contains local sample and QA writes; dev, preview and test proxy stopped. No edits to the starter.
 
 - **Sample data (2026-12-12)** is done and pushed:
   "Isi data contoh" on Beranda for the owner of an empty workspace, "Hapus data contoh" from the top-bar badge (SPEC
@@ -355,9 +355,10 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Next
 
-[Instant UX](PLAN.md#instant-ux), **UX-2 step 1** when requested: show a pending checklist edit and progress
-without waiting for write + GET. Keep pending changes separate from confirmed snapshots. UX-1 reduced GETs but
-not all timings improved, especially unthrottled desktop. No offline write queue.
+[Instant UX](PLAN.md#instant-ux) has no remaining implementation steps. Before an authorized rollout, review
+`ruangtim_0008_send_ids` (nullable sender IDs and unique indexes). No offline write queue. `app/task-edits.ts`
+projects pending changes; `app/send-store.ts` retains retries only in memory. `app/navigation.ts` holds per-room
+continuity. Keep access and session resets in `app/offline.ts` in sync with any future local state.
 
 ## What the product is
 

@@ -18,7 +18,11 @@ import { fileSize, relativeTime, shortDue } from '../format'
 import { PersonAvatar } from '../people'
 import { RichEditor, RichView, type Mentionable } from '../RichText'
 import { LABEL_COLOR_NAMES, LABEL_STYLES } from '../styles'
-import { act, fileUrl, roomKey, uploadFile } from '../tasks'
+import { act, changeItem, fileUrl, roomKey, uploadFile } from '../tasks'
+import { useCheers } from '../reactions'
+import { useSends, sendEntry, type PendingSend } from '../sends'
+import { SendFeedback } from '../chat/SendFeedback'
+import { useMe } from '../me'
 import { PeoplePicker } from '../pickers'
 import { MomentPicker } from '../DatePicker'
 
@@ -34,8 +38,8 @@ export function Section({ title, action, children }: { title: string; action?: R
 const QUICK_CHEERS = ['👍', '❤️', '🎉', '🙏', '💪', '👏']
 
 /** Cheers of a card, comment, or attachment: tap one to add or take back mine; + picks another. */
-export function Cheers({ target, id, cheers, disabled = false, compact = false }: { target: CheerTarget; id: number; cheers: CheerSummary[]; disabled?: boolean; compact?: boolean }) {
-  const toggle = (content: string) => void act('/api/ruangtim/cheers', 'POST', { targetType: target, targetId: id, content })
+export function Cheers({ target, id, cheers: confirmed, disabled = false, compact = false }: { target: CheerTarget; id: number; cheers: CheerSummary[]; disabled?: boolean; compact?: boolean }) {
+  const { cheers, toggle } = useCheers(target, id, confirmed)
   return <div className="flex flex-wrap items-center gap-1">
     {cheers.map(cheer => <button key={cheer.content} type="button" disabled={disabled} onClick={() => toggle(cheer.content)} title={cheer.names.join(', ')}
       aria-pressed={cheer.mine} aria-label={`${cheer.content} ${cheer.count}: ${cheer.names.join(', ')}`}
@@ -176,7 +180,7 @@ function ItemRow({ item, checklist, checklists, card, canEdit, meId, people, peo
   const [renaming, setRenaming] = useState(false)
   return <li className="group space-y-1 rounded-md px-1 py-1 hover:bg-accent/40">
     <div className="flex items-start gap-2">
-      <Checkbox className="mt-0.5" checked={item.completed} disabled={!mayTick} aria-label={item.name} onCheckedChange={on => void act(path, 'PATCH', { completed: on === true })} />
+      <Checkbox className="mt-0.5" checked={item.completed} disabled={!mayTick} aria-label={item.name} onCheckedChange={on => void changeItem(card, item.id, { completed: on === true })} />
       <div className="min-w-0 flex-1">
         <p className={cn('text-sm break-words', item.completed && 'text-muted-foreground line-through')}>{item.name}</p>
         {(item.members.length > 0 || item.dueAt !== null || item.files.length > 0) && <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -189,7 +193,7 @@ function ItemRow({ item, checklist, checklists, card, canEdit, meId, people, peo
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7 opacity-60 group-hover:opacity-100" aria-label={`Aksi untuk ${item.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuItem onSelect={() => setRenaming(true)}><Pencil />Ganti nama</DropdownMenuItem>
-          <PeoplePicker people={people} value={item.members} onChange={ids => void act(path, 'PATCH', { memberIds: ids })} title="Anggota item"
+          <PeoplePicker people={people} value={item.members} onChange={members => void changeItem(card, item.id, { members })} title="Anggota item"
             trigger={<DropdownMenuItem onSelect={event => event.preventDefault()}><UserPlus />Anggota</DropdownMenuItem>} />
           <DropdownMenuItem onSelect={() => setDates(open => !open)}><CalendarClock />Tanggal</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setFiles(true)}><Upload />Lampiran</DropdownMenuItem>
@@ -208,8 +212,8 @@ function ItemRow({ item, checklist, checklists, card, canEdit, meId, people, peo
       </DropdownMenu>}
     </div>
     {dates && <div className="flex flex-wrap items-center gap-2 pl-6 text-xs">
-      <span>Mulai</span><TimeInput value={item.startAt} timeZone={timeZone} label="Mulai item" onChange={at => void act(path, 'PATCH', { startAt: at })} />
-      <span>Tenggat</span><TimeInput value={item.dueAt} timeZone={timeZone} label="Tenggat item" onChange={at => void act(path, 'PATCH', { dueAt: at })} />
+      <span>Mulai</span><TimeInput value={item.startAt} timeZone={timeZone} label="Mulai item" onChange={startAt => void changeItem(card, item.id, { startAt })} />
+      <span>Tenggat</span><TimeInput value={item.dueAt} timeZone={timeZone} label="Tenggat item" onChange={dueAt => void changeItem(card, item.id, { dueAt })} />
     </div>}
     {files && <div className="pl-6"><Attachments files={item.files} card={card} canEdit={mayTick} meId={meId} leader={leader} targetType="checklist_item" targetId={item.id} /></div>}
     <NameDialog title="Ganti nama item" value={item.name} open={renaming} onOpenChange={setRenaming} maxLength={200} onSave={name => { if (name !== item.name) void act(path, 'PATCH', { name }) }} />
@@ -245,7 +249,7 @@ export function Checklists({ card, canEdit, meId, people, peopleById, timeZone, 
         </DropdownMenu>}
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${checklist.name}: ${percent}%`}>
-        <div className={cn('h-full rounded-full transition-all', percent === 100 ? 'bg-success' : 'bg-primary')} style={{ width: `${percent}%` }} />
+        <div className={cn('h-full rounded-full motion-safe:transition-[width] motion-safe:duration-150', percent === 100 ? 'bg-success' : 'bg-primary')} style={{ width: `${percent}%` }} />
       </div>
       <ul>{checklist.items.map(item => <ItemRow key={item.id} item={item} checklist={checklist} checklists={card.checklists} card={card} canEdit={canEdit} meId={meId} people={people} peopleById={peopleById} timeZone={timeZone} leader={leader} />)}</ul>
       {canEdit && <form onSubmit={event => void addItem(event, checklist.id)} className="flex gap-2 pl-6">
@@ -291,38 +295,66 @@ function CommentItem({ comment, people, canComment, onReply }: { comment: Commen
   </div>
 }
 
-function Composer({ path, people, parentId, placeholder, onSent, autoFocus }: { path: string; people: Mentionable[]; parentId?: number; placeholder: string; onSent?: () => void; autoFocus?: boolean }) {
+function Composer({ path, people, parentId, placeholder, autoFocus }: { path: string; people: Mentionable[]; parentId?: number; placeholder: string; autoFocus?: boolean }) {
   const [doc, setDoc] = useState<RichDoc | null>(null)
   const [reset, setReset] = useState(0)
-  const [busy, setBusy] = useState(false)
-  async function send(content = doc) {
-    if (!content || busy) return
-    setBusy(true)
-    const sent = await act(path, 'POST', { content, parentId: parentId ?? null })
-    setBusy(false)
-    if (sent) { setDoc(null); setReset(count => count + 1); onSent?.() }
+  const [error, setError] = useState<string | null>(null)
+  const version = useRef(0)
+  const submitted = useRef(-1)
+  function send(content = doc) {
+    if (!content || submitted.current === version.current) return
+    try {
+      sendEntry(path, { kind: 'comment', content, parentId: parentId ?? null })
+      submitted.current = version.current
+      setDoc(null); setReset(count => count + 1); setError(null)
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal mengirim. Draf tetap di sini.') }
   }
   return <div className="space-y-1.5">
-    <RichEditor people={people} minimal placeholder={placeholder} onChange={setDoc} onSubmit={value => void send(value)} resetKey={reset} autoFocus={autoFocus} className="min-h-12" />
+    <RichEditor people={people} minimal placeholder={placeholder} onChange={value => { version.current++; setDoc(value); setError(null) }} onSubmit={value => send(value)} resetKey={reset} autoFocus={autoFocus} className="min-h-12" />
+    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">@ untuk menyebut · Ctrl+Enter untuk kirim</span>
-      <Button size="sm" disabled={!doc || busy} onClick={() => void send()}>{busy ? 'Mengirim…' : 'Kirim'}</Button>
+      <Button size="sm" disabled={!doc} onClick={() => send()}>Kirim</Button>
     </div>
   </div>
 }
 
-/** Comments of an item; `path` is its comments route (`/api/ruangtim/cards/1/comments`). */
-export function Comments({ path, comments, people, canComment, focus = false, empty = 'Belum ada komentar. Tanya atau beri kabar di sini, supaya tidak tenggelam di chat.' }: { path: string; empty?: string; comments: Comment[]; people: Mentionable[]; canComment: boolean; focus?: boolean }) {
-  const [replying, setReplying] = useState<number | null>(null)
+function PendingComment({ send, disabled }: { send: PendingSend; disabled: boolean }) {
+  if (send.content.kind !== 'comment') return null
+  return <div className="space-y-1.5 rounded-lg border border-dashed p-3">
+    <p className="text-xs font-medium">Kamu</p>
+    <RichView doc={send.content.content} />
+    <SendFeedback send={send} disabled={disabled} />
+  </div>
+}
+
+/** Comments of an item; query parameters remain part of the thread (including an event occurrence). */
+export function Comments(props: { path: string; empty?: string; comments: Comment[]; people: Mentionable[]; canComment: boolean; focus?: boolean }) {
+  const { data: me } = useMe()
+  return <CommentThread key={`${me?.id}:${props.path}`} {...props} />
+}
+
+function CommentThread({ path, comments, people, canComment, focus = false, empty = 'Belum ada komentar. Tanya atau beri kabar di sini, supaya tidak tenggelam di chat.' }: { path: string; empty?: string; comments: Comment[]; people: Mentionable[]; canComment: boolean; focus?: boolean }) {
+  const [replying, setReplying] = useState<number[]>([])
+  const pending = useSends(path, comments.flatMap(comment => [comment, ...comment.replies]))
+  const replyTo = (id: number) => setReplying(list => list.includes(id) ? list : [...list, id])
   return <div className="space-y-4">
-    {comments.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
-    {comments.map(comment => <div key={comment.id} className="space-y-3">
-      <CommentItem comment={comment} people={people} canComment={canComment} onReply={() => setReplying(comment.id)} />
-      {(comment.replies.length > 0 || replying === comment.id) && <div className="ml-9 space-y-3 border-l pl-3">
-        {comment.replies.map(reply => <CommentItem key={reply.id} comment={reply} people={people} canComment={canComment} onReply={() => setReplying(comment.id)} />)}
-        {replying === comment.id && <Composer path={path} people={people} parentId={comment.id} placeholder={`Balas ${comment.author?.fullName ?? ''}…`} onSent={() => setReplying(null)} autoFocus />}
-      </div>}
-    </div>)}
+    {comments.length === 0 && pending.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
+    {comments.map(comment => {
+      const replies = pending.filter(send => send.content.kind === 'comment' && send.content.parentId === comment.id)
+      return <div key={comment.id} className="space-y-3">
+        <CommentItem comment={comment} people={people} canComment={canComment} onReply={() => replyTo(comment.id)} />
+        {(comment.replies.length > 0 || replies.length > 0 || replying.includes(comment.id)) && <div className="ml-9 space-y-3 border-l pl-3">
+          {comment.replies.map(reply => <CommentItem key={reply.id} comment={reply} people={people} canComment={canComment} onReply={() => replyTo(comment.id)} />)}
+          {replies.map(send => <PendingComment key={send.clientId} send={send} disabled={!canComment} />)}
+          {canComment && replying.includes(comment.id) && <Composer key={comment.id} path={path} people={people} parentId={comment.id} placeholder={`Balas ${comment.author?.fullName ?? ''}…`} autoFocus={replying.at(-1) === comment.id} />}
+        </div>}
+      </div>
+    })}
+    {pending.filter(send => {
+      const content = send.content
+      return content.kind === 'comment' && (content.parentId === null || !comments.some(comment => comment.id === content.parentId))
+    }).map(send => <PendingComment key={send.clientId} send={send} disabled={!canComment} />)}
     {canComment && <Composer path={path} people={people} placeholder="Tulis komentar…" autoFocus={focus} />}
   </div>
 }

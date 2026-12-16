@@ -14,8 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import type { Me } from '../../contract'
 import { COPY_LABELS, COPY_PARTS, type CardDetail, type CopyPart, type MovePreview } from '../../contract-tasks'
-import { undoToast } from '../feedback'
-import { act, useBoard } from '../tasks'
+import { act, moveCard, useBoard } from '../tasks'
 
 /** Room and list pickers. When the list is not in the chosen room, it becomes the room's first list of type "Biasa". */
 function Destination({ me, roomId, listId, onRoom, onList }: { me: Me; roomId: number; listId: number | null; onRoom: (id: number) => void; onList: (id: number) => void }) {
@@ -50,22 +49,25 @@ export function MoveDialog({ card, me, open, onOpenChange }: { card: CardDetail;
   const navigate = useNavigate()
   useEffect(() => { if (open) { setRoomId(card.roomId); setListId(card.listId); setPosition('bottom') } }, [open, card.roomId, card.listId])
   const crossRoom = roomId !== card.roomId
+  const { data: board } = useBoard(open && !crossRoom ? roomId : 0)
   const { data: preview } = useQuery<MovePreview>({ queryKey: [`/api/ruangtim/cards/${card.id}/move?listId=${listId}`], enabled: open && crossRoom && !!listId })
   const target = me.rooms.find(room => room.id === roomId)
 
   async function move() {
     if (!listId) return
+    if (!crossRoom) {
+      if (!board) return
+      moveCard(board, card.id, listId, position === 'top' ? 0 : null)
+      onOpenChange(false)
+      return
+    }
     setBusy(true)
-    const result = await act<{ fromListId: number; fromIndex: number }>(`/api/ruangtim/cards/${card.id}/move`, 'POST', { listId, index: position })
+    const result = await act(`/api/ruangtim/cards/${card.id}/move`, 'POST', { listId, index: position })
     setBusy(false)
     if (!result) return
     onOpenChange(false)
-    if (crossRoom) {
-      toast.success(`Tugas dipindahkan ke ${target?.name}.`)
-      navigate(`/app/ruang/${roomId}/tugas?kartu=${card.id}`)
-    } else if (result.fromListId !== listId) {
-      undoToast('Tugas dipindahkan.', () => act(`/api/ruangtim/cards/${card.id}/move`, 'POST', { listId: result.fromListId, index: result.fromIndex }))
-    }
+    toast.success(`Tugas dipindahkan ke ${target?.name}.`)
+    navigate(`/app/ruang/${roomId}/tugas?kartu=${card.id}`)
   }
 
   const dropped = preview && (preview.droppedLabels.length > 0 || preview.droppedMembers.length > 0)
@@ -81,7 +83,7 @@ export function MoveDialog({ card, me, open, onOpenChange }: { card: CardDetail;
         </div>}
       </div>
       <DialogFooter>
-        <Button onClick={() => void move()} disabled={!listId || busy}>
+        <Button onClick={() => void move()} disabled={!listId || busy || (crossRoom ? !preview : !board)}>
           {busy ? 'Memindahkan…' : crossRoom ? `Pindahkan ke ${target?.name ?? 'ruang lain'}` : 'Pindahkan'}
         </Button>
       </DialogFooter>

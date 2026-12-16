@@ -25,7 +25,9 @@ import { downloadCsv } from './csv'
 import { PRESETS, PRESET_LABELS, presetRange, type Preset } from './periods'
 import { DatePicker } from '../DatePicker'
 
-const CardSheet = lazy(() => import('../card/CardSheet'))
+import { CardLoading } from '../CardLoading'
+import { loadCardSheet } from '../warm'
+const CardSheet = lazy(loadCardSheet)
 
 const RATING_STYLES: Record<Rating, string> = {
   good: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
@@ -352,7 +354,7 @@ function Content({ me, options }: { me: Me; options: ReportOptions }) {
       <Filters choices={{ ...choices, view }} options={options} me={me} />
       {body}
     </div>
-    {cardId && <Suspense fallback={null}><CardSheet key={`${cardId}-${params.get('komentar') ?? ''}`} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} focusComment={params.get('komentar') === '1'} /></Suspense>}
+    {cardId && <Suspense fallback={<CardLoading onClose={close} />}><CardSheet key={`${cardId}-${params.get('komentar') ?? ''}`} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} focusComment={params.get('komentar') === '1'} /></Suspense>}
   </div>
 }
 

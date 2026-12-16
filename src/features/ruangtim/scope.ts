@@ -79,7 +79,7 @@ export function itemRoom(sql: SqlStorage, person: Person, room: RoomScope, type:
 
 export type CardRow = {
   id: number; room_id: number; board_id: number; list_id: number; name: string; secret: number; created_by: number | null
-  archived_at: number | null; complete_type: string; start_at: number | null; due_at: number | null; cover_file_id: number | null
+  archived_at: number | null; complete_type: string; start_at: number | null; due_at: number | null; cover_file_id: number | null; updated_at: number
 }
 
 export type CardScope = {
@@ -101,7 +101,7 @@ export const isCardMember = (sql: SqlStorage, cardId: number, userId: number) =>
 
 /** The card as `person` sees it (secret cards only for their members and Pengelolaan), or 404. */
 export function cardScope(sql: SqlStorage, person: Person, cardId: number): CardScope | Failure {
-  const card = sql.exec<CardRow>(`SELECT id, room_id, board_id, list_id, name, secret, created_by, archived_at, complete_type, start_at, due_at, cover_file_id
+  const card = sql.exec<CardRow>(`SELECT id, room_id, board_id, list_id, name, secret, created_by, archived_at, complete_type, start_at, due_at, cover_file_id, updated_at
     FROM rt_cards WHERE id = ?`, cardId).toArray()[0]
   if (!card) return cardNotFound
   const visible = roomScope(sql, person, card.room_id)

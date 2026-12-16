@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // A room's Tugas tab: the board in four views (the view and the open card are in the URL), the filter, the archives,
 // and the card sheet beside the board.
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router-dom'
 import { Archive, CalendarDays, Columns3, Filter, LayoutList, Table2 } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
@@ -15,10 +15,15 @@ import { TEMPLATES, type TemplateId } from '../contract-tasks'
 import { ArchiveDialog, FilterDialog, filterCount, matches, NewList, NO_FILTER, type BoardFilter } from './board/BoardTools'
 import { CalendarView, KanbanView, ListView, TableView, type ViewProps } from './board/BoardViews'
 import { RoomWorkspace } from './RoomWorkspace'
+import RoomChat from './chat/RoomChat'
 import { act, roomKey, useBoard } from './tasks'
+import { CardLoading } from './CardLoading'
+import { useContinuity, useIntent } from './continuity'
+import { recalledBoard, rememberBoard } from './navigation'
+import { loadCardSheet, warmCard } from './warm'
 
-// The sheet carries the rich text editor: loaded when a card opens.
-const CardSheet = lazy(() => import('./card/CardSheet'))
+// Keep the rich editor out of the shell; intent and explicit opens share this chunk.
+const CardSheet = lazy(loadCardSheet)
 
 const VIEWS = {
   kanban: { label: 'Papan', icon: Columns3, view: KanbanView },
@@ -30,14 +35,33 @@ type ViewId = keyof typeof VIEWS
 
 /** The card sheet from `?kartu=`, with ↑/↓ over `order` (the cards of the open card's list, as shown). */
 export function useCardParam() {
-  const [params, setParams] = useSearchParams()
+  const [current, setParams] = useSearchParams()
+  const { pathname } = useLocation()
+  const { location: pending } = useNavigation()
+  // Keep the session loader running; render this page's requested sheet/view while it revalidates.
+  const destination = pending?.pathname === pathname.replace(/\/chat$/, '/tugas') ? pending : undefined
+  const params = useMemo(() => destination ? new URLSearchParams(destination.search) : current, [destination, current])
   const navigate = useNavigate()
-  const cardId = Number(params.get('kartu')) || null
+  const [intent, setIntent] = useState<number | null>()
+  const cardId = intent === undefined ? Number(params.get('kartu')) || null : intent
+  useEffect(() => { if (!pending) setIntent(undefined) }, [pending, current])
+  useEffect(() => { if (cardId) warmCard(cardId, true) }, [cardId])
   const open = useCallback((id: number, roomId?: number, currentRoom?: number) => {
+    warmCard(id, true)
     if (roomId !== undefined && currentRoom !== undefined && roomId !== currentRoom) { navigate(`/app/ruang/${roomId}/tugas?kartu=${id}`); return }
-    setParams(current => { const next = new URLSearchParams(current); next.set('kartu', String(id)); return next })
-  }, [navigate, setParams])
-  const close = useCallback(() => setParams(current => { const next = new URLSearchParams(current); next.delete('kartu'); return next }), [setParams])
+    setIntent(id)
+    const next = new URLSearchParams(params)
+    next.set('kartu', String(id))
+    if (destination && destination.pathname !== pathname) navigate({ pathname: destination.pathname, search: next.toString() })
+    else setParams(next)
+  }, [destination, navigate, params, pathname, setParams])
+  const close = useCallback(() => {
+    setIntent(null)
+    const next = new URLSearchParams(params)
+    next.delete('kartu')
+    if (destination && destination.pathname !== pathname) navigate({ pathname: destination.pathname, search: next.toString() })
+    else setParams(next)
+  }, [destination, navigate, params, pathname, setParams])
   return { cardId, open, close, params, setParams }
 }
 
@@ -59,10 +83,33 @@ function EmptyBoard({ room, canManage }: { room: Room; canManage: boolean }) {
 
 function Tasks({ room, me }: { room: Room; me: Me }) {
   const { data: board } = useBoard(room.id)
-  const { cardId, open, close, params, setParams } = useCardParam()
+  const { cardId, open, close, params } = useCardParam()
   const requested = params.get('view') as ViewId | null
-  const view: ViewId = requested && requested in VIEWS ? requested : window.matchMedia('(max-width: 767px)').matches ? 'list' : 'kanban'
-  const [filter, setFilter] = useState<BoardFilter>(NO_FILTER)
+  const remembered = recalledBoard(room.id)
+  const navigate = useNavigate()
+  const [initialView] = useState<ViewId>(() => remembered?.view && Object.hasOwn(VIEWS, remembered.view) ? remembered.view as ViewId : window.matchMedia('(max-width: 767px)').matches ? 'list' : 'kanban')
+  const view = requested && Object.hasOwn(VIEWS, requested) ? requested : initialView
+  const [filter, setFilter] = useState<BoardFilter>(() => recalledBoard(room.id)?.filter ?? NO_FILTER)
+  const root = useRef<HTMLDivElement>(null)
+  const origin = useRef<HTMLElement | null>(null)
+  const previousCard = useRef<number | null>(null)
+  const resolveIntent = useCallback((target: Element) => {
+    const card = target.closest<HTMLElement>('[data-card-id]')
+    const id = Number(card?.dataset.cardId)
+    if (id > 0 && root.current?.contains(card)) return () => warmCard(id)
+  }, [])
+  useIntent(root, resolveIntent, !!board)
+  useContinuity(root, `room-${room.id}-${view}`, !!board)
+  useEffect(() => { rememberBoard(room.id, { filter, view }) }, [room.id, filter, view])
+  useLayoutEffect(() => {
+    if (cardId && !previousCard.current) origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!cardId && previousCard.current) {
+      const target = origin.current?.isConnected && origin.current.matches('[data-card-id]') ? origin.current : root.current?.querySelector<HTMLElement>(`[data-card-id="${previousCard.current}"]:not(tr)`)
+      target?.focus({ preventScroll: true })
+      origin.current = null
+    }
+    previousCard.current = cardId
+  }, [cardId])
   const [filtering, setFiltering] = useState(false)
   const [archive, setArchive] = useState<'cards' | 'lists' | null>(null)
   const timeZone = me.company.timeZone
@@ -77,16 +124,24 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
     return { previous: inList[at - 1]?.id ?? null, next: inList[at + 1]?.id ?? null }
   }, [cards, cardId])
 
-  if (!board) return <div className="h-40" role="status" aria-label="Memuat" />
+  const summary = board?.cards.find(card => card.id === cardId)
+  const sheet = cardId && <Suspense fallback={<CardLoading summary={summary} onClose={close} neighbours={neighbours} onOpen={id => open(id)} />}>
+    <CardSheet key={cardId} cardId={cardId} summary={summary} me={me} onClose={close} neighbours={neighbours} onOpen={(id, roomId) => open(id, roomId, room.id)} />
+  </Suspense>
+  if (!board) return <><div className="h-40" role="status" aria-label="Memuat" />{sheet}</>
   const manageLists = !room.archived && can(room.myRole, 'list.manage')
-  const setView = (next: string) => setParams(current => { const copy = new URLSearchParams(current); copy.set('view', next); return copy })
+  const setView = (next: string) => {
+    const copy = new URLSearchParams(params)
+    copy.set('view', next)
+    navigate({ pathname: `/app/ruang/${room.id}/tugas`, search: copy.toString() })
+  }
   const count = filterCount(filter)
   const props: ViewProps = {
     roomId: room.id, board, cards, meId: me.id, role: room.myRole, people, labels, timeZone, selected: cardId, onOpen: id => open(id), readOnly: room.archived,
   }
   const View = VIEWS[view].view
 
-  return <div className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
+  return <div ref={root} className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
     {board.lists.length === 0
       ? <EmptyBoard room={room} canManage={manageLists} />
       : <div className="space-y-3">
@@ -97,9 +152,9 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
               return <TabsTrigger key={id} value={id} aria-label={VIEWS[id].label}><Icon /><span className="hidden sm:inline">{VIEWS[id].label}</span></TabsTrigger>
             })}</TabsList>
           </Tabs>
-          <Button variant={count ? 'secondary' : 'ghost'} size="sm" onClick={() => setFiltering(true)}><Filter /><span className="hidden sm:inline">Filter</span>{count ? ` (${count})` : ''}</Button>
+          <Button aria-label="Filter" variant={count ? 'secondary' : 'ghost'} size="sm" onClick={() => setFiltering(true)}><Filter /><span className="hidden sm:inline">Filter</span>{count ? ` (${count})` : ''}</Button>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="sm"><Archive /><span className="hidden sm:inline">Arsip</span></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button aria-label="Arsip" variant="ghost" size="sm"><Archive /><span className="hidden sm:inline">Arsip</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent>
               <DropdownMenuItem onSelect={() => setArchive('cards')}>Arsip tugas</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setArchive('lists')}>Arsip list</DropdownMenuItem>
@@ -113,10 +168,17 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
     <FilterDialog open={filtering} onOpenChange={setFiltering} value={filter} onApply={setFilter} labels={board.labels} people={room.members} />
     <ArchiveDialog roomId={room.id} kind={archive ?? 'cards'} open={archive !== null} onOpenChange={next => { if (!next) setArchive(null) }}
       canRestoreLists={manageLists} timeZone={timeZone} onOpenCard={id => open(id)} />
-    {cardId && <Suspense fallback={null}><CardSheet key={cardId} cardId={cardId} me={me} onClose={close} neighbours={neighbours} onOpen={(id, roomId) => open(id, roomId, room.id)} /></Suspense>}
+    {sheet}
   </div>
 }
 
-export default function RoomTasks() {
-  return <RoomWorkspace wide>{(room, me) => <Tasks room={room} me={me} />}</RoomWorkspace>
+// Both routes use the same component so a draft started during revalidation survives the URL commit.
+export default function RoomWork() {
+  const { pathname } = useLocation()
+  const { location: pending } = useNavigation()
+  return <RoomWorkspace wide>{(room, me) => {
+    const base = `/app/ruang/${room.id}`
+    const destination = pending?.pathname === `${base}/chat` || pending?.pathname === `${base}/tugas` ? pending.pathname : pathname
+    return destination.endsWith('/chat') ? <RoomChat key={room.id} room={room} me={me} /> : <Tasks key={room.id} room={room} me={me} />
+  }}</RoomWorkspace>
 }

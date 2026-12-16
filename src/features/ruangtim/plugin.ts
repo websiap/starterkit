@@ -7,7 +7,7 @@ import { hashPassword, sessionHash } from '@/features/auth/server'
 import type { OverrideRole } from './access'
 import type { CompanyInput, InvitationInput, MemberChange, PrefsChange, ProfileInput } from './contract'
 import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerInput, CommentInput, FileTarget, ItemChange, LabelInput, ListChange, ListInput, RoomChange, RoomInput, TemplateId, WorkStyle } from './contract-tasks'
-import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput } from './contract-comm'
+import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput, ReadSelection } from './contract-comm'
 import type { ReportQuery } from './contract-reports'
 import type { ActivityQuery } from './contract-activity'
 import type { AccessItem } from './contract-access'
@@ -556,6 +556,13 @@ const plugin = definePlugin({
     },
     // Sample data (SPEC "Data contoh"): the fictional colleagues, removed with it.
     { name: 'ruangtim_0007_sample', sql: 'ALTER TABLE rt_members ADD COLUMN sample INTEGER NOT NULL DEFAULT 0;' },
+    {
+      name: 'ruangtim_0008_send_ids',
+      sql: `ALTER TABLE rt_messages ADD COLUMN client_id TEXT;
+  CREATE UNIQUE INDEX rt_messages_send ON rt_messages(author_id, client_id) WHERE client_id IS NOT NULL;
+  ALTER TABLE rt_comments ADD COLUMN client_id TEXT;
+  CREATE UNIQUE INDEX rt_comments_send ON rt_comments(created_by, client_id) WHERE client_id IS NOT NULL;`,
+    },
   ],
   rowlessTables: ['rt_jobs'],
   rpc: {
@@ -694,7 +701,7 @@ const plugin = definePlugin({
 
     // Notifications and Beranda
     ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),
-    ruangtimReadNotifications: write(({ storage }: RpcContext, userId: number, ids: number[] | 'all') => notifications.markNotificationsRead(storage, userId, ids)),
+    ruangtimReadNotifications: write(({ storage }: RpcContext, userId: number, ids: ReadSelection) => notifications.markNotificationsRead(storage, userId, ids)),
     ruangtimHome: read(({ storage }: RpcContext, userId: number) => home.homeFeed(storage, userId)),
     ruangtimWeekPlan: read(({ storage }: RpcContext, userId: number) => home.weekPlan(storage, userId)),
     ruangtimHomeDone: write(({ storage }: RpcContext, userId: number) => home.homeDone(storage, userId)),

@@ -1,8 +1,21 @@
 /** @jsxImportSource react */
 // The plugin's layout serves both SPA bundles (/app and /admin, `layout` in client.ts). A page of the other bundle is
 // not in this router: it needs a full page load. `AppLink` and `useAppNavigate` pick the right one by the path.
-import { forwardRef, type ComponentProps, type ReactNode } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { forwardRef, useCallback, useEffect, type ComponentProps, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { useIntent } from './continuity'
+import { warmHref } from './warm'
+
+/** Delegation covers sidebar, room tabs and ordinary in-app links without wrapper markup. */
+export function useWarmNavigation(enabled: boolean) {
+  const { pathname, search } = useLocation()
+  const resolve = useCallback((target: Element) => {
+    const link = target.closest<HTMLAnchorElement>('a[href]')
+    if (link && !link.download && (!link.target || link.target === '_self') && link.origin === window.location.origin) return () => warmHref(link.href)
+  }, [])
+  useIntent(undefined, resolve, enabled)
+  useEffect(() => { if (enabled) warmHref(`${pathname}${search}`, true) }, [pathname, search, enabled])
+}
 
 const areaOf = (path: string) => path.startsWith('/admin') ? 'admin' : 'app'
 

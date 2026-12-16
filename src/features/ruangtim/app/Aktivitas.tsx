@@ -19,7 +19,9 @@ import { useCardParam } from './RoomTasks'
 import { PRESETS, PRESET_LABELS, presetRange, type Preset } from './reports/periods'
 import { DatePicker } from './DatePicker'
 
-const CardSheet = lazy(() => import('./card/CardSheet'))
+import { CardLoading } from './CardLoading'
+import { loadCardSheet } from './warm'
+const CardSheet = lazy(loadCardSheet)
 
 const DAY_HEADING = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const timeOf = (timeZone: string) => new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone })
@@ -146,7 +148,7 @@ function Content({ me, options }: { me: Me; options: ActivityOptions }) {
           </div>}
         </div>}
     </div>
-    {cardId && <Suspense fallback={null}><CardSheet key={cardId} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} /></Suspense>}
+    {cardId && <Suspense fallback={<CardLoading onClose={close} />}><CardSheet key={cardId} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} /></Suspense>}
   </div>
 }
 

@@ -3,7 +3,7 @@
 // for my answer (answered in place), unanswered mentions and replies (answered in place), unread announcements (read or
 // 👍 in place), today's events, work due today, unread chats, event invitations. The owner also sees the setup
 // checklist.
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, AtSign, BarChart3, Building2, CalendarClock, CalendarDays, CalendarPlus, CalendarRange, CheckCheck, CheckCircle2, Circle, ImageUp, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, Plus, Reply, UserPlus, X } from 'lucide-react'
@@ -24,7 +24,7 @@ import { TIME_ZONES, type Me } from '../contract'
 import type { ConversationSummary, HomeInvite, HomeMention, HomePost, HomeRound, TeamCard, WeekPlan } from '../contract-comm'
 import type { EventOccurrence } from '../contract-schedule'
 import { TEMPLATES, WORK_STYLES, type MyWork, type WorkStyle } from '../contract-tasks'
-import { richFromText } from '../richtext'
+import { plainText, richFromText } from '../richtext'
 import { AppIdentity } from './AppIdentity'
 import { DueBadge } from './board/CardTile'
 import { useHome } from './comm'
@@ -37,6 +37,9 @@ import { act, useMyWork } from './tasks'
 import { eventHref, timeRange } from './schedule'
 import { Loading } from './page'
 import { SampleBanner, SampleOffer } from './SampleMark'
+import { sendEntry, useSends } from './sends'
+import { useCheers } from './reactions'
+import { SendFeedback } from './chat/SendFeedback'
 
 function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
   const client = useQueryClient()
@@ -170,41 +173,65 @@ function TaskRow({ line }: { line: Line }) {
 }
 
 /** A mention or a reply to answer in place: a comment in its thread, or a chat reply. */
-function MentionRow({ mention }: { mention: HomeMention }) {
+function MentionRow({ mention, onOpen, onClose }: { mention: HomeMention; onOpen: () => void; onClose: () => void }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function send(event: FormEvent) {
+  const [error, setError] = useState<string | null>(null)
+  const version = useRef(0)
+  const submitted = useRef(-1)
+  const reply = mention.reply
+  const plural = { card: 'cards', post: 'posts', doc: 'docs', event: 'events', checkin_answer: 'checkin-answers' } as const
+  const path = !reply ? '' : reply.type === 'message' ? `/api/ruangtim/conversations/${reply.conversationId}/messages`
+    : `/api/ruangtim/${plural[reply.targetType]}/${reply.targetId}/comments${reply.occurrenceAt ? `?at=${reply.occurrenceAt}` : ''}`
+  const pending = useSends(path).filter(send => reply?.type === 'message'
+    ? send.content.kind === 'message' && send.content.replyTo?.id === reply.messageId
+    : reply?.type === 'comment' && send.content.kind === 'comment' && send.content.parentId === reply.parentId)
+  function send(event: FormEvent) {
     event.preventDefault()
-    const reply = mention.reply
-    if (!reply || !text.trim()) return
-    setBusy(true)
-    const plural = { card: 'cards', post: 'posts', doc: 'docs' } as const
-    const ok = reply.type === 'comment'
-      ? await act(`/api/ruangtim/${plural[reply.targetType]}/${reply.targetId}/comments`, 'POST', { content: richFromText(text.trim()), parentId: reply.parentId })
-      : await act(`/api/ruangtim/conversations/${reply.conversationId}/messages`, 'POST', { text: text.trim(), replyToId: reply.messageId })
-    setBusy(false)
-    if (ok) { toast.success('Balasan terkirim.'); setOpen(false); setText('') }
+    const value = text.trim()
+    if (!reply || !value || submitted.current === version.current) return
+    try {
+      if (reply.type === 'comment') {
+        const content = richFromText(value)
+        if (!content) return
+        sendEntry(path, { kind: 'comment', content, parentId: reply.parentId })
+      } else {
+        sendEntry(path, { kind: 'message', text: value, mentions: [], replyTo: { id: reply.messageId, authorName: null, text: mention.quote, deleted: false } })
+      }
+      submitted.current = version.current
+      setText(''); setError(null)
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal mengirim. Draf tetap di sini.') }
   }
   return <Row icon={AtSign} tone="text-primary" title={mention.text} detail={mention.quote ? `“${mention.quote}”` : undefined}
-    below={open && <form onSubmit={send} className="mt-2 flex gap-2 pl-8">
-      <Textarea value={text} onChange={event => setText(event.target.value)} rows={2} autoFocus placeholder="Tulis balasan…" aria-label="Balasan" className="min-h-0 flex-1"
-        onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send(event) }} />
-      <Button type="submit" size="sm" disabled={busy || !text.trim()}>{busy ? 'Mengirim…' : 'Kirim'}</Button>
-    </form>}>
-    {mention.reply && !open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Reply />Balas</Button>}
+    below={<div className="space-y-2 pl-8">
+      {pending.map(send => <div key={send.clientId} className="mt-2 space-y-1 rounded-md border border-dashed px-3 py-2">
+        <p className="whitespace-pre-wrap break-words text-sm">{send.content.kind === 'comment' ? plainText(send.content.content) : send.content.text}</p>
+        <SendFeedback send={send} />
+      </div>)}
+      {open && <form onSubmit={send} className="mt-2 space-y-1.5">
+        <div className="flex gap-2">
+          <Textarea value={text} onChange={event => { version.current++; setText(event.target.value); setError(null) }} rows={2} autoFocus placeholder="Tulis balasan…" aria-label="Balasan" className="min-h-0 flex-1"
+            onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send(event) }} />
+          <Button type="submit" size="sm" disabled={!text.trim()}>Kirim</Button>
+        </div>
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      </form>}
+    </div>}>
+    {mention.reply && !open && <Button size="sm" variant="outline" onClick={() => { onOpen(); setOpen(true) }}><Reply />Balas</Button>}
+    {open && !text.trim() && !pending.some(send => send.status !== 'confirmed') && <Button size="sm" variant="ghost" onClick={() => { setOpen(false); onClose() }}>Tutup balasan</Button>}
     <Button asChild size="sm" variant="ghost"><Link to={mention.link}>Buka</Link></Button>
   </Row>
 }
 
 function PostRow({ post }: { post: HomePost }) {
+  const { cheers, toggle } = useCheers('post', post.id, post.cheered ? [{ content: '👍', count: 1, mine: true, names: [] }] : [])
   async function thumbsUp() {
-    if (!post.cheered) await act('/api/ruangtim/cheers', 'POST', { targetType: 'post', targetId: post.id, content: '👍' })
+    if (!cheers.length && !await toggle('👍')) return
     await act(`/api/ruangtim/posts/${post.id}/read`, 'POST')
   }
   return <Row icon={Megaphone} tone="text-sky-600" title={`Pengumuman belum dibaca: ${post.title}`} detail={`${post.roomName}${post.author ? ` · ${post.author}` : ''}`}>
     <Button asChild size="sm" variant="outline"><Link to={post.link}>Baca</Link></Button>
-    <Button size="sm" variant="outline" aria-label="Beri 👍 dan tandai sudah dibaca" onClick={() => void thumbsUp()}>👍</Button>
+    <Button size="sm" variant="outline" aria-pressed={!!cheers.length} aria-label="Beri 👍 dan tandai sudah dibaca" onClick={() => void thumbsUp()}>👍</Button>
   </Row>
 }
 
@@ -318,9 +345,11 @@ function ReviewCard() {
 function Attention({ me }: { me: Me }) {
   const { data: work } = useMyWork()
   const { data: feed } = useHome()
+  const [answering, setAnswering] = useState<HomeMention[]>([])
   if (!work || !feed) return <Loading className="h-40" />
   const tasks = taskLines(work, me.company.timeZone)
-  const count = (feed.teamOverdue.length ? 1 : 0) + tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length + feed.rounds.length + feed.events.length + feed.invites.length
+  const mentions = [...feed.mentions, ...answering.filter(mention => !feed.mentions.some(item => item.notificationId === mention.notificationId))]
+  const count = (feed.teamOverdue.length ? 1 : 0) + tasks.overdue.length + tasks.today.length + mentions.length + feed.posts.length + feed.chats.length + feed.rounds.length + feed.events.length + feed.invites.length
   if (!count) {
     const next = work.cards.filter(card => card.dueAt !== null).slice(0, 3)
     return <div className="space-y-6">
@@ -342,7 +371,9 @@ function Attention({ me }: { me: Me }) {
       {feed.teamOverdue.length > 0 && <TeamOverdueRow cards={feed.teamOverdue} timeZone={me.company.timeZone} />}
       {tasks.overdue.map(line => <TaskRow key={line.key} line={line} />)}
       {feed.rounds.map(round => <RoundRow key={round.roundId} round={round} />)}
-      {feed.mentions.map(mention => <MentionRow key={mention.notificationId} mention={mention} />)}
+      {mentions.map(mention => <MentionRow key={mention.notificationId} mention={mention}
+        onOpen={() => setAnswering(list => list.some(item => item.notificationId === mention.notificationId) ? list : [...list, mention])}
+        onClose={() => setAnswering(list => list.filter(item => item.notificationId !== mention.notificationId))} />)}
       {feed.posts.map(post => <PostRow key={post.id} post={post} />)}
       {feed.events.map(event => <EventRow key={`${event.eventId}-${event.start}`} event={event} timeZone={me.company.timeZone} />)}
       {tasks.today.map(line => <TaskRow key={line.key} line={line} />)}
@@ -372,7 +403,7 @@ export default function Beranda() {
     {showSetup && <SetupChecklist me={me} />}
     {rhythm === 'review' && <ReviewCard />}
     {showPlan && <WeekPlanCard me={me} onClose={rhythm === 'plan' ? undefined : () => setPlanOpen(false)} />}
-    <Attention me={me} />
+    <Attention key={me.id} me={me} />
     {leader && (!showPlan || rhythm !== 'review') && <div className="flex flex-wrap gap-2 text-sm">
       {!showPlan && <Button variant="ghost" size="sm" onClick={() => setPlanOpen(true)}><CalendarRange />Rencana minggu ini</Button>}
       {rhythm !== 'review' && <Button asChild variant="ghost" size="sm"><Link to="/app/laporan?tampilan=tim&periode=minggu-ini"><BarChart3 />Laporan minggu ini</Link></Button>}

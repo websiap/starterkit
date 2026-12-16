@@ -126,7 +126,9 @@ export function markCardSeen(storage: Storage, userId: number, cardId: number): 
 
 // ---- Change ----
 
-export function changeCard(storage: Storage, userId: number, cardId: number, change: CardChange): Ok | Failure {
+const changedSince: Failure = { error: 'Tugas sudah berubah. Perubahan terbaru tetap disimpan.', status: 409 }
+
+export function changeCard(storage: Storage, userId: number, cardId: number, change: CardChange): (Ok & { updatedAt: number }) | Failure {
   return asPerson(storage, userId, person => {
     const scope = writableCard(storage.sql, person, cardId)
     if (isFailure(scope)) return scope
@@ -135,6 +137,7 @@ export function changeCard(storage: Storage, userId: number, cardId: number, cha
     const sql = storage.sql
 
     // Every check before the first write: a returned error does not roll the transaction back.
+    if (change.ifUpdatedAt !== undefined && change.ifUpdatedAt !== card.updated_at) return changedSince
     const startAt = change.startAt === undefined ? card.start_at : change.startAt
     const dueAt = change.dueAt === undefined ? card.due_at : change.dueAt
     if (startAt && dueAt && startAt > dueAt) return { error: 'Tanggal mulai harus sebelum tenggat.', status: 400 }
@@ -151,7 +154,7 @@ export function changeCard(storage: Storage, userId: number, cardId: number, cha
     const restoring = change.archived === false && card.archived_at !== null
     if (restoring && listRow(sql, card.list_id)?.archived_at !== null) return { error: 'List tugas ini diarsipkan. Pulihkan list-nya dulu.', status: 409 }
 
-    const at = Date.now()
+    const at = Math.max(Date.now(), card.updated_at + 1)
     const log = (action: string, summary: Record<string, string | number | null> = {}) =>
       logActivity(sql, { roomId: room.id, actorId: person.id, action, targetType: 'card', targetId: cardId, summary: { name: change.name ?? card.name, ...summary } }, at)
     const tell = (kind: 'assigned' | 'mention', userIds: number[]) =>
@@ -205,7 +208,7 @@ export function changeCard(storage: Storage, userId: number, cardId: number, cha
     }
     sql.exec('UPDATE rt_cards SET updated_at = ? WHERE id = ?', at, cardId)
     cardChanged(sql, scope)
-    return { success: true }
+    return { success: true, updatedAt: at }
   })
 }
 
@@ -264,17 +267,19 @@ export function previewMove(storage: Storage, userId: number, cardId: number, li
 }
 
 /** Moves a card; returns where it was (for "Urungkan"). */
-export function moveCard(storage: Storage, userId: number, cardId: number, move: CardMove): { fromListId: number; fromIndex: number } | Failure {
+export function moveCard(storage: Storage, userId: number, cardId: number, move: CardMove): { fromListId: number; fromIndex: number; updatedAt: number } | Failure {
   return asPerson(storage, userId, person => {
     const sql = storage.sql
     const check = moveCheck(sql, person, cardId, move.listId)
     if (isFailure(check)) return check
     const { scope, list, crossRoom } = check
+    if (move.roomId !== undefined && (crossRoom || move.roomId !== scope.room.id)) return changedSince
+    if (move.ifUpdatedAt !== undefined && move.ifUpdatedAt !== scope.card.updated_at) return changedSince
     if (scope.card.archived_at !== null) return { error: 'Pulihkan tugas ini dulu sebelum memindahkannya.', status: 409 }
     const position = sql.exec<{ position: number }>('SELECT position FROM rt_cards WHERE id = ?', cardId).one().position
     const fromIndex = sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_cards WHERE list_id = ? AND archived_at IS NULL AND (position < ? OR (position = ? AND id < ?))',
       scope.card.list_id, position, position, cardId).one().n
-    const at = Date.now()
+    const at = Math.max(Date.now(), scope.card.updated_at + 1)
     const from = listRow(sql, scope.card.list_id)
     if (crossRoom) {
       const plan = crossRoomPlan(sql, cardId, list.room_id, list.board_id)
@@ -295,7 +300,7 @@ export function moveCard(storage: Storage, userId: number, cardId: number, move:
     }
     placeCard(sql, scope, list, move.index, person.id, at)
     cardChanged(sql, scope)
-    return { fromListId: scope.card.list_id, fromIndex }
+    return { fromListId: scope.card.list_id, fromIndex, updatedAt: at }
   })
 }
 

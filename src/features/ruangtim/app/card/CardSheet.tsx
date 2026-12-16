@@ -15,15 +15,16 @@ import { Textarea } from '@/ui/components/textarea'
 import { cn } from '@/ui/utils'
 import { can } from '../../access'
 import type { Me } from '../../contract'
-import { WORKLOAD_LABELS, WORKLOAD_UNITS, type CardDetail, type WorkloadUnit } from '../../contract-tasks'
+import { WORKLOAD_LABELS, WORKLOAD_UNITS, type CardDetail, type CardSummary, type WorkloadUnit } from '../../contract-tasks'
 import type { RichDoc } from '../../richtext'
 import { Avatars } from '../board/CardTile'
 import { StatusIcon, stageOf } from '../board/BoardTools'
 import { StatusMenu } from '../board/BoardViews'
-import { SensitiveDialog, undoToast } from '../feedback'
+import { SensitiveDialog } from '../feedback'
+import { CardLoading } from '../CardLoading'
 import { relativeTime } from '../format'
 import { RichEditor, RichView } from '../RichText'
-import { act, cardKey, commentsKey, fileUrl, useBoard, useCard, useComments, useRoom } from '../tasks'
+import { act, archiveCard, cardKey, changeFields, commentsKey, fileUrl, useBoard, useCard, useComments, useRoom } from '../tasks'
 import { CopyDialog, MoveDialog } from './CardActions'
 import { RepeatDialog } from './RepeatDialog'
 import { ItemAccessDialog } from '../ItemAccess'
@@ -86,8 +87,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 /** Seen once per open card (no refetch of everything). */
 const markSeen = (id: number) => { void fetch(`/api/ruangtim/cards/${id}/seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}) }
 
-export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, focusComment = false }: {
+export default function CardSheet({ cardId, summary, me, onClose, onOpen, neighbours, focusComment = false }: {
   cardId: number
+  summary?: CardSummary
   me: Me
   onClose: () => void
   /** Opens another card in the sheet (a copy, a neighbour). */
@@ -97,8 +99,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
   /** Opens with the comment box focused ("Tindak lanjuti" from a report). */
   focusComment?: boolean
 }) {
-  const { data: card, error } = useCard(cardId)
-  const { data: comments = [] } = useComments(cardId)
+  const { data: card, error, saving } = useCard(cardId)
+  const comments = useComments(cardId)
   const { data: room } = useRoom(card?.roomId ?? 0)
   const { data: board } = useBoard(card?.roomId ?? 0)
   const [moving, setMoving] = useState(false)
@@ -106,7 +108,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
   const [secretAsk, setSecretAsk] = useState(false)
   const [repeating, setRepeating] = useState(false)
   const [access, setAccess] = useState(false)
-  useEffect(() => markSeen(cardId), [cardId])
+  const loaded = !!card
+  useEffect(() => { if (loaded) markSeen(cardId) }, [cardId, loaded])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -119,21 +122,22 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
       else if (event.key === 'ArrowUp' && neighbours?.previous && card) { event.preventDefault(); onOpen(neighbours.previous, card.roomId) }
       else if (event.key === 'ArrowDown' && neighbours?.next && card) { event.preventDefault(); onOpen(neighbours.next, card.roomId) }
     }
+    if (!card && !error) return
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, onOpen, neighbours, card])
+  }, [onClose, onOpen, neighbours, card, error])
 
   const people = useMemo(() => room?.members.map(member => ({ id: member.id, fullName: member.fullName })) ?? [], [room])
   const peopleById = useMemo(() => new Map(people.map(person => [person.id, person.fullName])), [people])
 
   const frame = (content: React.ReactNode) => <aside role="dialog" aria-modal="false" aria-label={card?.name ?? 'Tugas'}
-    className="fixed inset-0 z-40 flex flex-col bg-background md:inset-y-0 md:right-0 md:left-auto md:w-[min(640px,100vw)] md:border-l md:shadow-2xl">{content}</aside>
+    className="fixed inset-0 z-40 flex flex-col bg-background motion-safe:animate-in motion-safe:slide-in-from-right-4 motion-safe:duration-150 md:inset-y-0 md:right-0 md:left-auto md:w-[min(640px,100vw)] md:border-l md:shadow-2xl">{content}</aside>
 
-  if (error) return frame(<div className="space-y-4 p-6">
+  if (error && !card) return frame(<div className="space-y-4 p-6">
     <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
     <Button variant="outline" onClick={onClose}>Tutup</Button>
   </div>)
-  if (!card) return frame(<div className="p-6 text-sm text-muted-foreground" role="status">Memuat…</div>)
+  if (!card) return <CardLoading summary={summary} onClose={onClose} neighbours={neighbours} onOpen={summary ? id => onOpen(id, summary.roomId) : undefined} />
 
   const canEdit = card.allowed.edit
   const leader = can(room?.myRole ?? 'member', 'item.edit')
@@ -141,20 +145,14 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
   const stage = list && board ? stageOf(list, board.lists) : card.completeType
   const path = cardKey(card.id)
 
-  async function archive() {
-    if (await act(path, 'PATCH', { archived: true })) {
-      onClose()
-      undoToast(`"${card!.name}" diarsipkan.`, () => act(path, 'PATCH', { archived: false }))
-    }
-  }
-
   return frame(<>
     <header className="flex items-center gap-1 border-b px-3 py-2">
       <Button variant="ghost" size="icon" className="size-8" aria-label="Tugas sebelumnya (↑)" disabled={!neighbours?.previous} onClick={() => neighbours?.previous && onOpen(neighbours.previous, card.roomId)}><ChevronUp /></Button>
       <Button variant="ghost" size="icon" className="size-8" aria-label="Tugas berikutnya (↓)" disabled={!neighbours?.next} onClick={() => neighbours?.next && onOpen(neighbours.next, card.roomId)}><ChevronDown /></Button>
       <div className="flex-1" />
+      {saving && <span role="status" className="truncate text-xs text-muted-foreground">Menyimpan…</span>}
       {board && card.allowed.move && !card.archived
-        ? <StatusMenu board={board} card={card} roomId={card.roomId} trigger={<Button size="sm" variant={card.completeType === 'done' ? 'secondary' : 'outline'}><StatusIcon stage={stage} />{card.listName}<ChevronDown className="opacity-60" /></Button>} />
+        ? <StatusMenu board={board} card={card} trigger={<Button size="sm" className="min-w-0" variant={card.completeType === 'done' ? 'secondary' : 'outline'}><StatusIcon stage={stage} /><span className="truncate">{card.listName}</span><ChevronDown className="opacity-60" /></Button>} />
         : <Badge variant="outline"><StatusIcon stage={stage} className="size-3.5" />{card.listName}</Badge>}
       {(canEdit || !card.archived) && <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Aksi tugas"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -163,8 +161,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
           {!card.archived && <DropdownMenuItem onSelect={() => setCopying(true)}><Copy />Salin…</DropdownMenuItem>}
           {canEdit && !card.archived && <DropdownMenuItem onSelect={() => setSecretAsk(true)}>{card.secret ? <><LockOpen />Jadikan publik…</> : <><Lock />Rahasiakan…</>}</DropdownMenuItem>}
           {canEdit && <><DropdownMenuSeparator />{card.archived
-            ? <DropdownMenuItem onSelect={() => void act(path, 'PATCH', { archived: false }, 'Tugas dipulihkan.')}><ArchiveRestore />Pulihkan</DropdownMenuItem>
-            : <DropdownMenuItem onSelect={() => void archive()}><Archive />Arsipkan</DropdownMenuItem>}</>}
+            ? <DropdownMenuItem onSelect={() => archiveCard(card, false)}><ArchiveRestore />Pulihkan</DropdownMenuItem>
+            : <DropdownMenuItem onSelect={() => { archiveCard(card, true); onClose() }}><Archive />Arsipkan</DropdownMenuItem>}</>}
         </DropdownMenuContent>
       </DropdownMenu>}
       <Button variant="ghost" size="icon" className="size-8" aria-label="Tutup (Esc)" onClick={onClose}><X /></Button>
@@ -178,17 +176,17 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
       </div>
 
       <div className="space-y-2.5">
-        <Field label="Label"><LabelPicker roomId={card.roomId} labels={board?.labels ?? []} value={card.labels} disabled={!canEdit} onChange={ids => void act(path, 'PATCH', { labelIds: ids })} /></Field>
+        <Field label="Label"><LabelPicker roomId={card.roomId} labels={board?.labels ?? []} value={card.labels} disabled={!canEdit} onChange={labels => void changeFields(card, { labels })} /></Field>
         <Field label="Anggota">
           <div className="flex items-center gap-2">
             <Avatars ids={card.members} people={peopleById} max={6} />
-            {canEdit && <PeoplePicker people={people} value={card.members} onChange={ids => void act(path, 'PATCH', { memberIds: ids })}
+            {canEdit && <PeoplePicker people={people} value={card.members} onChange={members => void changeFields(card, { members })}
               trigger={<Button variant="ghost" size="sm" className="h-7 px-1.5 text-muted-foreground" aria-label="Ubah anggota tugas"><UserPlus className="size-4" />{card.members.length ? '' : 'Tambah'}</Button>} />}
             {!canEdit && !card.members.length && <span className="text-muted-foreground">—</span>}
           </div>
         </Field>
-        <Field label="Mulai"><TimeInput value={card.startAt} timeZone={me.company.timeZone} label="Tanggal mulai" disabled={!canEdit} onChange={at => void act(path, 'PATCH', { startAt: at })} /></Field>
-        <Field label="Tenggat"><TimeInput value={card.dueAt} timeZone={me.company.timeZone} label="Tenggat" disabled={!canEdit} danger={card.completeType === 'todo' && card.dueAt !== null && card.dueAt < Date.now()} onChange={at => void act(path, 'PATCH', { dueAt: at })} /></Field>
+        <Field label="Mulai"><TimeInput value={card.startAt} timeZone={me.company.timeZone} label="Tanggal mulai" disabled={!canEdit} onChange={startAt => void changeFields(card, { startAt })} /></Field>
+        <Field label="Tenggat"><TimeInput value={card.dueAt} timeZone={me.company.timeZone} label="Tenggat" disabled={!canEdit} danger={card.completeType === 'todo' && card.dueAt !== null && card.dueAt < Date.now()} onChange={dueAt => void changeFields(card, { dueAt })} /></Field>
         <Field label="Bobot kerja"><Workload card={card} canEdit={canEdit} /></Field>
         <Field label="Ulangi">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -228,8 +226,10 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, foc
         </Popover>
       </div>
 
-      <Section title={`Komentar${comments.length ? ` (${card.comments})` : ''}`}>
-        <Comments path={commentsKey(card.id)} comments={comments} people={people} canComment={card.allowed.comment} focus={focusComment} />
+      <Section title={`Komentar${card.comments ? ` (${card.comments})` : ''}`}>
+        {comments.error && <div role="alert">{comments.error.message} <Button variant="outline" size="sm" onClick={() => void comments.refetch()}>Coba lagi</Button></div>}
+        {comments.isPending && <div className="h-14 rounded bg-muted" role="status" aria-label="Memuat komentar" />}
+        {comments.data && <Comments path={commentsKey(card.id)} comments={comments.data} people={people} canComment={card.allowed.comment} focus={focusComment} />}
       </Section>
     </div>
     <MoveDialog card={card} me={me} open={moving} onOpenChange={setMoving} />

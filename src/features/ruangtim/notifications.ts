@@ -2,7 +2,7 @@
 // people who may see the item and have not turned that kind off. The bell hears about them through the socket. Runs
 // inside the Durable Object.
 import type { Failure, NotificationKind, Ok } from './contract'
-import { COMM_LIMITS, type Notification, type NotificationPage } from './contract-comm'
+import { COMM_LIMITS, type Notification, type NotificationPage, type ReadSelection } from './contract-comm'
 import { prefsOf } from './members'
 import { personOf } from './person'
 import { changed } from './realtime'
@@ -106,15 +106,16 @@ export function listNotifications(storage: Storage, userId: number, unreadOnly: 
         roomName: row.room_name, createdAt: row.created_at, read: row.read_at !== null,
       })
     }
-    return { items, unread: sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_notifications WHERE user_id = ? AND read_at IS NULL', person.id).one().n, hasMore: rows.length > COMM_LIMITS.notificationsPage }
+    return { items, through: rows[0]?.id ?? 0, unread: sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_notifications WHERE user_id = ? AND read_at IS NULL', person.id).one().n, hasMore: rows.length > COMM_LIMITS.notificationsPage }
   })
 }
 
 /** Marks some of my notifications read, or all of them. */
-export function markNotificationsRead(storage: Storage, userId: number, ids: number[] | 'all'): Ok | Failure {
+export function markNotificationsRead(storage: Storage, userId: number, ids: ReadSelection): Ok | Failure {
   return asPerson(storage, userId, person => {
     const at = Date.now()
     if (ids === 'all') storage.sql.exec('UPDATE rt_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL', at, person.id)
+    else if ('through' in ids) storage.sql.exec('UPDATE rt_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id <= ?', at, person.id, ids.through)
     else storage.sql.exec(`UPDATE rt_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(', ')})`, at, person.id, ...ids)
     changed(storage.sql, { t: 'notifications', userId: person.id })
     return { success: true }

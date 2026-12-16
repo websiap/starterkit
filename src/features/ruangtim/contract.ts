@@ -4,6 +4,13 @@ import { isCompanyRole, type CompanyRole, type OverrideRole } from './access'
 export type Failure = { error: string; status: number }
 export type Ok = { success: true }
 
+/** Optional UUID used to correlate a text send and its retries. Null and malformed IDs are rejected. */
+export function sendId(value: unknown): string | undefined | Failure {
+  if (value === undefined) return undefined
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+    ? value.toLowerCase() : { error: 'ID pengiriman tidak valid.', status: 400 }
+}
+
 /** Sizes and limits (SPEC "Server shape"). */
 export const LIMITS = {
   fullName: 80,

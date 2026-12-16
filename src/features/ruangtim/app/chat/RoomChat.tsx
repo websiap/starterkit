@@ -6,7 +6,6 @@ import { cn } from '@/ui/utils'
 import type { Me, Room } from '../../contract'
 import { useOnline } from '../live'
 import { PersonAvatar } from '../people'
-import { RoomWorkspace } from '../RoomWorkspace'
 import { ChatView } from './ChatView'
 
 function People({ room, me }: { room: Room; me: Me }) {
@@ -27,15 +26,11 @@ function People({ room, me }: { room: Room; me: Me }) {
   </aside>
 }
 
-function Chat({ room, me }: { room: Room; me: Me }) {
+export default function RoomChat({ room, me }: { room: Room; me: Me }) {
   if (!room.conversationId || !room.features.includes('chat')) return <EmptyState icon={MessageSquare} title="Chat Grup tidak aktif di ruang ini" description="Pengelola ruang bisa menyalakannya di Pengaturan ruang." />
   // Sized so the composer stays on screen under the top bar, the room header, and (phones) the bottom navigation.
   return <div className="flex h-[calc(100dvh-17rem)] min-h-80 overflow-hidden rounded-lg border bg-background md:h-[calc(100dvh-15rem)]">
     <div className="min-w-0 flex-1"><ChatView conversationId={room.conversationId} me={me} title={<p className="truncate text-sm text-muted-foreground">{room.members.length} anggota</p>} /></div>
     {room.members.length > 1 && <People room={room} me={me} />}
   </div>
-}
-
-export default function RoomChat() {
-  return <RoomWorkspace wide>{(room, me) => <Chat room={room} me={me} />}</RoomWorkspace>
 }

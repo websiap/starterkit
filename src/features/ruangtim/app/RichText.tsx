@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Rich text: a TipTap editor (descriptions, comments) with @mentions of the room's people, and a renderer that turns
 // the stored JSON into React elements (never HTML). The server keeps only the nodes richtext.ts allows.
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -122,7 +122,7 @@ export function RichEditor({ initial, people, placeholder, onSubmit, onChange, a
     onUpdate: ({ editor: current }) => onChange?.(isEmpty(current) ? null : current.getJSON() as RichDoc),
     immediatelyRender: true,
   })
-  useEffect(() => { if (resetKey !== undefined) editor?.commands.clearContent() }, [resetKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (resetKey !== undefined) editor?.commands.clearContent() }, [resetKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="space-y-1">
     {!minimal && editor && <div className="flex gap-0.5" role="toolbar" aria-label="Format teks">

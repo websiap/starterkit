@@ -8,7 +8,7 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-1
 Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation email built 2026-12-12 on the starter's
 `mail` plugin (own SMTP server).
 
-**Next: [Instant UX](#instant-ux), UX-2 step 1** (checklist). UX-1 implemented and verified locally.
+**[Instant UX](#instant-ux) complete locally** (2026-12-17). See results below for timing variation and checks.
 
 ## Phase 0: project and accounts
 
@@ -238,12 +238,12 @@ paint trace or INP. Return used a separate run targeting the board button (the t
 
 ### UX-2. Immediate task edits
 
-- [ ] 1. In `app/card/CardParts.tsx` and `app/tasks.ts`, make one checklist tick update the row, checklist totals,
+- [x] 1. In `app/card/CardParts.tsx` and `app/tasks.ts`, make one checklist tick update the row, checklist totals,
       card progress and visible Tugas Saya together. Keep pending edits separate from confirmed data. Serialize writes
       to the same field while displaying the latest intent. On rejection remove only that edit, reconcile and explain.
-- [ ] 2. Extend `patchBoard` and `app/board/BoardViews.tsx` to cover failed drops, calendar changes and the status
+- [x] 2. Replace `patchBoard` with pending overlays in `app/board/BoardViews.tsx` to cover failed drops, calendar changes and the status
       menu. Keep list, position, completion type and sheet in sync. Reconcile with server ordering, including filters.
-- [ ] 3. Apply to dates, labels, non-sensitive assignee edits, archive and restore in `app/card/CardSheet.tsx` and
+- [x] 3. Apply to dates, labels, non-sensitive assignee edits, archive and restore in `app/card/CardSheet.tsx` and
       `CardActions.tsx`. Reuse `app/feedback.tsx` for undo: show the reversal immediately, send the inverse after
       success only, and never undo a later edit. Leave secret membership and cross-room moves server-confirmed.
 
@@ -255,14 +255,14 @@ and after acknowledgement, and a denied move. Reuse `tasks.test.ts` for server r
 
 ### UX-3. Navigation and card opening
 
-- [ ] 1. Reuse warm query results during background refresh. In `app/RoomTasks.tsx` replace the empty lazy fallback
+- [x] 1. Reuse warm query results during background refresh. In `app/RoomTasks.tsx` replace the empty lazy fallback
       with a lightweight, closable sheet showing the selected board summary. Start detail, comments and the lazy
       module together on open. In `app/card/CardSheet.tsx` render sections independently; never infer permissions
       from a summary. Keep direct URLs, Escape, ↑/↓ and phone layout working without loading TipTap in the shell.
-- [ ] 2. Adapt the hover/focus pattern from `usecase/akuntansi` (`ledger/app/peek.tsx`) for cards and frequent
+- [x] 2. Adapt the hover/focus pattern from `usecase/akuntansi` (`ledger/app/peek.tsx`) for cards and frequent
       in-app links. Share query keys and freshness with the destination. On touch, prepare on intentional press,
       not scrolling. Skip fresh/in-flight, offline and data-saver requests. No bulk prefetch, read marks or writes.
-- [ ] 3. Compare hits and unused requests. Only prepare one adjacent card after repeated keyboard navigation if
+- [x] 3. Compare hits and unused requests. Only prepare one adjacent card after repeated keyboard navigation if
       it improves measured opens. Check that speculative reads do not evict actually visited boards or chats offline.
 
 Exit: An uncached direct link has a usable loading panel; a warm return shows content on first paint. Rapid A → B
@@ -272,15 +272,15 @@ Tests: TC-UX-04. Check keyboard, pointer and touch, cold/warm, close before load
 
 ### UX-4. Chat, comments and retries
 
-- [ ] 1. Make retries safe first. Adapt `usecase/feedback`'s `clientId` pattern and tests. Append a plugin migration
+- [x] 1. Make retries safe first. Adapt `usecase/feedback`'s `clientId` pattern and tests. Append a plugin migration
       for nullable send IDs on `rt_messages` and `rt_comments`, unique per author and send ID in each table. Validate
       IDs at the route boundary. In `chat.ts` and `comments.ts`, inside the existing write transaction, check access
       and target before returning a prior ID; reject reuse across targets. Do not repeat mentions, activity or alerts.
       Return the correlation ID to the sender on reads so a socket-triggered GET can arrive before the POST response.
-- [ ] 2. In `app/chat/ChatView.tsx`, snapshot text, mentions and reply target, clear only the submitted draft and
+- [x] 2. In `app/chat/ChatView.tsx`, snapshot text, mentions and reply target, clear only the submitted draft and
       show a pending row. Accept consecutive sends without waiting. Reconcile by send ID then server ID, never text.
       Keep pending rows out of read receipts, paging cursors and IndexedDB. Preserve scroll when loading history.
-- [ ] 3. Apply the same send lifecycle to the shared composer in `app/card/CardParts.tsx`, replies and inline Balas.
+- [x] 3. Apply the same send lifecycle to the shared composer in `app/card/CardParts.tsx`, replies and inline Balas.
       Preserve rich text, parent and occurrence. Keep failed entries scoped to this user and thread in memory; retry
       with the same ID, not on reconnect. Preserve drafts on offline refusal. Show actual upload progress or pending
       state for files/voice; do not report success before upload or automatically replay uploads.
@@ -294,16 +294,16 @@ backup lock, reversed response order, navigation mid-send and an offline attempt
 
 ### UX-5. Feedback and continuity
 
-- [ ] 1. Apply the UX-2 pattern to cheers and notification reads in `app/Notifications.tsx`, `app/comm.ts` and
+- [x] 1. Apply the UX-2 pattern to cheers and notification reads in `app/Notifications.tsx`, `app/comm.ts` and
       `app/live.ts`. Reconcile list, unread-only view and bell against server counts; do not subtract twice or
       blindly retry a toggle. Replace fire-and-forget writes where rollback needs a result.
-- [ ] 2. In `app/RoomTasks.tsx`, `app/RoomWorkspace.tsx` and `app/nav.tsx`, restore per-room filters, board and
+- [x] 2. In `app/RoomTasks.tsx`, `app/RoomWorkspace.tsx` and `app/nav.tsx`, restore per-room filters, board and
       column scroll, and focus on return. Respect explicit URL view/card and browser history. Clear state on logout.
-- [ ] 3. Use existing page, feedback and sheet components. Keep prior content on refresh, skeletons only for missing
+- [x] 3. Use existing page, feedback and sheet components. Keep prior content on refresh, skeletons only for missing
       sections, local pending/error feedback instead of page locks or routine success toasts. Announce failures and
       retries accessibly. Target 100–150 ms for menus and 150–200 ms for sheets and moves, without delaying input;
       respect `prefers-reduced-motion` and preserve non-drag actions.
-- [ ] 4. Repeat the UX-1 baseline and record before/after results and request counts. Check keyboard, touch,
+- [x] 4. Repeat the UX-1 baseline and record before/after results and request counts. Check keyboard, touch,
       slow network, offline read-only preview and two-client agreement across the whole track.
 
 Exit: Returning to the board preserves context. Counts agree after rapid interactions and failure. Feedback and
@@ -312,9 +312,49 @@ warm navigation meet the timing targets with and without motion; no draft loss, 
 Tests: TC-UX-07, TC-UX-08. Check one/all read, a simultaneous incoming notification, failed cheer, browser Back,
 focus after closing a sheet and reduced motion. Repeat the earlier acceptance checks as regression coverage.
 
+#### UX-2–5 results (2026-12-17)
+
+Ego-browser, local production preview, same demo workspace, five warm runs per cell. Compare with the UX-1
+results above (dev, not the same build mode). Median/worst ms from input to the animation frame with the new
+DOM value; not INP. Open requires the actual checklist, not the loading panel. Send requires the message text.
+Frame is the first frame after input across all actions, not a measurement of physical display latency. ACK is
+the first write response across tick/move/send. Acknowledgement does not block the next action.
+
+| Width | Added ms | Open | Tick | Move | Chat | Send | Return | Frame | ACK |
+|---|---|---|---|---|---|---|---|---|---|
+| 1328 | 0 | 51/79 | 28/36 | 41/48 | 37/129 | 14/25 | 36/124 | 25/79 | 20/91 |
+| 1328 | 500 | 58/121 | 29/37 | 35/47 | 43/55 | 16/21 | 44/60 | 25/121 | 504/514 |
+| 1328 | 1000 | 81/93 | 43/50 | 45/49 | 50/54 | 17/24 | 53/110 | 32/93 | 1008/1019 |
+| 390 | 0 | 95/112 | 39/61 | 45/184 | 60/74 | 27/327 | 44/74 | 37/327 | 96/467 |
+| 390 | 500 | 61/159 | 34/41 | 32/39 | 35/87 | 15/18 | 34/38 | 24/159 | 507/525 |
+| 390 | 1000 | 85/116 | 50/73 | 58/114 | 57/144 | 21/77 | 32/81 | 32/116 | 1013/1037 |
+
+- Fresh document to board: 335/801 ms desktop/phone. First summary: 35/17 ms; first checklist: 165/95 ms.
+  Browser cache was not cleared. All 30 warm cycles completed; not every run was under 100 ms. Two phone batches
+  had incomplete network timing captures (0 ms: move, 500 ms: send). Repeated both whole batches with a longer
+  settle window; initial open medians were 128 and 59 ms. Worst initial chat time was 713 ms.
+- TC-UX-01/02: all 90 measured writes had four distinct follow-up GETs. No people/conversations after a tick,
+  no board after send. A second account reached both tabs in 344 ms. A missed change arrived on reconnect;
+  revocation closed the sheet and the next write returned 404. Navigation still checks auth and stale queries. Offline preview
+  kept the confirmed count during a pending tick, reopened the board/chat, and did not replay an offline draft.
+  Logout left zero stored rows; all rows after the switch belonged to the new account.
+- TC-UX-03: two fast ticks, calendar drag both ways, board drag, status, early/late undo, archive undo, labels,
+  assignments and a blocked move with rollback. Worker tests cover stale undo and rebasing over a newer edit.
+- TC-UX-04: hover then focus prepared four reads; opening the second card used two. No seen POST on intent.
+  No evidence for extra adjacent reads, so leave them off. Verified close during load, rapid A → B, denied
+  detail and a delayed comments response with the task already interactive.
+- TC-UX-05/06: group and private sends, next draft, identical text, file pending state, rich comments, replies,
+  inline Balas and separate recurring meetings. A local proxy replaced a committed 201 with a 503 and delayed
+  GETs: manual retry returned the same ID and one row. Worker tests cover permissions and single side effects;
+  send-store tests cover reversed replies and no automatic voice/file retry. History retained a 65 px offset.
+- TC-UX-07/08: blocked cheer rolled back, marking all read left a concurrent arrival unread. Verified browser Back,
+  filters, all four views, board scroll (580 px restored), keyboard, touch, 360/1328 px screenshots, 120 ms menu,
+  150 ms sheet and 0 ms reduced-motion sheet. The chat composer kept a draft typed during session revalidation.
+
 ## Progress log
 
 - 2026-12-16 — Planned Instant UX 1–5; implemented and measured UX-1 locally. Offline writes deferred.
+- 2026-12-17 — UX-1 committed as `0a373e457b`. Implemented and verified UX-2–5 (this commit); no deploy.
 
 ## Open questions
 

@@ -1,6 +1,6 @@
 // Types and input parsing for communication (phase 2): chats, announcements, documents and folders, notifications.
 // Shared by routes, server files, and the browser. Pure.
-import { NOTIFICATION_KINDS, positiveId, type Failure, type NotificationKind } from './contract'
+import { NOTIFICATION_KINDS, positiveId, sendId, type Failure, type NotificationKind } from './contract'
 import { idList, type CheerSummary, type FileInfo } from './contract-tasks'
 import type { CheckinSummary, EventOccurrence } from './contract-schedule'
 import { parseRich, type RichDoc, type RichText } from './richtext'
@@ -37,6 +37,8 @@ export type MessageKind = 'text' | 'file' | 'voice' | 'system'
 
 export type Message = {
   id: number
+  /** Correlation ID, visible only to the sender. */
+  clientId?: string
   kind: MessageKind
   text: string
   author: { id: number; fullName: string } | null
@@ -84,7 +86,7 @@ export type ConversationSummary = {
   unread: number
 }
 
-export type MessageInput = { text: string; replyToId: number | null; mentions: number[] }
+export type MessageInput = { text: string; replyToId: number | null; mentions: number[]; clientId?: string }
 
 export function messageInput(body: Record<string, unknown>): MessageInput | Failure {
   const text = textOf(body.text, COMM_LIMITS.message)
@@ -93,7 +95,9 @@ export function messageInput(body: Record<string, unknown>): MessageInput | Fail
   if (replyToId === undefined) return bad('Pesan yang dibalas tidak valid.')
   const mentions = body.mentions === undefined ? [] : idList(body.mentions, 50)
   if (!mentions) return bad('Sebutan tidak valid.')
-  return { text, replyToId, mentions }
+  const clientId = sendId(body.clientId)
+  if (typeof clientId === 'object') return clientId
+  return { text, replyToId, mentions, ...(clientId ? { clientId } : {}) }
 }
 
 /** The caption and options sent with a file or voice note (multipart fields). */
@@ -369,13 +373,13 @@ export type Notification = {
   read: boolean
 }
 
-export type NotificationPage = { items: Notification[]; unread: number; hasMore: boolean }
+export type NotificationPage = { items: Notification[]; unread: number; hasMore: boolean; through: number }
 
 // ---- Beranda ----
 
 /** Where an inline "Balas" goes: a comment thread (or a new comment) on an item, or a chat. */
 export type ReplyTarget =
-  | { type: 'comment'; targetType: 'card' | 'post' | 'doc'; targetId: number; parentId: number | null }
+  | { type: 'comment'; targetType: 'card' | 'post' | 'doc' | 'event' | 'checkin_answer'; targetId: number; parentId: number | null; occurrenceAt?: number | null }
   | { type: 'message'; conversationId: number; messageId: number }
 
 /** A mention or a reply to my comment that I have not answered. */
@@ -417,8 +421,13 @@ export type WeekPlan = {
 }
 
 /** The ids of a mark-read call. */
-export function notificationIds(body: Record<string, unknown>): number[] | 'all' | Failure {
-  if (body.all === true) return 'all'
+export type ReadSelection = number[] | 'all' | { through: number }
+export function notificationIds(body: Record<string, unknown>): ReadSelection | Failure {
+  if (body.all === true) {
+    if (body.through === undefined) return 'all'
+    const through = positiveId(body.through)
+    return through ? { through } : bad('Batas notifikasi tidak valid.')
+  }
   const ids = idList(body.ids, 200)
   return ids?.length ? ids : bad('Pilih notifikasi.')
 }

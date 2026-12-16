@@ -5,7 +5,9 @@ import type { Board, CardDetail, Comment } from './contract-tasks'
 import type { LiveEvent } from './realtime'
 import { call, ORIGIN } from '../../../tests/helpers'
 import { api, company, room, type Company, type Session } from './test-kit'
-import { exports } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
+import { runInDurableObject } from 'cloudflare:test'
+import { lockOf } from '@/server/db'
 
 // Phase 2: chats, announcements, documents, notifications, Beranda's sources, and what the sockets hear about them.
 
@@ -34,6 +36,137 @@ function uploadTo(session: Session, path: string, file: { name: string; type: st
   for (const [key, value] of Object.entries(fields)) form.set(key, value)
   return exports.default.fetch(new Request(ORIGIN + path, { method: 'POST', headers: { Origin: ORIGIN, Cookie: session.cookie }, body: form }))
 }
+
+describe('send IDs', () => {
+  it('deduplicates messages per actor, exposes IDs only to their sender, and notifies once', async () => {
+    const { people, chat } = await setup()
+    const clientId = crypto.randomUUID()
+    const input = { clientId, mentions: [people.member.id] }
+    const first = await send(people.contributor, chat, 'Sama', input)
+    const retry = await send(people.contributor, chat, 'Sama', input)
+    expect(first.status).toBe(201)
+    expect(first.body).toMatchObject({ clientId })
+    expect(retry.body).toEqual(first.body)
+    const distinct = await send(people.contributor, chat, 'Sama', { clientId: crypto.randomUUID() })
+    expect(distinct.body.id).not.toBe(first.body.id)
+    const otherActor = await send(people.member, chat, 'Sama', { clientId })
+    expect(otherActor.body.id).not.toBe(first.body.id)
+    expect((await page(people.contributor, chat)).body.messages.find(row => row.id === first.body.id)).toMatchObject({ clientId })
+    expect((await page(people.member, chat)).body.messages.find(row => row.id === first.body.id)).not.toHaveProperty('clientId')
+    expect((await notifications(people.member)).items.filter(row => row.kind === 'mention')).toHaveLength(1)
+    for (const invalid of ['', 'x', null, 12, 'a'.repeat(200)]) {
+      expect((await send(people.contributor, chat, 'Tidak terkirim', { clientId: invalid })).status).toBe(400)
+    }
+    expect((await page(people.contributor, chat)).body.messages).toHaveLength(3)
+  })
+
+  it('checks message targets, current room access, and direct-chat activity before acknowledging retries', async () => {
+    const { people, roomId, chat } = await setup()
+    const clientId = crypto.randomUUID()
+    const first = await send(people.member, chat, 'Awal', { clientId })
+    const next = (await send(people.manager, chat, 'Balas ini')).body.id
+    expect((await send(people.member, chat, 'Awal', { clientId, replyToId: next })).status).toBe(409)
+    const otherRoom = await room(people.manager, 'Lain', [people.member])
+    const otherChat = (await api<Room>(people.member, `/api/ruangtim/rooms/${otherRoom}`)).body.conversationId!
+    expect((await send(people.member, otherChat, 'Awal', { clientId })).status).toBe(409)
+    expect((await page(people.member, otherChat)).body.messages).toEqual([])
+    expect((await api(people.manager, `/api/ruangtim/rooms/${roomId}/members/${people.member.id}`, 'DELETE')).status).toBe(200)
+    expect((await send(people.member, chat, 'Awal', { clientId })).status).toBe(404)
+    const direct = (await api<{ id: number }>(people.contributor, '/api/ruangtim/conversations', 'POST', { userId: people.member.id })).body.id
+    const directId = crypto.randomUUID()
+    const sent = await send(people.contributor, direct, 'Pribadi', { clientId: directId })
+    expect((await send(people.contributor, direct, 'Pribadi', { clientId: directId })).body).toEqual(sent.body)
+    expect((await notifications(people.member)).items.filter(row => row.kind === 'direct')).toHaveLength(1)
+    expect((await api(people.owner, `/api/admin/ruangtim/members/${people.member.id}`, 'PATCH', { active: false })).status).toBe(200)
+    expect((await send(people.contributor, direct, 'Pribadi', { clientId: directId })).status).toBe(409)
+    expect((await send(people.member, chat, 'Awal', { clientId })).status).toBe(401)
+    expect(first.body.id).toBeGreaterThan(0)
+  })
+
+  it('deduplicates comments and replies without repeating activity or notifications, and checks target access', async () => {
+    const { people, roomId } = await setup()
+    const post = (await api<{ id: number }>(people.manager, '/api/ruangtim/posts', 'POST', { roomId, title: 'Diskusi' })).body.id
+    const path = `/api/ruangtim/posts/${post}/comments`
+    const clientId = crypto.randomUUID()
+    const input = { clientId, content: doc('Cek ', { id: people.member.id, label: 'Budi' }) }
+    const first = await api(people.contributor, path, 'POST', input)
+    expect(first.status).toBe(201)
+    expect(first.body).toMatchObject({ clientId })
+    const db = env.DB.get(env.DB.idFromName('main'))
+    const activityCount = () => runInDurableObject(db, (_, state) => state.storage.sql.exec<{ n: number }>("SELECT count(*) AS n FROM rt_activity WHERE action = 'comment.create'").one().n)
+    const activity = await activityCount()
+    expect((await api(people.contributor, path, 'POST', input)).body).toEqual(first.body)
+    expect(await activityCount()).toBe(activity)
+    expect((await notifications(people.member)).items.filter(row => row.kind === 'mention')).toHaveLength(1)
+    const replyId = crypto.randomUUID()
+    const reply = { clientId: replyId, content: doc('Balas'), parentId: first.body.id }
+    const sentReply = await api(people.member, path, 'POST', reply)
+    expect((await api(people.member, path, 'POST', reply)).body).toEqual(sentReply.body)
+    expect((await api(people.member, path, 'POST', { ...reply, parentId: null })).status).toBe(409)
+    expect((await api(people.contributor, path, 'POST', { ...input, clientId: crypto.randomUUID() })).body.id).not.toBe(first.body.id)
+    const own = (await api<Comment[]>(people.contributor, path)).body
+    expect(own).toHaveLength(2)
+    expect(own[0]).toMatchObject({ clientId })
+    expect(own[0]!.replies).toHaveLength(1)
+    expect(own[0]!.replies[0]).not.toHaveProperty('clientId')
+    expect((await api<Comment[]>(people.member, path)).body[0]!.replies[0]).toMatchObject({ clientId: replyId })
+    expect((await notifications(people.contributor)).items.filter(row => row.kind === 'reply')).toHaveLength(1)
+    expect((await api(people.member, `/api/ruangtim/comments/${sentReply.body.id}`, 'DELETE')).status).toBe(200)
+    expect((await api(people.member, path, 'POST', reply)).status).toBe(404)
+    expect((await api<Comment[]>(people.member, path)).body[0]!.replies).toEqual([])
+    const other = (await api<{ id: number }>(people.manager, '/api/ruangtim/docs', 'POST', { roomId, title: 'Lain' })).body.id
+    expect((await api(people.contributor, `/api/ruangtim/docs/${other}/comments`, 'POST', input)).status).toBe(409)
+    for (const invalid of ['', 'x', null, 12]) expect((await api(people.contributor, path, 'POST', { ...input, clientId: invalid })).status).toBe(400)
+    expect((await api(people.manager, `/api/ruangtim/posts/${post}`, 'PATCH', { secret: true, recipientIds: [people.member.id] })).status).toBe(200)
+    expect((await api(people.contributor, path, 'POST', input)).status).toBe(404)
+  })
+
+  it('keeps event occurrences separate and preserves their inline reply destination', async () => {
+    const { people, roomId } = await setup()
+    const startsAt = Date.UTC(2027, 0, 4, 3)
+    const nextAt = startsAt + 7 * 86_400_000
+    const created = await api<{ id: number }>(people.manager, '/api/ruangtim/events', 'POST', {
+      roomId, title: 'Rapat', startsAt, endsAt: startsAt + 3_600_000,
+      repeat: { freq: 'weekly', days: [0], until: null, count: null },
+    })
+    expect(created.status).toBe(201)
+    const path = `/api/ruangtim/events/${created.body.id}/comments`
+    const input = { clientId: crypto.randomUUID(), content: doc('Agenda ', { id: people.member.id, label: 'Budi' }) }
+    const first = await api(people.contributor, `${path}?at=${startsAt}`, 'POST', input)
+    expect(first.status).toBe(201)
+    expect((await api(people.contributor, `${path}?at=${startsAt}`, 'POST', input)).body).toEqual(first.body)
+    expect((await api(people.contributor, `${path}?at=${nextAt}`, 'POST', input)).status).toBe(409)
+    expect((await api(people.contributor, `${path}?at=${startsAt + 1}`, 'POST', input)).status).toBe(400)
+    expect((await api<Comment[]>(people.contributor, `${path}?at=${nextAt}`)).body).toEqual([])
+    expect((await api<HomeFeed>(people.member, '/api/ruangtim/home')).body.mentions[0]!.reply).toMatchObject({
+      type: 'comment', targetType: 'event', targetId: created.body.id, parentId: first.body.id, occurrenceAt: startsAt,
+    })
+    expect((await api(people.manager, `/api/ruangtim/comments/${first.body.id}`, 'DELETE')).status).toBe(200)
+    expect((await api(people.contributor, `${path}?at=${startsAt}`, 'POST', input)).status).toBe(404)
+    expect((await api<Comment[]>(people.contributor, `${path}?at=${startsAt}`)).body).toEqual([])
+  })
+
+  it('does not acknowledge or duplicate sends while the backup write lock is held', async () => {
+    const { people, chat } = await setup()
+    const clientId = crypto.randomUUID()
+    const first = await send(people.member, chat, 'Simpan', { clientId })
+    const db = env.DB.get(env.DB.idFromName('main'))
+    const retry = await runInDurableObject(db, async instance => {
+      const held = await lockOf(instance).acquire()
+      if ('error' in held) throw new Error(held.error)
+      let acknowledged = false
+      const pending = (instance as unknown as typeof db).ruangtimSendMessage(people.member.id, chat, { text: 'Simpan', replyToId: null, mentions: [], clientId })
+        .then(result => { acknowledged = true; return result })
+      try {
+        await Promise.resolve()
+        expect(acknowledged).toBe(false)
+      } finally { held.release() }
+      return pending
+    })
+    expect(retry).toEqual(first.body)
+    expect((await page(people.member, chat)).body.messages).toHaveLength(1)
+  })
+})
 
 describe('room chat', () => {
   it('lets room members talk, reply, edit, delete, and cheer; others get 404', async () => {
@@ -239,6 +372,24 @@ describe('documents and files', () => {
 })
 
 describe('notifications and Beranda', () => {
+  it('keeps a newer notification unread and sets a reaction only once across repeated intents', async () => {
+    const { people, roomId } = await setup()
+    const board = (await api<Board>(people.manager, `/api/ruangtim/rooms/${roomId}/board`)).body
+    const create = (name: string) => api<{ id: number }>(people.manager, '/api/ruangtim/cards', 'POST', { listId: board.lists[0]!.id, name, memberIds: [people.member.id] })
+    const first = await create('Denah')
+    const { through } = await notifications(people.member)
+    await create('Brief')
+    const path = '/api/ruangtim/notifications/read'
+    expect((await api(people.member, path, 'POST', { all: true, through: -1 })).status).toBe(400)
+    await api(people.member, path, 'POST', { all: true, through })
+    const page = await notifications(people.member)
+    expect(page.unread).toBe(1)
+    expect(page.items[0]).toMatchObject({ read: false, text: expect.stringContaining('Brief') })
+    const set = (on: unknown) => api(people.member, '/api/ruangtim/cheers', 'POST', { targetType: 'card', targetId: first.body.id, content: 'Bagus', on })
+    expect((await set('yes')).status).toBe(400)
+    for (const on of [true, true, false, false]) expect((await set(on)).body).toEqual({ on })
+    expect((await notifications(people.manager)).items.filter(n => n.kind === 'cheer')).toHaveLength(1)
+  })
   it('tells people about assignments, mentions, replies, and cheers, unless they turned a kind off', async () => {
     const { people, roomId } = await setup()
     const board = (await api<Board>(people.manager, `/api/ruangtim/rooms/${roomId}/board`)).body

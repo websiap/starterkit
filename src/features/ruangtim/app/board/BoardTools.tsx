@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 // What sits around the board: the filter dialog, the archive pages, a list's menu, "+ List", and "+ Buat tugas".
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Archive, Circle, CircleCheck, CircleX, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -13,10 +12,10 @@ import { Label as FieldLabel } from '@/ui/components/label'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
 import { cn } from '@/ui/utils'
-import { LIST_TYPE_LABELS, LIST_TYPES, type ArchivedCard, type ArchivedList, type BoardList, type CardSummary, type Label, type ListType } from '../../contract-tasks'
+import { LIST_TYPE_LABELS, LIST_TYPES, type BoardList, type CardSummary, type Label, type ListType } from '../../contract-tasks'
 import { undoToast } from '../feedback'
 import { dateFormat, dayKey, dueState } from '../format'
-import { act, roomKey } from '../tasks'
+import { act, roomKey, useArchive } from '../tasks'
 import { LabelChip } from './CardTile'
 
 // ---- Filter ----
@@ -92,9 +91,7 @@ export function ArchiveDialog({ roomId, kind, open, onOpenChange, canRestoreList
   onOpenCard: (id: number) => void
 }) {
   const [q, setQ] = useState('')
-  const { data = [], isFetching } = useQuery<(ArchivedCard | ArchivedList)[]>({
-    queryKey: [`${roomKey(roomId)}/archive?type=${kind}&q=${encodeURIComponent(q.trim())}`], enabled: open,
-  })
+  const { data = [], isFetching } = useArchive(roomId, kind, q, open)
   const date = dateFormat(timeZone)
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">

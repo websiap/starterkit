@@ -65,7 +65,7 @@ export function CardTile({ card, labels, people, timeZone, selected = false, dra
   ref?: Ref<HTMLDivElement>
 } & HTMLAttributes<HTMLDivElement>) {
   const cardLabels = card.labels.map(id => labels.get(id)).filter((label): label is Label => !!label)
-  return <div ref={ref} {...props} className={cn('group cursor-pointer overflow-hidden rounded-lg border bg-card text-left shadow-xs transition-shadow hover:border-primary/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-ring',
+  return <div ref={ref} {...props} data-card-id={card.id} className={cn('group cursor-pointer overflow-hidden rounded-lg border bg-card text-left shadow-xs transition-shadow hover:border-primary/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-ring',
     selected && 'border-primary ring-1 ring-primary', dragging && 'opacity-40', className)}>
     {card.cover !== null && <img src={fileUrl(card.cover)} alt="" loading="lazy" className="h-28 w-full object-cover" />}
     <div className="space-y-1.5 p-2.5">
