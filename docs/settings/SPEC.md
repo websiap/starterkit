@@ -76,12 +76,12 @@ declare module '@/features/settings/define' {
 |---|---|---|
 | `section` | yes | Section id |
 | `type` | yes | One of the types below |
-| `label` | yes | Indonesian UI label |
+| `label` | yes | UI label in the app's language (the starter's: `t('...')`, `src/locale/index.ts`) |
 | `description` | no | Help text under the input |
 | `default` | yes, except `secret` | Value used while no valid row exists |
 | `public` | no, default `false` | Readable without login. Not allowed on `secret` (type error) |
 | `hidden` | no, default `false` | Not shown in the form. Still readable by the server |
-| `validate` | no | `(value) => string \| null`. Extra rule after the built-in checks. Returns an Indonesian error message or `null` |
+| `validate` | no | `(value) => string \| null`. Extra rule after the built-in checks. Returns an error message in the app's language or `null` |
 
 ### Types and built-in validation
 

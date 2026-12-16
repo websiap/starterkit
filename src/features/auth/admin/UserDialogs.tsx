@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { request } from '@/ui/shared'
 import { NewPasswordField } from '@/ui/NewPasswordField'
 import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, secretLabel, secretWord } from '@/app.config'
+import { t } from '@/locale'
+import { rich } from '@/ui/rich'
 
 type Done = (message: string) => void
 
@@ -27,7 +29,7 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
     if (busy) return
     setBusy(true); setError('')
     try { await onSubmit(new FormData(event.currentTarget)) }
-    catch (error) { setError(error instanceof Error ? error.message : 'Gagal menyimpan.'); setBusy(false) }
+    catch (error) { setError(error instanceof Error ? error.message : t('Gagal menyimpan.')); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
     <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus() }}>
@@ -36,7 +38,7 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
         <fieldset disabled={busy} className="grid gap-4">{children}</fieldset>
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('Batal')}</Button>
           <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy || !canSubmit}>{busy ? busyLabel : submit}</Button>
         </DialogFooter>
       </form>
@@ -47,53 +49,53 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
 export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { adminOnly?: boolean; onClose: () => void; onDone: Done }) {
   const [login, setLogin] = useState('')
   const [role, setRole] = useState<AuthRole>(adminOnly ? 'admin' : 'member')
-  return <FormDialog title={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} description={`Akun baru memakai ${secretWord(role)} sementara yang wajib diganti saat masuk pertama kali.`}
-    submit={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} busyLabel="Menambah…" onClose={onClose}
+  return <FormDialog title={adminOnly ? t('Tambah admin') : t('Tambah pengguna')} description={t('Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.', { word: secretWord(role) })}
+    submit={adminOnly ? t('Tambah admin') : t('Tambah pengguna')} busyLabel={t('Menambah…')} onClose={onClose}
     onSubmit={async (data) => {
-      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role, display_name: data.get('display_name') })
-      onDone(`Pengguna ${data.get('username')} ditambahkan.`)
+      await request('/api/admin/users', 'POST', { username: String(data.get('username')), password: data.get('password'), role, display_name: data.get('display_name') })
+      onDone(t('Pengguna {username} ditambahkan.', { username: String(data.get('username')) }))
     }}>
     <div className="space-y-2">
-      <Label htmlFor="new-display-name">Nama (opsional)</Label>
+      <Label htmlFor="new-display-name">{t('Nama (opsional)')}</Label>
       <Input id="new-display-name" name="display_name" maxLength={200} autoComplete="off" />
     </div>
     <div className="space-y-2">
       {LOGIN === 'email' ? <>
-        <Label htmlFor="new-username">Email</Label>
+        <Label htmlFor="new-username">{t('Email')}</Label>
         <Input id="new-username" name="username" type="email" required maxLength={254} autoComplete="off" onChange={(event) => setLogin(event.target.value)} />
       </> : <>
         <Label htmlFor="new-username">{USERNAME_LABEL}</Label>
         <Input id="new-username" name="username" required inputMode={PROJECT.username?.inputMode} autoComplete="off" aria-describedby="new-username-help" onChange={(event) => setLogin(event.target.value)}
           {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[a-z0-9_\\-]{3,40}' }} />
-        <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? '3–40 karakter: huruf kecil, angka, _ atau -.'}</p>
+        <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? t('3–40 karakter: huruf kecil, angka, _ atau -.')}</p>
       </>}
     </div>
     {!adminOnly && <div className="space-y-2">
-      <Label htmlFor="new-role">Peran</Label>
+      <Label htmlFor="new-role">{t('Peran')}</Label>
       <Select name="role" value={role} onValueChange={(value) => setRole(value as AuthRole)}>
         <SelectTrigger id="new-role" className="w-full"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
+        <SelectContent><SelectItem value="member">{t('Member')}</SelectItem><SelectItem value="admin">{t('Admin')}</SelectItem></SelectContent>
       </Select>
     </div>}
     <div className="space-y-2">
-      <Label htmlFor="new-password">{secretLabel(role)} sementara</Label>
-      <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint="Pengguna wajib menggantinya saat masuk pertama kali." />
+      <Label htmlFor="new-password">{t('{label} sementara', { label: secretLabel(role) })}</Label>
+      <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint={t('Pengguna wajib menggantinya saat masuk pertama kali.')} />
     </div>
   </FormDialog>
 }
 
 /** The name shown instead of the login name. Its owner may change it on their profile. */
 export function RenameUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
-  return <FormDialog title={`Ubah nama ${user.display_name || user.username}`} description={`Nama yang tampil di aplikasi. Pengguna tetap masuk dengan ${user.username}.`}
-    submit="Simpan nama" busyLabel="Menyimpan…" onClose={onClose}
+  return <FormDialog title={t('Ubah nama {name}', { name: user.display_name || user.username })} description={t('Nama yang tampil di aplikasi. Pengguna tetap masuk dengan {username}.', { username: user.username })}
+    submit={t('Simpan nama')} busyLabel={t('Menyimpan…')} onClose={onClose}
     onSubmit={async (data) => {
       await request(`/api/admin/users/${user.id}`, 'PUT', { display_name: data.get('display_name') })
-      onDone(`Nama ${user.username} disimpan.`)
+      onDone(t('Nama {username} disimpan.', { username: user.username }))
     }}>
     <div className="space-y-2">
-      <Label htmlFor="display-name">Nama</Label>
+      <Label htmlFor="display-name">{t('Nama')}</Label>
       <Input id="display-name" name="display_name" defaultValue={user.display_name} maxLength={200} autoComplete="off" aria-describedby="display-name-help" />
-      <p id="display-name-help" className="text-xs text-muted-foreground">Kosongkan untuk menampilkan {user.username}.</p>
+      <p id="display-name-help" className="text-xs text-muted-foreground">{t('Kosongkan untuk menampilkan {username}.', { username: user.username })}</p>
     </div>
   </FormDialog>
 }
@@ -113,17 +115,17 @@ export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRol
   const pin = pinOf(role)
   const [word, label] = [secretWord(role), secretLabel(role)]
   const name = user.display_name || user.username
-  return <FormDialog title={newRole ? `Ubah peran ${name} ke ${newRole === 'admin' ? 'Admin' : 'Member'}` : `Reset ${word} ${name}`} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `Peran ini masuk dengan ${word}. `}{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.</>}
-    submit={newRole ? 'Ubah peran' : `Reset ${word}`} busyLabel="Menyimpan…" onClose={onClose}
+  return <FormDialog title={newRole ? t('Ubah peran {name} ke {role}', { name, role: newRole === 'admin' ? t('Admin') : t('Member') }) : t('Reset {word} {name}', { word, name })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `${t('Peran ini masuk dengan {word}.', { word })} `}{t('{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.', { label })}</>}
+    submit={newRole ? t('Ubah peran') : t('Reset {word}', { word })} busyLabel={t('Menyimpan…')} onClose={onClose}
     onSubmit={async (data) => {
       await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password'), ...(newRole ? { role: newRole } : {}) })
-      onDone(newRole ? `Peran ${name} diubah ke ${newRole === 'admin' ? 'Admin' : 'Member'}.` : `${label} ${name} direset.`)
+      onDone(newRole ? t('Peran {name} diubah ke {role}.', { name, role: newRole === 'admin' ? t('Admin') : t('Member') }) : t('{label} {name} direset.', { label, name }))
     }}>
     <div className="space-y-2">
-      <Label htmlFor="reset-password">{label} sementara baru</Label>
+      <Label htmlFor="reset-password">{t('{label} sementara baru', { label })}</Label>
       <NewPasswordField pin={pin} id="reset-password" name="password" required login={user.username} reveal={generated} value={password} onChange={(event) => setPassword(event.target.value)}
-        hint="Pengguna wajib menggantinya saat masuk berikutnya." />
-      <Button type="button" variant="outline" onClick={() => { setPassword(pin ? randomPin(pin) : crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>Generate acak</Button>
+        hint={t('Pengguna wajib menggantinya saat masuk berikutnya.')} />
+      <Button type="button" variant="outline" onClick={() => { setPassword(pin ? randomPin(pin) : crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>{t('Generate acak')}</Button>
     </div>
   </FormDialog>
 }
@@ -131,14 +133,14 @@ export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRol
 /** Deleting is permanent and removes the user's data too, so the username must be typed. */
 export function DeleteUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
   const [typed, setTyped] = useState('')
-  return <FormDialog title={`Hapus ${user.display_name || user.username} secara permanen?`} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}Semua data dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan.</>}
-    submit="Hapus pengguna" busyLabel="Menghapus…" destructive canSubmit={typed === user.username} onClose={onClose}
+  return <FormDialog title={t('Hapus {name} secara permanen?', { name: user.display_name || user.username })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{t('Semua data dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan.')}</>}
+    submit={t('Hapus pengguna')} busyLabel={t('Menghapus…')} destructive canSubmit={typed === user.username} onClose={onClose}
     onSubmit={async () => {
       await request(`/api/admin/users/${user.id}`, 'DELETE')
-      onDone(`Pengguna ${user.display_name || user.username} dihapus.`)
+      onDone(t('Pengguna {name} dihapus.', { name: user.display_name || user.username }))
     }}>
     <div className="space-y-2">
-      <Label htmlFor="confirm-username">Ketik <strong>{user.username}</strong> untuk konfirmasi</Label>
+      <Label htmlFor="confirm-username">{rich('Ketik {username} untuk konfirmasi', { username: <strong>{user.username}</strong> })}</Label>
       <Input id="confirm-username" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
     </div>
   </FormDialog>
