@@ -5,9 +5,10 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **Instant UX (2026-12-17):** UX-1 (`0a373e457b`) and UX-2–5 complete locally. Not pushed or deployed.
-  Typecheck, starter guard, production build and 215 tests in 23 files (Ruang Tim + backup lock) passed. No full
-  starter suite run. See `PLAN.md` for TC-UX-01–08, benchmark data and outliers. Isolated `.wrangler/state-ux1`
+- **Installer release `ruangtim/v0.5.0` (2026-12-17):** `websiap/starterkit`, `usecase/ruangtim`. Includes UX-1
+  (`0a373e457b`), UX-2–5 (`5451c0e7c1`) and the starter locale merge (`184686439e`). No Worker deployment.
+  Release gates: typecheck, full Worker suite and installer build with `/api/version` smoke test. See `PLAN.md`
+  for TC-UX-01–08, benchmark data and outliers. Isolated `.wrangler/state-ux1`
   contains local sample and QA writes; dev, preview and test proxy stopped. No edits to the starter.
 
 - **Sample data (2026-12-12)** is done and pushed:
@@ -355,7 +356,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Next
 
-[Instant UX](PLAN.md#instant-ux) has no remaining implementation steps. Before an authorized rollout, review
+[Instant UX](PLAN.md#instant-ux) has no remaining implementation steps. Before a separately authorized deployment, review
 `ruangtim_0008_send_ids` (nullable sender IDs and unique indexes). No offline write queue. `app/task-edits.ts`
 projects pending changes; `app/send-store.ts` retains retries only in memory. `app/navigation.ts` holds per-room
 continuity. Keep access and session resets in `app/offline.ts` in sync with any future local state.
