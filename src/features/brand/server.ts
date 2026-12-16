@@ -4,6 +4,7 @@ import { validateSetting } from '@/features/settings/contract'
 import { registry } from '@/features/settings/registry'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { ICON_NAMES, OPTION_KEYS, type BrandOptions, type IconName, type ImageType, type LogoKind } from './contract'
+import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -49,7 +50,7 @@ export function removePart(storage: Storage, part: BrandPart, actorId: number) {
 
 /** Saves the options of "Logo & aplikasi". Nothing is written when one is invalid; `errors` is keyed by field. */
 export function saveOptions(storage: Storage, actorId: number, input: unknown): { options: BrandOptions } | { errors: Record<string, string> } {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return { errors: { form: 'Permintaan tidak valid.' } }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { errors: { form: t('Permintaan tidak valid.') } }
   const options = {} as BrandOptions
   const errors: Record<string, string> = {}
   for (const [field, key] of Object.entries(OPTION_KEYS) as [keyof BrandOptions, (typeof OPTION_KEYS)[keyof BrandOptions]][]) {
