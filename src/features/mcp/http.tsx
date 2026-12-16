@@ -8,6 +8,7 @@ import { consentLines, tools } from '@/server/tools'
 import type { Env } from '@/server/types'
 import { presetByClientId } from './clients'
 import { ConsentPage, NoticePage } from './consent'
+import { t } from '@/locale'
 
 // The OAuth endpoints and discovery documents (docs/mcp/SPEC.md 6 and 7.1). Mounted by src/index.tsx before the page
 // middleware and the renderer, so a protocol response never becomes an HTML page or waits for the public settings. The
@@ -29,7 +30,7 @@ async function formOf(c: Context<Env>): Promise<Record<string, string> | null> {
 const oauthError = (c: Context<Env>, status: 400 | 404 | 413 | 429 | 503, error: string, description?: string, headers: Record<string, string> = NO_STORE) =>
   c.json({ error, ...(description ? { error_description: description } : {}) }, status, headers)
 
-const tooLarge = bodyLimit({ maxSize: 16 * 1024, onError: c => oauthError(c, 413, 'invalid_request', 'Permintaan terlalu besar.') })
+const tooLarge = bodyLimit({ maxSize: 16 * 1024, onError: c => oauthError(c, 413, 'invalid_request', t('Permintaan terlalu besar.')) })
 
 /** Adds CORS headers for a browser-based client (the Inspector): only the origins of the allowed clients' redirects, never a wildcard. */
 function allowOrigin(c: Context<Env>, origins: readonly string[], preflight = false) {
@@ -104,33 +105,33 @@ mcpHttp.get('/oauth/authorize', c => unlessBusy(c, async () => {
   const url = new URL(c.req.url)
   const result = await database(c.env).mcpAuthorize(clientKey(c), sessionToken(c), url.search)
   switch (result.status) {
-    case 'disabled': return notice(c, 404, 'Tidak tersedia', 'Akses MCP tidak aktif di situs ini.')
-    case 'forbidden': return notice(c, 403, 'Khusus administrator', 'Akses MCP di situs ini hanya untuk administrator.')
-    case 'invalid': return notice(c, 400, 'Permintaan tidak valid', 'Klien atau alamat callback tidak dikenal. Mulai lagi dari aplikasi yang meminta akses.')
-    case 'rate_limited': return notice(c, 429, 'Terlalu banyak permintaan', 'Coba lagi sebentar.')
-    case 'busy': return notice(c, 503, 'Sedang sibuk', 'Terlalu banyak permintaan akses yang menunggu. Coba lagi sebentar.')
+    case 'disabled': return notice(c, 404, t('Tidak tersedia'), t('Akses MCP tidak aktif di situs ini.'))
+    case 'forbidden': return notice(c, 403, t('Khusus administrator'), t('Akses MCP di situs ini hanya untuk administrator.'))
+    case 'invalid': return notice(c, 400, t('Permintaan tidak valid'), t('Klien atau alamat callback tidak dikenal. Mulai lagi dari aplikasi yang meminta akses.'))
+    case 'rate_limited': return notice(c, 429, t('Terlalu banyak permintaan'), t('Coba lagi sebentar.'))
+    case 'busy': return notice(c, 503, t('Sedang sibuk'), t('Terlalu banyak permintaan akses yang menunggu. Coba lagi sebentar.'))
     case 'redirect': return c.redirect(result.url, 302)
     case 'login': return c.redirect(`/login?${new URLSearchParams({ next: url.pathname + url.search })}`)
     case 'password': return c.redirect('/password')
     case 'consent': return page(c, 200, <ConsentPage nonce={result.nonce} client={presetByClientId(result.clientId)?.name ?? result.clientId} redirectOrigin={result.redirectOrigin} lines={consentLines(tools, result.scopes, result.role)} account={result.account} />)
   }
-}, c => notice(c, 503, 'Sedang sibuk', BUSY_MESSAGE)))
+}, c => notice(c, 503, t('Sedang sibuk'), BUSY_MESSAGE)))
 
 mcpHttp.post('/oauth/authorize', tooLarge, c => unlessBusy(c, async () => {
-  if (c.req.header('Origin') !== new URL(c.req.url).origin) return notice(c, 403, 'Ditolak', 'Permintaan harus berasal dari situs ini.')
+  if (c.req.header('Origin') !== new URL(c.req.url).origin) return notice(c, 403, t('Ditolak'), t('Permintaan harus berasal dari situs ini.'))
   const fields = await formOf(c)
   const decision = fields?.decision
-  if (!fields || (decision !== 'approve' && decision !== 'deny')) return notice(c, 400, 'Permintaan tidak valid', 'Pilih Izinkan atau Tolak.')
+  if (!fields || (decision !== 'approve' && decision !== 'deny')) return notice(c, 400, t('Permintaan tidak valid'), t('Pilih Izinkan atau Tolak.'))
   const result = await database(c.env).mcpDecide(sessionToken(c), fields.nonce, decision === 'approve')
   if (result.status === 'redirect') return c.redirect(result.url, 303)
   return result.status === 'disabled'
-    ? notice(c, 404, 'Tidak tersedia', 'Akses MCP tidak aktif di situs ini.')
-    : notice(c, 400, 'Permintaan kedaluwarsa', 'Permintaan ini sudah dipakai, kedaluwarsa, atau bukan milik sesi Anda. Mulai lagi dari aplikasi yang meminta akses.')
-}, c => notice(c, 503, 'Sedang sibuk', BUSY_MESSAGE)))
+    ? notice(c, 404, t('Tidak tersedia'), t('Akses MCP tidak aktif di situs ini.'))
+    : notice(c, 400, t('Permintaan kedaluwarsa'), t('Permintaan ini sudah dipakai, kedaluwarsa, atau bukan milik sesi Anda. Mulai lagi dari aplikasi yang meminta akses.'))
+}, c => notice(c, 503, t('Sedang sibuk'), BUSY_MESSAGE)))
 
 // Registration, for a client that registers itself (Gemini): JSON in, the preset's fixed client ID out. Nothing is stored.
 mcpHttp.post('/oauth/register', tooLarge, c => unlessBusy(c, async () => {
-  if (!c.req.header('Content-Type')?.startsWith('application/json')) return oauthError(c, 400, 'invalid_client_metadata', 'Gunakan application/json.')
+  if (!c.req.header('Content-Type')?.startsWith('application/json')) return oauthError(c, 400, 'invalid_client_metadata', t('Gunakan application/json.'))
   const body = await c.req.json().catch(() => null)
   const result = await database(c.env).mcpRegister(clientKey(c), body)
   allowOrigin(c, await originsOf(c))
@@ -141,7 +142,7 @@ mcpHttp.post('/oauth/register', tooLarge, c => unlessBusy(c, async () => {
 // Tokens and revocation: form-encoded, no cookies, public clients.
 mcpHttp.post('/oauth/token', tooLarge, c => unlessBusy(c, async () => {
   const fields = await formOf(c)
-  if (!fields) return oauthError(c, 400, 'invalid_request', 'Gunakan application/x-www-form-urlencoded tanpa parameter ganda.')
+  if (!fields) return oauthError(c, 400, 'invalid_request', t('Gunakan application/x-www-form-urlencoded tanpa parameter ganda.'))
   const result = await database(c.env).mcpToken(clientKey(c), fields)
   allowOrigin(c, await originsOf(c))
   if (result.ok) return c.json(result.body, 200, NO_STORE)
@@ -150,10 +151,10 @@ mcpHttp.post('/oauth/token', tooLarge, c => unlessBusy(c, async () => {
 
 mcpHttp.post('/oauth/revoke', tooLarge, c => unlessBusy(c, async () => {
   const fields = await formOf(c)
-  if (!fields) return oauthError(c, 400, 'invalid_request', 'Gunakan application/x-www-form-urlencoded tanpa parameter ganda.')
+  if (!fields) return oauthError(c, 400, 'invalid_request', t('Gunakan application/x-www-form-urlencoded tanpa parameter ganda.'))
   const { retryAfter: wait } = await database(c.env).mcpRevokeToken(clientKey(c), fields.token, fields.client_id)
   allowOrigin(c, await originsOf(c))
-  return wait === null ? c.body(null, 200, NO_STORE) : oauthError(c, 429, 'temporarily_unavailable', 'Terlalu banyak permintaan.', retryAfter(wait))
+  return wait === null ? c.body(null, 200, NO_STORE) : oauthError(c, 429, 'temporarily_unavailable', t('Terlalu banyak permintaan.'), retryAfter(wait))
 }, c => oauthError(c, 503, 'temporarily_unavailable', BUSY_MESSAGE, retryAfter(5))))
 
 // Preflight for browser-based clients, and a JSON 405 for any other method on these exact paths.
@@ -163,4 +164,4 @@ for (const path of ['/.well-known/oauth-protected-resource/mcp', '/.well-known/o
 for (const [path, allow] of [['/.well-known/oauth-protected-resource/mcp', 'GET, OPTIONS'], ['/.well-known/oauth-authorization-server', 'GET, OPTIONS'], ['/oauth/register', 'POST, OPTIONS'], ['/oauth/token', 'POST, OPTIONS'], ['/oauth/revoke', 'POST, OPTIONS']] as const) {
   mcpHttp.all(path, c => c.json({ error: 'method_not_allowed' }, 405, { Allow: allow }))
 }
-mcpHttp.all('/oauth/authorize', (c) => { c.header('Allow', 'GET, POST'); return notice(c, 405, 'Metode tidak didukung', 'Gunakan GET atau POST.') })
+mcpHttp.all('/oauth/authorize', (c) => { c.header('Allow', 'GET, POST'); return notice(c, 405, t('Metode tidak didukung'), t('Gunakan GET atau POST.')) })
