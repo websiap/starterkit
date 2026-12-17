@@ -8,10 +8,10 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - **Repository/branch:** `websiap/starterkit`, branch `usecase/ruangtim`, worktree
   `/Users/fadlee/Projects/websiap-starterkit-ruangtim` (tracks `origin/usecase/ruangtim`). The starter's
   checkout is `/Users/fadlee/Projects/websiap-starterkit` on `main`; starter changes belong there.
-- **Latest release:** lightweight tag `ruangtim/v0.6.2` on the commit that records it: the label management card in
-  Pengaturan ruang, on top of `ruangtim/v0.6.1` (inline pending dots, instant labels) and `ruangtim/v0.6.0`
+- **Latest release:** lightweight tag `ruangtim/v0.6.3` on the commit that records it: the steady "Terakhir dibuka"
+  list, on top of `ruangtim/v0.6.2` (label management in Pengaturan ruang), `ruangtim/v0.6.1` (inline pending dots, instant labels) and `ruangtim/v0.6.0`
   (Instant create follow-up, starter PR #27). No Worker deployment.
-- **After v0.6.2 (not released):** "Terakhir dibuka" in the sidebar keeps its order when a listed room is clicked
+- **In v0.6.3:** "Terakhir dibuka" in the sidebar keeps its order when a listed room is clicked
   (`app/recent.ts`), and favorites no longer use up its five places (20 recent rooms are stored, 5 shown).
 - **Earlier work:** the Instant create follow-up is complete, merged with the latest starter branch and
   released as `ruangtim/v0.6.0`. It covers all Ruang Tim create triggers, including quick-add cards, lists,
@@ -46,7 +46,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Next
 
-- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.2`
+- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.3`
   is the latest tag. The next action is the user's call: deploy the Worker when separately authorised, or start a new feature/spec.
 - Before any production deploy, review the new server migrations `ruangtim_0008_send_ids` and
   `ruangtim_0009_task_create_ids` (unique send IDs and durable create receipts). Offline write queue remains
