@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CircleCheck, CircleAlert, Copy, Download, Loader } from 'lucide-react'
 import { toast } from 'sonner'
 import { SITE_LIMITS, type EnrollTicket, type Site } from '@/features/sites/contract'
@@ -51,6 +51,9 @@ export function CodeDialog({ ticket, onClose }: { ticket: EnrollTicket; onClose:
     try { await navigator.clipboard.writeText(ticket.code); setCopied(true) } catch { toast.error('Tidak bisa menyalin. Salin kode secara manual.') }
   }
   const done = site && !waiting(site, ticket.public_key)
+  // The list behind the dialog shows the answer too.
+  const queryClient = useQueryClient()
+  useEffect(() => { if (done) void queryClient.invalidateQueries({ queryKey: ['/api/sites'] }) }, [done, queryClient])
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
     <DialogContent className="sm:max-w-xl">
       <DialogHeader>

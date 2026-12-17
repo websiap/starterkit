@@ -98,13 +98,15 @@ const plugin = definePlugin({
   serverApi: { prefix: '/api/connector' },
   // Connection codes live 30 minutes; a restored backup must not bring one back.
   rowlessTables: ['sit_enrollments'],
+  // The job queue (jobs.ts): every call to a site, except removal, runs here.
+  alarm: sites.runAlarm,
   rpc: {
     sitesList: read(({ sql }: RpcContext, actor: Actor) => sites.listSites(sql, actor)),
     sitesGet: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.getSite(sql, actor, id)),
     sitesCreate: write(({ sql, env }: RpcContext, actor: Actor, name: string, tokenHash: string, expiresAt: string) => sites.createSite(sql, env.SETTINGS_KEY, actor, name, tokenHash, expiresAt)),
     sitesNewCode: write(({ sql, env }: RpcContext, actor: Actor, id: number, tokenHash: string, expiresAt: string) => sites.newCode(sql, env.SETTINGS_KEY, actor, id, tokenHash, expiresAt)),
-    sitesEnroll: write(({ sql }: RpcContext, tokenHash: string, input: EnrollInput) => sites.enrollSite(sql, tokenHash, input)),
-    sitesPing: steps((ctx: RpcContext, actor: Actor | null, id: number, logAs: string) => sites.pingSite(ctx, actor, id, logAs)),
+    sitesEnroll: write(({ sql, storage }: RpcContext, tokenHash: string, input: EnrollInput) => sites.enrollSite(sql, storage, tokenHash, input)),
+    sitesCheck: write(({ sql, storage }: RpcContext, actor: Actor, id: number) => sites.checkSite(sql, storage, actor, id)),
     sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),
   },
 })

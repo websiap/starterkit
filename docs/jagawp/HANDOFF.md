@@ -2,25 +2,26 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-17)
+## Where the work stands (2026-12-18)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 1, step 4 (job queue in the alarm). Steps 1 to 3 are done.
+- Current goal: phase 1, step 5 (sync). Steps 1 to 4 are done.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (578 passed, after merging the starter at 215e31c724), `init-project --check`, and `bun run connector:test` (local WordPress must be up) pass. Situs page checked in a browser at 1280 and 360 px: no console errors, no overflow.
+- Checks: `bun run check`, `bun run test` (584 passed), `init-project --check`, and `bun run connector:test` (local WordPress must be up; last run in step 2, the connector has not changed since) pass. Situs page checked in a browser at 1280 and 360 px with the queued ping running in the dev server's alarm: no console errors, no overflow.
 - The proof plugin is still installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`), kept for the ACF PRO check. Ask the user to remove it after that check.
 
 ## Next
 
-1. Phase 1, step 4 in `PLAN.md`: the job queue in the `Db` alarm (copy flowkit's `engine.ts` and job claims), one job per site, at most four sites and 40 requests per alarm, the `unknown` rule. Then move the post-enrolment ping (now `waitUntil` in `routes/api/connector/enroll.ts`, 3 s delay) and Coba lagi onto it, and start the first sync after a successful ping.
-2. Then the rest of phase 1, in `PLAN.md`'s order.
+1. Phase 1, step 5 in `PLAN.md`: the connector's `state` action, `sit_snapshots`, a `sync` job kind in `KINDS` (`src/features/sites/server.ts`), queued after a successful enrolment ping; then the list's search, filters, tags, pause, and the site page. Pausing should leave queued jobs to the queue's sweep, which fails them with "Situs sedang dijeda.".
+2. Then the rest of phase 1, in `PLAN.md`'s order. The updates (step 7) add job kinds with `changes: true`, a `timeout` flag on `callSite`'s failure to answer `unknown`, the sync that follows, and TC-10.
 3. When ACF PRO has a release: `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`.
 
 ## What exists
 
 - `docs/jagawp/prototypes/`: phase 1 screens on the starter's prototype kit (`app-situs`, `site`, `app-pembaruan`, `batch`, `app-aktivitas`), fake data and rules in `assets/data.js` (storage key `jagawp-proto-v1`).
 - `src/features/sites/`: migration `sites_0001_tables` (all 0.1 tables), `keys.ts` (Ed25519 pair, public key raw base64, private key PKCS #8 encrypted with AAD `sit_sites.private_key:<public key>`), `parseSiteAddress` in `contract.ts`, RPC `sitesList`, `sitesGet`, `sitesCreate` taking an `Actor` (admin only; others get nothing). No routes or screens yet.
-- `src/features/sites/`: also `http.ts` (Worker: token, hash, actor), `remote.ts` (DO: signed call, failure messages), routes `/api/sites` (GET, POST), `/api/sites/:id` (GET, DELETE), `/api/sites/:id/code` and `/ping` (POST), `/api/connector/enroll` (no session), pages `/app/situs` (`app/SiteList.tsx`, `app/SiteDialogs.tsx`) with `/`, `/app`, `/admin` redirecting there. Tests: `sites.test.ts` (keys, input, vectors), `connect.test.ts` (API flows against a fake site made with `vi.spyOn(globalThis, 'fetch')`).
+- `src/features/sites/jobs.ts`: the queue run by the `Db` alarm (`alarm: sites.runAlarm`). Kinds live in `KINDS` in `server.ts` (now only `ping`), each with `requests` (reserved from the alarm's 40), `changes`, `run`, and `timedOut`. `enqueueJob` sets the alarm; a site's `busy` is true while it has a queued or running job, and pages poll every 3 s only then. Tests: `jobs.test.ts` (TC-09, stale claims, paused, Coba lagi); `connect.test.ts` runs the queue with `drain()` (moves queued jobs' `run_at` back, then `runDurableObjectAlarm`).
+- `src/features/sites/`: also `http.ts` (Worker: token, hash, actor), `remote.ts` (DO: signed call, failure messages), routes `/api/sites` (GET, POST), `/api/sites/:id` (GET, DELETE), `/api/sites/:id/code` (POST) and `/ping` (POST, queues a ping: 202, or 409 when paused or not enrolled), `/api/connector/enroll` (no session), pages `/app/situs` (`app/SiteList.tsx`, `app/SiteDialogs.tsx`) with `/`, `/app`, `/admin` redirecting there. Tests: `sites.test.ts` (keys, input, vectors), `connect.test.ts` (API flows against a fake site made with `vi.spyOn(globalThis, 'fetch')`).
 - Protocol (`src/features/sites/protocol.ts`, mirrored in `wordpress/jagawp-connector/includes/protocol.php`; vectors in `wordpress/jagawp-connector/tests/vectors.json`, checked by both sides):
   - Connection code: `jagawp1.` + base64url JSON `{v: 1, d: dashboard origin, s: site id (int), k: public key, t: token (64 hex)}`. The connector accepts an `http://` dashboard only when `wp_get_environment_type()` is `local`.
   - Enrolment: the connector posts JSON `{token, site, home_url, ajax_url, user, wp, php, connector}` to `<d>/api/connector/enroll`, no redirects, 20 s. 200 means accepted; it then stores the key (replacing an old one). Otherwise it shows the answer's `error` text, or "Dashboard menolak koneksi (HTTP n)."

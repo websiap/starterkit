@@ -4,7 +4,7 @@ import { useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Globe, KeyRound, Plus, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { PingResult, RemoveResult, Site } from '@/features/sites/contract'
+import type { RemoveResult, Site } from '@/features/sites/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -21,10 +21,10 @@ import { AddSiteDialog, ReconnectDialog } from './SiteDialogs'
 export default function SiteList() {
   const { user } = useOutletContext<Workspace>()
   const admin = user.role === 'admin'
-  // While a site waits for its connector, look again every 3 seconds (only while the tab is visible).
+  // While a site has a job queued or running, look again every 3 seconds (only while the tab is visible).
   const { data, error } = useQuery<Site[]>({
     queryKey: ['/api/sites'],
-    refetchInterval: (query) => query.state.data?.some(site => site.status === 'pending' && site.url) ? 3_000 : false,
+    refetchInterval: (query) => query.state.data?.some(site => site.busy) ? 3_000 : false,
   })
   const [adding, setAdding] = useState(false)
   const add = admin && <Button onClick={() => setAdding(true)}><Plus />Tambah situs</Button>
@@ -48,18 +48,18 @@ function SiteCard({ site }: { site: Site }) {
   const [checking, setChecking] = useState(false)
   const status = STATUS[site.status]
 
+  // Queues a check; the card shows its answer when the list looks again.
   async function check() {
     setChecking(true)
     try {
-      const result = await request<PingResult>(`/api/sites/${site.id}/ping`, 'POST')
-      if (result.ok) toast.success(`${site.name} terhubung.`)
-      else toast.error(result.error)
+      await request(`/api/sites/${site.id}/ping`, 'POST')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
     } finally {
       setChecking(false)
     }
   }
+  const busy = checking || site.busy
 
   async function remove() {
     const result = await request<RemoveResult>(`/api/sites/${site.id}`, 'DELETE')
@@ -81,8 +81,8 @@ function SiteCard({ site }: { site: Site }) {
       {site.error && <p className="text-sm text-destructive">{site.error}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Badge variant={status.variant}>{status.label}</Badge>
-        {site.url && site.status !== 'connected' && <Button size="sm" variant="outline" disabled={checking} onClick={check}>
-          <RotateCw className={checking ? 'animate-spin' : undefined} />{checking ? 'Memeriksa…' : 'Coba lagi'}
+        {site.url && (busy || site.status !== 'connected') && <Button size="sm" variant="outline" disabled={busy} onClick={check}>
+          <RotateCw className={busy ? 'animate-spin' : undefined} />{busy ? 'Memeriksa…' : 'Coba lagi'}
         </Button>}
       </div>
     </CardContent>

@@ -16,6 +16,8 @@ export type Site = {
   notes: string
   last_sync_at: string | null
   created_at: string
+  /** A job of the site is queued or running: pages look again every 3 seconds until it is done. */
+  busy: boolean
 }
 
 /** Who acts: a signed-in account. Only an admin sees or changes sites (SPEC section 2). */
@@ -29,6 +31,7 @@ export const SITE_MESSAGES = {
   alreadyConnected: 'Situs ini sudah terhubung.',
   badCode: 'Kode koneksi tidak berlaku. Buat kode baru di dashboard.',
   notEnrolled: 'Situs belum terhubung. Tempel kode koneksi di WordPress situs.',
+  paused: 'Situs sedang dijeda.',
 } as const
 
 /** A site's name: trimmed, 1 to 100 characters. Null when it is not. */
@@ -87,9 +90,6 @@ export type EnrollTicket = { site: Site; code: string; public_key: string; expir
 
 /** What the connector sends to `POST /api/connector/enroll` (wordpress/jagawp-connector/includes/enroll.php). */
 export type EnrollInput = { token: string; site: number; home_url: string; ajax_url: string; user: string; wp: string; php: string; connector: string }
-
-/** The result of asking a site something, as the site page shows it. */
-export type PingResult = { ok: true; site: Site } | { ok: false; site: Site; error: string }
 
 /** The result of removing a site: whether the connector forgot its key. */
 export type RemoveResult = { removed: true; forgotten: boolean }

@@ -1,16 +1,27 @@
 // Connecting, checking, reconnecting, and removing a site through the API, against a fake site that checks
 // signatures as the connector does (wordpress/jagawp-connector/includes/protocol.php).
-import { runInDurableObject } from 'cloudflare:test'
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootstrapAdmin, call, cookieOf, secretOf } from '../../../tests/helpers'
-import type { EnrollTicket, PingResult, RemoveResult, Site } from './contract'
+import type { EnrollTicket, RemoveResult, Site } from './contract'
 
 const HOME = 'https://wp.example.com'
 const AJAX = `${HOME}/wp-admin/admin-ajax.php`
 
+const main = () => env.DB.get(env.DB.idFromName('main'))
 const raw = <T>(query: string, ...params: unknown[]) =>
-  runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.sql.exec(query, ...params).toArray() as T[])
+  runInDurableObject(main(), (_, state) => state.storage.sql.exec(query, ...params).toArray() as T[])
+
+/** Runs the queue until it is empty, without waiting for jobs scheduled later (the ping 3 s after an enrolment). */
+async function drain() {
+  for (let i = 0; i < 20; i++) {
+    await raw("UPDATE sit_jobs SET run_at = '2000-01-01T00:00:00.000Z' WHERE status = 'queued'")
+    await runDurableObjectAlarm(main())
+    if (!(await raw("SELECT id FROM sit_jobs WHERE status IN ('queued', 'running')")).length) return
+  }
+  throw new Error('the queue did not empty')
+}
 
 /** What a connection code carries. */
 function decode(code: string) {
@@ -69,23 +80,24 @@ const enroll = (code: string, over: Record<string, unknown> = {}) => {
   return call('/api/connector/enroll', { method: 'POST', body: { token: t, site: s, home_url: HOME, ajax_url: AJAX, user: 'admin', wp: '7.2', php: '8.3.0', connector: '0.1.0', ...over } })
 }
 
-/** Enrols as the connector would: the key is stored only on success. Then waits for the automatic ping. */
+/** Enrols as the connector would: the key is stored only on success. Then runs the ping the enrolment queued. */
 async function connect(site: ReturnType<typeof fakeSite>, ticket: EnrollTicket) {
-  const before = (await raw('SELECT id FROM sit_activity WHERE site_id = ? AND action = ?', ticket.site.id, 'Hubungkan')).length
   const response = await enroll(ticket.code)
   expect(response.status).toBe(200)
   const { k, s } = decode(ticket.code)
   site.key = k
   site.id = s
-  for (let i = 0; i < 100; i++) {
-    if ((await raw('SELECT id FROM sit_activity WHERE site_id = ? AND action = ?', ticket.site.id, 'Hubungkan')).length > before) return
-    await new Promise(resolve => setTimeout(resolve, 100))
-  }
-  throw new Error('the automatic ping did not run')
+  await drain()
 }
 
 const getSite = async (cookie: string, id: number) => (await call(`/api/sites/${id}`, { cookie })).json<Site>()
-const ping = async (cookie: string, id: number) => (await call(`/api/sites/${id}/ping`, { method: 'POST', cookie })).json<PingResult>()
+/** Coba lagi, then the queue: the site as it is after the check. */
+async function ping(cookie: string, id: number) {
+  const response = await call(`/api/sites/${id}/ping`, { method: 'POST', cookie })
+  expect(response.status).toBe(202)
+  await drain()
+  return getSite(cookie, id)
+}
 
 describe('connecting a site (TC-01, TC-02)', () => {
   it('shows a code once, connects only after a signed ping, and refuses the code a second time', { timeout: 20_000 }, async () => {
@@ -136,13 +148,13 @@ describe('connecting a site (TC-01, TC-02)', () => {
     ]
     for (const [mode, message] of reasons) {
       site.mode = mode
-      expect(await ping(cookie, ticket.site.id)).toMatchObject({ ok: false, error: message, site: { status: 'error', error: message } })
+      expect(await ping(cookie, ticket.site.id)).toMatchObject({ status: 'error', error: message, busy: false })
     }
     site.mode = 'ok'
     site.key = null
-    expect(await ping(cookie, ticket.site.id)).toMatchObject({ ok: false, error: 'Connector Jagawp di situs belum terhubung. Hubungkan ulang situs.' })
+    expect(await ping(cookie, ticket.site.id)).toMatchObject({ status: 'error', error: 'Connector Jagawp di situs belum terhubung. Hubungkan ulang situs.' })
     site.key = decode(ticket.code).k
-    expect(await ping(cookie, ticket.site.id)).toMatchObject({ ok: true, site: { status: 'connected', error: null } })
+    expect(await ping(cookie, ticket.site.id)).toMatchObject({ status: 'connected', error: null })
 
     const log = await raw<{ action: string; result: string; detail: string }>('SELECT action, result, detail FROM sit_activity WHERE site_id = ? ORDER BY id', ticket.site.id)
     expect(log[0]).toMatchObject({ action: 'Tambah situs', result: 'berhasil' })
@@ -154,7 +166,10 @@ describe('connecting a site (TC-01, TC-02)', () => {
     const { cookie } = await bootstrapAdmin()
     const network = vi.spyOn(globalThis, 'fetch')
     const ticket = await addSite(cookie)
-    expect(await ping(cookie, ticket.site.id)).toMatchObject({ ok: false, error: 'Situs belum terhubung. Tempel kode koneksi di WordPress situs.' })
+    const response = await call(`/api/sites/${ticket.site.id}/ping`, { method: 'POST', cookie })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'Situs belum terhubung. Tempel kode koneksi di WordPress situs.' })
+    expect(await raw('SELECT id FROM sit_jobs')).toEqual([])
     expect(network).not.toHaveBeenCalled()
   })
 })
@@ -212,12 +227,12 @@ describe('reconnecting (TC-07)', () => {
     expect(fresh.site.id).toBe(ticket.site.id)
     expect(decode(fresh.code).k).not.toBe(oldKey)
     // Until the connector uses the new code, the dashboard still signs with the key the site has.
-    expect(await ping(cookie, ticket.site.id)).toMatchObject({ ok: true })
+    expect(await ping(cookie, ticket.site.id)).toMatchObject({ status: 'connected' })
 
     await connect(site, fresh)
     expect(await getSite(cookie, ticket.site.id)).toMatchObject({ status: 'connected', public_key: decode(fresh.code).k })
     site.key = oldKey
-    expect(await ping(cookie, ticket.site.id)).toMatchObject({ ok: false, error: 'Situs menolak tanda tangan perintah. Hubungkan ulang situs.' })
+    expect(await ping(cookie, ticket.site.id)).toMatchObject({ status: 'error', error: 'Situs menolak tanda tangan perintah. Hubungkan ulang situs.' })
 
     const actions = (await raw<{ action: string }>('SELECT action FROM sit_activity WHERE site_id = ? ORDER BY id', ticket.site.id)).map(row => row.action)
     expect(actions).toEqual(['Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Hubungkan', 'Periksa koneksi'])
@@ -266,6 +281,7 @@ describe('access (TC-19)', () => {
     expect((await call('/api/sites', { method: 'POST', cookie, body: { name: 'Lain' } })).status).toBe(404)
     expect(network).not.toHaveBeenCalled()
     expect(await raw('SELECT id FROM sit_sites')).toHaveLength(1)
+    expect(await raw('SELECT id FROM sit_jobs')).toEqual([])
   })
 
   it('needs a session for the sites API but not for the connector’s enrolment', async () => {
