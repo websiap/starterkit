@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pembaruan · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pembaruan" data-title="Pembaruan" class="space-y-6"></main>
+<script>
+// SPEC §7: every available update across connected sites, grouped by component or by site.
+const only = (new URLSearchParams(location.search).get('sites') || '').split(',').filter(Boolean).map(Number)
+let by = 'komponen'
+let picked = new Set()
+
+function list() { return S.updates().filter((u) => !only.length || only.includes(u.siteId)) }
+function groups(items) {
+  const m = new Map()
+  for (const u of items) {
+    const k = by === 'komponen' ? `${u.kind}:${u.slug}` : String(u.siteId)
+    if (!m.has(k)) m.set(k, { title: by === 'komponen' ? (u.kind === 'translation' ? 'Terjemahan' : u.name) : S.site(u.siteId).name, kind: u.kind, items: [] })
+    m.get(k).items.push(u)
+  }
+  return [...m.values()].sort((a, b) => b.items.length - a.items.length || a.title.localeCompare(b.title))
+}
+
+function render() {
+  const items = list()
+  picked = new Set([...picked].filter((k) => items.some((u) => S.key(u) === k)))
+  const siteName = (id) => UI.esc(S.site(id).name)
+  const sitesPicked = new Set(items.filter((u) => picked.has(S.key(u))).map((u) => u.siteId))
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Pembaruan', `${items.length} pembaruan tersedia di ${new Set(items.map((u) => u.siteId)).size} situs, dari sinkronisasi terakhir tiap situs.`,
+      `<button class="btn btn-primary" onclick="confirmRun()" ${picked.size ? '' : 'disabled'}><i data-lucide="arrow-up-circle"></i>Perbarui${picked.size ? ` (${picked.size})` : ''}</button>`)}
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="tabs-list">${[['komponen', 'Per komponen'], ['situs', 'Per situs']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${by === k}" onclick="by='${k}';render()">${l}</button>`).join('')}</span>
+      <button class="btn btn-ghost btn-sm" onclick="pickAll(${picked.size !== items.length})" ${items.length ? '' : 'disabled'}>${picked.size === items.length && items.length ? 'Batal pilih semua' : 'Pilih semua'}</button>
+      ${only.length ? `<span class="badge badge-secondary">Hanya ${only.length} situs terpilih</span><a class="text-sm underline" href="app-pembaruan.html">Tampilkan semua</a>` : ''}
+    </div>
+    ${!items.length ? '<p class="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Semua situs sudah versi terbaru.</p>'
+    : groups(items).map((g) => {
+      const all = g.items.every((u) => picked.has(S.key(u)))
+      return `<div class="rounded-xl border bg-card">
+        <label class="flex items-center gap-3 border-b px-4 py-3">
+          <input type="checkbox" class="size-4 accent-[var(--primary)]" ${all ? 'checked' : ''} onchange="pickGroup(${JSON.stringify(g.items.map(S.key)).replace(/"/g, '&quot;')}, this.checked)">
+          <span class="min-w-0 flex-1 truncate font-medium">${UI.esc(g.title)}</span>
+          <span class="text-sm text-muted-foreground">${by === 'komponen' ? `${S.KIND_LABEL[g.kind]} · ${g.items.length} situs` : `${g.items.length} item`}</span>
+        </label>
+        <div class="divide-y">${g.items.map((u) => `<label class="flex items-center gap-3 px-4 py-2 text-sm">
+          <input type="checkbox" class="size-4 accent-[var(--primary)]" ${picked.has(S.key(u)) ? 'checked' : ''} onchange="pick('${S.key(u)}', this.checked)">
+          <span class="min-w-0 flex-1 truncate">${by === 'komponen' ? siteName(u.siteId) : `${UI.esc(u.name)} <span class="text-muted-foreground">· ${S.KIND_LABEL[u.kind]}</span>`}</span>
+          <span class="whitespace-nowrap text-muted-foreground">${u.from ? `${u.from} → <b class="text-foreground">${u.to}</b>` : ''}</span></label>`).join('')}</div>
+      </div>`
+    }).join('')}
+    <p class="proto-note">Situs yang dijeda atau bermasalah tidak ikut ditampilkan. Simulasi tugas: Klinik Gigi Senyum gagal di Elementor Pro (lisensi), Blog Resep Nusantara gagal karena DISALLOW_FILE_MODS, dan Pesantren Al-Hikmah berhenti setelah The Events Calendar karena berandanya error.</p>
+
+    ${UI.dialog('confirm', 'Jalankan pembaruan?', `
+      <p class="text-sm">${picked.size} pembaruan di ${sitesPicked.size} situs. Tiap situs diperbarui berurutan: plugin, tema, terjemahan, lalu WordPress.</p>
+      <p class="text-sm text-muted-foreground">Beranda tiap situs dibuka sebelum dan sesudah setiap item. Jika beranda yang tadinya normal menjadi error, sisa pembaruan situs itu dibatalkan.</p>
+      <div class="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"><i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i>
+        <span>Jagawp belum membuat backup (fitur backup datang di versi 0.5). Pastikan plugin backup di situs sudah berjalan.</span></div>`,
+      '<button class="btn btn-outline" data-close="confirm">Batal</button><button class="btn btn-primary" onclick="run()">Perbarui</button>')}`
+  P.icons()
+}
+function pick(k, on) { on ? picked.add(k) : picked.delete(k); render() }
+function pickGroup(keys, on) { keys.forEach((k) => on ? picked.add(k) : picked.delete(k)); render() }
+function pickAll(on) { picked = on ? new Set(list().map(S.key)) : new Set(); render() }
+function confirmRun() { render(); P.open('confirm') }
+function run() {
+  try { const b = S.startBatch([...picked]); location.href = `batch.html?id=${b.id}` }
+  catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>

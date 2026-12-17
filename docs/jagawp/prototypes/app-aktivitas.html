@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aktivitas · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="aktivitas" data-title="Aktivitas" data-roles="admin" class="space-y-6"></main>
+<script>
+// SPEC §8: who did what, on which site, with the result. Kept 365 days, and kept when its site is removed.
+const F = { site: '', action: '', date: '' }
+function render() {
+  const all = S.db.activity
+  const rows = all.filter((a) => (!F.site || a.siteName === F.site) && (!F.action || a.action === F.action) && (!F.date || a.at.slice(0, 10) === F.date))
+  const opts = (vals, cur, none) => `<option value="">${none}</option>` + [...new Set(vals)].sort().map((v) => `<option ${v === cur ? 'selected' : ''}>${UI.esc(v)}</option>`).join('')
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Aktivitas', 'Catatan siapa melakukan apa di situs mana. Kunci, token, dan tautan login tidak pernah dicatat.')}
+    <div class="flex flex-wrap gap-2">
+      <select class="input w-auto" aria-label="Situs" onchange="F.site=this.value;render()">${opts(all.map((a) => a.siteName).filter(Boolean), F.site, 'Semua situs')}</select>
+      <select class="input w-auto" aria-label="Aksi" onchange="F.action=this.value;render()">${opts(all.map((a) => a.action), F.action, 'Semua aksi')}</select>
+      <input type="date" class="input w-auto" aria-label="Tanggal" value="${F.date}" onchange="F.date=this.value;render()">
+    </div>
+    ${rows.length ? `<div class="divide-y rounded-xl border bg-card">${rows.map((a) => {
+      const exists = S.db.sites.some((s) => s.id === a.siteId)
+      return `<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
+        <span class="w-28 shrink-0 text-xs text-muted-foreground">${S.time(a.at)}</span>
+        <span class="min-w-0 flex-1"><b>${UI.esc(a.action)}</b>${a.target ? ` · ${UI.esc(a.target)}` : ''}
+          <span class="block text-xs text-muted-foreground">${exists ? `<a class="underline" href="site.html?id=${a.siteId}">${UI.esc(a.siteName)}</a>` : `${UI.esc(a.siteName)}${a.siteName ? ' (dihapus)' : ''}`} · oleh ${UI.esc(a.actor)}${a.detail ? ` · ${UI.esc(a.detail)}` : ''}</span></span>
+        <span class="badge ${a.result === 'berhasil' ? 'badge-success' : 'badge-destructive'}">${a.result}</span></div>`
+    }).join('')}</div>` : '<p class="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Tidak ada aktivitas yang cocok.</p>'}`
+  P.icons()
+}
+</script>
+</body>
+</html>

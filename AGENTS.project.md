@@ -8,6 +8,7 @@ Rules for agents working on `jagawp`, on top of `AGENTS.md` (which comes from th
 2. This file.
 3. `docs/jagawp/SPEC.md`: what the app does.
 4. `docs/jagawp/PLAN.md`: build order, step status, and the log.
+5. `docs/jagawp/prototypes/`: the screens, in Indonesian. They show intent; SPEC wins. Serve with `python3 -m http.server -d docs/jagawp/prototypes 8080`.
 
 ## Reference product
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tugas pembaruan · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pembaruan" data-title="Tugas pembaruan" class="space-y-6"></main>
+<script>
+// SPEC §7: batch progress per site and item. The real page polls every 3 s while a job runs and the tab is visible.
+const id = Number(new URLSearchParams(location.search).get('id'))
+const ICON = {
+  queued: '<i data-lucide="circle-dashed" class="size-4 text-muted-foreground"></i>',
+  running: '<i data-lucide="loader" class="size-4 animate-spin text-primary"></i>',
+  done: '<i data-lucide="circle-check" class="size-4 text-success"></i>',
+  failed: '<i data-lucide="circle-x" class="size-4 text-destructive"></i>',
+  cancelled: '<i data-lucide="circle-slash" class="size-4 text-warning"></i>',
+}
+const LABEL = { queued: 'Menunggu', running: 'Berjalan', done: 'Berhasil', failed: 'Gagal', cancelled: 'Dibatalkan' }
+let timer = null
+
+function render() {
+  const page = document.getElementById('page')
+  let b
+  try { b = S.batch(id) } catch (e) { page.innerHTML = `<p class="py-16 text-center">${e.message} <a class="underline" href="app-pembaruan.html">Kembali</a></p>`; return }
+  const count = (st) => b.items.filter((i) => i.status === st).length
+  const finished = b.items.length - count('queued') - count('running')
+  const done = finished === b.items.length
+  const sites = [...new Set(b.items.map((i) => i.siteId))]
+  page.innerHTML = `
+    ${UI.head(`Tugas pembaruan #${b.id}`, `Dimulai ${S.time(b.createdAt)}. ${done ? 'Selesai.' : 'Halaman ini boleh ditutup; pekerjaan tetap berjalan.'}`,
+      `<a class="btn btn-outline" href="app-pembaruan.html"><i data-lucide="arrow-left"></i>Pembaruan</a>`)}
+    <div class="space-y-2 rounded-xl border bg-card p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm"><span class="font-medium">${finished} dari ${b.items.length} item</span>
+        <span class="flex flex-wrap gap-3 text-muted-foreground">${['done', 'failed', 'cancelled'].map((st) => count(st) ? `<span class="inline-flex items-center gap-1">${ICON[st]}${count(st)} ${LABEL[st].toLowerCase()}</span>` : '').join('')}</span></div>
+      <div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary transition-all" style="width:${Math.round(finished / b.items.length * 100)}%"></div></div>
+    </div>
+    <div class="grid items-start gap-4 lg:grid-cols-2">${sites.map((sid) => {
+      const items = b.items.filter((i) => i.siteId === sid)
+      const site = S.db.sites.find((s) => s.id === sid)
+      const bad = items.some((i) => i.status === 'failed' || i.status === 'cancelled')
+      const state = items.some((i) => i.status === 'running') ? 'running' : items.every((i) => i.status === 'queued') ? 'queued' : items.every((i) => i.status === 'done') ? 'done' : items.some((i) => i.status === 'queued') ? 'running' : 'failed'
+      return `<div class="rounded-xl border bg-card">
+        <div class="flex items-center gap-2 border-b px-4 py-3">${ICON[state]}
+          <a href="site.html?id=${sid}" class="min-w-0 flex-1 truncate font-medium hover:text-primary">${UI.esc(site?.name ?? 'Situs dihapus')}</a>
+          ${b.homeChecked.includes(sid) ? '<span class="text-xs text-muted-foreground">Beranda dicek</span>' : ''}</div>
+        <div class="divide-y">${items.map((i) => `<div class="flex gap-3 px-4 py-2 text-sm">
+          <span class="pt-0.5">${ICON[i.status]}</span>
+          <span class="min-w-0 flex-1"><span class="block truncate">${UI.esc(i.name)} <span class="text-muted-foreground">· ${S.KIND_LABEL[i.kind]}</span></span>
+            ${i.message ? `<span class="block text-xs ${i.status === 'done' ? 'text-warning' : i.status === 'cancelled' ? 'text-warning' : 'text-destructive'}">${UI.esc(i.message)}</span>` : ''}</span>
+          <span class="whitespace-nowrap text-xs text-muted-foreground">${i.from ? `${i.from} → ${i.to}` : LABEL[i.status]}</span></div>`).join('')}</div>
+        ${bad && !items.some((i) => ['queued', 'running'].includes(i.status)) ? `<div class="border-t px-4 py-2 text-xs text-muted-foreground">Cek situs lewat <a class="underline" href="site.html?id=${sid}">halaman situs</a> atau WP Admin.</div>` : ''}
+      </div>`
+    }).join('')}</div>
+    <p class="proto-note">Simulasi: satu langkah tiap detik, paling banyak empat situs sekaligus dan satu tugas per situs. Di aplikasi, alarm Durable Object yang menjalankannya, dan halaman ini hanya membaca status tiap 3 detik.</p>`
+  P.icons()
+  if (done && timer) { clearInterval(timer); timer = null; P.toast(count('failed') + count('cancelled') ? 'Selesai, sebagian tidak berhasil.' : 'Semua pembaruan berhasil.', count('failed') + count('cancelled') ? 'error' : 'success') }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  let b; try { b = S.batch(id) } catch { return }
+  if (b.items.every((i) => !['queued', 'running'].includes(i.status))) return
+  timer = setInterval(() => { if (!document.hidden) { S.tick(id); render() } }, 1000)
+})
+</script>
+</body>
+</html>

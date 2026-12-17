@@ -12,12 +12,13 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. ACF PRO's update through `admin-ajax.php`: wait for an ACF PRO release, then `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`. Phase 0 can exit without it if the user agrees; then it moves to phase 1's trial.
-2. Prototypes of phase 1's screens (site list, site page, updates, batch progress).
+1. The user reviews the prototypes: `python3 -m http.server -d docs/jagawp/prototypes 8080`, then http://localhost:8080. Fix SPEC or the prototype the same day for any disagreement. Phase 0 then exits.
+2. ACF PRO's update through `admin-ajax.php`: wait for an ACF PRO release, then `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`. Phase 0 can exit without it if the user agrees; then it moves to phase 1's trial.
 3. When the proof is over, ask the user to delete the proof plugin from zaduna.my.id.
 
 ## What exists
 
+- `docs/jagawp/prototypes/`: phase 1 screens on the starter's prototype kit (`app-situs`, `site`, `app-pembaruan`, `batch`, `app-aktivitas`), fake data and rules in `assets/data.js` (storage key `jagawp-proto-v1`).
 - `src/project/config.ts`: Jagawp, `areas: 'combined'`, `notes` and `mcp` off. `home` is turned off in phase 1.
 - `wordpress/dev/`: local WordPress (Docker Compose, wp-cli). `bun run wp:up` / `wp:reset` / `wp:down`; `bash wordpress/dev/wp.sh cli <wp-cli args>`.
 - `wordpress/proof/worker/`: the temporary Worker used for the Cloudflare test (deleted after it). To repeat: `wrangler deploy` in that folder, `wrangler secret put PRIVATE_KEY` and `RUN_TOKEN` from stdin, call it with `Authorization: Bearer <token>`, then `wrangler delete`.

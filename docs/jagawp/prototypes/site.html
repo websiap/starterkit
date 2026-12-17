@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Situs · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="situs" data-title="Situs" class="space-y-6"></main>
+<script>
+// SPEC §5 site page, §4 reconnect and remove, §6 one-click login.
+const id = Number(new URLSearchParams(location.search).get('id'))
+let tab = location.hash.slice(1) || 'ringkasan'
+let code = ''
+
+function render() {
+  const page = document.getElementById('page')
+  let s
+  try { s = S.site(id) } catch (e) {
+    page.innerHTML = `<div class="mx-auto max-w-md space-y-3 py-16 text-center"><i data-lucide="search-x" class="mx-auto size-10 text-muted-foreground"></i>
+      <h1 class="text-xl font-semibold">${e.message}</h1><a class="btn btn-outline" href="app-situs.html">Kembali ke Situs</a></div>`
+    return P.icons()
+  }
+  const ups = s.status === 'connected' ? S.updatesOf(s) : []
+  const acts = S.db.activity.filter((a) => a.siteId === s.id)
+  const notice = {
+    error: `<div class="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><i data-lucide="circle-alert" class="size-4 text-destructive"></i>
+      <span class="min-w-0 flex-1"><b>Situs tidak bisa dihubungi.</b> ${UI.esc(s.error)} Data di bawah dari sinkronisasi ${S.ago(s.lastSyncAt)}.</span>
+      <button class="btn btn-outline btn-sm" onclick="sync()"><i data-lucide="rotate-cw"></i>Coba lagi</button></div>`,
+    paused: '<div class="flex items-center gap-3 rounded-lg border bg-muted/50 p-3 text-sm"><i data-lucide="pause-circle" class="size-4"></i><span class="flex-1">Situs sedang dijeda. Tidak ada tugas yang dijalankan.</span></div>',
+    pending: '<div class="flex items-center gap-3 rounded-lg border bg-muted/50 p-3 text-sm"><i data-lucide="key-round" class="size-4"></i><span class="flex-1">Menunggu connector menempel kode koneksi. Kode hilang? Buat kode baru lewat Hubungkan ulang.</span></div>',
+  }[s.status] || ''
+  page.innerHTML = `
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 space-y-1">
+        <a href="app-situs.html" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><i data-lucide="arrow-left" class="size-4"></i>Situs</a>
+        <h1 class="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">${UI.esc(s.name)} ${J.status(s)}</h1>
+        ${s.url ? `<a href="${UI.esc(s.url)}" class="block truncate text-sm text-muted-foreground hover:underline">${UI.esc(s.url)}</a>` : ''}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-primary" onclick="login()" ${s.status === 'connected' ? '' : 'disabled'}><i data-lucide="log-in"></i>WP Admin</button>
+        <button class="btn btn-outline" onclick="sync()" ${['connected', 'error'].includes(s.status) && !s.syncing ? '' : 'disabled'}><i data-lucide="refresh-cw"></i>Sinkronkan</button>
+        <button class="btn btn-outline btn-icon" aria-label="Aksi lain" onclick="P.open('more')"><i data-lucide="ellipsis"></i></button>
+      </div>
+    </div>
+    ${notice}
+
+    <div data-tabs-root class="space-y-4">
+      <div class="tabs-list" data-tabs>
+        ${[['ringkasan', 'Ringkasan'], ['pembaruan', `Pembaruan${ups.length ? ` (${ups.length})` : ''}`], ['aktivitas', 'Aktivitas']].map(([k, l]) => `<button class="tabs-trigger" data-tab="${k}" aria-selected="${tab === k}" onclick="location.hash='${k}'">${l}</button>`).join('')}
+      </div>
+
+      <div data-panel="ringkasan" class="grid gap-4 lg:grid-cols-2">
+        <div class="rounded-xl border bg-card p-4">
+          <h2 class="mb-2 font-medium">Versi</h2>
+          <div class="divide-y">
+            <div class="kv"><span>WordPress</span><span>${s.wp || '-'}${s.core ? ` <span class="badge badge-warning">${s.core} tersedia</span>` : ''}</span></div>
+            <div class="kv"><span>PHP</span><span>${s.php || '-'}</span></div>
+            <div class="kv"><span>Connector Jagawp</span><span>${s.connector || '-'}</span></div>
+            <div class="kv"><span>Plugin / tema</span><span>${s.plugins.length} / ${s.themes.length}</span></div>
+            <div class="kv"><span>Perubahan file</span><span>${s.fileMods ? 'Diizinkan' : '<span class="text-warning">Dilarang (DISALLOW_FILE_MODS)</span>'}</span></div>
+            <div class="kv"><span>Sinkronisasi terakhir</span><span>${S.ago(s.lastSyncAt)}</span></div>
+          </div>
+        </div>
+        <div class="space-y-4 rounded-xl border bg-card p-4">
+          ${UI.field('Pengguna untuk WP Admin', `<select class="input" onchange="setLogin(this.value)" ${s.admins.length ? '' : 'disabled'}>${s.admins.map((a) => `<option ${a === s.loginUser ? 'selected' : ''}>${UI.esc(a)}</option>`).join('') || '<option>-</option>'}</select>`, 'Dipilih dari administrator situs. Bawaannya administrator yang menghubungkan situs.')}
+          ${UI.field('Tag', `<input class="input" value="${UI.esc(s.tags.join(', '))}" placeholder="klien, toko" onchange="S.setTags(${s.id}, this.value);P.toast('Tag disimpan.');render()">`, 'Pisahkan dengan koma. Dipakai untuk filter dan pilih massal.')}
+          ${UI.field('Catatan', `<textarea class="textarea" rows="3" onchange="S.setNotes(${s.id}, this.value);P.toast('Catatan disimpan.')">${UI.esc(s.notes)}</textarea>`)}
+        </div>
+      </div>
+
+      <div data-panel="pembaruan" class="space-y-3">
+        ${ups.length ? `<div class="rounded-xl border bg-card"><table class="tbl"><thead><tr><th>Komponen</th><th>Jenis</th><th>Versi</th></tr></thead><tbody>
+            ${ups.map((u) => `<tr><td class="font-medium">${UI.esc(u.name)}</td><td>${S.KIND_LABEL[u.kind]}</td><td>${u.from ? `${u.from} → <b>${u.to}</b>` : '-'}</td></tr>`).join('')}</tbody></table></div>
+          <a class="btn btn-primary" href="app-pembaruan.html?sites=${s.id}"><i data-lucide="arrow-up-circle"></i>Pilih dan perbarui</a>`
+        : `<p class="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">${s.status === 'connected' ? 'Semua komponen sudah versi terbaru.' : 'Pembaruan hanya terlihat untuk situs yang terhubung.'}</p>`}
+      </div>
+
+      <div data-panel="aktivitas">
+        ${acts.length ? `<div class="divide-y rounded-xl border bg-card">${acts.map((a) => `<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
+          <span class="w-32 shrink-0 text-xs text-muted-foreground">${S.time(a.at)}</span>
+          <span class="min-w-0 flex-1"><b>${UI.esc(a.action)}</b>${a.target ? ` · ${UI.esc(a.target)}` : ''} <span class="text-muted-foreground">oleh ${UI.esc(a.actor)}</span>${a.detail ? `<span class="block text-xs text-muted-foreground">${UI.esc(a.detail)}</span>` : ''}</span>
+          <span class="badge ${a.result === 'berhasil' ? 'badge-success' : 'badge-destructive'}">${a.result}</span></div>`).join('')}</div>`
+        : '<p class="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Belum ada aktivitas.</p>'}
+      </div>
+    </div>
+
+    ${UI.sheet('more', 'Aksi situs', `
+      <button class="btn btn-outline w-full justify-start" onclick="reconnect()"><i data-lucide="key-round"></i>Hubungkan ulang</button>
+      <p class="text-xs text-muted-foreground">Membuat kunci dan kode baru. Riwayat situs tetap; kunci lama berhenti berlaku setelah connector menerima yang baru.</p>
+      ${s.status === 'paused' ? `<button class="btn btn-outline w-full justify-start" onclick="pause(false)"><i data-lucide="play"></i>Lanjutkan</button>`
+        : `<button class="btn btn-outline w-full justify-start" onclick="pause(true)" ${['connected', 'error'].includes(s.status) ? '' : 'disabled'}><i data-lucide="pause"></i>Jeda</button>`}
+      <p class="text-xs text-muted-foreground">Situs yang dijeda tidak mendapat tugas apa pun sampai dilanjutkan.</p>
+      <button class="btn btn-destructive w-full justify-start" onclick="P.close('more');P.open('remove')"><i data-lucide="trash-2"></i>Hapus situs</button>`)}
+
+    ${UI.dialog('remove', `Hapus ${UI.esc(s.name)}?`, `<p class="text-sm text-muted-foreground">Dashboard meminta connector menghapus kuncinya bila situs bisa dihubungi. Situs dihapus dari dashboard dalam kedua kasus; catatan aktivitasnya tetap disimpan.</p>`,
+      '<button class="btn btn-outline" data-close="remove">Batal</button><button class="btn btn-destructive" onclick="removeSite()">Hapus</button>')}
+
+    ${UI.dialog('code', 'Kode koneksi baru', `<input class="input font-mono text-xs" readonly value="${UI.esc(code)}" onfocus="this.select()">
+      <p class="text-sm text-muted-foreground">Tempel di <b>Pengaturan › Jagawp</b> di WordPress situs. Berlaku 30 menit dan hanya sekali; kode ini tidak ditampilkan lagi.</p>`,
+      '<button class="btn btn-primary" data-close="code">Selesai</button>')}`
+  P.tabs(page)
+  P.icons()
+}
+addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'ringkasan'; render() })
+
+const act = (fn) => { try { fn() } catch (e) { P.toast(e.message, 'error') } }
+function login() { act(() => P.toast(S.login(id))); render() }
+function setLogin(u) { act(() => { S.setLoginUser(id, u); P.toast('Pengguna login disimpan.') }) }
+function sync() {
+  act(() => {
+    const { run, skipped } = S.startSync([id])
+    if (skipped) return P.toast('Situs sedang dijeda.', 'error')
+    render(); setTimeout(() => { S.finishSync(run[0]); const s = S.site(id); P.toast(s.status === 'error' ? `Gagal: ${s.error}` : 'Sinkronisasi selesai.', s.status === 'error' ? 'error' : 'success'); render() }, 1500)
+  })
+}
+function pause(on) { act(() => { S.setPaused(id, on); P.close('more'); P.toast(on ? 'Situs dijeda.' : 'Situs dilanjutkan.'); render() }) }
+function reconnect() { act(() => { code = S.reconnect(id); P.close('more'); render(); P.open('code') }) }
+function removeSite() { act(() => { const m = S.removeSite(id); sessionStorage.setItem('toast', m); location.href = 'app-situs.html' }) }
+</script>
+</body>
+</html>

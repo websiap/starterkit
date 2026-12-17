@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Situs · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="situs" data-title="Situs" class="space-y-6"></main>
+<script>
+// SPEC §5: the home page. Reads stored data only; Sinkronkan is the one thing here that contacts sites.
+const F = { q: '', status: '', tag: '', updates: false }
+let selected = new Set()
+let enrolling = null // { site, code } while the add dialog shows a code
+
+function shown() {
+  const q = F.q.trim().toLowerCase()
+  return S.sites().filter((s) => (!q || s.name.toLowerCase().includes(q) || s.url.toLowerCase().includes(q))
+    && (!F.status || s.status === F.status) && (!F.tag || s.tags.includes(F.tag))
+    && (!F.updates || (s.status === 'connected' && S.updatesOf(s).length)))
+}
+
+function render() {
+  // Redrawing replaces the dialog too: keep it open when it was (a sync finishing while a code is shown, say).
+  const addOpen = document.getElementById('add')?.hidden === false
+  const all = S.sites(), rows = shown()
+  const tags = [...new Set(all.flatMap((s) => s.tags))].sort()
+  selected = new Set([...selected].filter((id) => rows.some((s) => s.id === id)))
+  const n = (s) => s.status === 'connected' ? S.updatesOf(s).length : 0
+  const upd = (s) => n(s) ? `<a href="site.html?id=${s.id}#pembaruan" class="badge badge-warning">${n(s)} pembaruan</a>` : '<span class="text-xs text-muted-foreground">-</span>'
+  const sub = (s) => s.status === 'error' ? `<span class="block truncate text-xs text-destructive">${UI.esc(s.error)}</span>` : `<span class="block truncate text-xs text-muted-foreground">${UI.esc(s.url.replace('https://', '')) || 'Belum terhubung'}</span>`
+  const box = (s) => `<input type="checkbox" class="size-4 accent-[var(--primary)]" aria-label="Pilih ${UI.esc(s.name)}" ${selected.has(s.id) ? 'checked' : ''} onchange="pick(${s.id}, this.checked)">`
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Situs', `${all.length} situs. Data dari sinkronisasi terakhir; membuka halaman ini tidak menghubungi situs.`,
+      `<button class="btn btn-outline" onclick="sync(S.sites().map((s) => s.id))" ${all.length ? '' : 'disabled'}><i data-lucide="refresh-cw"></i>Sinkronkan semua</button>
+       <button class="btn btn-primary" onclick="openAdd()"><i data-lucide="plus"></i>Tambah situs</button>`)}
+
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="relative w-full sm:w-72"><i data-lucide="search" class="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i>
+        <input id="q" class="input pl-8" placeholder="Cari nama atau alamat" value="${UI.esc(F.q)}" oninput="F.q=this.value;render();refocus()"></div>
+      <select class="input w-auto" aria-label="Status" onchange="F.status=this.value;render()">
+        ${[['', 'Semua status'], ['connected', 'Terhubung'], ['error', 'Bermasalah'], ['paused', 'Dijeda'], ['pending', 'Menunggu kode']].map(([v, l]) => `<option value="${v}" ${F.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+      <select class="input w-auto" aria-label="Tag" onchange="F.tag=this.value;render()">
+        <option value="">Semua tag</option>${tags.map((t) => `<option ${F.tag === t ? 'selected' : ''}>${UI.esc(t)}</option>`).join('')}
+      </select>
+      <label class="label h-9 rounded-md border px-3"><input type="checkbox" class="size-4 accent-[var(--primary)]" ${F.updates ? 'checked' : ''} onchange="F.updates=this.checked;render()">Ada pembaruan</label>
+    </div>
+
+    ${selected.size ? `<div class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+      <span class="font-medium">${selected.size} dipilih</span>
+      <button class="btn btn-outline btn-sm" onclick="sync([...selected])"><i data-lucide="refresh-cw"></i>Sinkronkan</button>
+      <a class="btn btn-outline btn-sm" href="app-pembaruan.html?sites=${[...selected].join(',')}"><i data-lucide="arrow-up-circle"></i>Lihat pembaruannya</a>
+      <button class="btn btn-ghost btn-sm ml-auto" onclick="selected.clear();render()">Batal pilih</button></div>` : ''}
+
+    ${!all.length ? `<div class="rounded-xl border bg-card p-10 text-center">
+        <i data-lucide="globe" class="mx-auto size-10 text-muted-foreground"></i>
+        <p class="mt-3 font-medium">${S.role === 'admin' ? 'Belum ada situs' : 'Tidak ada situs untuk akun ini'}</p>
+        <p class="text-sm text-muted-foreground">${S.role === 'admin' ? 'Tambah situs, lalu pasang Connector Jagawp di WordPress-nya.' : 'Hanya admin yang mengelola situs.'}</p></div>`
+    : !rows.length ? '<p class="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Tidak ada situs yang cocok dengan pencarian atau filter.</p>'
+    : `<div class="hidden rounded-xl border bg-card md:block"><table class="tbl">
+        <thead><tr><th class="w-8"><input type="checkbox" class="size-4 accent-[var(--primary)]" aria-label="Pilih semua" ${selected.size === rows.length ? 'checked' : ''} onchange="pickAll(this.checked)"></th>
+          <th>Situs</th><th>Status</th><th>WordPress</th><th>PHP</th><th>Pembaruan</th><th>Tag</th><th>Sinkron</th></tr></thead>
+        <tbody>${rows.map((s) => `<tr>
+          <td>${box(s)}</td>
+          <td class="max-w-72"><a href="site.html?id=${s.id}" class="block truncate font-medium hover:text-primary">${UI.esc(s.name)}</a>${sub(s)}</td>
+          <td>${J.status(s)}</td><td>${s.wp || '-'}</td><td>${s.php || '-'}</td><td>${upd(s)}</td><td>${J.tags(s)}</td>
+          <td class="text-muted-foreground">${S.ago(s.lastSyncAt)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="space-y-2 md:hidden">${rows.map((s) => `<div class="flex gap-3 rounded-xl border bg-card p-3">
+          <div class="pt-0.5">${box(s)}</div>
+          <a href="site.html?id=${s.id}" class="min-w-0 flex-1 space-y-1.5">
+            <span class="flex items-center justify-between gap-2"><span class="truncate font-medium">${UI.esc(s.name)}</span>${J.status(s)}</span>
+            ${sub(s)}
+            <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">${s.wp ? `WP ${s.wp} · PHP ${s.php} ·` : ''} ${S.ago(s.lastSyncAt)} ${n(s) ? `<span class="badge badge-warning">${n(s)} pembaruan</span>` : ''} ${J.tags(s)}</span>
+          </a></div>`).join('')}</div>`}
+
+    <p class="proto-note">Sinkronkan disimulasikan: tiap situs selesai 1 sampai 3 detik kemudian. Koperasi Maju Bersama sengaja tetap gagal (firewall) dan menyimpan data lamanya; situs yang dijeda dilewati.</p>
+
+    ${UI.dialog('add', 'Tambah situs', '<div id="addBody"></div>', '<div id="addFoot" class="flex flex-wrap justify-end gap-2"></div>')}`
+  if (addOpen || enrolling?.reopen) { delete enrolling?.reopen; P.open('add') }
+  P.icons()
+  if (enrolling) drawAdd()
+}
+function refocus() { const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length) }
+function pick(id, on) { on ? selected.add(id) : selected.delete(id); render() }
+function pickAll(on) { selected = on ? new Set(shown().map((s) => s.id)) : new Set(); render() }
+
+function sync(ids) {
+  const { run, skipped } = S.startSync(ids)
+  P.toast(`Menyinkronkan ${run.length} situs${skipped ? `; ${skipped} dilewati (dijeda atau belum terhubung)` : ''}.`)
+  render()
+  run.forEach((id) => setTimeout(() => { S.finishSync(id); render() }, 1000 + Math.random() * 2000))
+}
+
+// SPEC §4 "Connecting a site": name, then the code once, then the connector enrols.
+function openAdd() { enrolling = { step: 'name' }; P.open('add'); drawAdd() }
+function drawAdd() {
+  const body = document.getElementById('addBody'), foot = document.getElementById('addFoot')
+  if (!body) return
+  if (enrolling.step === 'name') {
+    body.innerHTML = UI.field('Nama situs', '<input id="siteName" class="input" autocomplete="off" placeholder="Toko Batik Sekar">', 'Hanya untuk dashboard. Alamatnya dikirim oleh connector saat situs terhubung.')
+    foot.innerHTML = '<button class="btn btn-outline" data-close="add">Batal</button><button class="btn btn-primary" onclick="createSite()">Buat kode koneksi</button>'
+  } else {
+    body.innerHTML = `
+      <ol class="list-decimal space-y-2 pl-5 text-sm">
+        <li><a class="text-primary underline" href="#" onclick="P.toast('Di aplikasi: unduh jagawp-connector.zip dari dashboard ini.');return false">Unduh Connector Jagawp</a>, lalu pasang dan aktifkan di WordPress situs.</li>
+        <li>Buka <b>Pengaturan › Jagawp</b> di WordPress, tempel kode ini, lalu simpan.</li></ol>
+      <div class="space-y-2"><label class="label">Kode koneksi</label>
+        <div class="flex gap-2"><input class="input font-mono text-xs" readonly value="${UI.esc(enrolling.code)}" onfocus="this.select()">
+        <button class="btn btn-outline btn-icon" aria-label="Salin kode" onclick="navigator.clipboard?.writeText('${UI.esc(enrolling.code)}');P.toast('Kode disalin.')"><i data-lucide="copy"></i></button></div>
+        <p class="text-xs text-muted-foreground">Berlaku 30 menit dan hanya sekali. Kode ini hanya ditampilkan sekarang.</p></div>
+      <div class="flex items-center gap-2 rounded-lg border p-3 text-sm"><i data-lucide="loader" class="size-4 animate-spin text-muted-foreground"></i>Menunggu connector di situs…</div>
+      <div class="proto-note space-y-2"><p>Simulasi: situs menempel kode dan melapor dengan alamat ini.</p>
+        <input id="simUrl" class="input" value="https://tokobaru.my.id" autocomplete="off">
+        <div class="flex flex-wrap gap-2"><button class="btn btn-secondary btn-sm" onclick="enroll('ok')">Ping berhasil</button><button class="btn btn-outline btn-sm" onclick="enroll('timeout')">Ping gagal</button></div>
+        <p>Coba juga <code>http://…</code>, <code>https://192.168.1.5</code>, atau <code>https://zaduna.my.id</code> (sudah terhubung).</p></div>`
+    foot.innerHTML = '<button class="btn btn-outline" data-close="add">Tutup</button>'
+  }
+  P.icons()
+}
+function createSite() {
+  try { const { site, code } = S.addSite(document.getElementById('siteName').value); enrolling = { step: 'code', site, code, reopen: true }; render() }
+  catch (e) { P.toast(e.message, 'error') }
+}
+function enroll(outcome) {
+  try {
+    const s = S.simulateEnroll(enrolling.site.id, document.getElementById('simUrl').value, outcome)
+    enrolling = null; P.close('add')
+    P.toast(s.status === 'connected' ? `${s.name} terhubung.` : `${s.name} belum terhubung: ${s.error}`, s.status === 'connected' ? 'success' : 'error')
+    render()
+  } catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>
