@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { cn } from '@/ui/utils'
@@ -68,13 +69,26 @@ export function useCreations(kind: Creation['kind'], parent: number, server: rea
 
 export function PendingRow({ row, className }: { row: CreationRow; className?: string }) {
   return <div className={cn('min-w-0 shrink-0 rounded-lg border border-dashed bg-card p-2.5 text-sm', className)}>
-    <p className="font-medium break-words">{row.name}</p>
-    {row.status === 'failed' ? <>
+    <div className="flex min-w-0 items-start gap-1">
+      <p className="min-w-0 font-medium break-words">{row.name}</p>
+      {row.status !== 'failed' && <span role="status" className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-start">
+        {row.status === 'pending' ? <>
+          <span className="sr-only">Menyimpan</span>
+          <span aria-hidden="true" className="rt-pending-dots inline-flex text-xs leading-none font-semibold text-muted-foreground">
+            <span>.</span><span>.</span><span>.</span>
+          </span>
+        </> : <>
+          <span className="sr-only">Tersimpan</span>
+          <Check aria-hidden="true" className="size-3.5 text-success" strokeWidth={2.5} />
+        </>}
+      </span>}
+    </div>
+    {row.status === 'failed' && <>
       <p role="alert" className="text-xs text-destructive">Gagal menyimpan. {row.error}</p>
       <div className="mt-1 flex gap-1">
         {row.retryable && <Button type="button" size="sm" variant="outline" onClick={() => creates.retry(row.clientId)}>Coba lagi</Button>}
         <Button type="button" size="sm" variant="ghost" onClick={() => { creates.dismiss(row.clientId); toast.dismiss(row.clientId); notices.delete(row.clientId) }}>Tutup</Button>
       </div>
-    </> : <span role="status" className="text-xs text-muted-foreground">{row.status === 'pending' ? 'Menyimpan…' : 'Tersimpan'}</span>}
+    </>}
   </div>
 }

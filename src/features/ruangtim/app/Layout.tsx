@@ -273,8 +273,13 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
     <style>{`
       body:has([data-ruangtim]) :is([role=menu], [data-slot=popover-content]) { animation-duration: 120ms; }
       [data-ruangtim] [data-card-id] { transition: background-color 150ms, box-shadow 150ms; }
+      @keyframes rt-pending-dot { 0%, 8% { opacity: 0; } 18%, 82% { opacity: 1; } 92%, 100% { opacity: 0; } }
+      .rt-pending-dots > span { opacity: 0; animation: rt-pending-dot 1.3s infinite; }
+      .rt-pending-dots > span:nth-child(2) { animation-delay: 0.18s; }
+      .rt-pending-dots > span:nth-child(3) { animation-delay: 0.36s; }
       @media (prefers-reduced-motion: reduce) {
         body:has([data-ruangtim]) :is(*, *::before, *::after) { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+        .rt-pending-dots > span { animation: none !important; opacity: 1; }
       }
     `}</style>
     <DesktopSidebar me={me} admin={admin} extra={extra} logout={logout} />
