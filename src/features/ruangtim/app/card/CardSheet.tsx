@@ -176,7 +176,7 @@ export default function CardSheet({ cardId, summary, me, onClose, onOpen, neighb
       </div>
 
       <div className="space-y-2.5">
-        <Field label="Label"><LabelPicker roomId={card.roomId} labels={board?.labels ?? []} value={card.labels} disabled={!canEdit} onChange={labels => void changeFields(card, { labels })} /></Field>
+        <Field label="Label"><LabelPicker key={card.id} roomId={card.roomId} labels={board?.labels ?? []} value={card.labels} disabled={!canEdit} onChange={labels => void changeFields(card, { labels })} /></Field>
         <Field label="Anggota">
           <div className="flex items-center gap-2">
             <Avatars ids={card.members} people={peopleById} max={6} />

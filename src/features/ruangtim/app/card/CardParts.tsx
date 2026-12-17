@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Sections of the card sheet: cheers, people and label pickers, attachments, checklists, and comments.
-import { useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, CalendarClock, Check, Copy, Download, FileIcon, ImageIcon, MoreHorizontal, Pencil, Plus, Reply, SmilePlus, Trash2, Upload, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -19,7 +19,7 @@ import { fileSize, relativeTime, shortDue } from '../format'
 import { PersonAvatar } from '../people'
 import { RichEditor, RichView, type Mentionable } from '../RichText'
 import { LABEL_COLOR_NAMES, LABEL_STYLES } from '../styles'
-import { act, changeItem, fileUrl, roomKey } from '../tasks'
+import { act, changeItem, createLabel, fileUrl, roomKey } from '../tasks'
 import { useUploads } from '../Uploads'
 import { useCheers } from '../reactions'
 import { useSends, sendEntry, type PendingSend } from '../sends'
@@ -67,37 +67,54 @@ export function Cheers({ target, id, cheers: confirmed, disabled = false, compac
 export function LabelPicker({ roomId, labels, value, onChange, disabled }: { roomId: number; labels: Label[]; value: number[]; onChange: (ids: number[]) => void; disabled: boolean }) {
   const [q, setQ] = useState('')
   const [color, setColor] = useState<LabelColor>('blue')
-  const [creating, setCreating] = useState(false)
+  // Labels being saved, shown as chosen at once (temporary negative IDs; `savedId` once the server answered).
+  const [drafts, setDrafts] = useState<(Label & { savedId?: number })[]>([])
+  const input = useRef<HTMLInputElement>(null)
   const latest = useRef(value)
   latest.current = value
+  useEffect(() => { setDrafts(current => current.some(draft => labels.some(label => label.id === draft.savedId)) ? current.filter(draft => !labels.some(label => label.id === draft.savedId)) : current) }, [labels])
+  const waiting = drafts.filter(draft => !labels.some(label => label.id === draft.savedId))
+  const all = waiting.length ? [...labels, ...waiting].sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1) : labels
   const name = q.trim()
-  const shown = labels.filter(label => label.name.toLowerCase().includes(name.toLowerCase()))
-  const exact = labels.some(label => label.name.toLowerCase() === name.toLowerCase())
-  async function createLabel(event: FormEvent) {
-    event.preventDefault()
-    if (!name || exact || creating) return
-    setCreating(true)
-    const label = await act<Label>(`${roomKey(roomId)}/labels`, 'POST', { name, color })
-    setCreating(false)
-    if (label) { onChange([...new Set([...latest.current, label.id])]); setQ('') }
+  const shown = all.filter(label => label.name.toLowerCase().includes(name.toLowerCase()))
+  const exact = all.some(label => label.name.toLowerCase() === name.toLowerCase())
+  function change(ids: number[]) {
+    latest.current = ids // two saves may finish before the next render
+    onChange(ids)
   }
-  const chosen = labels.filter(label => value.includes(label.id))
+  async function submitLabel(event: FormEvent) {
+    event.preventDefault()
+    if (!name || exact) return
+    const draft: Label = { id: -Date.now(), name, color }
+    setDrafts(current => [...current, draft])
+    setQ('')
+    input.current?.focus()
+    const label = await createLabel(roomId, { name, color })
+    if (!label) {
+      setDrafts(current => current.filter(row => row.id !== draft.id))
+      setQ(current => current || name)
+      return
+    }
+    setDrafts(current => current.map(row => row.id === draft.id ? { ...row, savedId: label.id } : row))
+    change([...new Set([...latest.current, label.id])])
+  }
+  const chosen = all.filter(label => label.id < 0 || value.includes(label.id))
   return <div className="flex flex-wrap items-center gap-1">
     {chosen.map(label => <LabelChip key={label.id} label={label} className="text-xs" />)}
     {!disabled && <Popover>
       <PopoverTrigger asChild><Button variant="ghost" size="sm" className="h-6 px-1.5 text-muted-foreground" aria-label="Ubah label"><Plus className="size-3.5" />{chosen.length ? '' : 'Label'}</Button></PopoverTrigger>
       <PopoverContent align="start" className="w-64 space-y-2 p-2">
-        <form onSubmit={createLabel}><Input value={q} readOnly={creating} onChange={event => setQ(event.target.value)} placeholder="Cari atau buat label…" maxLength={40} className="h-8" aria-label="Label" /></form>
+        <form onSubmit={submitLabel}><Input ref={input} value={q} onChange={event => setQ(event.target.value)} placeholder="Cari atau buat label…" maxLength={40} className="h-8" aria-label="Label" /></form>
         <ul className="max-h-48 overflow-y-auto">{shown.map(label => <li key={label.id}>
           <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-accent">
-            <Checkbox disabled={creating} checked={value.includes(label.id)} onCheckedChange={on => onChange(on ? [...value, label.id] : value.filter(id => id !== label.id))} />
+            <Checkbox disabled={label.id < 0} checked={label.id < 0 || value.includes(label.id)} onCheckedChange={on => change(on ? [...value, label.id] : value.filter(id => id !== label.id))} />
             <LabelChip label={label} className="text-xs" />
           </label>
         </li>)}</ul>
-        {name && (!exact || creating) && <form onSubmit={createLabel} className="space-y-2 border-t pt-2">
+        {name && !exact && <form onSubmit={submitLabel} className="space-y-2 border-t pt-2">
           <div className="flex flex-wrap gap-1">{LABEL_COLORS.map(option => <button key={option} type="button" aria-label={LABEL_COLOR_NAMES[option]} aria-pressed={color === option}
-            disabled={creating} onClick={() => setColor(option)} className={cn('size-6 rounded', LABEL_STYLES[option], color === option && 'ring-2 ring-primary ring-offset-1')} />)}</div>
-          <Button type="submit" size="sm" className="w-full" disabled={creating}>{creating ? 'Menyimpan…' : `Buat label "${name}"`}</Button>
+            onClick={() => setColor(option)} className={cn('size-6 rounded', LABEL_STYLES[option], color === option && 'ring-2 ring-primary ring-offset-1')} />)}</div>
+          <Button type="submit" size="sm" className="w-full">{`Buat label "${name}"`}</Button>
         </form>}
       </PopoverContent>
     </Popover>}

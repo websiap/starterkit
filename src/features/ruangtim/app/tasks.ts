@@ -13,7 +13,7 @@ import { queryClient } from '@/ui/shared'
 import { refresh, write } from './write'
 import type { CompanyRole } from '../access'
 import type { Room } from '../contract'
-import type { ArchivedCard, ArchivedList, Board, CardDetail, CardSummary, Comment, FileTarget, MyWork } from '../contract-tasks'
+import type { ArchivedCard, ArchivedList, Board, CardDetail, CardSummary, Comment, FileTarget, Label, MyWork } from '../contract-tasks'
 
 export const roomKey = (id: number) => `/api/ruangtim/rooms/${id}`
 export const boardKey = (id: number) => `/api/ruangtim/rooms/${id}/board`
@@ -99,6 +99,17 @@ export async function act<T>(path: string, method: string, body?: unknown, succe
     toast.error(messageOf(error))
     return null
   }
+}
+
+/** Creates a label and puts it in the cached board, so its chip does not wait for the board to be read again. */
+export async function createLabel(roomId: number, input: Pick<Label, 'name' | 'color'>): Promise<Label | null> {
+  const label = await act<Label>(`${roomKey(roomId)}/labels`, 'POST', input)
+  if (!label) return null
+  const queryKey = [boardKey(roomId)]
+  if (queryClient.getQueryData(queryKey)) void queryClient.cancelQueries({ queryKey, exact: true })
+  queryClient.setQueryData<Board>(queryKey, board => board && !board.labels.some(row => row.id === label.id)
+    ? { ...board, labels: [...board.labels, label].sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1) } : board)
+  return label
 }
 
 // Commit only the accepted fields before removing their overlay. Cancel reads started before the acknowledgement;

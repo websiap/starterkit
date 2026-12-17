@@ -26,18 +26,21 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
     identical names as distinct rows; new lists/checklists/folders in 11–36 ms; dialog creates in 22–63 ms.
     Failure/retry, offline draft retention, upload retry, and dialog draft retention were exercised. Invitation
     creation in the sample workspace is blocked by the existing sample-data notice; Worker tests cover it.
-- Post-release polish (local commit, not pushed): pending create rows show animated inline dots and swap to a
+- Post-release polish (pushed, not released): pending create rows show animated inline dots and swap to a
   checkmark in the same 16 px slot, so pending and saved rows keep the same height. Verified in a production
   preview at 1,000 ms latency on desktop 1328 px and mobile 390 px: pending and saved rows both 42 px, status on
   the same line, no horizontal overflow, reduced motion shows static dots.
-- No uncommitted or half-done files remain after this local commit. No new dependencies. Migration
+- Instant labels (committed and pushed, not released): a label created in the card's label picker shows as chosen at once (`LabelPicker` drafts; `createLabel`
+  in `app/tasks.ts` puts the saved label in the cached board) instead of after the POST and a board refetch. Checked
+  in the browser at 1,000 ms latency: chip after about 10 ms, two labels in a row, failure returns the name to the input.
+- No uncommitted or half-done files. No new dependencies. Migration
   `ruangtim_0009_task_create_ids` is appended; `ruangtim_0008_send_ids` remains from UX-4.
 
 ## Next
 
 - The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.0`
-  is pushed and tagged. The inline-status polish above is committed locally but not pushed or released; the next
-  action is the user's call: push it (patch `ruangtim/v0.6.1` if desired), deploy the Worker when separately
+  is pushed and tagged. The inline-status polish and instant labels above are pushed but not released; the next
+  action is the user's call: release them (patch `ruangtim/v0.6.1`), deploy the Worker when separately
   authorised, or start a new feature/spec.
 - Before any production deploy, review the new server migrations `ruangtim_0008_send_ids` and
   `ruangtim_0009_task_create_ids` (unique send IDs and durable create receipts). Offline write queue remains
