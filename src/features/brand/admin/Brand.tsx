@@ -12,7 +12,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request, RequestError, useUnsaved } from '@/ui/shared'
+import { request, send, RequestError, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings, usePublicSettings, useSiteTitle } from '@/ui/site'
 import { brandOf } from '../brand'
 import { ICON_FILES, ICON_MIN_SIZE, ICON_NAMES, LOGO_MAX_BYTES, MASKABLE_SCALE, SVG_LOGO_HEIGHT, type BrandOptions, type IconName, type LogoKind } from '../contract'
@@ -89,7 +89,7 @@ async function iconImage(file: File) {
 }
 
 async function upload(path: string, form: FormData) {
-  const response = await fetch(path, { method: 'POST', body: form })
+  const response = await send(path, { method: 'POST', body: form })
   const data = await response.json().catch(() => ({})) as { version?: number; error?: string }
   if (!response.ok || !data.version) throw new RequestError(data.error || t('Gagal menyimpan. Coba lagi.'), response.status, data)
   return data.version
