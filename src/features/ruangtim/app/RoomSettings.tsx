@@ -18,6 +18,7 @@ import { FEATURES, type Feature, type Me, type Room } from '../contract'
 import { DEFAULT_TABS, FEATURE_LABELS, ROOM_COLORS, type DefaultTab, type RoomColor } from '../contract-tasks'
 import { SensitiveDialog, undoToast } from './feedback'
 import { PersonAvatar } from './people'
+import { RoomLabels } from './RoomLabels'
 import { AddMembersDialog, FEATURE_ICONS, givableRoles, RoomTile, RoomWorkspace } from './RoomWorkspace'
 import { ROOM_STYLES } from './styles'
 import { act, roomKey } from './tasks'
@@ -150,6 +151,7 @@ export default function RoomSettings() {
     return <div className="space-y-4">
       {manage && !room.archived && <General room={room} />}
       {manage && !room.archived && <Features room={room} />}
+      {can(room.myRole, 'list.manage') && !room.archived && <RoomLabels room={room} />}
       <Members room={room} me={me} />
       <Danger room={room} me={me} />
     </div>
