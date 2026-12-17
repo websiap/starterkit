@@ -160,7 +160,7 @@ Form in this order: image, title (≤ 100), description, files or links, price, 
 5. **Buyers reach purchases through Area Pembeli with an email code from version 1.**
 6. **Product files are uploaded to R2 or given as external links.**
 7. **lynk.id sellers should feel at home.**
-8. **Admin labels are Indonesian, in the reference's menu order.**
+8. **Admin labels are Indonesian, in the reference's menu order.** Grouped (user, 2026-12-17): Menu (Beranda, Halaman Saya, Tampilan, Statistik), Penjualan (Pesanan, Pembayaran, Voucher), Sistem (the starter's pages).
 9. **No cart in version 1: one product per order** (the tables allow more items).
 10. **The text block takes sanitised HTML.**
 11. **Add-ons, flash sale, and reviews come after version 1.**
