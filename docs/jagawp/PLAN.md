@@ -1,0 +1,113 @@
+# Jagawp: build plan
+
+Status: phase 0, not started; the user asked to hold the build (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+
+Every phase ends with a version that can be deployed and used. Phase 1 alone replaces the daily round of logging in to each site to update it. Later phases can stop or change order, except where "Needs" says otherwise.
+
+| Phase | Release | The user can | Needs |
+|---|---|---|---|
+| 0 | none | See one real site answer a signed command | SPEC approved |
+| 1 | 0.1 | Connect sites, log in with one click, update everything from one place | 0 |
+| 2 | 0.2 | Hear about a site that is down or vulnerable | 1 |
+| 3 | 0.3 | Manage plugins, users, and schedules without opening WordPress | 1 |
+| 4 | 0.4 | Send clients a report | 1, 2 |
+| 5 | 0.5 | Back up and restore | 1 |
+
+## Execution rules
+
+- Work in the worktree `../websiap-starterkit-jagawp` on `usecase/jagawp`; take starter changes with `bun run sync-main`.
+- Plugins: `sites` (RPC `sites…`, tables `sit_`), `monitor` (`mon_`), `reports` (`rep_`), `sitebackup` (`bak_`). Migrations start with the plugin's name.
+- Only `sites` has the `alarm` hook. Its queue runs the other plugins' work too, and delivers due mail.
+- Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`, and one that calls the network between writes in `steps(...)`.
+- Other branches are copied from, with their tests, never imported.
+- The connector lives in `wordpress/jagawp-connector/` with its own version, tests, and a script that builds the zip into `public/connector/`. Worker tests use a fake site, never a real one.
+- Until phase 1 exits, the only real site used is zaduna.my.id, for read-only commands; updates are tried on a local WordPress first.
+- Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px. Do not reset local data.
+- Rewrite `HANDOFF.md` at the end of every session.
+
+## Phases
+
+### 0. Project setup and proof
+
+- [x] Branch `usecase/jagawp` and its worktree, from `main` at 87f68511c3.
+- [x] SPEC approved by the user (2026-12-17).
+- [ ] `bun run init-project` with the worker name `jagawp`; `--check` passes.
+- [ ] `src/project/config.ts`: name Jagawp, `areas: 'combined'`, `home`, `notes`, and `mcp` disabled.
+- [ ] Local WordPress in Docker for connector tests, with one command to start it and one to reset it.
+- [ ] Proof: a throwaway connector verifies an Ed25519 command signed with WebCrypto, on the local WordPress and on zaduna.my.id (ask the user before installing it there). Check that Cloudflare does not block the Worker's call and that ACF PRO's update is visible through `admin-ajax.php`.
+- [ ] Screens of phase 1 reviewed as prototypes (site list, site page, updates, batch progress).
+
+Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does work. Tests: none; TC-06 starts from its test vectors.
+
+### 1. Connect and update (0.1)
+
+- [ ] `sites` plugin: tables of SPEC section 3, key pair made and encrypted (`src/features/settings/crypto.ts`), address check (copy flowkit's `apps/ssrf.ts`).
+- [ ] Connector: settings page, enrolment, command check with used-id store, `ping`, `forget`. Zip build and download.
+- [ ] Enrolment API under `serverApi` prefix `/api/connector` (token hashing as in server-manager's `secrets.ts`), connect dialog, reconnect, remove.
+- [ ] Job queue in the alarm (copy flowkit's `engine.ts` and job claims), with one job per site and the `unknown` rule.
+- [ ] Sync: connector `state` action, snapshots, site list with search, filters, tags, pause; site page.
+- [ ] One-click login.
+- [ ] Connector updates: plugin, theme, translation, core; a message for each known refusal.
+- [ ] **Pembaruan** page, batches, home page check, batch progress.
+- [ ] **Aktivitas** page, and deletion of old jobs and entries.
+- [ ] Trial: deploy when the user asks, connect zaduna.my.id, then the other sites in small groups.
+
+Exit: the user's sites are connected, and a week's updates were done from Jagawp without opening ManageWP. Tests: TC-01 to TC-19, TC-40.
+
+### 2. Monitoring (0.2)
+
+- [ ] Check WPVulnerability's terms and request limits.
+- [ ] `monitor` plugin: daily sync, uptime checks, incidents, daily totals, site page panel.
+- [ ] Alerts: Telegram (copy server-manager's `alerts`) and email (the starter's `enqueueMail`), with a switch per kind.
+- [ ] Vulnerability cache, version comparison, **Kerentanan** page with **Perbarui**.
+- [ ] Budget test for 50 sites.
+
+Exit: a site taken down on purpose gives one Telegram message, and one when it is back. Tests: TC-20 to TC-25.
+
+### 3. Manage (0.3)
+
+Each step is useful alone, so the order may follow need.
+
+- [ ] Connector self-update, first: every later step changes the connector.
+- [ ] Plugins and themes: activate, deactivate, install, delete, previous version, ignored updates.
+- [ ] Scheduled updates with a result alert (needs phase 2's alerts; without them the result is only in the log).
+- [ ] Maintenance mode and cleanup.
+- [ ] WordPress users.
+
+Exit: routine work on a site needs no WordPress login. Tests: TC-26 to TC-32.
+
+### 4. Clients and reports (0.4)
+
+- [ ] Clients, and a site's client as a filter.
+- [ ] Performance check with PageSpeed.
+- [ ] `reports` plugin: report page, print layout, secret link, email.
+
+Exit: a client receives a monthly report. Tests: TC-33 to TC-35.
+
+### 5. Backup and restore (0.5)
+
+- [ ] Design `phases/F5-backup.md`: how files are packed and deduplicated, R2 operations and storage per site. Measure on the local WordPress and on two real sites, one small and one large. The user approves it.
+- [ ] `sitebackup` plugin and private R2 bucket (created by `bun run deploy`; see absensi); upload route that streams to R2.
+- [ ] Connector: database dump and files in short steps.
+- [ ] Backups page, schedule, retention, storage limit.
+- [ ] Restore, tested on the local WordPress, then on a staging copy, before any live site.
+- [ ] "Backup dulu" in the update confirmation.
+
+Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to TC-39.
+
+### Last. Release
+
+- [ ] Tag `jagawp/v0.<phase>.0` after each phase, only when the user asks (`websiap-release` skill).
+
+## Later
+
+- Screenshots before and after an update, with Cloudflare Browser Rendering.
+- File check against wordpress.org checksums for core and plugins.
+- MCP tools, so an AI app can read site status.
+- Team members with access per site (server-manager's `access.ts`).
+- Link monitor, template builder, clone, Google Analytics.
+
+## Progress log
+
+- 2026-12-17: ManageWP and its Worker plugin reviewed; branch made; SPEC and PLAN drafted.
+- 2026-12-17: SPEC approved: one user, backup last, no old WordPress versions (user). Team access moved to Later.
