@@ -1,6 +1,7 @@
 // Images in the browser: shrink before upload (at most `max` pixels on the long side, WebP, or JPEG where the browser
 // cannot write WebP), then upload. Copied from shopkit's image.ts and ImagesField (usecase/event's app/image.ts).
 // A GIF is sent as is, to keep its animation. The server checks the bytes and the 2 MB limit.
+import { send } from '@/ui/shared'
 import { LIMITS, MESSAGES } from '../contract'
 
 export async function compressImage(file: File, max = 1600, quality = 0.82): Promise<Blob> {
@@ -26,7 +27,7 @@ export async function uploadImage(file: File): Promise<string> {
   const blob = gif ? file : await compressImage(file)
   const form = new FormData()
   form.append('file', blob, gif ? 'image.gif' : blob.type === 'image/webp' ? 'image.webp' : 'image.jpg')
-  const response = await fetch('/api/admin/kios/media', { method: 'POST', body: form })
+  const response = await send('/api/admin/kios/media', { method: 'POST', body: form })
   const data = await response.json().catch(() => ({})) as { key?: string; error?: string }
   if (!response.ok || !data.key) throw new Error(data.error ?? 'Gagal mengunggah gambar.')
   return data.key

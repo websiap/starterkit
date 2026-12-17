@@ -4,7 +4,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-17)
 
-- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, merged with `main` at `87f6851`. Released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17): the release workflow passed and uploaded the package to the installer's bucket. Not deployed anywhere.
+- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, merged with `main` at `215e31c`. Released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17): the release workflow passed and uploaded the package to the installer's bucket. Not deployed anywhere. Newer than that release: the starter's Indonesian network-error message, also used by the image and file uploads (`send` in `src/ui/shared.ts`).
 - Phases 0 to 9 done (PLAN): version 1 is complete. The user made a real Duitku sandbox payment through a quick tunnel to the dev server in phase 5.
 - Uncommitted: none.
 - Checks: `bun run init-project --check`, `bun run check`, `bun run test` (783 passed, 7 skipped), and `bun run build` pass. TC-22 passed with ego-browser at desktop width and 360 px on an empty copy of the app.
@@ -12,8 +12,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Next
 
 1. Deploy or install v0.1.0, and later releases, only when the user asks (skill `websiap-release`).
-2. For the starter's `main`, if the user agrees: `request` in `src/ui/shared.ts` lets the browser's English "Failed to fetch" through when the network fails; every admin page shows it.
-3. Later features: PLAN, "Later".
+2. Later features: PLAN, "Later".
 
 ## What exists
 

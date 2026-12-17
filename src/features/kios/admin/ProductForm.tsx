@@ -16,7 +16,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
 import { PageHeader } from '@/ui/page'
-import { request, useUnsaved } from '@/ui/shared'
+import { request, send, useUnsaved } from '@/ui/shared'
 import {
   ASK_MODES, DEFAULT_BUTTON, PRODUCT_LAYOUTS, PRODUCT_LIMITS, PRODUCT_MESSAGES, parseProduct,
   type AskMode, type Product, type ProductFile, type ProductLayout, type Question,
@@ -64,7 +64,7 @@ async function uploadFile(file: File): Promise<ProductFile> {
   if (file.size > PRODUCT_LIMITS.fileBytes) throw new Error(PRODUCT_MESSAGES.fileTooLarge)
   const form = new FormData()
   form.append('file', file, file.name)
-  const response = await fetch('/api/admin/kios/file', { method: 'POST', body: form })
+  const response = await send('/api/admin/kios/file', { method: 'POST', body: form })
   const data = await response.json().catch(() => ({})) as { key?: string; name?: string; size?: number; error?: string }
   if (!response.ok || !data.key) throw new Error(response.status === 413 ? PRODUCT_MESSAGES.fileTooLarge : data.error ?? 'Gagal mengunggah file.')
   return { kind: 'upload', key: data.key, name: data.name ?? file.name, size: data.size ?? file.size }
