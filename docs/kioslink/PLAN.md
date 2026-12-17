@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done (2026-12-17); a release waits for the user. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -95,7 +95,7 @@ Exit: TC-22 passes at both widths. Tests: TC-22.
 
 ### Last. Release
 
-- [ ] Tag `kioslink/v<version>` only when the user asks (`websiap-release`). Never deploy without an explicit request.
+- [x] Tag `kioslink/v<version>` only when the user asks (`websiap-release`). Never deploy without an explicit request.
 
 ## Later
 
@@ -121,3 +121,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-17: Starter synced (locale catalog, `nav.hide`). Beranda and statistics. Phase 8 done (TC-21); browser-checked with chrome-devtools-axi at desktop width and 360 px, with hits from the real storefront. Choices within SPEC 13: a view is a storefront page or a product page (not the checkout); a click is a link followed inside a block (also inside a text block), so the profile's social links are not counted and a video block has no "Statistik"; the editor's preview (a frame) counts nothing, but the creator's own visits do; sales count on the day they were paid, revenue is what buyers paid (unique code included); conversion is paid orders per product page view, so direct checkout links can push it over 100%. A client is counted at most 60 times a minute, in the isolate's memory only (a stored limit would double the row writes). `?blok=<id>` shows one block. The chart is two of the starter's `BarChart`s, not the prototype's paired bars. The setup checklist hides once complete.
 - 2026-12-17: Sidebar groups Menu, Penjualan, and Sistem (user's choice); Voucher moved from "Pemasaran" to "Penjualan". "Pemasaran" can return with later marketing features.
 - 2026-12-17: End to end. Phase 9 done: TC-22 passed with ego-browser at desktop width and 360 px, from `/setup` on an empty store to the buyer's download (the file compared byte for byte), plus empty states, form errors, and pages whose API is unreachable. Fixed on the way: the checkout of a closed shop says "Toko belum menerima pesanan." instead of offering a button that fails; the order page's content passed its card's right edge at 360 px; Pembayaran showed its loading skeleton forever when its data failed to load; the empty editor now mentions digital products. `README.md` and `src/project/installer.json` written.
+- 2026-12-17: Released `kioslink/v0.1.0` (user asked).
