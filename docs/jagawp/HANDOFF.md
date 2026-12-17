@@ -7,7 +7,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
 - Current goal: phase 1, step 4 (job queue in the alarm). Steps 1 to 3 are done.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (575 passed), `init-project --check`, and `bun run connector:test` (local WordPress must be up) pass. Situs page checked in a browser at 1280 and 360 px: no console errors, no overflow.
+- Checks: `bun run check`, `bun run test` (578 passed, after merging the starter at 215e31c724), `init-project --check`, and `bun run connector:test` (local WordPress must be up) pass. Situs page checked in a browser at 1280 and 360 px: no console errors, no overflow.
 - The proof plugin is still installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`), kept for the ACF PRO check. Ask the user to remove it after that check.
 
 ## Next
