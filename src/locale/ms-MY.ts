@@ -734,6 +734,7 @@ const catalog: Catalog = {
   'Awal tahun s.d. hari ini': 'Awal tahun hingga hari ini',
   'Pilih tanggal': 'Pilih tarikh',
   'Permintaan gagal. Coba lagi.': 'Permintaan gagal. Cuba lagi.',
+  'Koneksi terputus. Periksa internet, lalu coba lagi.': 'Sambungan terputus. Semak internet, kemudian cuba lagi.',
   'Perubahan belum disimpan. Abaikan perubahan?': 'Perubahan belum disimpan. Abaikan perubahan?',
   'username': 'nama pengguna',
   'email': 'e-mel',
