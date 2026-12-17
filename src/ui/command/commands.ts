@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ProjectConfig } from '@/server/plugin'
 import type { AuthUser } from '@/features/auth/contract'
 import { clientHooks, navGroups, type AreaName, type ClientPlugin, type Command, type SearchResult } from '@/ui/pages'
+import { t } from '@/locale'
 
 type ClientModules = Record<string, { default: ClientPlugin }>
 
@@ -27,7 +28,7 @@ export type PaletteCommand = {
 export function commandList(area: AreaName, user: AuthUser, modules: ClientModules, project: ProjectConfig): PaletteCommand[] {
   const { role } = user
   const pages: PaletteCommand[] = navGroups(area, user, modules, project).flatMap((group) => group.items)
-    .map((item) => ({ id: `page:${item.path}`, label: item.label, group: 'Halaman', icon: item.icon, href: item.href }))
+    .map((item) => ({ id: `page:${item.path}`, label: item.label, group: t('Halaman'), icon: item.icon, href: item.href }))
   const areas: AreaName[] = project.areas === 'combined' ? (role === 'admin' ? ['app', 'admin'] : ['app']) : [area]
   const commands = clientHooks(modules, project).flatMap((client) => client.commands ?? [])
     .filter((command: Command) => areas.includes(command.area) && (!command.role || command.role === role))
@@ -39,7 +40,7 @@ export function commandList(area: AreaName, user: AuthUser, modules: ClientModul
     if (other) throw new Error(`Shortcut ${shortcut} is used by both ${other} and ${command.id}.`)
     seen.set(shortcut, command.id)
   }
-  return [...pages, ...commands.map(({ area: _area, role: _role, group, ...command }) => ({ ...command, group: group ?? 'Perintah' }))]
+  return [...pages, ...commands.map(({ area: _area, role: _role, group, ...command }) => ({ ...command, group: group ?? t('Perintah') }))]
 }
 
 /** The enabled clients' `search` functions, in client order. */

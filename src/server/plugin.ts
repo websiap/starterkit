@@ -7,6 +7,7 @@ import type { FilterFns } from './filters'
 import type { Context } from 'hono'
 import type { Env } from './types'
 import type { AuthRole, AuthUser } from '@/features/auth/contract'
+import type { Locale } from '@/locale'
 
 /**
  * What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`).
@@ -130,11 +131,18 @@ export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 export type ProjectConfig = {
   /** Display name. Also the session cookie prefix (lowercased, non-alphanumerics → `_`). Default `Starter`. */
   appName?: string
+  /**
+   * The language of the starter's own screens, API errors, and emails, with its number and date notation and
+   * `<html lang>`. Default `id-ID`. Set at build time (restart `dev` after changing it); text the project writes itself
+   * stays as written. Tests always run in `id-ID`.
+   */
+  locale?: Locale
   /** Plugins this project turns off. Their migrations still run (databases keep their history); nothing else loads. */
   disabled?: string[]
   /**
    * Sidebar changes by path: `order` lists paths that come first, `rename` changes labels, `group` moves entries under
-   * another heading (an empty string puts one back under the default), `hide` removes entries.
+   * another heading (an empty string puts one back under the default), `hide` removes entries. Hiding `/app` or
+   * `/admin` also removes the account menu's link to that area.
    */
   nav?: { order?: string[]; rename?: Record<string, string>; group?: Record<string, string>; hide?: string[] }
   /**
@@ -191,7 +199,7 @@ export type ProjectConfig = {
   startUrl?: string
   /**
    * How the starter's screens address the person: `Anda` (default) or `kamu`, for a project whose own pages say "kamu".
-   * Covers the login, setup, password, backup, and MCP screens.
+   * Covers the login, setup, password, backup, and MCP screens. Only for Indonesian: another `locale` has one form.
    */
   address?: 'Anda' | 'kamu'
   /** Whether the login and signup pages link back to the site ("Kembali ke situs"). Default true; false when `/` only leads back to login. */
