@@ -8,9 +8,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - **Repository/branch:** `websiap/starterkit`, branch `usecase/ruangtim`, worktree
   `/Users/fadlee/Projects/websiap-starterkit-ruangtim` (tracks `origin/usecase/ruangtim`). The starter's
   checkout is `/Users/fadlee/Projects/websiap-starterkit` on `main`; starter changes belong there.
-- **Latest release:** lightweight tag `ruangtim/v0.6.0` on the release commit (pushed and installer workflow
-  passed). It contains the Instant create follow-up, starter PR #27, and the earlier Instant UX phases 1–5. No
-  Worker deployment.
+- **Latest release:** lightweight tag `ruangtim/v0.6.1` on the commit that records it: the inline pending dots and
+  instant labels below, on top of `ruangtim/v0.6.0` (Instant create follow-up, starter PR #27). No Worker deployment.
 - **Current local work:** the Instant create follow-up is complete, merged with the latest starter branch and
   released as `ruangtim/v0.6.0`. It covers all Ruang Tim create triggers, including quick-add cards, lists,
   checklist items, copies, folders, documents, announcements, events, rooms, check-ins, labels, uploads, chats and
@@ -26,11 +25,11 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
     identical names as distinct rows; new lists/checklists/folders in 11–36 ms; dialog creates in 22–63 ms.
     Failure/retry, offline draft retention, upload retry, and dialog draft retention were exercised. Invitation
     creation in the sample workspace is blocked by the existing sample-data notice; Worker tests cover it.
-- Post-release polish (pushed, not released): pending create rows show animated inline dots and swap to a
+- Inline pending dots (in v0.6.1): pending create rows show animated inline dots and swap to a
   checkmark in the same 16 px slot, so pending and saved rows keep the same height. Verified in a production
   preview at 1,000 ms latency on desktop 1328 px and mobile 390 px: pending and saved rows both 42 px, status on
   the same line, no horizontal overflow, reduced motion shows static dots.
-- Instant labels (committed and pushed, not released): a label created in the card's label picker shows as chosen at once (`LabelPicker` drafts; `createLabel`
+- Instant labels (in v0.6.1): a label created in the card's label picker shows as chosen at once (`LabelPicker` drafts; `createLabel`
   in `app/tasks.ts` puts the saved label in the cached board) instead of after the POST and a board refetch. Checked
   in the browser at 1,000 ms latency: chip after about 10 ms, two labels in a row, failure returns the name to the input.
 - No uncommitted or half-done files. No new dependencies. Migration
@@ -38,10 +37,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Next
 
-- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.0`
-  is pushed and tagged. The inline-status polish and instant labels above are pushed but not released; the next
-  action is the user's call: release them (patch `ruangtim/v0.6.1`), deploy the Worker when separately
-  authorised, or start a new feature/spec.
+- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.1`
+  is the latest tag. The next action is the user's call: deploy the Worker when separately authorised, or start a new feature/spec.
 - Before any production deploy, review the new server migrations `ruangtim_0008_send_ids` and
   `ruangtim_0009_task_create_ids` (unique send IDs and durable create receipts). Offline write queue remains
   deliberately deferred; only confirmed data is persisted.

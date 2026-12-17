@@ -8,7 +8,7 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-1
 Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation email built 2026-12-12 on the starter's
 `mail` plugin (own SMTP server).
 
- **[Instant UX](#instant-ux) complete** (2026-12-17), including the create follow-up below. Installer version `ruangtim/v0.6.0`. See results below for timing variation and checks.
+ **[Instant UX](#instant-ux) complete** (2026-12-17), including the create follow-up below. Installer version `ruangtim/v0.6.1`. See results below for timing variation and checks.
 
 ## Phase 0: project and accounts
 
@@ -142,6 +142,7 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; invitation e
       0.1.0). A later tag follows the open API and Web Push
  - [x] `ruangtim/v0.5.0`: Instant UX 1–5 and the sender-ID migration. No Worker deployment.
  - [x] `ruangtim/v0.6.0`: Instant create follow-up (create receipts, pending rows, retry-safe dialogs and uploads) plus the starter merge for PR #27. No Worker deployment.
+ - [x] `ruangtim/v0.6.1`: pending status inline with animated dots, and new labels shown on the card at once. No Worker deployment.
  - [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
 
 ## UI pass (2026-12-12, benchmark Linear)
@@ -388,6 +389,7 @@ Verification (2026-12-17, isolated production preview with sample data, 1,000 ms
    and mobile pass; PLAN progress: create follow-up complete.
 - 2026-12-17 — Merged starter update (PR #27), reran full checks (818 passed), built installer package and released
   `ruangtim/v0.6.0`.
+- 2026-12-17 — Patch release `ruangtim/v0.6.1`: inline pending dots and instant labels in the card's label picker.
 
 ## Open questions
 
