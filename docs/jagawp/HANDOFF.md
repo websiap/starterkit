@@ -5,14 +5,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-17)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 0, the proof on zaduna.my.id.
+- Current goal: phase 0, the rest of the proof.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (558 passed), and `init-project --check` pass. The proof suite passes on the local WordPress.
+- Checks: `bun run check`, `bun run test` (558 passed), and `init-project --check` pass. The proof suite passes on the local WordPress and on zaduna.my.id (from this computer).
+- The proof plugin is installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`). Remove it when the proof is done.
 
 ## Next
 
-1. Proof on zaduna.my.id: only after the user's yes. Upload `wordpress/proof/plugin/` as a zip, run `bun wordpress/proof/send.ts keygen zaduna`, paste the code in Tools > Jagawp Proof, then `suite zaduna https://zaduna.my.id/wp-admin/admin-ajax.php` and `send zaduna … state --refresh` to see ACF PRO's update. The call from a deployed Worker (Cloudflare to Cloudflare) needs a deploy, which needs the user's explicit request. Delete the proof plugin afterwards.
-2. Prototypes of phase 1's screens (site list, site page, updates, batch progress).
+1. The call from a deployed Worker (Cloudflare to the Cloudflare-fronted site): needs a deploy, which needs the user's explicit request. Otherwise record it as checked in phase 1's trial.
+2. ACF PRO's update through `admin-ajax.php`: wait for an ACF PRO release, then `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`.
+3. Prototypes of phase 1's screens (site list, site page, updates, batch progress).
 
 ## What exists
 
@@ -26,6 +28,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Local WordPress: http://localhost:8091/wp-admin, `admin` / `admin`, WordPress 7.2, PHP 8.3. The proof plugin is mounted read-only from the worktree.
 - Proof keys live outside the repo in `~/.config/jagawp-proof/<site>.json`.
 - Only zaduna.my.id is still connected to ManageWP (user, 2026-12-17). Data ManageWP shows for the other sites is old.
-- zaduna.my.id: WordPress 7.2, PHP 8.3, behind Cloudflare, with ACF PRO.
+- zaduna.my.id: WordPress 7.2, PHP 8.3.37 without the sodium extension, behind Cloudflare, with ACF PRO 6.8.13.1. A signed call takes about 0.7 s; a refreshed `state` 3.8 s.
+- The proof zip was delivered as a private claude.ai artifact ("Jagawp proof plugin"), which builds the zip in the browser.
 - ManageWP's Worker plugin can be downloaded from `https://downloads.wordpress.org/plugin/worker.zip` to look up how it solved a problem; do not copy it.
 - Dev: `bun run dev`; local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).
