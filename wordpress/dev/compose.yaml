@@ -28,10 +28,16 @@ services:
       WORDPRESS_DB_USER: wordpress
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
+      # "local" lets the connector accept an http:// dashboard (bun run dev) in its connection code.
+      WORDPRESS_CONFIG_EXTRA: define('WP_ENVIRONMENT_TYPE', 'local');
+    # The connector's tests run a fake dashboard on this computer, reached as host.docker.internal.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     volumes:
       - wp:/var/www/html
       # Our plugins, mounted read-only so WordPress cannot change the source.
       - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
+      - ../jagawp-connector:/var/www/html/wp-content/plugins/jagawp-connector:ro
 
   cli:
     image: wordpress:cli-php8.3
@@ -44,9 +50,13 @@ services:
       WORDPRESS_DB_USER: wordpress
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: define('WP_ENVIRONMENT_TYPE', 'local');
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     volumes:
       - wp:/var/www/html
       - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
+      - ../jagawp-connector:/var/www/html/wp-content/plugins/jagawp-connector:ro
 
 volumes:
   db:

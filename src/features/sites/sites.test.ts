@@ -5,6 +5,8 @@ import { database } from '@/server/db'
 import { bootstrapAdmin } from '../../../tests/helpers'
 import { parseSiteAddress, parseSiteName, type Actor } from './contract'
 import { signingKey } from './keys'
+import { buildCommand, encodeConnectionCode, signCommand } from './protocol'
+import vectors from '../../../wordpress/jagawp-connector/tests/vectors.json'
 
 const admin = (id: number): Actor => ({ id, role: 'admin', name: 'Pemilik' })
 const member: Actor = { id: 999, role: 'member', name: 'Anggota' }
@@ -86,5 +88,20 @@ describe('sites: input', () => {
       '',
       null,
     ]) expect(parseSiteAddress(bad), String(bad)).toBeNull()
+  })
+})
+
+describe('sites: protocol vectors shared with the connector (TC-06)', () => {
+  it('signs the exact payload and encodes the code the connector expects', async () => {
+    const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(vectors.privateKey), c => c.charCodeAt(0)), 'Ed25519', false, ['sign'])
+    expect(await signCommand(key, vectors.command)).toEqual({ payload: vectors.payload, sig: vectors.sig })
+    expect(encodeConnectionCode(vectors.code)).toBe(vectors.codeText)
+  })
+
+  it('builds commands with a random id that expire in five minutes', () => {
+    const a = buildCommand(42, 'ping', {}, 1_000_000)
+    expect(a).toMatchObject({ v: 1, site: 42, action: 'ping', args: {}, exp: 1300 })
+    expect(a.id).toMatch(/^[a-f0-9]{32}$/)
+    expect(buildCommand(42, 'ping').id).not.toBe(a.id)
   })
 })

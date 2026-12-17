@@ -1,0 +1,24 @@
+{
+  "_comment": "Shared test vectors for src/features/sites/protocol.ts and the connector. A test key: never use it for a site.",
+  "publicKey": "BJEYDw1cV+jPvdBt2hqC7AbBUS5/rnO6e/hEVbvUkQg=",
+  "privateKey": "MC4CAQAwBQYDK2VwBCIEIPsns7Cm2HG6JVgndL9HeDhjc036U9ZFGMbYElP7/ZlM",
+  "command": {
+    "v": 1,
+    "site": 42,
+    "action": "ping",
+    "args": {
+      "note": "Situs “Zaduna” / ü"
+    },
+    "id": "0123456789abcdef0123456789abcdef",
+    "exp": 1900000000
+  },
+  "payload": "{\"v\":1,\"site\":42,\"action\":\"ping\",\"args\":{\"note\":\"Situs “Zaduna” / ü\"},\"id\":\"0123456789abcdef0123456789abcdef\",\"exp\":1900000000}",
+  "sig": "TH/VoKRlc4aCHYvEY35nuZ1nGi6+VMlaTj+qZBdz3FbUSEIjHt7Qp/Q1PltLtYElbb73Z55KjQ8IsJcVF83ICw==",
+  "code": {
+    "dashboard": "https://jagawp.example.com",
+    "site": 42,
+    "publicKey": "BJEYDw1cV+jPvdBt2hqC7AbBUS5/rnO6e/hEVbvUkQg=",
+    "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "codeText": "jagawp1.eyJ2IjoxLCJkIjoiaHR0cHM6Ly9qYWdhd3AuZXhhbXBsZS5jb20iLCJzIjo0MiwiayI6IkJKRVlEdzFjVitqUHZkQnQyaHFDN0FiQlVTNS9ybk82ZS9oRVZidlVrUWc9IiwidCI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEifQ"
+}

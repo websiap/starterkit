@@ -7,12 +7,13 @@
     "workerd"
   ],
   "scripts": {
-    "predev": "bun scripts/setup-dev-vars.mjs",
+    "predev": "bun scripts/setup-dev-vars.mjs && bun run connector:build",
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "auth:recover": "bun scripts/recover-admin.mjs",
     "auth:recovery-code": "bun scripts/recovery-code.mjs",
+    "prebuild": "bun run connector:build",
     "build": "vite build",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",
@@ -25,7 +26,9 @@
     "release": "bun scripts/tag-release.ts",
     "wp:up": "bash wordpress/dev/wp.sh up",
     "wp:reset": "bash wordpress/dev/wp.sh reset",
-    "wp:down": "bash wordpress/dev/wp.sh down"
+    "wp:down": "bash wordpress/dev/wp.sh down",
+    "connector:build": "bun wordpress/jagawp-connector/build.ts",
+    "connector:test": "bash wordpress/dev/wp.sh cli eval-file wp-content/plugins/jagawp-connector/tests/vectors.php && bun wordpress/jagawp-connector/tests/e2e.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
