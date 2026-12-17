@@ -1,0 +1,102 @@
+import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { Actor } from './contract'
+import * as sites from './server'
+
+const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
+
+const plugin = definePlugin({
+  name: 'sites',
+  after: ['auth'],
+  migrations: [
+    {
+      // SPEC section 3, the tables of 0.1.
+      name: 'sites_0001_tables',
+      sql: `CREATE TABLE sit_sites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    url TEXT CHECK(url IS NULL OR (url LIKE 'https://%' AND length(url) <= 2000)),
+    ajax_url TEXT CHECK(ajax_url IS NULL OR (ajax_url LIKE 'https://%' AND length(ajax_url) <= 2000)),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'connected', 'error', 'paused')),
+    error TEXT,
+    public_key TEXT NOT NULL,
+    private_key_enc TEXT NOT NULL,
+    login_user TEXT,
+    notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 5000),
+    last_sync_at TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  -- An address is set when a connector enrols, so one WordPress site belongs to one entry.
+  CREATE UNIQUE INDEX sit_sites_url ON sit_sites(url) WHERE url IS NOT NULL;
+
+  CREATE TABLE sit_enrollments (
+    site_id INTEGER PRIMARY KEY REFERENCES sit_sites(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL
+  );
+
+  CREATE TABLE sit_snapshots (
+    site_id INTEGER PRIMARY KEY REFERENCES sit_sites(id) ON DELETE CASCADE,
+    data TEXT NOT NULL CHECK(json_valid(data)),
+    synced_at TEXT NOT NULL
+  );
+
+  CREATE TABLE sit_tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 40)
+  );
+  CREATE TABLE sit_site_tags (
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES sit_tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (site_id, tag_id)
+  );
+  CREATE INDEX sit_site_tags_tag ON sit_site_tags(tag_id);
+
+  -- kind is not constrained: later releases add kinds without rebuilding the table.
+  CREATE TABLE sit_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    batch_id TEXT,
+    kind TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(payload)),
+    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued', 'running', 'done', 'failed', 'unknown')),
+    result TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    run_at TEXT NOT NULL DEFAULT ${NOW},
+    claimed_at TEXT,
+    finished_at TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX sit_jobs_due ON sit_jobs(status, run_at);
+  CREATE INDEX sit_jobs_site ON sit_jobs(site_id, status);
+  CREATE INDEX sit_jobs_batch ON sit_jobs(batch_id) WHERE batch_id IS NOT NULL;
+  CREATE INDEX sit_jobs_finished ON sit_jobs(finished_at) WHERE finished_at IS NOT NULL;
+
+  -- Append only, and kept when its site is removed: no foreign key, the name is copied.
+  CREATE TABLE sit_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL DEFAULT ${NOW},
+    actor_name TEXT NOT NULL,
+    site_id INTEGER,
+    site_name TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    result TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX sit_activity_at ON sit_activity(at);
+  CREATE INDEX sit_activity_site ON sit_activity(site_id, at);`,
+    },
+  ],
+  // Connection codes live 30 minutes; a restored backup must not bring one back.
+  rowlessTables: ['sit_enrollments'],
+  rpc: {
+    sitesList: read(({ sql }: RpcContext, actor: Actor) => sites.listSites(sql, actor)),
+    sitesGet: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.getSite(sql, actor, id)),
+    sitesCreate: write(({ sql, env }: RpcContext, actor: Actor, name: string) => sites.createSite(sql, env.SETTINGS_KEY, actor, name)),
+  },
+})
+export default plugin
+
+declare module '@/server/db' {
+  interface Db extends RpcOf<typeof plugin> {}
+}

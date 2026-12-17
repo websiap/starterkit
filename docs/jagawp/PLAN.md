@@ -45,7 +45,7 @@ Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does
 
 ### 1. Connect and update (0.1)
 
-- [ ] `sites` plugin: tables of SPEC section 3, key pair made and encrypted (`src/features/settings/crypto.ts`), address check (copy flowkit's `apps/ssrf.ts`).
+- [x] `sites` plugin: tables of SPEC section 3, key pair made and encrypted (`src/features/settings/crypto.ts`), address check (copy flowkit's `apps/ssrf.ts`).
 - [ ] Connector: settings page, enrolment, command check with used-id store, `ping`, `forget`. Zip build and download.
 - [ ] Enrolment API under `serverApi` prefix `/api/connector` (token hashing as in server-manager's `secrets.ts`), connect dialog, reconnect, remove.
 - [ ] Job queue in the alarm (copy flowkit's `engine.ts` and job claims), with one job per site and the `unknown` rule.
@@ -120,3 +120,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 - 2026-12-17: A temporary Worker (user's yes) called zaduna.my.id through Cloudflare: not blocked. Deleted after the test. Only ACF PRO's update visibility is left of the proof.
 - 2026-12-17: Phase 1 prototypes built (Situs, halaman situs, Pembaruan, progres tugas, Aktivitas) and checked in a browser at 1280 and 360 px: no console errors, no overflow; the add-site refusals, the update order, the stop rule, and the licence and DISALLOW_FILE_MODS messages behave as SPEC says.
 - 2026-12-17: Prototypes approved and phase 0 closed (user). ACF PRO's update check moved to phase 1's trial, since ACF PRO has no release to observe yet. Phase 1 started.
+- 2026-12-17: Phase 1 step 1: `sites` plugin with SPEC section 3's tables, Ed25519 key pair per site (private key encrypted with SETTINGS_KEY, bound to its public key), admin-only access, and the HTTPS/public address check. A site's address is unique once set (at enrolment). No screen yet.
