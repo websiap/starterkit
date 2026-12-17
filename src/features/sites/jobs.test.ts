@@ -8,6 +8,7 @@ import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Actor, Site } from './contract'
 import { JOB_LIMITS } from './jobs'
+import { STATE } from './test-helpers'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
 const raw = <T>(query: string, ...params: unknown[]) =>
@@ -33,7 +34,7 @@ async function connectedSites(count: number, actor: Actor) {
   }
   return ids
 }
-const queue = (siteId: number, kind = 'ping') => raw("INSERT INTO sit_jobs (site_id, kind, run_at) VALUES (?, ?, '2000-01-01T00:00:00.000Z')", siteId, kind)
+const queue = (siteId: number, kind = 'sync') => raw("INSERT INTO sit_jobs (site_id, kind, run_at) VALUES (?, ?, '2000-01-01T00:00:00.000Z')", siteId, kind)
 
 /** Sites that answer after `delayMs`, counting calls and how many run at once, per site and in all. */
 function slowSites(delayMs = 20) {
@@ -47,7 +48,7 @@ function slowSites(delayMs = 20) {
     await new Promise(resolve => setTimeout(resolve, delayMs))
     seen.now--
     seen.perSite.set(site, seen.perSite.get(site)! - 1)
-    return Response.json({ ok: true, wp: '7.2' })
+    return Response.json({ ok: true, ...STATE })
   })
   return seen
 }
@@ -116,10 +117,10 @@ describe('Coba lagi', () => {
   it('queues one check however often it is pressed, and shows the site busy until it ran', async () => {
     const { cookie, user } = await bootstrapAdmin()
     const [id] = await connectedSites(1, { id: user.id, role: 'admin', name: 'Admin' })
-    const first = await call(`/api/sites/${id}/ping`, { method: 'POST', cookie })
-    expect(first.status).toBe(202)
-    const second = await call(`/api/sites/${id}/ping`, { method: 'POST', cookie })
-    expect(await second.json()).toEqual(await first.json())
+    const sync = () => call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
+    expect((await sync()).status).toBe(202)
+    await sync()
+    expect(await raw('SELECT kind FROM sit_jobs')).toEqual([{ kind: 'sync' }])
     expect(await (await call(`/api/sites/${id}`, { cookie })).json<Site>()).toMatchObject({ busy: true })
     expect(await alarmAt()).not.toBeNull()
 
@@ -134,9 +135,8 @@ describe('Coba lagi', () => {
     const [id] = await connectedSites(1, { id: user.id, role: 'admin', name: 'Admin' })
     await queue(id)
     await raw("UPDATE sit_sites SET status = 'paused' WHERE id = ?", id)
-    const response = await call(`/api/sites/${id}/ping`, { method: 'POST', cookie })
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ error: 'Situs sedang dijeda.' })
+    const response = await call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
+    expect(await response.json()).toEqual({ queued: 0, paused: 1, unenrolled: 0 })
 
     const seen = slowSites()
     await alarm()

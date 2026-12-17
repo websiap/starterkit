@@ -1,0 +1,212 @@
+/** @jsxImportSource react */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CircleAlert, KeyRound, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  SITE_LIMITS, UPDATE_KIND_LABEL, updatesOf,
+  type ActivityEntry, type RemoveResult, type Site, type Snapshot,
+} from '@/features/sites/contract'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { Textarea } from '@/ui/components/textarea'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { PageHeader } from '@/ui/page'
+import { RowActions } from '@/ui/RowActions'
+import { request, RequestError } from '@/ui/shared'
+import { ago, formatDateTime } from './format'
+import { ReconnectDialog } from './SiteDialogs'
+import { syncSites } from './SiteList'
+import { SiteStatus } from './SiteStatus'
+
+// SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags.
+
+type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null }
+const TABS = ['ringkasan', 'pembaruan', 'aktivitas'] as const
+
+export default function SitePage() {
+  const { id } = useParams()
+  const { data: site, error } = useQuery<Site>({
+    queryKey: [`/api/sites/${id}`],
+    refetchInterval: (query) => query.state.data?.busy ? 3_000 : false,
+  })
+  const { data: stored } = useQuery<SnapshotAnswer>({ queryKey: [`/api/sites/${id}/snapshot`], enabled: !!site })
+  const { data: activity } = useQuery<ActivityEntry[]>({ queryKey: [`/api/sites/${id}/activity`], enabled: !!site })
+
+  // When a job of the site ends, its snapshot and activity changed.
+  const queryClient = useQueryClient()
+  const busy = useRef(false)
+  useEffect(() => {
+    if (busy.current && site && !site.busy) {
+      void queryClient.invalidateQueries({ queryKey: [`/api/sites/${id}/snapshot`] })
+      void queryClient.invalidateQueries({ queryKey: [`/api/sites/${id}/activity`] })
+    }
+    busy.current = !!site?.busy
+  }, [site, id, queryClient])
+
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+  const tab = TABS.find(name => `#${name}` === hash) ?? 'ringkasan'
+
+  if (error) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
+    <h1 className="text-xl font-semibold">{error instanceof RequestError && error.status === 404 ? 'Situs tidak ditemukan.' : error.message}</h1>
+    <Button variant="outline" asChild><Link to="/app/situs">Kembali ke Situs</Link></Button>
+  </div>
+  if (!site) return <p role="status" className="text-sm text-muted-foreground">Memuat situs…</p>
+
+  const snapshot = stored?.snapshot ?? null
+  const updates = snapshot && site.status !== 'pending' ? updatesOf(snapshot) : []
+  const canSync = !!site.ajax_url && site.status !== 'paused'
+
+  return <div className="space-y-6">
+    <PageHeader back={{ to: '/app/situs', label: 'Situs' }}
+      title={<span className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words">{site.name}</span><SiteStatus site={site} /></span>}
+      description={site.url && <a href={site.url} target="_blank" rel="noreferrer" className="break-all hover:underline">{site.url}</a>}
+      actions={<>
+        <Button variant="outline" disabled={!canSync || site.busy} onClick={() => syncSites([site.id])}><RefreshCw />Sinkronkan</Button>
+        <SiteActions site={site} />
+      </>} />
+    <Notice site={site} />
+
+    <Tabs value={tab} onValueChange={(value) => navigate({ hash: value === 'ringkasan' ? '' : value }, { replace: true })} className="space-y-4">
+      <TabsList>
+        <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
+        <TabsTrigger value="pembaruan">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="aktivitas">Aktivitas</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="ringkasan" className="grid gap-4 lg:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader><CardTitle>Versi</CardTitle></CardHeader>
+          <CardContent className="divide-y text-sm">
+            <Row label="WordPress">{snapshot?.wp ?? '-'}{snapshot?.core && <Badge variant="warning" className="ml-2">{snapshot.core} tersedia</Badge>}</Row>
+            <Row label="PHP">{snapshot?.php ?? '-'}</Row>
+            <Row label="Database">{snapshot?.db || '-'}</Row>
+            <Row label="Connector Jagawp">{snapshot?.connector ?? '-'}</Row>
+            <Row label="Plugin / tema">{snapshot ? `${snapshot.plugins.length} / ${snapshot.themes.length}` : '-'}</Row>
+            <Row label="Perubahan file">{!snapshot ? '-' : snapshot.file_mods ? 'Diizinkan' : <span className="text-warning">Dilarang (DISALLOW_FILE_MODS)</span>}</Row>
+            <Row label="Sinkronisasi terakhir">{ago(site.last_sync_at)}</Row>
+          </CardContent>
+        </Card>
+        <Details key={`${site.notes}\n${site.tags.join(',')}`} site={site} />
+      </TabsContent>
+
+      <TabsContent value="pembaruan" className="space-y-3">
+        {updates.length ? <div className="rounded-xl border bg-card">
+          <Table>
+            <TableHeader><TableRow><TableHead>Komponen</TableHead><TableHead>Jenis</TableHead><TableHead>Versi</TableHead></TableRow></TableHeader>
+            <TableBody>{updates.map(update => <TableRow key={`${update.kind}:${update.file}`}>
+              <TableCell className="font-medium whitespace-normal">{update.name}</TableCell>
+              <TableCell>{UPDATE_KIND_LABEL[update.kind]}</TableCell>
+              <TableCell>{update.from ? <>{update.from} → <b>{update.to}</b></> : '-'}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table>
+        </div> : <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
+          {!snapshot ? 'Belum pernah disinkronkan.' : 'Semua komponen sudah versi terbaru.'}
+        </p>}
+      </TabsContent>
+
+      <TabsContent value="aktivitas">
+        {activity?.length ? <div className="divide-y rounded-xl border bg-card">{activity.map(entry =>
+          <div key={entry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
+            <span className="w-32 shrink-0 text-xs text-muted-foreground">{formatDateTime(entry.at)}</span>
+            <span className="min-w-0 flex-1 break-words"><b>{entry.action}</b> <span className="text-muted-foreground">oleh {entry.actor_name}</span>
+              {entry.detail && <span className="block text-xs text-muted-foreground">{entry.detail}</span>}</span>
+            <Badge variant={entry.result === 'berhasil' ? 'success' : 'destructive'}>{entry.result}</Badge>
+          </div>)}</div>
+          : <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Belum ada aktivitas.</p>}
+      </TabsContent>
+    </Tabs>
+  </div>
+}
+
+const Row = ({ label, children }: { label: string; children: ReactNode }) =>
+  <div className="flex justify-between gap-4 py-2"><span className="text-muted-foreground">{label}</span><span className="text-right">{children}</span></div>
+
+function Notice({ site }: { site: Site }) {
+  if (site.status === 'error') return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+    <CircleAlert className="size-4 shrink-0 text-destructive" />
+    <span className="min-w-0 flex-1"><b>Koneksi gagal.</b> {site.error} {site.last_sync_at && `Data di bawah dari sinkronisasi ${ago(site.last_sync_at)}.`}</span>
+    {site.ajax_url && <Button size="sm" variant="outline" disabled={site.busy} onClick={() => syncSites([site.id])}><RotateCw />Coba lagi</Button>}
+  </div>
+  if (site.status === 'paused') return <div className="flex items-center gap-3 rounded-lg border bg-muted/50 p-3 text-sm">
+    <PauseCircle className="size-4 shrink-0" /><span className="flex-1">Situs sedang dijeda. Tidak ada tugas yang dijalankan sampai dilanjutkan.</span>
+  </div>
+  if (site.status === 'pending' && !site.ajax_url) return <div className="flex items-center gap-3 rounded-lg border bg-muted/50 p-3 text-sm">
+    <KeyRound className="size-4 shrink-0" /><span className="flex-1">Menunggu connector menempel kode koneksi. Kode hilang? Buat kode baru lewat Hubungkan ulang.</span>
+  </div>
+  return null
+}
+
+/** Tags and notes, saved together. */
+function Details({ site }: { site: Site }) {
+  const [tags, setTags] = useState(site.tags.join(', '))
+  const [notes, setNotes] = useState(site.notes)
+  const [saving, setSaving] = useState(false)
+  const dirty = tags !== site.tags.join(', ') || notes !== site.notes
+  async function save() {
+    setSaving(true)
+    try {
+      await request(`/api/sites/${site.id}`, 'PATCH', { tags, notes })
+      toast.success('Tag dan catatan disimpan.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <Card className="min-w-0">
+    <CardHeader><CardTitle>Tag dan catatan</CardTitle></CardHeader>
+    <CardContent className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="site-tags">Tag</Label>
+        <Input id="site-tags" value={tags} placeholder="klien, toko" onChange={(event) => setTags(event.target.value)} />
+        <p className="text-xs text-muted-foreground">Pisahkan dengan koma. Dipakai untuk filter di daftar situs.</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="site-notes">Catatan</Label>
+        <Textarea id="site-notes" rows={3} maxLength={SITE_LIMITS.notes} value={notes} onChange={(event) => setNotes(event.target.value)} />
+      </div>
+      <Button disabled={!dirty || saving} onClick={save}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
+    </CardContent>
+  </Card>
+}
+
+function SiteActions({ site }: { site: Site }) {
+  const [open, setOpen] = useState<'reconnect' | 'remove' | null>(null)
+  const navigate = useNavigate()
+  async function pause(paused: boolean) {
+    try {
+      await request(`/api/sites/${site.id}/pause`, 'POST', { paused })
+      toast.success(paused ? 'Situs dijeda.' : 'Situs dilanjutkan dan sedang disinkronkan.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
+    }
+  }
+  async function remove() {
+    const result = await request<RemoveResult>(`/api/sites/${site.id}`, 'DELETE')
+    if (result.forgotten || !site.url) toast.success(`${site.name} dihapus.`)
+    else toast.warning(`${site.name} dihapus dari dashboard. Situs tidak bisa dihubungi, jadi hapus plugin Connector Jagawp di sana secara manual.`)
+    navigate('/app/situs')
+  }
+  const paused = site.status === 'paused'
+  return <>
+    <RowActions label={`Aksi untuk ${site.name}`}
+      actions={[
+        { label: 'Hubungkan ulang', icon: KeyRound, onSelect: () => setOpen('reconnect') },
+        paused ? { label: 'Lanjutkan', icon: Play, onSelect: () => pause(false) }
+          : { label: 'Jeda', icon: Pause, onSelect: () => pause(true), disabled: site.status !== 'connected' && site.status !== 'error' },
+      ]}
+      danger={[{ label: 'Hapus situs', icon: Trash2, onSelect: () => setOpen('remove') }]} />
+    {open === 'reconnect' && <ReconnectDialog site={site} onClose={() => setOpen(null)} />}
+    <ConfirmDialog open={open === 'remove'} onOpenChange={(value) => { if (!value) setOpen(null) }} destructive confirmLabel="Hapus"
+      title={`Hapus ${site.name}?`} onConfirm={remove}
+      description="Dashboard meminta connector menghapus kuncinya bila situs bisa dihubungi. Situs dihapus dari dashboard dalam kedua kasus; catatan aktivitasnya tetap disimpan." />
+  </>
+}

@@ -18,12 +18,17 @@ export type Site = {
   created_at: string
   /** A job of the site is queued or running: pages look again every 3 seconds until it is done. */
   busy: boolean
+  /** From the last sync; null before the first. */
+  wp: string | null
+  php: string | null
+  updates: number | null
+  tags: string[]
 }
 
 /** Who acts: a signed-in account. Only an admin sees or changes sites (SPEC section 2). */
 export type Actor = { id: number; role: AuthRole; name: string }
 
-export const SITE_LIMITS = { name: 100, url: 2000 } as const
+export const SITE_LIMITS = { name: 100, url: 2000, notes: 5000, tag: 40, tags: 10 } as const
 
 export const SITE_MESSAGES = {
   notFound: 'Situs tidak ditemukan.',
@@ -32,6 +37,10 @@ export const SITE_MESSAGES = {
   badCode: 'Kode koneksi tidak berlaku. Buat kode baru di dashboard.',
   notEnrolled: 'Situs belum terhubung. Tempel kode koneksi di WordPress situs.',
   paused: 'Situs sedang dijeda.',
+  cannotPause: 'Hanya situs yang terhubung yang bisa dijeda.',
+  badTags: 'Tag maksimal 10, masing-masing 1 sampai 40 karakter.',
+  badNotes: 'Catatan maksimal 5000 karakter.',
+  badState: 'Jawaban situs tidak lengkap. Perbarui Connector Jagawp di situs.',
 } as const
 
 /** A site's name: trimmed, 1 to 100 characters. Null when it is not. */
@@ -115,4 +124,103 @@ export function parseEnrollInput(value: unknown): EnrollInput | { error: string 
     ajax_url: `${ajax.origin}${ajax.pathname}`,
     user, wp: text(v.wp, 40) ?? '', php: text(v.php, 40) ?? '', connector: text(v.connector, 40) ?? '',
   }
+}
+
+// Sync (SPEC section 5): what the connector's `state` action answers (wordpress/jagawp-connector/includes/commands.php),
+// kept as one snapshot per site.
+
+/** A plugin or theme. `file` is what WordPress updates it by (plugin file, theme stylesheet). */
+export type Component = { file: string; slug: string; name: string; version: string; active: boolean; update: string | null; package: boolean | null }
+
+export type Snapshot = {
+  wp: string; php: string; db: string; connector: string
+  /** False when the site forbids file changes (DISALLOW_FILE_MODS): updates cannot install. */
+  file_mods: boolean
+  plugins: Component[]; themes: Component[]
+  /** The WordPress version on offer, or null. */
+  core: string | null
+  /** How many translation updates are waiting. */
+  translations: number
+  admins: string[]
+}
+
+export type UpdateKind = 'plugin' | 'theme' | 'translation' | 'core'
+export type Update = { kind: UpdateKind; file: string; name: string; from: string; to: string }
+export const UPDATE_KIND_LABEL: Record<UpdateKind, string> = { plugin: 'Plugin', theme: 'Tema', translation: 'Terjemahan', core: 'WordPress' }
+
+/** A site's updates, in the order they are installed (SPEC section 7): plugins, themes, translations, core. */
+export function updatesOf(snapshot: Snapshot): Update[] {
+  const components = (kind: 'plugin' | 'theme', list: Component[]) => list.filter(c => c.update)
+    .map(c => ({ kind, file: c.file, name: c.name, from: c.version, to: c.update! }))
+  return [
+    ...components('plugin', snapshot.plugins),
+    ...components('theme', snapshot.themes),
+    ...snapshot.translations ? [{ kind: 'translation' as const, file: 'translations', name: `${snapshot.translations} terjemahan`, from: '', to: '' }] : [],
+    ...snapshot.core ? [{ kind: 'core' as const, file: 'wordpress', name: 'WordPress', from: snapshot.wp, to: snapshot.core }] : [],
+  ]
+}
+
+const LIST_MAX = 1000
+const short = (value: unknown, max = 200) => typeof value === 'string' && value.length <= max ? value : null
+
+function parseComponent(value: unknown): Component | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const file = short(v.file, 300), slug = short(v.slug), name = short(v.name, 300), version = short(v.version, 60)
+  if (!file || slug === null || name === null || version === null || typeof v.active !== 'boolean') return null
+  const update = v.update === null || v.update === undefined ? null : short(v.update, 60)
+  if (update === null && v.update !== null && v.update !== undefined) return null
+  return { file, slug, name: name || slug || file, version, active: v.active, update: update || null,
+    package: typeof v.package === 'boolean' ? v.package : null }
+}
+
+/** Checks a `state` answer; null when anything is missing or malformed (an older connector, or not the connector). */
+export function parseSnapshot(value: unknown): Snapshot | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const wp = short(v.wp, 60), php = short(v.php, 60), db = short(v.db, 200) ?? '', connector = short(v.connector, 60)
+  if (!wp || !php || !connector || typeof v.file_mods !== 'boolean') return null
+  if (!Array.isArray(v.plugins) || !Array.isArray(v.themes) || !Array.isArray(v.admins)) return null
+  if (v.plugins.length > LIST_MAX || v.themes.length > LIST_MAX || v.admins.length > LIST_MAX) return null
+  const plugins = v.plugins.map(parseComponent), themes = v.themes.map(parseComponent)
+  const admins = v.admins.map(a => short(a, 60))
+  if (plugins.includes(null) || themes.includes(null) || admins.some(a => !a)) return null
+  const core = v.core === null ? null : short(v.core, 60)
+  if (core === null && v.core !== null) return null
+  if (!Number.isSafeInteger(v.translations) || (v.translations as number) < 0) return null
+  return { wp, php, db, connector, file_mods: v.file_mods, plugins: plugins as Component[], themes: themes as Component[],
+    core: core || null, translations: v.translations as number, admins: admins as string[] }
+}
+
+/** Tags typed as "klien, toko" or sent as a list: trimmed, without repeats (case ignored). Null when over the limits. */
+export function parseTags(value: unknown): string[] | null {
+  const parts = typeof value === 'string' ? value.split(',') : Array.isArray(value) ? value : null
+  if (!parts || parts.some(part => typeof part !== 'string')) return null
+  const tags: string[] = []
+  for (const tag of (parts as string[]).map(part => part.trim()).filter(Boolean)) {
+    if (tag.length > SITE_LIMITS.tag) return null
+    if (!tags.some(other => other.toLowerCase() === tag.toLowerCase())) tags.push(tag)
+  }
+  return tags.length <= SITE_LIMITS.tags ? tags : null
+}
+
+export function parseNotes(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= SITE_LIMITS.notes ? value : null
+}
+
+/** What `POST /api/sites/sync` did: jobs queued (or already waiting), and sites skipped. */
+export type SyncResult = { queued: number; paused: number; unenrolled: number }
+
+export type ActivityEntry = { id: number; at: string; actor_name: string; action: string; target: string; result: string; detail: string }
+
+/** The site list's search and filters (SPEC section 5). */
+export type SiteFilter = { q: string; status: SiteStatus | ''; tag: string; updates: boolean }
+
+export function filterSites(sites: Site[], filter: SiteFilter): Site[] {
+  const q = filter.q.trim().toLowerCase()
+  const tag = filter.tag.toLowerCase()
+  return sites.filter(site => (!q || site.name.toLowerCase().includes(q) || (site.url ?? '').toLowerCase().includes(q))
+    && (!filter.status || site.status === filter.status)
+    && (!tag || site.tags.some(t => t.toLowerCase() === tag))
+    && (!filter.updates || !!site.updates))
 }

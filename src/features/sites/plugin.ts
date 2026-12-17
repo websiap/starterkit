@@ -98,7 +98,7 @@ const plugin = definePlugin({
   serverApi: { prefix: '/api/connector' },
   // Connection codes live 30 minutes; a restored backup must not bring one back.
   rowlessTables: ['sit_enrollments'],
-  // The job queue (jobs.ts): every call to a site, except removal, runs here.
+  // The job queue (jobs.ts): every call to a site, except removal, runs here (pings and syncs for now).
   alarm: sites.runAlarm,
   rpc: {
     sitesList: read(({ sql }: RpcContext, actor: Actor) => sites.listSites(sql, actor)),
@@ -106,7 +106,11 @@ const plugin = definePlugin({
     sitesCreate: write(({ sql, env }: RpcContext, actor: Actor, name: string, tokenHash: string, expiresAt: string) => sites.createSite(sql, env.SETTINGS_KEY, actor, name, tokenHash, expiresAt)),
     sitesNewCode: write(({ sql, env }: RpcContext, actor: Actor, id: number, tokenHash: string, expiresAt: string) => sites.newCode(sql, env.SETTINGS_KEY, actor, id, tokenHash, expiresAt)),
     sitesEnroll: write(({ sql, storage }: RpcContext, tokenHash: string, input: EnrollInput) => sites.enrollSite(sql, storage, tokenHash, input)),
-    sitesCheck: write(({ sql, storage }: RpcContext, actor: Actor, id: number) => sites.checkSite(sql, storage, actor, id)),
+    sitesSnapshot: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.getSnapshot(sql, actor, id)),
+    sitesActivity: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.listSiteActivity(sql, actor, id)),
+    sitesSync: write(({ sql, storage }: RpcContext, actor: Actor, ids: number[] | null) => sites.syncSites(sql, storage, actor, ids)),
+    sitesPause: write(({ sql, storage }: RpcContext, actor: Actor, id: number, paused: boolean) => sites.pauseSite(sql, storage, actor, id, paused)),
+    sitesUpdate: write(({ sql }: RpcContext, actor: Actor, id: number, input: { notes?: string; tags?: string[] }) => sites.updateSite(sql, actor, id, input)),
     sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),
   },
 })

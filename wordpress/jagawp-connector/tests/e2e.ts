@@ -80,6 +80,12 @@ try {
   const once = ping()
   const ok = await send(first.privateKey, once)
   check('a signed ping answers with versions', ok.status === 200 && ok.body?.ok === true && typeof ok.body.wp === 'string' && ok.body.connector === '0.1.0', ok)
+  const state = await send(first.privateKey, buildCommand(SITE, 'state', { refresh: true }))
+  const body = state.body as { plugins?: { file: string; active: boolean }[]; themes?: { active: boolean }[]; admins?: string[]; file_mods?: boolean; translations?: number } | null
+  check('state lists plugins, themes, administrators, and file changes', state.status === 200
+    && !!body?.plugins?.some(p => p.file === 'jagawp-connector/jagawp-connector.php' && p.active)
+    && body.themes?.filter(t => t.active).length === 1 && !!body.admins?.includes('admin')
+    && body.file_mods === true && typeof body.translations === 'number', state)
   check('a repeated id is refused', refused(await send(first.privateKey, once), 'replay'))
   check('a wrong signature is refused', refused(await send(first.privateKey, ping(), s => { s.payload = s.payload.replace('"ping"', '"forget"') }), 'signature'))
   check('another site’s id is refused', refused(await send(first.privateKey, { ...ping(), site: SITE + 1 }), 'site'))

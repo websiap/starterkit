@@ -1,0 +1,123 @@
+// Shared by the sites plugin's tests: a fake WordPress site with the connector, and the API steps around it.
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { expect, vi } from 'vitest'
+import { call, cookieOf, secretOf } from '../../../tests/helpers'
+import type { EnrollTicket, Site } from './contract'
+
+export const HOME = 'https://wp.example.com'
+export const AJAX = `${HOME}/wp-admin/admin-ajax.php`
+
+export const main = () => env.DB.get(env.DB.idFromName('main'))
+export const raw = <T>(query: string, ...params: unknown[]) =>
+  runInDurableObject(main(), (_, state) => state.storage.sql.exec(query, ...params).toArray() as T[])
+
+/** Runs the queue until it is empty, without waiting for jobs scheduled later (the ping 3 s after an enrolment). */
+export async function drain() {
+  for (let i = 0; i < 20; i++) {
+    await raw("UPDATE sit_jobs SET run_at = '2000-01-01T00:00:00.000Z' WHERE status = 'queued'")
+    await runDurableObjectAlarm(main())
+    if (!(await raw("SELECT id FROM sit_jobs WHERE status IN ('queued', 'running')")).length) return
+  }
+  throw new Error('the queue did not empty')
+}
+
+/** What a connection code carries. */
+export function decode(code: string) {
+  const json = atob(code.slice('jagawp1.'.length).replace(/-/g, '+').replace(/_/g, '/'))
+  return JSON.parse(json) as { v: number; d: string; s: number; k: string; t: string }
+}
+
+/** What the connector's `state` answers. */
+export const STATE = {
+  wp: '7.2', php: '8.3.0', db: '11.4.2-MariaDB', connector: '0.1.0', file_mods: true,
+  plugins: [
+    { file: 'akismet/akismet.php', slug: 'akismet', name: 'Akismet Anti-spam', version: '5.7.2', active: true, update: null, package: null },
+    { file: 'wordpress-seo/wp-seo.php', slug: 'wordpress-seo', name: 'Yoast SEO', version: '27.1', active: true, update: '27.3', package: true },
+  ],
+  themes: [{ file: 'astra', slug: 'astra', name: 'Astra', version: '4.12.0', active: true, update: '4.12.2', package: true }],
+  core: null, translations: 2, admins: ['admin', 'editor'],
+}
+
+export type Mode = 'ok' | 'unreachable' | 'timeout' | 'firewall' | 'inactive' | 'error'
+
+type FakeSite = { key: string | null; id: number; mode: Mode; actions: string[]; state: Record<string, unknown> }
+const fakes = new Map<string, FakeSite>()
+
+/**
+ * A WordPress site with the connector, at `host`. Only commands signed for `key` and `id` pass; `forget` drops the
+ * key. Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
+ */
+export function fakeSite(host = 'wp.example.com') {
+  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], state: STATE }
+  if (!vi.isMockFunction(globalThis.fetch)) {
+    fakes.clear()
+    const original = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const fake = fakes.get(new URL(input instanceof Request ? input.url : String(input)).host)
+      return fake ? await answer(fake, init) : original(input, init)
+    })
+  }
+  fakes.set(host, site)
+  return site
+}
+
+async function answer(site: FakeSite, init?: RequestInit) {
+  if (site.mode === 'unreachable') throw new TypeError('Network connection lost.')
+  if (site.mode === 'timeout') throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  if (site.mode === 'firewall') return new Response('<html>Blocked</html>', { status: 403 })
+  if (site.mode === 'inactive') return new Response('0', { status: 400 })
+  if (site.mode === 'error') return new Response('Fatal error', { status: 500 })
+  const form = new URLSearchParams(init?.body as URLSearchParams)
+  const refuse = (reason: string) => Response.json({ ok: false, error: 'refused', reason }, { status: 403 })
+  if (!site.key) return refuse('not_connected')
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(site.key), c => c.charCodeAt(0)), 'Ed25519', false, ['verify'])
+  const payload = form.get('payload') ?? ''
+  const sig = Uint8Array.from(atob(form.get('sig') ?? ''), c => c.charCodeAt(0))
+  if (!await crypto.subtle.verify('Ed25519', key, sig, new TextEncoder().encode(payload))) return refuse('signature')
+  const command = JSON.parse(payload) as { site: number; action: string }
+  if (command.site !== site.id) return refuse('site')
+  site.actions.push(command.action)
+  if (command.action === 'forget') site.key = null
+  if (command.action === 'state') return Response.json({ ok: true, ...site.state })
+  return Response.json({ ok: true, wp: '7.2', php: '8.3.0', connector: '0.1.0' })
+}
+
+export async function member(admin: string) {
+  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'anggota', password: secretOf('member'), role: 'member' } })
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'anggota', password: secretOf('member') } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: secretOf('member'), newPassword: secretOf('member', 'Permanent-member-123!') } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'anggota', password: secretOf('member', 'Permanent-member-123!') } }))
+}
+
+export async function addSite(cookie: string, name = 'Zaduna') {
+  const response = await call('/api/sites', { method: 'POST', cookie, body: { name } })
+  expect(response.status).toBe(201)
+  return response.json<EnrollTicket>()
+}
+
+/** What the connector sends; no session. */
+export const enroll = (code: string, over: Record<string, unknown> = {}) => {
+  const { s, t } = decode(code)
+  return call('/api/connector/enroll', { method: 'POST', body: { token: t, site: s, home_url: HOME, ajax_url: AJAX, user: 'admin', wp: '7.2', php: '8.3.0', connector: '0.1.0', ...over } })
+}
+
+/** Enrols as the connector would: the key is stored only on success. Then runs the ping the enrolment queued. */
+export async function connect(site: ReturnType<typeof fakeSite>, ticket: EnrollTicket, host = 'wp.example.com') {
+  const home = `https://${host}`
+  const response = await enroll(ticket.code, { home_url: home, ajax_url: `${home}/wp-admin/admin-ajax.php` })
+  expect(response.status).toBe(200)
+  const { k, s } = decode(ticket.code)
+  site.key = k
+  site.id = s
+  await drain()
+}
+
+export const getSite = async (cookie: string, id: number) => (await call(`/api/sites/${id}`, { cookie })).json<Site>()
+/** Coba lagi (a sync of this site), then the queue: the site as it is after it. */
+export async function retry(cookie: string, id: number) {
+  const response = await call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
+  expect(response.status).toBe(202)
+  await drain()
+  return getSite(cookie, id)
+}

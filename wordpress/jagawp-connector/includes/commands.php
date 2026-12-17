@@ -14,6 +14,7 @@ function jagawp_actions(): array
 {
 	return [
 		'ping' => 'jagawp_action_ping',
+		'state' => 'jagawp_action_state',
 		'forget' => 'jagawp_action_forget',
 	];
 }
@@ -53,6 +54,79 @@ function jagawp_action_ping(array $args): array
 		'db' => $wpdb->db_server_info(),
 		'connector' => JAGAWP_VERSION,
 		'multisite' => is_multisite(),
+	];
+}
+
+/**
+ * What the dashboard keeps of the site (one snapshot): versions, plugins and themes with the updates WordPress knows
+ * of, core and translation updates, administrators, and whether files may change. `refresh` asks wordpress.org and
+ * premium updaters again, as "Periksa lagi" on Dasbor > Pembaruan does; it rewrites only WordPress's update caches.
+ */
+function jagawp_action_state(array $args): array
+{
+	global $wp_version, $wpdb;
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	require_once ABSPATH . 'wp-admin/includes/theme.php';
+	require_once ABSPATH . 'wp-admin/includes/update.php';
+	if (!empty($args['refresh'])) {
+		wp_clean_plugins_cache();
+		delete_site_transient('update_themes');
+		delete_site_transient('update_core');
+		wp_update_plugins();
+		wp_update_themes();
+		wp_version_check([], true);
+	}
+
+	$updates = get_site_transient('update_plugins');
+	$plugins = [];
+	foreach (get_plugins() as $file => $data) {
+		$update = $updates->response[$file] ?? null;
+		$plugins[] = [
+			'file' => $file,
+			'slug' => str_contains($file, '/') ? dirname($file) : basename($file, '.php'),
+			'name' => wp_strip_all_tags($data['Name']),
+			'version' => (string) $data['Version'],
+			'active' => is_plugin_active($file),
+			'update' => $update ? (string) $update->new_version : null,
+			'package' => $update ? !empty($update->package) : null,
+		];
+	}
+
+	$updates = get_site_transient('update_themes');
+	$current = get_stylesheet();
+	$themes = [];
+	foreach (wp_get_themes() as $stylesheet => $theme) {
+		$update = $updates->response[$stylesheet] ?? null;
+		$themes[] = [
+			'file' => $stylesheet,
+			'slug' => $stylesheet,
+			'name' => wp_strip_all_tags($theme->get('Name')),
+			'version' => (string) $theme->get('Version'),
+			'active' => $stylesheet === $current,
+			'update' => $update ? (string) $update['new_version'] : null,
+			'package' => $update ? !empty($update['package']) : null,
+		];
+	}
+
+	$core = null;
+	foreach (get_core_updates() ?: [] as $offer) {
+		if (($offer->response ?? '') === 'upgrade') {
+			$core = (string) $offer->current;
+			break;
+		}
+	}
+
+	return [
+		'wp' => $wp_version,
+		'php' => PHP_VERSION,
+		'db' => $wpdb->db_server_info(),
+		'connector' => JAGAWP_VERSION,
+		'file_mods' => wp_is_file_mod_allowed('jagawp'),
+		'plugins' => $plugins,
+		'themes' => $themes,
+		'core' => $core,
+		'translations' => count(wp_get_translation_updates()),
+		'admins' => get_users(['role' => 'administrator', 'fields' => 'user_login', 'orderby' => 'login']),
 	];
 }
 

@@ -67,6 +67,12 @@ export function scheduleAlarm(sql: SqlStorage, storage: DurableObjectStorage) {
   else void storage.deleteAlarm()
 }
 
+/** Ends a site's queued jobs, with the reason as their result (pausing a site). Runs inside a write. */
+export function cancelQueued(sql: SqlStorage, siteId: number, reason: string) {
+  sql.exec("UPDATE sit_jobs SET status = 'failed', result = ?, finished_at = ? WHERE status = 'queued' AND site_id = ?",
+    JSON.stringify({ error: reason }), iso(Date.now()), siteId)
+}
+
 /** Ends stale claims as timeouts, and the queued jobs of paused sites. */
 function sweep(sql: SqlStorage, kinds: Record<string, JobKind>, now: number) {
   const stale = sql.exec<JobRow>("SELECT * FROM sit_jobs WHERE status = 'running' AND claimed_at < ?", iso(now - JOB_LIMITS.staleMs)).toArray()

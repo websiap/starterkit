@@ -13,3 +13,16 @@ export const formatDateTime = (iso: string) => dateTime.format(new Date(iso))
 
 /** Where the connector zip is served (wordpress/jagawp-connector/build.ts). */
 export const CONNECTOR_ZIP = '/connector/jagawp-connector.zip'
+
+const relative = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' })
+/** How long ago, in words: "5 menit yang lalu". "belum pernah" for a site never synced. */
+export function ago(iso: string | null, now = Date.now()) {
+  if (!iso) return 'belum pernah'
+  const minutes = Math.round((new Date(iso).getTime() - now) / 60_000)
+  if (minutes > -1) return 'baru saja'
+  if (minutes > -60) return relative.format(minutes, 'minute')
+  if (minutes > -60 * 24) return relative.format(Math.round(minutes / 60), 'hour')
+  return relative.format(Math.round(minutes / 60 / 24), 'day')
+}
+
+export const selectClass = 'h-9 rounded-md border border-input bg-background px-3 text-sm'
