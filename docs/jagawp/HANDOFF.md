@@ -5,16 +5,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-17)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 0, the rest of the proof.
+- Current goal: phase 1, step 1 (`sites` plugin: tables, key pair, address check). Phase 0 is closed: prototypes approved, ACF PRO's update check moved to phase 1's trial.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (558 passed), and `init-project --check` pass. The proof suite passes on the local WordPress and on zaduna.my.id, from this computer and from a deployed Worker (Cloudflare did not block it).
-- The proof plugin is installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`). Remove it when the proof is done.
+- Checks: `bun run check`, `bun run test` (558 passed), and `init-project --check` pass.
+- The proof plugin is still installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`), kept for the ACF PRO check. Ask the user to remove it after that check.
 
 ## Next
 
-1. The user reviews the prototypes: `python3 -m http.server -d docs/jagawp/prototypes 8080`, then http://localhost:8080. Fix SPEC or the prototype the same day for any disagreement. Phase 0 then exits.
-2. ACF PRO's update through `admin-ajax.php`: wait for an ACF PRO release, then `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`. Phase 0 can exit without it if the user agrees; then it moves to phase 1's trial.
-3. When the proof is over, ask the user to delete the proof plugin from zaduna.my.id.
+1. Phase 1, step 1 in `PLAN.md`: the `sites` plugin with SPEC section 3's tables, the key pair encrypted with `src/features/settings/crypto.ts`, and the address check copied from flowkit's `apps/ssrf.ts`.
+2. Then the next steps of phase 1, in `PLAN.md`'s order.
+3. When ACF PRO has a release: `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`.
 
 ## What exists
 

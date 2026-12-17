@@ -1,6 +1,6 @@
 # Jagawp: build plan
 
-Status: phase 0, in progress (2026-12-17). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 1, in progress (2026-12-17). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 Every phase ends with a version that can be deployed and used. Phase 1 alone replaces the daily round of logging in to each site to update it. Later phases can stop or change order, except where "Needs" says otherwise.
 
@@ -34,12 +34,12 @@ Every phase ends with a version that can be deployed and used. Phase 1 alone rep
 - [x] `bun run init-project` with the worker name `jagawp`; `--check` passes.
 - [x] `src/project/config.ts`: name Jagawp, `areas: 'combined'`, `notes` and `mcp` disabled. `home` stays on until phase 1's `sites` plugin serves `/`, `/app`, and `/admin` (README: disabling it first leaves them 404).
 - [x] Local WordPress in Docker for connector tests: `bun run wp:up`, `wp:reset`, `wp:down` (`wordpress/dev/`).
-- [ ] Proof: a throwaway connector (`wordpress/proof/`) verifies an Ed25519 command signed with WebCrypto, on the local WordPress and on zaduna.my.id (ask the user before installing it there). Check that Cloudflare does not block the Worker's call and that ACF PRO's update is visible through `admin-ajax.php`.
+- [x] Proof: a throwaway connector (`wordpress/proof/`) verifies an Ed25519 command signed with WebCrypto, on the local WordPress and on zaduna.my.id (ask the user before installing it there). Check that Cloudflare does not block the Worker's call and that ACF PRO's update is visible through `admin-ajax.php`.
   - [x] Local WordPress 7.2, PHP 8.3: ping and state answer; wrong signature, other site, expired, repeated id, and unknown action get 403. Also verified with WordPress's bundled `sodium_compat` alone (hosts without the sodium extension).
   - [x] zaduna.my.id, called from this computer (not yet from a Worker): the same seven cases pass, about 0.7 s a call. The host has no sodium extension: `sodium_compat` verifies. `state` with a refresh (3.8 s) lists the plugins, ACF PRO included.
-  - [ ] ACF PRO's update through `admin-ajax.php`: not observable yet, since every plugin on zaduna.my.id is current (free ones checked against wordpress.org). Check again when ACF PRO has an update.
+  - [x] ACF PRO's update through `admin-ajax.php`: not observable yet, since every plugin on zaduna.my.id is current. Moved to phase 1's trial (user, 2026-12-17).
   - [x] The call from a deployed Worker through Cloudflare (`wordpress/proof/worker/`, deployed for the test and deleted): ping 200 in 1.1 s, refreshed `state` 200 in 4.6 s, a wrong signature 403. Colo SIN; no `cf-mitigated` header, so Cloudflare did not challenge the Worker's call.
-- [ ] Screens of phase 1 reviewed as prototypes (site list, site page, updates, batch progress). Built in `prototypes/` with activity too; waiting for the user's review.
+- [x] Screens of phase 1 reviewed as prototypes (site list, site page, updates, batch progress, activity): approved by the user (2026-12-17).
 
 Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does work. Tests: none; TC-06 starts from its test vectors.
 
@@ -54,7 +54,7 @@ Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does
 - [ ] Connector updates: plugin, theme, translation, core; a message for each known refusal.
 - [ ] **Pembaruan** page, batches, home page check, batch progress.
 - [ ] **Aktivitas** page, and deletion of old jobs and entries.
-- [ ] Trial: deploy when the user asks, connect zaduna.my.id, then the other sites in small groups.
+- [ ] Trial: deploy when the user asks, connect zaduna.my.id, then the other sites in small groups. Check that ACF PRO's update shows and installs through `admin-ajax.php` (left over from phase 0's proof) once ACF PRO has a release; then ask the user to delete the proof plugin from zaduna.my.id.
 
 Exit: the user's sites are connected, and a week's updates were done from Jagawp without opening ManageWP. Tests: TC-01 to TC-19, TC-40.
 
@@ -119,3 +119,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 - 2026-12-17: Proof on zaduna.my.id from this computer passes (user installed the proof plugin, delivered through a private claude.ai artifact). ACF PRO had no update to see; the Worker-to-site call is still open.
 - 2026-12-17: A temporary Worker (user's yes) called zaduna.my.id through Cloudflare: not blocked. Deleted after the test. Only ACF PRO's update visibility is left of the proof.
 - 2026-12-17: Phase 1 prototypes built (Situs, halaman situs, Pembaruan, progres tugas, Aktivitas) and checked in a browser at 1280 and 360 px: no console errors, no overflow; the add-site refusals, the update order, the stop rule, and the licence and DISALLOW_FILE_MODS messages behave as SPEC says.
+- 2026-12-17: Prototypes approved and phase 0 closed (user). ACF PRO's update check moved to phase 1's trial, since ACF PRO has no release to observe yet. Phase 1 started.
