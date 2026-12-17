@@ -14,10 +14,12 @@ import * as buyers from './buyers'
 import * as online from './online'
 import * as orders from './orders'
 import * as payments from './payments'
+import type { StatHit, StatPeriod } from './stat'
+import * as stats from './stats'
 import * as vouchers from './vouchers'
 import type { VoucherInput } from './voucher'
 
-// Kioslink: the creator's storefront (`/`), its pages and blocks, digital products, checkout, orders, vouchers, and Area Pembeli.
+// Kioslink: the creator's storefront (`/`), its pages and blocks, digital products, checkout, orders, vouchers, and Area Pembeli, and statistics.
 // It replaces the starter's `home` plugin, so it serves `/`, `/app` (sends admins to /admin), and `/admin`.
 const plugin = definePlugin({
   name: 'kios',
@@ -67,6 +69,9 @@ const plugin = definePlugin({
     kiosDeleteVoucher: write(({ sql }: RpcContext, id: number) => vouchers.deleteVoucher(sql, id)),
     kiosCheckVoucher: write((ctx: RpcContext, productCode: string, code: string, clientKey: string) => vouchers.checkVoucher(ctx.storage, productCode, code, clientKey)),
     kiosBuyerFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerFile(sql, hash, fileId)),
+    kiosRecordHit: write(({ sql }: RpcContext, hit: StatHit) => stats.recordHit(sql, hit)),
+    kiosStats: read(({ sql }: RpcContext, period: StatPeriod, blockId: number | null) => stats.readStats(sql, period, blockId)),
+    kiosHome: read(({ sql }: RpcContext, period: StatPeriod) => stats.readHome(sql, period)),
   },
   rowlessTables: ['kios_buyer_codes', 'kios_buyer_sessions'],
   // Duitku's callback: a form post from its servers, signed (checked in online.ts), without a session or Origin.

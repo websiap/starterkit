@@ -99,7 +99,12 @@ function ProductBlock({ product, effects }: { product: ProductCard; effects: (ba
   return <a class={effects(`k-product k-product-${product.layout}`)} {...attrs}>{image}{info}</a>
 }
 
-function Block({ block, profile, products }: { block: Storefront['blocks'][number]; profile: Profile; products: Storefront['products'] }) {
+/** A block, marked with its id for the click beacon. */
+function Block(props: { block: Storefront['blocks'][number]; profile: Profile; products: Storefront['products'] }) {
+  return <div class="k-block" data-block={props.block.id}><BlockBody {...props} /></div>
+}
+
+function BlockBody({ block, profile, products }: { block: Storefront['blocks'][number]; profile: Profile; products: Storefront['products'] }) {
   const effects = (base: string) => classes(base, block.highlight && 'k-highlight', block.wiggle && 'k-wiggle')
   switch (block.type) {
     case 'text': {
@@ -149,7 +154,12 @@ function rows(blocks: Storefront['blocks'], products: Storefront['products']) {
 }
 
 // Product search (SPEC 4): hides the product blocks whose title does not hold the words typed. Small enough to inline.
-const SEARCH = `const q=document.getElementById('k-search'),none=document.getElementById('k-none');q.addEventListener('input',()=>{const w=q.value.toLowerCase().trim().split(/\\s+/).filter(Boolean);let n=0;for(const e of document.querySelectorAll('[data-product]')){const ok=w.every(x=>e.dataset.product.includes(x));e.hidden=!ok;if(ok)n++}document.querySelectorAll('.k-grid').forEach(g=>{g.hidden=![...g.children].some(c=>!c.hidden)});none.hidden=n>0})`
+const SEARCH = `const q=document.getElementById('k-search'),none=document.getElementById('k-none');q.addEventListener('input',()=>{const w=q.value.toLowerCase().trim().split(/\\s+/).filter(Boolean);let n=0;for(const e of document.querySelectorAll('[data-product]')){const ok=w.every(x=>e.dataset.product.includes(x));e.hidden=!ok;if(ok)n++}document.querySelectorAll('.k-grid').forEach(g=>{g.hidden=![...g.querySelectorAll('[data-product]')].some(c=>!c.hidden)});none.hidden=n>0})`
+
+// The view and click beacon (SPEC 13), small enough to inline. One view per page shown (a prerendered page counts once it
+// is shown), and one click per link followed inside a block, also with the middle button. The editor's preview (a frame)
+// counts nothing. It says what was viewed or clicked, nothing about the visitor.
+const beacon = (kind: 'page' | 'product', target: number) => `(()=>{if(self!==top)return;const s=(kind,target)=>navigator.sendBeacon('/api/kios/hit',new Blob([JSON.stringify({kind,target})],{type:'application/json'}));const v=()=>s('${kind}',${target});document.prerendering?document.addEventListener('prerenderingchange',v,{once:true}):v();const k=e=>{if(e.type==='auxclick'&&e.button!==1)return;const a=e.target.closest('a'),b=a&&a.closest('[data-block]');if(b)s('block',Number(b.dataset.block))};addEventListener('click',k);addEventListener('auxclick',k)})()`
 
 /** A storefront page: header, tabs (when more than one page shows), and the blocks showing now. */
 export function StorefrontPage({ data, name, now }: { data: Storefront & { page: NonNullable<Storefront['page']> }; name: string; now: number }) {
@@ -168,6 +178,7 @@ export function StorefrontPage({ data, name, now }: { data: Storefront & { page:
       {hasProducts && <p id="k-none" class="k-empty" hidden>Produk tidak ditemukan.</p>}
     </div>
     {hasProducts && <script>{raw(SEARCH)}</script>}
+    <script>{raw(beacon('page', data.page.id))}</script>
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>
 }
@@ -200,6 +211,7 @@ export function ProductPageView({ data, name }: { data: ProductView & { product:
         : !shop.open ? <p class="k-closed">Toko belum menerima pesanan.</p>
         : <a class="k-cta" href={`${productPath(product.code)}/checkout`}>{product.buttonLabel}</a>}
     </div>
+    <script>{raw(beacon('product', product.id))}</script>
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>
 }

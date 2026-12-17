@@ -71,6 +71,14 @@ export type Profile = { name: string; about: string; avatarKey: string; bannerKe
 /** The editor's data; `products` names each product block's product (deleted products are left out). */
 export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, { title: string; code: string; price: string }> }
 
+/** A block's short name in lists; '' when it has none of its own (the pages show its type instead). */
+export function blockName(type: BlockType, data: Record<string, unknown>, productTitle: string | null): string {
+  const text = (k: string) => (typeof data[k] === 'string' ? data[k] as string : '')
+  if (type === 'product') return productTitle ?? ''
+  if (type === 'text') return text('html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+  return text(type === 'video' ? 'url' : 'title')
+}
+
 /** A basic block as the editor sends it, after `readBlockData` and `readWindow` (the route runs them). */
 export type BlockInput<T extends BasicBlockType = BasicBlockType> = {
   type: T; data: BlockData[T]; showFrom: number | null; showUntil: number | null
@@ -89,7 +97,7 @@ export type Storefront = {
   profile: Profile
   pages: { slug: string; title: string; home: boolean }[]
   /** Null when the page asked for is missing or hidden: the storefront answers 404 in the creator's look. */
-  page: { slug: string; title: string; home: boolean } | null
+  page: { id: number; slug: string; title: string; home: boolean } | null
   /** Visible blocks; the show window is applied when rendering, since the data is cached. */
   blocks: Omit<Block, 'pageId' | 'position' | 'visible'>[]
   /** The products of the page's product blocks, by product id; a deleted product is missing and its block not shown. */

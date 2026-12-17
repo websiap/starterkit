@@ -23,7 +23,7 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
     return {
       profile: getProfile(sql),
       pages: tabs,
-      page: { slug: page.slug, title: page.title, home: page.home === 1 },
+      page: { id: page.id, slug: page.slug, title: page.title, home: page.home === 1 },
       blocks,
       products: Object.fromEntries(cardsOf(sql, blocks.flatMap((b) => (b.productId === null ? [] : [b.productId])))),
     }

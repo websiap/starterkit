@@ -3,7 +3,7 @@ import { useEffect, useState, type DragEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ChevronDown, ChevronUp, CornerDownRight, Copy, CopyPlus, Eye, EyeOff, GripVertical, LayoutList, MoreVertical, Pencil, Plus, Star, Trash2, Vibrate } from 'lucide-react'
+import { ChartColumn, ChevronDown, ChevronUp, CornerDownRight, Copy, CopyPlus, Eye, EyeOff, GripVertical, LayoutList, MoreVertical, Pencil, Plus, Star, Trash2, Vibrate } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -15,7 +15,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { BASIC_BLOCK_TYPES, LIMITS, type BasicBlockType, type Block, type BlockAction, type Editor, type Page } from '../contract'
+import { BASIC_BLOCK_TYPES, blockName, LIMITS, type BasicBlockType, type Block, type BlockAction, type Editor, type Page } from '../contract'
 import { BlockForm, draftOf, type Draft } from './BlockForm'
 import { BLOCK_LABELS } from './labels'
 
@@ -24,14 +24,8 @@ const pathOf = (page: Page) => (page.home ? '/' : `/h/${page.slug}`)
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Permintaan gagal. Coba lagi.')
 
 /** A short name for a block in the list. */
-function nameOf(block: Block, products: Editor['products']) {
-  if (block.productId !== null) return products[block.productId]?.title ?? 'Produk'
-  const d = block.data
-  const text = (k: string) => (typeof d[k] === 'string' ? d[k] as string : '')
-  if (block.type === 'text') return text('html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Teks'
-  if (block.type === 'video') return text('url')
-  return text('title') || BLOCK_LABELS[block.type].label
-}
+const nameOf = (block: Block, products: Editor['products']) =>
+  blockName(block.type, block.data, block.productId === null ? null : products[block.productId]?.title ?? null) || BLOCK_LABELS[block.type].label
 
 /** Whether a block's show window has ended or not begun. */
 const outsideWindow = (b: Block, now: number) => (b.showFrom !== null && now < b.showFrom) || (b.showUntil !== null && now >= b.showUntil)
@@ -167,6 +161,7 @@ export default function Halaman() {
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'toggle', field: 'visible' }, b.visible ? 'Blok disembunyikan.' : 'Blok ditampilkan.')}>{b.visible ? <><EyeOff />Sembunyikan</> : <><Eye />Tampilkan</>}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'toggle', field: 'highlight' })}><Star />{b.highlight ? 'Hapus sorotan' : 'Sorot'}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'toggle', field: 'wiggle' })}><Vibrate />{b.wiggle ? 'Matikan efek goyang' : 'Efek goyang'}</DropdownMenuItem>
+                    {b.type !== 'video' && <DropdownMenuItem onSelect={() => navigate(`/admin/statistik?blok=${b.id}`)}><ChartColumn />Statistik</DropdownMenuItem>}
                     {b.productId !== null && products[b.productId] && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(`${window.location.origin}/p/${products[b.productId!].code}/checkout`); toast.success('Link checkout disalin.') }}><Copy />Salin link checkout</DropdownMenuItem>}
                     {b.type === 'link' && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(String(b.data.url ?? '')); toast.success('Link disalin.') }}><Copy />Salin link</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => void act(b, { kind: 'duplicate' }, 'Blok diduplikat.')}><CopyPlus />Duplikat</DropdownMenuItem>

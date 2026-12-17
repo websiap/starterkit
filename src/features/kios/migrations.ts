@@ -222,4 +222,18 @@ export const migrations = [
   ALTER TABLE kios_orders ADD COLUMN voucher_id INTEGER;
   CREATE INDEX kios_orders_voucher ON kios_orders(voucher_id, status);`,
   },
+  {
+    // Statistics (SPEC 13): one row per day (the store's, `YYYY-MM-DD`) and thing viewed or clicked; nothing about the
+    // visitor. WITHOUT ROWID, so a hit writes exactly one row. A deleted block or product keeps its counts.
+    name: 'kios_0007_stats',
+    sql: `
+  CREATE TABLE kios_stats_daily (
+    day TEXT NOT NULL CHECK(length(day) = 10),
+    kind TEXT NOT NULL CHECK(kind IN ('page', 'product', 'block')),
+    target INTEGER NOT NULL,
+    count INTEGER NOT NULL CHECK(count >= 1),
+    PRIMARY KEY (day, kind, target)
+  ) WITHOUT ROWID;
+  CREATE INDEX kios_orders_paid ON kios_orders(paid_at);`,
+  },
 ]

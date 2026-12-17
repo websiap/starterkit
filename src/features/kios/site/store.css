@@ -42,6 +42,8 @@ a { color: inherit; }
   font: inherit; color: #1f2a24; background: #fff; }
 
 .k-blocks { display: flex; flex-direction: column; gap: .75rem; }
+/* Only marks a block for the click beacon: no box of its own, so a hidden product leaves no gap. */
+.k-block { display: contents; }
 .k-empty { padding: 2.5rem 0; text-align: center; font-size: .875rem; opacity: .6; }
 
 .k-button { display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; padding: .5rem .75rem; border: 2px solid var(--k-button);

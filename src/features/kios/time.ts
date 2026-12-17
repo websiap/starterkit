@@ -21,3 +21,6 @@ export function dayStart(day: string, zone: string): number {
 /** `17 Des 2026 14.05 WIB`-style text for emails and pages. */
 export const formatTime = (at: number, zone: string) =>
   new Intl.DateTimeFormat('id-ID', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(at)
+
+/** A `YYYY-MM-DD` day moved by a number of days. */
+export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
