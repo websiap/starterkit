@@ -18,7 +18,9 @@ export const LIMITS = {
   roomName: 80,
   invitationsAtOnce: 15,
   invitationText: 15 * 340,
-  recentRooms: 5,
+  /** Recently opened rooms kept per person; more than shown, because favorites and archived rooms are left out. */
+  recentRooms: 20,
+  recentRoomsShown: 5,
   tipId: 40,
   tipsSeen: 100,
 } as const

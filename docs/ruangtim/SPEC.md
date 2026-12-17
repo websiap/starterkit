@@ -158,6 +158,9 @@ Desktop sidebar:
   Anggota · Pengaturan · Backup
 ```
 
+"Terakhir dibuka" keeps its order while the page is open: clicking a listed room only moves the highlight. A room
+opened from elsewhere enters at the top and the one opened longest ago leaves; a page load sorts by most recent.
+
 Phone (under 768 px): a bottom navigation replaces the sidebar.
 
 ```

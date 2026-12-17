@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
-import type { CreateInvitationsResult, InvitationPreview, Me, Member } from './contract'
+import { LIMITS, type CreateInvitationsResult, type InvitationPreview, type Me, type Member } from './contract'
 
 // Phase 0: the Super User from setup, invitations and joining, Anggota, and each person's settings.
 
@@ -264,6 +264,17 @@ describe('my settings', () => {
     expect((await me(cookie)).prefs).toEqual({ tipsSeen: ['welcome'], favorites: [hq], recent: [hq], setupDismissed: true, lastCreate: null, muted: [], textSize: 'normal' })
     expect((await prefs({ favorite: { roomId: 999, on: true } })).status).toBe(404)
     expect((await prefs({ tipSeen: 'BUKAN TIP' })).status).toBe(400)
+  })
+
+  it('remembers more recent rooms than the sidebar shows, most recent first', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const ids: number[] = []
+    for (let n = 0; n <= LIMITS.recentRooms; n++) {
+      ids.push(await inMain(sql => sql.exec<{ id: number }>(`INSERT INTO rt_rooms (kind, name, features, created_at, updated_at)
+        VALUES ('team', ?, '["tasks"]', 0, 0) RETURNING id`, `Ruang ${n}`).one().id))
+    }
+    for (const id of ids) expect((await call('/api/ruangtim/me/prefs', { method: 'PATCH', cookie, body: { opened: id } })).status).toBe(200)
+    expect((await me(cookie)).prefs.recent).toEqual(ids.slice(1).reverse())
   })
 
   it('shows a room to its members and answers 404 otherwise', async () => {

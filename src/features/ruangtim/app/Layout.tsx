@@ -15,7 +15,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { cn } from '@/ui/utils'
 import { can, ROLE_LABELS } from '../access'
-import type { Me, RoomSummary } from '../contract'
+import { LIMITS, type Me, type RoomSummary } from '../contract'
 import { useUnread } from './comm'
 import { NewDocDialog } from './docs/NewDocDialog'
 import { InviteDialog } from './InviteDialog'
@@ -24,6 +24,7 @@ import { useLive, useLiveStatus, type LiveStatus } from './live'
 import { useMe } from './me'
 import { isDown, offlineEnabled, subscribeDown } from './offline'
 import { QuickCreate } from './QuickCreate'
+import { steadyOrder } from './recent'
 import { roomHref } from './RoomWorkspace'
 import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
@@ -51,12 +52,17 @@ const LEADERS: Item[] = [
 
 const sidebarOpen = () => !/(?:^|; )sidebar_state=false/.test(document.cookie)
 
-/** Favorite rooms, then up to five recently opened ones that are not favorites. */
+/** The recent rooms as last shown. Kept until the page loads again, so a clicked room stays where it is. */
+let shownRecent: { userId: number; ids: number[] } = { userId: 0, ids: [] }
+
+/** Favorite rooms, then the recently opened ones that are not favorites. */
 function roomGroups(me: Me) {
   const byId = new Map(me.rooms.map(room => [room.id, room]))
   const favorites = me.prefs.favorites.map(id => byId.get(id)).filter((room): room is RoomSummary => !!room && !room.archived)
-  const recent = me.prefs.recent.filter(id => !me.prefs.favorites.includes(id)).map(id => byId.get(id))
-    .filter((room): room is RoomSummary => !!room && !room.archived).slice(0, 5)
+  const open = me.prefs.recent.filter(id => !me.prefs.favorites.includes(id) && byId.get(id)?.archived === false)
+  const ids = steadyOrder(shownRecent.userId === me.id ? shownRecent.ids : [], open, LIMITS.recentRoomsShown)
+  shownRecent = { userId: me.id, ids }
+  const recent = ids.map(id => byId.get(id)!)
   return { favorites, recent }
 }
 

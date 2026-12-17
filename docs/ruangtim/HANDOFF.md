@@ -11,7 +11,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - **Latest release:** lightweight tag `ruangtim/v0.6.2` on the commit that records it: the label management card in
   Pengaturan ruang, on top of `ruangtim/v0.6.1` (inline pending dots, instant labels) and `ruangtim/v0.6.0`
   (Instant create follow-up, starter PR #27). No Worker deployment.
-- **Current local work:** the Instant create follow-up is complete, merged with the latest starter branch and
+- **After v0.6.2 (not released):** "Terakhir dibuka" in the sidebar keeps its order when a listed room is clicked
+  (`app/recent.ts`), and favorites no longer use up its five places (20 recent rooms are stored, 5 shown).
+- **Earlier work:** the Instant create follow-up is complete, merged with the latest starter branch and
   released as `ruangtim/v0.6.0`. It covers all Ruang Tim create triggers, including quick-add cards, lists,
   checklist items, copies, folders, documents, announcements, events, rooms, check-ins, labels, uploads, chats and
   dialogs. See `PLAN.md` "Instant create follow-up" and progress log. The working tree is clean.
