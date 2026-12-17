@@ -27,6 +27,8 @@ export const SITE_MESSAGES = {
   notFound: 'Situs tidak ditemukan.',
   badAddress: 'Alamat situs harus HTTPS dan bisa dibuka dari internet.',
   alreadyConnected: 'Situs ini sudah terhubung.',
+  badCode: 'Kode koneksi tidak berlaku. Buat kode baru di dashboard.',
+  notEnrolled: 'Situs belum terhubung. Tempel kode koneksi di WordPress situs.',
 } as const
 
 /** A site's name: trimmed, 1 to 100 characters. Null when it is not. */
@@ -75,4 +77,42 @@ export function parseSiteAddress(value: unknown): URL | null {
   if (!host.includes('.') || BLOCKED_HOSTS.has(host) || BLOCKED_SUFFIXES.some(suffix => host.endsWith(suffix))) return null
   if (isIpv6(host) || isReservedIpv4(host)) return null
   return url
+}
+
+/** A connection code is valid 30 minutes and works once (SPEC section 4). */
+export const ENROLL_TOKEN_MS = 30 * 60_000
+
+/** What the add and reconnect dialogs show once. `public_key` is the key the code installs. */
+export type EnrollTicket = { site: Site; code: string; public_key: string; expires_at: string }
+
+/** What the connector sends to `POST /api/connector/enroll` (wordpress/jagawp-connector/includes/enroll.php). */
+export type EnrollInput = { token: string; site: number; home_url: string; ajax_url: string; user: string; wp: string; php: string; connector: string }
+
+/** The result of asking a site something, as the site page shows it. */
+export type PingResult = { ok: true; site: Site } | { ok: false; site: Site; error: string }
+
+/** The result of removing a site: whether the connector forgot its key. */
+export type RemoveResult = { removed: true; forgotten: boolean }
+
+const text = (value: unknown, max: number) => typeof value === 'string' && value.length <= max ? value : null
+
+/**
+ * Checks what a connector sent. Addresses are normalized: no query or fragment, the home address without a trailing
+ * slash. Returns a message when the input cannot be used.
+ */
+export function parseEnrollInput(value: unknown): EnrollInput | { error: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: SITE_MESSAGES.badCode }
+  const v = value as Record<string, unknown>
+  if (typeof v.token !== 'string' || !/^[a-f0-9]{64}$/.test(v.token) || !Number.isSafeInteger(v.site) || (v.site as number) < 1) return { error: SITE_MESSAGES.badCode }
+  const home = parseSiteAddress(v.home_url)
+  const ajax = parseSiteAddress(v.ajax_url)
+  if (!home || !ajax || !ajax.pathname.endsWith('/admin-ajax.php')) return { error: SITE_MESSAGES.badAddress }
+  const user = text(v.user, 60)
+  if (!user) return { error: SITE_MESSAGES.badCode }
+  return {
+    token: v.token, site: v.site as number,
+    home_url: `${home.origin}${home.pathname}`.replace(/\/+$/, ''),
+    ajax_url: `${ajax.origin}${ajax.pathname}`,
+    user, wp: text(v.wp, 40) ?? '', php: text(v.php, 40) ?? '', connector: text(v.connector, 40) ?? '',
+  }
 }

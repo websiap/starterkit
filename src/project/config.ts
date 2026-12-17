@@ -5,7 +5,7 @@ export default {
   appName: 'Jagawp',
   // One owner, one app: the admin pages (users, settings, backup) sit under "Pengelolaan".
   areas: 'combined',
-  // The starter's example plugin and its MCP server have no use here.
-  // `home` is turned off in phase 1, once the `sites` plugin serves `/`, `/app`, and `/admin`.
-  disabled: ['notes', 'mcp'],
+  // The starter's example plugin and its MCP server have no use here. `sites` serves `/`, `/app`, and `/admin` instead
+  // of `home`.
+  disabled: ['notes', 'mcp', 'home'],
 } satisfies ProjectConfig

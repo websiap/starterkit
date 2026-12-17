@@ -47,7 +47,7 @@ Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does
 
 - [x] `sites` plugin: tables of SPEC section 3, key pair made and encrypted (`src/features/settings/crypto.ts`), address check (copy flowkit's `apps/ssrf.ts`).
 - [x] Connector: settings page, enrolment, command check with used-id store, `ping`, `forget`. Zip build (the download link comes with step 3's connect dialog).
-- [ ] Enrolment API under `serverApi` prefix `/api/connector` (token hashing as in server-manager's `secrets.ts`), connect dialog, reconnect, remove.
+- [x] Enrolment API under `serverApi` prefix `/api/connector` (token hashing as in server-manager's `secrets.ts`), connect dialog, reconnect, remove. The ping after enrolment runs directly (user, 2026-12-17) until the job queue exists.
 - [ ] Job queue in the alarm (copy flowkit's `engine.ts` and job claims), with one job per site and the `unknown` rule.
 - [ ] Sync: connector `state` action, snapshots, site list with search, filters, tags, pause; site page.
 - [ ] One-click login.
@@ -122,3 +122,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 - 2026-12-17: Prototypes approved and phase 0 closed (user). ACF PRO's update check moved to phase 1's trial, since ACF PRO has no release to observe yet. Phase 1 started.
 - 2026-12-17: Phase 1 step 1: `sites` plugin with SPEC section 3's tables, Ed25519 key pair per site (private key encrypted with SETTINGS_KEY, bound to its public key), admin-only access, and the HTTPS/public address check. A site's address is unique once set (at enrolment). No screen yet.
 - 2026-12-17: Phase 1 step 2: connector 0.1.0 in `wordpress/jagawp-connector/` (Pengaturan > Jagawp, enrolment, signed commands with an atomic used-id table, `ping`, `forget`), the dashboard's protocol code (`src/features/sites/protocol.ts`), shared test vectors, and a zip built before `dev` and `build`. `bun run connector:test` passes on the local WordPress (TC-05, TC-06, connector side of TC-07).
+- 2026-12-17: Phase 1 step 3: `POST /api/connector/enroll`, the Situs page (`/app/situs`, now the app's home; `home` disabled) with Tambah situs and its code dialog, Hubungkan ulang, Coba lagi, and Hapus situs. The signed ping runs 3 s after enrolment from the Worker's `waitUntil` (user chose a direct ping until step 4). A reconnection's new key waits in `sit_enrollments` (migration `sites_0002_enrollment_keys`). TC-01 to TC-04, TC-07, TC-08, and TC-19 pass against a fake site; browser checked at 1280 and 360 px.

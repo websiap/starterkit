@@ -10,6 +10,7 @@ import vectors from '../../../wordpress/jagawp-connector/tests/vectors.json'
 
 const admin = (id: number): Actor => ({ id, role: 'admin', name: 'Pemilik' })
 const member: Actor = { id: 999, role: 'member', name: 'Anggota' }
+const FUTURE = new Date(Date.now() + 60_000).toISOString()
 
 const raw = <T>(query: string) =>
   runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.sql.exec(query).toArray() as T[])
@@ -17,7 +18,7 @@ const raw = <T>(query: string) =>
 describe('sites: key pair', () => {
   it('makes a pending site whose stored private key signs for its public key, and never returns that key', async () => {
     const { user } = await bootstrapAdmin()
-    const site = await database(env).sitesCreate(admin(user.id), 'Zaduna')
+    const site = await database(env).sitesCreate(admin(user.id), 'Zaduna', 'a'.repeat(64), FUTURE)
     expect(site).toMatchObject({ name: 'Zaduna', status: 'pending', url: null })
     expect(JSON.stringify(site)).not.toContain('private')
 
@@ -30,13 +31,13 @@ describe('sites: key pair', () => {
     expect(await crypto.subtle.verify('Ed25519', publicKey, signature, message)).toBe(true)
 
     // A private key copied next to another site's public key does not decrypt.
-    const other = await database(env).sitesCreate(admin(user.id), 'Lain')
+    const other = await database(env).sitesCreate(admin(user.id), 'Lain', 'b'.repeat(64), FUTURE)
     await expect(signingKey(env.SETTINGS_KEY, other!.public_key, row!.private_key_enc)).rejects.toThrow()
   })
 
   it('logs the new site without any key', async () => {
     const { user } = await bootstrapAdmin()
-    const site = await database(env).sitesCreate(admin(user.id), 'Zaduna')
+    const site = await database(env).sitesCreate(admin(user.id), 'Zaduna', 'a'.repeat(64), FUTURE)
     const log = await raw<Record<string, unknown>>('SELECT * FROM sit_activity')
     expect(log).toMatchObject([{ actor_name: 'Pemilik', site_id: site!.id, site_name: 'Zaduna', action: 'Tambah situs', result: 'berhasil' }])
     expect(JSON.stringify(log)).not.toContain(site!.public_key)
@@ -46,10 +47,10 @@ describe('sites: key pair', () => {
 describe('sites: access (TC-19)', () => {
   it('gives a member no site and lets a member create none', async () => {
     const { user } = await bootstrapAdmin()
-    const site = await database(env).sitesCreate(admin(user.id), 'Zaduna')
+    const site = await database(env).sitesCreate(admin(user.id), 'Zaduna', 'a'.repeat(64), FUTURE)
     expect(await database(env).sitesList(member)).toEqual([])
     expect(await database(env).sitesGet(member, site!.id)).toBeNull()
-    expect(await database(env).sitesCreate(member, 'Lain')).toBeNull()
+    expect(await database(env).sitesCreate(member, 'Lain', 'a'.repeat(64), FUTURE)).toBeNull()
     expect(await database(env).sitesList(admin(user.id))).toHaveLength(1)
   })
 })

@@ -1,5 +1,5 @@
-import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { Actor } from './contract'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { Actor, EnrollInput } from './contract'
 import * as sites from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -86,13 +86,26 @@ const plugin = definePlugin({
   CREATE INDEX sit_activity_at ON sit_activity(at);
   CREATE INDEX sit_activity_site ON sit_activity(site_id, at);`,
     },
+    {
+      // Hubungkan ulang: the new key pair waits with its code until the connector enrols, so the site keeps working
+      // with its current key until then. Null for a new site, whose key is already in sit_sites.
+      name: 'sites_0002_enrollment_keys',
+      sql: `ALTER TABLE sit_enrollments ADD COLUMN public_key TEXT;
+  ALTER TABLE sit_enrollments ADD COLUMN private_key_enc TEXT;`,
+    },
   ],
+  // Connectors call `/api/connector/enroll` without a session; the route checks the one-time code.
+  serverApi: { prefix: '/api/connector' },
   // Connection codes live 30 minutes; a restored backup must not bring one back.
   rowlessTables: ['sit_enrollments'],
   rpc: {
     sitesList: read(({ sql }: RpcContext, actor: Actor) => sites.listSites(sql, actor)),
     sitesGet: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.getSite(sql, actor, id)),
-    sitesCreate: write(({ sql, env }: RpcContext, actor: Actor, name: string) => sites.createSite(sql, env.SETTINGS_KEY, actor, name)),
+    sitesCreate: write(({ sql, env }: RpcContext, actor: Actor, name: string, tokenHash: string, expiresAt: string) => sites.createSite(sql, env.SETTINGS_KEY, actor, name, tokenHash, expiresAt)),
+    sitesNewCode: write(({ sql, env }: RpcContext, actor: Actor, id: number, tokenHash: string, expiresAt: string) => sites.newCode(sql, env.SETTINGS_KEY, actor, id, tokenHash, expiresAt)),
+    sitesEnroll: write(({ sql }: RpcContext, tokenHash: string, input: EnrollInput) => sites.enrollSite(sql, tokenHash, input)),
+    sitesPing: steps((ctx: RpcContext, actor: Actor | null, id: number, logAs: string) => sites.pingSite(ctx, actor, id, logAs)),
+    sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),
   },
 })
 export default plugin
