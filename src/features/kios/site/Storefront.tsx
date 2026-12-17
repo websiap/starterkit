@@ -11,6 +11,7 @@ import { priceText, rp, type ProductCard } from '../product'
 import { SOCIAL_KINDS, socialHref } from '../profile'
 import { initialsOf, themeClass, themeStyle, type Theme } from '../theme'
 import { SocialIcon } from './icons'
+import { runningVouchers, voucherValue } from '../voucher'
 
 export const mediaUrl = (key: string) => `/media/${key}`
 export const pagePath = (page: { slug: string; home: boolean }) => (page.home ? '/' : `/h/${page.slug}`)
@@ -189,6 +190,8 @@ export function ProductPageView({ data, name }: { data: ProductView & { product:
         <h1>{product.title}</h1>
         <p class="k-detail-price"><Price product={product} /></p>
         {product.stock !== null && <p class={soldOut ? 'k-soldout' : 'k-stock'}>{soldOut ? 'Stok habis' : `Sisa ${product.stock}`}</p>}
+        {!(product.priceType === 'fixed' && product.price === 0) && runningVouchers(data).map((v) =>
+          <p class="k-voucher">Pakai voucher <b>{v.code}</b>: potongan {voucherValue(v)}{v.minTotal ? `, minimal belanja ${rp(v.minTotal)}` : ''}.</p>)}
         {product.description && <><h2>Deskripsi</h2><p class="k-description">{product.description}</p></>}
       </div>
     </article>

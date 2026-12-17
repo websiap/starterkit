@@ -19,8 +19,8 @@ export function cached<T>(sql: SqlStorage, key: string, load: () => T): T {
 
 export const invalidateStorefront = (sql: SqlStorage) => { caches.delete(sql) }
 
-// Writes that never change the storefront: sessions (staff and buyers) and password changes. Every other write invalidates (cheap: the
+// Writes that never change the storefront: sessions (staff and buyers), password changes, and voucher checks (attempts only). Every other write invalidates (cheap: the
 // next visit reads the few rows again).
 const NON_STOREFRONT_WRITES = new Set(['login', 'logout', 'register', 'changePassword', 'recoverAdmin', 'authRecover', 'authRecoveryAdmins',
-  'kiosBuyerRequestCode', 'kiosBuyerSignIn', 'kiosBuyerSignOut'])
+  'kiosBuyerRequestCode', 'kiosBuyerSignIn', 'kiosBuyerSignOut', 'kiosCheckVoucher'])
 export const invalidatesStorefront = (method: string) => !NON_STOREFRONT_WRITES.has(method)

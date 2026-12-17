@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 7 next; Phase 6 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 8 next; Phase 7 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -75,14 +75,14 @@ Exit: a buyer signs in with a code and downloads. Tests: TC-17, TC-18, TC-19.
 
 ### 7. Vouchers (SPEC 12)
 
-- [ ] Migration `kios_0005_vouchers`, pure evaluation (shopkit `discounts.ts`), quota released on expiry.
-- [ ] `/admin/voucher`, voucher box at checkout, shown vouchers on the product page.
+- [x] Migration `kios_0006_vouchers` (0005 was taken by buyers), pure evaluation (`voucher.ts`, after shopkit `discounts.ts`), quota released on expiry.
+- [x] `/admin/voucher`, voucher box at checkout, shown vouchers on the product page.
 
 Exit: a voucher lowers a total and runs out. Tests: TC-10.
 
 ### 8. Beranda and statistics (SPEC 13)
 
-- [ ] Migration `kios_0006_stats`, beacon, days by time zone (pintaslink `zoneOf`, day helpers).
+- [ ] Migration `kios_0007_stats`, beacon, days by time zone (pintaslink `zoneOf`, day helpers).
 - [ ] Beranda with setup checklist; `/admin/statistik`; block menu "Statistik".
 
 Exit: the creator sees views, clicks, and sales. Tests: TC-21.
@@ -117,3 +117,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-17: Duitku. Built and tested (TC-13, TC-14, with Duitku played by a `fetch` mock as in shopkit); browser-checked at desktop width and 360 px up to Duitku's refusal of a made-up merchant code. The keys are the settings section `kios-duitku`, visible on Pengaturan, because hidden settings cannot be saved through the settings API that encrypts the key; the payment page edits that section through the same API. An online order goes straight from checkout to Duitku. The creator cannot confirm an online order by hand (only Duitku's answer pays it, AGENTS.project.md); money that does not fit (wrong amount, a cancelled order, a second payment) is noted on the order's timeline for the creator to return. The real sandbox payment waits for the user's Duitku account.
 - 2026-12-17: Real Duitku sandbox payment by the user, through a quick tunnel to the dev server: the order became paid by itself. "Buka Area Pembeli" still answers 404 because `/member` is phase 6.
 - 2026-12-17: Area Pembeli. Phase 6 done (TC-17, TC-18, TC-19, and TC-20 for buyer sessions); browser-checked at desktop width and 360 px with chrome-devtools-axi (ego-browser's task space had closed). The migration is `kios_0005_buyers` (0004 was taken by Duitku). No branch had an email-code login: built on the starter's `reserveAttemptKeys` and `sessionHash`, with shopkit's cookie pattern. A buyer sees the product's current files and links, also of a product deleted since (soft delete). Unpaid orders link to their order page.
+- 2026-12-17: Vouchers. Phase 7 done (TC-10, and the voucher half of TC-09); browser-checked with chrome-devtools-axi at desktop width and 360 px, with a real order using a voucher. Choices within SPEC 12, after the accepted prototype: a voucher's days are the store's (`YYYY-MM-DD`, both ends included); no products picked means all products; a percentage rounds down; a discount that would leave Rp1 to Rp999 leaves Rp1.000 (no method takes less); use is counted from orders that are not cancelled or expired, so expiry releases it with no bookkeeping; a voucher can be deleted (orders keep its code). The checkout's "Pakai" asks `POST /api/kios/voucher` (30 checks per client per 15 minutes, so private codes cannot be guessed); a code typed but not applied is applied on "Beli Sekarang". Shown vouchers sit in the cached product data with their days and are filtered when the page renders. The sidebar has a "Pemasaran" group for Voucher, as in the prototype.

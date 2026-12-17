@@ -2,6 +2,7 @@
 // script shows the same totals and errors the Durable Object decides with (orders.ts).
 import { isAddress } from '@/features/mail/contract'
 import { rp, type AskMode, type Question } from './product'
+import { normalizeCode, VOUCHER_MESSAGES, voucherDiscount, type VoucherTerms } from './voucher'
 
 export const ORDER_STATUSES = ['pending', 'reported', 'paid', 'cancelled', 'expired'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
@@ -65,6 +66,8 @@ export type CheckoutProduct = {
 export type CheckoutInput = {
   quantity: number; amount: number | null; email: string; name: string; phone: string; answers: string[]
   method: 'online' | 'transfer' | ''; consent: boolean
+  /** The voucher code the buyer applied, uppercase; '' for none (SPEC 12: one per order). */
+  voucher: string
 }
 
 /** Reads the form; anything malformed becomes a value the checks below refuse. */
@@ -79,13 +82,15 @@ export function readCheckout(raw: unknown): CheckoutInput {
     answers: Array.isArray(r.answers) ? r.answers.slice(0, 10).map(text) : [],
     method: r.method === 'online' || r.method === 'transfer' ? r.method : '',
     consent: r.consent === true,
+    voucher: normalizeCode(r.voucher).slice(0, 40),
   }
 }
 
 export type Quote = { unit: number; quantity: number; subtotal: number; discount: number; total: number }
 
-/** The amounts of an order before any unique code: the server's own, from the product and the quantity. */
-export function quote(product: CheckoutProduct, input: Pick<CheckoutInput, 'quantity' | 'amount'>): { ok: true; value: Quote } | { ok: false; error: string } {
+/** The amounts of an order before any unique code: the server's own, from the product, the quantity, and the voucher. */
+export function quote(product: CheckoutProduct, input: Pick<CheckoutInput, 'quantity' | 'amount'>, voucher: VoucherTerms | null = null):
+  { ok: true; value: Quote } | { ok: false; error: string } {
   const M = ORDER_MESSAGES
   const max = product.maxPerOrder ?? CHECKOUT_LIMITS.quantity
   if (!Number.isSafeInteger(input.quantity) || input.quantity < 1) return { ok: false, error: M.quantity }
@@ -100,7 +105,8 @@ export function quote(product: CheckoutProduct, input: Pick<CheckoutInput, 'quan
     unit = amount
   }
   const subtotal = unit * input.quantity
-  return { ok: true, value: { unit, quantity: input.quantity, subtotal, discount: 0, total: subtotal } }
+  const discount = voucher ? voucherDiscount(voucher, subtotal) : 0
+  return { ok: true, value: { unit, quantity: input.quantity, subtotal, discount, total: subtotal - discount } }
 }
 
 /** The methods the shop offers now (SPEC 9: only configured ones; online from Rp10.000). */
@@ -109,13 +115,17 @@ export type ShopState = { open: boolean; transfer: boolean; online: boolean; uni
 export const methodsFor = (shop: ShopState, total: number): ('online' | 'transfer')[] =>
   total === 0 ? [] : [...(shop.online && total >= ONLINE_MIN ? ['online' as const] : []), ...(shop.transfer ? ['transfer' as const] : [])]
 
-/** Every check of a checkout that the product and shop decide. Stock is checked again in the write. */
-export function checkCheckout(product: CheckoutProduct, shop: ShopState, input: CheckoutInput):
+/**
+ * Every check of a checkout that the product and shop decide. Stock is checked again in the write; the voucher's
+ * dates, quota, and products are checked there (vouchers.ts), its minimum here.
+ */
+export function checkCheckout(product: CheckoutProduct, shop: ShopState, input: CheckoutInput, voucher: VoucherTerms | null = null):
   { ok: true; value: Quote & { method: PaymentMethod } } | { ok: false; error: string } {
   const M = ORDER_MESSAGES, L = CHECKOUT_LIMITS
   if (!shop.open) return { ok: false, error: M.closed }
-  const q = quote(product, input)
+  const q = quote(product, input, voucher)
   if (!q.ok) return q
+  if (voucher && q.value.subtotal < voucher.minTotal) return { ok: false, error: VOUCHER_MESSAGES.minimum(voucher.minTotal) }
   if (product.stock !== null && input.quantity > product.stock) return { ok: false, error: M.stock }
   if (!isAddress(input.email) || input.email.length > L.email) return { ok: false, error: M.email }
   if (product.askName === 'required' && !input.name) return { ok: false, error: M.required('Nama') }

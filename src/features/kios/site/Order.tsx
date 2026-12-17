@@ -5,6 +5,7 @@ import type { ProductView } from '../contract'
 import { METHOD_LABELS, methodsFor, quote, STATUS_LABELS, type CheckoutProduct, type PublicOrder, type ShopState } from '../order'
 import { rp } from '../product'
 import { formatTime } from '../time'
+import { runningVouchers, voucherValue } from '../voucher'
 import { initialsOf } from '../theme'
 import { mediaUrl, productPath } from './Storefront'
 
@@ -26,6 +27,7 @@ function Field({ id, label, required, ...input }: { id: string; label: string; r
 
 export function CheckoutView({ data, name }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string }) {
   const { product, shop, profile } = data
+  const vouchers = runningVouchers(data)
   const checkout: CheckoutProduct = {
     code: product.code, title: product.title, priceType: product.priceType, price: product.price, minPrice: product.minPrice, stock: product.stock,
     maxPerOrder: product.maxPerOrder, askName: product.askName, askPhone: product.askPhone, questions: product.questions,
@@ -52,10 +54,21 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
       {product.askName !== 'off' && <Field id="name" label={ASK_LABEL.name} required={product.askName === 'required'} autocomplete="name" maxlength="80" />}
       {product.askPhone !== 'off' && <Field id="phone" label={ASK_LABEL.phone} required={product.askPhone === 'required'} type="tel" autocomplete="tel" maxlength="20" />}
       {product.questions.map((q, i) => <Field id={`q${i}`} label={q.label} required={q.required} maxlength="500" />)}
+      {!(product.priceType === 'fixed' && product.price === 0) && <>
+        <h2>Voucher</h2>
+        <div class="k-voucher-row">
+          <input id="voucher" placeholder="Kode voucher" aria-label="Kode voucher" autocomplete="off" autocapitalize="characters" maxlength={20} />
+          <button type="button" class="k-ghost" id="k-voucher-apply">Pakai</button>
+        </div>
+        <p class="k-voucher-note" id="k-voucher-note" role="status" hidden />
+        {vouchers.length > 0 && <div class="k-voucher-chips">
+          {vouchers.map((v) => <button type="button" class="k-chip" data-voucher={v.code}><b>{v.code}</b> {voucherValue(v)}</button>)}
+        </div>}
+      </>}
       <h2>Ringkasan</h2>
       <dl class="k-summary" id="k-summary" aria-live="polite">
         <div><dt>Subtotal</dt><dd data-sum="subtotal">{rp(total)}</dd></div>
-        <div><dt>Diskon</dt><dd data-sum="discount">-{rp(0)}</dd></div>
+        <div><dt data-sum="discount-label">Diskon</dt><dd data-sum="discount">-{rp(0)}</dd></div>
         <div data-sum="unique" hidden={!(shop.transfer && shop.uniqueCode && total > 0)}><dt>Kode unik</dt><dd>ditambahkan saat memesan</dd></div>
         <div class="k-total"><dt>Total</dt><dd data-sum="total">{total ? rp(total) : 'Gratis'}</dd></div>
       </dl>

@@ -16,6 +16,7 @@ import {
 import { listBankAccounts, shopState } from './payments'
 import { productPage } from './products'
 import { dayOf, dayStart } from './time'
+import { voucherFor } from './vouchers'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type AlarmStorage = Storage & Pick<DurableObjectStorage, 'getAlarm' | 'setAlarm' | 'deleteAlarm'>
@@ -102,7 +103,9 @@ export function createOrder(storage: Storage, code: string, input: CheckoutInput
   return storage.transactionSync(() => {
     const product = productPage(sql, code)
     if (!product || !blockShows({ visible: true, show_from: product.showFrom, show_until: product.showUntil }, now)) return null
-    const checked = checkCheckout(product, shopState(sql), input)
+    const voucher = input.voucher ? voucherFor(sql, input.voucher, product.id, now) : null
+    if (voucher && !voucher.ok) return fail(voucher.error)
+    const checked = checkCheckout(product, shopState(sql), input, voucher?.value.terms ?? null)
     if (!checked.ok) return fail(checked.error)
     const limited = reserveAttemptKeys(sql, [[`kios-order:${clientKey}`, ORDER_LIMITS.client], [`kios-order-email:${input.email}`, ORDER_LIMITS.email]])
     if (limited) return fail(ORDER_MESSAGES.limited, 429)
@@ -121,10 +124,11 @@ export function createOrder(storage: Storage, code: string, input: CheckoutInput
     const secret = randomSecret()
     const answers = product.questions.map((question, i) => ({ label: question.label, answer: input.answers[i] ?? '' }))
     const expiresAt = free ? null : now + getSetting(sql, 'kios.expiryHours') * 3_600_000
-    const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_orders (number, secret, email, name, phone, answers, subtotal, discount, unique_code, total,
-      method, bank, status, stock_held, expires_at, paid_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?) RETURNING id`,
+    const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_orders (number, secret, email, name, phone, answers, subtotal, discount, voucher_code, voucher_id,
+      unique_code, total, method, bank, status, stock_held, expires_at, paid_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?) RETURNING id`,
     number, secret, input.email, product.askName === 'off' ? '' : input.name, product.askPhone === 'off' ? '' : input.phone, JSON.stringify(answers),
-    q.subtotal, q.discount, uniqueCode, base + uniqueCode, q.method, bank && JSON.stringify(bank), free ? 'paid' : 'pending', expiresAt,
+    q.subtotal, q.discount, q.discount ? input.voucher : '', q.discount ? voucher!.value.id : null, uniqueCode, base + uniqueCode, q.method, bank && JSON.stringify(bank), free ? 'paid' : 'pending', expiresAt,
     free ? now : null, now, now).one()
     sql.exec('INSERT INTO kios_order_items (order_id, product_id, title, price, quantity) VALUES (?, ?, ?, ?, ?)', id, product.id, product.title, q.unit, q.quantity)
     event(sql, id, 'created', `Pesanan dibuat (${METHOD_LABELS[q.method]})`, now)

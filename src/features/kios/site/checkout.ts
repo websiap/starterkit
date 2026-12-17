@@ -3,6 +3,7 @@
 // applies (order.ts); the server computes them again and decides.
 import { checkCheckout, methodsFor, quote, readCheckout, type CheckoutProduct, type ShopState } from '../order'
 import { rp } from '../product'
+import { normalizeCode, VOUCHER_MESSAGES, type VoucherTerms } from '../voucher'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null
 
@@ -27,19 +28,35 @@ function showError(message: string) {
 function checkout(form: HTMLFormElement) {
   const { product, shop } = JSON.parse($('k-data')!.textContent!) as { product: CheckoutProduct; shop: ShopState }
   const button = $<HTMLButtonElement>('k-buy')
+  const voucherInput = $<HTMLInputElement>('voucher'), voucherNote = $('k-voucher-note')
+  /** The voucher the server accepted for this product; the order write checks it again. */
+  let applied: VoucherTerms | null = null
   const value = (id: string) => $<HTMLInputElement>(id)?.value ?? ''
   const input = () => readCheckout({
     quantity: value('quantity') || '1', amount: product.priceType === 'pwyw' ? value('amount').replace(/\D/g, '') : null,
     email: value('email'), name: value('name'), phone: value('phone'), answers: product.questions.map((_, i) => value(`q${i}`)),
     method: form.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? '', consent: $<HTMLInputElement>('consent')?.checked === true,
+    voucher: applied?.code ?? '',
   })
   const set = (key: string, text: string) => { const el = form.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text }
 
+  function note(text: string, error = false) {
+    if (!voucherNote) return
+    voucherNote.textContent = text
+    voucherNote.hidden = !text
+    voucherNote.classList.toggle('k-voucher-error', error)
+  }
+
   function summary() {
-    const q = quote(product, input())
+    const q = quote(product, input(), applied)
     if (!q.ok) { if (button) button.textContent = button.dataset.label!; return }
     const { subtotal, discount, total } = q.value
     set('subtotal', rp(subtotal)); set('discount', `-${rp(discount)}`); set('total', total ? rp(total) : 'Gratis')
+    set('discount-label', applied ? `Diskon (${applied.code})` : 'Diskon')
+    if (applied) {
+      if (subtotal < applied.minTotal) note(`${VOUCHER_MESSAGES.minimum(applied.minTotal)} Voucher ${applied.code} belum dipakai.`, true)
+      else note(`Voucher ${applied.code} dipakai: hemat ${rp(discount)}.`)
+    }
     const methods = methodsFor(shop, total)
     for (const radio of form.querySelectorAll<HTMLInputElement>('input[name="method"]')) {
       radio.disabled = !methods.includes(radio.value as 'online' | 'transfer')
@@ -53,12 +70,38 @@ function checkout(form: HTMLFormElement) {
     if (button) button.textContent = `${button.dataset.label} - ${total ? rp(total) : 'Gratis'}`
   }
 
-  form.addEventListener('input', () => { summary(); showError('') })
+  /** "Pakai": asks the server whether the code fits this product; an empty code removes the voucher. True when applied. */
+  async function applyVoucher(code: string): Promise<boolean> {
+    code = normalizeCode(code)
+    if (voucherInput) voucherInput.value = code
+    if (!code) { applied = null; note(''); summary(); return true }
+    const apply = $<HTMLButtonElement>('k-voucher-apply')
+    if (apply) apply.disabled = true
+    const result = await post('/api/kios/voucher', { product: product.code, code })
+    if (apply) apply.disabled = false
+    applied = result.ok ? result.value as VoucherTerms : null
+    if (!result.ok) note(result.error, true)
+    summary()
+    return result.ok
+  }
+
+  $('k-voucher-apply')?.addEventListener('click', () => void applyVoucher(voucherInput?.value ?? ''))
+  voucherInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void applyVoucher(voucherInput.value) } })
+  form.querySelectorAll<HTMLButtonElement>('[data-voucher]').forEach((chip) => chip.addEventListener('click', () => void applyVoucher(chip.dataset.voucher!)))
+
+  form.addEventListener('input', (e) => {
+    // A changed code is not applied until "Pakai".
+    if (e.target === voucherInput) { if (applied && normalizeCode(voucherInput!.value) !== applied.code) { applied = null; note('') } }
+    summary(); showError('')
+  })
   form.addEventListener('submit', async (e) => {
     e.preventDefault()
     if (!button || button.disabled) return
+    // A code typed but not applied yet is applied first, so the buyer never pays without the discount they typed.
+    const typed = normalizeCode(voucherInput?.value ?? '')
+    if (typed !== (applied?.code ?? '') && !(await applyVoucher(typed))) return showError(voucherNote?.textContent || VOUCHER_MESSAGES.missing)
     const data = input()
-    const checked = checkCheckout(product, shop, data)
+    const checked = checkCheckout(product, shop, data, applied)
     if (!checked.ok) return showError(checked.error)
     button.disabled = true
     const label = button.textContent

@@ -211,3 +211,19 @@ a { color: inherit; }
 .k-none { font-size: .9375rem; }
 .k-card .k-unpaid-title { margin: 0; padding: 0; border: 0; }
 .k-member-head .k-link { margin-left: -.25rem; }
+
+/* Vouchers (SPEC 12): the product page's shown codes, and the checkout's field, note, and chips. */
+.k-voucher { margin: 0; padding: .625rem .75rem; border: 1px dashed var(--k-button); border-radius: calc(var(--k-radius) - 4px); font-size: .875rem; }
+.k-voucher b { letter-spacing: .03em; }
+.k-voucher-row { display: flex; gap: .5rem; }
+.k-card .k-voucher-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.k-ghost { flex: none; height: 2.75rem; padding: 0 1rem; border: 1px solid var(--k-button); border-radius: calc(var(--k-radius) - 4px); background: #fff;
+  color: var(--k-button); font: inherit; font-weight: 600; cursor: pointer; }
+.k-ghost:disabled { opacity: .5; cursor: wait; }
+.k-voucher-note { margin: -.375rem 0 0 !important; font-size: .8125rem; color: #1d6b43; }
+.k-voucher-note.k-voucher-error { color: #b3382b; }
+.k-voucher-note[hidden] { display: none; }
+.k-voucher-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.k-chip { padding: .375rem .625rem; border: 1px dashed var(--k-button); border-radius: 999px; background: #fff; color: #1f2a24; font: inherit;
+  font-size: .8125rem; cursor: pointer; }
+.k-chip b { color: var(--k-button); }

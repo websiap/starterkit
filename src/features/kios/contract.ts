@@ -4,6 +4,7 @@ import type { Theme } from './theme'
 import type { ProductCard } from './product'
 import type { ProductPage } from './products'
 import type { ShopState } from './order'
+import type { ShownVoucher } from './voucher'
 
 export const BLOCK_TYPES = ['image', 'text', 'link', 'video', 'social', 'product'] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -96,4 +97,5 @@ export type Storefront = {
 }
 
 /** A product page (`/p/:code`): null when the product is deleted, or its block or page hidden. */
-export type ProductView = { profile: Profile; product: ProductPage | null; shop: ShopState }
+/** `vouchers`: shown on the product page and checkout while `today` (store time zone, at render) is inside their days. */
+export type ProductView = { profile: Profile; product: ProductPage | null; shop: ShopState; vouchers: ShownVoucher[]; zone: string }

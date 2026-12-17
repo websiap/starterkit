@@ -5,6 +5,8 @@ import { cardsOf, productPage } from './products'
 import { getProfile } from './server'
 import { shopState } from './payments'
 import { toBlock } from './pages'
+import { getSetting } from '@/features/settings/server'
+import { shownVouchers } from './vouchers'
 
 /** A visible page by slug (null for the home page) with its visible blocks; `page` is null for a missing or hidden one. */
 export function storefront(sql: SqlStorage, slug: string | null): Storefront {
@@ -30,4 +32,7 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
 
 /** A product page's data, cached like the storefront's. */
 export const productView = (sql: SqlStorage, code: string): ProductView =>
-  cached(sql, `p:${code}`, () => ({ profile: getProfile(sql), product: productPage(sql, code), shop: shopState(sql) }))
+  cached(sql, `p:${code}`, () => {
+    const product = productPage(sql, code)
+    return { profile: getProfile(sql), product, shop: shopState(sql), vouchers: product ? shownVouchers(sql, product.id) : [], zone: getSetting(sql, 'kios.timezone') }
+  })

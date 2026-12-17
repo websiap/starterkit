@@ -14,8 +14,10 @@ import * as buyers from './buyers'
 import * as online from './online'
 import * as orders from './orders'
 import * as payments from './payments'
+import * as vouchers from './vouchers'
+import type { VoucherInput } from './voucher'
 
-// Kioslink: the creator's storefront (`/`), its pages and blocks, digital products, checkout, orders, and Area Pembeli.
+// Kioslink: the creator's storefront (`/`), its pages and blocks, digital products, checkout, orders, vouchers, and Area Pembeli.
 // It replaces the starter's `home` plugin, so it serves `/`, `/app` (sends admins to /admin), and `/admin`.
 const plugin = definePlugin({
   name: 'kios',
@@ -60,6 +62,10 @@ const plugin = definePlugin({
     kiosBuyerSignIn: write((ctx: RpcContext, email: string, code: string, clientKey: string) => buyers.signIn(ctx.storage, email, code, clientKey)),
     kiosBuyerSignOut: write(({ sql }: RpcContext, hash: string | null) => buyers.signOut(sql, hash)),
     kiosBuyerArea: read(({ sql }: RpcContext, hash: string | null) => buyers.buyerArea(sql, hash)),
+    kiosListVouchers: read(({ sql }: RpcContext) => vouchers.listVouchers(sql)),
+    kiosSaveVoucher: write(({ sql }: RpcContext, id: number | null, input: VoucherInput) => vouchers.saveVoucher(sql, id, input)),
+    kiosDeleteVoucher: write(({ sql }: RpcContext, id: number) => vouchers.deleteVoucher(sql, id)),
+    kiosCheckVoucher: write((ctx: RpcContext, productCode: string, code: string, clientKey: string) => vouchers.checkVoucher(ctx.storage, productCode, code, clientKey)),
     kiosBuyerFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerFile(sql, hash, fileId)),
   },
   rowlessTables: ['kios_buyer_codes', 'kios_buyer_sessions'],

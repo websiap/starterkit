@@ -193,4 +193,33 @@ export const migrations = [
   );
   CREATE INDEX kios_buyer_sessions_email ON kios_buyer_sessions(email);`,
   },
+  {
+    // Vouchers (SPEC 12). Days are the store's (`YYYY-MM-DD`, both ends included). A voucher without products is for
+    // every product. Its use is the orders holding it that are not cancelled or expired, so expiry releases it.
+    name: 'kios_0006_vouchers',
+    sql: `
+  CREATE TABLE kios_vouchers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+    code TEXT NOT NULL UNIQUE CHECK(length(code) BETWEEN 3 AND 20),
+    kind TEXT NOT NULL CHECK(kind IN ('percent', 'amount')),
+    value INTEGER NOT NULL CHECK(value >= 1 AND (kind = 'amount' OR value <= 100)),
+    max_amount INTEGER CHECK(max_amount IS NULL OR max_amount >= 1),
+    min_total INTEGER NOT NULL DEFAULT 0 CHECK(min_total >= 0),
+    quota INTEGER CHECK(quota IS NULL OR quota >= 1),
+    start_day TEXT,
+    end_day TEXT,
+    shown INTEGER NOT NULL DEFAULT 1 CHECK(shown IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK(start_day IS NULL OR end_day IS NULL OR start_day <= end_day)
+  );
+  CREATE TABLE kios_voucher_products (
+    voucher_id INTEGER NOT NULL REFERENCES kios_vouchers(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES kios_products(id),
+    PRIMARY KEY (voucher_id, product_id)
+  ) WITHOUT ROWID;
+  ALTER TABLE kios_orders ADD COLUMN voucher_id INTEGER;
+  CREATE INDEX kios_orders_voucher ON kios_orders(voucher_id, status);`,
+  },
 ]
