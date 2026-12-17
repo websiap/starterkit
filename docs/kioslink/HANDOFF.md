@@ -4,20 +4,22 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-17)
 
-- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, merged with `main` at `87f6851`. Pushed, including phase 8 and the sidebar groups.
-- Phases 0 to 8 done (PLAN): pages and blocks, Tampilan, digital products, checkout with bank transfer, Duitku, Area Pembeli, vouchers, and Beranda with statistics. The user made a real Duitku sandbox payment through a quick tunnel to the dev server; the order became Lunas by itself.
+- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, merged with `main` at `87f6851`. Phase 9 is committed; compare with `origin/usecase/kioslink` to see whether it is pushed.
+- Phases 0 to 9 done (PLAN): version 1 is complete. The user made a real Duitku sandbox payment through a quick tunnel to the dev server in phase 5.
 - Uncommitted: none.
-- Checks: `bun run init-project --check`, `bun run check`, `bun run test` (783 passed, 7 skipped), and `bun run build` pass. Phase 8 browser-checked with chrome-devtools-axi at desktop width and 360 px, except the setup checklist (local data is fully set up; only its data is tested).
+- Checks: `bun run init-project --check`, `bun run check`, `bun run test` (783 passed, 7 skipped), and `bun run build` pass. TC-22 passed with ego-browser at desktop width and 360 px on an empty copy of the app.
 
 ## Next
 
-1. Phase 9, end to end: the full browser pass of TC-22 at both widths, empty states (also Beranda's setup checklist on an empty store) and errors, the project's `README.md`, and `src/project/installer.json`. See PLAN.
+1. Release `kioslink/v<version>` only when the user asks (skill `websiap-release`); `src/project/installer.json` is ready.
+2. For the starter's `main`, if the user agrees: `request` in `src/ui/shared.ts` lets the browser's English "Failed to fetch" through when the network fails; every admin page shows it.
+3. Later features: PLAN, "Later".
 
 ## What exists
 
 - `docs/kioslink/SPEC.md` (approved), `PLAN.md` (phases 0 to 9), `research/lynk-id.md` (the reference product), `prototypes/` (accepted).
 - `AGENTS.project.md`: terms and project rules.
-- `src/project/config.ts` (disabled `home`, `notes`), `src/project/env.d.ts` (`FILES`), `src/project/filters.ts` (admins land on `/admin`), R2 in `wrangler.jsonc`.
+- `src/project/installer.json` (the installer's title and description), `src/project/config.ts` (disabled `home`, `notes`), `src/project/env.d.ts` (`FILES`), `src/project/filters.ts` (admins land on `/admin`), R2 in `wrangler.jsonc`.
 - `src/features/kios/`:
   - Durable Object: `stats.ts` (`recordHit`, `readStats`, `readHome`), `vouchers.ts` (admin list and save, `voucherFor` used by the order write, the checkout's rate-limited `checkVoucher`, `shownVouchers` for product pages), `plugin.ts` (RPC `kios*`, `afterWrite` clears the storefront cache, `alarm` checks Duitku, expires orders, retries mail; `serverApi` `/api/webhook/duitku`), `migrations.ts` (`kios_0001` to `kios_0007_stats`), `server.ts` (profile and theme), `pages.ts`, `products.ts`, `storefront.ts`, `cache.ts`, `orders.ts` (checkout write, order page, admin list, actions, CSV, expiry, `markPaid`, `scheduleAlarm`), `online.ts` (Duitku transactions, callback, checks, the `alarm`), `duitku.ts` (Duitku's API, copied from shopkit), `payments.ts` (bank accounts, Duitku view, `shopState`), `buyer.ts` and `buyers.ts` (Area Pembeli: codes, sessions, purchases, downloads), `emails.ts` (order mail through the starter's outbox).
   - Rules (browser-safe): `stat.ts` (hits, periods, conversion), `voucher.ts` (form rules, `voucherDiscount`, shown-voucher days), `contract.ts`, `blocks.ts`, `sanitize.ts`, `block-input.ts`, `theme.ts`, `profile.ts`, `product.ts`, `order.ts` (checkout checks, quote, statuses, filters, payment settings, CSV), `time.ts` (store time zone), `settings.ts` (`kios.timezone` and the Duitku section `kios-duitku` on Pengaturan; `kios.uniqueCode`, `kios.expiryHours` hidden, edited on the payment page).
@@ -28,6 +30,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Good to know
 
+- Checking an empty store without touching local data: copy the tree elsewhere (`git archive HEAD | tar -x -C <dir>`, then `cp -cR node_modules <dir>/`), run `bun run dev --port 5190` there, and open it as `http://kios-baru.localhost:5190`: its own host name keeps its session cookie apart from the other `localhost` servers.
+- ego-browser's device emulation lasts one round: set it again in every script, and after every navigation. Wait about half a second after a drawer or dialog opens before clicking in it.
 - Prototypes: `python3 -m http.server -d docs/kioslink/prototypes 8080`; data is in the browser's `localStorage`.
 - Browser checks: the user prefers ego-browser (`ego-browser skill` for its guide). For 360 px, call `Emulation.setDeviceMetricsOverride` after `goto`, not before (a navigation drops it). A YouTube iframe looks black until scrolled into view (lazy loading).
 - Digital files (`d-` keys) are never served by `/media`; a soft-deleted product keeps its files and images for its buyers.

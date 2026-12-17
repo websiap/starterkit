@@ -35,7 +35,9 @@ export default function Pembayaran() {
   const dirty = !!form && JSON.stringify(form) !== saved
   useUnsaved(dirty, busy)
 
-  if (!form || !query.data) return <div className="space-y-6"><PageHeader title="Pembayaran" /><Skeleton className="h-64 max-w-2xl" /></div>
+  if (!form || !query.data) return <div className="space-y-6"><PageHeader title="Pembayaran" />
+    {query.error ? <Alert variant="destructive" role="alert"><AlertDescription>{query.error.message}</AlertDescription></Alert> : <Skeleton className="h-64 max-w-2xl" />}
+  </div>
   const update = (changes: Partial<Form>) => setForm({ ...form, ...changes })
   const account = (i: number, changes: Partial<BankAccount>) => update({ accounts: form.accounts.map((a, j) => (i === j ? { ...a, ...changes } : a)) })
   const duitku = (changes: Partial<Duitku>) => update({ duitku: { ...form.duitku, ...changes } })

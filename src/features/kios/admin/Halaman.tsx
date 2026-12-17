@@ -139,7 +139,7 @@ export default function Halaman() {
         </div>
         <Button size="lg" className="w-full" onClick={() => setAdding(true)}><Plus />Tambah blok</Button>
         {shown.length === 0
-          ? <EmptyState icon={LayoutList} title="Belum ada blok di halaman ini" description="Tambahkan link, gambar, teks, atau video." />
+          ? <EmptyState icon={LayoutList} title="Belum ada blok di halaman ini" description="Tambahkan link, gambar, teks, video, atau produk digital." />
           : <ul className="space-y-2" aria-label="Blok">
             {shown.map((b, i) => {
               const { icon: Icon, label } = BLOCK_LABELS[b.type]

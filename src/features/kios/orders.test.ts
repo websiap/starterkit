@@ -125,6 +125,9 @@ describe('checkout', () => {
     forgetStorefront()
     expect(await refused(p.code, { method: '' })).toBe(ORDER_MESSAGES.closed)
     expect(await (await call(`/p/${p.code}`)).text()).toContain('Toko belum menerima pesanan.')
+    const checkout = await (await call(`/p/${p.code}/checkout`)).text()
+    expect(checkout).toContain('Toko belum menerima pesanan.')
+    expect(checkout).not.toContain('id="k-buy"')
   })
 
   it('never gives two unpaid transfer orders of one amount the same unique code (TC-12)', async () => {

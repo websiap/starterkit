@@ -82,6 +82,7 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
       <label class="k-consent"><input type="checkbox" id="consent" name="consent" /> Saya setuju dengan syarat toko dan boleh dihubungi soal pesanan ini.</label>
       <p class="k-error" id="k-error" role="alert" hidden />
       {soldOut ? <p class="k-closed">Stok habis</p>
+        : !shop.open ? <p class="k-closed">Toko belum menerima pesanan.</p>
         : <button type="submit" class="k-cta" id="k-buy" data-label={product.buttonLabel}>{product.buttonLabel} - {total ? rp(total) : 'Gratis'}</button>}
     </form>
     <script type="application/json" id="k-data">{json({ product: checkout, shop, suggested: product.suggestedPrice })}</script>
