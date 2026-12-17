@@ -1,6 +1,6 @@
 # Jagawp: build plan
 
-Status: phase 0, not started; the user asked to hold the build (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 0, in progress (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 Every phase ends with a version that can be deployed and used. Phase 1 alone replaces the daily round of logging in to each site to update it. Later phases can stop or change order, except where "Needs" says otherwise.
 
@@ -31,10 +31,12 @@ Every phase ends with a version that can be deployed and used. Phase 1 alone rep
 
 - [x] Branch `usecase/jagawp` and its worktree, from `main` at 87f68511c3.
 - [x] SPEC approved by the user (2026-12-17).
-- [ ] `bun run init-project` with the worker name `jagawp`; `--check` passes.
-- [ ] `src/project/config.ts`: name Jagawp, `areas: 'combined'`, `home`, `notes`, and `mcp` disabled.
-- [ ] Local WordPress in Docker for connector tests, with one command to start it and one to reset it.
-- [ ] Proof: a throwaway connector verifies an Ed25519 command signed with WebCrypto, on the local WordPress and on zaduna.my.id (ask the user before installing it there). Check that Cloudflare does not block the Worker's call and that ACF PRO's update is visible through `admin-ajax.php`.
+- [x] `bun run init-project` with the worker name `jagawp`; `--check` passes.
+- [x] `src/project/config.ts`: name Jagawp, `areas: 'combined'`, `notes` and `mcp` disabled. `home` stays on until phase 1's `sites` plugin serves `/`, `/app`, and `/admin` (README: disabling it first leaves them 404).
+- [x] Local WordPress in Docker for connector tests: `bun run wp:up`, `wp:reset`, `wp:down` (`wordpress/dev/`).
+- [ ] Proof: a throwaway connector (`wordpress/proof/`) verifies an Ed25519 command signed with WebCrypto, on the local WordPress and on zaduna.my.id (ask the user before installing it there). Check that Cloudflare does not block the Worker's call and that ACF PRO's update is visible through `admin-ajax.php`.
+  - [x] Local WordPress 7.2, PHP 8.3: ping and state answer; wrong signature, other site, expired, repeated id, and unknown action get 403. Also verified with WordPress's bundled `sodium_compat` alone (hosts without the sodium extension).
+  - [ ] zaduna.my.id.
 - [ ] Screens of phase 1 reviewed as prototypes (site list, site page, updates, batch progress).
 
 Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does work. Tests: none; TC-06 starts from its test vectors.
@@ -111,3 +113,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 
 - 2026-12-17: ManageWP and its Worker plugin reviewed; branch made; SPEC and PLAN drafted.
 - 2026-12-17: SPEC approved: one user, backup last, no old WordPress versions (user). Team access moved to Later.
+- 2026-12-17: Phase 0 started (user). Minimum PHP raised to 8.3, the oldest branch php.net still supports, and WordPress to 6.4 (user). Project named, config set, local WordPress and proof plugin built; proof passes locally.

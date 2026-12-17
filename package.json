@@ -1,5 +1,5 @@
 {
-  "name": "starter",
+  "name": "jagawp",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "trustedDependencies": [
@@ -22,7 +22,10 @@
     "sync-main": "bash scripts/sync-main.sh",
     "sync-upstream": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
-    "release": "bun scripts/tag-release.ts"
+    "release": "bun scripts/tag-release.ts",
+    "wp:up": "bash wordpress/dev/wp.sh up",
+    "wp:reset": "bash wordpress/dev/wp.sh reset",
+    "wp:down": "bash wordpress/dev/wp.sh down"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

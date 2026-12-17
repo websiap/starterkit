@@ -1,0 +1,53 @@
+# Local WordPress for connector tests. Start it with `bun run wp:up`, wipe it with `bun run wp:reset` (wordpress/dev/wp.sh).
+# Bound to 127.0.0.1 only; the admin account is local and throwaway.
+name: jagawp-wp
+
+services:
+  db:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 2s
+      retries: 30
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - '127.0.0.1:${JAGAWP_WP_PORT:-8091}:80'
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wp:/var/www/html
+      # Our plugins, mounted read-only so WordPress cannot change the source.
+      - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
+
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: [cli]
+    depends_on:
+      db: { condition: service_healthy }
+    user: '33:33'
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wp:/var/www/html
+      - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
+
+volumes:
+  db:
+  wp:

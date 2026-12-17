@@ -194,7 +194,7 @@ Target: 50 sites on the Free plan. Durable Object limits are 100,000 requests an
 4. **The only user is the owner.** No team access and no customer accounts. (user)
 5. **Backup comes last (0.5); the site's existing backup plugin stays in use until then.** (user)
 6. **Vulnerability data comes from WPVulnerability; no paid source, and no SEO ranking.** Approved with the SPEC.
-7. **The connector needs WordPress 5.6 and PHP 7.4 or newer.** Older sites are not supported. (user)
+7. **The connector needs PHP 8.3 or newer, the oldest PHP branch still supported by php.net (8.2 ends 2026-12-31), and WordPress 6.4 or newer, the first to support PHP 8.3.** Older sites are not supported. (user, 2026-12-17; was PHP 7.4 and WordPress 5.6)
 8. **Ed25519 key pair per site**, instead of a shared secret: the site holds nothing that can sign. Approved with the SPEC.
 
 ## Open questions
