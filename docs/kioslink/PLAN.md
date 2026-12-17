@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phase 6 next; Phase 5 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 7 next; Phase 6 done (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -68,8 +68,8 @@ Exit: a sandbox payment marks the order paid by itself. Tests: TC-13, TC-14.
 
 ### 6. Area Pembeli (SPEC 11)
 
-- [ ] Migration `kios_0004_buyers` (codes, sessions, `rowlessTables`), code request and check, session cookie (shopkit customer sessions; `sessionHash`).
-- [ ] `/member`: Pembelian Saya, file download through the Worker.
+- [x] Migration `kios_0005_buyers` (codes, sessions, `rowlessTables`), code request and check, session cookie (shopkit customer sessions; `sessionHash`).
+- [x] `/member`: Pembelian Saya, file download through the Worker.
 
 Exit: a buyer signs in with a code and downloads. Tests: TC-17, TC-18, TC-19.
 
@@ -116,3 +116,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-17: Checkout, orders, transfer. Phase 4 done; browser-checked with ego-browser at desktop width and 360 px. The checkout has no voucher field until phase 7, and the payment page no Duitku card until phase 5. A creator who confirms a transfer gets no "new paid order" email (only free and online payments send it). Admin confirm also pays an expired transfer order (SPEC 9: a late payment still pays); stock missing then is kept in `stock_short`. Orders of a product page are refused while email is off, free ones included (SPEC 8).
 - 2026-12-17: Duitku. Built and tested (TC-13, TC-14, with Duitku played by a `fetch` mock as in shopkit); browser-checked at desktop width and 360 px up to Duitku's refusal of a made-up merchant code. The keys are the settings section `kios-duitku`, visible on Pengaturan, because hidden settings cannot be saved through the settings API that encrypts the key; the payment page edits that section through the same API. An online order goes straight from checkout to Duitku. The creator cannot confirm an online order by hand (only Duitku's answer pays it, AGENTS.project.md); money that does not fit (wrong amount, a cancelled order, a second payment) is noted on the order's timeline for the creator to return. The real sandbox payment waits for the user's Duitku account.
 - 2026-12-17: Real Duitku sandbox payment by the user, through a quick tunnel to the dev server: the order became paid by itself. "Buka Area Pembeli" still answers 404 because `/member` is phase 6.
+- 2026-12-17: Area Pembeli. Phase 6 done (TC-17, TC-18, TC-19, and TC-20 for buyer sessions); browser-checked at desktop width and 360 px with chrome-devtools-axi (ego-browser's task space had closed). The migration is `kios_0005_buyers` (0004 was taken by Duitku). No branch had an email-code login: built on the starter's `reserveAttemptKeys` and `sessionHash`, with shopkit's cookie pattern. A buyer sees the product's current files and links, also of a product deleted since (soft delete). Unpaid orders link to their order page.

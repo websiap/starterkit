@@ -189,3 +189,25 @@ a { color: inherit; }
 .k-nowrap { white-space: nowrap; }
 .k-link { padding: .25rem; border: 0; background: none; font: inherit; font-size: .875rem; color: inherit; text-decoration: underline; cursor: pointer; }
 .k-link:disabled { opacity: .6; cursor: progress; }
+/* Area Pembeli (SPEC 11) */
+.k-member, .k-member-form { display: grid; gap: .875rem; }
+.k-member-form[hidden] { display: none; }
+.k-notice { padding: .625rem .75rem; border-radius: calc(var(--k-radius) - 4px); background: #e3f3e8; color: #1f6b3d; font-size: .875rem; }
+.k-member-head { display: grid; gap: .25rem; justify-items: start; }
+.k-member-head h1 { margin: .5rem 0 0; font-size: 1.375rem; }
+.k-member-head .k-muted { overflow-wrap: anywhere; }
+.k-purchase, .k-unpaid { display: grid; gap: .75rem; }
+.k-card .k-purchase-title { margin: 0; padding: 0; border: 0; opacity: 1; font-size: 1.0625rem; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.k-purchase-product { display: grid; gap: .5rem; }
+.k-purchase-product h3 { margin: 0; font-size: .9375rem; }
+.k-success { white-space: pre-line; font-size: .9375rem; }
+.k-files { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.k-file { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .75rem .875rem; border: 1px solid rgb(0 0 0 / .14);
+  border-radius: calc(var(--k-radius) - 4px); text-decoration: none; color: inherit; }
+.k-file span { font-weight: 600; overflow-wrap: anywhere; }
+.k-file small { flex: none; font-size: .8125rem; color: var(--k-button); font-weight: 600; }
+.k-file:hover { border-color: var(--k-button); }
+.k-unpaid .k-items li a { color: inherit; overflow-wrap: anywhere; }
+.k-none { font-size: .9375rem; }
+.k-card .k-unpaid-title { margin: 0; padding: 0; border: 0; }
+.k-member-head .k-link { margin-left: -.25rem; }

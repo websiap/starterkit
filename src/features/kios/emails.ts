@@ -68,3 +68,11 @@ export function queueCreatorReported(sql: SqlStorage, order: PublicOrder, report
       `${origin}/admin/pesanan?order=${order.number}`], `kios:order:${order.number}:creator-reported`, sql)
   }
 }
+
+/** The Area Pembeli sign-in code (SPEC 11). Sent only to an email with an order. */
+export function queueBuyerCode(sql: SqlStorage, email: string, code: string, minutes: number) {
+  mail(email, `Kode masuk Area Pembeli ${storeName(sql)}`, [
+    `Kode masuk Area Pembeli Anda: ${code}`, '', `Kode berlaku ${minutes} menit dan hanya bisa dipakai sekali.`,
+    'Jika Anda tidak meminta kode ini, abaikan email ini.',
+  ], 'kios:buyer-code', sql)
+}

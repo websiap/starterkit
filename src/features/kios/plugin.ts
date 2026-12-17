@@ -10,6 +10,7 @@ import type { ProductInput } from './product'
 import * as products from './products'
 import { productView, storefront } from './storefront'
 import type { CheckoutInput, OrderAction, OrderFilter, PaymentSettings, TransferReport } from './order'
+import * as buyers from './buyers'
 import * as online from './online'
 import * as orders from './orders'
 import * as payments from './payments'
@@ -55,7 +56,13 @@ const plugin = definePlugin({
     kiosCheckOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string) => online.checkOnline(ctx, number, secret, clientKey)),
     kiosDuitkuCallback: steps((ctx: RpcContext, fields: Record<string, string>) => online.duitkuCallback(ctx, fields)),
     kiosTestDuitku: read((ctx: RpcContext) => online.testDuitku(ctx)),
+    kiosBuyerRequestCode: write((ctx: RpcContext, email: string, clientKey: string) => buyers.requestCode(ctx.storage, email, clientKey)),
+    kiosBuyerSignIn: write((ctx: RpcContext, email: string, code: string, clientKey: string) => buyers.signIn(ctx.storage, email, code, clientKey)),
+    kiosBuyerSignOut: write(({ sql }: RpcContext, hash: string | null) => buyers.signOut(sql, hash)),
+    kiosBuyerArea: read(({ sql }: RpcContext, hash: string | null) => buyers.buyerArea(sql, hash)),
+    kiosBuyerFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerFile(sql, hash, fileId)),
   },
+  rowlessTables: ['kios_buyer_codes', 'kios_buyer_sessions'],
   // Duitku's callback: a form post from its servers, signed (checked in online.ts), without a session or Origin.
   serverApi: { prefix: '/api/webhook/duitku' },
   alarm: (ctx) => online.runAlarm(ctx),

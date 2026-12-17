@@ -6,6 +6,8 @@ import { blockShows } from '../blocks'
 import { productViewOf, storefrontOf } from '../public-cache'
 import { creatorName, NotFound, pagePath, productPath, ProductPageView, StorefrontPage, storePage } from './Storefront'
 import { CheckoutView, OrderView } from './Order'
+import { MemberArea, MemberSignIn } from './Member'
+import { buyerHash } from '../http'
 
 /** Renders the storefront's home page (`slug` null) or a tab, or its 404 page, in the creator's theme. */
 export async function renderStorefront(c: Context<Env>, slug: string | null) {
@@ -53,4 +55,15 @@ export async function renderOrder(c: Context<Env>, number: string, secret: strin
   }
   return storePage(c, { title: `Pesanan ${order.number} · ${name}`, path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: true },
     <OrderView order={order} secret={secret} zone={view.zone} profile={view.profile} name={name} />)
+}
+
+/** Area Pembeli (`/member`, SPEC 11): the sign-in form, or the session's purchases. Never cached. */
+export async function renderMember(c: Context<Env>) {
+  const db = database(c.env)
+  const [area, view] = await Promise.all([buyerHash(c).then((hash) => (hash ? db.kiosBuyerArea(hash) : null)), db.kiosOrderPage()])
+  const name = creatorName(view.profile, c)
+  const meta = { path: '/member', cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: true }
+  return area
+    ? storePage(c, { ...meta, title: `Pembelian Saya · ${name}` }, <MemberArea area={area} zone={view.zone} profile={view.profile} name={name} />)
+    : storePage(c, { ...meta, title: `Area Pembeli · ${name}` }, <MemberSignIn profile={view.profile} name={name} />)
 }

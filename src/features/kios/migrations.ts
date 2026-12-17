@@ -175,4 +175,22 @@ export const migrations = [
   CREATE INDEX kios_online_payments_order ON kios_online_payments(order_id);
   CREATE INDEX kios_online_payments_check ON kios_online_payments(check_at);`,
   },
+  {
+    // Area Pembeli (SPEC 11): sign-in codes and buyer sessions, hashes only. Short-lived (`rowlessTables`).
+    name: 'kios_0005_buyers',
+    sql: `
+  CREATE TABLE kios_buyer_codes (
+    email TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE kios_buyer_sessions (
+    hash TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX kios_buyer_sessions_email ON kios_buyer_sessions(email);`,
+  },
 ]

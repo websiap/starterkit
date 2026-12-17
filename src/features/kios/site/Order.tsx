@@ -11,7 +11,7 @@ import { mediaUrl, productPath } from './Storefront'
 /** Data for site/checkout.ts, safe inside a <script> element. */
 const json = (value: unknown) => raw(JSON.stringify(value).replace(/</g, '\\u003c'))
 
-function Back({ href, profile, name }: { href: string; profile: ProductView['profile']; name: string }) {
+export function Back({ href, profile, name }: { href: string; profile: ProductView['profile']; name: string }) {
   return <a class="k-back" href={href}>
     {profile.avatarKey ? <img src={mediaUrl(profile.avatarKey)} alt="" /> : <span aria-hidden="true">{initialsOf(name)}</span>}{name}
   </a>
@@ -76,7 +76,7 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
   </>
 }
 
-const BADGE: Record<PublicOrder['status'], string> = { pending: 'wait', reported: 'wait', paid: 'ok', cancelled: 'off', expired: 'off' }
+export const BADGE: Record<PublicOrder['status'], string> = { pending: 'wait', reported: 'wait', paid: 'ok', cancelled: 'off', expired: 'off' }
 
 function Copy({ value, label }: { value: string; label: string }) {
   return <button type="button" class="k-copy" data-copy={value} aria-label={label}>Salin</button>

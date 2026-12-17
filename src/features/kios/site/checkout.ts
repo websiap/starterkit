@@ -1,5 +1,5 @@
-// The storefront's only script beyond product search: the checkout's live summary and order request (SPEC 8), and the
-// order page's copy buttons and "Sudah Transfer" (SPEC 9). Totals shown here come from the same rules the server
+// The storefront's only script beyond product search: the checkout's live summary and order request (SPEC 8), the
+// order page's copy buttons, "Sudah Transfer", and "Bayar Sekarang" (SPEC 9), and Area Pembeli's sign-in (SPEC 11). Totals shown here come from the same rules the server
 // applies (order.ts); the server computes them again and decides.
 import { checkCheckout, methodsFor, quote, readCheckout, type CheckoutProduct, type ShopState } from '../order'
 import { rp } from '../product'
@@ -130,3 +130,46 @@ const checkoutForm = $<HTMLFormElement>('k-checkout')
 if (checkoutForm) checkout(checkoutForm)
 const reportForm = $<HTMLFormElement>('k-report')
 if (reportForm) report(reportForm)
+
+/** Area Pembeli: the email form asks for a code, the code form signs in; "Keluar" ends the session (SPEC 11). */
+function member(emailForm: HTMLFormElement) {
+  const codeForm = $<HTMLFormElement>('k-member-code')!
+  const email = $<HTMLInputElement>('email')!, code = $<HTMLInputElement>('code')!
+  const busy = (form: HTMLFormElement, on: boolean) => form.querySelectorAll('button').forEach((b) => { b.disabled = on })
+  emailForm.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    showError('')
+    if (!email.checkValidity() || !email.value.trim()) return showError('Email tidak valid.')
+    busy(emailForm, true)
+    const result = await post('/api/kios/member/kode', { email: email.value })
+    busy(emailForm, false)
+    if (!result.ok) return showError(result.error)
+    $('k-member-sent')!.textContent = `${String(result.value.message)} Periksa juga folder spam.`
+    emailForm.hidden = true
+    codeForm.hidden = false
+    code.value = ''
+    code.focus()
+  })
+  codeForm.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    showError('')
+    busy(codeForm, true)
+    const result = await post('/api/kios/member/masuk', { email: email.value, code: code.value })
+    if (result.ok) return location.reload()
+    busy(codeForm, false)
+    showError(result.error)
+  })
+  $('k-member-again')!.addEventListener('click', () => {
+    showError('')
+    codeForm.hidden = true
+    emailForm.hidden = false
+    email.focus()
+  })
+}
+
+const memberForm = $<HTMLFormElement>('k-member-email')
+if (memberForm) member(memberForm)
+$('k-member-logout')?.addEventListener('click', async () => {
+  await post('/api/kios/member/keluar', {})
+  location.reload()
+})

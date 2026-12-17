@@ -1,6 +1,9 @@
 // Small helpers shared by the kios routes (Worker side).
 import type { Context } from 'hono'
+import { getCookie, setCookie } from 'hono/cookie'
+import { sessionHash } from '@/features/auth/server'
 import type { Env } from '@/server/types'
+import { BUYER_LIMITS } from './buyer'
 import { removeUnused } from './media'
 import type { Written } from './contract'
 import { forgetStorefront } from './public-cache'
@@ -41,4 +44,13 @@ export function orderAnswer<T>(c: Context<Env>, result: { ok: true; value: T } |
   forgetStorefront()
   deliverMailSoon(c)
   return c.json(result.value as object, status)
+}
+
+// The buyer's Area Pembeli session (SPEC 11): its own HttpOnly cookie, apart from the staff one, so a buyer session
+// never opens /admin (TC-20). Copied from shopkit's customer cookie.
+const BUYER_COOKIE = 'kios_pembeli'
+/** The SHA-256 of the buyer's session token, as stored; null when there is none. */
+export const buyerHash = (c: Context<Env>) => sessionHash(getCookie(c, BUYER_COOKIE) ?? null)
+export function buyerCookie(c: Context<Env>, token: string | null) {
+  setCookie(c, BUYER_COOKIE, token ?? '', { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/', maxAge: token ? BUYER_LIMITS.sessionDays * 86400 : 0 })
 }
