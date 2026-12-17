@@ -38,7 +38,7 @@ Every phase ends with a version that can be deployed and used. Phase 1 alone rep
   - [x] Local WordPress 7.2, PHP 8.3: ping and state answer; wrong signature, other site, expired, repeated id, and unknown action get 403. Also verified with WordPress's bundled `sodium_compat` alone (hosts without the sodium extension).
   - [x] zaduna.my.id, called from this computer (not yet from a Worker): the same seven cases pass, about 0.7 s a call. The host has no sodium extension: `sodium_compat` verifies. `state` with a refresh (3.8 s) lists the plugins, ACF PRO included.
   - [ ] ACF PRO's update through `admin-ajax.php`: not observable yet, since every plugin on zaduna.my.id is current (free ones checked against wordpress.org). Check again when ACF PRO has an update.
-  - [ ] The call from a deployed Worker through Cloudflare: needs a deploy, which needs the user's request.
+  - [x] The call from a deployed Worker through Cloudflare (`wordpress/proof/worker/`, deployed for the test and deleted): ping 200 in 1.1 s, refreshed `state` 200 in 4.6 s, a wrong signature 403. Colo SIN; no `cf-mitigated` header, so Cloudflare did not challenge the Worker's call.
 - [ ] Screens of phase 1 reviewed as prototypes (site list, site page, updates, batch progress).
 
 Exit: the proof works on zaduna.my.id, or SPEC section 4 is changed to what does work. Tests: none; TC-06 starts from its test vectors.
@@ -117,3 +117,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 - 2026-12-17: SPEC approved: one user, backup last, no old WordPress versions (user). Team access moved to Later.
 - 2026-12-17: Phase 0 started (user). Minimum PHP raised to 8.3, the oldest branch php.net still supports, and WordPress to 6.4 (user). Project named, config set, local WordPress and proof plugin built; proof passes locally.
 - 2026-12-17: Proof on zaduna.my.id from this computer passes (user installed the proof plugin, delivered through a private claude.ai artifact). ACF PRO had no update to see; the Worker-to-site call is still open.
+- 2026-12-17: A temporary Worker (user's yes) called zaduna.my.id through Cloudflare: not blocked. Deleted after the test. Only ACF PRO's update visibility is left of the proof.

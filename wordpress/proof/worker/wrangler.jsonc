@@ -1,0 +1,7 @@
+{
+  "name": "jagawp-proof-tmp",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": { "AJAX_URL": "https://zaduna.my.id/wp-admin/admin-ajax.php", "SITE": "zaduna" }
+}

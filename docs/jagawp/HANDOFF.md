@@ -7,19 +7,20 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
 - Current goal: phase 0, the rest of the proof.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (558 passed), and `init-project --check` pass. The proof suite passes on the local WordPress and on zaduna.my.id (from this computer).
+- Checks: `bun run check`, `bun run test` (558 passed), and `init-project --check` pass. The proof suite passes on the local WordPress and on zaduna.my.id, from this computer and from a deployed Worker (Cloudflare did not block it).
 - The proof plugin is installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`). Remove it when the proof is done.
 
 ## Next
 
-1. The call from a deployed Worker (Cloudflare to the Cloudflare-fronted site): needs a deploy, which needs the user's explicit request. Otherwise record it as checked in phase 1's trial.
-2. ACF PRO's update through `admin-ajax.php`: wait for an ACF PRO release, then `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`.
-3. Prototypes of phase 1's screens (site list, site page, updates, batch progress).
+1. ACF PRO's update through `admin-ajax.php`: wait for an ACF PRO release, then `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`. Phase 0 can exit without it if the user agrees; then it moves to phase 1's trial.
+2. Prototypes of phase 1's screens (site list, site page, updates, batch progress).
+3. When the proof is over, ask the user to delete the proof plugin from zaduna.my.id.
 
 ## What exists
 
 - `src/project/config.ts`: Jagawp, `areas: 'combined'`, `notes` and `mcp` off. `home` is turned off in phase 1.
 - `wordpress/dev/`: local WordPress (Docker Compose, wp-cli). `bun run wp:up` / `wp:reset` / `wp:down`; `bash wordpress/dev/wp.sh cli <wp-cli args>`.
+- `wordpress/proof/worker/`: the temporary Worker used for the Cloudflare test (deleted after it). To repeat: `wrangler deploy` in that folder, `wrangler secret put PRIVATE_KEY` and `RUN_TOKEN` from stdin, call it with `Authorization: Bearer <token>`, then `wrangler delete`.
 - `wordpress/proof/`: throwaway proof. `plugin/` answers signed `ping` and `state` on `admin-ajax.php?action=jagawp`; `send.ts` signs with WebCrypto Ed25519. Payload: JSON `{v, site, action, args, id (32 hex), exp}`, form fields `payload` and `sig` (base64). Not the connector; it gives refusal reasons for the test's sake.
 
 ## Good to know
