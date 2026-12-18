@@ -1,6 +1,6 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  ACTIVITY_PAGE, homeBrokeAfter, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
+  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
   type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
   type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
@@ -307,7 +307,7 @@ const updateTarget = (update: Update) => update.kind === 'translation' ? update.
 
 /**
  * Mulai pembaruan (SPEC section 7): one `update` job per item, per site in the order plugins, themes, translations,
- * core. Only items that the site's snapshot still offers, on connected sites, are queued; the rest are counted as
+ * core, connector. Only items that the site's snapshot still offers, on connected sites, are queued; the rest are counted as
  * skipped. Each site with jobs logs "Mulai pembaruan".
  */
 export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, items: UpdateItem[]): BatchResult | { error: string } | null {
@@ -397,7 +397,9 @@ async function updateJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
   if (!row?.ajax_url || !row.url) return { status: 'failed', result: { error: row ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound } }
   const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
   const checked = before === null ? await checkHome(row.url) : null
-  const result = await callSite(row.ajax_url, job.site_id, key, 'update', { kind: payload.kind, file: payload.file }, UPDATE_TIMEOUT_MS)
+  // The connector gets the version and hash of the zip this dashboard serves now (TC-32), never an address.
+  const args = payload.kind === 'connector' ? { kind: payload.kind, ...CONNECTOR } : { kind: payload.kind, file: payload.file }
+  const result = await callSite(row.ajax_url, job.site_id, key, 'update', args, UPDATE_TIMEOUT_MS)
   const after = await checkHome(row.url)
   const version = result.ok && typeof result.body.version === 'string' ? result.body.version : null
   const ended: { status: JobOutcome['status']; result: UpdateResult } = !result.ok ? { status: result.uncertain ? 'unknown' : 'failed', result: { error: result.error } }

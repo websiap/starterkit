@@ -1,9 +1,15 @@
 // The connector on the local WordPress (bun run wp:up), driven by the dashboard's own protocol code.
 // Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), TC-13 (login links), and the
-// connector's side of enrolment and TC-07 (after a reconnection the old key no longer works). Run: bun run connector:test
-// It leaves the local site disconnected.
+// connector's side of enrolment and TC-07 (after a reconnection the old key no longer works), and TC-32 (the connector
+// installs only a zip with the hash the signed command carries). Run: bun run connector:test
+// It leaves the local site disconnected, with the worktree's connector.
 import { buildCommand } from '../../../src/features/sites/protocol'
-import { AJAX, check, enrol, enrolments, keyPair, refused, run, send, SITE, wp } from './harness'
+import { connectorFiles, connectorVersion, sha256, zipConnector } from '../build'
+import { AJAX, check, enrol, enrolments, keyPair, refused, run, send, served, SITE, syncConnector, wp } from './harness'
+
+const VERSION = connectorVersion(connectorFiles().find(file => file.path === 'jagawp-connector.php')!.data.toString())
+// The WordPress image's opcache looks at changed files every 2 seconds (opcache.revalidate_freq).
+const opcache = () => new Promise(resolve => setTimeout(resolve, 3_000))
 
 await run(async () => {
   const first = await keyPair()
@@ -21,7 +27,7 @@ await run(async () => {
   // TC-05 and TC-06.
   const once = ping()
   const ok = await send(first.privateKey, once)
-  check('a signed ping answers with versions', ok.status === 200 && ok.body?.ok === true && typeof ok.body.wp === 'string' && ok.body.connector === '0.1.0', ok)
+  check('a signed ping answers with versions', ok.status === 200 && ok.body?.ok === true && typeof ok.body.wp === 'string' && ok.body.connector === VERSION, ok)
   const state = await send(first.privateKey, buildCommand(SITE, 'state', { refresh: true }))
   const body = state.body as { plugins?: { file: string; active: boolean }[]; themes?: { active: boolean }[]; admins?: string[]; file_mods?: boolean; translations?: number } | null
   check('state lists plugins, themes, administrators, and file changes', state.status === 200
@@ -62,6 +68,29 @@ await run(async () => {
   await wp('eval', `set_transient('jagawp_login_' . hash('sha256', '${late}'), ['user' => get_user_by('login', 'admin')->ID, 'exp' => time() - 1], 60);`)
   check('a link older than 60 seconds is refused', (await open(late)).status === 403)
   await wp('user', 'delete', 'jagawp-editor', '--yes')
+
+  // TC-32: the connector updates itself only from its dashboard's zip with the signed hash.
+  const next = `${VERSION}.1`
+  served.zip = zipConnector(connectorFiles().map(file => file.path === 'jagawp-connector.php'
+    ? { ...file, data: Buffer.from(file.data.toString().replaceAll(VERSION, next)) } : file))
+  const selfUpdate = (args: Record<string, unknown>) => send(first.privateKey, buildCommand(SITE, 'update', { kind: 'connector', version: next, sha256: sha256(served.zip), ...args }))
+  const installed = async () => JSON.parse(await wp('plugin', 'get', 'jagawp-connector', '--fields=version,status', '--format=json')) as { version: string; status: string }
+  check('state says the connector can update itself', (state.body as { self_update?: boolean } | null)?.self_update === true, state.body)
+  const wrongHash = await selfUpdate({ sha256: sha256(Buffer.from('another zip')) })
+  check('a zip with another checksum is refused and installs nothing (TC-32)', wrongHash.status === 422 && wrongHash.body?.code === 'checksum'
+    && served.downloads === 1 && (await installed()).version === VERSION, wrongHash)
+  check('a version that is not newer is refused before any download', (await selfUpdate({ version: VERSION })).body?.code === 'no_update' && served.downloads === 1)
+  served.redirect = true
+  const redirected = await selfUpdate({})
+  check('a redirect is not followed', redirected.status === 422 && redirected.body?.code === 'update_failed' && (await installed()).version === VERSION, redirected)
+  served.redirect = false
+  const updated = await selfUpdate({})
+  check('the zip with the signed hash installs, and the connector stays active', updated.status === 200 && updated.body?.version === next
+    && JSON.stringify(await installed()) === JSON.stringify({ version: next, status: 'active' }), updated)
+  await opcache()
+  check('…and answers as the new version, with the same key', (await send(first.privateKey, ping())).body?.connector === next)
+  await syncConnector()
+  await opcache()
 
   // TC-07, connector side: a new code replaces the key.
   const second = await keyPair()

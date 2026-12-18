@@ -36,3 +36,4 @@ lerna-debug.log*
 
 # built by `bun run connector:build` after install and before dev and build
 public/connector/
+src/features/sites/connector.json

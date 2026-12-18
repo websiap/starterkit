@@ -154,6 +154,8 @@ function jagawp_action_state(array $args): array
 		'php' => PHP_VERSION,
 		'db' => $wpdb->db_server_info(),
 		'connector' => JAGAWP_VERSION,
+		// Answers `update` with kind `connector` (0.2.0 and later).
+		'self_update' => true,
 		'file_mods' => wp_is_file_mod_allowed('jagawp'),
 		'plugins' => $plugins,
 		'themes' => $themes,

@@ -28,6 +28,8 @@ const FAILURES: Record<string, string> = {
   no_package: SITE_MESSAGES.noPackage,
   no_update: SITE_MESSAGES.noUpdate,
   credentials: SITE_MESSAGES.credentials,
+  checksum: SITE_MESSAGES.checksum,
+  connector_folder: SITE_MESSAGES.connectorFolder,
 }
 
 /** The connector's 422 answer as a sentence; `update_failed` carries WordPress's own words. */

@@ -1,4 +1,5 @@
 // Monitoring (SPEC section 9): shared by the Worker, the Durable Object, and the site page. Pure.
+import { compareVersions } from '@/features/sites/contract'
 
 /** Minutes between uptime checks a site may choose; 0 turns them off. */
 export const CHECK_INTERVALS = [5, 15, 30, 60, 0] as const
@@ -74,25 +75,6 @@ export type Vuln = {
   link: string | null
 }
 
-const SPECIAL: Record<string, number> = { dev: 0, alpha: 1, a: 1, beta: 2, b: 2, rc: 3, pl: 1000000, p: 1000000 }
-/** A version's parts: a number becomes 10 or more; a label ranks below it as in PHP's version_compare (pl above). */
-function parts(version: string): number[] {
-  return version.trim().toLowerCase().replace(/([a-z])(\d)|(\d)([a-z])/g, '$1$3.$2$4').split(/[.\-_+]/).filter(Boolean)
-    .map(part => /^\d+$/.test(part) ? Number(part) + 10 : (SPECIAL[part] ?? -1))
-}
-
-/**
- * Compares two WordPress versions: negative, zero, or positive. A missing part counts as zero ("1.0" = "1.0.0"); a
- * pre-release label comes before the release ("1.0-beta" < "1.0"). Numbers above 10 are versions, below are labels.
- */
-export function compareVersions(a: string, b: string): number {
-  const x = parts(a), y = parts(b)
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const p = x[i] ?? 10, q = y[i] ?? 10
-    if (p !== q) return p - q
-  }
-  return 0
-}
 
 /** Whether `version` falls in the vulnerability's range. No range at all means every version (core answers). */
 export function affects(vuln: Pick<Vuln, 'min' | 'min_op' | 'max' | 'max_op'>, version: string): boolean {

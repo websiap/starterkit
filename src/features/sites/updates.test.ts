@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import {
-  homeBrokeAfter, parseSnapshot, parseUpdateItems, SITE_MESSAGES, updateApplied,
+  CONNECTOR, CONNECTOR_FILE, homeBrokeAfter, parseSnapshot, parseUpdateItems, SITE_MESSAGES, updateApplied,
   type ActivityEntry, type AvailableUpdate, type Batch, type BatchResult, type BatchSummary, type Site,
 } from './contract'
 import { JOB_LIMITS } from './jobs'
@@ -122,6 +122,52 @@ describe('update results', () => {
     await start(cookie, [{ site: id, ...YOAST }])
     await drain()
     expect(await updateJobs(id)).toEqual([{ status: 'failed', error: SITE_MESSAGES.unchanged }])
+  })
+})
+
+describe('connector update (SPEC section 10)', () => {
+  const CONNECTOR_ITEM = { kind: 'connector', file: CONNECTOR_FILE } as const
+  const updates = async (cookie: string, id: number) =>
+    (await (await call(`/api/updates?sites=${id}`, { cookie })).json<AvailableUpdate[]>()).filter(update => update.kind === 'connector')
+
+  it('is offered to a connector that can update itself, last, and sends the zip’s version and hash', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    site.state = { ...site.state, connector: '0.1.9', self_update: true }
+    await call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
+    await drain()
+    expect(await updates(cookie, id)).toEqual([expect.objectContaining({ ...CONNECTOR_ITEM, from: '0.1.9', to: CONNECTOR.version })])
+
+    await start(cookie, [{ site: id, ...CONNECTOR_ITEM }, { site: id, ...YOAST }])
+    await drain()
+    expect(site.updates.map(args => args.kind)).toEqual(['plugin', 'connector'])
+    expect(site.updates[1]).toEqual({ kind: 'connector', version: CONNECTOR.version, sha256: CONNECTOR.sha256 })
+    expect(CONNECTOR.sha256).toMatch(/^[0-9a-f]{64}$/)
+    expect(await updateJobs(id)).toEqual([{ status: 'done', version: '27.3' }, { status: 'done', version: CONNECTOR.version }])
+    expect(await activity(cookie, id)).toContainEqual(expect.objectContaining({ action: 'Perbarui connector', result: 'berhasil', target: `Jagawp Connector 0.1.9 → ${CONNECTOR.version}` }))
+    expect(await updates(cookie, id)).toEqual([])
+  })
+
+  it('is not offered to a connector that cannot update itself, nor to a current one', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    expect(await updates(cookie, id)).toEqual([])
+    site.state = { ...site.state, connector: CONNECTOR.version, self_update: true }
+    await call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
+    await drain()
+    expect(await updates(cookie, id)).toEqual([])
+  })
+
+  it('shows the connector’s refusals of the zip', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    site.state = { ...site.state, connector: '0.1.9', self_update: true }
+    await call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
+    await drain()
+    site.update = () => Response.json({ ok: false, error: 'failed', code: 'checksum', message: '' }, { status: 422 })
+    await start(cookie, [{ site: id, ...CONNECTOR_ITEM }])
+    await drain()
+    expect(await updateJobs(id)).toEqual([{ status: 'failed', error: SITE_MESSAGES.checksum }])
   })
 })
 
@@ -299,5 +345,7 @@ describe('contract', () => {
     expect(updateApplied(snapshot, { kind: 'plugin', file: 'gone/gone.php', from: '1.0' })).toBe(false)
     expect(updateApplied(snapshot, { kind: 'core', file: 'wordpress', from: '7.2' })).toBe(true)
     expect(updateApplied(snapshot, { kind: 'translation', file: 'translations', from: '' })).toBe(false)
+    expect(updateApplied(snapshot, { kind: 'connector', file: CONNECTOR_FILE, from: '0.1.0' })).toBe(false)
+    expect(updateApplied(snapshot, { kind: 'connector', file: CONNECTOR_FILE, from: '0.0.9' })).toBe(true)
   })
 })

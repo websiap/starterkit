@@ -11,9 +11,16 @@ export const SITE = 42
 export const TOKEN = 'b'.repeat(64)
 const WP = fileURLToPath(new URL('../../dev/wp.sh', import.meta.url))
 
-// A fake dashboard: accepts TOKEN once per code, records what the connector sent.
+// A fake dashboard: accepts TOKEN once per code, records what the connector sent, and serves `served.zip` as the
+// connector's zip (`served.redirect` answers a redirect instead).
 export const enrolments: Record<string, unknown>[] = []
+export const served = { zip: Buffer.alloc(0), redirect: false, downloads: 0 }
 export const dashboard = createServer((request, response) => {
+  if (request.method === 'GET' && request.url === '/connector/jagawp-connector.zip') {
+    served.downloads++
+    if (served.redirect) return response.writeHead(302, { location: 'https://example.org/other.zip' }).end()
+    return response.writeHead(200, { 'content-type': 'application/zip' }).end(served.zip)
+  }
   let text = ''
   request.on('data', chunk => { text += chunk })
   request.on('end', () => {
@@ -44,6 +51,11 @@ export async function enrol(publicKey: string, token = TOKEN) {
   } catch {
     throw new Error(`wp-cli: ${stdout}\n${stderr}`)
   }
+}
+
+/** Puts the worktree's connector back on the local WordPress (after a test installed another over it). */
+export async function syncConnector() {
+  await new Promise<void>((resolve, reject) => execFile('bash', [WP, 'sync'], error => error ? reject(error) : resolve()))
 }
 
 export async function wp(...args: string[]) {

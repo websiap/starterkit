@@ -2,12 +2,13 @@
 /**
  * Plugin Name: Jagawp Connector
  * Description: Menghubungkan situs ini ke dashboard Jagawp, supaya situs bisa dipantau dan diperbarui dari satu tempat.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires at least: 6.4
  * Requires PHP: 8.3
  * Author: Jagawp
  * License: GPLv2 or later
  * Text Domain: jagawp-connector
+ * Update URI: false
  *
  * The site keeps only the dashboard's public key: nothing stored here can sign a command. See docs/jagawp/SPEC.md,
  * section 4, and src/features/sites/protocol.ts for the other side.
@@ -17,7 +18,8 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-const JAGAWP_VERSION = '0.1.0';
+const JAGAWP_VERSION = '0.2.0';
+const JAGAWP_FILE = __FILE__;
 const JAGAWP_PROTOCOL = 1;
 const JAGAWP_OPTION = 'jagawp_connector';
 const JAGAWP_DB_OPTION = 'jagawp_connector_db';

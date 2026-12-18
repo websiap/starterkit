@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, CircleArrowUp, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  SITE_LIMITS, UPDATE_KIND_LABEL, updatesOf,
+  CONNECTOR, connectorUpdate, SITE_LIMITS, UPDATE_KIND_LABEL, updatesOf,
   type ActivityEntry, type LoginResult, type RemoveResult, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
@@ -20,7 +20,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request, RequestError } from '@/ui/shared'
-import { ago, formatDateTime, resultVariant, selectClass } from './format'
+import { ago, CONNECTOR_ZIP, formatDateTime, resultVariant, selectClass } from './format'
 import { MonitorTab } from '@/features/monitor/app/MonitorTab'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
@@ -92,7 +92,7 @@ export default function SitePage() {
             <Row label="WordPress">{snapshot?.wp ?? '-'}{snapshot?.core && <Badge variant="warning" className="ml-2">{snapshot.core} tersedia</Badge>}</Row>
             <Row label="PHP">{snapshot?.php ?? '-'}</Row>
             <Row label="Database">{snapshot?.db || '-'}</Row>
-            <Row label="Connector Jagawp">{snapshot?.connector ?? '-'}</Row>
+            <Row label="Connector Jagawp">{snapshot?.connector ?? '-'}{snapshot && connectorUpdate(snapshot) && <Badge variant="warning" className="ml-2">{CONNECTOR.version} tersedia</Badge>}</Row>
             <Row label="Plugin / tema">{snapshot ? `${snapshot.plugins.length} / ${snapshot.themes.length}` : '-'}</Row>
             <Row label="Perubahan file">{!snapshot ? '-' : snapshot.file_mods ? 'Diizinkan' : <span className="text-warning">Dilarang (DISALLOW_FILE_MODS)</span>}</Row>
             <Row label="Sinkronisasi terakhir">{ago(site.last_sync_at)}</Row>
@@ -105,6 +105,11 @@ export default function SitePage() {
       </TabsContent>
 
       <TabsContent value="pembaruan" className="space-y-3">
+        {snapshot && connectorUpdate(snapshot) === 'manual' && <p className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
+          Connector Jagawp di situs ini ({snapshot.connector}) belum bisa memperbarui dirinya sendiri. Perbarui sekali secara manual:{' '}
+          <a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>unduh connector {CONNECTOR.version}</a>,
+          lalu di WP Admin buka Plugin › Tambah Baru › Unggah Plugin dan pilih Ganti yang terpasang. Setelah itu pembaruan connector berikutnya bisa dari dashboard.
+        </p>}
         {updates.length ? <div className="rounded-xl border bg-card">
           <Table>
             <TableHeader><TableRow><TableHead>Komponen</TableHead><TableHead>Jenis</TableHead><TableHead>Versi</TableHead></TableRow></TableHeader>
@@ -119,7 +124,7 @@ export default function SitePage() {
           ? <Button asChild><Link to={`/app/pembaruan?sites=${site.id}`}><CircleArrowUp />Pilih dan perbarui</Link></Button>
           : <p className="text-sm text-muted-foreground">Pembaruan bisa dijalankan setelah situs terhubung lagi.</p>)}
         {!updates.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-          {!snapshot ? 'Belum pernah disinkronkan.' : 'Semua komponen sudah versi terbaru.'}
+          {!snapshot ? 'Belum pernah disinkronkan.' : connectorUpdate(snapshot) ? 'Plugin, tema, dan WordPress sudah versi terbaru.' : 'Semua komponen sudah versi terbaru.'}
         </p>}
       </TabsContent>
 

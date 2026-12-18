@@ -1,17 +1,21 @@
 <?php
 // Updates (SPEC section 7): one plugin, one theme, all translations, or core, through WordPress's own upgraders, as
-// Dasbor > Pembaruan does. Known refusals answer `jagawp_fail(code)`; any other failure carries WordPress's message.
+// Dasbor > Pembaruan does, and the connector itself (SPEC section 10). Known refusals answer `jagawp_fail(code)`; any
+// other failure carries WordPress's message.
 
 if (!defined('ABSPATH')) {
 	exit;
 }
 
-/** Signed `update` command: `{kind, file}` → `{version}` (the version now installed; null for translations). */
+/**
+ * Signed `update` command: `{kind, file}` → `{version}` (the version now installed; null for translations). For the
+ * connector, `{kind: 'connector', version, sha256}` instead of `file`.
+ */
 function jagawp_action_update(array $args): array
 {
 	$kind = $args['kind'] ?? null;
 	$file = is_string($args['file'] ?? null) ? $args['file'] : '';
-	if (!in_array($kind, ['plugin', 'theme', 'translation', 'core'], true)) {
+	if (!in_array($kind, ['plugin', 'theme', 'translation', 'core', 'connector'], true)) {
 		jagawp_fail('no_update');
 	}
 	if (!wp_is_file_mod_allowed('jagawp_update')) {
@@ -25,6 +29,7 @@ function jagawp_action_update(array $args): array
 		'theme' => jagawp_update_theme($file, $skin),
 		'translation' => jagawp_update_translations($skin),
 		'core' => jagawp_update_core($skin),
+		'connector' => jagawp_update_connector($args, $skin),
 	};
 }
 
@@ -119,4 +124,51 @@ function jagawp_update_core(WP_Ajax_Upgrader_Skin $skin): array
 	$result = (new Core_Upgrader($skin))->upgrade($offer, ['allow_relaxed_file_ownership' => $relaxed]);
 	jagawp_check_upgrade($result, $skin);
 	return ['version' => (string) $result];
+}
+
+/**
+ * Installs the dashboard's own connector over this one. The address is never part of the command: the zip comes from
+ * the dashboard this site is connected to, without redirects, and is installed only when its SHA-256 is the one the
+ * signed command carries (TC-32). The plugin stays active, since its folder does not change.
+ */
+function jagawp_update_connector(array $args, WP_Ajax_Upgrader_Skin $skin): array
+{
+	$version = is_string($args['version'] ?? null) ? $args['version'] : '';
+	$hash = is_string($args['sha256'] ?? null) ? strtolower($args['sha256']) : '';
+	if (!preg_match('/^[0-9a-f]{64}$/', $hash) || !preg_match('/^[0-9A-Za-z.\-]{1,40}$/', $version)) {
+		jagawp_fail('no_update');
+	}
+	if (!version_compare($version, JAGAWP_VERSION, '>')) {
+		jagawp_fail('no_update');
+	}
+	// Installing a zip of folder jagawp-connector/ over a copy in another folder would leave two connectors.
+	$main = 'jagawp-connector/jagawp-connector.php';
+	if (plugin_basename(JAGAWP_FILE) !== $main) {
+		jagawp_fail('connector_folder');
+	}
+
+	$zip = wp_tempnam('jagawp-connector.zip');
+	try {
+		$response = wp_remote_get(jagawp_connection()['dashboard'] . '/connector/jagawp-connector.zip', [
+			'timeout' => 60,
+			'redirection' => 0,
+			'stream' => true,
+			'filename' => $zip,
+		]);
+		if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+			$problem = is_wp_error($response) ? $response->get_error_message() : 'HTTP ' . wp_remote_retrieve_response_code($response);
+			jagawp_fail('update_failed', 'Zip connector tidak bisa diunduh dari dashboard (' . $problem . ').');
+		}
+		if (!hash_equals($hash, (string) hash_file('sha256', $zip))) {
+			jagawp_fail('checksum');
+		}
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$result = (new Plugin_Upgrader($skin))->install($zip, ['overwrite_package' => true]);
+		jagawp_check_upgrade($result, $skin);
+	} finally {
+		wp_delete_file($zip);
+	}
+	wp_clean_plugins_cache(false);
+	// This request still runs the old code: the version comes from the new file.
+	return ['version' => (string) get_plugin_data(WP_PLUGIN_DIR . '/' . $main, false, false)['Version']];
 }

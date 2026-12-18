@@ -44,7 +44,8 @@ export const STATE = {
 }
 
 /** What the connector does for `update`: installs the offered version and answers it, or `no_update`. */
-export function applyUpdate(site: { state: FakeState }, { kind, file }: UpdateArgs) {
+export function applyUpdate(site: { state: FakeState }, args: UpdateArgs) {
+  const { kind, file } = args
   const state = site.state
   let version: string | null = null
   if (kind === 'plugin' || kind === 'theme') {
@@ -60,14 +61,18 @@ export function applyUpdate(site: { state: FakeState }, { kind, file }: UpdateAr
   } else if (kind === 'core' && state.core) {
     version = state.core
     site.state = { ...state, wp: state.core, core: null }
+  } else if (kind === 'connector' && args.version) {
+    version = args.version
+    site.state = { ...state, connector: args.version }
   }
   return version ? Response.json({ ok: true, version }) : Response.json({ ok: false, error: 'failed', code: 'no_update', message: '' }, { status: 422 })
 }
 
 export type Mode = 'ok' | 'unreachable' | 'timeout' | 'firewall' | 'inactive' | 'error'
 
-type FakeState = typeof STATE & { core: string | null }
-type UpdateArgs = { kind: string; file: string }
+type FakeState = typeof STATE & { core: string | null; self_update?: boolean }
+/** `file` for components; `version` and `sha256` for the connector. */
+type UpdateArgs = { kind: string; file?: string; version?: string; sha256?: string }
 type FakeSite = {
   key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: FakeState
   /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */

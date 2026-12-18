@@ -35,9 +35,9 @@ services:
       - 'host.docker.internal:host-gateway'
     volumes:
       - wp:/var/www/html
-      # Our plugins, mounted read-only so WordPress cannot change the source.
+      # The proof plugin, mounted read-only so WordPress cannot change the source. The connector is a copy in the
+      # volume instead (wp.sh sync), so its self-update can be tested.
       - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
-      - ../jagawp-connector:/var/www/html/wp-content/plugins/jagawp-connector:ro
 
   cli:
     image: wordpress:cli-php8.3
@@ -56,7 +56,6 @@ services:
     volumes:
       - wp:/var/www/html
       - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
-      - ../jagawp-connector:/var/www/html/wp-content/plugins/jagawp-connector:ro
 
 volumes:
   db:

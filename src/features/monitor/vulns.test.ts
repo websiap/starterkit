@@ -4,7 +4,8 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { addSite, connect, fakeSite, main, raw, retry, STATE, vulnDb } from '@/features/sites/test-helpers'
-import { affects, compareVersions, fixedIn, parseVulnAnswer, type VulnOverview } from './contract'
+import { compareVersions } from '@/features/sites/contract'
+import { affects, fixedIn, parseVulnAnswer, type VulnOverview } from './contract'
 import { VULN_LIMITS } from './vulns'
 
 afterEach(() => { vi.restoreAllMocks() })

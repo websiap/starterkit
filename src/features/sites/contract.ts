@@ -1,5 +1,6 @@
 // Shared by client and server: no React, Hono, or database imports.
 import type { AuthRole } from '@/features/auth/contract'
+import connectorBuild from './connector.json'
 
 export type SiteStatus = 'pending' | 'connected' | 'error' | 'paused'
 
@@ -46,6 +47,8 @@ export const SITE_MESSAGES = {
   notAdmin: 'Pengguna login bukan administrator di situs ini. Pilih pengguna lain.',
   noItems: 'Pilih minimal satu pembaruan.',
   fileMods: 'Situs ini melarang perubahan file (DISALLOW_FILE_MODS).',
+  checksum: 'Situs menolak zip connector karena checksum-nya berbeda. Coba lagi; bila tetap gagal, unduh connector dari dashboard dan pasang manual.',
+  connectorFolder: 'Connector di situs terpasang di folder selain jagawp-connector. Pasang ulang connector dari dashboard secara manual.',
   noPackage: 'Lisensi plugin ini tidak aktif atau pembaruannya harus dilakukan manual.',
   noUpdate: 'Pembaruan ini sudah tidak tersedia di situs. Sinkronkan lagi.',
   credentials: 'Situs meminta kredensial FTP untuk mengubah file. Atur FS_METHOD di wp-config.php situs.',
@@ -148,6 +151,8 @@ export type Component = { file: string; slug: string; name: string; version: str
 
 export type Snapshot = {
   wp: string; php: string; db: string; connector: string
+  /** True when the connector can update itself (`update` with kind `connector`, 0.2.0 and later). */
+  self_update: boolean
   /** False when the site forbids file changes (DISALLOW_FILE_MODS): updates cannot install. */
   file_mods: boolean
   plugins: Component[]; themes: Component[]
@@ -158,13 +163,25 @@ export type Snapshot = {
   admins: string[]
 }
 
-export type UpdateKind = 'plugin' | 'theme' | 'translation' | 'core'
+export type UpdateKind = 'plugin' | 'theme' | 'translation' | 'core' | 'connector'
 export type Update = { kind: UpdateKind; file: string; name: string; from: string; to: string }
 /** An update's entry in the activity log. */
-export const updateAction = (kind: UpdateKind): ActivityAction => kind === 'core' ? 'Perbarui WordPress' : `Perbarui ${UPDATE_KIND_LABEL[kind].toLowerCase() as 'plugin' | 'tema' | 'terjemahan'}`
-export const UPDATE_KIND_LABEL: Record<UpdateKind, string> = { plugin: 'Plugin', theme: 'Tema', translation: 'Terjemahan', core: 'WordPress' }
+export const updateAction = (kind: UpdateKind): ActivityAction => kind === 'core' ? 'Perbarui WordPress'
+  : `Perbarui ${UPDATE_KIND_LABEL[kind].toLowerCase() as 'plugin' | 'tema' | 'terjemahan' | 'connector'}`
 
-/** A site's updates, in the order they are installed (SPEC section 7): plugins, themes, translations, core. */
+/** The connector this dashboard serves at `CONNECTOR_ZIP` (wordpress/jagawp-connector/build.ts): offered to older sites. */
+export const CONNECTOR: { version: string; sha256: string } = connectorBuild
+/** Where the connector's update installs it from: sites with a connector before 0.2.0 are updated by hand. */
+export const CONNECTOR_FILE = 'jagawp-connector/jagawp-connector.php'
+
+/** Whether the site's connector is older than the dashboard's; `self` when it can update itself (0.2.0 and later). */
+export function connectorUpdate(snapshot: Pick<Snapshot, 'connector' | 'self_update'>): 'self' | 'manual' | null {
+  if (compareVersions(snapshot.connector, CONNECTOR.version) >= 0) return null
+  return snapshot.self_update ? 'self' : 'manual'
+}
+export const UPDATE_KIND_LABEL: Record<UpdateKind, string> = { plugin: 'Plugin', theme: 'Tema', translation: 'Terjemahan', core: 'WordPress', connector: 'Connector' }
+
+/** A site's updates, in the order they are installed (SPEC section 7): plugins, themes, translations, core, connector. */
 export function updatesOf(snapshot: Snapshot): Update[] {
   const components = (kind: 'plugin' | 'theme', list: Component[]) => list.filter(c => c.update)
     .map(c => ({ kind, file: c.file, name: c.name, from: c.version, to: c.update! }))
@@ -173,8 +190,31 @@ export function updatesOf(snapshot: Snapshot): Update[] {
     ...components('theme', snapshot.themes),
     ...snapshot.translations ? [{ kind: 'translation' as const, file: 'translations', name: `${snapshot.translations} terjemahan`, from: '', to: '' }] : [],
     ...snapshot.core ? [{ kind: 'core' as const, file: 'wordpress', name: 'WordPress', from: snapshot.wp, to: snapshot.core }] : [],
+    ...connectorUpdate(snapshot) === 'self'
+      ? [{ kind: 'connector' as const, file: CONNECTOR_FILE, name: 'Jagawp Connector', from: snapshot.connector, to: CONNECTOR.version }] : [],
   ]
 }
+
+const SPECIAL: Record<string, number> = { dev: 0, alpha: 1, a: 1, beta: 2, b: 2, rc: 3, pl: 1000000, p: 1000000 }
+/** A version's parts: a number becomes 10 or more; a label ranks below it as in PHP's version_compare (pl above). */
+function parts(version: string): number[] {
+  return version.trim().toLowerCase().replace(/([a-z])(\d)|(\d)([a-z])/g, '$1$3.$2$4').split(/[.\-_+]/).filter(Boolean)
+    .map(part => /^\d+$/.test(part) ? Number(part) + 10 : (SPECIAL[part] ?? -1))
+}
+
+/**
+ * Compares two WordPress versions: negative, zero, or positive. A missing part counts as zero ("1.0" = "1.0.0"); a
+ * pre-release label comes before the release ("1.0-beta" < "1.0"). Numbers above 10 are versions, below are labels.
+ */
+export function compareVersions(a: string, b: string): number {
+  const x = parts(a), y = parts(b)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const p = x[i] ?? 10, q = y[i] ?? 10
+    if (p !== q) return p - q
+  }
+  return 0
+}
+
 
 const LIST_MAX = 1000
 const short = (value: unknown, max = 200) => typeof value === 'string' && value.length <= max ? value : null
@@ -204,7 +244,7 @@ export function parseSnapshot(value: unknown): Snapshot | null {
   const core = v.core === null ? null : short(v.core, 60)
   if (core === null && v.core !== null) return null
   if (!Number.isSafeInteger(v.translations) || (v.translations as number) < 0) return null
-  return { wp, php, db, connector, file_mods: v.file_mods, plugins: plugins as Component[], themes: themes as Component[],
+  return { wp, php, db, connector, self_update: v.self_update === true, file_mods: v.file_mods, plugins: plugins as Component[], themes: themes as Component[],
     core: core || null, translations: v.translations as number, admins: admins as string[] }
 }
 
@@ -274,6 +314,7 @@ export function parseUpdateItems(value: unknown): UpdateItem[] | null {
  */
 export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 'file' | 'from'>): boolean {
   if (update.kind === 'core') return snapshot.wp !== update.from
+  if (update.kind === 'connector') return snapshot.connector !== update.from
   if (update.kind === 'translation') return snapshot.translations === 0
   const installed = (update.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === update.file)
   return !!installed && installed.version !== update.from
@@ -287,7 +328,7 @@ export type ActivityEntry = { id: number; at: string; actor_name: string; action
 /** Every action the activity log records (SPEC section 8), in the order the Aktivitas filter lists them. */
 export const ACTIVITY_ACTIONS = [
   'Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Sinkronkan', 'Jeda', 'Lanjutkan', 'Ubah pengguna login', 'Login WP Admin',
-  'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Hapus situs',
+  'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 
