@@ -7,6 +7,7 @@ import type { RpcContext } from '@/server/plugin'
 import type { Actor } from '@/features/sites/contract'
 import { enqueueJob, pendingJob, scheduleAlarm } from '@/features/sites/jobs'
 import { checkHome, type HomeCheck } from '@/features/sites/remote'
+import { raiseAlert } from '@/features/alerts/server'
 import { DEFAULT_INTERVAL, summarize, type CheckInterval, type DayTotals, type Incident, type MonitorInput, type MonitorPanel } from './contract'
 
 export const MONITOR_LIMITS = {
@@ -24,7 +25,7 @@ export const MONITOR_RETENTION_DAYS = { daily: 400, incidents: 400 } as const
 
 const MINUTE = 60_000
 const iso = (ms: number) => new Date(ms).toISOString()
-const canManage = (actor: Actor) => actor.role === 'admin'
+const canManage = (actor: Actor | null) => actor?.role === 'admin'
 
 /** The next whole minute at or after `ms`: checks due in the same minute share one alarm. */
 const minuteAtOrAfter = (ms: number) => Math.ceil(ms / MINUTE) * MINUTE
@@ -96,28 +97,41 @@ function dueChecks(sql: SqlStorage, now: number): CheckRow[] {
 
 /**
  * One check's result (TC-20): a failure is checked again about a minute later; the second failure in a row opens an
- * incident; a success closes it. Today's totals count every check. The row is left alone if the site was removed or
- * its settings changed meanwhile (the change set a new time).
+ * incident and raises a "down" alert; a success closes it and raises "up". Today's totals count every check. Nothing
+ * is recorded if the site was removed or its settings changed meanwhile (the change set a new time).
  */
 export function recordCheck(sql: SqlStorage, row: CheckRow, check: HomeCheck, now: number) {
+  const site = sql.exec<{ id: number; name: string; url: string | null }>(`SELECT s.id, s.name, s.url FROM mon_checks m JOIN sit_sites s ON s.id = m.site_id
+    WHERE m.site_id = ? AND m.interval = ? AND m.keyword = ?`, row.site_id, row.interval, row.keyword).toArray()[0]
+  if (!site) return
   const fails = check.ok ? 0 : row.fails + 1
   let incident = row.incident_id
   if (!check.ok && fails >= 2 && incident === null) {
+    const problem = `Beranda ${check.problem}.`
     incident = sql.exec<{ id: number }>('INSERT INTO mon_incidents (site_id, started_at, problem) VALUES (?, ?, ?) RETURNING id',
-      row.site_id, iso(now), `Beranda ${check.problem}.`).one().id
+      row.site_id, iso(now), problem).one().id
+    raiseAlert(sql, { kind: 'down', site, detail: problem }, now)
   }
   if (check.ok && incident !== null) {
-    sql.exec('UPDATE mon_incidents SET ended_at = ? WHERE id = ?', iso(now), incident)
+    const started = sql.exec<{ started_at: string }>('UPDATE mon_incidents SET ended_at = ? WHERE id = ? RETURNING started_at', iso(now), incident).toArray()[0]
+    if (started) raiseAlert(sql, { kind: 'up', site, detail: `Turun selama ${duration(now - Date.parse(started.started_at))}.` }, now)
     incident = null
   }
   const next = check.ok || fails >= 2 ? minuteAtOrAfter(now + row.interval * MINUTE - MINUTE / 2) : minuteAtOrAfter(now + MONITOR_LIMITS.retryMs)
-  const updated = sql.exec(`UPDATE mon_checks SET last_at = ?, last_ok = ?, last_ms = ?, problem = ?, fails = ?, incident_id = ?, next_at = ?
-    WHERE site_id = ? AND interval = ? AND keyword = ?`,
-  iso(now), check.ok ? 1 : 0, check.ms, check.ok ? null : check.problem, fails, incident, iso(next), row.site_id, row.interval, row.keyword).rowsWritten
-  if (!updated) return
+  sql.exec('UPDATE mon_checks SET last_at = ?, last_ok = ?, last_ms = ?, problem = ?, fails = ?, incident_id = ?, next_at = ? WHERE site_id = ?',
+    iso(now), check.ok ? 1 : 0, check.ms, check.ok ? null : check.problem, fails, incident, iso(next), row.site_id)
   sql.exec(`INSERT INTO mon_daily (site_id, day, checks, failures, total_ms) VALUES (?, ?, 1, ?, ?)
     ON CONFLICT(site_id, day) DO UPDATE SET checks = checks + 1, failures = failures + excluded.failures, total_ms = total_ms + excluded.total_ms`,
   row.site_id, iso(now).slice(0, 10), check.ok ? 0 : 1, check.ok ? check.ms : 0)
+}
+
+/** "12 menit", "3 jam 5 menit", "2 hari 4 jam". */
+export function duration(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / MINUTE))
+  if (minutes < 60) return `${minutes} menit`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return minutes % 60 ? `${hours} jam ${minutes % 60} menit` : `${hours} jam`
+  return hours % 24 ? `${Math.floor(hours / 24)} hari ${hours % 24} jam` : `${Math.floor(hours / 24)} hari`
 }
 
 type PanelRow = { interval: CheckInterval; keyword: string; last_at: string | null; last_ok: number | null; last_ms: number | null; problem: string | null }

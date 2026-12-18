@@ -8,6 +8,7 @@ import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobK
 import { makeKeyPair, signingKey } from './keys'
 import { callSite, checkHome } from './remote'
 import { runMonitor } from '@/features/monitor/server'
+import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
 // `actor` null is the system itself (the jobs that follow an enrolment).
@@ -243,16 +244,20 @@ type UpdateResult = { version?: string | null; error?: string; home_before?: boo
 /**
  * A site's answer to a ping or a sync, kept only if the site still has the key that was used: a reconnection in
  * between wins. An answer makes the site `connected`, a failure `error` (a paused site stays paused); a sync's
- * snapshot replaces the last one, and a failed sync keeps it (TC-11). Returns false when the answer was dropped.
+ * snapshot replaces the last one, and a failed sync keeps it (TC-11). A connected site that fails raises a "lost"
+ * alert. Returns false when the answer was dropped.
  */
 function recordAnswer(sql: SqlStorage, id: number, publicKey: string, action: ActivityAction, payload: JobPayload, outcome: { error: string } | { snapshot?: Snapshot }) {
   const error = 'error' in outcome ? outcome.error : null
+  const before = sql.exec<{ status: SiteStatus }>('SELECT status FROM sit_sites WHERE id = ? AND public_key = ?', id, publicKey).toArray()[0]?.status
   const synced = 'snapshot' in outcome && outcome.snapshot ? now() : null
   const updated = sql.exec<{ id: number; name: string; url: string | null }>(`UPDATE sit_sites
     SET status = CASE status WHEN 'paused' THEN 'paused' ELSE ? END, error = ?, last_sync_at = coalesce(?, last_sync_at)
     WHERE id = ? AND public_key = ? RETURNING id, name, url`, error ? 'error' : 'connected', error, synced, id, publicKey).toArray()[0]
   if (!updated) return false
   logActivity(sql, payload.actor ? { name: payload.actor } : null, updated, action, error ? 'gagal' : 'berhasil', updated.url ?? '', error ?? '')
+  // Connection lost (SPEC section 9): a connected site stops answering. Once, until it answers again.
+  if (error && before === 'connected') raiseAlert(sql, { kind: 'lost', site: updated, detail: error })
   if (synced && 'snapshot' in outcome && outcome.snapshot) {
     const data = JSON.stringify({ ...outcome.snapshot, updates: updatesOf(outcome.snapshot).length })
     sql.exec(`INSERT INTO sit_snapshots (site_id, data, synced_at) VALUES (?, ?, ?)
@@ -474,8 +479,8 @@ export function pruneOld(sql: SqlStorage, now = Date.now()) {
 }
 
 /**
- * The Db alarm: old data goes first, then monitoring (uptime checks and daily syncs, src/features/monitor), then the
- * queue with what is left of the alarm's requests. A monitoring failure is logged and does not stop the queue.
+ * The Db alarm: old data goes first, then monitoring (uptime checks and daily syncs, src/features/monitor), then alerts
+ * (src/features/alerts), then the queue with what is left of the alarm's requests. A monitoring failure is logged and does not stop the queue.
  */
 export async function runAlarm(ctx: RpcContext) {
   await ctx.write(() => pruneOld(ctx.sql))
@@ -485,6 +490,8 @@ export async function runAlarm(ctx: RpcContext) {
   } catch (error) {
     console.error('monitor: the alarm\'s checks failed', error)
   }
+  // Alerts the checks just raised go out in the same alarm; delivery never throws (TC-25).
+  used += await deliverAlerts(ctx)
   await runQueue(ctx, KINDS, used)
 }
 

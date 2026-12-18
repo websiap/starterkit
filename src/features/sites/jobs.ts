@@ -8,6 +8,7 @@
 //   like a timeout: `unknown` for a job that changes the site (the next sync decides), `failed` for any other.
 import type { RpcContext } from '@/server/plugin'
 import { monitorDueAt } from '@/features/monitor/schedule'
+import { alertsDueAt } from '@/features/alerts/server'
 
 export const JOB_LIMITS = {
   slots: 4,
@@ -59,14 +60,14 @@ export function pendingJob(sql: SqlStorage, siteId: number, kind: string): numbe
 }
 
 /**
- * Points the alarm at the next due job, the moment a running job would go stale, or monitoring's next check or daily
- * sync (the alarm runs both, `runAlarm` in server.ts); clears it when idle.
+ * Points the alarm at the next due job, the moment a running job would go stale, monitoring's next check or daily
+ * sync, or alerts waiting to be sent (the alarm runs all of them, `runAlarm` in server.ts); clears it when idle.
  */
 export function scheduleAlarm(sql: SqlStorage, storage: DurableObjectStorage) {
   const { queued, claimed } = sql.exec<{ queued: string | null; claimed: string | null }>(`SELECT
     (SELECT min(run_at) FROM sit_jobs WHERE status = 'queued') AS queued,
     (SELECT min(claimed_at) FROM sit_jobs WHERE status = 'running') AS claimed`).one()
-  const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs, monitorDueAt(sql)].filter((t): t is number => !!t)
+  const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs, monitorDueAt(sql), alertsDueAt(sql)].filter((t): t is number => !!t)
   if (times.length) void storage.setAlarm(Math.max(Date.now(), Math.min(...times)))
   else void storage.deleteAlarm()
 }
