@@ -9,12 +9,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Released: `jagawp/v0.1.1` (tag on bc5ca6408f; the installer offers it). 0.1.0 (82f320dbab) lacks the connector zip: a Worker installed from it must be updated to 0.1.1. Check a release's package for `client/connector/jagawp-connector.zip` built from that commit, not from a leftover local file. Shown in the installer catalog (user, 2026-12-18): visible, follows the latest version, icon `app-window`, tags Website & Konten and Developer. No GitHub Release and no deploy were made. A fix found in the trial goes out as 0.1.2.
 - Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test` (621 passed), `init-project --check`, `bun run connector:test`, and `bun run connector:test-updates` (local WordPress must be up) pass. Situs list, site page (with WP Admin), Pembaruan, the batch page, and Aktivitas checked in a browser at 1280 and 360 px against the dev server (Pembaruan and batch with mocked API answers): no console errors, no overflow.
-- The proof plugin may still be active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`). It must be deleted before the connector is activated there (same AJAX action). Once it is gone, the key file can be deleted too.
+- The proof plugin is gone from zaduna.my.id (deleted by the user, 2026-12-18), and its key file with it. `~/.config/jagawp-proof/local-wp.json` remains for the local WordPress, where the proof plugin is still mounted.
 
 ## Next
 
 1. Phase 1, step 10 in `PLAN.md`, the trial. The user installed Jagawp from the catalog at https://jagawp.websiap-dev.workers.dev and updated it to 0.1.1 (2026-12-18); its connector zip downloads and matches a local build byte for byte. Dakwah ID is connected and has done a real update. Next: connect zaduna.my.id, then the other sites in small groups, and do a week's updates from Jagawp.
-2. zaduna.my.id still has the proof plugin active. It hooks the same `admin-ajax.php?action=jagawp` as the connector, so the two must not run together: the proof plugin is deleted before the connector is activated there. The ACF PRO check is done (Dakwah ID, 6.8.12 → 6.8.13.1 through the connector, 2026-12-18), so the proof plugin has no use left: ask the user to delete it from zaduna.my.id.
+2. The ACF PRO check is done (Dakwah ID, 6.8.12 → 6.8.13.1 through the connector, 2026-12-18), and the proof plugin is deleted from zaduna.my.id, so the connector can be installed there. On any other site, the proof plugin and the connector must never be active together (same `admin-ajax.php?action=jagawp`).
 3. Then phase 2 (monitoring). Its daily sync also keeps the alarm running, which `pruneOld` relies on (see "Good to know").
 
 ## What exists
