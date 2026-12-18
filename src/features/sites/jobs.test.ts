@@ -67,7 +67,9 @@ describe('the queue (TC-09)', () => {
     expect(seen.overlap).toBe(false)
     expect(seen.most).toBe(JOB_LIMITS.slots)
     expect(await raw("SELECT status, count(*) AS n FROM sit_jobs GROUP BY status")).toEqual([{ status: 'done', n: 9 }])
-    expect(await alarmAt()).toBeNull()
+    // Nothing is queued: the alarm waits for monitoring's next uptime check (src/features/monitor).
+    const [{ next }] = await raw<{ next: string }>('SELECT min(next_at) AS next FROM mon_checks')
+    expect(await alarmAt()).toBe(Date.parse(next))
   })
 
   it('makes at most 40 requests in one alarm and leaves the rest for the next', { timeout: 60_000 }, async () => {

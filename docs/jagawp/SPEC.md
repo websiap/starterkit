@@ -77,7 +77,7 @@ Free tags on sites, used for filters and bulk selection.
 
 ### Later tables
 
-- 0.2: `mon_checks` (current state per site), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_vulns` (cached answer per component).
+- 0.2: `mon_checks` (per site: interval, keyword, last check, failures in a row, open incident, next check and daily sync), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_vulns` (cached answer per component).
 - 0.3: `sit_schedules`.
 - 0.4: `sit_clients`, `rep_reports`, `mon_performance`.
 - 0.5: `bak_backups`, `bak_files`; the contents are in R2.

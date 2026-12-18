@@ -5,17 +5,18 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-18)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 1, step 10 (the trial). Steps 1 to 9 are done; the trial starts only when the user asks to deploy.
-- Released: `jagawp/v0.1.1` (tag on bc5ca6408f; the installer offers it). 0.1.0 (82f320dbab) lacks the connector zip: a Worker installed from it must be updated to 0.1.1. Check a release's package for `client/connector/jagawp-connector.zip` built from that commit, not from a leftover local file. Shown in the installer catalog (user, 2026-12-18): visible, follows the latest version, icon `app-window`, tags Website & Konten and Developer. No GitHub Release and no deploy were made. A fix found in the trial goes out as 0.1.2.
+- Current goal: phase 2 (monitoring), started by the user while phase 1's trial (step 10) goes on. Steps 1 (WPVulnerability checked; facts in SPEC section 9) and 2 (`monitor` plugin) are done; next is step 3, alerts.
+- Released: `jagawp/v0.1.1` (tag on bc5ca6408f; the installer offers it, follows the latest version). 0.1.0 lacks the connector zip. Check a release's package for `client/connector/jagawp-connector.zip` built from that commit. No GitHub Release and no deploy were made. Phase 2's work is not released: a trial fix would go out from a commit before it, or with it as 0.2.0 once phase 2 is done; ask the user.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (621 passed), `init-project --check`, `bun run connector:test`, and `bun run connector:test-updates` (local WordPress must be up) pass. Situs list, site page (with WP Admin), Pembaruan, the batch page, and Aktivitas checked in a browser at 1280 and 360 px against the dev server (Pembaruan and batch with mocked API answers): no console errors, no overflow.
-- The proof plugin is gone from zaduna.my.id (deleted by the user, 2026-12-18), and its key file with it. `~/.config/jagawp-proof/local-wp.json` remains for the local WordPress, where the proof plugin is still mounted.
+- Checks: `bun run check`, `bun run test` (632 passed), `init-project --check` pass. The Pemantauan tab checked in a browser at 1280 and 360 px against the dev server (a populated panel with a mocked answer, saving settings through the real API): no console errors, no overflow.
+- The proof plugin is gone from zaduna.my.id (2026-12-18). `~/.config/jagawp-proof/local-wp.json` remains for the local WordPress, where the proof plugin is still mounted.
 
 ## Next
 
-1. Phase 1, step 10 in `PLAN.md`, the trial. The user installed Jagawp from the catalog at https://jagawp.websiap-dev.workers.dev and updated it to 0.1.1 (2026-12-18); its connector zip downloads and matches a local build byte for byte. Dakwah ID is connected and has done a real update. Next: connect zaduna.my.id, then the other sites in small groups, and do a week's updates from Jagawp.
-2. The ACF PRO check is done (Dakwah ID, 6.8.12 → 6.8.13.1 through the connector, 2026-12-18), and the proof plugin is deleted from zaduna.my.id, so the connector can be installed there. On any other site, the proof plugin and the connector must never be active together (same `admin-ajax.php?action=jagawp`).
-3. Then phase 2 (monitoring). Its daily sync also keeps the alarm running, which `pruneOld` relies on (see "Good to know").
+1. Phase 2, step 3: alerts by Telegram (copy server-manager's `src/features/alerts`, with its tests) and email (the starter's `enqueueMail`), a switch per kind (SPEC section 9: down, back up, connection lost, new vulnerability), one alert per event. Down and back up hook into `recordCheck` in `src/features/monitor/server.ts` where an incident opens and closes; connection lost into `recordAnswer` in `src/features/sites/server.ts` (a site going `connected` → `error`). Delivery must not stop monitoring (TC-25), and it calls the network, so it runs as a queued job or in its own steps, never inside `ctx.write`.
+2. Step 4: vulnerability cache (`mon_vulns`), version comparison, Kerentanan page with Perbarui. The API's shape is in SPEC section 9.
+3. Step 5: the budget test for 50 sites (TC-24).
+4. Phase 1's trial goes on in parallel: connect zaduna.my.id, then the other sites in small groups, and a week's updates from Jagawp. On any other site, the proof plugin and the connector must never be active together.
 
 ## What exists
 
@@ -34,6 +35,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Connector tests share `wordpress/jagawp-connector/tests/harness.ts` (fake dashboard, `enrol`, `send`, `wp`, `check`, `run`). `tests/updates.ts` leaves the local WordPress on the newest version with classic-editor, twentytwentyfour, and the Indonesian translation installed.
 - One-click login: `POST /api/sites/:id/login` (`sitesLogin`, a `steps` call, not a job) returns `{url}` = `<ajax_url>?action=jagawp_login&token=…`; the connector's `includes/login.php` uses the token once within 60 seconds and redirects to `admin_url()`. The site page opens a blank tab on click and points it at the link (`openAdmin` in `app/SitePage.tsx`). The login user is `sit_sites.login_user`, set at enrolment and changed with `PATCH /api/sites/:id` `{login_user}` (must be in the snapshot's `admins`). Tests: `login.test.ts`; the connector side of TC-13 in `tests/e2e.ts` (it creates and deletes a `jagawp-editor` user on the local WordPress).
 - `wordpress/jagawp-connector/`: connector 0.1.0. `bun run connector:build` writes `public/connector/jagawp-connector.zip` (gitignored; runs after `bun install` and before `dev` and `build`: `postinstall` is what puts it in a release, since `scripts/release.ts` runs `vite build` without `prebuild`). `bun run connector:test` runs `tests/vectors.php` in WordPress and `tests/e2e.ts` (a fake dashboard on this computer, reached from Docker as `host.docker.internal`); it leaves the local site disconnected.
+- `src/features/monitor/` (phase 2): migration `monitor_0001_uptime` (`mon_checks` one row per site with settings, last check, `fails`, `incident_id`, `next_at`, `sync_at`; `mon_daily` per site per UTC day; `mon_incidents`). No alarm hook: `runAlarm` in `sites/server.ts` calls `runMonitor` (adds rows for sites with an address, prunes after 400 days, queues due daily syncs, runs up to `MONITOR_LIMITS.checksPerAlarm` = 20 checks six at a time) and passes the requests used to `runQueue`; `scheduleAlarm` in `sites/jobs.ts` also takes `monitorDueAt` (`monitor/schedule.ts`). Checks land on whole minutes. Route `GET`/`PUT /api/sites/:id/monitor` (`monitorPanel`, `monitorSet`); `app/MonitorTab.tsx` is the site page's Pemantauan tab. Tests: `monitor.test.ts` (TC-20 to TC-22, daily sync, budget); it reuses `sites/test-helpers.ts` (`fakeSite().home`, `visits`).
 - `src/project/config.ts`: Jagawp, `areas: 'combined'`, `notes` and `mcp` off. `home` is turned off in phase 1.
 - `wordpress/dev/`: local WordPress (Docker Compose, wp-cli). `bun run wp:up` / `wp:reset` / `wp:down`; `bash wordpress/dev/wp.sh cli <wp-cli args>`.
 - `wordpress/proof/worker/`: the temporary Worker used for the Cloudflare test (deleted after it). To repeat: `wrangler deploy` in that folder, `wrangler secret put PRIVATE_KEY` and `RUN_TOKEN` from stdin, call it with `Authorization: Bearer <token>`, then `wrangler delete`.
@@ -41,7 +43,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Good to know
 
-- Old jobs and entries are deleted only when the alarm runs, that is, when some job runs. In phase 1 every job follows a person's action, so a dashboard nobody uses keeps its old rows until the next action; phase 2's daily sync makes it daily.
+- The alarm now always has a next time while any site is checked (uptime, daily sync), so `pruneOld` runs at least every few minutes. A test that expects no alarm after the queue empties must account for `mon_checks` (see `jobs.test.ts`).
+- `checkHome(url, { timeoutMs, keyword })` takes an options object now and returns `ms`.
 
 - Minimum: PHP 8.3 and WordPress 6.4 (SPEC decision 7).
 - Local WordPress: http://localhost:8091/wp-admin, `admin` / `admin`, WordPress 7.2, PHP 8.3, environment type `local`. The proof plugin and the connector are mounted read-only from the worktree.

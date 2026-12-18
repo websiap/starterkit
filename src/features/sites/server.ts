@@ -7,6 +7,7 @@ import {
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
 import { callSite, checkHome } from './remote'
+import { runMonitor } from '@/features/monitor/server'
 
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
 // `actor` null is the system itself (the jobs that follow an enrolment).
@@ -472,10 +473,19 @@ export function pruneOld(sql: SqlStorage, now = Date.now()) {
   sql.exec('DELETE FROM sit_activity WHERE at < ?', before(RETENTION_DAYS.activity))
 }
 
-/** The Db alarm: old data goes first, then the queue. */
+/**
+ * The Db alarm: old data goes first, then monitoring (uptime checks and daily syncs, src/features/monitor), then the
+ * queue with what is left of the alarm's requests. A monitoring failure is logged and does not stop the queue.
+ */
 export async function runAlarm(ctx: RpcContext) {
   await ctx.write(() => pruneOld(ctx.sql))
-  await runQueue(ctx, KINDS)
+  let used = 0
+  try {
+    used = await runMonitor(ctx)
+  } catch (error) {
+    console.error('monitor: the alarm\'s checks failed', error)
+  }
+  await runQueue(ctx, KINDS, used)
 }
 
 /**

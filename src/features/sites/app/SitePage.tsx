@@ -21,14 +21,16 @@ import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request, RequestError } from '@/ui/shared'
 import { ago, formatDateTime, resultVariant, selectClass } from './format'
+import { MonitorTab } from '@/features/monitor/app/MonitorTab'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
 import { SiteStatus } from './SiteStatus'
 
 // SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags. Section 6: WP Admin.
+// Section 9: Pemantauan (the monitor plugin).
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null }
-const TABS = ['ringkasan', 'pembaruan', 'aktivitas'] as const
+const TABS = ['ringkasan', 'pembaruan', 'pemantauan', 'aktivitas'] as const
 
 export default function SitePage() {
   const { id } = useParams()
@@ -76,9 +78,10 @@ export default function SitePage() {
     <Notice site={site} />
 
     <Tabs value={tab} onValueChange={(value) => navigate({ hash: value === 'ringkasan' ? '' : value }, { replace: true })} className="space-y-4">
-      <TabsList>
+      <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
         <TabsTrigger value="pembaruan">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="pemantauan">Pemantauan</TabsTrigger>
         <TabsTrigger value="aktivitas">Aktivitas</TabsTrigger>
       </TabsList>
 
@@ -118,6 +121,10 @@ export default function SitePage() {
         {!updates.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
           {!snapshot ? 'Belum pernah disinkronkan.' : 'Semua komponen sudah versi terbaru.'}
         </p>}
+      </TabsContent>
+
+      <TabsContent value="pemantauan">
+        <MonitorTab siteId={site.id} />
       </TabsContent>
 
       <TabsContent value="aktivitas">

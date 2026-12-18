@@ -7,6 +7,7 @@
 // - A job is never retried automatically. A claim older than `staleMs` belongs to an alarm that died, and is treated
 //   like a timeout: `unknown` for a job that changes the site (the next sync decides), `failed` for any other.
 import type { RpcContext } from '@/server/plugin'
+import { monitorDueAt } from '@/features/monitor/schedule'
 
 export const JOB_LIMITS = {
   slots: 4,
@@ -57,12 +58,15 @@ export function pendingJob(sql: SqlStorage, siteId: number, kind: string): numbe
     siteId, kind).toArray()[0]?.id ?? null
 }
 
-/** Points the alarm at the next due job, or at the moment a running job would go stale; clears it when idle. */
+/**
+ * Points the alarm at the next due job, the moment a running job would go stale, or monitoring's next check or daily
+ * sync (the alarm runs both, `runAlarm` in server.ts); clears it when idle.
+ */
 export function scheduleAlarm(sql: SqlStorage, storage: DurableObjectStorage) {
   const { queued, claimed } = sql.exec<{ queued: string | null; claimed: string | null }>(`SELECT
     (SELECT min(run_at) FROM sit_jobs WHERE status = 'queued') AS queued,
     (SELECT min(claimed_at) FROM sit_jobs WHERE status = 'running') AS claimed`).one()
-  const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs].filter((t): t is number => !!t)
+  const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs, monitorDueAt(sql)].filter((t): t is number => !!t)
   if (times.length) void storage.setAlarm(Math.max(Date.now(), Math.min(...times)))
   else void storage.deleteAlarm()
 }
@@ -125,10 +129,13 @@ async function runJob(ctx: RpcContext, kinds: Record<string, JobKind>, job: JobR
   }
 }
 
-/** The alarm: runs due jobs in parallel slots within the limits above, then points the alarm at what is left. */
-export async function runQueue(ctx: RpcContext, kinds: Record<string, JobKind>) {
+/**
+ * The alarm: runs due jobs in parallel slots within the limits above, then points the alarm at what is left. `used`:
+ * requests this alarm already made (monitoring's uptime checks), taken from the budget.
+ */
+export async function runQueue(ctx: RpcContext, kinds: Record<string, JobKind>, used = 0) {
   const started = Date.now()
-  const budget = { remaining: JOB_LIMITS.requestsPerAlarm }
+  const budget = { remaining: JOB_LIMITS.requestsPerAlarm - used }
   await ctx.write(() => {
     sweep(ctx.sql, ctx.storage, kinds, started)
     // If this alarm dies, the next one finds its claims stale.
