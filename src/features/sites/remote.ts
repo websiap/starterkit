@@ -41,6 +41,14 @@ const FAILURES: Record<string, string> = {
   not_wporg: SITE_MESSAGES.rollbackOrigin,
   folder_mismatch: SITE_MESSAGES.rollbackFolder,
   no_version: SITE_MESSAGES.noVersion,
+  last_admin: SITE_MESSAGES.lastAdmin,
+  user_exists: SITE_MESSAGES.userExists,
+  email_exists: SITE_MESSAGES.emailExists,
+  bad_login: SITE_MESSAGES.badLogin,
+  bad_email: SITE_MESSAGES.badEmail,
+  bad_role: SITE_MESSAGES.badRole,
+  no_user: SITE_MESSAGES.noUser,
+  no_reassign: SITE_MESSAGES.noReassign,
 }
 
 /** Failures that carry WordPress's own words, after this lead. */
@@ -101,7 +109,8 @@ const KEYWORD_READ_BYTES = 1024 * 1024
  * Opens a site's home page as a visitor would (SPEC section 7): broken when it answers 5xx, cannot be reached, or shows
  * WordPress's critical error page (`wp_die`'s `wp-die-message`). A query string asks caches for a fresh page. Any other
  * answer (a redirect followed, a 403 from a firewall) counts as fine: only a change for the worse should stop updates.
- * The uptime check (SPEC section 9) also gives a `keyword` the page must contain (case ignored).
+ * The uptime check (SPEC section 9) also gives a `keyword` the page must contain (case ignored). A site in maintenance mode
+ * (SPEC section 10) is fine: it says so in a header.
  */
 export async function checkHome(homeUrl: string, { timeoutMs = 30_000, keyword = '' }: { timeoutMs?: number; keyword?: string } = {}): Promise<HomeCheck> {
   const started = Date.now()
@@ -114,6 +123,12 @@ export async function checkHome(homeUrl: string, { timeoutMs = 30_000, keyword =
       signal: AbortSignal.timeout(timeoutMs),
       headers: { 'user-agent': 'Jagawp/0.1 (+dashboard)', 'cache-control': 'no-cache' },
     })
+    // Maintenance mode answers 503 on purpose (the connector's maintenance.php sets this header): the site is not down or broken.
+    // Whatever else breaks it, a fatal error before the connector runs for one, answers without the header.
+    if (response.headers.get('x-jagawp-maintenance') === '1') {
+      await response.body?.cancel()
+      return done({ ok: true })
+    }
     if (response.status >= 500) {
       await response.body?.cancel()
       return done({ ok: false, problem: `menjawab HTTP ${response.status}` })

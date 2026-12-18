@@ -19,6 +19,12 @@ function jagawp_actions(): array
 		'login' => 'jagawp_action_login',
 		'update' => 'jagawp_action_update',
 		'manage' => 'jagawp_action_manage',
+		'maintenance' => 'jagawp_action_maintenance',
+		'cleanup' => 'jagawp_action_cleanup',
+		'users' => 'jagawp_action_users',
+		'user_add' => 'jagawp_action_user_add',
+		'user_role' => 'jagawp_action_user_role',
+		'user_delete' => 'jagawp_action_user_delete',
 	];
 }
 
@@ -93,8 +99,8 @@ function jagawp_action_ping(array $args): array
 
 /**
  * What the dashboard keeps of the site (one snapshot): versions, plugins and themes with the updates WordPress knows
- * of (and where wordpress.org hosts them: `origin`), core and translation updates, administrators, and whether files
- * may change. `refresh` asks wordpress.org and premium updaters again, as "Periksa lagi" on Dasbor > Pembaruan does; it
+ * of (and where wordpress.org hosts them: `origin`), core and translation updates, administrators, whether files
+ * may change, and the maintenance mode switch. `refresh` asks wordpress.org and premium updaters again, as "Periksa lagi" on Dasbor > Pembaruan does; it
  * rewrites only WordPress's update caches.
  */
 function jagawp_action_state(array $args): array
@@ -170,7 +176,8 @@ function jagawp_action_state(array $args): array
 		'themes' => $themes,
 		'core' => $core,
 		'translations' => count(wp_get_translation_updates()),
-		'admins' => get_users(['role' => 'administrator', 'fields' => 'user_login', 'orderby' => 'login']),
+		'admins' => jagawp_admin_logins(),
+		'maintenance' => jagawp_maintenance(),
 	];
 }
 
@@ -198,9 +205,13 @@ function jagawp_theme_origin(mixed $offer): ?string
 	return is_array($offer) && is_string($offer['url'] ?? null) && str_starts_with($offer['url'], 'https://wordpress.org/themes/') ? 'wporg' : null;
 }
 
-/** The dashboard removed this site: drop its key, so no command is accepted until a new connection code. */
+/**
+ * The dashboard removed this site: drop its key, so no command is accepted until a new connection code. Maintenance mode
+ * goes with it: nothing would be left to turn it off but WP Admin.
+ */
 function jagawp_action_forget(array $args): array
 {
 	delete_option(JAGAWP_OPTION);
+	delete_option(JAGAWP_MAINTENANCE_OPTION);
 	return [];
 }

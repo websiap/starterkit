@@ -30,6 +30,9 @@ require_once __DIR__ . '/includes/commands.php';
 require_once __DIR__ . '/includes/login.php';
 require_once __DIR__ . '/includes/update.php';
 require_once __DIR__ . '/includes/manage.php';
+require_once __DIR__ . '/includes/maintenance.php';
+require_once __DIR__ . '/includes/cleanup.php';
+require_once __DIR__ . '/includes/users.php';
 require_once __DIR__ . '/includes/enroll.php';
 require_once __DIR__ . '/includes/admin.php';
 

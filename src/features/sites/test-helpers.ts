@@ -41,6 +41,7 @@ export const STATE = {
   ],
   themes: [{ file: 'astra', slug: 'astra', name: 'Astra', version: '4.12.0', active: true, update: '4.12.2', package: true }],
   core: null as string | null, translations: 2, admins: ['admin', 'editor'],
+  maintenance: { on: false, title: 'Sedang dalam pemeliharaan', message: 'Situs sedang dalam pemeliharaan. Silakan kembali beberapa saat lagi.' },
 }
 
 /** What the connector does for `update`: installs the offered version and answers it, or `no_update`. */
@@ -115,6 +116,12 @@ type FakeSite = {
   /** Answers `manage`; the default applies it to `state` (see `applyManage`). May throw, as a timeout does. */
   manage: (args: ManageArgs) => Response | Promise<Response>
   manages: ManageArgs[]
+  /**
+   * Answers the other commands (`maintenance`, `cleanup`, `users`, `user_add`, `user_role`, `user_delete`) by name; a command with no
+   * handler answers `{ ok: true }`. `maintenance` has one that keeps the switch in `state`. Every such command is kept in `commands`.
+   */
+  handle: Record<string, (args: Record<string, unknown>) => Response | Promise<Response>>
+  commands: { action: string; args: Record<string, unknown> }[]
   /** Answers a visit to any page other than `admin-ajax.php` (the home page check); counted in `visits`. */
   home: () => Response
   visits: number
@@ -173,6 +180,13 @@ export function mockFetch() {
 export function fakeSite(host = 'wp.example.com') {
   const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: structuredClone(STATE), updates: [],
     update: args => applyUpdate(site, args), manage: args => applyManage(site, args), manages: [],
+    handle: {
+      // What the connector does: it keeps the switch and answers it.
+      maintenance: args => {
+        site.state = { ...site.state, maintenance: { on: args.on as boolean, title: String(args.title), message: String(args.message) } }
+        return Response.json({ ok: true, ...site.state.maintenance })
+      },
+    }, commands: [],
     home: () => new Response('<!doctype html><title>Beranda</title>'), visits: 0 }
   mockFetch()
   fakes.set(host, site)
@@ -215,7 +229,9 @@ async function answer(site: FakeSite, url: URL, init?: RequestInit) {
     site.logins.push(user)
     return Response.json({ ok: true, token: 'f'.repeat(64) })
   }
-  return Response.json({ ok: true, wp: '7.2', php: '8.3.0', connector: '0.1.0' })
+  if (command.action !== 'ping' && command.action !== 'forget') site.commands.push({ action: command.action, args: command.args })
+  const handler = site.handle[command.action]
+  return handler ? handler(command.args) : Response.json({ ok: true, wp: '7.2', php: '8.3.0', connector: '0.1.0' })
 }
 
 export async function member(admin: string) {

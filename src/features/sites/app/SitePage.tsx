@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, CircleArrowUp, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
+import { CircleAlert, CircleArrowUp, Construction, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  CONNECTOR, connectorUpdate, markUpdates, SITE_LIMITS, UPDATE_KIND_LABEL,
+  CONNECTOR, connectorUpdate, manageSupported, markUpdates, SITE_LIMITS, UPDATE_KIND_LABEL,
   type ActivityEntry, type Ignore, type LoginResult, type RemoveResult, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
@@ -22,17 +22,19 @@ import { RowActions } from '@/ui/RowActions'
 import { request, RequestError } from '@/ui/shared'
 import { ago, CONNECTOR_ZIP, formatDateTime, resultVariant, selectClass } from './format'
 import { MonitorTab } from '@/features/monitor/app/MonitorTab'
+import { CareTab } from './CareTab'
 import { ComponentsTab, useManageResults } from './ComponentsTab'
 import { unignore } from './IgnoreDialog'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
 import { SiteStatus } from './SiteStatus'
+import { UsersTab } from './UsersTab'
 
 // SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags. Section 6: WP Admin.
-// Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema.
+// Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema, Pengguna, Perawatan.
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null; ignores: Ignore[] }
-const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pemantauan', 'aktivitas'] as const
+const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pengguna', 'perawatan', 'pemantauan', 'aktivitas'] as const
 
 export default function SitePage() {
   const { id } = useParams()
@@ -58,6 +60,10 @@ export default function SitePage() {
   const { hash } = useLocation()
   const navigate = useNavigate()
   const tab = TABS.find(name => `#${name}` === hash) ?? 'ringkasan'
+  // The tab list scrolls on a narrow screen: bring the open tab into view (a link to #perawatan lands on it).
+  const tabList = useRef<HTMLDivElement>(null)
+  const loaded = !!site
+  useEffect(() => { tabList.current?.querySelector('[data-state=active]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab, loaded])
 
   if (error) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
     <h1 className="text-xl font-semibold">{error instanceof RequestError && error.status === 404 ? 'Situs tidak ditemukan.' : error.message}</h1>
@@ -83,12 +89,15 @@ export default function SitePage() {
         <SiteActions site={site} />
       </>} />
     <Notice site={site} />
+    {snapshot?.maintenance.on && manageSupported(snapshot) && site.status !== 'pending' && <MaintenanceNotice />}
 
     <Tabs value={tab} onValueChange={(value) => navigate({ hash: value === 'ringkasan' ? '' : value }, { replace: true })} className="space-y-4">
-      <TabsList className="max-w-full justify-start overflow-x-auto">
+      <TabsList ref={tabList} className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
         <TabsTrigger value="pembaruan">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
         <TabsTrigger value="plugin-tema">Plugin &amp; tema</TabsTrigger>
+        <TabsTrigger value="pengguna">Pengguna WP</TabsTrigger>
+        <TabsTrigger value="perawatan">Perawatan</TabsTrigger>
         <TabsTrigger value="pemantauan">Pemantauan</TabsTrigger>
         <TabsTrigger value="aktivitas">Aktivitas</TabsTrigger>
       </TabsList>
@@ -103,6 +112,7 @@ export default function SitePage() {
             <Row label="Connector Jagawp">{snapshot?.connector ?? '-'}{snapshot && connectorUpdate(snapshot) && <Badge variant="warning" className="ml-2">{CONNECTOR.version} tersedia</Badge>}</Row>
             <Row label="Plugin / tema">{snapshot ? `${snapshot.plugins.length} / ${snapshot.themes.length}` : '-'}</Row>
             <Row label="Perubahan file">{!snapshot ? '-' : snapshot.file_mods ? 'Diizinkan' : <span className="text-warning">Dilarang (DISALLOW_FILE_MODS)</span>}</Row>
+            <Row label="Mode pemeliharaan">{!snapshot || !manageSupported(snapshot) ? '-' : snapshot.maintenance.on ? <Badge variant="warning">Menyala</Badge> : 'Mati'}</Row>
             <Row label="Sinkronisasi terakhir">{ago(site.last_sync_at)}</Row>
           </CardContent>
         </Card>
@@ -152,6 +162,14 @@ export default function SitePage() {
         <ComponentsTab site={site} snapshot={snapshot} ignores={ignores} />
       </TabsContent>
 
+      <TabsContent value="pengguna">
+        <UsersTab site={site} snapshot={snapshot} />
+      </TabsContent>
+
+      <TabsContent value="perawatan">
+        <CareTab site={site} snapshot={snapshot} />
+      </TabsContent>
+
       <TabsContent value="pemantauan">
         <MonitorTab siteId={site.id} />
       </TabsContent>
@@ -186,6 +204,15 @@ function Notice({ site }: { site: Site }) {
     <KeyRound className="size-4 shrink-0" /><span className="flex-1">Menunggu connector menempel kode koneksi. Kode hilang? Buat kode baru lewat Hubungkan ulang.</span>
   </div>
   return null
+}
+
+/** Maintenance mode left on is easy to forget, and visitors see nothing of the site: the page says so wherever it is opened. */
+function MaintenanceNotice() {
+  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+    <Construction className="size-4 shrink-0 text-warning" />
+    <span className="min-w-0 flex-1"><b>Mode pemeliharaan menyala.</b> Pengunjung melihat halaman pemeliharaan, bukan situs.</span>
+    <Button size="sm" variant="outline" asChild><Link to="#perawatan">Kelola</Link></Button>
+  </div>
 }
 
 /**

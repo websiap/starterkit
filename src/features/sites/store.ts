@@ -1,13 +1,24 @@
-// What server.ts and schedules.ts both read and write: the activity log, a site's stored snapshot and the ignores that
-// apply to it, and the queue of updates. Runs inside the Db Durable Object.
+// What server.ts, schedules.ts, and the live calls (live.ts) all read and write: a site with its key, the activity log, a site's
+// stored snapshot and the ignores that apply to it, and the queue of updates. Runs inside the Db Durable Object.
 import {
-  updateKey, updatesOf,
+  readMaintenance, updateKey, updatesOf,
   type ActivityAction, type Actor, type Ignore, type Site, type SiteStatus, type Snapshot, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
 import { enqueueJob } from './jobs'
 
 /** Only an admin changes sites; `null` is the system itself (the jobs that follow an enrolment, a schedule's run). */
 export const canManage = (actor: Actor | null) => actor === null || actor?.role === 'admin'
+
+export type KeyRow = { id: number; name: string; url: string | null; ajax_url: string | null; status: SiteStatus; login_user: string | null; public_key: string; private_key_enc: string }
+
+/**
+ * A site with its encrypted key, for a `steps` method or a job. Read as the first step under the lock (`ctx.write`):
+ * a steps method waits for a running backup before it looks at its arguments, like a `write` method.
+ */
+export function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null {
+  if (!canManage(actor)) return null
+  return sql.exec<KeyRow>('SELECT id, name, url, ajax_url, status, login_user, public_key, private_key_enc FROM sit_sites WHERE id = ?', id).toArray()[0] ?? null
+}
 
 /** Appends to the activity log. Keys, tokens, and login links never go in it (TC-04). */
 export function logActivity(sql: SqlStorage, actor: Pick<Actor, 'name'> | null, site: Pick<Site, 'id' | 'name'> | null, action: ActivityAction, result: string, target = '', detail = '') {
@@ -20,7 +31,8 @@ export function storedSnapshot(sql: SqlStorage, id: number): { snapshot: Snapsho
   const row = sql.exec<{ data: string; synced_at: string }>('SELECT data, synced_at FROM sit_snapshots WHERE site_id = ?', id).toArray()[0]
   if (!row) return null
   const { updates: _updates, ignored: _ignored, ...snapshot } = JSON.parse(row.data) as Snapshot & { updates: number; ignored: number }
-  return { snapshot, synced_at: row.synced_at }
+  // What a sync added after this row was written is not in it: the page reads `maintenance` without a check.
+  return { snapshot: { ...snapshot, maintenance: readMaintenance(snapshot.maintenance) }, synced_at: row.synced_at }
 }
 
 type IgnoreRow = { site_id: number | null; kind: UpdateKind; file: string; version: string }

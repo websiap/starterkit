@@ -61,7 +61,7 @@ Dates are ISO strings. Tables of 0.1:
 
 ### `sit_snapshots`
 
-One row per site: `site_id`, `data` (JSON), `synced_at`. `data` holds the versions of WordPress, PHP, database, and connector; plugins and themes (slug, name, version, active, available version); core and translation updates; administrator usernames; and whether the site allows file changes. One row instead of one per plugin keeps a sync at a single write.
+One row per site: `site_id`, `data` (JSON), `synced_at`. `data` holds the versions of WordPress, PHP, database, and connector; plugins and themes (slug, name, version, active, available version); core and translation updates; administrator usernames; whether the site allows file changes; and whether maintenance mode is on, with its title and message. One row instead of one per plugin keeps a sync at a single write.
 
 ### `sit_tags`, `sit_site_tags`
 
@@ -109,7 +109,7 @@ Rules:
 
 ### Job queue
 
-- Anything that contacts a site is a job, run by the `Db` alarm. At most one job per site runs at a time, at most four sites in parallel, and at most 40 outgoing requests per alarm (Free plan: 50).
+- Anything that contacts a site is a job, run by the `Db` alarm, except a call the person waits for: the ping when a site connects, the one-click login link, and, from 0.3, the commands of section 10 that act at once (maintenance mode, cleanup, WordPress users). Those run inside the request with their own timeout (20 to 60 seconds) and are logged; one that changes a site is never repeated, and one that gets no answer is logged "tidak diketahui" and the next sync shows what happened. At most one job per site runs at a time, at most four sites in parallel, and at most 40 outgoing requests per alarm (Free plan: 50).
 - A site call times out after 120 seconds. A job that changes a site is never repeated automatically: after a timeout it becomes `unknown`, a sync follows, and the versions found decide `done` or `failed`.
 - A job claimed by an alarm that died is treated like a timeout.
 
@@ -118,7 +118,7 @@ Rules:
 - **Situs** is the home page: name, address, status, WordPress and PHP versions, number of updates, tags, last sync. Search by name or address; filter by status, tag, and "ada pembaruan".
 - **Sinkronkan** works on one site, the selected sites, or all. Opening the list shows stored data and never contacts a site.
 - A failed sync keeps the last snapshot, shows its age, and sets `error` with the reason.
-- The site page shows Ringkasan, Pembaruan, Aktivitas, notes, and tags. A paused site gets no jobs: "Situs sedang dijeda."
+- The site page shows Ringkasan (with notes and tags), Pembaruan, Plugin & tema, Pengguna WP, Perawatan, Pemantauan, and Aktivitas. A paused site gets no jobs: "Situs sedang dijeda."
 
 ## 6. One-click login (0.1)
 
@@ -156,9 +156,9 @@ Rules:
 - **Previous version**: reinstalls the version before the last update, for components from wordpress.org. The dashboard notes it at each sync, as the version a component had before its version went up (so an update made in WP Admin counts too). Others: "Versi lama hanya tersedia untuk plugin dan tema dari wordpress.org." Files only: the database is not rolled back, and the confirmation says so.
 - **Ignored updates**: hide an update, per site or everywhere. An ignore holds for the version the update goes to, so a newer version shows again; it can be undone from the same lists. Ignored updates are left out of the Pembaruan page (unless asked for), the site list's count, and the schedules; starting an update by hand is not stopped by it.
 - **Scheduled updates**: per site or tag, weekly day and hour, for plugins, themes, and minor core versions. The stop rule of section 7 applies, and the result is sent as an alert. Each schedule has one target (a site, or a tag, which covers the sites that carry it when it runs), a weekday and an hour on the clock of its own time zone (an IANA name, the browser's when it is made), and a choice of plugins, themes, and WordPress. Minor core means the offered version stays on the installed `x.y` branch. Translations and the connector's own update are never scheduled. A run queues the `update` jobs of the Pembaruan page as one batch, so the home page checks and the stop rule apply, and it takes only what the sites' last snapshots offer, leaving out ignored updates and anything already queued or running. It runs once: nothing is retried, and a run that is more than 2 hours late (the alarm did not come) is skipped and reported instead of made at an hour nobody chose. When the run's jobs are all over, one alert says how many updates went well, failed, were cancelled by the stop rule, or are not known yet, and lists up to five problems; a run with nothing to update sends none. A schedule can be paused, changed, and deleted (what it already queued goes on), and each of those is in the activity log.
-- **WordPress users**: list, add, change role, delete with posts moved to another user. The last administrator cannot be removed: "Minimal harus ada satu administrator." A new user sets their own password through WordPress's email.
-- **Maintenance mode**: on or off, with a title and message. Administrators still see the site.
-- **Cleanup**: deletes post revisions beyond a chosen number, expired transients, and spam comments. Counts are shown first.
+- **WordPress users** (the tab Pengguna WP): list, add, change role, delete with posts moved to another user. The list is read from the site while the tab is open and is not kept in the dashboard; it can be searched by login, name, or email, narrowed by role, and is paged by 20. The last administrator can be neither deleted nor given another role: "Minimal harus ada satu administrator." The connector decides this, not the dashboard, which would be going by a snapshot that may be hours old; the delete dialog offers only other administrators to take the posts, and cannot be sent when there is none. A new user gets a random password that nobody sees, and WordPress's own email with a link to choose one; the person is told when that email could not be sent. A role change replaces every role the user had. Add, change role, and delete are in the activity log; listing is not.
+- **Maintenance mode** (the tab Perawatan): on or off, with a title (up to 100 characters) and a message (up to 500), plain text. A visitor gets that page with status 503, `Retry-After`, and `noindex`; an administrator who is signed in still sees the site, and the login page, WP Admin, the REST API, and the dashboard's own commands work as before. The words are kept while it is off. The uptime check treats the maintenance page as up (the connector marks it with a header), so switching it on opens no incident. The site's own settings page (Pengaturan > Jagawp) can switch it off when the dashboard cannot reach the site, and forgetting the site switches it off. A cache plugin or CDN may keep serving old pages: the page says so. The site page shows a notice while it is on.
+- **Cleanup** (the tab Perawatan): deletes post revisions beyond a chosen number (the newest of each post stay), expired transients, and spam comments, with their custom fields. Counts are shown first: **Hitung** asks the site and deletes and logs nothing, and **Bersihkan** is available only for a count of something taken for the same options, and asks first. A run deletes by the same rules as the count and says what it deleted; one that reaches the connector's time budget (3 to 20 seconds) says it is not complete, and running it again goes on. It is never repeated by itself and is in the activity log.
 - **Connector update**: installs the dashboard's own connector version. The signed command carries the zip's SHA-256, and a different file is refused.
 
 ## 11. Clients and reports (0.4)

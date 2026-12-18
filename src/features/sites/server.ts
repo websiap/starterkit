@@ -8,7 +8,7 @@ import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobK
 import { makeKeyPair, signingKey } from './keys'
 import { callSite, checkHome } from './remote'
 import { reportRuns, runSchedules } from './schedules'
-import { canManage, ignoresOf, ignoresOfSites, logActivity, queueUpdates, runningUpdates, storedSnapshot, type UpdatePayload } from './store'
+import { canManage, ignoresOf, ignoresOfSites, keyRow, logActivity, queueUpdates, runningUpdates, storedSnapshot, type UpdatePayload } from './store'
 import { runMonitor } from '@/features/monitor/server'
 import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
@@ -226,17 +226,6 @@ export function updateSite(sql: SqlStorage, actor: Actor, id: number, input: Sit
 }
 
 export type SiteChanges = { notes?: string; tags?: string[]; login_user?: string }
-
-type KeyRow = { id: number; name: string; url: string | null; ajax_url: string | null; status: SiteStatus; login_user: string | null; public_key: string; private_key_enc: string }
-
-/**
- * A site with its encrypted key, for a `steps` method or a job. Read as the first step under the lock (`ctx.write`):
- * a steps method waits for a running backup before it looks at its arguments, like a `write` method.
- */
-function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null {
-  if (!canManage(actor)) return null
-  return sql.exec<KeyRow>('SELECT id, name, url, ajax_url, status, login_user, public_key, private_key_enc FROM sit_sites WHERE id = ?', id).toArray()[0] ?? null
-}
 
 type JobPayload = { log_as?: ActivityAction; actor?: string; then_sync?: boolean }
 /**

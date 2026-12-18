@@ -1,5 +1,5 @@
 <?php
-// Pengaturan > Jagawp: paste the connection code, see the connection.
+// Pengaturan > Jagawp: paste the connection code, see the connection, and turn maintenance mode off when the dashboard cannot.
 
 if (!defined('ABSPATH')) {
 	exit;
@@ -25,6 +25,10 @@ function jagawp_settings_page(): void
 		$notice = is_wp_error($result)
 			? ['error', $result->get_error_message()]
 			: ['success', 'Situs terhubung ke dashboard. Dashboard akan memeriksa koneksi dalam beberapa detik.'];
+	}
+	if (isset($_POST['jagawp_maintenance_off']) && check_admin_referer('jagawp_maintenance_off')) {
+		jagawp_maintenance_off();
+		$notice = ['success', 'Mode pemeliharaan dimatikan.'];
 	}
 	$connection = jagawp_connection();
 	?>
@@ -56,6 +60,15 @@ function jagawp_settings_page(): void
 				</p>
 				<?php submit_button($connection ? 'Hubungkan ulang' : 'Hubungkan'); ?>
 			</form>
+			<?php if (jagawp_maintenance()['on']) : ?>
+				<h2>Mode pemeliharaan</h2>
+				<p>Mode pemeliharaan sedang menyala: pengunjung melihat pesan pemeliharaan, administrator yang login melihat situs. Biasanya dimatikan dari dashboard Jagawp.</p>
+				<form method="post">
+					<?php wp_nonce_field('jagawp_maintenance_off'); ?>
+					<input type="hidden" name="jagawp_maintenance_off" value="1">
+					<?php submit_button('Matikan mode pemeliharaan', 'secondary', 'submit', false); ?>
+				</form>
+			<?php endif; ?>
 		<?php endif; ?>
 	</div>
 	<?php

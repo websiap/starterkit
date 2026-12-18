@@ -30,9 +30,9 @@ export async function enrollToken(c: Context<Env>) {
   }
 }
 
-/** The `:id` of a route (a site, a schedule): a positive integer, else null. */
-export function routeId(c: Context<Env>): number | null {
-  const id = c.req.param('id')
+/** A positive integer: the `:id` of a route (a site, a schedule) or another parameter (`user`), else null. */
+export function routeId(c: Context<Env>, name = 'id'): number | null {
+  const id = c.req.param(name)
   return id && /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null
 }
 export const siteId = routeId

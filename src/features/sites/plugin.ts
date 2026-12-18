@@ -1,7 +1,9 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { ActivityFilter, Actor, EnrollInput, IgnoreItem, ManageItem, ScheduleInput, UpdateItem } from './contract'
+import * as care from './care'
+import type { ActivityFilter, Actor, CleanupInput, EnrollInput, IgnoreItem, Maintenance, ManageItem, NewUser, ScheduleInput, UpdateItem, UsersQuery } from './contract'
 import * as schedules from './schedules'
 import * as sites from './server'
+import * as wpusers from './wpusers'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 
@@ -139,8 +141,8 @@ const plugin = definePlugin({
   serverApi: { prefix: '/api/connector' },
   // Connection codes live 30 minutes; a restored backup must not bring one back.
   rowlessTables: ['sit_enrollments'],
-  // The job queue (jobs.ts): every call to a site runs here (pings, syncs, updates, manage actions), except removal and WP Admin,
-  // whose answer the person waits for.
+  // The job queue (jobs.ts): every call to a site runs here (pings, syncs, updates, manage actions), except removal, WP Admin,
+  // maintenance mode, the cleanup, and WordPress users, whose answer the person waits for (live.ts).
   alarm: sites.runAlarm,
   rpc: {
     sitesList: read(({ sql }: RpcContext, actor: Actor) => sites.listSites(sql, actor)),
@@ -166,6 +168,12 @@ const plugin = definePlugin({
     sitesScheduleRemove: write(({ sql, storage }: RpcContext, actor: Actor, id: number) => schedules.removeSchedule(sql, storage, actor, id)),
     sitesManage: write(({ sql, storage }: RpcContext, actor: Actor, id: number, item: ManageItem) => sites.startManage(sql, storage, actor, id, item)),
     sitesLogin: steps((ctx: RpcContext, actor: Actor, id: number) => sites.loginSite(ctx, actor, id)),
+    sitesMaintenance: steps((ctx: RpcContext, actor: Actor, id: number, input: Maintenance) => care.setMaintenance(ctx, actor, id, input)),
+    sitesCleanup: steps((ctx: RpcContext, actor: Actor, id: number, input: CleanupInput, run: boolean) => care.cleanSite(ctx, actor, id, input, run)),
+    sitesWpUsers: steps((ctx: RpcContext, actor: Actor, id: number, query: UsersQuery) => wpusers.listWpUsers(ctx, actor, id, query)),
+    sitesWpUserAdd: steps((ctx: RpcContext, actor: Actor, id: number, input: NewUser) => wpusers.addWpUser(ctx, actor, id, input)),
+    sitesWpUserRole: steps((ctx: RpcContext, actor: Actor, id: number, userId: number, role: string) => wpusers.setWpUserRole(ctx, actor, id, userId, role)),
+    sitesWpUserDelete: steps((ctx: RpcContext, actor: Actor, id: number, userId: number, reassign: number) => wpusers.deleteWpUser(ctx, actor, id, userId, reassign)),
     sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),
   },
 })

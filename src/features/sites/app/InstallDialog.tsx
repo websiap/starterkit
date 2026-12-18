@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Download, Loader, Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { LOCALE } from '@/locale'
+import { useDebounced } from './useDebounced'
 
 // SPEC section 10: Pasang plugin and Pasang tema. The list comes from wordpress.org's directory through the dashboard
 // (`GET /api/wporg/search`: the site is never asked), and a choice queues one install job.
@@ -20,16 +21,6 @@ const compact = new Intl.NumberFormat(LOCALE, { notation: 'compact' })
 const oneDecimal = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 /** How long a list stays fresh in the browser; the dashboard keeps its own copy for longer. */
 const FRESH_MS = 5 * 60_000
-
-/** `value` after it has stopped changing for `ms`: a search is asked when typing pauses. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms)
-    return () => clearTimeout(timer)
-  }, [value, ms])
-  return debounced
-}
 
 /** What a result says beside its name: version, author, rating, and how many sites use it. */
 function details(result: WporgResult) {

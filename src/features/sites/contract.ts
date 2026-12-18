@@ -80,6 +80,21 @@ export const SITE_MESSAGES = {
   wporgDown: 'wordpress.org tidak menjawab. Coba lagi sebentar lagi.',
   badSchedule: 'Isi nama jadwal, pilih satu situs atau satu tag, hari, jam, zona waktu yang dikenal, dan minimal satu jenis pembaruan.',
   scheduleNotFound: 'Jadwal tidak ditemukan.',
+  badMaintenance: 'Isi judul (maksimal 100 karakter) dan pesan (maksimal 500 karakter) untuk pengunjung.',
+  cleanupIncomplete: 'Belum semua terhapus: waktu pembersihan habis. Jalankan lagi untuk sisanya.',
+  badCleanup: 'Pilih minimal satu hal untuk dibersihkan. Jumlah revisi yang disimpan antara 0 dan 1000.',
+  badUsersQuery: 'Pencarian, peran, atau halaman pengguna tidak valid.',
+  badNewUser: 'Isi username, email, dan peran pengguna baru.',
+  badUserChange: 'Pilih peran yang akan dipakai pengguna ini.',
+  badReassign: 'Pilih pengguna lain yang akan menerima konten pengguna ini.',
+  lastAdmin: 'Minimal harus ada satu administrator.',
+  userExists: 'Username ini sudah dipakai di situs.',
+  emailExists: 'Email ini sudah dipakai pengguna lain di situs.',
+  badLogin: 'Username tidak valid. Pakai huruf, angka, dan karakter . - _ @ saja.',
+  badEmail: 'Alamat email tidak valid.',
+  badRole: 'Peran ini tidak ada di situs.',
+  noUser: 'Pengguna ini sudah tidak ada di situs. Muat ulang daftar.',
+  noReassign: 'Pengguna tujuan sudah tidak ada di situs. Pilih pengguna lain.',
 } as const
 
 /** Why the rest of a site's items were cancelled (SPEC section 7). */
@@ -195,6 +210,8 @@ export type Snapshot = {
   /** How many translation updates are waiting. */
   translations: number
   admins: string[]
+  /** Maintenance mode (SPEC section 10); off, with the default words, from a connector that does not say. */
+  maintenance: Maintenance
 }
 
 export type UpdateKind = 'plugin' | 'theme' | 'translation' | 'core' | 'connector'
@@ -273,16 +290,23 @@ export function parseSnapshot(value: unknown): Snapshot | null {
   const v = value as Record<string, unknown>
   const wp = short(v.wp, 60), php = short(v.php, 60), db = short(v.db, 200) ?? '', connector = short(v.connector, 60)
   if (!wp || !php || !connector || typeof v.file_mods !== 'boolean') return null
-  if (!Array.isArray(v.plugins) || !Array.isArray(v.themes) || !Array.isArray(v.admins)) return null
-  if (v.plugins.length > LIST_MAX || v.themes.length > LIST_MAX || v.admins.length > LIST_MAX) return null
+  if (!Array.isArray(v.plugins) || !Array.isArray(v.themes)) return null
+  if (v.plugins.length > LIST_MAX || v.themes.length > LIST_MAX) return null
   const plugins = v.plugins.map(parseComponent), themes = v.themes.map(parseComponent)
-  const admins = v.admins.map(a => short(a, 60))
-  if (plugins.includes(null) || themes.includes(null) || admins.some(a => !a)) return null
+  const admins = parseAdmins(v.admins)
+  if (plugins.includes(null) || themes.includes(null) || !admins) return null
   const core = v.core === null ? null : short(v.core, 60)
   if (core === null && v.core !== null) return null
   if (!Number.isSafeInteger(v.translations) || (v.translations as number) < 0) return null
   return { wp, php, db, connector, self_update: v.self_update === true, file_mods: v.file_mods, plugins: plugins as Component[], themes: themes as Component[],
-    core: core || null, translations: v.translations as number, admins: admins as string[] }
+    core: core || null, translations: v.translations as number, admins, maintenance: readMaintenance(v.maintenance) }
+}
+
+/** The logins of a site's administrators, as `state` and every change of a WordPress user list them. */
+export function parseAdmins(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > LIST_MAX) return null
+  const admins = value.map(a => short(a, 60))
+  return admins.some(a => !a) ? null : admins as string[]
 }
 
 /**
@@ -534,7 +558,7 @@ export const WPORG_SLUG = /^[a-z0-9][a-z0-9_-]{0,99}$/
 /** A release's version as wordpress.org lists it (`trunk`, its development version, is not one). */
 export const isReleaseVersion = (version: string) => /^[0-9A-Za-z][0-9A-Za-z._+-]{0,59}$/.test(version) && version.toLowerCase() !== 'trunk'
 
-/** The first connector that answers `manage`. */
+/** The first connector that answers `manage`, and the maintenance, cleanup, and users commands: all of them are new in 0.3.0. */
 export const MANAGE_MIN = '0.3.0'
 export const manageSupported = (snapshot: Pick<Snapshot, 'connector'>) => compareVersions(snapshot.connector, MANAGE_MIN) >= 0
 
@@ -629,7 +653,8 @@ export const ACTIVITY_ACTIONS = [
   'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector',
   'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema',
   'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan',
-  'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal', 'Hapus situs',
+  'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal',
+  'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 
@@ -673,4 +698,133 @@ export function filterSites(sites: Site[], filter: SiteFilter): Site[] {
     && (!filter.status || site.status === filter.status)
     && (!tag || site.tags.some(t => t.toLowerCase() === tag))
     && (!filter.updates || !!site.updates))
+}
+
+// Perawatan and Pengguna (SPEC section 10): what the connector's `maintenance`, `cleanup`, and WordPress user commands take and
+// answer (wordpress/jagawp-connector/includes/{maintenance,cleanup,users}.php). The Worker checks both what it sends and what a
+// site answers: a site is outside the trust boundary.
+
+/** Characters, as PHP's `mb_strlen` counts them. */
+const chars = (text: string) => [...text].length
+
+export const MAINTENANCE_LIMITS = { title: 100, message: 500 } as const
+/** What a visitor sees until someone writes other words; the connector has the same ones. */
+export const MAINTENANCE_DEFAULTS = { title: 'Sedang dalam pemeliharaan', message: 'Situs sedang dalam pemeliharaan. Silakan kembali beberapa saat lagi.' } as const
+/** The switch of maintenance mode with the words visitors see. The words are kept while it is off. */
+export type Maintenance = { on: boolean; title: string; message: string }
+
+/** A switch as a request asks for it and as the connector answers it: yes or no, and a title and message within the limits. */
+export function parseMaintenance(value: unknown): Maintenance | null {
+  if (!value || typeof value !== 'object') return null
+  const { on, title, message } = value as Record<string, unknown>
+  if (typeof on !== 'boolean' || typeof title !== 'string' || typeof message !== 'string') return null
+  const heading = title.trim(), body = message.trim()
+  return heading && chars(heading) <= MAINTENANCE_LIMITS.title && body && chars(body) <= MAINTENANCE_LIMITS.message ? { on, title: heading, message: body } : null
+}
+
+/** The switch as a snapshot says it. A connector that does not say, and a snapshot stored before maintenance mode existed, mean off with the default words. */
+export const readMaintenance = (value: unknown): Maintenance => parseMaintenance(value) ?? { on: false, ...MAINTENANCE_DEFAULTS }
+
+/** The most revisions of each post a cleanup may keep. */
+export const CLEANUP_KEEP_MAX = 1000
+/** What a cleanup looks at: the revisions beyond the newest `revisions` of each post (null leaves them alone), expired transients, spam comments. */
+export type CleanupInput = { revisions: number | null; transients: boolean; spam: boolean }
+export type CleanupCounts = { revisions: number; transients: number; spam: number }
+/** What a count or a run answers. `complete` is false when a run stopped at its time budget: running it again goes on. */
+export type CleanupResult = CleanupCounts & { complete: boolean }
+
+export function parseCleanupInput(value: unknown): CleanupInput | null {
+  if (!value || typeof value !== 'object') return null
+  const { revisions, transients, spam } = value as Record<string, unknown>
+  if (typeof transients !== 'boolean' || typeof spam !== 'boolean') return null
+  if (revisions !== null && (!Number.isInteger(revisions) || (revisions as number) < 0 || (revisions as number) > CLEANUP_KEEP_MAX)) return null
+  return revisions === null && !transients && !spam ? null : { revisions: revisions as number | null, transients, spam }
+}
+
+/** The same from a query string (`revisions=5&transients=1&spam=1`): a count is a GET. */
+export function parseCleanupQuery(get: (name: string) => string | null): CleanupInput | null {
+  const keep = get('revisions')
+  if (keep && !/^\d{1,4}$/.test(keep)) return null
+  return parseCleanupInput({ revisions: keep ? Number(keep) : null, transients: get('transients') === '1', spam: get('spam') === '1' })
+}
+
+/** A connector's count or run: three numbers and whether it is done. */
+export function parseCleanupResult(value: unknown): CleanupResult | null {
+  if (!value || typeof value !== 'object') return null
+  const { revisions, transients, spam, complete } = value as Record<string, unknown>
+  const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0 ? n as number : null
+  const [r, t, s] = [count(revisions), count(transients), count(spam)]
+  return r === null || t === null || s === null || typeof complete !== 'boolean' ? null : { revisions: r, transients: t, spam: s, complete }
+}
+
+/** The numbers of the kinds that were asked for, as a sentence part: "12 revisi, 3 transient, 5 komentar spam". */
+export function cleanupText(counts: CleanupCounts, input: CleanupInput): string {
+  return [input.revisions !== null && `${counts.revisions} revisi`, input.transients && `${counts.transients} transient`, input.spam && `${counts.spam} komentar spam`]
+    .filter(Boolean).join(', ')
+}
+
+export const USERS_PER_PAGE = 20
+/** A WordPress user as the site's connector lists them. `posts` counts what they wrote, in the kinds WordPress's admin lists. */
+export type WpUser = { id: number; login: string; name: string; email: string; roles: string[]; registered: string | null; posts: number }
+export type WpRole = { key: string; name: string }
+export type WpUsers = { users: WpUser[]; total: number; roles: WpRole[] }
+export type UsersQuery = { search: string; role: string; page: number; per_page: number }
+
+/** The list's query string: all optional, within what the connector accepts. */
+export function parseUsersQuery(get: (name: string) => string | null): UsersQuery | null {
+  const search = (get('search') ?? '').trim(), role = get('role') ?? '', page = get('page') ?? '1', perPage = get('per_page') ?? String(USERS_PER_PAGE)
+  if (chars(search) > 60 || !/^[A-Za-z0-9_-]{0,60}$/.test(role) || !/^[1-9]\d{0,4}$/.test(page) || !/^[1-9]\d{0,2}$/.test(perPage) || Number(perPage) > 100) return null
+  return { search, role, page: Number(page), per_page: Number(perPage) }
+}
+
+function parseWpUser(value: unknown): WpUser | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const login = short(v.login, 60), name = short(v.name, 250), email = short(v.email, 100)
+  const registered = v.registered === null ? null : short(v.registered, 30)
+  if (!Number.isSafeInteger(v.id) || (v.id as number) < 1 || !login || name === null || email === null || (registered === null && v.registered !== null)) return null
+  if (!Array.isArray(v.roles) || v.roles.length > 20 || v.roles.some(role => !short(role, 60)) || !Number.isSafeInteger(v.posts) || (v.posts as number) < 0) return null
+  return { id: v.id as number, login, name, email, roles: v.roles as string[], registered, posts: v.posts as number }
+}
+
+/** A page of users as the connector answers it; null when anything is malformed. */
+export function parseWpUsers(value: unknown): WpUsers | null {
+  if (!value || typeof value !== 'object') return null
+  const { users, total, roles } = value as Record<string, unknown>
+  if (!Array.isArray(users) || users.length > 100 || !Array.isArray(roles) || roles.length > 200 || !Number.isSafeInteger(total) || (total as number) < 0) return null
+  const list = users.map(parseWpUser)
+  const kinds = roles.map((role): WpRole | null => {
+    const key = short((role as Record<string, unknown> | null)?.key, 60), name = short((role as Record<string, unknown> | null)?.name, 100)
+    return key && name !== null ? { key, name: name || key } : null
+  })
+  return list.includes(null) || kinds.includes(null) ? null : { users: list as WpUser[], total: total as number, roles: kinds as WpRole[] }
+}
+
+/** A user to add: a login and an email (WordPress checks them), and the key of one of the site's roles. */
+export type NewUser = { login: string; email: string; role: string }
+const ROLE_KEY = /^[A-Za-z0-9_-]{1,60}$/
+
+export function parseNewUser(value: unknown): NewUser | null {
+  if (!value || typeof value !== 'object') return null
+  const { login, email, role } = value as Record<string, unknown>
+  const name = typeof login === 'string' ? login.trim() : '', address = typeof email === 'string' ? email.trim() : ''
+  return name && chars(name) <= 60 && address && chars(address) <= 100 && typeof role === 'string' && ROLE_KEY.test(role) ? { login: name, email: address, role } : null
+}
+
+/** The role in a request to change one. */
+export function parseRoleInput(value: unknown): string | null {
+  const role = value && typeof value === 'object' ? (value as Record<string, unknown>).role : null
+  return typeof role === 'string' && ROLE_KEY.test(role) ? role : null
+}
+
+/** What the dashboard tells the page after adding, changing, or deleting a user: who, and whether WordPress sent the new user's email. */
+export type UserChange = { id: number; login: string; mailed: boolean; reassigned_to: string | null }
+
+/** A connector's answer to a change of users: who, whether the new user's email was sent, who took the posts, and the administrators now. */
+export function parseUserChange(value: unknown): (UserChange & { admins: string[] | null }) | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const login = short(v.login, 60)
+  if (!Number.isSafeInteger(v.id) || (v.id as number) < 1 || !login) return null
+  return { id: v.id as number, login, mailed: v.mailed === true, reassigned_to: short(v.reassigned_to, 60) || null, admins: parseAdmins(v.admins) }
 }

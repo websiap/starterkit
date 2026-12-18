@@ -3,7 +3,8 @@
 // connector's side of enrolment and TC-07 (after a reconnection the old key no longer works), TC-26 (activate,
 // deactivate, and delete work, the connector refuses what it must protect, and an install or a rollback refuses before any
 // download what it must refuse), and TC-32 (the connector installs only a zip with the hash the signed command carries). The
-// downloads of an install, and TC-27's previous version, are in tests/updates.ts. Run: bun run connector:test
+// downloads of an install, and TC-27's previous version, are in tests/updates.ts; users, maintenance mode, and cleanup (TC-29 to
+// TC-31) are in tests/care.ts. Run: bun run connector:test
 // It leaves the local site disconnected, with the worktree's connector.
 import { buildCommand } from '../../../src/features/sites/protocol'
 import { connectorFiles, connectorVersion, sha256, zipConnector } from '../build'

@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { BellOff, Bell, History, Loader, Plus, Power, PowerOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  CONNECTOR_FILE, connectorUpdate, manageAction, MANAGE_ACTIVITY, manageRefusal, manageSupported, SITE_MESSAGES,
+  CONNECTOR_FILE, manageAction, MANAGE_ACTIVITY, manageRefusal, manageSupported, SITE_MESSAGES,
   type ActivityEntry, type Component, type ComponentItem, type Ignore, type IgnoreItem, type ManageItem, type ManageKind, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
@@ -12,9 +11,9 @@ import { Button } from '@/ui/components/button'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { RowActions, type RowAction } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
-import { CONNECTOR_ZIP } from './format'
 import { IgnoreDialog, unignore } from './IgnoreDialog'
 import { InstallDialog } from './InstallDialog'
+import { OldConnector } from './OldConnector'
 
 // SPEC section 10: the site page's Plugin & tema tab, from the last sync. An action is one job; it is hidden when the
 // snapshot says it cannot be done (`manageRefusal`, the same rule the dashboard and the connector enforce). The previous
@@ -99,11 +98,7 @@ export function ComponentsTab({ site, snapshot, ignores }: { site: Site; snapsho
   const dialog = asking && confirmation(asking.item, asking.component)
 
   return <div className="space-y-4">
-    {!supported && <p className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
-      Connector Jagawp di situs ini ({snapshot.connector}) belum bisa mengelola plugin dan tema. {connectorUpdate(snapshot) === 'self'
-        ? <>Perbarui connector dulu lewat <Link className="font-medium text-primary underline underline-offset-4" to={`/app/pembaruan?sites=${site.id}`}>Pembaruan</Link>.</>
-        : <>Perbarui sekali secara manual: <a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>unduh connector</a>, lalu pasang lewat Plugin › Tambah Baru › Unggah Plugin (langkahnya ada di tab Pembaruan).</>}
-    </p>}
+    {!supported && <OldConnector site={site} snapshot={snapshot} what="mengelola plugin dan tema" />}
     {supported && site.busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="size-4 animate-spin" />Situs sedang mengerjakan tugas. Tindakan bisa dipilih lagi setelah selesai.</p>}
     {supported && !connected && <p className="text-sm text-muted-foreground">Tindakan tersedia setelah situs terhubung dan tidak dijeda.</p>}
     {supported && connected && !snapshot.file_mods && <p className="text-sm text-muted-foreground">{SITE_MESSAGES.fileMods} Plugin dan tema tidak bisa dipasang, dihapus, atau dikembalikan ke versi lama dari dashboard.</p>}
