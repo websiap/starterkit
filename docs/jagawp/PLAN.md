@@ -1,6 +1,6 @@
 # Jagawp: build plan
 
-Status: phase 1, in progress (2026-12-17). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 2, in progress (2026-12-18); phase 1's trial runs alongside. Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 Every phase ends with a version that can be deployed and used. Phase 1 alone replaces the daily round of logging in to each site to update it. Later phases can stop or change order, except where "Needs" says otherwise.
 
@@ -60,7 +60,7 @@ Exit: the user's sites are connected, and a week's updates were done from Jagawp
 
 ### 2. Monitoring (0.2)
 
-- [ ] Check WPVulnerability's terms and request limits.
+- [x] Check WPVulnerability's terms and request limits.
 - [ ] `monitor` plugin: daily sync, uptime checks, incidents, daily totals, site page panel.
 - [ ] Alerts: Telegram (copy server-manager's `alerts`) and email (the starter's `enqueueMail`), with a switch per kind.
 - [ ] Vulnerability cache, version comparison, **Kerentanan** page with **Perbarui**.
@@ -132,3 +132,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 - 2026-12-18: Released `jagawp/v0.1.0` at 82f320dbab (user's request, before the trial so the app can be installed): `src/project/installer.json` gives the catalog title and description; the package built locally (283 KiB Worker, connector zip included) and its `release.json` carries both. No GitHub Release, no deploy. The trial (step 10) is still open: 0.1.0 has not yet connected a real site end to end.
 - 2026-12-18: Released `jagawp/v0.1.1` at bc5ca6408f (user's request). 0.1.0's package had no connector zip, so `/connector/jagawp-connector.zip` answered 404 on an installed Worker: the starter's `scripts/release.ts` runs `vite build` itself, without the `prebuild` that built the zip, in a clean checkout. The zip is now also built by `postinstall`, which the Release workflow's `bun install` runs; checked in a clean clone and in the workflow's log. The local 0.1.0 package had looked right only because of an old zip left in `public/connector/`.
 - 2026-12-18: Trial: on the user's install of 0.1.1, the site Dakwah ID updated ACF PRO 6.8.12 → 6.8.13.1 from a batch (home page checked before and after, item done). This is the ACF PRO check left over from phase 0: a premium plugin's update shows in the snapshot and installs through `admin-ajax.php`. The proof plugin's check is no longer needed.
+- 2026-12-18: Phase 2 started (user) while phase 1's trial goes on. Step 1: WPVulnerability checked (license, FAQ, and live answers for a plugin, a premium plugin, a theme, core, and an unknown slug); the facts are in SPEC section 9, and the open question is closed. ACF PRO is known to the database.

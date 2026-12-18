@@ -147,6 +147,7 @@ Rules:
 - **Uptime**: opens the home page every 5 minutes (choices per site: 5, 15, 30, 60 minutes, off). An optional keyword must appear in the page. Two failures in a row, the second about a minute later, open an incident; one success closes it. A paused site is not checked.
 - The site page shows uptime for 7 and 30 days, average response time, and incidents. Checks run from Cloudflare only, so they say "up or down", not from which country.
 - **Vulnerabilities**: installed versions are compared with the free WPVulnerability database (`wpvulnerability.net`), one request per component, cached 24 hours. Only the component's slug is sent. The page **Kerentanan** shows component, sites, severity, and the version that fixes it, with **Perbarui**. A component the database does not know is shown as "Tidak ada data", never as safe.
+- WPVulnerability (checked 2026-12-18): data under CC0 1.0, commercial use allowed, no key for the per-component endpoints, attribution voluntary ("Vulnerability data from WPVulnerability." in the page's footer). No hard rate limit; the FAQ asks for local caching and calls more than 5,000 calls a day heavy. Jagawp asks once per distinct component and version a day, so 50 sites stay far below that. Endpoints: `https://www.wpvulnerability.net/plugin/<slug>/`, `/theme/<slug>/`, `/core/<version>/`. A plugin or theme answer lists every known vulnerability with `operator` (`min_version`, `min_operator`, `max_version`, `max_operator` among `lt`, `le`, `ge`, `gt`, and `unfixed`) and `impact.cvss3.severity`; Jagawp compares the installed version itself. The core answer already lists only the vulnerabilities of that version, without `operator`. An unknown slug answers 200 with `name: null` ("Tidak ada data"); a known component without vulnerabilities has a `name` and `vulnerability: null`.
 - **Alerts** by Telegram and email: site down and back up, connection lost, new vulnerability. Each kind can be turned off. One alert per event, no repeats.
 
 ## 10. Managing a site (0.3)
@@ -199,7 +200,7 @@ Target: 50 sites on the Free plan. Durable Object limits are 100,000 requests an
 
 ## Open questions
 
-- WPVulnerability's terms and request limits are not checked yet. Blocks the vulnerability part of 0.2 only.
+- None.
 
 ## Acceptance
 
