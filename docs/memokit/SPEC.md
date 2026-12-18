@@ -1,8 +1,8 @@
 # Memokit: requirements and design
 
-Status: draft (2026-12-18).
+Status: approved by the user on 2026-12-19.
 
-Memokit is a personal long-term semantic memory engine for AI agents (Claude, Cursor, Codex, and any MCP client) running on Cloudflare Workers Free Plan. It lets one owner store, organize, search, and maintain memories and Markdown knowledge across sessions and devices via Remote MCP (`/mcp`), an optional HTTP API, and a web dashboard. Its behaviour is inspired by Uteke (`codecoradev/uteke`), redesigned as a Cloudflare-native personal app on `websiap-starterkit`.
+Memokit is a personal long-term semantic memory engine for AI agents (Claude, Cursor, Codex, and any MCP client) running on Cloudflare Workers Free Plan. It lets one owner store, organize, search, and maintain memories and Markdown knowledge across sessions and devices via Remote MCP (`/mcp`), a personal HTTP API, and a web dashboard. Its behaviour is inspired by Uteke (`codecoradev/uteke`), redesigned as a Cloudflare-native personal app on `websiap-starterkit`.
 
 Companions: [`PLAN.md`](PLAN.md) (build order) and [`HANDOFF.md`](HANDOFF.md) (current state). This file wins on any disagreement.
 
@@ -21,7 +21,7 @@ In scope:
 - **Relationship graph & time-travel**: typed directed edges between memories (`supersedes`, `contradicts`, `references`, `similar_to`) with backlinks, plus point-in-time recall (`at` timestamp via `valid_from`/`valid_to`).
 - **Maintenance (Dream Cycle) & deferred vector sync**: scheduled via Durable Object `alarm` and triggerable manually — batch-sync pending vectors to Vectorize, refresh decay scores, rebuild wikilinks/backlinks, and report orphans and near-duplicate candidates.
 - **Import / Export**: full JSONL export and import (memories, spaces, documents, edges, tombstones); vectors rebuild asynchronously.
-- **Personal HTTP API & API keys**: optional `serverApi` REST endpoints (`/api/v1/memokit/...`) authenticated with revocable personal API keys (`read` or `write` scope) for scripts, CLI wrappers, and agent shell hooks.
+- **Personal HTTP API & API keys**: MVP `serverApi` REST endpoints (`/api/v1/memokit/...`) authenticated with revocable personal API keys (`read` or `write` scope) for scripts, CLI wrappers, and agent shell hooks.
 - **Web dashboard**: combined `/app` + `/admin` SPA (`areas: 'combined'`) to browse, search, edit, pin, organize spaces/documents, inspect graph/orphans, manage tombstones, API keys, MCP connections, and vector index health.
 
 Reused from the starter and existing `usecase/*` branches:
@@ -125,7 +125,7 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 ### 3.7 `mk_vectors` & `mk_vector_deletes` (rowless tables)
 - Listed in `rowlessTables` so backups stay compact and restores rebuild vectors cleanly.
 - `mk_vectors`: `vector_id TEXT PRIMARY KEY` (`m:<id>` or `c:<id>`), `user_id INTEGER NOT NULL`, `space_id INTEGER`, `entity_type TEXT NOT NULL` (`memory` | `chunk`), `entity_id INTEGER NOT NULL`, `content_hash TEXT NOT NULL`, `indexed_at INTEGER NOT NULL`.
-- `mk_vector_deletes`: `vector_id TEXT PRIMARY KEY`, `queued_at INTEGER NOT NULL`.
+- `mk_vector_deletes`: `vector_id TEXT PRIMARY KEY`, `queued_at INTEGER NOT NULL`, `user_id INTEGER NOT NULL` for owner-specific pending counts, retained until remote deletion even after account removal.
 
 ### 3.8 `mk_api_keys` (rowless table)
 - `id INTEGER PRIMARY KEY AUTOINCREMENT`
@@ -140,6 +140,7 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 
 ### 3.9 `mk_maintenance_runs` (rowless table)
 - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+- `user_id INTEGER REFERENCES users(id) ON DELETE CASCADE` (owner-scoped run history)
 - `kind TEXT NOT NULL` (`vector_sync` | `dream_cycle`)
 - `status TEXT NOT NULL` (`ok` | `error`)
 - `summary_json TEXT NOT NULL`
@@ -157,7 +158,7 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 - Invalid `memory_type`: `Tipe memori tidak valid.`
 - Invalid `importance` (outside `0`–`1`): `Nilai kepentingan harus antara 0 sampai 1.`
 - Too many tags (>20) or invalid tag length: `Maksimal 20 tag, masing-masing 1–40 karakter.`
-- **Privacy filter**: before saving or embedding, scan `content` for known secret patterns (OpenAI/Anthropic/GitHub/Cloudflare/AWS keys, `Bearer` tokens, private key headers, `.env` `SECRET`/`PASSWORD`/`TOKEN` assignments).
+- **Privacy filter**: before saving, indexing or embedding, scan user text on all paths (including documents, MCP, API and import) for known secret patterns (OpenAI/Anthropic/GitHub/Cloudflare/AWS keys, `Bearer` tokens, private key blocks, `.env` `SECRET`/`PASSWORD`/`TOKEN` assignments).
   - In `mask` mode (default, admin setting `memokit.privacyMode`): replace matched secret with `[RAHASIA_DISEMBUNYIKAN]` and record `redacted: true` in the response.
   - In `strict` mode: reject the write with `400` and `Memori ditolak karena mengandung rahasia atau kunci API.`
 - **Tombstone check**: normalize content (lowercase, NFKC, collapse whitespace, strip punctuation) and hash with SHA-256. If a tombstone exists for `(user_id, normalized_hash)`, refuse create/update/import with `409`: `Memori ini pernah ditolak dan ada di Daftar Tolak. Hapus dari Daftar Tolak terlebih dahulu jika ingin menyimpannya lagi.`
@@ -242,7 +243,7 @@ Memokit uses the starter's `src/features/mcp/` plugin (`/mcp`, OAuth 2.0 + PKCE,
   4. Runs pending vector sync.
 - **Export / Import (JSONL)**:
   - `GET /api/memokit/export`: streams NDJSON containing spaces, memories, documents, edges, and tombstones owned by the user.
-  - `POST /api/memokit/import`: validates and imports NDJSON up to 512 KiB per request (starter body limit), respecting privacy filter and tombstones; skips duplicates by `normalized_hash` and queues imported items for vector sync.
+  - `POST /api/memokit/import`: accepts `{ "jsonl": "..." }` with one `{ "type": "memory", "data": { ... } }` record per line. The starter limits the entire request to 512 KiB. Import skips duplicates by normalized hash, filters secrets, queues new items for vector sync, and rejects the batch on a blocked memory (409).
 
 **Rules & Indonesian error messages**:
 - Malformed JSONL line on import: `Baris impor ke-{line} tidak valid.`
@@ -265,18 +266,12 @@ Memokit uses the starter's `src/features/mcp/` plugin (`/mcp`, OAuth 2.0 + PKCE,
 
 1. **Product name is `Memokit`, Worker name `memokit`, Durable Object class `MemokitDb`** (user, 2026-12-18).
 2. **Personal single-owner focus**: designed primarily for one person across multiple AI agents, hosted on Cloudflare Workers Free Plan (user, 2026-12-18).
-3. **Combined `/app` + `/admin` sidebar (`areas: 'combined'`) and disable starter `notes` and `mail` plugins** — proposed, not confirmed.
-4. **Embedding model `@cf/google/embeddinggemma-2` at 256 dimensions (Matryoshka) with Cloudflare Vectorize and automatic FTS5 fallback** — proposed, not confirmed (proven in `usecase/feedback` and `usecase/sapabot`).
-5. **Privacy filter defaults to `mask` mode** (secrets replaced with `[RAHASIA_DISEMBUNYIKAN]` rather than rejecting the whole memory), changeable to `strict` in Settings — proposed, not confirmed.
-6. **Spaces instead of multi-user Rooms** — proposed, not confirmed.
-7. **Defer raw capture queue + LLM extraction to Later** so the MVP has zero external LLM API key dependency — proposed, not confirmed.
-
-## Open questions
-
-1. **Starter plugins & layout (Decision 3)**: Is `areas: 'combined'` (one sidebar for everything) and disabling `notes` + `mail` what you want?
-2. **Privacy filter default (Decision 5)**: Should detected secrets be masked automatically (`mask`) or rejected (`strict`) by default?
-3. **Vectorize & Workers AI (Decision 4)**: Do you plan to deploy with Cloudflare Workers AI + Vectorize enabled (requires creating the Vectorize index on deploy, as in `feedback`/`sapabot`), or start FTS5-only first?
-4. **Personal HTTP API keys (Section 11)**: Do you want `/api/v1/memokit` with Bearer API keys in the first build (for CLI/scripts), or is OAuth `/mcp` + Web UI enough for MVP?
+3. **Combined `/app` + `/admin` sidebar (`areas: 'combined'`), disable `notes` and `mail`** (user, 2026-12-19).
+4. **Enable Workers AI `@cf/google/embeddinggemma-2` at 256 dimensions and Vectorize for MVP**, with automatic FTS5 fallback and asynchronous indexing of changed content (user, 2026-12-19).
+5. **Default to `mask`**, returning `redacted: true` when a secret is masked. Allow `strict` in Settings (user, 2026-12-19).
+6. **Spaces instead of multi-user Rooms** (user, 2026-12-19).
+7. **Defer raw capture queue + LLM extraction to Later** (user, 2026-12-19).
+8. **Include scoped personal HTTP API keys in MVP** alongside OAuth MCP and the dashboard. Share business rules across all three (user, 2026-12-19).
 
 ## 13. Acceptance
 

@@ -1,0 +1,12 @@
+{
+  "title": "Memokit",
+  "description": "Simpan memori dan dokumen pribadi, telusuri relasinya, dan temukan kembali informasi melalui pencarian semantik, MCP, atau API.",
+  "vectorize": [{
+    "binding": "VECTORS", "dimensions": 256, "metric": "cosine",
+    "metadataIndexes": [
+      { "propertyName": "user_id", "indexType": "number" },
+      { "propertyName": "space_id", "indexType": "number" },
+      { "propertyName": "entity_type", "indexType": "string" }
+    ]
+  }]
+}

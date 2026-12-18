@@ -1,0 +1,167 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setVectorStoreDouble, type VectorStore } from './vectors'
+import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { dumpChunks } from '@/features/backup/dump'
+
+const main = () => env.DB.get(env.DB.idFromName('main'))
+const sql = <T,>(run: (db: SqlStorage) => T) => runInDurableObject(main(), (_, state) => run(state.storage.sql))
+const synonyms: Record<string, string> = { printer: 'pencetak' }
+const words = (text: string) => text.replace(/^task: search result \| query: /, '').replace(/^title: .*? \| text: /, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+function embedding(text: string): number[] {
+  const vector = new Array<number>(256).fill(0)
+  for (const word of words(text)) {
+    const canonical = synonyms[word] ?? word
+    let hash = 0
+    for (const char of canonical) hash = (hash * 31 + char.charCodeAt(0)) % vector.length
+    vector[hash]! += 1
+  }
+  const norm = Math.hypot(...vector) || 1
+  return vector.map(value => value / norm)
+}
+
+function fakeStore() {
+  const vectors = new Map<string, { values: number[]; user_id: number; space_id: number | null }>()
+  const events: string[] = []
+  let broken = false
+  const store: VectorStore = {
+    async embed(texts) {
+      if (broken) throw new Error('Workers AI unavailable')
+      return texts.map(embedding)
+    },
+    async upsert(items) {
+      events.push('upsert')
+      for (const item of items) vectors.set(item.id, { values: item.values, user_id: item.user_id, space_id: item.space_id })
+    },
+    async remove(ids) {
+      events.push('remove')
+      for (const id of ids) vectors.delete(id)
+    },
+    async query(values, userId, spaceId, topK) {
+      if (broken) throw new Error('Vectorize unavailable')
+      return [...vectors].filter(([, item]) => item.user_id === userId && (spaceId === undefined || item.space_id === spaceId))
+        .map(([id, item]) => ({ id, score: item.values.reduce((sum, value, index) => sum + value * values[index]!, 0) }))
+        .filter(match => match.score > 0).sort((a, b) => b.score - a.score).slice(0, topK)
+    },
+  }
+  setVectorStoreDouble(store)
+  return { vectors, events, fail(value: boolean) { broken = value } }
+}
+
+afterEach(() => setVectorStoreDouble(null))
+
+async function setup() {
+  const { cookie, user } = await bootstrapAdmin()
+  return { cookie, user }
+}
+async function createMemory(cookie: string, content: string) {
+  const response = await call('/api/memokit/memories', { method: 'POST', cookie, body: { content } })
+  expect(response.status).toBe(201)
+  return response.json<{ id: number; content: string }>()
+}
+async function sync(cookie: string) {
+  const response = await call('/api/memokit/sync', { method: 'POST', cookie, body: {} })
+  expect(response.status).toBe(200)
+  return response.json<{ upserted: number; deleted: number }>()
+}
+
+describe('Memokit semantic search and maintenance', () => {
+  it('TC-05 fuses FTS and vector rankings and falls back to FTS when bindings fail', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    const semantic = await createMemory(cookie, 'Pencetak termal perlu pairing Bluetooth sebelum digunakan.')
+    const keyword = await createMemory(cookie, 'Printer gagal ditemukan setelah pembaruan aplikasi.')
+    await sync(cookie)
+
+    const response = await call('/api/memokit/recall', { method: 'POST', cookie, body: { query: 'printer', limit: 10 } })
+    expect(response.status).toBe(200)
+    const hybrid = await response.json<{ mode: string; items: { id: number }[] }>()
+    expect(hybrid.mode).toBe('hybrid')
+    expect(hybrid.items[0]?.id).toBe(keyword.id)
+    expect(hybrid.items.map(item => item.id)).toContain(semantic.id)
+    expect(hybrid.items.map(item => item.id)).toContain(keyword.id)
+
+    store.fail(true)
+    const fallback = await call('/api/memokit/recall', { method: 'POST', cookie, body: { query: 'printer', limit: 10 } })
+    expect(await fallback.json()).toMatchObject({ mode: 'fts', items: [{ id: keyword.id }] })
+  })
+
+  it('TC-12 removes stale vectors before upserts and serializes simultaneous syncs', async () => {
+    const { cookie, user } = await setup()
+    const store = fakeStore()
+    const old = await createMemory(cookie, 'Delete this indexed memory.')
+    await sync(cookie)
+    expect(store.vectors.has(`m:${old.id}`)).toBe(true)
+    await call(`/api/memokit/memories/${old.id}`, { method: 'DELETE', cookie })
+    const replacement = await createMemory(cookie, 'Index this replacement memory.')
+
+    store.events.length = 0
+    const results = await Promise.all([sync(cookie), sync(cookie)])
+    expect(results.reduce((total, result) => total + result.deleted, 0)).toBe(1)
+    expect(results.reduce((total, result) => total + result.upserted, 0)).toBeGreaterThan(0)
+    expect(store.events.indexOf('remove')).toBeGreaterThanOrEqual(0)
+    expect(store.events.indexOf('upsert')).toBeGreaterThan(store.events.indexOf('remove'))
+    expect(store.vectors.has(`m:${old.id}`)).toBe(false)
+    expect(store.vectors.has(`m:${replacement.id}`)).toBe(true)
+
+    const dump = await sql(db => [...dumpChunks(db, { appName: 'Memokit', username: 'owner', now: new Date() })].join(''))
+    expect(dump).toContain('INSERT INTO "mk_memories"')
+    expect(dump).not.toMatch(/INSERT INTO "mk_(vectors|vector_deletes|api_keys|maintenance_runs)"/)
+    const status = await call('/api/memokit/status', { cookie })
+    expect(await status.json()).toMatchObject({ pending: 0, indexed: 1 })
+    expect(await sql(db => db.exec<{ n: number }>('SELECT count(*) n FROM mk_vectors WHERE user_id=?', user.id).one().n)).toBe(1)
+  })
+
+  it('runs queued indexing and daily maintenance from the alarm without re-embedding unchanged content', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const store = fakeStore()
+    const memory = await createMemory(cookie, 'Delayed maintenance')
+    const scheduled = await runInDurableObject(main(), async (instance, state) => {
+      const alarm = await state.storage.getAlarm()
+      await instance.alarm()
+      return alarm
+    })
+    expect(scheduled).not.toBeNull()
+    expect(store.vectors.has(`m:${memory.id}`)).toBe(true)
+    expect(await sql(db => db.exec("SELECT status FROM mk_maintenance_runs WHERE kind='dream_cycle'").one().status)).toBe('ok')
+    await call(`/api/memokit/memories/${memory.id}`, { cookie, method: 'PATCH', body: { pinned: true } })
+    expect(await sync(cookie)).toMatchObject({ upserted: 0 })
+  })
+
+  it('paginates keyword fallback and reports unavailable bindings on manual sync', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const one = await createMemory(cookie, 'Laporan April')
+    const two = await createMemory(cookie, 'Laporan Mei')
+    const ids = []
+    for (const page of [1, 2]) {
+      const response = await call(`/api/memokit/memories?q=Laporan&size=1&page=${page}`, { cookie })
+      const result = await response.json<{ mode: string; items: { id: number }[] }>()
+      expect(result.mode).toBe('fts')
+      ids.push(result.items[0].id)
+    }
+    expect(ids.sort()).toEqual([one.id, two.id])
+    expect((await call('/api/memokit/sync', { cookie, method: 'POST', body: {} })).status).toBe(503)
+  })
+
+  it('TC-13 refreshes decay, rebuilds wikilinks, and reports candidates without deleting them', async () => {
+    const { cookie, user } = await setup()
+    fakeStore()
+    await call('/api/memokit/docs', { method: 'POST', cookie, body: { slug: 'dream-note', title: 'Dream note', content: 'Linked knowledge.' } })
+    const memory = await createMemory(cookie, 'Old fact [[dream-note]] should remain for review later.')
+    const duplicate = await createMemory(cookie, 'Old fact [[dream-note]] should remain for review later today.')
+    await sql(db => {
+      db.exec('DELETE FROM mk_doc_links WHERE memory_id=?', memory.id)
+      db.exec("UPDATE mk_memories SET created_at=?, importance=0.05, decay_score=0.9 WHERE id=? AND user_id=?", new Date(Date.now() - 40 * 86_400_000).toISOString(), memory.id, user.id)
+    })
+
+    const response = await call('/api/memokit/dream', { method: 'POST', cookie, body: {} })
+    expect(response.status).toBe(200)
+    const cycle = await response.json<{ orphans: { id: number; decay_score: number }[]; near_duplicates: { first_id: number; second_id: number }[] }>()
+    expect(cycle.orphans.some(item => item.id === memory.id && item.decay_score < 0.25)).toBe(true)
+    expect(cycle.near_duplicates).toContainEqual(expect.objectContaining({ first_id: memory.id, second_id: duplicate.id }))
+    expect(await sql(db => db.exec<{ n: number }>('SELECT count(*) n FROM mk_doc_links WHERE user_id=? AND memory_id=?', user.id, memory.id).one().n)).toBe(1)
+    expect((await call(`/api/memokit/memories/${memory.id}`, { cookie })).status).toBe(200)
+  })
+})
