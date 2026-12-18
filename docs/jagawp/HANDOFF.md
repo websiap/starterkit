@@ -5,15 +5,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-18)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 2 (monitoring), started by the user while phase 1's trial (step 10) goes on. All five steps are done (WPVulnerability checked, `monitor`, `alerts`, vulnerabilities, the budget test TC-24). Left: the exit check on a deployed Worker, after release 0.2.0.
-- Released: `jagawp/v0.1.1` (tag on bc5ca6408f; the installer offers it, follows the latest version). 0.1.0 lacks the connector zip. Check a release's package for `client/connector/jagawp-connector.zip` built from that commit. No GitHub Release and no deploy were made. Phase 2's work is not released: a trial fix would go out from a commit before it, or with it as 0.2.0 once phase 2 is done; ask the user.
+- Current goal: phase 2 (monitoring), started by the user while phase 1's trial (step 10) goes on. All five steps are done (WPVulnerability checked, `monitor`, `alerts`, vulnerabilities, the budget test TC-24). Released as 0.2.0. Left: the exit check on the user's Worker once it runs 0.2.0.
+- Released: `jagawp/v0.2.0` (tag on 48c6a9260d, 2026-12-18; phase 2) and earlier `jagawp/v0.1.1` (bc5ca6408f). The installer follows the latest version. Check a release's package for `client/connector/jagawp-connector.zip` and the `title`/`description` in `release.json`. No GitHub Release and no deploy were made.
 - Pushed: everything up to the phase 2 budget test. Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test` (651 passed), `init-project --check` pass. The Pemantauan tab and the Peringatan and Kerentanan pages checked in a browser at 1280 and 360 px against the dev server (populated with mocked answers; Pemantauan settings saved through the real API): no console errors, no overflow. Telegram and email were not tried against the real services: an admin can do it with Kirim pesan tes once the settings are filled.
 - The proof plugin is gone from zaduna.my.id (2026-12-18). `~/.config/jagawp-proof/local-wp.json` remains for the local WordPress, where the proof plugin is still mounted.
 
 ## Next
 
-1. Release 0.2.0 when the user asks (skill `websiap-release`), then phase 2's exit: on the user's installed Worker, fill in the Telegram settings, take a site down on purpose, and see one message when it goes down and one when it is back. A trial fix before 0.2.0 would come from a commit before phase 2: ask the user.
+1. Phase 2's exit, after the user installs or updates to 0.2.0: on the user's installed Worker, fill in the Telegram settings, take a site down on purpose, and see one message when it goes down and one when it is back.
 2. Phase 3 (Manage, 0.3) when the user asks.
 3. Phase 1's trial goes on in parallel: connect zaduna.my.id, then the other sites in small groups, and a week's updates from Jagawp. On any other site, the proof plugin and the connector must never be active together.
 
