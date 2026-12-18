@@ -28,7 +28,8 @@
     "wp:reset": "bash wordpress/dev/wp.sh reset",
     "wp:down": "bash wordpress/dev/wp.sh down",
     "connector:build": "bun wordpress/jagawp-connector/build.ts",
-    "connector:test": "bash wordpress/dev/wp.sh cli eval-file wp-content/plugins/jagawp-connector/tests/vectors.php && bun wordpress/jagawp-connector/tests/e2e.ts"
+    "connector:test": "bash wordpress/dev/wp.sh cli eval-file wp-content/plugins/jagawp-connector/tests/vectors.php && bun wordpress/jagawp-connector/tests/e2e.ts",
+    "connector:test-updates": "bun wordpress/jagawp-connector/tests/updates.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

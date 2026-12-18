@@ -1,7 +1,7 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  parseSnapshot, SITE_MESSAGES, updatesOf,
-  type ActivityEntry, type Actor, type EnrollInput, type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult,
+  parseSnapshot, SITE_MESSAGES, UPDATE_KIND_LABEL, updateApplied, updatesOf,
+  type ActivityEntry, type Actor, type BatchResult, type EnrollInput, type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
@@ -208,6 +208,8 @@ function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null
 }
 
 type JobPayload = { log_as?: string; actor?: string; then_sync?: boolean }
+/** An `update` job's payload: the item as the snapshot showed it when it was chosen. */
+type UpdatePayload = Update & { actor?: string }
 
 /**
  * A site's answer to a ping or a sync, kept only if the site still has the key that was used: a reconnection in
@@ -221,12 +223,13 @@ function recordAnswer(sql: SqlStorage, id: number, publicKey: string, action: st
     SET status = CASE status WHEN 'paused' THEN 'paused' ELSE ? END, error = ?, last_sync_at = coalesce(?, last_sync_at)
     WHERE id = ? AND public_key = ? RETURNING id, name, url`, error ? 'error' : 'connected', error, synced, id, publicKey).toArray()[0]
   if (!updated) return false
+  logActivity(sql, payload.actor ? { name: payload.actor } : null, updated, action, error ? 'gagal' : 'berhasil', updated.url ?? '', error ?? '')
   if (synced && 'snapshot' in outcome && outcome.snapshot) {
     const data = JSON.stringify({ ...outcome.snapshot, updates: updatesOf(outcome.snapshot).length })
     sql.exec(`INSERT INTO sit_snapshots (site_id, data, synced_at) VALUES (?, ?, ?)
       ON CONFLICT(site_id) DO UPDATE SET data = excluded.data, synced_at = excluded.synced_at`, id, data, synced)
+    settleUnknown(sql, updated, outcome.snapshot)
   }
-  logActivity(sql, payload.actor ? { name: payload.actor } : null, updated, action, error ? 'gagal' : 'berhasil', updated.url ?? '', error ?? '')
   return true
 }
 
@@ -263,17 +266,100 @@ async function syncJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
   })
 }
 
+const UPDATE_TIMEOUT_MS = 120_000
+const updateAction = (update: Pick<Update, 'kind'>) => `Perbarui ${UPDATE_KIND_LABEL[update.kind].toLowerCase()}`
+const updateTarget = (update: Update) => update.kind === 'translation' ? update.name : `${update.name} ${update.from} → ${update.to}`
+
+/**
+ * Mulai pembaruan (SPEC section 7): one `update` job per item, per site in the order plugins, themes, translations,
+ * core. Only items that the site's snapshot still offers, on connected sites, are queued; the rest are counted as
+ * skipped. Each site with jobs logs "Mulai pembaruan".
+ */
+export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, items: UpdateItem[]): BatchResult | null {
+  if (!canManage(actor)) return null
+  const batch = crypto.randomUUID()
+  const result: BatchResult = { batch, queued: 0, skipped: 0 }
+  for (const siteId of [...new Set(items.map(item => item.site))]) {
+    const chosen = items.filter(item => item.site === siteId)
+    const site = findSite(sql, siteId)
+    const snapshot = site?.status === 'connected' ? getSnapshot(sql, actor, siteId)?.snapshot : null
+    const updates = snapshot ? updatesOf(snapshot).filter(update => chosen.some(item => item.kind === update.kind && item.file === update.file)) : []
+    result.skipped += chosen.length - updates.length
+    if (!site || !updates.length) continue
+    for (const update of updates) {
+      enqueueJob(sql, storage, { siteId, kind: 'update', batchId: batch, createdBy: actor.id, payload: { ...update, actor: actor.name } satisfies UpdatePayload })
+    }
+    result.queued += updates.length
+    logActivity(sql, actor, site, 'Mulai pembaruan', 'berhasil', `${updates.length} item`)
+  }
+  return result
+}
+
+/** After a site's last update of a run, a sync shows what is installed now (and decides any `unknown`). */
+function syncAfterUpdates(sql: SqlStorage, storage: DurableObjectStorage, siteId: number, finishing = 0) {
+  const more = sql.exec("SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'update' AND id != ? AND status IN ('queued', 'running') LIMIT 1",
+    siteId, finishing).toArray().length
+  if (!more) queueSync(sql, storage, siteId, null)
+}
+
+/**
+ * An `update` job: the connector's `update`, never repeated. A known refusal or WordPress's error fails it; a call
+ * that may still have reached the site (timeout, server error) leaves it `unknown` for the next sync to decide (TC-10).
+ */
+async function updateJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
+  const payload = JSON.parse(job.payload) as UpdatePayload
+  const row = await ctx.write(() => keyRow(ctx.sql, null, job.site_id))
+  if (!row?.ajax_url) return { status: 'failed', result: { error: row ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound } }
+  const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
+  const result = await callSite(row.ajax_url, job.site_id, key, 'update', { kind: payload.kind, file: payload.file }, UPDATE_TIMEOUT_MS)
+  const version = result.ok && typeof result.body.version === 'string' ? result.body.version : null
+  const outcome: JobOutcome = !result.ok ? { status: result.uncertain ? 'unknown' : 'failed', result: { error: result.error } }
+    : payload.kind !== 'translation' && version === payload.from ? { status: 'failed', result: { error: SITE_MESSAGES.unchanged } }
+      : { status: 'done', result: { version } }
+  return ctx.write(() => {
+    logUpdate(ctx.sql, row, payload, outcome)
+    // The queue marks this job finished after this write, so it still counts as running here.
+    syncAfterUpdates(ctx.sql, ctx.storage, job.site_id, job.id)
+    return outcome
+  })
+}
+
+function logUpdate(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: UpdatePayload, outcome: JobOutcome) {
+  const result = outcome.status === 'done' ? 'berhasil' : outcome.status === 'unknown' ? 'tidak diketahui' : 'gagal'
+  const detail = outcome.status === 'unknown' ? `${String(outcome.result.error)} Sinkronisasi berikutnya memastikan hasilnya.` : String(outcome.result.error ?? '')
+  logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload), result, updateTarget(payload), detail)
+}
+
+/** The site's updates that ended `unknown`, decided by what the snapshot shows installed (TC-10). */
+function settleUnknown(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, snapshot: Snapshot) {
+  const jobs = sql.exec<{ id: number; payload: string }>("SELECT id, payload FROM sit_jobs WHERE site_id = ? AND kind = 'update' AND status = 'unknown'", site.id).toArray()
+  for (const job of jobs) {
+    const payload = JSON.parse(job.payload) as UpdatePayload
+    const applied = updateApplied(snapshot, payload)
+    const outcome: JobOutcome = applied ? { status: 'done', result: { settled: true } } : { status: 'failed', result: { error: SITE_MESSAGES.unchanged, settled: true } }
+    sql.exec('UPDATE sit_jobs SET status = ?, result = ? WHERE id = ?', outcome.status, JSON.stringify(outcome.result), job.id)
+    logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload), applied ? 'berhasil' : 'gagal', updateTarget(payload),
+      applied ? 'Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.' : `${SITE_MESSAGES.unchanged} Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.`)
+  }
+}
+
 /** A ping or sync whose claim went stale: what its own timeout would have done. */
-const staleAnswer = (action: (payload: JobPayload) => string) => (sql: SqlStorage, job: JobRow) => {
+const staleAnswer = (action: (payload: JobPayload) => string) => (sql: SqlStorage, _storage: DurableObjectStorage, job: JobRow) => {
   const site = sql.exec<{ public_key: string }>('SELECT public_key FROM sit_sites WHERE id = ?', job.site_id).toArray()[0]
   const payload = JSON.parse(job.payload) as JobPayload
   if (site) recordAnswer(sql, job.site_id, site.public_key, action(payload), payload, { error: JOB_MESSAGES.stale })
 }
 
-/** What the queue runs (jobs.ts). Later steps add the updates. */
+/** What the queue runs (jobs.ts). */
 const KINDS: Record<string, JobKind> = {
   ping: { requests: 1, changes: false, run: pingJob, timedOut: staleAnswer(payload => payload.log_as ?? 'Periksa koneksi') },
   sync: { requests: 1, changes: false, run: syncJob, timedOut: staleAnswer(() => 'Sinkronkan') },
+  update: { requests: 1, changes: true, run: updateJob, timedOut: (sql, storage, job) => {
+    const site = sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', job.site_id).toArray()[0]
+    if (!site) return
+    logUpdate(sql, site, JSON.parse(job.payload) as UpdatePayload, { status: 'unknown', result: { error: JOB_MESSAGES.stale } })
+    syncAfterUpdates(sql, storage, job.site_id)
+  } },
 }
 
 /** The Db alarm. */

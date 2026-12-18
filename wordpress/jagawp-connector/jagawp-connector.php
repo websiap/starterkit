@@ -26,6 +26,7 @@ const JAGAWP_DB_VERSION = 1;
 require_once __DIR__ . '/includes/protocol.php';
 require_once __DIR__ . '/includes/commands.php';
 require_once __DIR__ . '/includes/login.php';
+require_once __DIR__ . '/includes/update.php';
 require_once __DIR__ . '/includes/enroll.php';
 require_once __DIR__ . '/includes/admin.php';
 

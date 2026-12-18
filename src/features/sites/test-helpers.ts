@@ -12,10 +12,14 @@ export const main = () => env.DB.get(env.DB.idFromName('main'))
 export const raw = <T>(query: string, ...params: unknown[]) =>
   runInDurableObject(main(), (_, state) => state.storage.sql.exec(query, ...params).toArray() as T[])
 
-/** Runs the queue until it is empty, without waiting for jobs scheduled later (the ping 3 s after an enrolment). */
+/**
+ * Runs the queue until it is empty, without waiting for jobs scheduled later (the ping 3 s after an enrolment). Sets
+ * the alarm itself, so a job a test wrote straight into the table runs too.
+ */
 export async function drain() {
   for (let i = 0; i < 20; i++) {
     await raw("UPDATE sit_jobs SET run_at = '2000-01-01T00:00:00.000Z' WHERE status = 'queued'")
+    await runInDurableObject(main(), (_, state) => state.storage.setAlarm(Date.now()))
     await runDurableObjectAlarm(main())
     if (!(await raw("SELECT id FROM sit_jobs WHERE status IN ('queued', 'running')")).length) return
   }
@@ -36,12 +40,40 @@ export const STATE = {
     { file: 'wordpress-seo/wp-seo.php', slug: 'wordpress-seo', name: 'Yoast SEO', version: '27.1', active: true, update: '27.3', package: true },
   ],
   themes: [{ file: 'astra', slug: 'astra', name: 'Astra', version: '4.12.0', active: true, update: '4.12.2', package: true }],
-  core: null, translations: 2, admins: ['admin', 'editor'],
+  core: null as string | null, translations: 2, admins: ['admin', 'editor'],
+}
+
+/** What the connector does for `update`: installs the offered version and answers it, or `no_update`. */
+export function applyUpdate(site: { state: FakeState }, { kind, file }: UpdateArgs) {
+  const state = site.state
+  let version: string | null = null
+  if (kind === 'plugin' || kind === 'theme') {
+    const list = kind === 'plugin' ? state.plugins : state.themes
+    const item = list.find(c => c.file === file && c.update)
+    if (item) {
+      version = item.update!
+      site.state = { ...state, [kind === 'plugin' ? 'plugins' : 'themes']: list.map(c => c === item ? { ...c, version: c.update!, update: null, package: null } : c) }
+    }
+  } else if (kind === 'translation' && state.translations) {
+    site.state = { ...state, translations: 0 }
+    return Response.json({ ok: true, version: null })
+  } else if (kind === 'core' && state.core) {
+    version = state.core
+    site.state = { ...state, wp: state.core, core: null }
+  }
+  return version ? Response.json({ ok: true, version }) : Response.json({ ok: false, error: 'failed', code: 'no_update', message: '' }, { status: 422 })
 }
 
 export type Mode = 'ok' | 'unreachable' | 'timeout' | 'firewall' | 'inactive' | 'error'
 
-type FakeSite = { key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: Record<string, unknown> }
+type FakeState = typeof STATE & { core: string | null }
+type UpdateArgs = { kind: string; file: string }
+type FakeSite = {
+  key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: FakeState
+  /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */
+  update: (args: UpdateArgs) => Response | Promise<Response>
+  updates: UpdateArgs[]
+}
 const fakes = new Map<string, FakeSite>()
 
 /**
@@ -49,7 +81,8 @@ const fakes = new Map<string, FakeSite>()
  * key; `login` gives a token to a user in `state.admins` (recorded in `logins`). Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
  */
 export function fakeSite(host = 'wp.example.com') {
-  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: STATE }
+  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: structuredClone(STATE), updates: [],
+    update: args => applyUpdate(site, args) }
   if (!vi.isMockFunction(globalThis.fetch)) {
     fakes.clear()
     const original = globalThis.fetch
@@ -80,6 +113,10 @@ async function answer(site: FakeSite, init?: RequestInit) {
   site.actions.push(command.action)
   if (command.action === 'forget') site.key = null
   if (command.action === 'state') return Response.json({ ok: true, ...site.state })
+  if (command.action === 'update') {
+    site.updates.push(command.args as UpdateArgs)
+    return site.update(command.args as UpdateArgs)
+  }
   if (command.action === 'login') {
     const user = String(command.args.user)
     if (!(site.state.admins as string[]).includes(user)) return Response.json({ ok: false, error: 'failed', code: 'not_admin' }, { status: 422 })

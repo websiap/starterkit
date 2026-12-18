@@ -122,7 +122,7 @@ export default function SitePage() {
             <span className="w-32 shrink-0 text-xs text-muted-foreground">{formatDateTime(entry.at)}</span>
             <span className="min-w-0 flex-1 break-words"><b>{entry.action}</b>{entry.target && ` · ${entry.target}`} <span className="text-muted-foreground">oleh {entry.actor_name}</span>
               {entry.detail && <span className="block text-xs text-muted-foreground">{entry.detail}</span>}</span>
-            <Badge variant={entry.result === 'berhasil' ? 'success' : 'destructive'}>{entry.result}</Badge>
+            <Badge variant={entry.result === 'berhasil' ? 'success' : entry.result === 'tidak diketahui' ? 'warning' : 'destructive'}>{entry.result}</Badge>
           </div>)}</div>
           : <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Belum ada aktivitas.</p>}
       </TabsContent>

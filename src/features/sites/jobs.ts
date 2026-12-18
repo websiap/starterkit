@@ -35,7 +35,7 @@ export type JobKind = {
   changes: boolean
   run: (ctx: RpcContext, job: JobRow) => Promise<JobOutcome>
   /** Under the lock, when the job's claim went stale: what its own timeout would have done (a site's status, say). */
-  timedOut?: (sql: SqlStorage, job: JobRow) => void
+  timedOut?: (sql: SqlStorage, storage: DurableObjectStorage, job: JobRow) => void
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -74,12 +74,12 @@ export function cancelQueued(sql: SqlStorage, siteId: number, reason: string) {
 }
 
 /** Ends stale claims as timeouts, and the queued jobs of paused sites. */
-function sweep(sql: SqlStorage, kinds: Record<string, JobKind>, now: number) {
+function sweep(sql: SqlStorage, storage: DurableObjectStorage, kinds: Record<string, JobKind>, now: number) {
   const stale = sql.exec<JobRow>("SELECT * FROM sit_jobs WHERE status = 'running' AND claimed_at < ?", iso(now - JOB_LIMITS.staleMs)).toArray()
   for (const job of stale) {
     const kind = kinds[job.kind]
     finishJob(sql, job.id, { status: kind?.changes ? 'unknown' : 'failed', result: { error: JOB_MESSAGES.stale } }, now)
-    kind?.timedOut?.(sql, job)
+    kind?.timedOut?.(sql, storage, job)
   }
   sql.exec(`UPDATE sit_jobs SET status = 'failed', result = ?, finished_at = ?
     WHERE status = 'queued' AND site_id IN (SELECT id FROM sit_sites WHERE status = 'paused')`,
@@ -130,7 +130,7 @@ export async function runQueue(ctx: RpcContext, kinds: Record<string, JobKind>) 
   const started = Date.now()
   const budget = { remaining: JOB_LIMITS.requestsPerAlarm }
   await ctx.write(() => {
-    sweep(ctx.sql, kinds, started)
+    sweep(ctx.sql, ctx.storage, kinds, started)
     // If this alarm dies, the next one finds its claims stale.
     void ctx.storage.setAlarm(started + JOB_LIMITS.staleMs)
   })

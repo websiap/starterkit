@@ -44,6 +44,12 @@ export const SITE_MESSAGES = {
   notConnected: 'Situs tidak terhubung. Coba sinkronkan atau hubungkan ulang.',
   noLoginUser: 'Pilih pengguna untuk WP Admin dulu.',
   notAdmin: 'Pengguna login bukan administrator di situs ini. Pilih pengguna lain.',
+  noItems: 'Pilih minimal satu pembaruan.',
+  fileMods: 'Situs ini melarang perubahan file (DISALLOW_FILE_MODS).',
+  noPackage: 'Lisensi plugin ini tidak aktif atau pembaruannya harus dilakukan manual.',
+  noUpdate: 'Pembaruan ini sudah tidak tersedia di situs. Sinkronkan lagi.',
+  credentials: 'Situs meminta kredensial FTP untuk mengubah file. Atur FS_METHOD di wp-config.php situs.',
+  unchanged: 'Versi di situs tidak berubah.',
 } as const
 
 /** A site's name: trimmed, 1 to 100 characters. Null when it is not. */
@@ -219,6 +225,35 @@ export function parseLoginUser(value: unknown): string | null {
 
 /** WP Admin: the one-time login link, valid 60 seconds. Never stored or logged (TC-04). */
 export type LoginResult = { url: string }
+
+/** One update chosen to run: a site's item from `updatesOf` (translations are one item, `file` "translations"). */
+export type UpdateItem = { site: number; kind: UpdateKind; file: string }
+export const UPDATE_LIMITS = { items: 500 } as const
+/** Mulai pembaruan: the batch's id, the jobs queued, and the items left out (gone from the site, or site not connected). */
+export type BatchResult = { batch: string; queued: number; skipped: number }
+
+export function parseUpdateItems(value: unknown): UpdateItem[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > UPDATE_LIMITS.items) return null
+  const items: UpdateItem[] = []
+  for (const item of value as Record<string, unknown>[]) {
+    if (!item || typeof item !== 'object' || !Number.isSafeInteger(item.site) || typeof item.file !== 'string' || item.file.length > 300
+      || !(typeof item.kind === 'string' && item.kind in UPDATE_KIND_LABEL)) return null
+    if (!items.some(other => other.site === item.site && other.kind === item.kind && other.file === item.file))
+      items.push({ site: item.site as number, kind: item.kind as UpdateKind, file: item.file })
+  }
+  return items
+}
+
+/**
+ * Whether a snapshot shows an update applied: the installed version moved from the one it was made from (a
+ * translation update leaves none to do). Decides an update that ended `unknown` (TC-10).
+ */
+export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 'file' | 'from'>): boolean {
+  if (update.kind === 'core') return snapshot.wp !== update.from
+  if (update.kind === 'translation') return snapshot.translations === 0
+  const installed = (update.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === update.file)
+  return !!installed && installed.version !== update.from
+}
 
 export type SyncResult = { queued: number; paused: number; unenrolled: number }
 

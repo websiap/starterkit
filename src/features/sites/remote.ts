@@ -4,7 +4,11 @@
 import { parseSiteAddress, SITE_MESSAGES } from './contract'
 import { buildCommand, signCommand } from './protocol'
 
-export type CallResult = { ok: true; body: Record<string, unknown> } | { ok: false; error: string }
+/**
+ * `uncertain` marks a failure after which the command may still have run on the site (a timeout, a dropped connection,
+ * a server error, an answer that is not the connector's): a change that ends so is `unknown` until a sync decides.
+ */
+export type CallResult = { ok: true; body: Record<string, unknown> } | { ok: false; error: string; uncertain?: true }
 
 /** Why a connector refused, by the `reason` it answers (wordpress/jagawp-connector/includes/protocol.php). */
 const REFUSALS: Record<string, string> = {
@@ -20,6 +24,17 @@ const REFUSALS: Record<string, string> = {
 /** Why an accepted command could not be done, by the `code` of a 422 answer (`jagawp_fail` in the connector). */
 const FAILURES: Record<string, string> = {
   not_admin: SITE_MESSAGES.notAdmin,
+  file_mods: SITE_MESSAGES.fileMods,
+  no_package: SITE_MESSAGES.noPackage,
+  no_update: SITE_MESSAGES.noUpdate,
+  credentials: SITE_MESSAGES.credentials,
+}
+
+/** The connector's 422 answer as a sentence; `update_failed` carries WordPress's own words. */
+function failure(body: Record<string, unknown>): string {
+  const message = typeof body.message === 'string' ? body.message.replace(/\s+/g, ' ').trim().slice(0, 500) : ''
+  if (body.code === 'update_failed') return message ? `Pembaruan gagal di situs: ${message}` : 'Pembaruan gagal di situs.'
+  return FAILURES[String(body.code)] ?? 'Situs tidak bisa menjalankan perintah ini.'
 }
 
 export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, action: string, args: Record<string, unknown> = {}, timeoutMs = 120_000): Promise<CallResult> {
@@ -37,7 +52,7 @@ export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, 
     })
   } catch (error) {
     const name = (error as { name?: string })?.name
-    return { ok: false, error: name === 'TimeoutError' || name === 'AbortError'
+    return { ok: false, uncertain: true, error: name === 'TimeoutError' || name === 'AbortError'
       ? `Waktu habis: situs tidak menjawab dalam ${Math.round(timeoutMs / 1000)} detik.`
       : 'Situs tidak bisa dihubungi. Periksa alamat dan DNS-nya.' }
   }
@@ -50,11 +65,11 @@ export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, 
 
   if (response.status === 200 && body?.ok === true) return { ok: true, body }
   if (response.status === 403 && body?.error === 'refused') return { ok: false, error: REFUSALS[String(body.reason)] ?? 'Situs menolak perintah.' }
-  if (response.status === 422 && body?.error === 'failed') return { ok: false, error: FAILURES[String(body.code)] ?? 'Situs tidak bisa menjalankan perintah ini.' }
+  if (response.status === 422 && body?.error === 'failed') return { ok: false, error: failure(body) }
   if (response.status >= 300 && response.status < 400) return { ok: false, error: `Situs mengalihkan permintaan ke alamat lain (HTTP ${response.status}). Hubungkan ulang dari alamat yang benar.` }
   // admin-ajax.php answers "0" (HTTP 400) for an action nobody handles.
   if (response.status === 400 && text.trim() === '0') return { ok: false, error: 'Connector Jagawp tidak aktif di situs ini.' }
   if (response.status === 401 || response.status === 403 || response.status === 429) return { ok: false, error: `Diblokir firewall situs (HTTP ${response.status}).` }
-  if (response.status >= 500) return { ok: false, error: `Situs mengalami galat (HTTP ${response.status}).` }
-  return { ok: false, error: `Jawaban situs tidak dikenali (HTTP ${response.status}).` }
+  if (response.status >= 500) return { ok: false, uncertain: true, error: `Situs mengalami galat (HTTP ${response.status}).` }
+  return { ok: false, uncertain: true, error: `Jawaban situs tidak dikenali (HTTP ${response.status}).` }
 }

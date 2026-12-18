@@ -17,6 +17,7 @@ function jagawp_actions(): array
 		'state' => 'jagawp_action_state',
 		'forget' => 'jagawp_action_forget',
 		'login' => 'jagawp_action_login',
+		'update' => 'jagawp_action_update',
 	];
 }
 
@@ -25,13 +26,22 @@ function jagawp_refuse(string $reason): void
 	wp_send_json(['ok' => false, 'error' => 'refused', 'reason' => $reason], 403);
 }
 
-/**
- * An accepted command that could not be done, for a known reason the dashboard turns into a message (`code`, such as
- * `not_admin`). 422, so it is never mistaken for a refusal (403) or a success.
- */
-function jagawp_fail(string $code): void
+/** An accepted command that could not be done, for a known reason (`code`) and WordPress's own words (`message`). */
+final class Jagawp_Failure extends Exception
 {
-	wp_send_json(['ok' => false, 'error' => 'failed', 'code' => $code], 422);
+	public function __construct(public readonly string $code_name, string $message = '')
+	{
+		parent::__construct($message);
+	}
+}
+
+/**
+ * Ends an action with a known failure, such as `not_admin` or `file_mods`, which the dashboard turns into a message.
+ * Answered as 422 `{ok: false, error: 'failed', code, message}`, never mistaken for a refusal (403) or a success.
+ */
+function jagawp_fail(string $code, string $message = ''): never
+{
+	throw new Jagawp_Failure($code, $message);
 }
 
 function jagawp_handle_command(): void
@@ -52,7 +62,20 @@ function jagawp_handle_command(): void
 	if (!jagawp_claim_id($command['id'], $command['exp'], $now)) {
 		jagawp_refuse('replay');
 	}
-	wp_send_json(['ok' => true] + call_user_func($actions[$command['action']], $command['args']));
+	// Upgraders and plugins may print while an action runs; only the JSON answer may leave.
+	$level = ob_get_level();
+	ob_start();
+	try {
+		$answer = ['ok' => true] + call_user_func($actions[$command['action']], $command['args']);
+		$status = 200;
+	} catch (Jagawp_Failure $failure) {
+		$answer = ['ok' => false, 'error' => 'failed', 'code' => $failure->code_name, 'message' => mb_substr($failure->getMessage(), 0, 500)];
+		$status = 422;
+	}
+	while (ob_get_level() > $level) {
+		ob_end_clean();
+	}
+	wp_send_json($answer, $status);
 }
 
 function jagawp_action_ping(array $args): array
@@ -120,7 +143,7 @@ function jagawp_action_state(array $args): array
 
 	$core = null;
 	foreach (get_core_updates() ?: [] as $offer) {
-		if (($offer->response ?? '') === 'upgrade') {
+		if (($offer->response ?? '') === 'upgrade' && version_compare((string) $offer->current, $wp_version, '>')) {
 			$core = (string) $offer->current;
 			break;
 		}

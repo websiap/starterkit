@@ -50,7 +50,7 @@ describe('sync (TC-11)', () => {
     expect(await snapshotOf(cookie, id)).toEqual(before)
 
     site.mode = 'ok'
-    site.state = { ...STATE, plugins: 'none' }
+    site.state = { ...STATE, plugins: 'none' } as unknown as typeof STATE
     expect(await retry(cookie, id)).toMatchObject({ status: 'error', error: 'Jawaban situs tidak lengkap. Perbarui Connector Jagawp di situs.' })
     expect(await snapshotOf(cookie, id)).toEqual(before)
 

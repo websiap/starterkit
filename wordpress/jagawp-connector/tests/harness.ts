@@ -1,0 +1,80 @@
+// Shared by the connector's tests against the local WordPress (bun run wp:up): a fake dashboard on this computer
+// (reached from Docker as host.docker.internal), enrolment through wp-cli, signed commands, and PASS/FAIL lines.
+import { execFile } from 'node:child_process'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { fileURLToPath } from 'node:url'
+import { buildCommand, encodeConnectionCode, signCommand, type Command } from '../../../src/features/sites/protocol'
+
+export const AJAX = `http://localhost:${process.env.JAGAWP_WP_PORT ?? 8091}/wp-admin/admin-ajax.php?action=jagawp`
+export const SITE = 42
+export const TOKEN = 'b'.repeat(64)
+const WP = fileURLToPath(new URL('../../dev/wp.sh', import.meta.url))
+
+// A fake dashboard: accepts TOKEN once per code, records what the connector sent.
+export const enrolments: Record<string, unknown>[] = []
+export const dashboard = createServer((request, response) => {
+  let text = ''
+  request.on('data', chunk => { text += chunk })
+  request.on('end', () => {
+    const body = JSON.parse(text || '{}') as Record<string, unknown>
+    const answer = (status: number, json: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json))
+    if (request.url !== '/api/connector/enroll') return answer(404, {})
+    if (body.token !== TOKEN || body.site !== SITE) return answer(400, { error: 'Kode koneksi tidak berlaku. Buat kode baru di dashboard.' })
+    enrolments.push(body)
+    answer(200, { ok: true })
+  })
+})
+await new Promise<void>(resolve => dashboard.listen(0, '0.0.0.0', resolve))
+const port = (dashboard.address() as AddressInfo).port
+
+export async function keyPair() {
+  const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']) as CryptoKeyPair
+  const publicKey = Buffer.from(await crypto.subtle.exportKey('raw', pair.publicKey) as ArrayBuffer).toString('base64')
+  return { publicKey, privateKey: pair.privateKey }
+}
+
+// Async, so the fake dashboard can answer while wp-cli waits for it.
+export async function enrol(publicKey: string, token = TOKEN) {
+  const code = encodeConnectionCode({ dashboard: `http://host.docker.internal:${port}`, site: SITE, publicKey, token })
+  const { stdout, stderr } = await new Promise<{ stdout: string; stderr: string }>(resolve =>
+    execFile('bash', [WP, 'cli', 'eval-file', 'wp-content/plugins/jagawp-connector/tests/enroll.php', code], (_, stdout, stderr) => resolve({ stdout, stderr })))
+  try {
+    return JSON.parse(stdout.trim().split('\n').at(-1) ?? '') as { ok: boolean; error: string | null; connection: { site: number; key: string; user: string } | null }
+  } catch {
+    throw new Error(`wp-cli: ${stdout}\n${stderr}`)
+  }
+}
+
+export async function wp(...args: string[]) {
+  return new Promise<string>((resolve, reject) =>
+    execFile('bash', [WP, 'cli', ...args], (error, stdout, stderr) => error ? reject(new Error(`wp-cli ${args[0]} ${args[1] ?? ''}: ${stderr.split('\n').filter(line => line && !line.includes(' Container ')).slice(0, 3).join(' ')}`)) : resolve(stdout.trim())))
+}
+
+export async function send(key: CryptoKey, command: Command, tamper?: (signed: { payload: string; sig: string }) => void) {
+  const signed = await signCommand(key, command)
+  tamper?.(signed)
+  const response = await fetch(AJAX, { method: 'POST', redirect: 'manual', body: new URLSearchParams(signed) })
+  return { status: response.status, body: await response.json().catch(() => null) as Record<string, unknown> | null }
+}
+
+let failed = 0
+export function check(name: string, ok: boolean, detail?: unknown) {
+  if (!ok) failed++
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${JSON.stringify(detail)}`}`)
+}
+export const refused = (result: { status: number; body: Record<string, unknown> | null }, reason: string) =>
+  result.status === 403 && result.body?.reason === reason
+
+
+/** Runs the checks, counts an error as a failure, closes the fake dashboard, and exits with the result. */
+export async function run(checks: () => Promise<void>): Promise<never> {
+  try {
+    await checks()
+  } catch (error) {
+    check('the run ends without an error', false, error instanceof Error ? error.message : String(error))
+  }
+  dashboard.close()
+  console.log(failed ? `${failed} failed` : 'all passed')
+  process.exit(failed ? 1 : 0)
+}

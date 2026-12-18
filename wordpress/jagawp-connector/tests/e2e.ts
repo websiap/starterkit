@@ -2,73 +2,10 @@
 // Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), TC-13 (login links), and the
 // connector's side of enrolment and TC-07 (after a reconnection the old key no longer works). Run: bun run connector:test
 // It leaves the local site disconnected.
-import { execFile } from 'node:child_process'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { fileURLToPath } from 'node:url'
-import { buildCommand, encodeConnectionCode, signCommand, type Command } from '../../../src/features/sites/protocol'
+import { buildCommand } from '../../../src/features/sites/protocol'
+import { AJAX, check, enrol, enrolments, keyPair, refused, run, send, SITE, wp } from './harness'
 
-const AJAX = `http://localhost:${process.env.JAGAWP_WP_PORT ?? 8091}/wp-admin/admin-ajax.php?action=jagawp`
-const SITE = 42
-const TOKEN = 'b'.repeat(64)
-const WP = fileURLToPath(new URL('../../dev/wp.sh', import.meta.url))
-
-// A fake dashboard: accepts TOKEN once per code, records what the connector sent.
-const enrolments: Record<string, unknown>[] = []
-const dashboard = createServer((request, response) => {
-  let text = ''
-  request.on('data', chunk => { text += chunk })
-  request.on('end', () => {
-    const body = JSON.parse(text || '{}') as Record<string, unknown>
-    const answer = (status: number, json: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json))
-    if (request.url !== '/api/connector/enroll') return answer(404, {})
-    if (body.token !== TOKEN || body.site !== SITE) return answer(400, { error: 'Kode koneksi tidak berlaku. Buat kode baru di dashboard.' })
-    enrolments.push(body)
-    answer(200, { ok: true })
-  })
-})
-await new Promise<void>(resolve => dashboard.listen(0, '0.0.0.0', resolve))
-const port = (dashboard.address() as AddressInfo).port
-
-async function keyPair() {
-  const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']) as CryptoKeyPair
-  const publicKey = Buffer.from(await crypto.subtle.exportKey('raw', pair.publicKey) as ArrayBuffer).toString('base64')
-  return { publicKey, privateKey: pair.privateKey }
-}
-
-// Async, so the fake dashboard can answer while wp-cli waits for it.
-async function enrol(publicKey: string, token = TOKEN) {
-  const code = encodeConnectionCode({ dashboard: `http://host.docker.internal:${port}`, site: SITE, publicKey, token })
-  const { stdout, stderr } = await new Promise<{ stdout: string; stderr: string }>(resolve =>
-    execFile('bash', [WP, 'cli', 'eval-file', 'wp-content/plugins/jagawp-connector/tests/enroll.php', code], (_, stdout, stderr) => resolve({ stdout, stderr })))
-  try {
-    return JSON.parse(stdout.trim().split('\n').at(-1) ?? '') as { ok: boolean; error: string | null; connection: { site: number; key: string; user: string } | null }
-  } catch {
-    throw new Error(`wp-cli: ${stdout}\n${stderr}`)
-  }
-}
-
-async function wp(...args: string[]) {
-  return new Promise<string>((resolve, reject) =>
-    execFile('bash', [WP, 'cli', ...args], (error, stdout, stderr) => error ? reject(new Error(`wp-cli ${args.join(' ')}: ${stderr}`)) : resolve(stdout.trim())))
-}
-
-async function send(key: CryptoKey, command: Command, tamper?: (signed: { payload: string; sig: string }) => void) {
-  const signed = await signCommand(key, command)
-  tamper?.(signed)
-  const response = await fetch(AJAX, { method: 'POST', redirect: 'manual', body: new URLSearchParams(signed) })
-  return { status: response.status, body: await response.json().catch(() => null) as Record<string, unknown> | null }
-}
-
-let failed = 0
-function check(name: string, ok: boolean, detail?: unknown) {
-  if (!ok) failed++
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${JSON.stringify(detail)}`}`)
-}
-const refused = (result: { status: number; body: Record<string, unknown> | null }, reason: string) =>
-  result.status === 403 && result.body?.reason === reason
-
-try {
+await run(async () => {
   const first = await keyPair()
   const ping = () => buildCommand(SITE, 'ping')
 
@@ -135,9 +72,4 @@ try {
   // Forget.
   check('forget answers ok', (await send(second.privateKey, buildCommand(SITE, 'forget'))).status === 200)
   check('after forget, commands are refused', refused(await send(second.privateKey, ping()), 'not_connected'))
-} finally {
-  dashboard.close()
-}
-
-console.log(failed ? `${failed} failed` : 'all passed')
-process.exit(failed ? 1 : 0)
+})
