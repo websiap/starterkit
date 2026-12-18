@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { Actor, EnrollInput, UpdateItem } from './contract'
+import type { ActivityFilter, Actor, EnrollInput, UpdateItem } from './contract'
 import * as sites from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -112,6 +112,7 @@ const plugin = definePlugin({
     sitesSync: write(({ sql, storage }: RpcContext, actor: Actor, ids: number[] | null) => sites.syncSites(sql, storage, actor, ids)),
     sitesPause: write(({ sql, storage }: RpcContext, actor: Actor, id: number, paused: boolean) => sites.pauseSite(sql, storage, actor, id, paused)),
     sitesUpdate: write(({ sql }: RpcContext, actor: Actor, id: number, input: sites.SiteChanges) => sites.updateSite(sql, actor, id, input)),
+    sitesAllActivity: read(({ sql }: RpcContext, actor: Actor, filter: ActivityFilter) => sites.listActivity(sql, actor, filter)),
     sitesUpdates: read(({ sql }: RpcContext, actor: Actor) => sites.listUpdates(sql, actor)),
     sitesBatches: read(({ sql }: RpcContext, actor: Actor) => sites.listBatches(sql, actor)),
     sitesBatch: read(({ sql }: RpcContext, actor: Actor, id: string) => sites.getBatch(sql, actor, id)),

@@ -26,3 +26,6 @@ export function ago(iso: string | null, now = Date.now()) {
 }
 
 export const selectClass = 'h-9 rounded-md border border-input bg-background px-3 text-sm'
+
+/** An activity entry's result as a badge colour: berhasil, tidak diketahui, or gagal. */
+export const resultVariant = (result: string) => result === 'berhasil' ? 'success' : result === 'tidak diketahui' ? 'warning' : 'destructive'

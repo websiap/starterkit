@@ -1,7 +1,7 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  homeBrokeAfter, parseSnapshot, SITE_MESSAGES, UPDATE_KIND_LABEL, updateApplied, updateKey, updatesOf,
-  type ActivityEntry, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
+  ACTIVITY_PAGE, homeBrokeAfter, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
+  type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
   type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
@@ -31,7 +31,7 @@ const canManage = (actor: Actor | null) => actor === null || actor?.role === 'ad
 const now = () => new Date().toISOString()
 
 /** Appends to the activity log. Keys, tokens, and login links never go in it (TC-04). */
-export function logActivity(sql: SqlStorage, actor: Pick<Actor, 'name'> | null, site: Pick<Site, 'id' | 'name'> | null, action: string, result: string, target = '', detail = '') {
+export function logActivity(sql: SqlStorage, actor: Pick<Actor, 'name'> | null, site: Pick<Site, 'id' | 'name'> | null, action: ActivityAction, result: string, target = '', detail = '') {
   sql.exec('INSERT INTO sit_activity (actor_name, site_id, site_name, action, target, result, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
     actor?.name ?? 'Sistem', site?.id ?? null, site?.name ?? '', action, target, result, detail)
 }
@@ -65,6 +65,28 @@ export function listSiteActivity(sql: SqlStorage, actor: Actor, id: number): Act
   if (!getSite(sql, actor, id)) return null
   return sql.exec<ActivityEntry>(`SELECT id, at, actor_name, action, target, result, detail FROM sit_activity
     WHERE site_id = ? ORDER BY at DESC, id DESC LIMIT 100`, id).toArray()
+}
+
+/**
+ * The Aktivitas page (SPEC section 8): every entry, newest first, a page at a time, filtered by site, action, and a
+ * time range. Entries of removed sites stay (TC-18). Null for anyone but an admin.
+ */
+export function listActivity(sql: SqlStorage, actor: Actor, filter: ActivityFilter): ActivityPage | null {
+  if (!canManage(actor)) return null
+  const where: string[] = []
+  const params: unknown[] = []
+  const add = (clause: string, value: unknown) => { if (value !== null) { where.push(clause); params.push(value) } }
+  add('a.site_id = ?', filter.site)
+  add('a.action = ?', filter.action)
+  add('a.at >= ?', filter.from)
+  add('a.at < ?', filter.to)
+  add('a.id < ?', filter.before)
+  const rows = sql.exec<Omit<ActivityRecord, 'site_exists'> & { site_exists: number }>(`SELECT a.id, a.at, a.actor_name, a.action, a.target, a.result, a.detail,
+      a.site_id, a.site_name, s.id IS NOT NULL AS site_exists
+    FROM sit_activity a LEFT JOIN sit_sites s ON s.id = a.site_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY a.id DESC LIMIT ?`, ...params, ACTIVITY_PAGE + 1).toArray()
+  const entries = rows.slice(0, ACTIVITY_PAGE).map(row => ({ ...row, site_exists: !!row.site_exists }))
+  return { entries, next: rows.length > ACTIVITY_PAGE ? entries[entries.length - 1].id : null }
 }
 
 /** Stores a connection code's hash (made in the Worker) with the key pair it will install, if any. */
@@ -208,7 +230,7 @@ function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null
   return sql.exec<KeyRow>('SELECT id, name, url, ajax_url, status, login_user, public_key, private_key_enc FROM sit_sites WHERE id = ?', id).toArray()[0] ?? null
 }
 
-type JobPayload = { log_as?: string; actor?: string; then_sync?: boolean }
+type JobPayload = { log_as?: ActivityAction; actor?: string; then_sync?: boolean }
 /** An `update` job's payload: the item as the snapshot showed it when it was chosen. */
 type UpdatePayload = Update & { actor?: string }
 /**
@@ -222,7 +244,7 @@ type UpdateResult = { version?: string | null; error?: string; home_before?: boo
  * between wins. An answer makes the site `connected`, a failure `error` (a paused site stays paused); a sync's
  * snapshot replaces the last one, and a failed sync keeps it (TC-11). Returns false when the answer was dropped.
  */
-function recordAnswer(sql: SqlStorage, id: number, publicKey: string, action: string, payload: JobPayload, outcome: { error: string } | { snapshot?: Snapshot }) {
+function recordAnswer(sql: SqlStorage, id: number, publicKey: string, action: ActivityAction, payload: JobPayload, outcome: { error: string } | { snapshot?: Snapshot }) {
   const error = 'error' in outcome ? outcome.error : null
   const synced = 'snapshot' in outcome && outcome.snapshot ? now() : null
   const updated = sql.exec<{ id: number; name: string; url: string | null }>(`UPDATE sit_sites
@@ -273,7 +295,6 @@ async function syncJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
 }
 
 const UPDATE_TIMEOUT_MS = 120_000
-const updateAction = (update: Pick<Update, 'kind'>) => `Perbarui ${UPDATE_KIND_LABEL[update.kind].toLowerCase()}`
 const updateTarget = (update: Update) => update.kind === 'translation' ? update.name : `${update.name} ${update.from} → ${update.to}`
 
 /**
@@ -408,7 +429,7 @@ function logUpdate(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: Up
   const { error, home } = outcome.result as UpdateResult
   const result = outcome.status === 'done' ? 'berhasil' : outcome.status === 'unknown' ? 'tidak diketahui' : 'gagal'
   const detail = [error, outcome.status === 'unknown' && 'Sinkronisasi berikutnya memastikan hasilnya.', home].filter(Boolean).join(' ')
-  logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload), result, updateTarget(payload), detail)
+  logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload.kind), result, updateTarget(payload), detail)
 }
 
 /** The site's updates that ended `unknown`, decided by what the snapshot shows installed (TC-10). */
@@ -419,13 +440,13 @@ function settleUnknown(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, snapsho
     const applied = updateApplied(snapshot, payload)
     const outcome: JobOutcome = applied ? { status: 'done', result: { settled: true } } : { status: 'failed', result: { error: SITE_MESSAGES.unchanged, settled: true } }
     sql.exec('UPDATE sit_jobs SET status = ?, result = ? WHERE id = ?', outcome.status, JSON.stringify(outcome.result), job.id)
-    logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload), applied ? 'berhasil' : 'gagal', updateTarget(payload),
+    logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload.kind), applied ? 'berhasil' : 'gagal', updateTarget(payload),
       applied ? 'Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.' : `${SITE_MESSAGES.unchanged} Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.`)
   }
 }
 
 /** A ping or sync whose claim went stale: what its own timeout would have done. */
-const staleAnswer = (action: (payload: JobPayload) => string) => (sql: SqlStorage, _storage: DurableObjectStorage, job: JobRow) => {
+const staleAnswer = (action: (payload: JobPayload) => ActivityAction) => (sql: SqlStorage, _storage: DurableObjectStorage, job: JobRow) => {
   const site = sql.exec<{ public_key: string }>('SELECT public_key FROM sit_sites WHERE id = ?', job.site_id).toArray()[0]
   const payload = JSON.parse(job.payload) as JobPayload
   if (site) recordAnswer(sql, job.site_id, site.public_key, action(payload), payload, { error: JOB_MESSAGES.stale })
@@ -444,8 +465,18 @@ const KINDS: Record<string, JobKind> = {
   } },
 }
 
-/** The Db alarm. */
-export const runAlarm = (ctx: RpcContext) => runQueue(ctx, KINDS)
+/** Deletes finished jobs and activity entries past their retention (SPEC section 3). Both deletes use an index. */
+export function pruneOld(sql: SqlStorage, now = Date.now()) {
+  const before = (days: number) => new Date(now - days * 86_400_000).toISOString()
+  sql.exec("DELETE FROM sit_jobs WHERE finished_at < ? AND status NOT IN ('queued', 'running')", before(RETENTION_DAYS.jobs))
+  sql.exec('DELETE FROM sit_activity WHERE at < ?', before(RETENTION_DAYS.activity))
+}
+
+/** The Db alarm: old data goes first, then the queue. */
+export async function runAlarm(ctx: RpcContext) {
+  await ctx.write(() => pruneOld(ctx.sql))
+  await runQueue(ctx, KINDS)
+}
 
 /**
  * Removes a site. When it was connected, the connector is first told to forget its key; the site is removed either

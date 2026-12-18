@@ -160,6 +160,8 @@ export type Snapshot = {
 
 export type UpdateKind = 'plugin' | 'theme' | 'translation' | 'core'
 export type Update = { kind: UpdateKind; file: string; name: string; from: string; to: string }
+/** An update's entry in the activity log. */
+export const updateAction = (kind: UpdateKind): ActivityAction => kind === 'core' ? 'Perbarui WordPress' : `Perbarui ${UPDATE_KIND_LABEL[kind].toLowerCase() as 'plugin' | 'tema' | 'terjemahan'}`
 export const UPDATE_KIND_LABEL: Record<UpdateKind, string> = { plugin: 'Plugin', theme: 'Tema', translation: 'Terjemahan', core: 'WordPress' }
 
 /** A site's updates, in the order they are installed (SPEC section 7): plugins, themes, translations, core. */
@@ -281,6 +283,43 @@ export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 
 export type SyncResult = { queued: number; paused: number; unenrolled: number }
 
 export type ActivityEntry = { id: number; at: string; actor_name: string; action: string; target: string; result: string; detail: string }
+
+/** Every action the activity log records (SPEC section 8), in the order the Aktivitas filter lists them. */
+export const ACTIVITY_ACTIONS = [
+  'Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Sinkronkan', 'Jeda', 'Lanjutkan', 'Ubah pengguna login', 'Login WP Admin',
+  'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Hapus situs',
+] as const
+export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
+
+/** An entry on the Aktivitas page: with its site, which may have been removed since (TC-18). */
+export type ActivityRecord = ActivityEntry & { site_id: number | null; site_name: string; site_exists: boolean }
+/** One page of the Aktivitas list, newest first; `next` is the `before` of the following page. */
+export type ActivityPage = { entries: ActivityRecord[]; next: number | null }
+export const ACTIVITY_PAGE = 100
+
+/** The Aktivitas filter: `from` and `to` are ISO instants (the browser turns a local date into them). */
+export type ActivityFilter = { site: number | null; action: ActivityAction | null; from: string | null; to: string | null; before: number | null }
+
+/** A UTC instant written as `toISOString` writes it (milliseconds optional), and a real date: 2026-02-30 is refused. */
+function isoInstant(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(value)) return null
+  const date = new Date(value)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 19) === value.slice(0, 19) ? value : null
+}
+const positive = (value: string | null) => value && /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null
+
+/** Reads the Aktivitas filter from query parameters; null when one is malformed. */
+export function parseActivityFilter(get: (name: string) => string | null): ActivityFilter | null {
+  const raw = { site: get('site') || null, action: get('action') || null, from: get('from') || null, to: get('to') || null, before: get('before') || null }
+  const filter: ActivityFilter = {
+    site: positive(raw.site), action: ACTIVITY_ACTIONS.find(action => action === raw.action) ?? null,
+    from: isoInstant(raw.from), to: isoInstant(raw.to), before: positive(raw.before),
+  }
+  return (Object.keys(raw) as (keyof typeof raw)[]).every(key => !raw[key] || filter[key] !== null) ? filter : null
+}
+
+/** How long finished jobs and activity entries are kept (SPEC section 3). */
+export const RETENTION_DAYS = { jobs: 30, activity: 365 } as const
 
 /** The site list's search and filters (SPEC section 5). */
 export type SiteFilter = { q: string; status: SiteStatus | ''; tag: string; updates: boolean }
