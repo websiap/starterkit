@@ -110,6 +110,12 @@ const plugin = definePlugin({
   INSERT OR IGNORE INTO mon_vulns (kind, slug, next_at)
     SELECT DISTINCT kind, slug, ${isoOf(NOW_MS)} FROM mon_components;`,
     },
+    {
+      // Every check moves next_at, so the index cost a second row written per check (14,400 a day for 50 sites,
+      // TC-24). The table has one row per site: reading it whole each alarm costs less than keeping the index.
+      name: 'monitor_0003_drop_next_index',
+      sql: 'DROP INDEX mon_checks_next;',
+    },
   ],
   rpc: {
     monitorPanel: read(({ sql }: RpcContext, actor: Actor, siteId: number) => monitor.getPanel(sql, actor, siteId)),

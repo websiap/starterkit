@@ -184,6 +184,7 @@ This section sets the rules. How files are packed is designed and tried on real 
 Target: 50 sites on the Free plan. Durable Object limits are 100,000 requests and 100,000 rows written a day, and 5 million rows read.
 
 - Uptime for 50 sites every 5 minutes is 14,400 checks a day. Each updates two rows (state and today's totals): about 29,000 rows written, plus at most 1,440 alarms.
+- Measured by TC-24 (`src/features/monitor/budget.test.ts`, 2026-12-18): a day of checks, daily syncs, and vulnerability lookups for 50 sites took 914 alarms, about 30,500 rows written, about 423,000 rows read, and at most 24 requests in one alarm. The index on `mon_checks.next_at` was dropped for it: each check moved the row in the index too, a third row written per check.
 - Progress pages poll every 3 seconds, and only while a job is running and the tab is visible.
 - The Worker stays under 3 MB compressed. The connector zip is a static asset, outside the Worker.
 
