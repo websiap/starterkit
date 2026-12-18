@@ -16,12 +16,22 @@ function jagawp_actions(): array
 		'ping' => 'jagawp_action_ping',
 		'state' => 'jagawp_action_state',
 		'forget' => 'jagawp_action_forget',
+		'login' => 'jagawp_action_login',
 	];
 }
 
 function jagawp_refuse(string $reason): void
 {
 	wp_send_json(['ok' => false, 'error' => 'refused', 'reason' => $reason], 403);
+}
+
+/**
+ * An accepted command that could not be done, for a known reason the dashboard turns into a message (`code`, such as
+ * `not_admin`). 422, so it is never mistaken for a refusal (403) or a success.
+ */
+function jagawp_fail(string $code): void
+{
+	wp_send_json(['ok' => false, 'error' => 'failed', 'code' => $code], 422);
 }
 
 function jagawp_handle_command(): void

@@ -1,7 +1,7 @@
 import type { RpcContext } from '@/server/plugin'
 import {
   parseSnapshot, SITE_MESSAGES, updatesOf,
-  type ActivityEntry, type Actor, type EnrollInput, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult,
+  type ActivityEntry, type Actor, type EnrollInput, type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
@@ -22,6 +22,7 @@ const SITE_SELECT = `SELECT ${SITE_COLUMNS},
 const PING_TIMEOUT_MS = 20_000
 const SYNC_TIMEOUT_MS = 120_000
 const FORGET_TIMEOUT_MS = 10_000
+const LOGIN_TIMEOUT_MS = 20_000
 /** How long the connector needs, after the enrolment's answer, to store the key it was given. */
 const ENROLL_PING_DELAY_MS = 3_000
 
@@ -166,9 +167,21 @@ export function pauseSite(sql: SqlStorage, storage: DurableObjectStorage, actor:
   return findSite(sql, id)
 }
 
-/** Notes and tags. Tags no site uses any more are dropped, so the filter lists only tags in use. */
-export function updateSite(sql: SqlStorage, actor: Actor, id: number, input: { notes?: string; tags?: string[] }): Site | null {
-  if (!getSite(sql, actor, id)) return null
+/**
+ * Notes, tags, and the WP Admin user. Tags no site uses any more are dropped, so the filter lists only tags in use.
+ * The login user must be one of the administrators in the last snapshot; the connector checks again at each login.
+ */
+export function updateSite(sql: SqlStorage, actor: Actor, id: number, input: SiteChanges): Site | { error: string } | null {
+  const site = getSite(sql, actor, id)
+  if (!site) return null
+  if (input.login_user !== undefined) {
+    const admins = getSnapshot(sql, actor, id)?.snapshot?.admins ?? []
+    if (!admins.includes(input.login_user)) return { error: SITE_MESSAGES.notAdmin }
+    if (input.login_user !== site.login_user) {
+      sql.exec('UPDATE sit_sites SET login_user = ? WHERE id = ?', input.login_user, id)
+      logActivity(sql, actor, site, 'Ubah pengguna login', 'berhasil', input.login_user)
+    }
+  }
   if (input.notes !== undefined) sql.exec('UPDATE sit_sites SET notes = ? WHERE id = ?', input.notes, id)
   if (input.tags) {
     sql.exec('DELETE FROM sit_site_tags WHERE site_id = ?', id)
@@ -181,7 +194,9 @@ export function updateSite(sql: SqlStorage, actor: Actor, id: number, input: { n
   return findSite(sql, id)
 }
 
-type KeyRow = { id: number; name: string; url: string | null; ajax_url: string | null; status: SiteStatus; public_key: string; private_key_enc: string }
+export type SiteChanges = { notes?: string; tags?: string[]; login_user?: string }
+
+type KeyRow = { id: number; name: string; url: string | null; ajax_url: string | null; status: SiteStatus; login_user: string | null; public_key: string; private_key_enc: string }
 
 /**
  * A site with its encrypted key, for a `steps` method or a job. Read as the first step under the lock (`ctx.write`):
@@ -189,7 +204,7 @@ type KeyRow = { id: number; name: string; url: string | null; ajax_url: string |
  */
 function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null {
   if (!canManage(actor)) return null
-  return sql.exec<KeyRow>('SELECT id, name, url, ajax_url, status, public_key, private_key_enc FROM sit_sites WHERE id = ?', id).toArray()[0] ?? null
+  return sql.exec<KeyRow>('SELECT id, name, url, ajax_url, status, login_user, public_key, private_key_enc FROM sit_sites WHERE id = ?', id).toArray()[0] ?? null
 }
 
 type JobPayload = { log_as?: string; actor?: string; then_sync?: boolean }
@@ -282,5 +297,33 @@ export async function removeSite(ctx: RpcContext, actor: Actor, id: number): Pro
     logActivity(ctx.sql, actor, removed, 'Hapus situs', 'berhasil', row.url ?? '',
       forgotten ? 'Connector menghapus kuncinya.' : row.ajax_url ? 'Connector tidak bisa dihubungi; kuncinya tetap ada di situs.' : '')
     return { removed: true, forgotten }
+  })
+}
+
+/**
+ * WP Admin (SPEC section 6): asks the connector for a one-time token for the site's login user and returns the link
+ * that uses it. Not a job: the person waits for the link, as for a removal. The link is returned once and never stored;
+ * the activity log gets the user only (TC-04).
+ */
+export async function loginSite(ctx: RpcContext, actor: Actor, id: number): Promise<LoginResult | { error: string } | null> {
+  const row = await ctx.write(() => keyRow(ctx.sql, actor, id))
+  if (!row) return null
+  if (row.status === 'paused') return { error: SITE_MESSAGES.paused }
+  const { ajax_url: ajaxUrl, login_user: user } = row
+  if (row.status !== 'connected' || !ajaxUrl) return { error: SITE_MESSAGES.notConnected }
+  if (!user) return { error: SITE_MESSAGES.noLoginUser }
+  const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
+  const result = await callSite(ajaxUrl, id, key, 'login', { user }, LOGIN_TIMEOUT_MS)
+  const token = result.ok && typeof result.body.token === 'string' && /^[a-f0-9]{64}$/.test(result.body.token) ? result.body.token : null
+  const error = !result.ok ? result.error : token ? null : SITE_MESSAGES.badState
+  return ctx.write(() => {
+    const site = ctx.sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', id).toArray()[0]
+    if (!site) return null
+    logActivity(ctx.sql, actor, site, 'Login WP Admin', token ? 'berhasil' : 'gagal', user, error ?? '')
+    if (!token) return { error: error ?? SITE_MESSAGES.badState }
+    const url = new URL(ajaxUrl)
+    url.searchParams.set('action', 'jagawp_login')
+    url.searchParams.set('token', token)
+    return { url: url.toString() }
   })
 }

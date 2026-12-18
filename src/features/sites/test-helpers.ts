@@ -41,15 +41,15 @@ export const STATE = {
 
 export type Mode = 'ok' | 'unreachable' | 'timeout' | 'firewall' | 'inactive' | 'error'
 
-type FakeSite = { key: string | null; id: number; mode: Mode; actions: string[]; state: Record<string, unknown> }
+type FakeSite = { key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: Record<string, unknown> }
 const fakes = new Map<string, FakeSite>()
 
 /**
  * A WordPress site with the connector, at `host`. Only commands signed for `key` and `id` pass; `forget` drops the
- * key. Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
+ * key; `login` gives a token to a user in `state.admins` (recorded in `logins`). Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
  */
 export function fakeSite(host = 'wp.example.com') {
-  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], state: STATE }
+  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: STATE }
   if (!vi.isMockFunction(globalThis.fetch)) {
     fakes.clear()
     const original = globalThis.fetch
@@ -75,11 +75,17 @@ async function answer(site: FakeSite, init?: RequestInit) {
   const payload = form.get('payload') ?? ''
   const sig = Uint8Array.from(atob(form.get('sig') ?? ''), c => c.charCodeAt(0))
   if (!await crypto.subtle.verify('Ed25519', key, sig, new TextEncoder().encode(payload))) return refuse('signature')
-  const command = JSON.parse(payload) as { site: number; action: string }
+  const command = JSON.parse(payload) as { site: number; action: string; args: Record<string, unknown> }
   if (command.site !== site.id) return refuse('site')
   site.actions.push(command.action)
   if (command.action === 'forget') site.key = null
   if (command.action === 'state') return Response.json({ ok: true, ...site.state })
+  if (command.action === 'login') {
+    const user = String(command.args.user)
+    if (!(site.state.admins as string[]).includes(user)) return Response.json({ ok: false, error: 'failed', code: 'not_admin' }, { status: 422 })
+    site.logins.push(user)
+    return Response.json({ ok: true, token: 'f'.repeat(64) })
+  }
   return Response.json({ ok: true, wp: '7.2', php: '8.3.0', connector: '0.1.0' })
 }
 

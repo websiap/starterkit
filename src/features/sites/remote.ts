@@ -1,7 +1,7 @@
 // Calls a site's connector with a signed command. Runs in the Durable Object, so the private key never leaves it.
 // Every failure becomes a sentence the site page can show (SPEC section 4: blocked by firewall, timeout, plugin not
 // active, signature refused).
-import { parseSiteAddress } from './contract'
+import { parseSiteAddress, SITE_MESSAGES } from './contract'
 import { buildCommand, signCommand } from './protocol'
 
 export type CallResult = { ok: true; body: Record<string, unknown> } | { ok: false; error: string }
@@ -15,6 +15,11 @@ const REFUSALS: Record<string, string> = {
   action: 'Connector Jagawp di situs terlalu lama untuk perintah ini. Perbarui connector-nya.',
   replay: 'Situs menolak perintah yang sudah pernah dipakai.',
   malformed: 'Situs menolak perintah yang tidak lengkap.',
+}
+
+/** Why an accepted command could not be done, by the `code` of a 422 answer (`jagawp_fail` in the connector). */
+const FAILURES: Record<string, string> = {
+  not_admin: SITE_MESSAGES.notAdmin,
 }
 
 export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, action: string, args: Record<string, unknown> = {}, timeoutMs = 120_000): Promise<CallResult> {
@@ -45,6 +50,7 @@ export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, 
 
   if (response.status === 200 && body?.ok === true) return { ok: true, body }
   if (response.status === 403 && body?.error === 'refused') return { ok: false, error: REFUSALS[String(body.reason)] ?? 'Situs menolak perintah.' }
+  if (response.status === 422 && body?.error === 'failed') return { ok: false, error: FAILURES[String(body.code)] ?? 'Situs tidak bisa menjalankan perintah ini.' }
   if (response.status >= 300 && response.status < 400) return { ok: false, error: `Situs mengalihkan permintaan ke alamat lain (HTTP ${response.status}). Hubungkan ulang dari alamat yang benar.` }
   // admin-ajax.php answers "0" (HTTP 400) for an action nobody handles.
   if (response.status === 400 && text.trim() === '0') return { ok: false, error: 'Connector Jagawp tidak aktif di situs ini.' }

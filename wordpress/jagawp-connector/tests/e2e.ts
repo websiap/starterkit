@@ -1,6 +1,6 @@
 // The connector on the local WordPress (bun run wp:up), driven by the dashboard's own protocol code.
-// Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), and the connector's side of
-// enrolment and TC-07 (after a reconnection the old key no longer works). Run: bun run connector:test
+// Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), TC-13 (login links), and the
+// connector's side of enrolment and TC-07 (after a reconnection the old key no longer works). Run: bun run connector:test
 // It leaves the local site disconnected.
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -46,6 +46,11 @@ async function enrol(publicKey: string, token = TOKEN) {
   } catch {
     throw new Error(`wp-cli: ${stdout}\n${stderr}`)
   }
+}
+
+async function wp(...args: string[]) {
+  return new Promise<string>((resolve, reject) =>
+    execFile('bash', [WP, 'cli', ...args], (error, stdout, stderr) => error ? reject(new Error(`wp-cli ${args.join(' ')}: ${stderr}`)) : resolve(stdout.trim())))
 }
 
 async function send(key: CryptoKey, command: Command, tamper?: (signed: { payload: string; sig: string }) => void) {
@@ -95,6 +100,31 @@ try {
   const stranger = await keyPair()
   check('a forget signed by another key is refused', refused(await send(stranger.privateKey, buildCommand(SITE, 'forget')), 'signature'))
   check('…and changes nothing', (await send(first.privateKey, ping())).status === 200)
+
+  // TC-13: a login link works once, within 60 seconds, for an administrator only, and lands on a clean address.
+  const LOGIN = AJAX.replace('action=jagawp', 'action=jagawp_login')
+  const open = (token: unknown) => fetch(`${LOGIN}&token=${token}`, { redirect: 'manual' })
+  const token = async (user: string) => (await send(first.privateKey, buildCommand(SITE, 'login', { user }))).body?.token
+  const link = await token('admin')
+  check('login answers a one-time token', typeof link === 'string' && /^[a-f0-9]{64}$/.test(link), link)
+  const opened = await open(link)
+  const cookies = opened.headers.getSetCookie().join('\n')
+  check('the link signs in and lands on the clean wp-admin address', opened.status === 302
+    && opened.headers.get('location') === AJAX.replace(/admin-ajax\.php.*$/, '') && cookies.includes('wordpress_logged_in_'), { status: opened.status, location: opened.headers.get('location') })
+  check('the link works once', (await open(link)).status === 403)
+  check('a made-up token is refused', (await open('d'.repeat(64))).status === 403)
+  await wp('user', 'create', 'jagawp-editor', 'jagawp-editor@example.org', '--role=editor', '--porcelain').catch(() => '')
+  const notAdmin = await send(first.privateKey, buildCommand(SITE, 'login', { user: 'jagawp-editor' }))
+  check('a user who is not an administrator gets no token', notAdmin.status === 422 && notAdmin.body?.code === 'not_admin', notAdmin)
+  check('nor does a user who does not exist', (await send(first.privateKey, buildCommand(SITE, 'login', { user: 'nobody-here' }))).body?.code === 'not_admin')
+  await wp('user', 'set-role', 'jagawp-editor', 'administrator')
+  const demoted = await token('jagawp-editor')
+  await wp('user', 'set-role', 'jagawp-editor', 'editor')
+  check('a user demoted after the link was made cannot use it', (await open(demoted)).status === 403)
+  const late = await token('admin')
+  await wp('eval', `set_transient('jagawp_login_' . hash('sha256', '${late}'), ['user' => get_user_by('login', 'admin')->ID, 'exp' => time() - 1], 60);`)
+  check('a link older than 60 seconds is refused', (await open(late)).status === 403)
+  await wp('user', 'delete', 'jagawp-editor', '--yes')
 
   // TC-07, connector side: a new code replaces the key.
   const second = await keyPair()

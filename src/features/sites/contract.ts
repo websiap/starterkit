@@ -41,6 +41,9 @@ export const SITE_MESSAGES = {
   badTags: 'Tag maksimal 10, masing-masing 1 sampai 40 karakter.',
   badNotes: 'Catatan maksimal 5000 karakter.',
   badState: 'Jawaban situs tidak lengkap. Perbarui Connector Jagawp di situs.',
+  notConnected: 'Situs tidak terhubung. Coba sinkronkan atau hubungkan ulang.',
+  noLoginUser: 'Pilih pengguna untuk WP Admin dulu.',
+  notAdmin: 'Pengguna login bukan administrator di situs ini. Pilih pengguna lain.',
 } as const
 
 /** A site's name: trimmed, 1 to 100 characters. Null when it is not. */
@@ -209,6 +212,14 @@ export function parseNotes(value: unknown): string | null {
 }
 
 /** What `POST /api/sites/sync` did: jobs queued (or already waiting), and sites skipped. */
+/** A WordPress username from the site's administrators (the snapshot keeps them up to 60 characters). */
+export function parseLoginUser(value: unknown): string | null {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 60 ? value : null
+}
+
+/** WP Admin: the one-time login link, valid 60 seconds. Never stored or logged (TC-04). */
+export type LoginResult = { url: string }
+
 export type SyncResult = { queued: number; paused: number; unenrolled: number }
 
 export type ActivityEntry = { id: number; at: string; actor_name: string; action: string; target: string; result: string; detail: string }

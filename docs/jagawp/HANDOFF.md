@@ -5,15 +5,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-18)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 1, step 6 (one-click login). Steps 1 to 5 are done.
+- Current goal: phase 1, step 7 (connector updates). Steps 1 to 6 are done.
 - Uncommitted or half-done: none.
-- Checks: `bun run check`, `bun run test` (593 passed), `init-project --check`, and `bun run connector:test` (local WordPress must be up) pass. Situs list and site page checked in a browser at 1280 and 360 px against the dev server: no console errors, no overflow.
+- Checks: `bun run check`, `bun run test` (599 passed), `init-project --check`, and `bun run connector:test` (local WordPress must be up) pass. Situs list and site page (with WP Admin) checked in a browser at 1280 and 360 px against the dev server: no console errors, no overflow.
 - The proof plugin is still installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`), kept for the ACF PRO check. Ask the user to remove it after that check.
 
 ## Next
 
-1. Phase 1, step 6 in `PLAN.md`: one-click login (SPEC section 6). The connector's login link action, the WP Admin button on the site page (`app/SitePage.tsx`, actions in the header), and the login user chosen from the snapshot's `admins` (stored in `sit_sites.login_user`).
-2. Then the rest of phase 1, in `PLAN.md`'s order. The updates (step 7) add job kinds with `changes: true`, a `timeout` flag on `callSite`'s failure to answer `unknown`, the sync that follows, and TC-10. Step 8 adds "Pilih dan perbarui" to the site page's Pembaruan tab and a bulk action to the list.
+1. Phase 1, step 7 in `PLAN.md`: connector updates (plugin, theme, translation, core) as job kinds with `changes: true`, a `timeout` flag on `callSite`'s failure to answer `unknown`, the sync that follows, TC-10 and TC-17. Known refusals (DISALLOW_FILE_MODS, no package) can use the connector's 422 `jagawp_fail(code)` answer, mapped in `FAILURES` in `remote.ts`.
+2. Then the rest of phase 1, in `PLAN.md`'s order. Step 8 adds "Pilih dan perbarui" to the site page's Pembaruan tab and a bulk action to the list.
 3. When ACF PRO has a release: `bun wordpress/proof/send.ts send zaduna https://zaduna.my.id/wp-admin/admin-ajax.php state --refresh`.
 
 ## What exists
@@ -26,7 +26,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Protocol (`src/features/sites/protocol.ts`, mirrored in `wordpress/jagawp-connector/includes/protocol.php`; vectors in `wordpress/jagawp-connector/tests/vectors.json`, checked by both sides):
   - Connection code: `jagawp1.` + base64url JSON `{v: 1, d: dashboard origin, s: site id (int), k: public key, t: token (64 hex)}`. The connector accepts an `http://` dashboard only when `wp_get_environment_type()` is `local`.
   - Enrolment: the connector posts JSON `{token, site, home_url, ajax_url, user, wp, php, connector}` to `<d>/api/connector/enroll`, no redirects, 20 s. 200 means accepted; it then stores the key (replacing an old one). Otherwise it shows the answer's `error` text, or "Dashboard menolak koneksi (HTTP n)."
-  - Commands: form fields `payload`, `sig` to `admin-ajax.php?action=jagawp`. Refusals are 403 `{ok: false, error: 'refused', reason}`, reason one of `not_connected`, `malformed`, `signature`, `site`, `expired`, `action`, `replay`. Actions now: `ping` (`wp`, `php`, `db`, `connector`, `multisite`), `state` (the snapshot; `refresh` looks for updates again), and `forget`.
+  - Commands: form fields `payload`, `sig` to `admin-ajax.php?action=jagawp`. Refusals are 403 `{ok: false, error: 'refused', reason}`, reason one of `not_connected`, `malformed`, `signature`, `site`, `expired`, `action`, `replay`. Actions now: `ping` (`wp`, `php`, `db`, `connector`, `multisite`), `state` (the snapshot; `refresh` looks for updates again), `forget`, and `login` (`{user}` → `{token}`). An accepted command that cannot be done answers 422 `{ok: false, error: 'failed', code}` (`not_admin`).
+- One-click login: `POST /api/sites/:id/login` (`sitesLogin`, a `steps` call, not a job) returns `{url}` = `<ajax_url>?action=jagawp_login&token=…`; the connector's `includes/login.php` uses the token once within 60 seconds and redirects to `admin_url()`. The site page opens a blank tab on click and points it at the link (`openAdmin` in `app/SitePage.tsx`). The login user is `sit_sites.login_user`, set at enrolment and changed with `PATCH /api/sites/:id` `{login_user}` (must be in the snapshot's `admins`). Tests: `login.test.ts`; the connector side of TC-13 in `tests/e2e.ts` (it creates and deletes a `jagawp-editor` user on the local WordPress).
 - `wordpress/jagawp-connector/`: connector 0.1.0. `bun run connector:build` writes `public/connector/jagawp-connector.zip` (gitignored; runs before `dev` and `build`). `bun run connector:test` runs `tests/vectors.php` in WordPress and `tests/e2e.ts` (a fake dashboard on this computer, reached from Docker as `host.docker.internal`); it leaves the local site disconnected.
 - `src/project/config.ts`: Jagawp, `areas: 'combined'`, `notes` and `mcp` off. `home` is turned off in phase 1.
 - `wordpress/dev/`: local WordPress (Docker Compose, wp-cli). `bun run wp:up` / `wp:reset` / `wp:down`; `bash wordpress/dev/wp.sh cli <wp-cli args>`.

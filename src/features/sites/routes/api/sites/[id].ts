@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { jsonInput } from '@/features/auth/http'
-import { parseNotes, parseTags, SITE_MESSAGES } from '@/features/sites/contract'
+import { parseLoginUser, parseNotes, parseTags, SITE_MESSAGES } from '@/features/sites/contract'
 import { actorOf, notFound, siteId } from '@/features/sites/http'
 
 export const GET: Handler<Env> = async c => {
@@ -18,12 +18,12 @@ export const DELETE: Handler<Env> = async c => {
   return result ? c.json(result) : notFound(c)
 }
 
-/** Notes and tags (tags as "klien, toko" or a list). */
+/** Notes, tags (as "klien, toko" or a list), and the WP Admin user (`login_user`, one of the site's administrators). */
 export const PATCH: Handler<Env> = async c => {
   const id = siteId(c)
   if (id === null) return notFound(c)
   const body = await jsonInput(c) as Record<string, unknown> | null
-  const input: { notes?: string; tags?: string[] } = {}
+  const input: { notes?: string; tags?: string[]; login_user?: string } = {}
   if (body?.notes !== undefined) {
     const notes = parseNotes(body.notes)
     if (notes === null) return c.json({ error: SITE_MESSAGES.badNotes }, 400)
@@ -34,6 +34,12 @@ export const PATCH: Handler<Env> = async c => {
     if (!tags) return c.json({ error: SITE_MESSAGES.badTags }, 400)
     input.tags = tags
   }
+  if (body?.login_user !== undefined) {
+    const user = parseLoginUser(body.login_user)
+    if (!user) return c.json({ error: SITE_MESSAGES.notAdmin }, 400)
+    input.login_user = user
+  }
   const site = await database(c.env).sitesUpdate(actorOf(c), id, input)
-  return site ? c.json(site) : notFound(c)
+  if (!site) return notFound(c)
+  return 'id' in site ? c.json(site) : c.json(site, 400)
 }

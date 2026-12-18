@@ -98,7 +98,8 @@ const plugin = definePlugin({
   serverApi: { prefix: '/api/connector' },
   // Connection codes live 30 minutes; a restored backup must not bring one back.
   rowlessTables: ['sit_enrollments'],
-  // The job queue (jobs.ts): every call to a site, except removal, runs here (pings and syncs for now).
+  // The job queue (jobs.ts): every call to a site runs here (pings and syncs for now), except removal and WP Admin,
+  // whose answer the person waits for.
   alarm: sites.runAlarm,
   rpc: {
     sitesList: read(({ sql }: RpcContext, actor: Actor) => sites.listSites(sql, actor)),
@@ -110,7 +111,8 @@ const plugin = definePlugin({
     sitesActivity: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.listSiteActivity(sql, actor, id)),
     sitesSync: write(({ sql, storage }: RpcContext, actor: Actor, ids: number[] | null) => sites.syncSites(sql, storage, actor, ids)),
     sitesPause: write(({ sql, storage }: RpcContext, actor: Actor, id: number, paused: boolean) => sites.pauseSite(sql, storage, actor, id, paused)),
-    sitesUpdate: write(({ sql }: RpcContext, actor: Actor, id: number, input: { notes?: string; tags?: string[] }) => sites.updateSite(sql, actor, id, input)),
+    sitesUpdate: write(({ sql }: RpcContext, actor: Actor, id: number, input: sites.SiteChanges) => sites.updateSite(sql, actor, id, input)),
+    sitesLogin: steps((ctx: RpcContext, actor: Actor, id: number) => sites.loginSite(ctx, actor, id)),
     sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),
   },
 })

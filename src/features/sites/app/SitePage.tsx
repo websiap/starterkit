@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, KeyRound, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
+import { CircleAlert, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   SITE_LIMITS, UPDATE_KIND_LABEL, updatesOf,
-  type ActivityEntry, type RemoveResult, type Site, type Snapshot,
+  type ActivityEntry, type LoginResult, type RemoveResult, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -20,12 +20,12 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request, RequestError } from '@/ui/shared'
-import { ago, formatDateTime } from './format'
+import { ago, formatDateTime, selectClass } from './format'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
 import { SiteStatus } from './SiteStatus'
 
-// SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags.
+// SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags. Section 6: WP Admin.
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null }
 const TABS = ['ringkasan', 'pembaruan', 'aktivitas'] as const
@@ -69,6 +69,7 @@ export default function SitePage() {
       title={<span className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words">{site.name}</span><SiteStatus site={site} /></span>}
       description={site.url && <a href={site.url} target="_blank" rel="noreferrer" className="break-all hover:underline">{site.url}</a>}
       actions={<>
+        <Button disabled={site.status !== 'connected' || !site.login_user} onClick={() => openAdmin(site)}><LogIn />WP Admin</Button>
         <Button variant="outline" disabled={!canSync || site.busy} onClick={() => syncSites([site.id])}><RefreshCw />Sinkronkan</Button>
         <SiteActions site={site} />
       </>} />
@@ -94,7 +95,10 @@ export default function SitePage() {
             <Row label="Sinkronisasi terakhir">{ago(site.last_sync_at)}</Row>
           </CardContent>
         </Card>
-        <Details key={`${site.notes}\n${site.tags.join(',')}`} site={site} />
+        <div className="min-w-0 space-y-4">
+          <LoginUser site={site} admins={snapshot?.admins ?? []} />
+          <Details key={`${site.notes}\n${site.tags.join(',')}`} site={site} />
+        </div>
       </TabsContent>
 
       <TabsContent value="pembaruan" className="space-y-3">
@@ -116,7 +120,7 @@ export default function SitePage() {
         {activity?.length ? <div className="divide-y rounded-xl border bg-card">{activity.map(entry =>
           <div key={entry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
             <span className="w-32 shrink-0 text-xs text-muted-foreground">{formatDateTime(entry.at)}</span>
-            <span className="min-w-0 flex-1 break-words"><b>{entry.action}</b> <span className="text-muted-foreground">oleh {entry.actor_name}</span>
+            <span className="min-w-0 flex-1 break-words"><b>{entry.action}</b>{entry.target && ` · ${entry.target}`} <span className="text-muted-foreground">oleh {entry.actor_name}</span>
               {entry.detail && <span className="block text-xs text-muted-foreground">{entry.detail}</span>}</span>
             <Badge variant={entry.result === 'berhasil' ? 'success' : 'destructive'}>{entry.result}</Badge>
           </div>)}</div>
@@ -142,6 +146,58 @@ function Notice({ site }: { site: Site }) {
     <KeyRound className="size-4 shrink-0" /><span className="flex-1">Menunggu connector menempel kode koneksi. Kode hilang? Buat kode baru lewat Hubungkan ulang.</span>
   </div>
   return null
+}
+
+/**
+ * WP Admin opens a tab at once, while the click still allows it, and points it at the one-time link when the
+ * dashboard has it (valid 60 seconds). A browser that blocks the tab gets the link in the toast.
+ */
+async function openAdmin(site: Site) {
+  const tab = window.open('', '_blank')
+  if (tab) {
+    tab.opener = null
+    tab.document.title = 'WP Admin'
+    tab.document.body.textContent = `Membuka WP Admin ${site.name}…`
+  }
+  try {
+    const { url } = await request<LoginResult>(`/api/sites/${site.id}/login`, 'POST')
+    if (tab) tab.location.replace(url)
+    else toast.info('Browser memblokir tab baru.', { duration: 60_000, action: { label: 'Buka WP Admin', onClick: () => window.open(url, '_blank', 'noopener') } })
+  } catch (error) {
+    tab?.close()
+    toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
+  }
+}
+
+/** The administrator WP Admin signs in as, chosen from the last sync; saved when changed. */
+function LoginUser({ site, admins }: { site: Site; admins: string[] }) {
+  const [saving, setSaving] = useState(false)
+  const choices = site.login_user && !admins.includes(site.login_user) ? [site.login_user, ...admins] : admins
+  async function save(login_user: string) {
+    setSaving(true)
+    try {
+      await request(`/api/sites/${site.id}`, 'PATCH', { login_user })
+      toast.success('Pengguna login disimpan.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <Card className="min-w-0">
+    <CardHeader><CardTitle>WP Admin</CardTitle></CardHeader>
+    <CardContent className="space-y-2">
+      <Label htmlFor="site-login-user">Pengguna untuk WP Admin</Label>
+      <select id="site-login-user" className={`${selectClass} w-full`} value={site.login_user ?? ''} disabled={saving || !admins.length}
+        onChange={(event) => save(event.target.value)}>
+        {!site.login_user && <option value="">-</option>}
+        {choices.map(user => <option key={user} value={user}>{user}{admins.includes(user) ? '' : ' (bukan administrator lagi)'}</option>)}
+      </select>
+      <p className="text-xs text-muted-foreground">{admins.length
+        ? 'Dipilih dari administrator situs. Bawaannya administrator yang menghubungkan situs.'
+        : 'Daftar administrator muncul setelah situs disinkronkan.'}</p>
+    </CardContent>
+  </Card>
 }
 
 /** Tags and notes, saved together. */
