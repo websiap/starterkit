@@ -30,12 +30,22 @@ const FAILURES: Record<string, string> = {
   credentials: SITE_MESSAGES.credentials,
   checksum: SITE_MESSAGES.checksum,
   connector_folder: SITE_MESSAGES.connectorFolder,
+  bad_command: REFUSALS.malformed,
+  not_installed: SITE_MESSAGES.componentGone,
+  connector_self: SITE_MESSAGES.connectorSelf,
+  plugin_active: SITE_MESSAGES.pluginActive,
+  active_theme: SITE_MESSAGES.activeTheme,
+  parent_theme: SITE_MESSAGES.parentTheme,
 }
 
-/** The connector's 422 answer as a sentence; `update_failed` carries WordPress's own words. */
+/** Failures that carry WordPress's own words, after this lead. */
+const WORDS: Record<string, string> = { update_failed: 'Pembaruan gagal di situs', manage_failed: 'Tindakan gagal di situs' }
+
+/** The connector's 422 answer as a sentence. */
 function failure(body: Record<string, unknown>): string {
   const message = typeof body.message === 'string' ? body.message.replace(/\s+/g, ' ').trim().slice(0, 500) : ''
-  if (body.code === 'update_failed') return message ? `Pembaruan gagal di situs: ${message}` : 'Pembaruan gagal di situs.'
+  const lead = WORDS[String(body.code)]
+  if (lead) return message ? `${lead}: ${message}` : `${lead}.`
   return FAILURES[String(body.code)] ?? 'Situs tidak bisa menjalankan perintah ini.'
 }
 

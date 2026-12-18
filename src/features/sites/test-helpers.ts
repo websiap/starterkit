@@ -68,16 +68,38 @@ export function applyUpdate(site: { state: FakeState }, args: UpdateArgs) {
   return version ? Response.json({ ok: true, version }) : Response.json({ ok: false, error: 'failed', code: 'no_update', message: '' }, { status: 422 })
 }
 
+/** What the connector does for `manage`: changes `state` as WordPress would, or answers `not_installed`. It enforces no protection: the dashboard's own refusals are what tests look at. */
+export function applyManage(site: { state: FakeState }, args: ManageArgs) {
+  const key = args.kind === 'plugin' ? 'plugins' : 'themes'
+  const list = site.state[key]
+  const item = list.find(c => c.file === args.file)
+  if (!item) return Response.json({ ok: false, error: 'failed', code: 'not_installed', message: '' }, { status: 422 })
+  // Activating a theme deactivates the active one.
+  const next = args.op === 'delete' ? list.filter(c => c !== item)
+    : list.map(c => c === item ? { ...c, active: args.op === 'activate' } : key === 'themes' && args.op === 'activate' ? { ...c, active: false } : c)
+  site.state = { ...site.state, [key]: next }
+  return Response.json({ ok: true })
+}
+
 export type Mode = 'ok' | 'unreachable' | 'timeout' | 'firewall' | 'inactive' | 'error'
 
-type FakeState = typeof STATE & { core: string | null; self_update?: boolean }
+/** A plugin or theme as the connector's `state` lists it; `origin` and `parent` come from connector 0.3.0. */
+export type FakeComponent = {
+  file: string; slug: string; name: string; version: string; active: boolean; update: string | null; package: boolean | null
+  origin?: 'wporg' | null; parent?: string | null
+}
+type FakeState = Omit<typeof STATE, 'plugins' | 'themes'> & { plugins: FakeComponent[]; themes: FakeComponent[]; core: string | null; self_update?: boolean }
 /** `file` for components; `version` and `sha256` for the connector. */
 type UpdateArgs = { kind: string; file?: string; version?: string; sha256?: string }
+type ManageArgs = { op: string; kind: string; file: string }
 type FakeSite = {
   key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: FakeState
   /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */
   update: (args: UpdateArgs) => Response | Promise<Response>
   updates: UpdateArgs[]
+  /** Answers `manage`; the default applies it to `state` (see `applyManage`). May throw, as a timeout does. */
+  manage: (args: ManageArgs) => Response | Promise<Response>
+  manages: ManageArgs[]
   /** Answers a visit to any page other than `admin-ajax.php` (the home page check); counted in `visits`. */
   home: () => Response
   visits: number
@@ -97,7 +119,8 @@ const UNKNOWN = { error: 0, message: null, data: { name: null, vulnerability: nu
  */
 export function fakeSite(host = 'wp.example.com') {
   const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: structuredClone(STATE), updates: [],
-    update: args => applyUpdate(site, args), home: () => new Response('<!doctype html><title>Beranda</title>'), visits: 0 }
+    update: args => applyUpdate(site, args), manage: args => applyManage(site, args), manages: [],
+    home: () => new Response('<!doctype html><title>Beranda</title>'), visits: 0 }
   if (!vi.isMockFunction(globalThis.fetch)) {
     fakes.clear()
     vulnDb.answers.clear()
@@ -143,6 +166,10 @@ async function answer(site: FakeSite, url: URL, init?: RequestInit) {
   if (command.action === 'update') {
     site.updates.push(command.args as UpdateArgs)
     return site.update(command.args as UpdateArgs)
+  }
+  if (command.action === 'manage') {
+    site.manages.push(command.args as ManageArgs)
+    return site.manage(command.args as ManageArgs)
   }
   if (command.action === 'login') {
     const user = String(command.args.user)

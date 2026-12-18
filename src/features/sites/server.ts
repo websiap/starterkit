@@ -1,8 +1,8 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
+  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
   type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
-  type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
+  type LoginResult, type ManageItem, type ManageOp, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
@@ -376,9 +376,9 @@ export function listBatches(sql: SqlStorage, actor: Actor): BatchSummary[] {
     FROM sit_jobs WHERE batch_id IS NOT NULL AND kind = 'update' GROUP BY batch_id ORDER BY min(id) DESC LIMIT 10`).toArray()
 }
 
-/** After a site's last update of a run, a sync shows what is installed now (and decides any `unknown`). */
-function syncAfterUpdates(sql: SqlStorage, storage: DurableObjectStorage, siteId: number, finishing = 0) {
-  const more = sql.exec("SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'update' AND id != ? AND status IN ('queued', 'running') LIMIT 1",
+/** After a site's last change of a run (an update or a manage action), a sync shows what is installed now (and decides any `unknown`). */
+function syncAfterChanges(sql: SqlStorage, storage: DurableObjectStorage, siteId: number, finishing = 0) {
+  const more = sql.exec("SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind IN ('update', 'manage') AND id != ? AND status IN ('queued', 'running') LIMIT 1",
     siteId, finishing).toArray().length
   if (!more) queueSync(sql, storage, siteId, null)
 }
@@ -413,7 +413,7 @@ async function updateJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
     logUpdate(ctx.sql, row, payload, outcome)
     if (broke) cancelUpdates(ctx.sql, row, job.site_id, homeBrokeAfter(payload.name))
     // The queue marks this job finished after this write, so it still counts as running here.
-    syncAfterUpdates(ctx.sql, ctx.storage, job.site_id, job.id)
+    syncAfterChanges(ctx.sql, ctx.storage, job.site_id, job.id)
     return outcome
   })
 }
@@ -435,24 +435,91 @@ function cancelUpdates(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, siteId:
   for (const job of cancelled) logUpdate(sql, site, JSON.parse(job.payload) as UpdatePayload, { status: 'failed', result: { error } })
 }
 
-function logUpdate(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: UpdatePayload, outcome: JobOutcome) {
-  const { error, home } = outcome.result as UpdateResult
+/** A change job's entry in the activity log: how it ended, with the site's own words or the home page's state after it. */
+function logChange(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, actor: string | undefined, action: ActivityAction, target: string, outcome: JobOutcome) {
+  const { error, home } = outcome.result as { error?: string; home?: string }
   const result = outcome.status === 'done' ? 'berhasil' : outcome.status === 'unknown' ? 'tidak diketahui' : 'gagal'
   const detail = [error, outcome.status === 'unknown' && 'Sinkronisasi berikutnya memastikan hasilnya.', home].filter(Boolean).join(' ')
-  logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload.kind), result, updateTarget(payload), detail)
+  logActivity(sql, actor ? { name: actor } : null, site, action, result, target, detail)
 }
 
-/** The site's updates that ended `unknown`, decided by what the snapshot shows installed (TC-10). */
+const logUpdate = (sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: UpdatePayload, outcome: JobOutcome) =>
+  logChange(sql, site, payload.actor, updateAction(payload.kind), updateTarget(payload), outcome)
+const logManage = (sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: ManagePayload, outcome: JobOutcome) =>
+  logChange(sql, site, payload.actor, manageAction(payload), payload.name, outcome)
+
+/** What a change that ended `unknown` is settled by: whether the snapshot shows it applied, and how its log entry reads. */
+type Settling = { actor?: string; action: ActivityAction; target: string; applied: boolean; unapplied: string }
+const settlingUpdate = (payload: UpdatePayload, snapshot: Snapshot): Settling => ({
+  actor: payload.actor, action: updateAction(payload.kind), target: updateTarget(payload), applied: updateApplied(snapshot, payload), unapplied: SITE_MESSAGES.unchanged })
+const settlingManage = (payload: ManagePayload, snapshot: Snapshot): Settling => ({
+  actor: payload.actor, action: manageAction(payload), target: payload.name, applied: manageApplied(snapshot, payload), unapplied: SITE_MESSAGES.manageUnchanged })
+
+/** The site's changes (updates and manage actions) that ended `unknown`, decided by what the snapshot shows (TC-10). */
 function settleUnknown(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, snapshot: Snapshot) {
-  const jobs = sql.exec<{ id: number; payload: string }>("SELECT id, payload FROM sit_jobs WHERE site_id = ? AND kind = 'update' AND status = 'unknown'", site.id).toArray()
+  const jobs = sql.exec<{ id: number; kind: string; payload: string }>("SELECT id, kind, payload FROM sit_jobs WHERE site_id = ? AND kind IN ('update', 'manage') AND status = 'unknown'", site.id).toArray()
   for (const job of jobs) {
-    const payload = JSON.parse(job.payload) as UpdatePayload
-    const applied = updateApplied(snapshot, payload)
-    const outcome: JobOutcome = applied ? { status: 'done', result: { settled: true } } : { status: 'failed', result: { error: SITE_MESSAGES.unchanged, settled: true } }
+    const settling = job.kind === 'update' ? settlingUpdate(JSON.parse(job.payload) as UpdatePayload, snapshot) : settlingManage(JSON.parse(job.payload) as ManagePayload, snapshot)
+    const outcome: JobOutcome = settling.applied ? { status: 'done', result: { settled: true } } : { status: 'failed', result: { error: settling.unapplied, settled: true } }
     sql.exec('UPDATE sit_jobs SET status = ?, result = ? WHERE id = ?', outcome.status, JSON.stringify(outcome.result), job.id)
-    logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload.kind), applied ? 'berhasil' : 'gagal', updateTarget(payload),
-      applied ? 'Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.' : `${SITE_MESSAGES.unchanged} Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.`)
+    logActivity(sql, settling.actor ? { name: settling.actor } : null, site, settling.action, settling.applied ? 'berhasil' : 'gagal', settling.target,
+      settling.applied ? 'Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.' : `${settling.unapplied} Dipastikan dari sinkronisasi setelah hasilnya tidak diketahui.`)
   }
+}
+
+/** A `manage` job's payload: the action as it was chosen, and the component's name for the log. */
+type ManagePayload = ManageItem & { name: string; actor?: string }
+/** A `manage` job's result. `home`: what was wrong with the home page after the action, when it was fine before. */
+type ManageResult = { error?: string; home?: string; settled?: true }
+const MANAGE_TIMEOUT_MS = 120_000
+/** The actions after which the home page is checked: they change what runs on the site (SPEC section 10). */
+const WATCHED: readonly ManageOp[] = ['activate', 'deactivate']
+
+/**
+ * Plugin & tema (SPEC section 10): queues one `manage` job for an action on a component the site's last snapshot shows.
+ * What the snapshot says cannot be done is refused here, before any job (the connector refuses it again). A component
+ * with an action already waiting gets no second one. Returns the site, busy now.
+ */
+export function startManage(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, id: number, item: ManageItem): Site | { error: string } | null {
+  const site = getSite(sql, actor, id)
+  if (!site) return null
+  if (site.status === 'paused') return { error: SITE_MESSAGES.paused }
+  if (site.status !== 'connected') return { error: SITE_MESSAGES.notConnected }
+  const snapshot = getSnapshot(sql, actor, id)?.snapshot
+  if (!snapshot) return { error: SITE_MESSAGES.notSynced }
+  const refusal = manageRefusal(snapshot, item)
+  if (refusal) return { error: refusal }
+  const waiting = sql.exec(`SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'manage' AND status IN ('queued', 'running')
+    AND json_extract(payload, '$.kind') = ? AND json_extract(payload, '$.file') = ?`, id, item.kind, item.file).toArray().length
+  if (waiting) return { error: SITE_MESSAGES.manageRunning }
+  const { name } = (item.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === item.file)!
+  enqueueJob(sql, storage, { siteId: id, kind: 'manage', createdBy: actor.id, payload: { ...item, name, actor: actor.name } satisfies ManagePayload })
+  return findSite(sql, id)
+}
+
+/**
+ * A `manage` job: the connector's `manage`, never repeated. A known refusal or WordPress's error fails it; a call that
+ * may still have reached the site leaves it `unknown` for the next sync to decide. Around an activation or deactivation
+ * the home page is opened; broken after, when it was fine before, is reported with no automatic undo.
+ */
+async function manageJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
+  const payload = JSON.parse(job.payload) as ManagePayload
+  const row = await ctx.write(() => keyRow(ctx.sql, null, job.site_id))
+  if (!row?.ajax_url || !row.url) return { status: 'failed', result: { error: row ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound } }
+  const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
+  const watched = WATCHED.includes(payload.op)
+  const before = watched ? await checkHome(row.url) : null
+  const result = await callSite(row.ajax_url, job.site_id, key, 'manage', { op: payload.op, kind: payload.kind, file: payload.file }, MANAGE_TIMEOUT_MS)
+  const after = watched ? await checkHome(row.url) : null
+  const ended: { status: JobOutcome['status']; result: ManageResult } = result.ok ? { status: 'done', result: {} }
+    : { status: result.uncertain ? 'unknown' : 'failed', result: { error: result.error } }
+  if (before?.ok && after && !after.ok) ended.result.home = `Beranda ${after.problem} sesudahnya.`
+  const outcome = ended as JobOutcome
+  return ctx.write(() => {
+    logManage(ctx.sql, row, payload, outcome)
+    syncAfterChanges(ctx.sql, ctx.storage, job.site_id, job.id)
+    return outcome
+  })
 }
 
 /** A ping or sync whose claim went stale: what its own timeout would have done. */
@@ -462,17 +529,23 @@ const staleAnswer = (action: (payload: JobPayload) => ActivityAction) => (sql: S
   if (site) recordAnswer(sql, job.site_id, site.public_key, action(payload), payload, { error: JOB_MESSAGES.stale })
 }
 
+/** A change job whose claim went stale: logged as `unknown`, and a sync decides it. */
+const staleChange = <Payload>(log: (sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: Payload, outcome: JobOutcome) => void) =>
+  (sql: SqlStorage, storage: DurableObjectStorage, job: JobRow) => {
+    const site = sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', job.site_id).toArray()[0]
+    if (!site) return
+    log(sql, site, JSON.parse(job.payload) as Payload, { status: 'unknown', result: { error: JOB_MESSAGES.stale } })
+    syncAfterChanges(sql, storage, job.site_id)
+  }
+
 /** What the queue runs (jobs.ts). */
 const KINDS: Record<string, JobKind> = {
   ping: { requests: 1, changes: false, run: pingJob, timedOut: staleAnswer(payload => payload.log_as ?? 'Periksa koneksi') },
   sync: { requests: 1, changes: false, run: syncJob, timedOut: staleAnswer(() => 'Sinkronkan') },
   // The home page before (first item only), the update, the home page after.
-  update: { requests: 3, changes: true, run: updateJob, timedOut: (sql, storage, job) => {
-    const site = sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', job.site_id).toArray()[0]
-    if (!site) return
-    logUpdate(sql, site, JSON.parse(job.payload) as UpdatePayload, { status: 'unknown', result: { error: JOB_MESSAGES.stale } })
-    syncAfterUpdates(sql, storage, job.site_id)
-  } },
+  update: { requests: 3, changes: true, run: updateJob, timedOut: staleChange(logUpdate) },
+  // The home page before and after (activate and deactivate only), the action.
+  manage: { requests: 3, changes: true, run: manageJob, timedOut: staleChange(logManage) },
 }
 
 /** Deletes finished jobs and activity entries past their retention (SPEC section 3). Both deletes use an index. */

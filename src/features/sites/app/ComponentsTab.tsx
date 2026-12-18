@@ -1,0 +1,130 @@
+/** @jsxImportSource react */
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Loader, Power, PowerOff, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  connectorUpdate, manageAction, MANAGE_ACTIVITY, manageRefusal, manageSupported,
+  type ActivityEntry, type Component, type ManageItem, type ManageKind, type Site, type Snapshot,
+} from '@/features/sites/contract'
+import { Badge } from '@/ui/components/badge'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { RowActions, type RowAction } from '@/ui/RowActions'
+import { request } from '@/ui/shared'
+import { CONNECTOR_ZIP } from './format'
+
+// SPEC section 10: the site page's Plugin & tema tab, from the last sync. An action is one job; it is hidden when the
+// snapshot says it cannot be done (`manageRefusal`, the same rule the dashboard and the connector enforce).
+
+/** What the dialog asks before an action that is hard to take back or changes the whole site. */
+function confirmation({ op, kind }: ManageItem, name: string) {
+  if (op === 'delete') return {
+    title: `Hapus ${kind === 'plugin' ? 'plugin' : 'tema'} ${name}?`, confirmLabel: 'Hapus', destructive: true,
+    description: kind === 'plugin'
+      ? 'Plugin dihapus dari situs beserta filenya. Rutinitas uninstall plugin ikut berjalan dan bisa menghapus data yang disimpannya. Tindakan ini tidak bisa dibatalkan.'
+      : 'Tema dihapus dari situs beserta filenya. Tindakan ini tidak bisa dibatalkan.',
+  }
+  if (op === 'activate' && kind === 'theme') return {
+    title: `Aktifkan tema ${name}?`, confirmLabel: 'Aktifkan', destructive: false,
+    description: 'Tampilan situs berganti ke tema ini. Pengaturan seperti menu dan widget bisa perlu disesuaikan lagi.',
+  }
+  return null
+}
+
+const byName = (a: Component, b: Component) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+
+export function ComponentsTab({ site, snapshot }: { site: Site; snapshot: Snapshot | null }) {
+  const [asking, setAsking] = useState<{ item: ManageItem; name: string } | null>(null)
+  if (!snapshot) return <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Belum pernah disinkronkan.</p>
+
+  const supported = manageSupported(snapshot)
+  const connected = site.status === 'connected'
+
+  async function run(item: ManageItem, name: string) {
+    await request<Site>(`/api/sites/${site.id}/components`, 'POST', item)
+    toast.info(`${manageAction(item)}: ${name} sedang dikerjakan.`)
+  }
+  async function choose(item: ManageItem, name: string) {
+    if (confirmation(item, name)) return setAsking({ item, name })
+    try { await run(item, name) } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.') }
+  }
+
+  function actions(kind: ManageKind, component: Component): { actions: RowAction[]; danger: RowAction[] } {
+    const available = (op: ManageItem['op']) => supported && connected && !manageRefusal(snapshot!, { op, kind, file: component.file })
+    const pick = (op: ManageItem['op']) => () => void choose({ op, kind, file: component.file }, component.name)
+    const disabled = site.busy
+    return {
+      actions: [
+        { label: 'Aktifkan', icon: Power, onSelect: pick('activate'), hidden: !available('activate'), disabled },
+        { label: 'Nonaktifkan', icon: PowerOff, onSelect: pick('deactivate'), hidden: kind === 'theme' || !available('deactivate'), disabled },
+      ],
+      danger: [{ label: 'Hapus', icon: Trash2, onSelect: pick('delete'), hidden: !available('delete'), disabled }],
+    }
+  }
+
+  const sections: { kind: ManageKind; title: string; list: Component[] }[] = [
+    { kind: 'plugin', title: 'Plugin', list: [...snapshot.plugins].sort(byName) },
+    { kind: 'theme', title: 'Tema', list: [...snapshot.themes].sort(byName) },
+  ]
+  const dialog = asking && confirmation(asking.item, asking.name)
+
+  return <div className="space-y-4">
+    {!supported && <p className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
+      Connector Jagawp di situs ini ({snapshot.connector}) belum bisa mengelola plugin dan tema. {connectorUpdate(snapshot) === 'self'
+        ? <>Perbarui connector dulu lewat <Link className="font-medium text-primary underline underline-offset-4" to={`/app/pembaruan?sites=${site.id}`}>Pembaruan</Link>.</>
+        : <>Perbarui sekali secara manual: <a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>unduh connector</a>, lalu pasang lewat Plugin › Tambah Baru › Unggah Plugin (langkahnya ada di tab Pembaruan).</>}
+    </p>}
+    {supported && site.busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="size-4 animate-spin" />Situs sedang mengerjakan tugas. Tindakan bisa dipilih lagi setelah selesai.</p>}
+    {supported && !connected && <p className="text-sm text-muted-foreground">Tindakan tersedia setelah situs terhubung dan tidak dijeda.</p>}
+
+    {sections.map(({ kind, title, list }) => <section key={kind} className="space-y-2" aria-label={title}>
+      <h2 className="text-sm font-medium">{title} <span className="text-muted-foreground">({list.length})</span></h2>
+      <div className="divide-y rounded-xl border bg-card">
+        {list.map(component => {
+          const menu = actions(kind, component)
+          return <div key={component.file} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-sm">
+            <div className="min-w-0 flex-1 basis-48">
+              <div className="break-words font-medium">{component.name}</div>
+              <div className="text-xs text-muted-foreground">
+                {component.version}{component.update && <> → <b>{component.update}</b></>}
+                {component.parent && ` · tema anak dari ${component.parent}`}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={component.active ? 'success' : 'secondary'}>{component.active ? 'Aktif' : 'Nonaktif'}</Badge>
+              {supported && <Badge variant="outline">{component.origin === 'wporg' ? 'wordpress.org' : 'Lainnya'}</Badge>}
+            </div>
+            <RowActions label={`Aksi untuk ${component.name}`} {...menu} />
+          </div>
+        })}
+        {!list.length && <p className="p-4 text-center text-sm text-muted-foreground">Tidak ada.</p>}
+      </div>
+    </section>)}
+
+    <ConfirmDialog open={!!asking} onOpenChange={(value) => { if (!value) setAsking(null) }}
+      title={dialog?.title} description={dialog?.description} confirmLabel={dialog?.confirmLabel} destructive={dialog?.destructive}
+      onConfirm={() => run(asking!.item, asking!.name)} />
+  </div>
+}
+
+/**
+ * Tells how a plugin or theme action ended, when its entry reaches the site's activity: the action may end a while after
+ * the click, and the person may be on another tab. What is there when the page opens is not told again.
+ */
+export function useManageResults(activity: ActivityEntry[] | undefined) {
+  const seen = useRef<number | null>(null)
+  useEffect(() => {
+    if (!activity) return
+    if (seen.current !== null) {
+      const fresh = activity.filter(entry => entry.id > seen.current! && MANAGE_ACTIVITY.includes(entry.action)).reverse()
+      for (const entry of fresh) {
+        const what = `${entry.action}: ${entry.target}`
+        // A success with something to say is a warning: the home page broke after it, or it was only confirmed by a sync.
+        if (entry.result === 'berhasil') (entry.detail ? toast.warning(`${what}. ${entry.detail}`) : toast.success(`${what} selesai.`))
+        else if (entry.result === 'gagal') toast.error(`${what} gagal. ${entry.detail}`)
+        else toast.warning(`${what}: hasilnya belum pasti. ${entry.detail}`)
+      }
+    }
+    seen.current = Math.max(seen.current ?? 0, ...activity.map(entry => entry.id))
+  }, [activity])
+}

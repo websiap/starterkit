@@ -55,6 +55,18 @@ export const SITE_MESSAGES = {
   unchanged: 'Versi di situs tidak berubah.',
   nothingQueued: 'Pembaruan yang dipilih sudah tidak tersedia atau sedang berjalan. Sinkronkan lagi.',
   batchNotFound: 'Tugas pembaruan tidak ditemukan.',
+  notSynced: 'Situs belum disinkronkan. Sinkronkan dulu.',
+  manageOld: 'Connector Jagawp di situs ini terlalu lama untuk fitur ini. Perbarui connector dulu.',
+  badManage: 'Pilih plugin atau tema dan tindakannya.',
+  componentGone: 'Komponen ini tidak ada lagi di situs. Sinkronkan lagi.',
+  alreadyActive: 'Komponen ini sudah aktif.',
+  alreadyInactive: 'Komponen ini sudah nonaktif.',
+  connectorSelf: 'Connector Jagawp tidak bisa dinonaktifkan dari dashboard.',
+  pluginActive: 'Nonaktifkan plugin ini dulu sebelum menghapusnya.',
+  activeTheme: 'Tema aktif tidak bisa dihapus.',
+  parentTheme: 'Tema ini induk dari tema aktif, jadi tidak bisa dihapus.',
+  manageRunning: 'Tindakan untuk komponen ini sedang berjalan.',
+  manageUnchanged: 'Status di situs tidak berubah.',
 } as const
 
 /** Why the rest of a site's items were cancelled (SPEC section 7). */
@@ -146,8 +158,15 @@ export function parseEnrollInput(value: unknown): EnrollInput | { error: string 
 // Sync (SPEC section 5): what the connector's `state` action answers (wordpress/jagawp-connector/includes/commands.php),
 // kept as one snapshot per site.
 
-/** A plugin or theme. `file` is what WordPress updates it by (plugin file, theme stylesheet). */
-export type Component = { file: string; slug: string; name: string; version: string; active: boolean; update: string | null; package: boolean | null }
+/**
+ * A plugin or theme. `file` is what WordPress updates it by (plugin file, theme stylesheet). `origin` is `wporg` when
+ * wordpress.org hosts it, by WordPress's own update data (null for premium and own components, and from connectors before
+ * 0.3.0). `parent` is a child theme's parent theme.
+ */
+export type Component = {
+  file: string; slug: string; name: string; version: string; active: boolean; update: string | null; package: boolean | null
+  origin: 'wporg' | null; parent: string | null
+}
 
 export type Snapshot = {
   wp: string; php: string; db: string; connector: string
@@ -227,7 +246,7 @@ function parseComponent(value: unknown): Component | null {
   const update = v.update === null || v.update === undefined ? null : short(v.update, 60)
   if (update === null && v.update !== null && v.update !== undefined) return null
   return { file, slug, name: name || slug || file, version, active: v.active, update: update || null,
-    package: typeof v.package === 'boolean' ? v.package : null }
+    package: typeof v.package === 'boolean' ? v.package : null, origin: v.origin === 'wporg' ? 'wporg' : null, parent: short(v.parent) || null }
 }
 
 /** Checks a `state` answer; null when anything is missing or malformed (an older connector, or not the connector). */
@@ -320,6 +339,55 @@ export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 
   return !!installed && installed.version !== update.from
 }
 
+// Plugins and themes (SPEC section 10): what a site's last snapshot allows, shared by the page (which hides what does not
+// apply), the dashboard (which refuses it before queueing a job), and the connector (which refuses it again).
+
+export type ManageOp = 'activate' | 'deactivate' | 'delete'
+export type ManageKind = 'plugin' | 'theme'
+/** One action on one component, named by its `file` in the snapshot (a theme cannot be deactivated, only another activated). */
+export type ManageItem = { op: ManageOp; kind: ManageKind; file: string }
+
+/** The first connector that answers `manage`. */
+export const MANAGE_MIN = '0.3.0'
+export const manageSupported = (snapshot: Pick<Snapshot, 'connector'>) => compareVersions(snapshot.connector, MANAGE_MIN) >= 0
+
+export function parseManageItem(value: unknown): ManageItem | null {
+  if (!value || typeof value !== 'object') return null
+  const { op, kind, file } = value as Record<string, unknown>
+  if (op !== 'activate' && op !== 'deactivate' && op !== 'delete') return null
+  if (kind !== 'plugin' && kind !== 'theme') return null
+  if (typeof file !== 'string' || !file || file.length > 300 || (kind === 'theme' && op === 'deactivate')) return null
+  return { op, kind, file }
+}
+
+/** An action's entry in the activity log. */
+export const manageAction = ({ op, kind }: Pick<ManageItem, 'op' | 'kind'>): ActivityAction => op === 'activate'
+  ? kind === 'plugin' ? 'Aktifkan plugin' : 'Aktifkan tema'
+  : op === 'deactivate' ? 'Nonaktifkan plugin' : kind === 'plugin' ? 'Hapus plugin' : 'Hapus tema'
+/** The activity actions that are manage actions: the site page tells their outcome when the entry appears. */
+export const MANAGE_ACTIVITY: readonly string[] = ['Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema'] satisfies ActivityAction[]
+
+/** Why an action cannot be done on what the snapshot shows (as a sentence), or null when it can. */
+export function manageRefusal(snapshot: Snapshot, { op, kind, file }: ManageItem): string | null {
+  if (!manageSupported(snapshot)) return SITE_MESSAGES.manageOld
+  const list = kind === 'plugin' ? snapshot.plugins : snapshot.themes
+  const component = list.find(c => c.file === file)
+  if (!component) return SITE_MESSAGES.componentGone
+  const connector = kind === 'plugin' && file === CONNECTOR_FILE
+  if (op === 'activate') return component.active ? SITE_MESSAGES.alreadyActive : null
+  if (connector) return SITE_MESSAGES.connectorSelf
+  if (op === 'deactivate') return component.active ? null : SITE_MESSAGES.alreadyInactive
+  if (component.active) return kind === 'plugin' ? SITE_MESSAGES.pluginActive : SITE_MESSAGES.activeTheme
+  if (kind === 'theme' && snapshot.themes.some(theme => theme.active && theme.parent === file)) return SITE_MESSAGES.parentTheme
+  return snapshot.file_mods ? null : SITE_MESSAGES.fileMods
+}
+
+/** Whether a snapshot shows an action done. Decides one that ended `unknown`, as `updateApplied` does for updates. */
+export function manageApplied(snapshot: Snapshot, { op, kind, file }: ManageItem): boolean {
+  const component = (kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === file)
+  return op === 'delete' ? !component : !!component && component.active === (op === 'activate')
+}
+
 /** What `POST /api/sites/sync` did: jobs queued (or already waiting), and sites skipped. */
 export type SyncResult = { queued: number; paused: number; unenrolled: number }
 
@@ -328,7 +396,8 @@ export type ActivityEntry = { id: number; at: string; actor_name: string; action
 /** Every action the activity log records (SPEC section 8), in the order the Aktivitas filter lists them. */
 export const ACTIVITY_ACTIONS = [
   'Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Sinkronkan', 'Jeda', 'Lanjutkan', 'Ubah pengguna login', 'Login WP Admin',
-  'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector', 'Hapus situs',
+  'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector',
+  'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 

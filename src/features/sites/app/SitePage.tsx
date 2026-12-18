@@ -22,15 +22,16 @@ import { RowActions } from '@/ui/RowActions'
 import { request, RequestError } from '@/ui/shared'
 import { ago, CONNECTOR_ZIP, formatDateTime, resultVariant, selectClass } from './format'
 import { MonitorTab } from '@/features/monitor/app/MonitorTab'
+import { ComponentsTab, useManageResults } from './ComponentsTab'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
 import { SiteStatus } from './SiteStatus'
 
 // SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags. Section 6: WP Admin.
-// Section 9: Pemantauan (the monitor plugin).
+// Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema.
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null }
-const TABS = ['ringkasan', 'pembaruan', 'pemantauan', 'aktivitas'] as const
+const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pemantauan', 'aktivitas'] as const
 
 export default function SitePage() {
   const { id } = useParams()
@@ -40,6 +41,7 @@ export default function SitePage() {
   })
   const { data: stored } = useQuery<SnapshotAnswer>({ queryKey: [`/api/sites/${id}/snapshot`], enabled: !!site })
   const { data: activity } = useQuery<ActivityEntry[]>({ queryKey: [`/api/sites/${id}/activity`], enabled: !!site })
+  useManageResults(activity)
 
   // When a job of the site ends, its snapshot and activity changed.
   const queryClient = useQueryClient()
@@ -81,6 +83,7 @@ export default function SitePage() {
       <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
         <TabsTrigger value="pembaruan">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="plugin-tema">Plugin &amp; tema</TabsTrigger>
         <TabsTrigger value="pemantauan">Pemantauan</TabsTrigger>
         <TabsTrigger value="aktivitas">Aktivitas</TabsTrigger>
       </TabsList>
@@ -126,6 +129,10 @@ export default function SitePage() {
         {!updates.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
           {!snapshot ? 'Belum pernah disinkronkan.' : connectorUpdate(snapshot) ? 'Plugin, tema, dan WordPress sudah versi terbaru.' : 'Semua komponen sudah versi terbaru.'}
         </p>}
+      </TabsContent>
+
+      <TabsContent value="plugin-tema">
+        <ComponentsTab site={site} snapshot={snapshot} />
       </TabsContent>
 
       <TabsContent value="pemantauan">

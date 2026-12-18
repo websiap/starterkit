@@ -1,7 +1,8 @@
 // The connector on the local WordPress (bun run wp:up), driven by the dashboard's own protocol code.
 // Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), TC-13 (login links), and the
-// connector's side of enrolment and TC-07 (after a reconnection the old key no longer works), and TC-32 (the connector
-// installs only a zip with the hash the signed command carries). Run: bun run connector:test
+// connector's side of enrolment and TC-07 (after a reconnection the old key no longer works), TC-26 (activate,
+// deactivate, and delete work, and the connector refuses what it must protect), and TC-32 (the connector installs only
+// a zip with the hash the signed command carries). Run: bun run connector:test
 // It leaves the local site disconnected, with the worktree's connector.
 import { buildCommand } from '../../../src/features/sites/protocol'
 import { connectorFiles, connectorVersion, sha256, zipConnector } from '../build'
@@ -68,6 +69,104 @@ await run(async () => {
   await wp('eval', `set_transient('jagawp_login_' . hash('sha256', '${late}'), ['user' => get_user_by('login', 'admin')->ID, 'exp' => time() - 1], 60);`)
   check('a link older than 60 seconds is refused', (await open(late)).status === 403)
   await wp('user', 'delete', 'jagawp-editor', '--yes')
+
+  // TC-26: plugins and themes. Components made here (no download needed): the actions work, and the connector refuses on
+  // its own side what the dashboard also hides.
+  const PLUGINS = ['jagawp-dummy', 'jagawp-dummy-php', 'jagawp-dummy-redirect', 'jagawp-dummy-throws']
+  const THEMES = ['jagawp-dummy-child', 'jagawp-dummy-parent']
+  await wp('plugin', 'deactivate', ...PLUGINS).catch(() => '')
+  const themeNames = async () => (await wp('theme', 'list', '--field=name')).split('\n')
+  const activeTheme = () => wp('theme', 'list', '--status=active', '--field=name')
+  // A run that stopped halfway may have left a dummy theme active: go back to any other theme first.
+  const original = THEMES.includes(await activeTheme()) ? (await themeNames()).find(name => !THEMES.includes(name))! : await activeTheme()
+  await wp('theme', 'activate', original)
+  await wp('theme', 'delete', ...THEMES).catch(() => '')
+  await wp('plugin', 'delete', ...PLUGINS).catch(() => '')
+  await wp('eval', `$write = function ($path, $text) { wp_mkdir_p(dirname($path)); file_put_contents($path, $text); };
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy/jagawp-dummy.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy\\nVersion: 1.0\\n*/\\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-php/jagawp-dummy-php.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy PHP\\nVersion: 1.0\\nRequires PHP: 99.0\\n*/\\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-redirect/jagawp-dummy-redirect.php', "<?php\n/*\nPlugin Name: Jagawp Dummy Redirect\nVersion: 1.0\n*/\nadd_action('activated_plugin', function () { wp_redirect('https://example.org/welcome'); exit; });\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-throws/jagawp-dummy-throws.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy Throws\\nVersion: 1.0\\n*/\\nthrow new Error('Boom di plugin');\\n");
+    $write(get_theme_root() . '/jagawp-dummy-parent/style.css', "/*\\nTheme Name: Jagawp Dummy Parent\\nVersion: 1.0\\n*/\\n");
+    $write(get_theme_root() . '/jagawp-dummy-parent/index.php', "<?php\\n// Silence is golden.\\n");
+    $write(get_theme_root() . '/jagawp-dummy-child/style.css', "/*\\nTheme Name: Jagawp Dummy Child\\nTemplate: jagawp-dummy-parent\\nVersion: 1.0\\n*/\\n");`)
+  const manage = (op: string, kind: string, file: string) => send(first.privateKey, buildCommand(SITE, 'manage', { op, kind, file }))
+  const failedWith = (result: { status: number; body: Record<string, unknown> | null }, code: string) => result.status === 422 && result.body?.code === code
+  const status = (name: string) => wp('plugin', 'get', name, '--field=status')
+  const plugins = async () => (await wp('plugin', 'list', '--field=name')).split('\n')
+
+  // `state` says where wordpress.org hosts a component (`origin`) and a child theme's parent. WordPress's update data is
+  // set by hand: `refresh` would ask wordpress.org, which this test must not need.
+  await wp('eval', `$plugins = new stdClass(); $plugins->last_checked = time(); $plugins->checked = []; $plugins->response = [];
+    $plugins->no_update = [
+      'akismet/akismet.php' => (object) ['id' => 'w.org/plugins/akismet', 'slug' => 'akismet', 'plugin' => 'akismet/akismet.php', 'new_version' => '1', 'url' => 'https://wordpress.org/plugins/akismet/', 'package' => ''],
+      'jagawp-dummy/jagawp-dummy.php' => (object) ['id' => 'example.com/jagawp-dummy', 'slug' => 'jagawp-dummy', 'plugin' => 'jagawp-dummy/jagawp-dummy.php', 'new_version' => '1', 'url' => 'https://example.com/', 'package' => ''],
+    ];
+    set_site_transient('update_plugins', $plugins);
+    $themes = new stdClass(); $themes->last_checked = time(); $themes->checked = []; $themes->response = [];
+    $themes->no_update = ['jagawp-dummy-parent' => ['theme' => 'jagawp-dummy-parent', 'new_version' => '1', 'url' => 'https://wordpress.org/themes/jagawp-dummy-parent/', 'package' => '']];
+    set_site_transient('update_themes', $themes);`)
+  const listed = (await send(first.privateKey, buildCommand(SITE, 'state'))).body as {
+    plugins?: { file: string; origin?: string | null; parent?: unknown }[]; themes?: { file: string; origin?: string | null; parent?: string | null }[]
+  } | null
+  const origins = Object.fromEntries([...listed?.plugins ?? [], ...listed?.themes ?? []].map(c => [c.file, c.origin]))
+  check('state says where wordpress.org hosts a plugin or theme', origins['akismet/akismet.php'] === 'wporg' && origins['jagawp-dummy-parent'] === 'wporg', origins)
+  check('…and null for the rest: premium, own, and unknown components', origins['jagawp-dummy/jagawp-dummy.php'] === null && origins['jagawp-connector/jagawp-connector.php'] === null
+    && origins['jagawp-dummy-child'] === null, origins)
+  check('state gives a child theme its parent', listed?.themes?.find(t => t.file === 'jagawp-dummy-child')?.parent === 'jagawp-dummy-parent'
+    && listed.themes.find(t => t.file === 'jagawp-dummy-parent')?.parent === null, listed?.themes)
+
+  const plugin = 'jagawp-dummy/jagawp-dummy.php'
+  const activated = await manage('activate', 'plugin', plugin)
+  check('a plugin is activated', activated.status === 200 && activated.body?.ok === true && await status('jagawp-dummy') === 'active', activated)
+  check('activating it again changes nothing and is not an error', (await manage('activate', 'plugin', plugin)).status === 200 && await status('jagawp-dummy') === 'active')
+  const inUse = await manage('delete', 'plugin', plugin)
+  check('an active plugin is not deleted', failedWith(inUse, 'plugin_active') && (await plugins()).includes('jagawp-dummy'), inUse)
+  const deactivated = await manage('deactivate', 'plugin', plugin)
+  check('a plugin is deactivated', deactivated.status === 200 && await status('jagawp-dummy') === 'inactive', deactivated)
+  const deleted = await manage('delete', 'plugin', plugin)
+  check('an inactive plugin is deleted, files and all', deleted.status === 200 && !(await plugins()).includes('jagawp-dummy'), deleted)
+  check('a plugin that is not installed has no action', failedWith(await manage('activate', 'plugin', plugin), 'not_installed'))
+
+  const unmet = await manage('activate', 'plugin', 'jagawp-dummy-php/jagawp-dummy-php.php')
+  check('WordPress’s refusal to activate comes with its words', failedWith(unmet, 'manage_failed') && /99/.test(String(unmet.body?.message)) && await status('jagawp-dummy-php') === 'inactive', unmet)
+  const threw = await manage('activate', 'plugin', 'jagawp-dummy-throws/jagawp-dummy-throws.php')
+  check('a plugin that throws while activating fails with its message, and stays inactive', failedWith(threw, 'manage_failed')
+    && String(threw.body?.message).includes('Boom di plugin') && await status('jagawp-dummy-throws') === 'inactive', threw)
+  check('…and the site still answers', (await send(first.privateKey, ping())).status === 200)
+  const welcome = await manage('activate', 'plugin', 'jagawp-dummy-redirect/jagawp-dummy-redirect.php')
+  check('a plugin that redirects and exits while activating gets no redirect, and is active', welcome.status === 200 && welcome.body === null
+    && await status('jagawp-dummy-redirect') === 'active', welcome)
+  await wp('plugin', 'deactivate', 'jagawp-dummy-redirect')
+
+  const self = 'jagawp-connector/jagawp-connector.php'
+  check('the connector is not deactivated from the dashboard', failedWith(await manage('deactivate', 'plugin', self), 'connector_self') && await status('jagawp-connector') === 'active')
+  check('the connector is not deleted from the dashboard', failedWith(await manage('delete', 'plugin', self), 'connector_self') && (await plugins()).includes('jagawp-connector'))
+  check('a name that is not an installed component is never used as a path', failedWith(await manage('delete', 'plugin', '../../wp-config.php'), 'not_installed')
+    && failedWith(await manage('delete', 'theme', '../themes/' + original), 'not_installed') && (await themeNames()).includes(original))
+  check('an unknown action, kind, or a theme deactivation is refused', failedWith(await manage('install', 'plugin', plugin), 'bad_command')
+    && failedWith(await manage('delete', 'core', 'wordpress'), 'bad_command') && failedWith(await manage('deactivate', 'theme', original), 'bad_command'))
+
+  const child = 'jagawp-dummy-child'
+  const parent = 'jagawp-dummy-parent'
+  check('a theme is activated', (await manage('activate', 'theme', child)).status === 200 && await activeTheme() === child)
+  check('the active theme is not deleted', failedWith(await manage('delete', 'theme', child), 'active_theme') && (await themeNames()).includes(child))
+  check('the parent of the active theme is not deleted', failedWith(await manage('delete', 'theme', parent), 'parent_theme') && (await themeNames()).includes(parent))
+  check('a theme that is not installed has no action', failedWith(await manage('activate', 'theme', 'jagawp-no-such-theme'), 'not_installed'))
+  check('another theme takes over', (await manage('activate', 'theme', original)).status === 200 && await activeTheme() === original)
+  await wp('config', 'set', 'DISALLOW_FILE_MODS', 'true', '--raw', '--type=constant')
+  await opcache()
+  try {
+    check('a site that forbids file changes refuses a deletion', failedWith(await manage('delete', 'theme', child), 'file_mods') && (await themeNames()).includes(child))
+    check('…but not an activation', (await manage('activate', 'theme', parent)).status === 200 && await activeTheme() === parent)
+  } finally {
+    await wp('config', 'delete', 'DISALLOW_FILE_MODS', '--type=constant')
+    await opcache()
+  }
+  await manage('activate', 'theme', original)
+  check('an inactive theme is deleted', (await manage('delete', 'theme', child)).status === 200 && !(await themeNames()).includes(child))
+  check('…and so is its parent once nothing needs it', (await manage('delete', 'theme', parent)).status === 200 && !(await themeNames()).includes(parent) && await activeTheme() === original)
+  await wp('plugin', 'delete', 'jagawp-dummy-php', 'jagawp-dummy-redirect', 'jagawp-dummy-throws')
 
   // TC-32: the connector updates itself only from its dashboard's zip with the signed hash.
   const next = `${VERSION}.1`

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Jagawp Connector
  * Description: Menghubungkan situs ini ke dashboard Jagawp, supaya situs bisa dipantau dan diperbarui dari satu tempat.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires at least: 6.4
  * Requires PHP: 8.3
  * Author: Jagawp
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-const JAGAWP_VERSION = '0.2.0';
+const JAGAWP_VERSION = '0.3.0';
 const JAGAWP_FILE = __FILE__;
 const JAGAWP_PROTOCOL = 1;
 const JAGAWP_OPTION = 'jagawp_connector';
@@ -29,6 +29,7 @@ require_once __DIR__ . '/includes/protocol.php';
 require_once __DIR__ . '/includes/commands.php';
 require_once __DIR__ . '/includes/login.php';
 require_once __DIR__ . '/includes/update.php';
+require_once __DIR__ . '/includes/manage.php';
 require_once __DIR__ . '/includes/enroll.php';
 require_once __DIR__ . '/includes/admin.php';
 

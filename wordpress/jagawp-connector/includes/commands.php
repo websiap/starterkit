@@ -18,6 +18,7 @@ function jagawp_actions(): array
 		'forget' => 'jagawp_action_forget',
 		'login' => 'jagawp_action_login',
 		'update' => 'jagawp_action_update',
+		'manage' => 'jagawp_action_manage',
 	];
 }
 
@@ -92,8 +93,9 @@ function jagawp_action_ping(array $args): array
 
 /**
  * What the dashboard keeps of the site (one snapshot): versions, plugins and themes with the updates WordPress knows
- * of, core and translation updates, administrators, and whether files may change. `refresh` asks wordpress.org and
- * premium updaters again, as "Periksa lagi" on Dasbor > Pembaruan does; it rewrites only WordPress's update caches.
+ * of (and where wordpress.org hosts them: `origin`), core and translation updates, administrators, and whether files
+ * may change. `refresh` asks wordpress.org and premium updaters again, as "Periksa lagi" on Dasbor > Pembaruan does; it
+ * rewrites only WordPress's update caches.
  */
 function jagawp_action_state(array $args): array
 {
@@ -111,6 +113,8 @@ function jagawp_action_state(array $args): array
 	}
 
 	$updates = get_site_transient('update_plugins');
+	// What WordPress knows of each plugin: an offer in `response`, or the entry that says it is current in `no_update`.
+	$known = (array) ($updates->response ?? []) + (array) ($updates->no_update ?? []);
 	$plugins = [];
 	foreach (get_plugins() as $file => $data) {
 		$update = $updates->response[$file] ?? null;
@@ -122,10 +126,12 @@ function jagawp_action_state(array $args): array
 			'active' => is_plugin_active($file),
 			'update' => $update ? (string) $update->new_version : null,
 			'package' => $update ? !empty($update->package) : null,
+			'origin' => jagawp_plugin_origin($known[$file] ?? null),
 		];
 	}
 
 	$updates = get_site_transient('update_themes');
+	$known = (array) ($updates->response ?? []) + (array) ($updates->no_update ?? []);
 	$current = get_stylesheet();
 	$themes = [];
 	foreach (wp_get_themes() as $stylesheet => $theme) {
@@ -138,6 +144,9 @@ function jagawp_action_state(array $args): array
 			'active' => $stylesheet === $current,
 			'update' => $update ? (string) $update['new_version'] : null,
 			'package' => $update ? !empty($update['package']) : null,
+			'origin' => jagawp_theme_origin($known[$stylesheet] ?? null),
+			// A child theme's parent, which cannot be deleted while the child is active.
+			'parent' => $theme->get_template() !== $stylesheet ? $theme->get_template() : null,
 		];
 	}
 
@@ -163,6 +172,18 @@ function jagawp_action_state(array $args): array
 		'translations' => count(wp_get_translation_updates()),
 		'admins' => get_users(['role' => 'administrator', 'fields' => 'user_login', 'orderby' => 'login']),
 	];
+}
+
+/** `wporg` when WordPress's own update data lists the plugin as hosted on wordpress.org (its `id` is `w.org/plugins/<slug>`). */
+function jagawp_plugin_origin(mixed $offer): ?string
+{
+	return is_object($offer) && is_string($offer->id ?? null) && str_starts_with($offer->id, 'w.org/plugins/') ? 'wporg' : null;
+}
+
+/** The same for a theme. Its entry has no `id`, only the address wordpress.org gives it. */
+function jagawp_theme_origin(mixed $offer): ?string
+{
+	return is_array($offer) && is_string($offer['url'] ?? null) && str_starts_with($offer['url'], 'https://wordpress.org/themes/') ? 'wporg' : null;
 }
 
 /** The dashboard removed this site: drop its key, so no command is accepted until a new connection code. */
