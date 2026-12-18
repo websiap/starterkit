@@ -447,8 +447,9 @@ describe('Plugin & tema: the snapshot and the log', () => {
     const items: ManageItem[] = [
       ...(['plugin', 'theme'] as const).flatMap(kind => (['activate', 'deactivate', 'delete'] as const).map(op => ({ op, kind, file: 'x' }))),
       ...(['plugin', 'theme'] as const).map(kind => ({ op: 'install' as const, kind, slug: 'x', activate: false, name: 'X' })),
+      ...(['plugin', 'theme'] as const).map(kind => ({ op: 'rollback' as const, kind, file: 'x', version: '1.0' })),
     ].filter(item => parseManageItem(item))
-    expect(items).toHaveLength(7)
+    expect(items).toHaveLength(9)
     for (const item of items) {
       expect(ACTIVITY_ACTIONS).toContain(manageAction(item))
       expect(MANAGE_ACTIVITY).toContain(manageAction(item))

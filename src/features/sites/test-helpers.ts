@@ -71,7 +71,8 @@ export function applyUpdate(site: { state: FakeState }, args: UpdateArgs) {
 /**
  * What the connector does for `manage`: changes `state` as WordPress would, or answers `not_installed` (`already_installed`
  * for an install of a slug it has). An install makes `<slug>/<slug>.php` or the theme `<slug>`, from wordpress.org, named
- * after its slug. It enforces no protection: the dashboard's own refusals are what tests look at.
+ * after its slug. A rollback sets the version it is given. It enforces no protection: the dashboard's own refusals are
+ * what tests look at.
  */
 export function applyManage(site: { state: FakeState }, args: ManageArgs) {
   const key = args.kind === 'plugin' ? 'plugins' : 'themes'
@@ -87,7 +88,8 @@ export function applyManage(site: { state: FakeState }, args: ManageArgs) {
   const item = list.find(c => c.file === args.file)
   if (!item) return failed('not_installed')
   // Activating a theme deactivates the active one.
-  const next = args.op === 'delete' ? list.filter(c => c !== item)
+  const next = args.op === 'rollback' ? list.map(c => c === item ? { ...c, version: String(args.version) } : c)
+    : args.op === 'delete' ? list.filter(c => c !== item)
     : list.map(c => c === item ? { ...c, active: args.op === 'activate' } : key === 'themes' && args.op === 'activate' ? { ...c, active: false } : c)
   site.state = { ...site.state, [key]: next }
   return Response.json({ ok: true })
@@ -103,8 +105,8 @@ export type FakeComponent = {
 type FakeState = Omit<typeof STATE, 'plugins' | 'themes'> & { plugins: FakeComponent[]; themes: FakeComponent[]; core: string | null; self_update?: boolean }
 /** `file` for components; `version` and `sha256` for the connector. */
 type UpdateArgs = { kind: string; file?: string; version?: string; sha256?: string }
-/** `file` for a component the site has; `slug` and `activate` for an install. */
-type ManageArgs = { op: string; kind: string; file?: string; slug?: string; activate?: boolean }
+/** `file` for a component the site has (and `version` for a rollback); `slug` and `activate` for an install. */
+type ManageArgs = { op: string; kind: string; file?: string; slug?: string; activate?: boolean; version?: string }
 type FakeSite = {
   key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: FakeState
   /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */

@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, CircleArrowUp, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  CONNECTOR, connectorUpdate, SITE_LIMITS, UPDATE_KIND_LABEL, updatesOf,
-  type ActivityEntry, type LoginResult, type RemoveResult, type Site, type Snapshot,
+  CONNECTOR, connectorUpdate, markUpdates, SITE_LIMITS, UPDATE_KIND_LABEL,
+  type ActivityEntry, type Ignore, type LoginResult, type RemoveResult, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -23,6 +23,7 @@ import { request, RequestError } from '@/ui/shared'
 import { ago, CONNECTOR_ZIP, formatDateTime, resultVariant, selectClass } from './format'
 import { MonitorTab } from '@/features/monitor/app/MonitorTab'
 import { ComponentsTab, useManageResults } from './ComponentsTab'
+import { unignore } from './IgnoreDialog'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
 import { SiteStatus } from './SiteStatus'
@@ -30,7 +31,7 @@ import { SiteStatus } from './SiteStatus'
 // SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags. Section 6: WP Admin.
 // Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema.
 
-type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null }
+type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null; ignores: Ignore[] }
 const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pemantauan', 'aktivitas'] as const
 
 export default function SitePage() {
@@ -65,7 +66,11 @@ export default function SitePage() {
   if (!site) return <p role="status" className="text-sm text-muted-foreground">Memuat situs…</p>
 
   const snapshot = stored?.snapshot ?? null
-  const updates = snapshot && site.status !== 'pending' ? updatesOf(snapshot) : []
+  const ignores = stored?.ignores ?? []
+  // The updates to do, and the ones set aside (SPEC section 10: Abaikan pembaruan).
+  const marked = snapshot && site.status !== 'pending' ? markUpdates(snapshot, ignores) : []
+  const updates = marked.filter(update => !update.ignored)
+  const ignored = marked.filter(update => update.ignored)
   const canSync = !!site.ajax_url && site.status !== 'paused'
 
   return <div className="space-y-6">
@@ -127,12 +132,24 @@ export default function SitePage() {
           ? <Button asChild><Link to={`/app/pembaruan?sites=${site.id}`}><CircleArrowUp />Pilih dan perbarui</Link></Button>
           : <p className="text-sm text-muted-foreground">Pembaruan bisa dijalankan setelah situs terhubung lagi.</p>)}
         {!updates.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-          {!snapshot ? 'Belum pernah disinkronkan.' : connectorUpdate(snapshot) ? 'Plugin, tema, dan WordPress sudah versi terbaru.' : 'Semua komponen sudah versi terbaru.'}
+          {!snapshot ? 'Belum pernah disinkronkan.' : ignored.length ? 'Tidak ada pembaruan yang perlu dikerjakan.'
+            : connectorUpdate(snapshot) ? 'Plugin, tema, dan WordPress sudah versi terbaru.' : 'Semua komponen sudah versi terbaru.'}
         </p>}
+        {!!ignored.length && <section className="space-y-2" aria-label="Diabaikan">
+          <h2 className="text-sm font-medium">Diabaikan <span className="text-muted-foreground">({ignored.length})</span></h2>
+          <div className="divide-y rounded-xl border bg-card">{ignored.map(update => <div key={`${update.kind}:${update.file}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-sm">
+            <div className="min-w-0 flex-1 basis-48">
+              <div className="break-words font-medium">{update.name}</div>
+              <div className="text-xs text-muted-foreground">{UPDATE_KIND_LABEL[update.kind]} · {update.from} → {update.to}</div>
+            </div>
+            <Badge variant="secondary">{update.ignored === 'all' ? 'Diabaikan di semua situs' : 'Diabaikan'}</Badge>
+            <Button size="sm" variant="ghost" onClick={() => void unignore([{ site: site.id, kind: update.kind, file: update.file, version: update.to }])}>Batal abaikan</Button>
+          </div>)}</div>
+        </section>}
       </TabsContent>
 
       <TabsContent value="plugin-tema">
-        <ComponentsTab site={site} snapshot={snapshot} />
+        <ComponentsTab site={site} snapshot={snapshot} ignores={ignores} />
       </TabsContent>
 
       <TabsContent value="pemantauan">

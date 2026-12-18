@@ -1,8 +1,8 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
+  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, markUpdates, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf, withPrevious,
   type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
-  type LoginResult, type ManageItem, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
+  type Ignore, type IgnoreItem, type IgnoreResult, type LoginResult, type ManageItem, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
@@ -16,7 +16,7 @@ import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 
 const SITE_COLUMNS = 'id, name, url, ajax_url, status, error, public_key, login_user, notes, last_sync_at, created_at'
 // `busy`: a job of the site is queued or running, so pages look again until it is done. The versions and the number
-// of updates come from the last sync's snapshot (`updates` is counted when it is stored).
+// of updates come from the last sync's snapshot (`updates`, the ones not ignored, is counted when it is stored).
 const SITE_SELECT = `SELECT ${SITE_COLUMNS},
     EXISTS (SELECT 1 FROM sit_jobs j WHERE j.site_id = sit_sites.id AND j.status IN ('queued', 'running')) AS busy,
     json_extract(sn.data, '$.wp') AS wp, json_extract(sn.data, '$.php') AS php, json_extract(sn.data, '$.updates') AS updates,
@@ -54,13 +54,41 @@ export function getSite(sql: SqlStorage, actor: Actor, id: number): Site | null 
   return canManage(actor) ? findSite(sql, id) : null
 }
 
+/** A site's stored snapshot and when it was made, without the counts kept beside it. Null before the first sync. */
+function storedSnapshot(sql: SqlStorage, id: number): { snapshot: Snapshot; synced_at: string } | null {
+  const row = sql.exec<{ data: string; synced_at: string }>('SELECT data, synced_at FROM sit_snapshots WHERE site_id = ?', id).toArray()[0]
+  if (!row) return null
+  const { updates: _updates, ignored: _ignored, ...snapshot } = JSON.parse(row.data) as Snapshot & { updates: number; ignored: number }
+  return { snapshot, synced_at: row.synced_at }
+}
+
 /** The last sync's snapshot, null before the first. */
 export function getSnapshot(sql: SqlStorage, actor: Actor, id: number): { snapshot: Snapshot | null; synced_at: string | null } | null {
   if (!getSite(sql, actor, id)) return null
-  const row = sql.exec<{ data: string; synced_at: string }>('SELECT data, synced_at FROM sit_snapshots WHERE site_id = ?', id).toArray()[0]
-  if (!row) return { snapshot: null, synced_at: null }
-  const { updates: _, ...snapshot } = JSON.parse(row.data) as Snapshot & { updates: number }
-  return { snapshot, synced_at: row.synced_at }
+  return storedSnapshot(sql, id) ?? { snapshot: null, synced_at: null }
+}
+
+/** The site page's answer: the snapshot with the ignores that apply to the site, so the page can tell the updates to show from the ones set aside. */
+export function getSnapshotView(sql: SqlStorage, actor: Actor, id: number): { snapshot: Snapshot | null; synced_at: string | null; ignores: Ignore[] } | null {
+  const stored = getSnapshot(sql, actor, id)
+  return stored && { ...stored, ignores: ignoresOf(sql, id) }
+}
+
+type IgnoreRow = { site_id: number | null; kind: UpdateKind; file: string; version: string }
+const asIgnore = (row: IgnoreRow): Ignore => ({ kind: row.kind, file: row.file, version: row.version, scope: row.site_id === null ? 'all' : 'site' })
+/** The ignores that apply to a site: its own, and those for every site. */
+const ignoresOf = (sql: SqlStorage, siteId: number): Ignore[] =>
+  sql.exec<IgnoreRow>('SELECT site_id, kind, file, version FROM sit_ignored WHERE site_id = ? OR site_id IS NULL', siteId).toArray().map(asIgnore)
+/** The same for every site at once, read once: what applies to a site, by its id. */
+function ignoresOfSites(sql: SqlStorage): (siteId: number) => Ignore[] {
+  const rows = sql.exec<IgnoreRow>('SELECT site_id, kind, file, version FROM sit_ignored').toArray()
+  return siteId => rows.filter(row => row.site_id === null || row.site_id === siteId).map(asIgnore)
+}
+/** What is kept beside a snapshot, so lists read two numbers and not the snapshot: how many of its updates are to be shown, and how many are ignored. */
+function countUpdates(snapshot: Snapshot, ignores: readonly Ignore[]) {
+  const marked = markUpdates(snapshot, ignores)
+  const updates = marked.filter(update => !update.ignored).length
+  return { updates, ignored: marked.length - updates }
 }
 
 /** The site's activity, newest first: the 100 latest entries. */
@@ -260,11 +288,13 @@ function recordAnswer(sql: SqlStorage, id: number, publicKey: string, action: Ac
   // Connection lost (SPEC section 9): a connected site stops answering. Once, until it answers again.
   if (error && before === 'connected') raiseAlert(sql, { kind: 'lost', site: updated, detail: error })
   if (synced && 'snapshot' in outcome && outcome.snapshot) {
-    const data = JSON.stringify({ ...outcome.snapshot, updates: updatesOf(outcome.snapshot).length })
+    // The version each component had before it went up is noted against the snapshot this one replaces (TC-27).
+    const snapshot = withPrevious(outcome.snapshot, storedSnapshot(sql, id)?.snapshot ?? null)
+    const data = JSON.stringify({ ...snapshot, ...countUpdates(snapshot, ignoresOf(sql, id)) })
     sql.exec(`INSERT INTO sit_snapshots (site_id, data, synced_at) VALUES (?, ?, ?)
       ON CONFLICT(site_id) DO UPDATE SET data = excluded.data, synced_at = excluded.synced_at`, id, data, synced)
-    settleUnknown(sql, updated, outcome.snapshot)
-    storeComponents(sql, updated, outcome.snapshot)
+    settleUnknown(sql, updated, snapshot)
+    storeComponents(sql, updated, snapshot)
   }
   return true
 }
@@ -308,7 +338,8 @@ const updateTarget = (update: Update) => update.kind === 'translation' ? update.
 /**
  * Mulai pembaruan (SPEC section 7): one `update` job per item, per site in the order plugins, themes, translations,
  * core, connector. Only items that the site's snapshot still offers, on connected sites, are queued; the rest are counted as
- * skipped. Each site with jobs logs "Mulai pembaruan".
+ * skipped. An ignored update is queued like any other: choosing it is the person's own decision. Each site with jobs logs
+ * "Mulai pembaruan".
  */
 export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, items: UpdateItem[]): BatchResult | { error: string } | null {
   if (!canManage(actor)) return null
@@ -338,14 +369,91 @@ function runningUpdates(sql: SqlStorage): Set<string> {
     .map(row => updateKey({ site: row.site_id, kind: row.kind, file: row.file })))
 }
 
-/** The Pembaruan page: every update the connected sites' last syncs offer, by site name, then in install order. */
+/**
+ * The Pembaruan page: every update the connected sites' last syncs offer, by site name, then in install order. Ignored
+ * ones are in the list, marked: the page hides them unless asked.
+ */
 export function listUpdates(sql: SqlStorage, actor: Actor): AvailableUpdate[] {
   if (!canManage(actor)) return []
   const running = runningUpdates(sql)
+  const ignores = ignoresOfSites(sql)
   return sql.exec<{ id: number; name: string; data: string }>(`SELECT s.id, s.name, sn.data FROM sit_sites s JOIN sit_snapshots sn ON sn.site_id = s.id
-    WHERE s.status = 'connected' AND json_extract(sn.data, '$.updates') > 0 ORDER BY s.name COLLATE NOCASE, s.id`).toArray()
-    .flatMap(row => updatesOf(JSON.parse(row.data) as Snapshot)
+    WHERE s.status = 'connected' AND (json_extract(sn.data, '$.updates') > 0 OR json_extract(sn.data, '$.ignored') > 0)
+    ORDER BY s.name COLLATE NOCASE, s.id`).toArray()
+    .flatMap(row => markUpdates(JSON.parse(row.data) as Snapshot, ignores(row.id))
       .map(update => ({ ...update, site: row.id, site_name: row.name, running: running.has(updateKey({ site: row.id, ...update })) })))
+}
+
+/**
+ * After ignores were added or removed: the counts kept beside the snapshots they touch, rewritten only when they changed
+ * (every snapshot that has updates when `siteIds` is null, as for an ignore that applies to every site).
+ */
+function recount(sql: SqlStorage, siteIds: number[] | null) {
+  const ignores = ignoresOfSites(sql)
+  const rows = siteIds === null
+    ? sql.exec<{ site_id: number; data: string }>(`SELECT site_id, data FROM sit_snapshots
+        WHERE json_extract(data, '$.updates') > 0 OR json_extract(data, '$.ignored') > 0`).toArray()
+    : siteIds.flatMap(id => sql.exec<{ site_id: number; data: string }>('SELECT site_id, data FROM sit_snapshots WHERE site_id = ?', id).toArray())
+  for (const row of rows) {
+    const snapshot = JSON.parse(row.data) as Snapshot & { updates?: number; ignored?: number }
+    const counts = countUpdates(snapshot, ignores(row.site_id))
+    if (counts.updates !== snapshot.updates || counts.ignored !== snapshot.ignored) {
+      sql.exec("UPDATE sit_snapshots SET data = json_set(data, '$.updates', ?, '$.ignored', ?) WHERE site_id = ?", counts.updates, counts.ignored, row.site_id)
+    }
+  }
+}
+
+/**
+ * Abaikan pembaruan (SPEC section 10): sets aside the version each item goes to, for its site or (`everywhere`) for every
+ * site. An item counts only when the site's last snapshot still offers that version; the rest are skipped. Not a change to
+ * a site, so no job, but it is logged like the other things a person does.
+ */
+export function ignoreUpdates(sql: SqlStorage, actor: Actor, items: IgnoreItem[], everywhere: boolean): IgnoreResult | null {
+  if (!canManage(actor)) return null
+  const touched = new Set<number>()
+  let done = 0
+  for (const siteId of new Set(items.map(item => item.site))) {
+    const site = findSite(sql, siteId)
+    const snapshot = site && storedSnapshot(sql, siteId)?.snapshot
+    if (!site || !snapshot) continue
+    const offered = updatesOf(snapshot)
+    for (const item of items.filter(other => other.site === siteId)) {
+      const update = offered.find(other => other.kind === item.kind && other.file === item.file && other.to === item.version)
+      if (!update) continue
+      sql.exec('INSERT OR IGNORE INTO sit_ignored (site_id, kind, file, version) VALUES (?, ?, ?, ?)', everywhere ? null : siteId, item.kind, item.file, item.version)
+      logActivity(sql, actor, site, 'Abaikan pembaruan', 'berhasil', updateTarget(update), everywhere ? 'Berlaku untuk semua situs.' : '')
+      touched.add(siteId)
+      done++
+    }
+  }
+  if (done) recount(sql, everywhere ? null : [...touched])
+  return { done, skipped: items.length - done }
+}
+
+/**
+ * Batal abaikan: shows the version of each item again. An ignore that was set for every site is removed for every site,
+ * so the site's item and the one for every site both end. Items that were not ignored are skipped.
+ */
+export function unignoreUpdates(sql: SqlStorage, actor: Actor, items: IgnoreItem[]): IgnoreResult | null {
+  if (!canManage(actor)) return null
+  const touched = new Set<number>()
+  let done = 0, everywhere = false
+  for (const item of items) {
+    const site = findSite(sql, item.site)
+    if (!site) continue
+    const removed = sql.exec<{ site_id: number | null }>(`DELETE FROM sit_ignored WHERE kind = ? AND file = ? AND version = ?
+      AND (site_id = ? OR site_id IS NULL) RETURNING site_id`, item.kind, item.file, item.version, item.site).toArray()
+    if (!removed.length) continue
+    const everyone = removed.some(row => row.site_id === null)
+    const snapshot = storedSnapshot(sql, item.site)?.snapshot
+    const update = snapshot && updatesOf(snapshot).find(other => other.kind === item.kind && other.file === item.file && other.to === item.version)
+    logActivity(sql, actor, site, 'Batal abaikan pembaruan', 'berhasil', update ? updateTarget(update) : `${item.file} ${item.version}`, everyone ? 'Berlaku untuk semua situs.' : '')
+    touched.add(item.site)
+    everywhere ||= everyone
+    done++
+  }
+  if (done) recount(sql, everywhere ? null : [...touched])
+  return { done, skipped: items.length - done }
 }
 
 /** A batch's progress, per site and item (the batch page). Null when it has no jobs, or for anyone but an admin. */
@@ -474,10 +582,10 @@ type ManageResult = { error?: string; home?: string; settled?: true }
 const MANAGE_TIMEOUT_MS = 120_000
 /** The actions after which the home page is checked: they change what runs on the site (an install only when it activates). */
 const watched = (item: ManageItem) => item.op === 'install' ? item.activate : item.op !== 'delete'
-/** What the command carries: the component, or the slug to install. Never the label, never an address. */
-const manageArgs = (item: ManageItem) => item.op === 'install'
-  ? { op: item.op, kind: item.kind, slug: item.slug, activate: item.activate }
-  : { op: item.op, kind: item.kind, file: item.file }
+/** What the command carries: the component (and the version to put back), or the slug to install. Never the label, never an address. */
+const manageArgs = (item: ManageItem) => item.op === 'install' ? { op: item.op, kind: item.kind, slug: item.slug, activate: item.activate }
+  : item.op === 'rollback' ? { op: item.op, kind: item.kind, file: item.file, version: item.version }
+    : { op: item.op, kind: item.kind, file: item.file }
 
 /**
  * Plugin & tema (SPEC section 10): queues one `manage` job for an action on a component the site's last snapshot shows,
@@ -500,8 +608,12 @@ export function startManage(sql: SqlStorage, storage: DurableObjectStorage, acto
     : sql.exec(`SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'manage' AND status IN ('queued', 'running')
         AND json_extract(payload, '$.kind') = ? AND json_extract(payload, '$.file') = ?`, id, item.kind, item.file)).toArray().length
   if (waiting) return { error: SITE_MESSAGES.manageRunning }
-  const name = item.op === 'install' ? item.name : (item.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === item.file)!.name
-  enqueueJob(sql, storage, { siteId: id, kind: 'manage', createdBy: actor.id, payload: { ...item, name, actor: actor.name } satisfies ManagePayload })
+  // The refusal above found the component, but an install has none yet.
+  const component = item.op === 'install' ? null : (item.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === item.file)!
+  const name = item.op === 'install' ? item.name : component!.name
+  // A version put back is told afterwards by the installed version moving from this one.
+  const queued: ManageItem = item.op === 'rollback' ? { ...item, from: component!.version } : item
+  enqueueJob(sql, storage, { siteId: id, kind: 'manage', createdBy: actor.id, payload: { ...queued, name, actor: actor.name } satisfies ManagePayload })
   return findSite(sql, id)
 }
 

@@ -78,7 +78,7 @@ Free tags on sites, used for filters and bulk selection.
 ### Later tables
 
 - 0.2: `mon_checks` (per site: interval, keyword, last check, failures in a row, open incident, next check and daily sync), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_components` (what each site has installed, from its last snapshot), `mon_vulns` (cached answer per component), `mon_findings` (each site's current vulnerabilities, to tell a new one), `alr_log` (alerts and how each was delivered).
-- 0.3: `sit_schedules`.
+- 0.3: `sit_ignored` (the version an update goes to, set aside for one site or for every site), `sit_schedules`.
 - 0.4: `sit_clients`, `rep_reports`, `mon_performance`.
 - 0.5: `bak_backups`, `bak_files`; the contents are in R2.
 
@@ -153,8 +153,8 @@ Rules:
 ## 10. Managing a site (0.3)
 
 - **Plugins and themes**: activate, deactivate, install from wordpress.org by search, delete. The connector cannot be deactivated from here: "Connector Jagawp tidak bisa dinonaktifkan dari dashboard." The active theme cannot be deleted: "Tema aktif tidak bisa dihapus."
-- **Previous version**: reinstalls the version before the last update, for components from wordpress.org. Others: "Versi lama hanya tersedia untuk plugin dan tema dari wordpress.org." Files only: the database is not rolled back, and the confirmation says so.
-- **Ignored updates**: hide a component's updates, per site or everywhere.
+- **Previous version**: reinstalls the version before the last update, for components from wordpress.org. The dashboard notes it at each sync, as the version a component had before its version went up (so an update made in WP Admin counts too). Others: "Versi lama hanya tersedia untuk plugin dan tema dari wordpress.org." Files only: the database is not rolled back, and the confirmation says so.
+- **Ignored updates**: hide an update, per site or everywhere. An ignore holds for the version the update goes to, so a newer version shows again; it can be undone from the same lists. Ignored updates are left out of the Pembaruan page (unless asked for), the site list's count, and the schedules; starting an update by hand is not stopped by it.
 - **Scheduled updates**: per site or tag, weekly day and hour, for plugins, themes, and minor core versions. The stop rule of section 7 applies, and the result is sent as an alert.
 - **WordPress users**: list, add, change role, delete with posts moved to another user. The last administrator cannot be removed: "Minimal harus ada satu administrator." A new user sets their own password through WordPress's email.
 - **Maintenance mode**: on or off, with a title and message. Administrators still see the site.

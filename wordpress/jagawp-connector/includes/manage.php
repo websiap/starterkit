@@ -1,10 +1,10 @@
 <?php
-// Managing plugins and themes (SPEC section 10): install from wordpress.org, activate, deactivate, and delete, through the
-// functions WordPress's own Plugins and Themes screens call. The connector refuses on its own side what the dashboard
-// also hides (TC-26): it never deactivates or deletes itself, and never deletes the active theme or its parent. An
-// installed component is named by its plugin file or theme stylesheet, and must be installed before that name is used for
-// anything. A new one is named by its wordpress.org slug: the download address comes from wordpress.org, never from the
-// command.
+// Managing plugins and themes (SPEC section 10): install from wordpress.org, activate, deactivate, delete, and put back a
+// previous version, through the functions WordPress's own Plugins and Themes screens call. The connector refuses on its
+// own side what the dashboard also hides (TC-26): it never deactivates or deletes itself, and never deletes the active
+// theme or its parent. An installed component is named by its plugin file or theme stylesheet, and must be installed
+// before that name is used for anything. A new one is named by its wordpress.org slug: the download address comes from
+// wordpress.org, never from the command.
 
 if (!defined('ABSPATH')) {
 	exit;
@@ -13,6 +13,7 @@ if (!defined('ABSPATH')) {
 /**
  * Signed `manage` command → `{}`. `{op, kind, file}`: `activate`, `deactivate` (plugins only), or `delete`.
  * `{op: 'install', kind, slug, activate}`: installs from wordpress.org, and activates when `activate` is true.
+ * `{op: 'rollback', kind, file, version}`: puts back a version wordpress.org hosts, over the installed one.
  * Known refusals answer `jagawp_fail(code)`; WordPress's own error messages come as `manage_failed`.
  */
 function jagawp_action_manage(array $args): array
@@ -21,14 +22,19 @@ function jagawp_action_manage(array $args): array
 	$kind = $args['kind'] ?? null;
 	$file = is_string($args['file'] ?? null) ? $args['file'] : '';
 	$slug = is_string($args['slug'] ?? null) ? $args['slug'] : '';
-	if (!in_array($op, ['install', 'activate', 'deactivate', 'delete'], true) || !in_array($kind, ['plugin', 'theme'], true) || ($kind === 'theme' && $op === 'deactivate')) {
+	$version = is_string($args['version'] ?? null) ? $args['version'] : '';
+	if (!in_array($op, ['install', 'activate', 'deactivate', 'delete', 'rollback'], true) || !in_array($kind, ['plugin', 'theme'], true) || ($kind === 'theme' && $op === 'deactivate')) {
 		jagawp_fail('bad_command');
 	}
 	// \A and \z, not ^ and $: PHP's $ also matches before a final newline.
 	if ($op === 'install' && (!preg_match('/\A[a-z0-9][a-z0-9_-]{0,99}\z/', $slug) || !is_bool($args['activate'] ?? false))) {
 		jagawp_fail('bad_command');
 	}
-	if (($op === 'delete' || $op === 'install') && !wp_is_file_mod_allowed('jagawp_manage')) {
+	// `trunk` is wordpress.org's development version, not a release.
+	if ($op === 'rollback' && ($file === '' || !preg_match('/\A[0-9A-Za-z][0-9A-Za-z._+-]{0,59}\z/', $version) || strtolower($version) === 'trunk')) {
+		jagawp_fail('bad_command');
+	}
+	if (in_array($op, ['delete', 'install', 'rollback'], true) && !wp_is_file_mod_allowed('jagawp_manage')) {
 		jagawp_fail('file_mods');
 	}
 	// Nothing follows a redirect a plugin makes while it activates (some redirect to a welcome page and exit): the answer
@@ -36,6 +42,8 @@ function jagawp_action_manage(array $args): array
 	add_filter('wp_redirect', '__return_false', PHP_INT_MAX);
 	if ($op === 'install') {
 		jagawp_manage_install($kind, $slug, ($args['activate'] ?? false) === true);
+	} elseif ($op === 'rollback') {
+		jagawp_manage_rollback($kind, $file, $version);
 	} elseif ($kind === 'plugin') {
 		jagawp_manage_plugin($op, $file);
 	} else {
@@ -98,6 +106,91 @@ function jagawp_manage_install(string $kind, string $slug, bool $activate): void
 	} catch (Jagawp_Failure $failure) {
 		jagawp_fail('manage_failed', 'Terpasang, tetapi tidak bisa diaktifkan: ' . ($failure->getMessage() ?: $failure->code_name));
 	}
+}
+
+/**
+ * Puts a version wordpress.org hosts back over the installed one, as uploading the same plugin's older zip does: the
+ * files are replaced and the database is left as it is. Only for a component that wordpress.org hosts (by WordPress's own
+ * update data) and that sits in the folder its package uses, since the package would be unpacked into that folder. The
+ * address comes from wordpress.org's own list of versions, never from the command.
+ */
+function jagawp_manage_rollback(string $kind, string $file, string $version): void
+{
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+	require_once ABSPATH . 'wp-admin/includes/theme.php';
+
+	if (!($kind === 'plugin' ? array_key_exists($file, get_plugins()) : isset(wp_get_themes()[$file]))) {
+		jagawp_fail('not_installed');
+	}
+	if ($kind === 'plugin' && $file === plugin_basename(JAGAWP_FILE)) {
+		jagawp_fail('connector_self');
+	}
+	$slug = jagawp_wporg_slug($kind, $file);
+	if ($slug === null) {
+		jagawp_fail('not_wporg');
+	}
+	if (($kind === 'plugin' ? dirname($file) : $file) !== $slug) {
+		jagawp_fail('folder_mismatch');
+	}
+
+	$api = $kind === 'plugin'
+		? plugins_api('plugin_information', ['slug' => $slug, 'fields' => ['versions' => true, 'sections' => false]])
+		: themes_api('theme_information', ['slug' => $slug, 'fields' => ['versions' => true, 'sections' => false, 'tags' => false]]);
+	if (is_wp_error($api)) {
+		$words = jagawp_error_text($api);
+		jagawp_fail(stripos($words, 'not found') !== false ? 'not_found' : 'manage_failed', $words);
+	}
+	// Its list of versions maps each release to its download address.
+	$versions = is_object($api) && is_array($api->versions ?? null) ? $api->versions : [];
+	$link = is_string($versions[$version] ?? null) ? $versions[$version] : '';
+	if ($link === '') {
+		jagawp_fail('no_version');
+	}
+	$address = wp_parse_url($link);
+	if (($address['scheme'] ?? '') !== 'https' || ($address['host'] ?? '') !== 'downloads.wordpress.org') {
+		jagawp_fail('manage_failed', 'wordpress.org tidak memberi alamat unduhan yang sah.');
+	}
+
+	$skin = new WP_Ajax_Upgrader_Skin();
+	$upgrader = $kind === 'plugin' ? new Plugin_Upgrader($skin) : new Theme_Upgrader($skin);
+	// The component stays active or inactive as it was: the upgrader's install does not touch that.
+	$result = jagawp_guard(fn() => $upgrader->install($link, ['overwrite_package' => true]));
+	jagawp_check_upgrade($result, $skin, 'manage_failed', 'WordPress tidak menyelesaikan pemulihan versi.');
+	// An older version can lack the file the site knows the plugin by.
+	if ($kind === 'plugin') {
+		wp_clean_plugins_cache(false);
+		$still = array_key_exists($file, get_plugins());
+	} else {
+		wp_clean_themes_cache(false);
+		$still = wp_get_theme($file)->exists();
+	}
+	if (!$still) {
+		jagawp_fail('manage_failed', 'Versi itu terpasang, tetapi file utamanya tidak ada lagi di sana.');
+	}
+}
+
+/**
+ * wordpress.org's slug for an installed component, from WordPress's own update data (looked at again once when the
+ * component is not in it); null when wordpress.org does not host it. A theme is known there by its folder name.
+ */
+function jagawp_wporg_slug(string $kind, string $file): ?string
+{
+	$transient = $kind === 'plugin' ? 'update_plugins' : 'update_themes';
+	$find = function () use ($transient, $file) {
+		$data = get_site_transient($transient);
+		return $data->response[$file] ?? $data->no_update[$file] ?? null;
+	};
+	$offer = $find();
+	if ($offer === null) {
+		$kind === 'plugin' ? wp_update_plugins() : wp_update_themes();
+		$offer = $find();
+	}
+	if ($kind === 'plugin') {
+		return jagawp_plugin_origin($offer) === 'wporg' ? jagawp_plugin_slug($file, $offer) : null;
+	}
+	return jagawp_theme_origin($offer) === 'wporg' ? $file : null;
 }
 
 function jagawp_manage_plugin(string $op, string $file): void

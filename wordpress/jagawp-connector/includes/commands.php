@@ -120,7 +120,7 @@ function jagawp_action_state(array $args): array
 		$update = $updates->response[$file] ?? null;
 		$plugins[] = [
 			'file' => $file,
-			'slug' => str_contains($file, '/') ? dirname($file) : basename($file, '.php'),
+			'slug' => jagawp_plugin_slug($file, $known[$file] ?? null),
 			'name' => wp_strip_all_tags($data['Name']),
 			'version' => (string) $data['Version'],
 			'active' => is_plugin_active($file),
@@ -172,6 +172,18 @@ function jagawp_action_state(array $args): array
 		'translations' => count(wp_get_translation_updates()),
 		'admins' => get_users(['role' => 'administrator', 'fields' => 'user_login', 'orderby' => 'login']),
 	];
+}
+
+/**
+ * A plugin's slug: the one wordpress.org knows it by when WordPress's own update data says it hosts the plugin (a plugin
+ * of one file has no folder to name it: `hello.php` is `hello-dolly` there), else the name of its folder or file.
+ */
+function jagawp_plugin_slug(string $file, mixed $offer): string
+{
+	if (jagawp_plugin_origin($offer) === 'wporg' && is_string($offer->slug ?? null) && preg_match('/\A[a-z0-9][a-z0-9_-]{0,99}\z/', $offer->slug)) {
+		return $offer->slug;
+	}
+	return str_contains($file, '/') ? dirname($file) : basename($file, '.php');
 }
 
 /** `wporg` when WordPress's own update data lists the plugin as hosted on wordpress.org (its `id` is `w.org/plugins/<slug>`). */

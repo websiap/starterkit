@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { ActivityFilter, Actor, EnrollInput, ManageItem, UpdateItem } from './contract'
+import type { ActivityFilter, Actor, EnrollInput, IgnoreItem, ManageItem, UpdateItem } from './contract'
 import * as sites from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -93,6 +93,20 @@ const plugin = definePlugin({
       sql: `ALTER TABLE sit_enrollments ADD COLUMN public_key TEXT;
   ALTER TABLE sit_enrollments ADD COLUMN private_key_enc TEXT;`,
     },
+    {
+      // Abaikan pembaruan (SPEC section 10): the version an update goes to, set aside for one site, or for every site
+      // (no site). Ending with the site; the key treats "every site" as site 0 so it cannot be there twice.
+      name: 'sites_0003_ignored',
+      sql: `CREATE TABLE sit_ignored (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER REFERENCES sit_sites(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('plugin', 'theme', 'core')),
+    file TEXT NOT NULL CHECK(length(file) BETWEEN 1 AND 300),
+    version TEXT NOT NULL CHECK(length(version) BETWEEN 1 AND 60),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE UNIQUE INDEX sit_ignored_key ON sit_ignored(coalesce(site_id, 0), kind, file, version);`,
+    },
   ],
   // Connectors call `/api/connector/enroll` without a session; the route checks the one-time code.
   serverApi: { prefix: '/api/connector' },
@@ -107,7 +121,7 @@ const plugin = definePlugin({
     sitesCreate: write(({ sql, env }: RpcContext, actor: Actor, name: string, tokenHash: string, expiresAt: string) => sites.createSite(sql, env.SETTINGS_KEY, actor, name, tokenHash, expiresAt)),
     sitesNewCode: write(({ sql, env }: RpcContext, actor: Actor, id: number, tokenHash: string, expiresAt: string) => sites.newCode(sql, env.SETTINGS_KEY, actor, id, tokenHash, expiresAt)),
     sitesEnroll: write(({ sql, storage }: RpcContext, tokenHash: string, input: EnrollInput) => sites.enrollSite(sql, storage, tokenHash, input)),
-    sitesSnapshot: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.getSnapshot(sql, actor, id)),
+    sitesSnapshot: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.getSnapshotView(sql, actor, id)),
     sitesActivity: read(({ sql }: RpcContext, actor: Actor, id: number) => sites.listSiteActivity(sql, actor, id)),
     sitesSync: write(({ sql, storage }: RpcContext, actor: Actor, ids: number[] | null) => sites.syncSites(sql, storage, actor, ids)),
     sitesPause: write(({ sql, storage }: RpcContext, actor: Actor, id: number, paused: boolean) => sites.pauseSite(sql, storage, actor, id, paused)),
@@ -117,6 +131,8 @@ const plugin = definePlugin({
     sitesBatches: read(({ sql }: RpcContext, actor: Actor) => sites.listBatches(sql, actor)),
     sitesBatch: read(({ sql }: RpcContext, actor: Actor, id: string) => sites.getBatch(sql, actor, id)),
     sitesStartUpdates: write(({ sql, storage }: RpcContext, actor: Actor, items: UpdateItem[]) => sites.startUpdates(sql, storage, actor, items)),
+    sitesIgnore: write(({ sql }: RpcContext, actor: Actor, items: IgnoreItem[], everywhere: boolean) => sites.ignoreUpdates(sql, actor, items, everywhere)),
+    sitesUnignore: write(({ sql }: RpcContext, actor: Actor, items: IgnoreItem[]) => sites.unignoreUpdates(sql, actor, items)),
     sitesManage: write(({ sql, storage }: RpcContext, actor: Actor, id: number, item: ManageItem) => sites.startManage(sql, storage, actor, id, item)),
     sitesLogin: steps((ctx: RpcContext, actor: Actor, id: number) => sites.loginSite(ctx, actor, id)),
     sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),

@@ -19,7 +19,7 @@ export type Site = {
   created_at: string
   /** A job of the site is queued or running: pages look again every 3 seconds until it is done. */
   busy: boolean
-  /** From the last sync; null before the first. */
+  /** From the last sync; null before the first. `updates` leaves out the ignored ones (SPEC section 10). */
   wp: string | null
   php: string | null
   updates: number | null
@@ -69,6 +69,13 @@ export const SITE_MESSAGES = {
   manageUnchanged: 'Status di situs tidak berubah.',
   alreadyInstalled: 'Sudah terpasang di situs.',
   notOnWporg: 'Plugin atau tema ini tidak ditemukan di wordpress.org.',
+  rollbackOrigin: 'Versi lama hanya tersedia untuk plugin dan tema dari wordpress.org.',
+  noPrevious: 'Versi sebelumnya tidak tercatat atau sudah berubah. Sinkronkan lagi.',
+  rollbackFolder: 'Komponen ini tidak terpasang di folder yang dipakai wordpress.org, jadi versi lamanya tidak bisa dipasang.',
+  noVersion: 'wordpress.org tidak lagi menyediakan versi itu.',
+  badIgnore: 'Pilih pembaruan plugin, tema, atau WordPress yang akan diabaikan.',
+  nothingIgnored: 'Pembaruan yang dipilih sudah tidak tersedia di situs. Sinkronkan lagi.',
+  notIgnoredNow: 'Pembaruan yang dipilih tidak sedang diabaikan.',
   badSearch: 'Pilih plugin atau tema, dan tulis kata kunci yang lebih pendek.',
   wporgDown: 'wordpress.org tidak menjawab. Coba lagi sebentar lagi.',
 } as const
@@ -165,11 +172,13 @@ export function parseEnrollInput(value: unknown): EnrollInput | { error: string 
 /**
  * A plugin or theme. `file` is what WordPress updates it by (plugin file, theme stylesheet). `origin` is `wporg` when
  * wordpress.org hosts it, by WordPress's own update data (null for premium and own components, and from connectors before
- * 0.3.0). `parent` is a child theme's parent theme.
+ * 0.3.0); a plugin hosted there has wordpress.org's `slug` (from 0.3.0), another its folder's or file's name. `parent` is a
+ * child theme's parent theme. `previous` is what the dashboard recorded, not the site's answer (`withPrevious`): the
+ * version this one replaced, the last time the version went up between two syncs.
  */
 export type Component = {
   file: string; slug: string; name: string; version: string; active: boolean; update: string | null; package: boolean | null
-  origin: 'wporg' | null; parent: string | null
+  origin: 'wporg' | null; parent: string | null; previous: string | null
 }
 
 export type Snapshot = {
@@ -250,7 +259,7 @@ function parseComponent(value: unknown): Component | null {
   const update = v.update === null || v.update === undefined ? null : short(v.update, 60)
   if (update === null && v.update !== null && v.update !== undefined) return null
   return { file, slug, name: name || slug || file, version, active: v.active, update: update || null,
-    package: typeof v.package === 'boolean' ? v.package : null, origin: v.origin === 'wporg' ? 'wporg' : null, parent: short(v.parent) || null }
+    package: typeof v.package === 'boolean' ? v.package : null, origin: v.origin === 'wporg' ? 'wporg' : null, parent: short(v.parent) || null, previous: null }
 }
 
 /** Checks a `state` answer; null when anything is missing or malformed (an older connector, or not the connector). */
@@ -269,6 +278,21 @@ export function parseSnapshot(value: unknown): Snapshot | null {
   if (!Number.isSafeInteger(v.translations) || (v.translations as number) < 0) return null
   return { wp, php, db, connector, self_update: v.self_update === true, file_mods: v.file_mods, plugins: plugins as Component[], themes: themes as Component[],
     core: core || null, translations: v.translations as number, admins: admins as string[] }
+}
+
+/**
+ * A new snapshot with each component's `previous` (TC-27), from the snapshot it replaces: the old version when the version
+ * went up, so an update made outside the dashboard counts too. A version that did not change keeps what was recorded; one
+ * that went down (a version put back) or a component that is new has none.
+ */
+export function withPrevious(next: Snapshot, before: Snapshot | null): Snapshot {
+  const record = (list: Component[], earlier: Component[] | undefined) => list.map(component => {
+    const was = earlier?.find(other => other.file === component.file)
+    if (!was) return component
+    const change = compareVersions(component.version, was.version)
+    return { ...component, previous: change > 0 ? was.version : change === 0 ? was.previous ?? null : null }
+  })
+  return { ...next, plugins: record(next.plugins, before?.plugins), themes: record(next.themes, before?.themes) }
 }
 
 /** Tags typed as "klien, toko" or sent as a list: trimmed, without repeats (case ignored). Null when over the limits. */
@@ -301,8 +325,8 @@ export const UPDATE_LIMITS = { items: 500 } as const
 /** Mulai pembaruan: the batch's id, the jobs queued, and the items left out (gone from the site, site not connected, or already running). */
 export type BatchResult = { batch: string; queued: number; skipped: number }
 
-/** The Pembaruan page: an update a connected site's last sync offers. `running`: a batch already has it queued or running. */
-export type AvailableUpdate = Update & { site: number; site_name: string; running: boolean }
+/** The Pembaruan page: an update a connected site's last sync offers. `running`: a batch already has it queued or running. `ignored`: see `markUpdates`. */
+export type AvailableUpdate = MarkedUpdate & { site: number; site_name: string; running: boolean }
 
 /** A batch item's state: a job's status, with `cancelled` for one stopped by a broken home page (a failed job). */
 export type BatchItemStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'unknown'
@@ -343,19 +367,62 @@ export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 
   return !!installed && installed.version !== update.from
 }
 
+// Ignored updates (SPEC section 10): the version an update goes to can be set aside for one site or for every site. It is
+// left out of the Pembaruan page, the site list's count, and later the schedules; a newer version shows again. Starting
+// an update by hand is not stopped by it (the Kerentanan page does that for a vulnerable component).
+
+/** What can be ignored: a plugin, a theme, or WordPress. Translations are one item without a version, the connector's own update is not optional. */
+export const IGNORABLE: readonly UpdateKind[] = ['plugin', 'theme', 'core']
+export type IgnoreScope = 'site' | 'all'
+/** An ignore as it applies to one site: `version` is the version the update goes to; `scope` says whether it was set for this site or for every site. */
+export type Ignore = { kind: UpdateKind; file: string; version: string; scope: IgnoreScope }
+/** An update chosen to ignore, or to stop ignoring: the site's item, and the version it goes to. */
+export type IgnoreItem = UpdateItem & { version: string }
+/** What an ignore or an un-ignore did: the items done, and the ones left out (the update is gone from the site, or was not ignored). */
+export type IgnoreResult = { done: number; skipped: number }
+/** An update with how it is ignored: `all` when any ignore for every site covers it, else `site`; null when none does. */
+export type MarkedUpdate = Update & { ignored: IgnoreScope | null }
+
+/** A site's updates in install order, each marked with the ignores that cover its component and the version it goes to. */
+export function markUpdates(snapshot: Snapshot, ignores: readonly Ignore[]): MarkedUpdate[] {
+  return updatesOf(snapshot).map(update => {
+    const covering = ignores.filter(ignore => ignore.kind === update.kind && ignore.file === update.file && ignore.version === update.to)
+    return { ...update, ignored: covering.some(ignore => ignore.scope === 'all') ? 'all' : covering.length ? 'site' : null }
+  })
+}
+
+export function parseIgnoreItems(value: unknown): IgnoreItem[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > UPDATE_LIMITS.items) return null
+  const items: IgnoreItem[] = []
+  for (const item of value as Record<string, unknown>[]) {
+    if (!item || typeof item !== 'object' || !Number.isSafeInteger(item.site) || !IGNORABLE.includes(item.kind as UpdateKind)
+      || typeof item.file !== 'string' || !item.file || item.file.length > 300 || typeof item.version !== 'string' || !item.version || item.version.length > 60) return null
+    if (!items.some(other => other.site === item.site && other.kind === item.kind && other.file === item.file && other.version === item.version))
+      items.push({ site: item.site as number, kind: item.kind as UpdateKind, file: item.file, version: item.version })
+  }
+  return items
+}
+
 // Plugins and themes (SPEC section 10): what a site's last snapshot allows, shared by the page (which hides what does not
 // apply), the dashboard (which refuses it before queueing a job), and the connector (which refuses it again).
 
-export type ManageOp = 'install' | 'activate' | 'deactivate' | 'delete'
+export type ManageOp = 'install' | 'activate' | 'deactivate' | 'delete' | 'rollback'
 export type ManageKind = 'plugin' | 'theme'
 /** One action on a component the site has, named by its `file` in the snapshot (a theme cannot be deactivated, only another activated). */
 export type ComponentItem = { op: 'activate' | 'deactivate' | 'delete'; kind: ManageKind; file: string }
 /** Installs what wordpress.org hosts under `slug`, and activates it when `activate`. `name` only labels the log entry. */
 export type InstallItem = { op: 'install'; kind: ManageKind; slug: string; activate: boolean; name: string }
-export type ManageItem = ComponentItem | InstallItem
+/**
+ * Puts the component's recorded previous `version` back from wordpress.org (files only). `from` is the version it replaces,
+ * set by the dashboard when it queues the job (never read from a request): it tells afterwards whether the version moved.
+ */
+export type RollbackItem = { op: 'rollback'; kind: ManageKind; file: string; version: string; from?: string }
+export type ManageItem = ComponentItem | InstallItem | RollbackItem
 
 /** What wordpress.org calls a plugin or theme: lowercase letters and digits, joined by hyphens (older ones also underscores). */
 export const WPORG_SLUG = /^[a-z0-9][a-z0-9_-]{0,99}$/
+/** A release's version as wordpress.org lists it (`trunk`, its development version, is not one). */
+export const isReleaseVersion = (version: string) => /^[0-9A-Za-z][0-9A-Za-z._+-]{0,59}$/.test(version) && version.toLowerCase() !== 'trunk'
 
 /** The first connector that answers `manage`. */
 export const MANAGE_MIN = '0.3.0'
@@ -363,14 +430,15 @@ export const manageSupported = (snapshot: Pick<Snapshot, 'connector'>) => compar
 
 export function parseManageItem(value: unknown): ManageItem | null {
   if (!value || typeof value !== 'object') return null
-  const { op, kind, file, slug, activate, name } = value as Record<string, unknown>
+  const { op, kind, file, slug, activate, name, version } = value as Record<string, unknown>
   if (kind !== 'plugin' && kind !== 'theme') return null
   if (op === 'install') {
     if (typeof slug !== 'string' || !WPORG_SLUG.test(slug) || (activate !== undefined && typeof activate !== 'boolean')) return null
     return { op, kind, slug, activate: activate === true, name: short(name, SITE_LIMITS.component)?.trim() || slug }
   }
-  if (op !== 'activate' && op !== 'deactivate' && op !== 'delete') return null
+  if (op !== 'activate' && op !== 'deactivate' && op !== 'delete' && op !== 'rollback') return null
   if (typeof file !== 'string' || !file || file.length > 300 || (kind === 'theme' && op === 'deactivate')) return null
+  if (op === 'rollback') return typeof version === 'string' && isReleaseVersion(version) ? { op, kind, file, version } : null
   return { op, kind, file }
 }
 
@@ -382,10 +450,17 @@ export function manageAction({ op, kind }: Pick<ManageItem, 'op' | 'kind'>): Act
     case 'activate': return plugin ? 'Aktifkan plugin' : 'Aktifkan tema'
     case 'deactivate': return 'Nonaktifkan plugin'
     case 'delete': return plugin ? 'Hapus plugin' : 'Hapus tema'
+    case 'rollback': return plugin ? 'Kembalikan versi plugin' : 'Kembalikan versi tema'
   }
 }
 /** The activity actions that are manage actions: the site page tells their outcome when the entry appears. */
-export const MANAGE_ACTIVITY: readonly string[] = ['Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema'] satisfies ActivityAction[]
+export const MANAGE_ACTIVITY: readonly string[] = [
+  'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema', 'Kembalikan versi plugin', 'Kembalikan versi tema',
+] satisfies ActivityAction[]
+
+/** wordpress.org's package unpacks into the folder named after the slug: a plugin of one file, or in a folder of another name, has none to replace. */
+const inSlugFolder = (kind: ManageKind, component: Pick<Component, 'file' | 'slug'>) =>
+  kind === 'plugin' ? component.file.startsWith(`${component.slug}/`) : component.file === component.slug
 
 /** Why an action cannot be done on what the snapshot shows (as a sentence), or null when it can. */
 export function manageRefusal(snapshot: Snapshot, item: ManageItem): string | null {
@@ -395,6 +470,15 @@ export function manageRefusal(snapshot: Snapshot, item: ManageItem): string | nu
     // What wordpress.org hosts sits in a folder named after its slug, which `state` gives as `slug` (the connector checks the folder).
     if (!snapshot.file_mods) return SITE_MESSAGES.fileMods
     return list.some(c => c.slug === item.slug) ? SITE_MESSAGES.alreadyInstalled : null
+  }
+  if (item.op === 'rollback') {
+    // Only what the dashboard recorded can be put back, and only from wordpress.org, which keeps every release.
+    const component = list.find(c => c.file === item.file)
+    if (!component) return SITE_MESSAGES.componentGone
+    if (component.origin !== 'wporg') return SITE_MESSAGES.rollbackOrigin
+    if (!component.previous || component.previous !== item.version || !isReleaseVersion(item.version)) return SITE_MESSAGES.noPrevious
+    if (!snapshot.file_mods) return SITE_MESSAGES.fileMods
+    return inSlugFolder(item.kind, component) ? null : SITE_MESSAGES.rollbackFolder
   }
   const { op, kind, file } = item
   const component = list.find(c => c.file === file)
@@ -414,6 +498,8 @@ export function manageApplied(snapshot: Snapshot, item: ManageItem): boolean {
   // An install counts once the component is there, active or not: an activation that failed after it is told on its own.
   if (item.op === 'install') return list.some(c => c.slug === item.slug)
   const component = list.find(c => c.file === item.file)
+  // A version put back counts once the installed version is not the one it replaced (or is the one asked for, when that was not noted).
+  if (item.op === 'rollback') return !!component && (item.from === undefined ? component.version === item.version : component.version !== item.from)
   return item.op === 'delete' ? !component : !!component && component.active === (item.op === 'activate')
 }
 
@@ -431,7 +517,8 @@ export type ActivityEntry = { id: number; at: string; actor_name: string; action
 export const ACTIVITY_ACTIONS = [
   'Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Sinkronkan', 'Jeda', 'Lanjutkan', 'Ubah pengguna login', 'Login WP Admin',
   'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector',
-  'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema', 'Hapus situs',
+  'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema',
+  'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 

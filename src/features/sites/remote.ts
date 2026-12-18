@@ -38,6 +38,9 @@ const FAILURES: Record<string, string> = {
   parent_theme: SITE_MESSAGES.parentTheme,
   already_installed: SITE_MESSAGES.alreadyInstalled,
   not_found: SITE_MESSAGES.notOnWporg,
+  not_wporg: SITE_MESSAGES.rollbackOrigin,
+  folder_mismatch: SITE_MESSAGES.rollbackFolder,
+  no_version: SITE_MESSAGES.noVersion,
 }
 
 /** Failures that carry WordPress's own words, after this lead. */

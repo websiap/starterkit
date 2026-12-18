@@ -1,9 +1,9 @@
 // The connector on the local WordPress (bun run wp:up), driven by the dashboard's own protocol code.
 // Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), TC-13 (login links), and the
 // connector's side of enrolment and TC-07 (after a reconnection the old key no longer works), TC-26 (activate,
-// deactivate, and delete work, the connector refuses what it must protect, and an install refuses before any download
-// what it must refuse), and TC-32 (the connector installs only a zip with the hash the signed command carries). The
-// downloads of an install are in tests/updates.ts. Run: bun run connector:test
+// deactivate, and delete work, the connector refuses what it must protect, and an install or a rollback refuses before any
+// download what it must refuse), and TC-32 (the connector installs only a zip with the hash the signed command carries). The
+// downloads of an install, and TC-27's previous version, are in tests/updates.ts. Run: bun run connector:test
 // It leaves the local site disconnected, with the worktree's connector.
 import { buildCommand } from '../../../src/features/sites/protocol'
 import { connectorFiles, connectorVersion, sha256, zipConnector } from '../build'
@@ -73,7 +73,7 @@ await run(async () => {
 
   // TC-26: plugins and themes. Components made here (no download needed): the actions work, and the connector refuses on
   // its own side what the dashboard also hides.
-  const PLUGINS = ['jagawp-dummy', 'jagawp-dummy-php', 'jagawp-dummy-redirect', 'jagawp-dummy-throws']
+  const PLUGINS = ['jagawp-dummy', 'jagawp-dummy-php', 'jagawp-dummy-redirect', 'jagawp-dummy-single', 'jagawp-dummy-throws']
   const THEMES = ['jagawp-dummy-child', 'jagawp-dummy-parent']
   await wp('plugin', 'deactivate', ...PLUGINS).catch(() => '')
   const themeNames = async () => (await wp('theme', 'list', '--field=name')).split('\n')
@@ -87,6 +87,7 @@ await run(async () => {
     $write(WP_PLUGIN_DIR . '/jagawp-dummy/jagawp-dummy.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy\\nVersion: 1.0\\n*/\\n");
     $write(WP_PLUGIN_DIR . '/jagawp-dummy-php/jagawp-dummy-php.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy PHP\\nVersion: 1.0\\nRequires PHP: 99.0\\n*/\\n");
     $write(WP_PLUGIN_DIR . '/jagawp-dummy-redirect/jagawp-dummy-redirect.php', "<?php\n/*\nPlugin Name: Jagawp Dummy Redirect\nVersion: 1.0\n*/\nadd_action('activated_plugin', function () { wp_redirect('https://example.org/welcome'); exit; });\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-single.php', "<?php\n/*\nPlugin Name: Jagawp Dummy Single\nVersion: 1.0\n*/\n");
     $write(WP_PLUGIN_DIR . '/jagawp-dummy-throws/jagawp-dummy-throws.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy Throws\\nVersion: 1.0\\n*/\\nthrow new Error('Boom di plugin');\\n");
     $write(get_theme_root() . '/jagawp-dummy-parent/style.css', "/*\\nTheme Name: Jagawp Dummy Parent\\nVersion: 1.0\\n*/\\n");
     $write(get_theme_root() . '/jagawp-dummy-parent/index.php', "<?php\\n// Silence is golden.\\n");
@@ -95,6 +96,8 @@ await run(async () => {
   // An install as the dashboard sends it. The default slug is one wordpress.org does not host: a refusal that failed to
   // refuse would find nothing to download.
   const install = (args: Record<string, unknown> = {}) => send(first.privateKey, buildCommand(SITE, 'manage', { op: 'install', kind: 'plugin', slug: 'jagawp-no-such-plugin', activate: false, ...args }))
+  // A previous version as the dashboard sends it.
+  const rollback = (kind: string, file: string, version: unknown = '1.0') => send(first.privateKey, buildCommand(SITE, 'manage', { op: 'rollback', kind, file, version }))
   const failedWith = (result: { status: number; body: Record<string, unknown> | null }, code: string) => result.status === 422 && result.body?.code === code
   const status = (name: string) => wp('plugin', 'get', name, '--field=status')
   const plugins = async () => (await wp('plugin', 'list', '--field=name')).split('\n')
@@ -105,13 +108,18 @@ await run(async () => {
     $plugins->no_update = [
       'akismet/akismet.php' => (object) ['id' => 'w.org/plugins/akismet', 'slug' => 'akismet', 'plugin' => 'akismet/akismet.php', 'new_version' => '1', 'url' => 'https://wordpress.org/plugins/akismet/', 'package' => ''],
       'jagawp-dummy/jagawp-dummy.php' => (object) ['id' => 'example.com/jagawp-dummy', 'slug' => 'jagawp-dummy', 'plugin' => 'jagawp-dummy/jagawp-dummy.php', 'new_version' => '1', 'url' => 'https://example.com/', 'package' => ''],
+      // A plugin of one file, which wordpress.org knows by a slug: the offer says it.
+      'jagawp-dummy-single.php' => (object) ['id' => 'w.org/plugins/jagawp-dummy-slug', 'slug' => 'jagawp-dummy-slug', 'plugin' => 'jagawp-dummy-single.php', 'new_version' => '1', 'url' => 'https://wordpress.org/plugins/jagawp-dummy-slug/', 'package' => ''],
     ];
     set_site_transient('update_plugins', $plugins);
     $themes = new stdClass(); $themes->last_checked = time(); $themes->checked = []; $themes->response = [];
-    $themes->no_update = ['jagawp-dummy-parent' => ['theme' => 'jagawp-dummy-parent', 'new_version' => '1', 'url' => 'https://wordpress.org/themes/jagawp-dummy-parent/', 'package' => '']];
+    $themes->no_update = [
+      'jagawp-dummy-parent' => ['theme' => 'jagawp-dummy-parent', 'new_version' => '1', 'url' => 'https://wordpress.org/themes/jagawp-dummy-parent/', 'package' => ''],
+      'jagawp-dummy-child' => ['theme' => 'jagawp-dummy-child', 'new_version' => '1', 'url' => 'https://example.com/child/', 'package' => ''],
+    ];
     set_site_transient('update_themes', $themes);`)
   const listed = (await send(first.privateKey, buildCommand(SITE, 'state'))).body as {
-    plugins?: { file: string; origin?: string | null; parent?: unknown }[]; themes?: { file: string; origin?: string | null; parent?: string | null }[]
+    plugins?: { file: string; slug?: string; origin?: string | null; parent?: unknown }[]; themes?: { file: string; origin?: string | null; parent?: string | null }[]
   } | null
   const origins = Object.fromEntries([...listed?.plugins ?? [], ...listed?.themes ?? []].map(c => [c.file, c.origin]))
   check('state says where wordpress.org hosts a plugin or theme', origins['akismet/akismet.php'] === 'wporg' && origins['jagawp-dummy-parent'] === 'wporg', origins)
@@ -119,6 +127,23 @@ await run(async () => {
     && origins['jagawp-dummy-child'] === null, origins)
   check('state gives a child theme its parent', listed?.themes?.find(t => t.file === 'jagawp-dummy-child')?.parent === 'jagawp-dummy-parent'
     && listed.themes.find(t => t.file === 'jagawp-dummy-parent')?.parent === null, listed?.themes)
+  const slugs = Object.fromEntries((listed?.plugins ?? []).map(c => [c.file, c.slug]))
+  check('a plugin hosted by wordpress.org has its slug there, even when it is one file', slugs['jagawp-dummy-single.php'] === 'jagawp-dummy-slug' && slugs['akismet/akismet.php'] === 'akismet', slugs)
+  check('…and another has the name of its folder', slugs['jagawp-dummy/jagawp-dummy.php'] === 'jagawp-dummy' && slugs['jagawp-connector/jagawp-connector.php'] === 'jagawp-connector', slugs)
+
+  // TC-27: the previous version. What is refused before anything is downloaded; the downloads are in tests/updates.ts.
+  const single = 'jagawp-dummy-single.php'
+  const odd: unknown[] = []
+  for (const version of ['', 'trunk', 'TRUNK', '1 0', '../1.0', '1.0\n', ' 1.0', 'x'.repeat(61), 5, null]) if (!failedWith(await rollback('plugin', single, version), 'bad_command')) odd.push(version)
+  check('a version to put back is a release number: a path, spaces, a final newline, or trunk are refused', odd.length === 0, odd)
+  check('…and so is a component without a name, or a kind that is not a plugin or theme', failedWith(await rollback('plugin', '', '1.0'), 'bad_command')
+    && failedWith(await rollback('core', 'wordpress', '1.0'), 'bad_command') && failedWith(await send(first.privateKey, buildCommand(SITE, 'manage', { op: 'rollback', kind: 'plugin', file: single })), 'bad_command'))
+  check('a component that is not installed has no previous version', failedWith(await rollback('plugin', 'gone/gone.php'), 'not_installed') && failedWith(await rollback('theme', 'jagawp-no-such-theme'), 'not_installed')
+    && failedWith(await rollback('plugin', '../../wp-config.php'), 'not_installed'))
+  check('the connector does not put another version of itself back', failedWith(await rollback('plugin', 'jagawp-connector/jagawp-connector.php', '0.2.0'), 'connector_self'))
+  check('a plugin or theme that wordpress.org does not host has no previous version', failedWith(await rollback('plugin', 'jagawp-dummy/jagawp-dummy.php'), 'not_wporg')
+    && failedWith(await rollback('theme', 'jagawp-dummy-child'), 'not_wporg'))
+  check('a plugin outside the folder wordpress.org’s package uses is refused: it would be installed beside it', failedWith(await rollback('plugin', single), 'folder_mismatch'))
 
   const plugin = 'jagawp-dummy/jagawp-dummy.php'
   const activated = await manage('activate', 'plugin', plugin)
@@ -169,6 +194,7 @@ await run(async () => {
   try {
     check('a site that forbids file changes refuses a deletion', failedWith(await manage('delete', 'theme', child), 'file_mods') && (await themeNames()).includes(child))
     check('…and an install', failedWith(await install(), 'file_mods'))
+    check('…and a previous version', failedWith(await rollback('plugin', 'jagawp-dummy-single.php'), 'file_mods'))
     check('…but not an activation', (await manage('activate', 'theme', parent)).status === 200 && await activeTheme() === parent)
   } finally {
     await wp('config', 'delete', 'DISALLOW_FILE_MODS', '--type=constant')
@@ -177,7 +203,7 @@ await run(async () => {
   await manage('activate', 'theme', original)
   check('an inactive theme is deleted', (await manage('delete', 'theme', child)).status === 200 && !(await themeNames()).includes(child))
   check('…and so is its parent once nothing needs it', (await manage('delete', 'theme', parent)).status === 200 && !(await themeNames()).includes(parent) && await activeTheme() === original)
-  await wp('plugin', 'delete', 'jagawp-dummy-php', 'jagawp-dummy-redirect', 'jagawp-dummy-throws')
+  await wp('plugin', 'delete', 'jagawp-dummy-php', 'jagawp-dummy-redirect', 'jagawp-dummy-single', 'jagawp-dummy-throws')
 
   // TC-32: the connector updates itself only from its dashboard's zip with the signed hash.
   const next = `${VERSION}.1`

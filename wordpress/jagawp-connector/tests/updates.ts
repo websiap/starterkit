@@ -1,7 +1,8 @@
 // TC-17 on the local WordPress (bun run wp:up): plugin, theme, translation, and core updates through the connector
-// really change what is installed, and the known refusals give their codes. Then TC-26's install from wordpress.org: a
-// plugin and a theme are downloaded, activated when asked, and removed again. Slow: it downgrades WordPress first, and
-// every update and install downloads from wordpress.org. Run: bun run connector:test-updates
+// really change what is installed, and the known refusals give their codes. Then TC-27's previous version of a plugin and a
+// theme, and TC-26's install from wordpress.org: a plugin and a theme are downloaded, activated when asked, and removed
+// again. Slow: it downgrades WordPress first, and every update and install downloads from wordpress.org.
+// Run: bun run connector:test-updates
 // It leaves the local site disconnected, on the newest WordPress, with classic-editor, twentytwentyfour, and the
 // Indonesian translation installed, and with the theme it found active.
 import { buildCommand } from '../../../src/features/sites/protocol'
@@ -28,14 +29,18 @@ await run(async () => {
   check('enrolment', (await enrol(publicKey)).ok)
   const command = (action: string, args: Record<string, unknown> = {}) => send(privateKey, buildCommand(SITE, action, args))
   const update = (kind: string, file = '') => command('update', { kind, file })
+  const refusedWith = (result: { status: number; body: Record<string, unknown> | null }, code: string) => result.status === 422 && result.body?.code === code
   const state = (await command('state', { refresh: true })).body as {
     wp: string; core: string | null; translations: number
-    plugins: { file: string; version: string; update: string | null }[]; themes: { file: string; version: string; update: string | null }[]
+    plugins: { file: string; slug: string; origin: string | null; version: string; update: string | null }[]; themes: { file: string; version: string; update: string | null }[]
   }
   const plugin = state.plugins.find(p => p.file === 'classic-editor/classic-editor.php')
   const theme = state.themes.find(t => t.file === 'twentytwentyfour')
   check('state lists the four updates', state.wp === OLD_CORE && !!state.core && state.translations > 0 && !!plugin?.update && !!theme?.update,
     { wp: state.wp, core: state.core, translations: state.translations, plugin, theme })
+
+  const hello = state.plugins.find(p => p.file === 'hello.php')
+  check('state gives a plugin of one file the slug wordpress.org knows it by', hello?.slug === 'hello-dolly' && hello.origin === 'wporg', hello)
 
   // Known refusals first, while the updates are still there.
   check('a current plugin has no update', (await update('plugin', 'akismet/akismet.php')).body?.code === 'no_update')
@@ -60,10 +65,32 @@ await run(async () => {
   const pluginNow = await wp('plugin', 'get', 'classic-editor', '--field=version')
   check('a plugin update installs the new version', pluginDone.status === 200 && pluginDone.body?.version === plugin?.update && pluginNow === plugin?.update, { pluginDone, pluginNow })
   check('…and leaves an active plugin active', (await wp('plugin', 'get', 'classic-editor', '--field=status')) === 'active')
+
+  // TC-27: the files of an older version come back from wordpress.org, over the new ones; the plugin stays as active as it was.
+  const rollback = (kind: string, file: string, version: string) => command('manage', { op: 'rollback', kind, file, version })
+  const classic = 'classic-editor/classic-editor.php'
+  const classicNow = () => wp('plugin', 'get', 'classic-editor', '--field=version')
+  const back = await rollback('plugin', classic, '1.6.5')
+  check('the previous version of a plugin is put back, and the plugin stays active', back.status === 200 && await classicNow() === '1.6.5'
+    && await wp('plugin', 'get', 'classic-editor', '--field=status') === 'active', back)
+  const absent = await rollback('plugin', classic, '0.0.1-jagawp')
+  check('a version wordpress.org does not list is refused, and nothing changes', refusedWith(absent, 'no_version') && await classicNow() === '1.6.5', absent)
+  check('trunk is not a version to put back', refusedWith(await rollback('plugin', classic, 'trunk'), 'bad_command') && await classicNow() === '1.6.5')
+  await command('state', { refresh: true })
+  const forward = await update('plugin', classic)
+  check('the plugin can be updated again afterwards', forward.status === 200 && forward.body?.version === plugin?.update && await classicNow() === plugin?.update, forward)
   await wp('plugin', 'deactivate', 'classic-editor')
   const themeDone = await update('theme', 'twentytwentyfour')
   const themeNow = await wp('theme', 'get', 'twentytwentyfour', '--field=version')
   check('a theme update installs the new version', themeDone.status === 200 && themeDone.body?.version === theme?.update && themeNow === theme?.update, { themeDone, themeNow })
+  const themeVersion = () => wp('theme', 'get', 'twentytwentyfour', '--field=version')
+  const activeBefore = await wp('theme', 'list', '--status=active', '--field=name')
+  const themeBack = await rollback('theme', 'twentytwentyfour', '1.0')
+  check('the previous version of a theme is put back, and the active theme stays', themeBack.status === 200 && await themeVersion() === '1.0'
+    && await wp('theme', 'list', '--status=active', '--field=name') === activeBefore, themeBack)
+  await command('state', { refresh: true })
+  const themeForward = await update('theme', 'twentytwentyfour')
+  check('the theme can be updated again afterwards', themeForward.status === 200 && await themeVersion() === theme?.update, themeForward)
   const coreDone = await update('core')
   const coreNow = await wp('core', 'version')
   check('a core update installs the new version', coreDone.status === 200 && coreDone.body?.version === state.core && coreNow === state.core, { coreDone, coreNow })
@@ -73,7 +100,6 @@ await run(async () => {
   // TC-26: install from wordpress.org, with a small plugin and a small theme. What the test adds, it removes.
   const manage = (args: Record<string, unknown>) => command('manage', args)
   const install = (kind: string, slug: string, activate = false) => manage({ op: 'install', kind, slug, activate })
-  const refusedWith = (result: { status: number; body: Record<string, unknown> | null }, code: string) => result.status === 422 && result.body?.code === code
   const pluginStatus = (name: string) => wp('plugin', 'get', name, '--field=status').catch(() => 'absent')
   const themeNames = async () => (await wp('theme', 'list', '--field=name')).split('\n')
   const activeTheme = () => wp('theme', 'list', '--status=active', '--field=name')

@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CircleArrowUp, TriangleAlert } from 'lucide-react'
+import { BellOff, CircleArrowUp, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  UPDATE_KIND_LABEL, updateKey,
-  type AvailableUpdate, type BatchResult, type BatchSummary,
+  IGNORABLE, UPDATE_KIND_LABEL, updateKey,
+  type AvailableUpdate, type BatchResult, type BatchSummary, type IgnoreItem,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -16,9 +16,11 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { formatDateTime } from './format'
+import { IgnoreDialog, unignore } from './IgnoreDialog'
 
 // SPEC section 7: every update the connected sites' last syncs offer, grouped by component or by site. `?sites=1,2`
-// narrows it to some sites (the site page's "Pilih dan perbarui", the site list's selection).
+// narrows it to some sites (the site page's "Pilih dan perbarui", the site list's selection). Section 10: ignored updates
+// are left out unless asked for, and can be shown again from here.
 
 type Group = { key: string; title: string; detail: string; items: AvailableUpdate[] }
 
@@ -43,12 +45,20 @@ export default function UpdatesPage() {
   const [by, setBy] = useState<'komponen' | 'situs'>('komponen')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
+  const [showIgnored, setShowIgnored] = useState(false)
+  const [ignoring, setIgnoring] = useState(false)
   const navigate = useNavigate()
 
-  const updates = (data ?? []).filter(update => !only.length || only.includes(update.site))
+  const all = (data ?? []).filter(update => !only.length || only.includes(update.site))
+  const ignored = all.filter(update => update.ignored)
+  const updates = all.filter(update => !update.ignored)
+  const shown = showIgnored ? all : updates
   const free = updates.filter(update => !update.running)
   const chosen = free.filter(update => picked.has(updateKey(update)))
   const sites = new Set(chosen.map(update => update.site)).size
+  // What can be set aside among the chosen: not the translations of a site, nor the connector's own update.
+  const ignorable = chosen.filter(update => IGNORABLE.includes(update.kind))
+  const toIgnore: IgnoreItem[] = ignorable.map(({ site, kind, file, to }) => ({ site, kind, file, version: to }))
   const set = (keys: string[], on: boolean) => setPicked(old => {
     const next = new Set(old)
     for (const key of keys) { if (on) next.add(key); else next.delete(key) }
@@ -64,8 +74,11 @@ export default function UpdatesPage() {
 
   return <div className="space-y-6">
     <PageHeader title="Pembaruan"
-      description={data && `${updates.length} pembaruan tersedia di ${new Set(updates.map(update => update.site)).size} situs, dari sinkronisasi terakhir tiap situs.`}
-      actions={<Button disabled={!chosen.length} onClick={() => setConfirming(true)}><CircleArrowUp />Perbarui{chosen.length ? ` (${chosen.length})` : ''}</Button>} />
+      description={data && `${updates.length} pembaruan tersedia di ${new Set(updates.map(update => update.site)).size} situs, dari sinkronisasi terakhir tiap situs.${ignored.length ? ` ${ignored.length} diabaikan.` : ''}`}
+      actions={<>
+        <Button variant="outline" disabled={!toIgnore.length} onClick={() => setIgnoring(true)}><BellOff />Abaikan{toIgnore.length ? ` (${toIgnore.length})` : ''}</Button>
+        <Button disabled={!chosen.length} onClick={() => setConfirming(true)}><CircleArrowUp />Perbarui{chosen.length ? ` (${chosen.length})` : ''}</Button>
+      </>} />
 
     <div className="flex flex-wrap items-center gap-2">
       <Tabs value={by} onValueChange={(value) => setBy(value as typeof by)}>
@@ -74,6 +87,9 @@ export default function UpdatesPage() {
       <Button variant="ghost" size="sm" disabled={!free.length} onClick={() => setPicked(chosen.length === free.length ? new Set() : new Set(free.map(updateKey)))}>
         {free.length && chosen.length === free.length ? 'Batal pilih semua' : 'Pilih semua'}
       </Button>
+      {!!ignored.length && <label className="flex items-center gap-2 text-sm">
+        <Checkbox checked={showIgnored} onCheckedChange={(value) => setShowIgnored(value === true)} />Tampilkan yang diabaikan ({ignored.length})
+      </label>}
       {!!only.length && <>
         <Badge variant="secondary">Hanya {only.length} situs terpilih</Badge>
         <Link to="/app/pembaruan" className="text-sm underline">Tampilkan semua</Link>
@@ -82,9 +98,10 @@ export default function UpdatesPage() {
 
     {error ? <p className="text-sm text-destructive">{error.message}</p>
       : !data ? <p role="status" className="text-sm text-muted-foreground">Memuat pembaruan…</p>
-        : !updates.length ? <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Semua situs sudah versi terbaru.</p>
-          : <div className="grid items-start gap-4 lg:grid-cols-2">{groupsOf(updates, by).map(group => {
-            const keys = group.items.filter(update => !update.running).map(updateKey)
+        : !shown.length ? <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
+          {ignored.length ? 'Tidak ada pembaruan yang perlu dikerjakan.' : 'Semua situs sudah versi terbaru.'}</p>
+          : <div className="grid items-start gap-4 lg:grid-cols-2">{groupsOf(shown, by).map(group => {
+            const keys = group.items.filter(update => !update.running && !update.ignored).map(updateKey)
             const all = keys.length > 0 && keys.every(key => picked.has(key))
             const some = keys.some(key => picked.has(key))
             return <section key={group.key} className="min-w-0 rounded-xl border bg-card">
@@ -97,6 +114,13 @@ export default function UpdatesPage() {
               <div className="divide-y">{group.items.map(update => {
                 const key = updateKey(update)
                 const label = by === 'komponen' ? (update.kind === 'translation' ? `${update.site_name} · ${update.name}` : update.site_name) : update.name
+                // An ignored update is not chosen: it has no box, only a way back.
+                if (update.ignored) return <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                  <span className="min-w-0 flex-1 basis-40 break-words text-muted-foreground">{label}{by === 'situs' && <> · {UPDATE_KIND_LABEL[update.kind]}</>}
+                    {' '}<span className="whitespace-nowrap">{update.from} → {update.to}</span></span>
+                  <Badge variant="secondary">{update.ignored === 'all' ? 'Diabaikan di semua situs' : 'Diabaikan'}</Badge>
+                  <Button size="sm" variant="ghost" onClick={() => void unignore([{ site: update.site, kind: update.kind, file: update.file, version: update.to }])}>Batal abaikan</Button>
+                </div>
                 return <label key={key} className="flex items-center gap-3 px-4 py-2 text-sm">
                   <Checkbox aria-label={`Pilih ${update.name} di ${update.site_name}`} disabled={update.running} checked={!update.running && picked.has(key)} onCheckedChange={(value) => set([key], value === true)} />
                   <span className="min-w-0 flex-1 break-words">{label}{by === 'situs' && <span className="text-muted-foreground"> · {UPDATE_KIND_LABEL[update.kind]}</span>}</span>
@@ -109,6 +133,8 @@ export default function UpdatesPage() {
 
     <RecentBatches />
 
+    {ignoring && <IgnoreDialog items={toIgnore} what={ignorable.length === 1 ? `pembaruan ${ignorable[0].name}` : `${ignorable.length} pembaruan`}
+      onDone={() => setPicked(new Set())} onClose={() => setIgnoring(false)} />}
     <ConfirmDialog open={confirming} onOpenChange={setConfirming} title="Jalankan pembaruan?" confirmLabel="Perbarui" onConfirm={run}
       description={`${chosen.length} pembaruan di ${sites} situs. Tiap situs diperbarui berurutan: plugin, tema, terjemahan, lalu WordPress.`}>
       <p className="text-sm text-muted-foreground">Beranda tiap situs dibuka sebelum dan sesudah setiap item. Jika beranda yang tadinya normal menjadi error, sisa pembaruan situs itu dibatalkan.</p>
