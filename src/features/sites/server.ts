@@ -8,6 +8,7 @@ import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobK
 import { makeKeyPair, signingKey } from './keys'
 import { callSite, checkHome } from './remote'
 import { runMonitor } from '@/features/monitor/server'
+import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
@@ -263,6 +264,7 @@ function recordAnswer(sql: SqlStorage, id: number, publicKey: string, action: Ac
     sql.exec(`INSERT INTO sit_snapshots (site_id, data, synced_at) VALUES (?, ?, ?)
       ON CONFLICT(site_id) DO UPDATE SET data = excluded.data, synced_at = excluded.synced_at`, id, data, synced)
     settleUnknown(sql, updated, outcome.snapshot)
+    storeComponents(sql, updated, outcome.snapshot)
   }
   return true
 }

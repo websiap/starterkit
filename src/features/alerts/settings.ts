@@ -9,12 +9,13 @@ export const BOT_TOKEN = /^\d+:[A-Za-z0-9_-]{30,}$/
 
 const declaration = defineSettings({
   sections: [
-    { id: 'alerts', title: 'Peringatan', description: 'Kabar lewat Telegram dan email saat situs turun, naik lagi, atau koneksinya terputus. Satu kabar per kejadian.', order: 150 },
+    { id: 'alerts', title: 'Peringatan', description: 'Kabar lewat Telegram dan email saat situs turun, naik lagi, koneksinya terputus, atau ada kerentanan baru. Satu kabar per kejadian.', order: 150 },
   ],
   settings: {
     'alerts.down': { section: 'alerts', type: 'boolean', label: 'Situs turun', description: 'Beranda gagal dibuka dua kali berturut-turut.', default: true },
     'alerts.up': { section: 'alerts', type: 'boolean', label: 'Situs naik lagi', description: 'Beranda bisa dibuka lagi setelah turun.', default: true },
     'alerts.lost': { section: 'alerts', type: 'boolean', label: 'Koneksi terputus', description: 'Situs yang terhubung tidak menjawab perintah dashboard.', default: true },
+    'alerts.vuln': { section: 'alerts', type: 'boolean', label: 'Kerentanan baru', description: 'WPVulnerability mencatat kerentanan baru pada versi yang terpasang.', default: true },
     'alerts.botToken': {
       section: 'alerts', type: 'secret', label: 'Token bot Telegram', maxLength: 100,
       description: 'Dari @BotFather, misalnya 123456:ABC-DEF... Disimpan terenkripsi dan tidak ditampilkan kembali.',

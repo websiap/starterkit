@@ -46,7 +46,7 @@ export default function AlertsPage() {
 
   const off = data ? (Object.keys(data.kinds) as (keyof AlertsOverview['kinds'])[]).filter(kind => !data.kinds[kind]) : []
   return <div className="space-y-6">
-    <PageHeader title="Peringatan" description="Kabar saat situs turun, naik lagi, atau koneksinya terputus. Satu kabar per kejadian."
+    <PageHeader title="Peringatan" description="Kabar saat situs turun, naik lagi, koneksinya terputus, atau ada kerentanan baru. Satu kabar per kejadian."
       actions={<>
         <Button variant="outline" asChild><Link to="/admin/settings"><Settings />Pengaturan</Link></Button>
         <Button onClick={() => void sendTest()} disabled={sending || !ready}><Send />{sending ? 'Mengirim…' : 'Kirim pesan tes'}</Button>

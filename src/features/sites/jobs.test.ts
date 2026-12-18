@@ -41,6 +41,8 @@ function slowSites(delayMs = 20) {
   const seen = { calls: 0, now: 0, most: 0, perSite: new Map<string, number>(), overlap: false }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const site = new URL(input instanceof Request ? input.url : String(input)).host
+    // Vulnerability lookups follow the first syncs (src/features/monitor/vulns.ts): not the queue's calls.
+    if (site === 'www.wpvulnerability.net') return Response.json({ error: 0, data: { name: null, vulnerability: null } })
     seen.calls++
     seen.most = Math.max(seen.most, ++seen.now)
     if (seen.perSite.get(site)) seen.overlap = true
@@ -67,9 +69,12 @@ describe('the queue (TC-09)', () => {
     expect(seen.overlap).toBe(false)
     expect(seen.most).toBe(JOB_LIMITS.slots)
     expect(await raw("SELECT status, count(*) AS n FROM sit_jobs GROUP BY status")).toEqual([{ status: 'done', n: 9 }])
-    // Nothing is queued: the alarm waits for monitoring's next uptime check (src/features/monitor).
-    const [{ next }] = await raw<{ next: string }>('SELECT min(next_at) AS next FROM mon_checks')
-    expect(await alarmAt()).toBe(Date.parse(next))
+    // Nothing is queued: the alarm waits for monitoring's next uptime check or vulnerability lookup (src/features/monitor).
+    const [{ next }] = await raw<{ next: string }>('SELECT min(next_at) AS next FROM (SELECT next_at FROM mon_checks UNION ALL SELECT next_at FROM mon_vulns)')
+    // A time already past (a lookup due) sets the alarm to now.
+    const at = await alarmAt()
+    expect(at).toBeGreaterThanOrEqual(Math.min(Date.parse(next), Date.now() - 5_000))
+    expect(at).toBeLessThanOrEqual(Math.max(Date.parse(next), Date.now()))
   })
 
   it('makes at most 40 requests in one alarm and leaves the rest for the next', { timeout: 60_000 }, async () => {

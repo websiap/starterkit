@@ -77,7 +77,7 @@ Free tags on sites, used for filters and bulk selection.
 
 ### Later tables
 
-- 0.2: `mon_checks` (per site: interval, keyword, last check, failures in a row, open incident, next check and daily sync), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_vulns` (cached answer per component).
+- 0.2: `mon_checks` (per site: interval, keyword, last check, failures in a row, open incident, next check and daily sync), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_components` (what each site has installed, from its last snapshot), `mon_vulns` (cached answer per component), `mon_findings` (each site's current vulnerabilities, to tell a new one), `alr_log` (alerts and how each was delivered).
 - 0.3: `sit_schedules`.
 - 0.4: `sit_clients`, `rep_reports`, `mon_performance`.
 - 0.5: `bak_backups`, `bak_files`; the contents are in R2.
@@ -148,7 +148,7 @@ Rules:
 - The site page shows uptime for 7 and 30 days, average response time, and incidents. Checks run from Cloudflare only, so they say "up or down", not from which country.
 - **Vulnerabilities**: installed versions are compared with the free WPVulnerability database (`wpvulnerability.net`), one request per component, cached 24 hours. Only the component's slug is sent. The page **Kerentanan** shows component, sites, severity, and the version that fixes it, with **Perbarui**. A component the database does not know is shown as "Tidak ada data", never as safe.
 - WPVulnerability (checked 2026-12-18): data under CC0 1.0, commercial use allowed, no key for the per-component endpoints, attribution voluntary ("Vulnerability data from WPVulnerability." in the page's footer). No hard rate limit; the FAQ asks for local caching and calls more than 5,000 calls a day heavy. Jagawp asks once per distinct component and version a day, so 50 sites stay far below that. Endpoints: `https://www.wpvulnerability.net/plugin/<slug>/`, `/theme/<slug>/`, `/core/<version>/`. A plugin or theme answer lists every known vulnerability with `operator` (`min_version`, `min_operator`, `max_version`, `max_operator` among `lt`, `le`, `ge`, `gt`, and `unfixed`) and `impact.cvss3.severity`; Jagawp compares the installed version itself. The core answer already lists only the vulnerabilities of that version, without `operator`. An unknown slug answers 200 with `name: null` ("Tidak ada data"); a known component without vulnerabilities has a `name` and `vulnerability: null`.
-- **Alerts** by Telegram and email: site down and back up, connection lost, new vulnerability. Each kind can be turned off. One alert per event, no repeats.
+- **Alerts** by Telegram and email: site down and back up, connection lost, new vulnerability. Each kind can be turned off. One alert per event, no repeats. A "new vulnerability" is one a refreshed answer adds for an installed version; what a site has when it is first looked up, or after it installs something, shows on Kerentanan without an alert.
 
 ## 10. Managing a site (0.3)
 

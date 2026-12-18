@@ -2,6 +2,7 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import type { Actor } from '@/features/sites/contract'
 import type { MonitorInput } from './contract'
 import * as monitor from './server'
+import * as vulns from './vulns'
 
 const NOW_MS = `(unixepoch('now', 'subsec') * 1000)`
 const isoOf = (ms: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', (${ms}) / 1000.0, 'unixepoch')`
@@ -58,9 +59,61 @@ const plugin = definePlugin({
     SELECT id, ${isoOf(`${NOW_MS} + 300000`)}, ${isoOf(`${NOW_MS} + 86400000 + ((id * 97) % 1440) * 60000`)}
     FROM sit_sites WHERE url IS NOT NULL;`,
     },
+    {
+      // Vulnerabilities (vulns.ts). Sites already synced get their components from the stored snapshot, and every
+      // component is looked up at the next alarm.
+      name: 'monitor_0002_vulns',
+      sql: `CREATE TABLE mon_components (
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('plugin', 'theme', 'core')),
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    update_to TEXT,
+    file TEXT NOT NULL,
+    PRIMARY KEY (site_id, kind, slug)
+  ) WITHOUT ROWID;
+  CREATE INDEX mon_components_slug ON mon_components(kind, slug);
+
+  -- One answer per component (a core version for core); known is null until the first answer.
+  CREATE TABLE mon_vulns (
+    kind TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    known INTEGER,
+    data TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(data)),
+    fetched_at TEXT,
+    next_at TEXT NOT NULL,
+    error TEXT,
+    PRIMARY KEY (kind, slug)
+  ) WITHOUT ROWID;
+  CREATE INDEX mon_vulns_next ON mon_vulns(next_at);
+
+  CREATE TABLE mon_findings (
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    vuln_id TEXT NOT NULL,
+    found_at TEXT NOT NULL,
+    PRIMARY KEY (site_id, kind, slug, vuln_id)
+  ) WITHOUT ROWID;
+
+  INSERT OR IGNORE INTO mon_components (site_id, kind, slug, name, version, update_to, file)
+    SELECT sn.site_id, 'plugin', json_extract(p.value, '$.slug'), json_extract(p.value, '$.name'), json_extract(p.value, '$.version'),
+      json_extract(p.value, '$.update'), json_extract(p.value, '$.file')
+    FROM sit_snapshots sn, json_each(sn.data, '$.plugins') p WHERE json_extract(p.value, '$.slug') != '';
+  INSERT OR IGNORE INTO mon_components (site_id, kind, slug, name, version, update_to, file)
+    SELECT sn.site_id, 'theme', json_extract(t.value, '$.slug'), json_extract(t.value, '$.name'), json_extract(t.value, '$.version'),
+      json_extract(t.value, '$.update'), json_extract(t.value, '$.file')
+    FROM sit_snapshots sn, json_each(sn.data, '$.themes') t WHERE json_extract(t.value, '$.slug') != '';
+  INSERT OR IGNORE INTO mon_components (site_id, kind, slug, name, version, update_to, file)
+    SELECT site_id, 'core', json_extract(data, '$.wp'), 'WordPress', json_extract(data, '$.wp'), json_extract(data, '$.core'), 'wordpress' FROM sit_snapshots;
+  INSERT OR IGNORE INTO mon_vulns (kind, slug, next_at)
+    SELECT DISTINCT kind, slug, ${isoOf(NOW_MS)} FROM mon_components;`,
+    },
   ],
   rpc: {
     monitorPanel: read(({ sql }: RpcContext, actor: Actor, siteId: number) => monitor.getPanel(sql, actor, siteId)),
+    monitorVulns: read(({ sql }: RpcContext, actor: Actor) => vulns.vulnOverview(sql, actor)),
     monitorSet: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number, input: MonitorInput) => monitor.setMonitor(sql, storage, actor, siteId, input)),
   },
 })

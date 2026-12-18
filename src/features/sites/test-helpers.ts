@@ -80,6 +80,13 @@ type FakeSite = {
 const fakes = new Map<string, FakeSite>()
 
 /**
+ * WPVulnerability, as the alarm's lookups see it: answers by path (`plugin/akismet`, `core/7.2`), every other component
+ * unknown. Cleared with each first `fakeSite()` of a test; `lookups` lists the paths asked.
+ */
+export const vulnDb = { answers: new Map<string, unknown>(), lookups: [] as string[] }
+const UNKNOWN = { error: 0, message: null, data: { name: null, vulnerability: null }, updated: 0 }
+
+/**
  * A WordPress site with the connector, at `host`. Only commands signed for `key` and `id` pass; `forget` drops the
  * key; `login` gives a token to a user in `state.admins` (recorded in `logins`). Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
  */
@@ -88,9 +95,16 @@ export function fakeSite(host = 'wp.example.com') {
     update: args => applyUpdate(site, args), home: () => new Response('<!doctype html><title>Beranda</title>'), visits: 0 }
   if (!vi.isMockFunction(globalThis.fetch)) {
     fakes.clear()
+    vulnDb.answers.clear()
+    vulnDb.lookups.length = 0
     const original = globalThis.fetch
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.host === 'www.wpvulnerability.net') {
+        const path = url.pathname.replace(/^\/|\/$/g, '')
+        vulnDb.lookups.push(path)
+        return Response.json(vulnDb.answers.get(path) ?? UNKNOWN)
+      }
       const fake = fakes.get(url.host)
       return fake ? await answer(fake, url, init) : original(input, init)
     })

@@ -8,6 +8,7 @@ import type { Actor } from '@/features/sites/contract'
 import { enqueueJob, pendingJob, scheduleAlarm } from '@/features/sites/jobs'
 import { checkHome, type HomeCheck } from '@/features/sites/remote'
 import { raiseAlert } from '@/features/alerts/server'
+import { refreshVulns } from './vulns'
 import { DEFAULT_INTERVAL, summarize, type CheckInterval, type DayTotals, type Incident, type MonitorInput, type MonitorPanel } from './contract'
 
 export const MONITOR_LIMITS = {
@@ -35,8 +36,8 @@ const firstSyncAt = (siteId: number, now: number) => iso(now + MONITOR_LIMITS.da
 type CheckRow = { site_id: number; url: string; keyword: string; interval: CheckInterval; fails: number; incident_id: number | null }
 
 /**
- * The alarm's monitoring part: daily syncs queued, then the uptime checks due. Returns how many requests it made, so
- * the job queue that follows keeps to the alarm's budget.
+ * The alarm's monitoring part: daily syncs queued, then the uptime checks due, then vulnerability lookups due.
+ * Returns how many requests it made, so the job queue that follows keeps to the alarm's budget.
  */
 export async function runMonitor(ctx: RpcContext, now = Date.now()): Promise<number> {
   const due = await ctx.write(() => {
@@ -53,7 +54,7 @@ export async function runMonitor(ctx: RpcContext, now = Date.now()): Promise<num
     }
   }
   await Promise.all(Array.from({ length: Math.min(MONITOR_LIMITS.parallel, due.length) }, worker))
-  return due.length
+  return due.length + await refreshVulns(ctx)
 }
 
 /** Sites with an address get their row, first check one interval from now. Existing sites got theirs in the migration. */

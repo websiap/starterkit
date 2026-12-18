@@ -17,7 +17,7 @@ export const ALERT_LIMITS = {
 } as const
 
 const iso = (ms: number) => new Date(ms).toISOString()
-const SWITCH = { down: 'alerts.down', up: 'alerts.up', lost: 'alerts.lost' } as const
+const SWITCH = { down: 'alerts.down', up: 'alerts.up', lost: 'alerts.lost', vuln: 'alerts.vuln' } as const
 
 const telegramSetUp = (sql: SqlStorage) =>
   !!getSetting(sql, 'alerts.chatId').trim() && sql.exec("SELECT 1 FROM settings WHERE key = 'alerts.botToken'").toArray().length > 0
@@ -28,7 +28,7 @@ export type AlertEvent = { kind: Exclude<AlertKind, 'test'>; site: { id: number;
 /** The message: a first line that names the event, then what was found, then the site's address. */
 export function alertText(event: AlertEvent | { kind: 'test' }): string {
   if (event.kind === 'test') return '✅ Peringatan Jagawp sampai ke sini.'
-  const icon = { down: '🔴', up: '🟢', lost: '🟠' }[event.kind]
+  const icon = { down: '🔴', up: '🟢', lost: '🟠', vuln: '🛡️' }[event.kind]
   return [`${icon} ${event.site.name}: ${KIND_LABELS[event.kind].toLowerCase()}`, event.detail, event.site.url ?? ''].filter(Boolean).join('\n')
 }
 
@@ -158,7 +158,7 @@ export function overview(sql: SqlStorage): AlertsOverview {
   return {
     telegram: telegramSetUp(sql),
     email: { address: to, ready: !!to && mailEnabled(sql) },
-    kinds: { down: getSetting(sql, 'alerts.down'), up: getSetting(sql, 'alerts.up'), lost: getSetting(sql, 'alerts.lost') },
+    kinds: { down: getSetting(sql, 'alerts.down'), up: getSetting(sql, 'alerts.up'), lost: getSetting(sql, 'alerts.lost'), vuln: getSetting(sql, 'alerts.vuln') },
     log,
   }
 }

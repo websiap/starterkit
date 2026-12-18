@@ -1,7 +1,7 @@
 // Alerts (SPEC section 9): shapes shared by the Durable Object, the routes, and the Peringatan page. Pure.
 
-/** What happened. `vuln` comes with the Kerentanan step; `test` is an admin's test message. */
-export type AlertKind = 'down' | 'up' | 'lost' | 'test'
+/** What happened; `test` is an admin's test message. */
+export type AlertKind = 'down' | 'up' | 'lost' | 'vuln' | 'test'
 /** Telegram: waiting for the alarm, sent, refused, or not set up. */
 export type TelegramStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'off'
 /** Email: handed to the starter's outbox (its own status follows), or not set up. */
@@ -34,5 +34,5 @@ export type TestResult = { telegram: TelegramStatus; telegram_error: string | nu
 export const LOG_KEEP = 200
 
 export const KIND_LABELS: Record<AlertKind, string> = {
-  down: 'Situs turun', up: 'Situs naik lagi', lost: 'Koneksi terputus', test: 'Pesan tes',
+  down: 'Situs turun', up: 'Situs naik lagi', lost: 'Koneksi terputus', vuln: 'Kerentanan baru', test: 'Pesan tes',
 }
