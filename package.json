@@ -14,6 +14,7 @@
     "auth:recover": "bun scripts/recover-admin.mjs",
     "auth:recovery-code": "bun scripts/recovery-code.mjs",
     "prebuild": "bun run connector:build",
+    "postinstall": "bun run connector:build",
     "build": "vite build",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",

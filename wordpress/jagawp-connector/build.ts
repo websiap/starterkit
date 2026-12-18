@@ -1,5 +1,7 @@
 // Builds the connector's installable zip into public/connector/jagawp-connector.zip, a static asset outside the Worker
-// (SPEC section 13). Runs before `dev` and `build` (package.json), so the file is not committed.
+// (SPEC section 13). Runs after `bun install` and before `dev` and `build` (package.json), so the file is not committed.
+// `postinstall` is the one that reaches a release: the starter's scripts/release.ts calls `vite build` itself, without
+// `prebuild`, after the Release workflow's `bun install` in a clean checkout.
 // The zip holds the plugin folder without tests/ and this script. Every entry has the same date, so the same source
 // gives the same bytes.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'

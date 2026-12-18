@@ -34,5 +34,5 @@ lerna-debug.log*
 # misc
 .DS_Store
 
-# built by `bun run connector:build` before dev and build
+# built by `bun run connector:build` after install and before dev and build
 public/connector/
