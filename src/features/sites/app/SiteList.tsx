@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Globe, Plus, RefreshCw, Search } from 'lucide-react'
+import { CircleArrowUp, Globe, Plus, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { filterSites, type Site, type SiteFilter, type SyncResult } from '@/features/sites/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -87,6 +87,7 @@ export default function SiteList() {
       {selected.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
         <span className="font-medium">{selected.length} dipilih</span>
         <Button size="sm" variant="outline" onClick={async () => { await syncSites(selected); setPicked(new Set()) }}><RefreshCw />Sinkronkan</Button>
+        <Button size="sm" variant="outline" asChild><Link to={`/app/pembaruan?sites=${selected.join(',')}`}><CircleArrowUp />Lihat pembaruannya</Link></Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setPicked(new Set())}>Batal pilih</Button>
       </div>}
 

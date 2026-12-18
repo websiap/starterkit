@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
+import { CircleAlert, CircleArrowUp, KeyRound, LogIn, PauseCircle, Pause, Play, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   SITE_LIMITS, UPDATE_KIND_LABEL, updatesOf,
@@ -111,7 +111,11 @@ export default function SitePage() {
               <TableCell>{update.from ? <>{update.from} → <b>{update.to}</b></> : '-'}</TableCell>
             </TableRow>)}</TableBody>
           </Table>
-        </div> : <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
+        </div> : null}
+        {!!updates.length && (site.status === 'connected'
+          ? <Button asChild><Link to={`/app/pembaruan?sites=${site.id}`}><CircleArrowUp />Pilih dan perbarui</Link></Button>
+          : <p className="text-sm text-muted-foreground">Pembaruan bisa dijalankan setelah situs terhubung lagi.</p>)}
+        {!updates.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
           {!snapshot ? 'Belum pernah disinkronkan.' : 'Semua komponen sudah versi terbaru.'}
         </p>}
       </TabsContent>

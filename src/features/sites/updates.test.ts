@@ -3,7 +3,10 @@
 // again; the next sync decides). The connector's side (TC-17) is wordpress/jagawp-connector/tests/updates.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
-import { parseSnapshot, parseUpdateItems, SITE_MESSAGES, updateApplied, type ActivityEntry, type BatchResult, type Site } from './contract'
+import {
+  homeBrokeAfter, parseSnapshot, parseUpdateItems, SITE_MESSAGES, updateApplied,
+  type ActivityEntry, type AvailableUpdate, type Batch, type BatchResult, type BatchSummary, type Site,
+} from './contract'
 import { JOB_LIMITS } from './jobs'
 import { addSite, applyUpdate, connect, drain, fakeSite, getSite, member, raw, STATE } from './test-helpers'
 
@@ -23,8 +26,11 @@ const start = (cookie: string, items: unknown) => call('/api/batches', { method:
 const activity = async (cookie: string, id: number) => (await call(`/api/sites/${id}/activity`, { cookie })).json<ActivityEntry[]>()
 const jobs = (id: number) => raw<{ kind: string; status: string; result: string; batch_id: string | null }>(
   'SELECT kind, status, result, batch_id FROM sit_jobs WHERE site_id = ? ORDER BY id', id)
-const updateJobs = async (id: number) => (await jobs(id)).filter(job => job.kind === 'update')
-  .map(job => ({ status: job.status, ...JSON.parse(job.result ?? '{}') as Record<string, unknown> }) as { status: string; [key: string]: unknown })
+/** The site's update jobs as status and result; `home_before` (checked in "Cek beranda") left out. */
+const updateJobs = async (id: number) => (await jobs(id)).filter(job => job.kind === 'update').map(job => {
+  const { home_before: _, ...result } = JSON.parse(job.result ?? '{}') as Record<string, unknown>
+  return { status: job.status, ...result } as { status: string; [key: string]: unknown }
+})
 const timeout = () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError') }
 
 describe('Mulai pembaruan', () => {
@@ -143,7 +149,7 @@ describe('TC-10: a change whose result is unknown', () => {
     site.update = () => { site.mode = 'unreachable'; return new Response('Fatal error', { status: 500 }) }
     await start(cookie, [{ site: id, ...YOAST }])
     await drain()
-    expect(await updateJobs(id)).toEqual([{ status: 'unknown', error: 'Situs mengalami galat (HTTP 500).' }])
+    expect(await updateJobs(id)).toEqual([{ status: 'unknown', error: 'Situs mengalami galat (HTTP 500).', home: 'Beranda tidak bisa dibuka sesudahnya.' }])
     site.mode = 'ok'
     await call('/api/sites/sync', { method: 'POST', cookie, body: { ids: [id] } })
     await drain()
@@ -162,6 +168,120 @@ describe('TC-10: a change whose result is unknown', () => {
     expect(site.updates).toEqual([])
     expect(await updateJobs(id)).toEqual([{ status: 'done', settled: true }])
     expect((await activity(cookie, id)).map(entry => entry.result)).toContain('tidak diketahui')
+  })
+})
+
+describe('Cek beranda', () => {
+  const broken = () => new Response('<!doctype html><title>Galat</title>', { status: 500 })
+  const critical = () => new Response('<body id="error-page"><div class="wp-die-message"><p>Ada kesalahan kritis di situs web ini.</p></div></body>')
+
+  it('opens the home page before the first item and after each, and records it once', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    const { batch } = await (await start(cookie, [{ site: id, ...YOAST }, { site: id, ...ASTRA }])).json<BatchResult>()
+    await drain()
+    expect(site.visits).toBe(3)
+    expect((await jobs(id)).filter(job => job.kind === 'update').map(job => JSON.parse(job.result).home_before)).toEqual([true, undefined])
+    const progress = await (await call(`/api/batches/${batch}`, { cookie })).json<Batch>()
+    expect(progress.sites).toEqual([{ id, name: 'Zaduna', home: 'ok', busy: false }])
+  })
+
+  it('cancels the rest of a site whose home page breaks, and only that site (TC-15)', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    const other = await connected(cookie, 'Lain', 'other.example.com')
+    site.update = args => { site.home = broken; return applyUpdate(site, args) }
+    const { batch } = await (await start(cookie, [
+      { site: id, ...YOAST }, { site: id, ...ASTRA }, { site: id, ...TRANSLATIONS },
+      { site: other.id, ...YOAST }, { site: other.id, ...ASTRA },
+    ])).json<BatchResult>()
+    await drain()
+    expect(site.updates).toEqual([YOAST])
+    expect(other.site.updates).toEqual([YOAST, ASTRA])
+    const stopped = homeBrokeAfter('Yoast SEO')
+    expect(await updateJobs(id)).toEqual([
+      { status: 'done', version: '27.3', home: 'Beranda menjawab HTTP 500 sesudahnya.' },
+      { status: 'failed', error: stopped, cancelled: true },
+      { status: 'failed', error: stopped, cancelled: true },
+    ])
+    expect((await updateJobs(other.id)).map(job => job.status)).toEqual(['done', 'done'])
+    const progress = await (await call(`/api/batches/${batch}`, { cookie })).json<Batch>()
+    expect(progress.items.map(item => [item.site, item.status, item.error, item.note])).toEqual([
+      [id, 'done', null, 'Beranda menjawab HTTP 500 sesudahnya.'],
+      [id, 'cancelled', stopped, null],
+      [id, 'cancelled', stopped, null],
+      [other.id, 'done', null, null],
+      [other.id, 'done', null, null],
+    ])
+    expect((await activity(cookie, id)).filter(entry => entry.detail === stopped).map(entry => entry.action).sort())
+      .toEqual(['Perbarui tema', 'Perbarui terjemahan'])
+  })
+
+  it('takes WordPress’s critical error page as broken', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    site.update = args => { site.home = critical; return applyUpdate(site, args) }
+    await start(cookie, [{ site: id, ...YOAST }, { site: id, ...ASTRA }])
+    await drain()
+    expect((await updateJobs(id)).map(job => [job.status, job.home ?? job.error])).toEqual([
+      ['done', 'Beranda menampilkan galat kritis WordPress sesudahnya.'],
+      ['failed', homeBrokeAfter('Yoast SEO')],
+    ])
+  })
+
+  it('does not cancel anything when the home page was already broken (TC-16)', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await connected(cookie)
+    site.home = broken
+    const { batch } = await (await start(cookie, [{ site: id, ...YOAST }, { site: id, ...ASTRA }, { site: id, ...TRANSLATIONS }])).json<BatchResult>()
+    await drain()
+    expect(site.updates).toEqual([YOAST, ASTRA, TRANSLATIONS])
+    expect(await updateJobs(id)).toEqual([{ status: 'done', version: '27.3' }, { status: 'done', version: '4.12.2' }, { status: 'done', version: null }])
+    expect((await (await call(`/api/batches/${batch}`, { cookie })).json<Batch>()).sites[0].home).toBe('broken')
+  })
+})
+
+describe('Pembaruan page and batches', () => {
+  it('lists the connected sites’ updates, marks the ones running, and skips them when chosen again', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { id } = await connected(cookie)
+    const paused = await connected(cookie, 'Dijeda', 'paused.example.com')
+    await call(`/api/sites/${paused.id}/pause`, { method: 'POST', cookie, body: { paused: true } })
+    const list = async () => (await call('/api/updates', { cookie })).json<AvailableUpdate[]>()
+    expect((await list()).map(update => [update.site, update.site_name, update.kind, update.name, update.running])).toEqual([
+      [id, 'Zaduna', 'plugin', 'Yoast SEO', false],
+      [id, 'Zaduna', 'theme', 'Astra', false],
+      [id, 'Zaduna', 'translation', '2 terjemahan', false],
+    ])
+    await start(cookie, [{ site: id, ...YOAST }])
+    expect((await list()).map(update => update.running)).toEqual([true, false, false])
+    const again = await start(cookie, [{ site: id, ...YOAST }])
+    expect(again.status).toBe(409)
+    expect(await again.json()).toEqual({ error: SITE_MESSAGES.nothingQueued })
+    expect(await start(cookie, [{ site: id, ...YOAST }, { site: id, ...ASTRA }]).then(r => r.json())).toMatchObject({ queued: 1, skipped: 1 })
+  })
+
+  it('shows a batch’s progress and the latest batches; 404 for an unknown batch and for a member (TC-19)', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { id } = await connected(cookie)
+    const { batch } = await (await start(cookie, [{ site: id, ...YOAST }, { site: id, ...TRANSLATIONS }])).json<BatchResult>()
+    const before = await (await call(`/api/batches/${batch}`, { cookie })).json<Batch>()
+    expect(before).toMatchObject({ id: batch, actor: 'owner', sites: [{ id, name: 'Zaduna', home: null, busy: true }] })
+    expect(before.items.map(item => [item.kind, item.name, item.from, item.to, item.status])).toEqual([
+      ['plugin', 'Yoast SEO', '27.1', '27.3', 'queued'],
+      ['translation', '2 terjemahan', '', '', 'queued'],
+    ])
+    await drain()
+    expect((await (await call(`/api/batches/${batch}`, { cookie })).json<Batch>()).items.map(item => item.status)).toEqual(['done', 'done'])
+    expect(await (await call('/api/batches', { cookie })).json<BatchSummary[]>())
+      .toEqual([{ id: batch, created_at: before.created_at, actor: 'owner', sites: 1, items: 2, finished: 2, failed: 0 }])
+
+    expect((await call('/api/batches/00000000-0000-4000-8000-000000000000', { cookie })).status).toBe(404)
+    expect((await call('/api/batches/abc', { cookie })).status).toBe(404)
+    const other = await member(cookie)
+    expect((await call(`/api/batches/${batch}`, { cookie: other })).status).toBe(404)
+    expect(await (await call('/api/batches', { cookie: other })).json()).toEqual([])
+    expect(await (await call('/api/updates', { cookie: other })).json()).toEqual([])
   })
 })
 

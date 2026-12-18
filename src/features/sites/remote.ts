@@ -73,3 +73,48 @@ export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, 
   if (response.status >= 500) return { ok: false, uncertain: true, error: `Situs mengalami galat (HTTP ${response.status}).` }
   return { ok: false, uncertain: true, error: `Jawaban situs tidak dikenali (HTTP ${response.status}).` }
 }
+
+/** How a home page looked: fine, or what was wrong with it ("menjawab HTTP 500"). */
+export type HomeCheck = { ok: true } | { ok: false; problem: string }
+const HOME_READ_BYTES = 256 * 1024
+
+/**
+ * Opens a site's home page as a visitor would (SPEC section 7): broken when it answers 5xx, cannot be reached, or shows
+ * WordPress's critical error page (`wp_die`'s `wp-die-message`). A query string asks caches for a fresh page. Any other
+ * answer (a redirect followed, a 403 from a firewall) counts as fine: only a change for the worse should stop updates.
+ */
+export async function checkHome(homeUrl: string, timeoutMs = 30_000): Promise<HomeCheck> {
+  const url = parseSiteAddress(homeUrl)
+  if (!url) return { ok: false, problem: 'tidak bisa dibuka' }
+  url.searchParams.set('jagawp_check', String(Date.now()))
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'user-agent': 'Jagawp/0.1 (+dashboard)', 'cache-control': 'no-cache' },
+    })
+    if (response.status >= 500) {
+      await response.body?.cancel()
+      return { ok: false, problem: `menjawab HTTP ${response.status}` }
+    }
+    return /class=["']wp-die-message/.test(await readStart(response)) ? { ok: false, problem: 'menampilkan galat kritis WordPress' } : { ok: true }
+  } catch {
+    return { ok: false, problem: 'tidak bisa dibuka' }
+  }
+}
+
+/** The first bytes of a page: WordPress's error page is short, and a large page is not it. */
+async function readStart(response: Response): Promise<string> {
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let read = 0
+  while (read < HOME_READ_BYTES) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    read += value.byteLength
+    text += decoder.decode(value, { stream: true })
+  }
+  await reader.cancel()
+  return text
+}

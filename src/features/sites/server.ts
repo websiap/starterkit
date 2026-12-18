@@ -1,11 +1,12 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  parseSnapshot, SITE_MESSAGES, UPDATE_KIND_LABEL, updateApplied, updatesOf,
-  type ActivityEntry, type Actor, type BatchResult, type EnrollInput, type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem,
+  homeBrokeAfter, parseSnapshot, SITE_MESSAGES, UPDATE_KIND_LABEL, updateApplied, updateKey, updatesOf,
+  type ActivityEntry, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
+  type LoginResult, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
-import { callSite } from './remote'
+import { callSite, checkHome } from './remote'
 
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
 // `actor` null is the system itself (the jobs that follow an enrolment).
@@ -210,6 +211,11 @@ function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null
 type JobPayload = { log_as?: string; actor?: string; then_sync?: boolean }
 /** An `update` job's payload: the item as the snapshot showed it when it was chosen. */
 type UpdatePayload = Update & { actor?: string }
+/**
+ * An `update` job's result. `home_before`: the home page was fine before the site's first item of the batch (only on
+ * the job that checked). `home`: what broke the home page after this item. `cancelled`: stopped because of it.
+ */
+type UpdateResult = { version?: string | null; error?: string; home_before?: boolean; home?: string; cancelled?: true; settled?: true }
 
 /**
  * A site's answer to a ping or a sync, kept only if the site still has the key that was used: a reconnection in
@@ -275,16 +281,17 @@ const updateTarget = (update: Update) => update.kind === 'translation' ? update.
  * core. Only items that the site's snapshot still offers, on connected sites, are queued; the rest are counted as
  * skipped. Each site with jobs logs "Mulai pembaruan".
  */
-export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, items: UpdateItem[]): BatchResult | null {
+export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, items: UpdateItem[]): BatchResult | { error: string } | null {
   if (!canManage(actor)) return null
   const batch = crypto.randomUUID()
   const result: BatchResult = { batch, queued: 0, skipped: 0 }
+  const running = runningUpdates(sql)
   for (const siteId of [...new Set(items.map(item => item.site))]) {
-    const chosen = items.filter(item => item.site === siteId)
+    const chosen = items.filter(item => item.site === siteId && !running.has(updateKey(item)))
     const site = findSite(sql, siteId)
     const snapshot = site?.status === 'connected' ? getSnapshot(sql, actor, siteId)?.snapshot : null
     const updates = snapshot ? updatesOf(snapshot).filter(update => chosen.some(item => item.kind === update.kind && item.file === update.file)) : []
-    result.skipped += chosen.length - updates.length
+    result.skipped += items.filter(item => item.site === siteId).length - updates.length
     if (!site || !updates.length) continue
     for (const update of updates) {
       enqueueJob(sql, storage, { siteId, kind: 'update', batchId: batch, createdBy: actor.id, payload: { ...update, actor: actor.name } satisfies UpdatePayload })
@@ -292,7 +299,52 @@ export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, act
     result.queued += updates.length
     logActivity(sql, actor, site, 'Mulai pembaruan', 'berhasil', `${updates.length} item`)
   }
-  return result
+  return result.queued ? result : { error: SITE_MESSAGES.nothingQueued }
+}
+
+/** Items a batch has queued or running, by `updateKey`: chosen again, they are skipped. */
+function runningUpdates(sql: SqlStorage): Set<string> {
+  return new Set(sql.exec<{ site_id: number; kind: UpdateKind; file: string }>(`SELECT site_id, json_extract(payload, '$.kind') AS kind,
+      json_extract(payload, '$.file') AS file FROM sit_jobs WHERE kind = 'update' AND status IN ('queued', 'running')`).toArray()
+    .map(row => updateKey({ site: row.site_id, kind: row.kind, file: row.file })))
+}
+
+/** The Pembaruan page: every update the connected sites' last syncs offer, by site name, then in install order. */
+export function listUpdates(sql: SqlStorage, actor: Actor): AvailableUpdate[] {
+  if (!canManage(actor)) return []
+  const running = runningUpdates(sql)
+  return sql.exec<{ id: number; name: string; data: string }>(`SELECT s.id, s.name, sn.data FROM sit_sites s JOIN sit_snapshots sn ON sn.site_id = s.id
+    WHERE s.status = 'connected' AND json_extract(sn.data, '$.updates') > 0 ORDER BY s.name COLLATE NOCASE, s.id`).toArray()
+    .flatMap(row => updatesOf(JSON.parse(row.data) as Snapshot)
+      .map(update => ({ ...update, site: row.id, site_name: row.name, running: running.has(updateKey({ site: row.id, ...update })) })))
+}
+
+/** A batch's progress, per site and item (the batch page). Null when it has no jobs, or for anyone but an admin. */
+export function getBatch(sql: SqlStorage, actor: Actor, id: string): Batch | null {
+  if (!canManage(actor)) return null
+  const rows = sql.exec<{ id: number; site_id: number; site_name: string; payload: string; status: BatchItem['status']; result: string | null; created_at: string; busy: number }>(
+    `SELECT j.id, j.site_id, s.name AS site_name, j.payload, j.status, j.result, j.created_at,
+      EXISTS (SELECT 1 FROM sit_jobs o WHERE o.site_id = j.site_id AND o.status IN ('queued', 'running')) AS busy
+    FROM sit_jobs j JOIN sit_sites s ON s.id = j.site_id WHERE j.batch_id = ? AND j.kind = 'update' ORDER BY j.id`, id).toArray()
+  if (!rows.length) return null
+  const sites = new Map<number, BatchSite>()
+  const items = rows.map((row): BatchItem => {
+    const { actor: _, ...update } = JSON.parse(row.payload) as UpdatePayload
+    const result = JSON.parse(row.result ?? '{}') as UpdateResult
+    const site = sites.get(row.site_id) ?? { id: row.site_id, name: row.site_name, home: null, busy: !!row.busy }
+    if (result.home_before !== undefined) site.home = result.home_before ? 'ok' : 'broken'
+    sites.set(row.site_id, site)
+    return { ...update, id: row.id, site: row.site_id, status: result.cancelled ? 'cancelled' : row.status, error: result.error ?? null, note: result.home ?? null }
+  })
+  return { id, created_at: rows[0].created_at, actor: (JSON.parse(rows[0].payload) as UpdatePayload).actor ?? 'Sistem', sites: [...sites.values()], items }
+}
+
+/** The 10 latest batches, newest first. */
+export function listBatches(sql: SqlStorage, actor: Actor): BatchSummary[] {
+  if (!canManage(actor)) return []
+  return sql.exec<BatchSummary>(`SELECT batch_id AS id, min(created_at) AS created_at, coalesce(max(json_extract(payload, '$.actor')), 'Sistem') AS actor,
+      count(DISTINCT site_id) AS sites, count(*) AS items, sum(status NOT IN ('queued', 'running')) AS finished, sum(status = 'failed') AS failed
+    FROM sit_jobs WHERE batch_id IS NOT NULL AND kind = 'update' GROUP BY batch_id ORDER BY min(id) DESC LIMIT 10`).toArray()
 }
 
 /** After a site's last update of a run, a sync shows what is installed now (and decides any `unknown`). */
@@ -305,28 +357,57 @@ function syncAfterUpdates(sql: SqlStorage, storage: DurableObjectStorage, siteId
 /**
  * An `update` job: the connector's `update`, never repeated. A known refusal or WordPress's error fails it; a call
  * that may still have reached the site (timeout, server error) leaves it `unknown` for the next sync to decide (TC-10).
+ *
+ * The home page (SPEC section 7) is opened before the site's first item of the batch and after each item. When it was
+ * fine before and is broken after, the site's other queued updates are cancelled (TC-15); a page broken from the start
+ * stops nothing (TC-16).
  */
 async function updateJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
   const payload = JSON.parse(job.payload) as UpdatePayload
-  const row = await ctx.write(() => keyRow(ctx.sql, null, job.site_id))
-  if (!row?.ajax_url) return { status: 'failed', result: { error: row ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound } }
+  const { row, before } = await ctx.write(() => ({ row: keyRow(ctx.sql, null, job.site_id), before: homeBefore(ctx.sql, job) }))
+  if (!row?.ajax_url || !row.url) return { status: 'failed', result: { error: row ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound } }
   const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
+  const checked = before === null ? await checkHome(row.url) : null
   const result = await callSite(row.ajax_url, job.site_id, key, 'update', { kind: payload.kind, file: payload.file }, UPDATE_TIMEOUT_MS)
+  const after = await checkHome(row.url)
   const version = result.ok && typeof result.body.version === 'string' ? result.body.version : null
-  const outcome: JobOutcome = !result.ok ? { status: result.uncertain ? 'unknown' : 'failed', result: { error: result.error } }
+  const ended: { status: JobOutcome['status']; result: UpdateResult } = !result.ok ? { status: result.uncertain ? 'unknown' : 'failed', result: { error: result.error } }
     : payload.kind !== 'translation' && version === payload.from ? { status: 'failed', result: { error: SITE_MESSAGES.unchanged } }
       : { status: 'done', result: { version } }
+  if (checked) ended.result.home_before = checked.ok
+  const broke = (before ?? checked?.ok) === true && !after.ok
+  if (broke) ended.result.home = `Beranda ${after.problem} sesudahnya.`
+  const outcome = ended as JobOutcome
   return ctx.write(() => {
     logUpdate(ctx.sql, row, payload, outcome)
+    if (broke) cancelUpdates(ctx.sql, row, job.site_id, homeBrokeAfter(payload.name))
     // The queue marks this job finished after this write, so it still counts as running here.
     syncAfterUpdates(ctx.sql, ctx.storage, job.site_id, job.id)
     return outcome
   })
 }
 
+/** Whether the home page was fine before the site's first item of this batch; null when no item has checked yet. */
+function homeBefore(sql: SqlStorage, job: JobRow): boolean | null {
+  if (!job.batch_id) return null
+  const row = sql.exec<{ ok: number }>(`SELECT json_extract(result, '$.home_before') AS ok FROM sit_jobs
+    WHERE batch_id = ? AND site_id = ? AND kind = 'update' AND id < ? AND json_extract(result, '$.home_before') IS NOT NULL ORDER BY id LIMIT 1`,
+  job.batch_id, job.site_id, job.id).toArray()[0]
+  return row ? !!row.ok : null
+}
+
+/** Ends the site's queued updates, of any batch: its home page broke. Each is logged with the reason. */
+function cancelUpdates(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, siteId: number, error: string) {
+  const cancelled = sql.exec<{ payload: string }>(`UPDATE sit_jobs SET status = 'failed', result = ?, finished_at = ?
+    WHERE site_id = ? AND kind = 'update' AND status = 'queued' RETURNING payload`,
+  JSON.stringify({ error, cancelled: true } satisfies UpdateResult), now(), siteId).toArray()
+  for (const job of cancelled) logUpdate(sql, site, JSON.parse(job.payload) as UpdatePayload, { status: 'failed', result: { error } })
+}
+
 function logUpdate(sql: SqlStorage, site: Pick<Site, 'id' | 'name'>, payload: UpdatePayload, outcome: JobOutcome) {
+  const { error, home } = outcome.result as UpdateResult
   const result = outcome.status === 'done' ? 'berhasil' : outcome.status === 'unknown' ? 'tidak diketahui' : 'gagal'
-  const detail = outcome.status === 'unknown' ? `${String(outcome.result.error)} Sinkronisasi berikutnya memastikan hasilnya.` : String(outcome.result.error ?? '')
+  const detail = [error, outcome.status === 'unknown' && 'Sinkronisasi berikutnya memastikan hasilnya.', home].filter(Boolean).join(' ')
   logActivity(sql, payload.actor ? { name: payload.actor } : null, site, updateAction(payload), result, updateTarget(payload), detail)
 }
 
@@ -354,7 +435,8 @@ const staleAnswer = (action: (payload: JobPayload) => string) => (sql: SqlStorag
 const KINDS: Record<string, JobKind> = {
   ping: { requests: 1, changes: false, run: pingJob, timedOut: staleAnswer(payload => payload.log_as ?? 'Periksa koneksi') },
   sync: { requests: 1, changes: false, run: syncJob, timedOut: staleAnswer(() => 'Sinkronkan') },
-  update: { requests: 1, changes: true, run: updateJob, timedOut: (sql, storage, job) => {
+  // The home page before (first item only), the update, the home page after.
+  update: { requests: 3, changes: true, run: updateJob, timedOut: (sql, storage, job) => {
     const site = sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', job.site_id).toArray()[0]
     if (!site) return
     logUpdate(sql, site, JSON.parse(job.payload) as UpdatePayload, { status: 'unknown', result: { error: JOB_MESSAGES.stale } })

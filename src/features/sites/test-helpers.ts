@@ -73,6 +73,9 @@ type FakeSite = {
   /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */
   update: (args: UpdateArgs) => Response | Promise<Response>
   updates: UpdateArgs[]
+  /** Answers a visit to any page other than `admin-ajax.php` (the home page check); counted in `visits`. */
+  home: () => Response
+  visits: number
 }
 const fakes = new Map<string, FakeSite>()
 
@@ -82,25 +85,30 @@ const fakes = new Map<string, FakeSite>()
  */
 export function fakeSite(host = 'wp.example.com') {
   const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: structuredClone(STATE), updates: [],
-    update: args => applyUpdate(site, args) }
+    update: args => applyUpdate(site, args), home: () => new Response('<!doctype html><title>Beranda</title>'), visits: 0 }
   if (!vi.isMockFunction(globalThis.fetch)) {
     fakes.clear()
     const original = globalThis.fetch
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const fake = fakes.get(new URL(input instanceof Request ? input.url : String(input)).host)
-      return fake ? await answer(fake, init) : original(input, init)
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      const fake = fakes.get(url.host)
+      return fake ? await answer(fake, url, init) : original(input, init)
     })
   }
   fakes.set(host, site)
   return site
 }
 
-async function answer(site: FakeSite, init?: RequestInit) {
+async function answer(site: FakeSite, url: URL, init?: RequestInit) {
   if (site.mode === 'unreachable') throw new TypeError('Network connection lost.')
   if (site.mode === 'timeout') throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
   if (site.mode === 'firewall') return new Response('<html>Blocked</html>', { status: 403 })
   if (site.mode === 'inactive') return new Response('0', { status: 400 })
   if (site.mode === 'error') return new Response('Fatal error', { status: 500 })
+  if (!url.pathname.endsWith('/admin-ajax.php')) {
+    site.visits++
+    return site.home()
+  }
   const form = new URLSearchParams(init?.body as URLSearchParams)
   const refuse = (reason: string) => Response.json({ ok: false, error: 'refused', reason }, { status: 403 })
   if (!site.key) return refuse('not_connected')

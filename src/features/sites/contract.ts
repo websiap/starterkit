@@ -50,7 +50,12 @@ export const SITE_MESSAGES = {
   noUpdate: 'Pembaruan ini sudah tidak tersedia di situs. Sinkronkan lagi.',
   credentials: 'Situs meminta kredensial FTP untuk mengubah file. Atur FS_METHOD di wp-config.php situs.',
   unchanged: 'Versi di situs tidak berubah.',
+  nothingQueued: 'Pembaruan yang dipilih sudah tidak tersedia atau sedang berjalan. Sinkronkan lagi.',
+  batchNotFound: 'Tugas pembaruan tidak ditemukan.',
 } as const
+
+/** Why the rest of a site's items were cancelled (SPEC section 7). */
+export const homeBrokeAfter = (name: string) => `Dihentikan: beranda bermasalah setelah memperbarui ${name}.`
 
 /** A site's name: trimmed, 1 to 100 characters. Null when it is not. */
 export function parseSiteName(value: unknown): string | null {
@@ -217,7 +222,6 @@ export function parseNotes(value: unknown): string | null {
   return typeof value === 'string' && value.length <= SITE_LIMITS.notes ? value : null
 }
 
-/** What `POST /api/sites/sync` did: jobs queued (or already waiting), and sites skipped. */
 /** A WordPress username from the site's administrators (the snapshot keeps them up to 60 characters). */
 export function parseLoginUser(value: unknown): string | null {
   return typeof value === 'string' && value.length >= 1 && value.length <= 60 ? value : null
@@ -229,8 +233,26 @@ export type LoginResult = { url: string }
 /** One update chosen to run: a site's item from `updatesOf` (translations are one item, `file` "translations"). */
 export type UpdateItem = { site: number; kind: UpdateKind; file: string }
 export const UPDATE_LIMITS = { items: 500 } as const
-/** Mulai pembaruan: the batch's id, the jobs queued, and the items left out (gone from the site, or site not connected). */
+/** Mulai pembaruan: the batch's id, the jobs queued, and the items left out (gone from the site, site not connected, or already running). */
 export type BatchResult = { batch: string; queued: number; skipped: number }
+
+/** The Pembaruan page: an update a connected site's last sync offers. `running`: a batch already has it queued or running. */
+export type AvailableUpdate = Update & { site: number; site_name: string; running: boolean }
+
+/** A batch item's state: a job's status, with `cancelled` for one stopped by a broken home page (a failed job). */
+export type BatchItemStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'unknown'
+export type BatchItem = Update & { id: number; site: number; status: BatchItemStatus; error: string | null; note: string | null }
+/** `home`: how the home page was before the site's first item (null until checked). `busy`: a job of the site is still waiting. */
+export type BatchSite = { id: number; name: string; home: 'ok' | 'broken' | null; busy: boolean }
+export type Batch = { id: string; created_at: string; actor: string; sites: BatchSite[]; items: BatchItem[] }
+/** The Pembaruan page's recent batches. */
+export type BatchSummary = { id: string; created_at: string; actor: string; sites: number; items: number; finished: number; failed: number }
+
+/** A batch id, as `startUpdates` makes it (a UUID). */
+export const isBatchId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+
+/** One update's key on the Pembaruan page. */
+export const updateKey = (item: Pick<UpdateItem, 'site' | 'kind' | 'file'>) => `${item.site}:${item.kind}:${item.file}`
 
 export function parseUpdateItems(value: unknown): UpdateItem[] | null {
   if (!Array.isArray(value) || !value.length || value.length > UPDATE_LIMITS.items) return null
@@ -255,6 +277,7 @@ export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 
   return !!installed && installed.version !== update.from
 }
 
+/** What `POST /api/sites/sync` did: jobs queued (or already waiting), and sites skipped. */
 export type SyncResult = { queued: number; paused: number; unenrolled: number }
 
 export type ActivityEntry = { id: number; at: string; actor_name: string; action: string; target: string; result: string; detail: string }
