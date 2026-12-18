@@ -1,6 +1,6 @@
 # Memokit: build plan
 
-Status: done (phases 0–5, 2026-12-19). Release only on request. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: done. Released as `memokit/v0.1.0` on 2026-12-19. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -89,7 +89,7 @@ Exit: Background maintenance, full JSONL portability, and personal HTTP API keys
 
 ### Last. Release
 
-- [ ] Tag a release (`memokit/v0.1.0`) only when the user asks (`websiap-release` skill), after verifying `src/project/installer.json` and running `RELEASE_USECASE=memokit RELEASE_VERSION=0.1.0 bun scripts/release.ts`.
+- [x] Verify installer metadata in the packaged ZIP, push `usecase/memokit`, and tag `memokit/v0.1.0` on the user's request (`websiap-release`).
 
 ## Later
 
@@ -101,3 +101,4 @@ Exit: Background maintenance, full JSONL portability, and personal HTTP API keys
 
 - 2026-12-18: created branch `usecase/memokit` in worktree `../websiap-starterkit-memokit`, ran `bun run init-project memokit` (`MemokitDb`), drafted `AGENTS.project.md`, `docs/memokit/SPEC.md`, `docs/memokit/PLAN.md`, and `docs/memokit/HANDOFF.md` (user).
 - 2026-12-19: approved the four decisions and completed phases 0–5 (commit: `feat(memokit): implement personal memory, hybrid recall and agent access`). TC-01–15 passed in workerd; TC-16 passed in Chromium at 1366 and 360 px. Project check, typecheck, build, and full tests passed (653 passed, 23 skipped). Workers AI and Vectorize used a test double, not a deployed index.
+- 2026-12-19: pushed `usecase/memokit` and verified the remote tag `memokit/v0.1.0` at `752414d`. The local installer ZIP passed its smoke test, checksum, and catalog metadata checks.
