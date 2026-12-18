@@ -30,9 +30,12 @@ export async function enrollToken(c: Context<Env>) {
   }
 }
 
-export function siteId(c: Context<Env>): number | null {
+/** The `:id` of a route (a site, a schedule): a positive integer, else null. */
+export function routeId(c: Context<Env>): number | null {
   const id = c.req.param('id')
   return id && /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null
 }
+export const siteId = routeId
 
 export const notFound = (c: Context<Env>) => c.json({ error: SITE_MESSAGES.notFound }, 404)
+export const scheduleNotFound = (c: Context<Env>) => c.json({ error: SITE_MESSAGES.scheduleNotFound }, 404)

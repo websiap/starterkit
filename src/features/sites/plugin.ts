@@ -1,5 +1,6 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { ActivityFilter, Actor, EnrollInput, IgnoreItem, ManageItem, UpdateItem } from './contract'
+import type { ActivityFilter, Actor, EnrollInput, IgnoreItem, ManageItem, ScheduleInput, UpdateItem } from './contract'
+import * as schedules from './schedules'
 import * as sites from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -107,6 +108,32 @@ const plugin = definePlugin({
   );
   CREATE UNIQUE INDEX sit_ignored_key ON sit_ignored(coalesce(site_id, 0), kind, file, version);`,
     },
+    {
+      // Pembaruan terjadwal (SPEC section 10): one site or every site with a tag (the tag's name, so a schedule outlives
+      // a tag nobody carries for a while), a weekday and an hour on the clock of its own time zone. `next_run_at` is the
+      // next time it runs; `awaiting` is the batch of its last run whose result has not been reported yet.
+      name: 'sites_0004_schedules',
+      sql: `CREATE TABLE sit_schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    site_id INTEGER REFERENCES sit_sites(id) ON DELETE CASCADE,
+    tag TEXT COLLATE NOCASE CHECK(tag IS NULL OR length(tag) BETWEEN 1 AND 40),
+    weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+    hour INTEGER NOT NULL CHECK(hour BETWEEN 0 AND 23),
+    time_zone TEXT NOT NULL CHECK(length(time_zone) BETWEEN 1 AND 60),
+    plugins INTEGER NOT NULL CHECK(plugins IN (0, 1)),
+    themes INTEGER NOT NULL CHECK(themes IN (0, 1)),
+    core INTEGER NOT NULL CHECK(core IN (0, 1)),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+    next_run_at TEXT NOT NULL,
+    last_run_at TEXT,
+    last_batch TEXT,
+    last_note TEXT NOT NULL DEFAULT '',
+    awaiting TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    CHECK((site_id IS NULL) != (tag IS NULL))
+  );`,
+    },
   ],
   // Connectors call `/api/connector/enroll` without a session; the route checks the one-time code.
   serverApi: { prefix: '/api/connector' },
@@ -133,6 +160,10 @@ const plugin = definePlugin({
     sitesStartUpdates: write(({ sql, storage }: RpcContext, actor: Actor, items: UpdateItem[]) => sites.startUpdates(sql, storage, actor, items)),
     sitesIgnore: write(({ sql }: RpcContext, actor: Actor, items: IgnoreItem[], everywhere: boolean) => sites.ignoreUpdates(sql, actor, items, everywhere)),
     sitesUnignore: write(({ sql }: RpcContext, actor: Actor, items: IgnoreItem[]) => sites.unignoreUpdates(sql, actor, items)),
+    sitesSchedules: read(({ sql }: RpcContext, actor: Actor) => schedules.listSchedules(sql, actor)),
+    sitesScheduleCreate: write(({ sql, storage }: RpcContext, actor: Actor, input: ScheduleInput) => schedules.createSchedule(sql, storage, actor, input)),
+    sitesScheduleChange: write(({ sql, storage }: RpcContext, actor: Actor, id: number, input: ScheduleInput) => schedules.changeSchedule(sql, storage, actor, id, input)),
+    sitesScheduleRemove: write(({ sql, storage }: RpcContext, actor: Actor, id: number) => schedules.removeSchedule(sql, storage, actor, id)),
     sitesManage: write(({ sql, storage }: RpcContext, actor: Actor, id: number, item: ManageItem) => sites.startManage(sql, storage, actor, id, item)),
     sitesLogin: steps((ctx: RpcContext, actor: Actor, id: number) => sites.loginSite(ctx, actor, id)),
     sitesRemove: steps((ctx: RpcContext, actor: Actor, id: number) => sites.removeSite(ctx, actor, id)),

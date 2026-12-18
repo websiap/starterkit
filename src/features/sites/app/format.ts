@@ -10,6 +10,9 @@ export const STATUS: Record<SiteStatus, { label: string; variant: 'success' | 's
 
 const dateTime = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso))
+/** A moment as the clock of a time zone reads it, for a schedule's next run: "20 Des, 03.00". */
+export const formatInZone = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso))
 
 /** Where the connector zip is served (wordpress/jagawp-connector/build.ts). */
 export const CONNECTOR_ZIP = '/connector/jagawp-connector.zip'
@@ -28,4 +31,4 @@ export function ago(iso: string | null, now = Date.now()) {
 export const selectClass = 'h-9 rounded-md border border-input bg-background px-3 text-sm'
 
 /** An activity entry's result as a badge colour: berhasil, tidak diketahui, or gagal. */
-export const resultVariant = (result: string) => result === 'berhasil' ? 'success' : result === 'tidak diketahui' ? 'warning' : 'destructive'
+export const resultVariant = (result: string) => result === 'berhasil' ? 'success' : result === 'tidak diketahui' || result === 'dilewati' ? 'warning' : 'destructive'

@@ -61,13 +61,15 @@ export function pendingJob(sql: SqlStorage, siteId: number, kind: string): numbe
 
 /**
  * Points the alarm at the next due job, the moment a running job would go stale, monitoring's next check or daily
- * sync, or alerts waiting to be sent (the alarm runs all of them, `runAlarm` in server.ts); clears it when idle.
+ * sync, the next schedule, or alerts waiting to be sent (the alarm runs all of them, `runAlarm` in server.ts); clears it when idle.
  */
 export function scheduleAlarm(sql: SqlStorage, storage: DurableObjectStorage) {
-  const { queued, claimed } = sql.exec<{ queued: string | null; claimed: string | null }>(`SELECT
+  const { queued, claimed, scheduled } = sql.exec<{ queued: string | null; claimed: string | null; scheduled: string | null }>(`SELECT
     (SELECT min(run_at) FROM sit_jobs WHERE status = 'queued') AS queued,
-    (SELECT min(claimed_at) FROM sit_jobs WHERE status = 'running') AS claimed`).one()
-  const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs, monitorDueAt(sql), alertsDueAt(sql)].filter((t): t is number => !!t)
+    (SELECT min(claimed_at) FROM sit_jobs WHERE status = 'running') AS claimed,
+    (SELECT min(next_run_at) FROM sit_schedules WHERE enabled = 1) AS scheduled`).one()
+  const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs, scheduled && Date.parse(scheduled), monitorDueAt(sql), alertsDueAt(sql)]
+    .filter((t): t is number => !!t)
   if (times.length) void storage.setAlarm(Math.max(Date.now(), Math.min(...times)))
   else void storage.deleteAlarm()
 }

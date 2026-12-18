@@ -17,17 +17,21 @@ export const ALERT_LIMITS = {
 } as const
 
 const iso = (ms: number) => new Date(ms).toISOString()
-const SWITCH = { down: 'alerts.down', up: 'alerts.up', lost: 'alerts.lost', vuln: 'alerts.vuln' } as const
+const SWITCH = { down: 'alerts.down', up: 'alerts.up', lost: 'alerts.lost', vuln: 'alerts.vuln', schedule: 'alerts.schedule' } as const
 
 const telegramSetUp = (sql: SqlStorage) =>
   !!getSetting(sql, 'alerts.chatId').trim() && sql.exec("SELECT 1 FROM settings WHERE key = 'alerts.botToken'").toArray().length > 0
 const emailTo = (sql: SqlStorage) => getSetting(sql, 'alerts.email').trim()
 
-export type AlertEvent = { kind: Exclude<AlertKind, 'test'>; site: { id: number; name: string; url: string | null }; detail: string }
+export type AlertEvent =
+  | { kind: Exclude<AlertKind, 'test' | 'schedule'>; site: { id: number; name: string; url: string | null }; detail: string }
+  // A schedule's result (SPEC section 10): the schedule's name stands where a site's would; `outcome` finishes the first line.
+  | { kind: 'schedule'; schedule: string; outcome: string; detail: string }
 
 /** The message: a first line that names the event, then what was found, then the site's address. */
 export function alertText(event: AlertEvent | { kind: 'test' }): string {
   if (event.kind === 'test') return '✅ Peringatan Jagawp sampai ke sini.'
+  if (event.kind === 'schedule') return [`🗓️ Jadwal ${event.schedule}: ${event.outcome}`, event.detail].filter(Boolean).join('\n')
   const icon = { down: '🔴', up: '🟢', lost: '🟠', vuln: '🛡️' }[event.kind]
   return [`${icon} ${event.site.name}: ${KIND_LABELS[event.kind].toLowerCase()}`, event.detail, event.site.url ?? ''].filter(Boolean).join('\n')
 }
@@ -40,9 +44,10 @@ export function raiseAlert(sql: SqlStorage, event: AlertEvent | { kind: 'test' }
   if (event.kind !== 'test' && !getSetting(sql, SWITCH[event.kind])) return null
   const text = alertText(event)
   const to = emailTo(sql)
-  const site = event.kind === 'test' ? null : event.site
+  // What the entry is about: a site, a schedule (named, no site), or nothing (the test message).
+  const subject = event.kind === 'test' ? null : event.kind === 'schedule' ? { id: null, name: event.schedule } : event.site
   const id = sql.exec<{ id: number }>(`INSERT INTO alr_log (created_at, kind, site_id, site_name, text, telegram, email) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-    iso(now), event.kind, site?.id ?? null, site?.name ?? '', text, telegramSetUp(sql) ? 'pending' : 'off', to && mailEnabled(sql) ? 'queued' : 'off').one().id
+    iso(now), event.kind, subject?.id ?? null, subject?.name ?? '', text, telegramSetUp(sql) ? 'pending' : 'off', to && mailEnabled(sql) ? 'queued' : 'off').one().id
   if (to && mailEnabled(sql)) {
     try {
       enqueueMail(sql, { to, subject: text.split('\n')[0]!.replace(/^\S+\s/, ''), text, ref: `alerts:${id}` }, now)
@@ -158,7 +163,7 @@ export function overview(sql: SqlStorage): AlertsOverview {
   return {
     telegram: telegramSetUp(sql),
     email: { address: to, ready: !!to && mailEnabled(sql) },
-    kinds: { down: getSetting(sql, 'alerts.down'), up: getSetting(sql, 'alerts.up'), lost: getSetting(sql, 'alerts.lost'), vuln: getSetting(sql, 'alerts.vuln') },
+    kinds: { down: getSetting(sql, 'alerts.down'), up: getSetting(sql, 'alerts.up'), lost: getSetting(sql, 'alerts.lost'), vuln: getSetting(sql, 'alerts.vuln'), schedule: getSetting(sql, 'alerts.schedule') },
     log,
   }
 }

@@ -78,6 +78,8 @@ export const SITE_MESSAGES = {
   notIgnoredNow: 'Pembaruan yang dipilih tidak sedang diabaikan.',
   badSearch: 'Pilih plugin atau tema, dan tulis kata kunci yang lebih pendek.',
   wporgDown: 'wordpress.org tidak menjawab. Coba lagi sebentar lagi.',
+  badSchedule: 'Isi nama jadwal, pilih satu situs atau satu tag, hari, jam, zona waktu yang dikenal, dan minimal satu jenis pembaruan.',
+  scheduleNotFound: 'Jadwal tidak ditemukan.',
 } as const
 
 /** Why the rest of a site's items were cancelled (SPEC section 7). */
@@ -200,6 +202,9 @@ export type Update = { kind: UpdateKind; file: string; name: string; from: strin
 /** An update's entry in the activity log. */
 export const updateAction = (kind: UpdateKind): ActivityAction => kind === 'core' ? 'Perbarui WordPress'
   : `Perbarui ${UPDATE_KIND_LABEL[kind].toLowerCase() as 'plugin' | 'tema' | 'terjemahan' | 'connector'}`
+
+/** What an update is called in the activity log and in messages: "Yoast SEO 27.1 → 27.3"; a translation update has no versions. */
+export const updateTarget = (update: Update) => update.kind === 'translation' ? update.name : `${update.name} ${update.from} → ${update.to}`
 
 /** The connector this dashboard serves at `CONNECTOR_ZIP` (wordpress/jagawp-connector/build.ts): offered to older sites. */
 export const CONNECTOR: { version: string; sha256: string } = connectorBuild
@@ -403,6 +408,111 @@ export function parseIgnoreItems(value: unknown): IgnoreItem[] | null {
   return items
 }
 
+// Scheduled updates (SPEC section 10): a weekday and an hour, in the time zone kept with the schedule, for one site or for
+// every site with a tag. A run is one batch of `update` jobs, so the home page checks and the stop rule of section 7
+// apply to it, and it makes nothing that is not in the sites' last snapshots.
+
+/** A run later than this after its time is not made: a schedule set for the night must not update a shop at noon. */
+export const SCHEDULE_GRACE_MS = 2 * 3_600_000
+export const SCHEDULE_LIMITS = { name: 100, zone: 60 } as const
+
+/** What a schedule updates: plugins, themes, and WordPress when the update stays on the installed branch (see `isMinorCore`). Translations and the connector are never scheduled. */
+export type ScheduleWhat = { plugins: boolean; themes: boolean; core: boolean }
+
+/** What a person sets. Exactly one of `site` and `tag` is given; `weekday` is 0 (Sunday) to 6; `hour` is 0 to 23 on the clock of `time_zone` (an IANA name). */
+export type ScheduleInput = ScheduleWhat & {
+  name: string; site: number | null; tag: string | null; weekday: number; hour: number; time_zone: string; enabled: boolean
+}
+
+/**
+ * A schedule as the API returns it. `site_name` is null when the target is a tag; `sites` is how many sites it covers now;
+ * `next_at` is the next run (an instant); `last_run_at` is when it last ran or was due, `last_note` says how that went, and
+ * `last_batch` is the batch it made (null when nothing was to be updated, or the run was not made).
+ */
+export type Schedule = ScheduleInput & {
+  id: number; site_name: string | null; sites: number; next_at: string
+  last_run_at: string | null; last_batch: string | null; last_note: string
+}
+
+export const WEEKDAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const
+/** The weekday and hour of a schedule: "Minggu 03:00". */
+export const scheduleClock = (schedule: Pick<ScheduleInput, 'weekday' | 'hour'>) => `${WEEKDAYS[schedule.weekday]} ${String(schedule.hour).padStart(2, '0')}:00`
+/** When a schedule runs, as a person reads it: "Minggu 03:00 (Asia/Jakarta)". */
+export const scheduleTime = (schedule: Pick<ScheduleInput, 'weekday' | 'hour' | 'time_zone'>) => `${scheduleClock(schedule)} (${schedule.time_zone})`
+
+/** Whether `value` names a time zone this runtime knows. */
+export function isTimeZone(value: string): boolean {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true } catch { return false }
+}
+
+const clocks = new Map<string, Intl.DateTimeFormat>()
+/** What the clock of a time zone reads at a moment (epoch ms). */
+function zoneClock(at: number, timeZone: string) {
+  let clock = clocks.get(timeZone)
+  if (!clock) {
+    clock = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    clocks.set(timeZone, clock)
+  }
+  return Object.fromEntries(clock.formatToParts(at).map(part => [part.type, Number(part.value)])) as Record<'year' | 'month' | 'day' | 'hour' | 'minute' | 'second', number>
+}
+
+/** The moment a time zone's clock reads `hour`:00 on a date (month 0 to 11). A clock that skips the hour reads the next one; one that repeats it gives the first. */
+function clockToMoment(year: number, month: number, day: number, hour: number, timeZone: string): number {
+  const wall = Date.UTC(year, month, day, hour)
+  // The zone's offset at a moment: what its clock reads, taken as UTC, minus the moment.
+  const offset = (at: number) => { const c = zoneClock(at, timeZone); return Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute, c.second) - at }
+  const first = wall - offset(wall)
+  // The offset may differ at the moment found (a daylight saving change in between): look again.
+  const second = wall - offset(first)
+  return zoneClock(second, timeZone).hour === hour ? second : first
+}
+
+/** The first moment after `after` (epoch ms) when the clock of `timeZone` reads `hour`:00 on `weekday` (0 = Sunday). */
+export function nextRun(after: number, weekday: number, hour: number, timeZone: string): number {
+  const today = zoneClock(after, timeZone)
+  for (let ahead = 0; ahead <= 7; ahead++) {
+    const day = new Date(Date.UTC(today.year, today.month - 1, today.day + ahead))
+    if (day.getUTCDay() !== weekday) continue
+    const at = clockToMoment(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, timeZone)
+    if (at > after) return at
+  }
+  throw new Error(`no ${hour}:00 on weekday ${weekday} within a week of ${after}`)
+}
+
+/** Whether a WordPress update stays on the installed branch (x.y): 6.4 → 6.4.2 is minor, 6.4.2 → 6.5 is not. */
+export function isMinorCore(from: string, to: string): boolean {
+  const branch = (version: string) => /^(\d+)\.(\d+)/.exec(version)?.slice(1, 3).join('.')
+  const installed = branch(from)
+  return !!installed && installed === branch(to)
+}
+
+/** What a run updates on a site: the updates its snapshot offers that the schedule covers, without the ignored ones, in install order. */
+export function scheduledUpdates(snapshot: Snapshot, ignores: readonly Ignore[], what: ScheduleWhat): Update[] {
+  return markUpdates(snapshot, ignores)
+    .filter(update => !update.ignored && (update.kind === 'plugin' ? what.plugins : update.kind === 'theme' ? what.themes
+      : update.kind === 'core' && what.core && isMinorCore(update.from, update.to)))
+    .map(({ ignored: _ignored, ...update }) => update)
+}
+
+/** A schedule's input, or null when it is not one: a name, one site or one tag, a weekday, an hour, a known time zone, and something to update. */
+export function parseScheduleInput(value: unknown): ScheduleInput | null {
+  if (!value || typeof value !== 'object') return null
+  const body = value as Record<string, unknown>
+  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  const site = body.site ?? null
+  const tag = body.tag ?? null
+  const tags = typeof tag === 'string' ? parseTags([tag]) : null
+  const flag = (key: string, fallback?: boolean) => typeof body[key] === 'boolean' ? body[key] as boolean : fallback
+  const [plugins, themes, core, enabled] = [flag('plugins'), flag('themes'), flag('core'), flag('enabled', true)]
+  if (!name || name.length > SCHEDULE_LIMITS.name || (site === null) === (tag === null)
+    || (site !== null && !(Number.isSafeInteger(site) && (site as number) > 0)) || (tag !== null && tags?.length !== 1)
+    || !Number.isInteger(body.weekday) || (body.weekday as number) < 0 || (body.weekday as number) > 6
+    || !Number.isInteger(body.hour) || (body.hour as number) < 0 || (body.hour as number) > 23
+    || typeof body.time_zone !== 'string' || body.time_zone.length > SCHEDULE_LIMITS.zone || !isTimeZone(body.time_zone)
+    || plugins === undefined || themes === undefined || core === undefined || enabled === undefined || !(plugins || themes || core)) return null
+  return { name, site: site as number | null, tag: tags?.[0] ?? null, weekday: body.weekday as number, hour: body.hour as number, time_zone: body.time_zone, plugins, themes, core, enabled }
+}
+
 // Plugins and themes (SPEC section 10): what a site's last snapshot allows, shared by the page (which hides what does not
 // apply), the dashboard (which refuses it before queueing a job), and the connector (which refuses it again).
 
@@ -518,7 +628,8 @@ export const ACTIVITY_ACTIONS = [
   'Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Sinkronkan', 'Jeda', 'Lanjutkan', 'Ubah pengguna login', 'Login WP Admin',
   'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector',
   'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema',
-  'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan', 'Hapus situs',
+  'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan',
+  'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 

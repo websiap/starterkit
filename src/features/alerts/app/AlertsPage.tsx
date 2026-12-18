@@ -46,7 +46,7 @@ export default function AlertsPage() {
 
   const off = data ? (Object.keys(data.kinds) as (keyof AlertsOverview['kinds'])[]).filter(kind => !data.kinds[kind]) : []
   return <div className="space-y-6">
-    <PageHeader title="Peringatan" description="Kabar saat situs turun, naik lagi, koneksinya terputus, atau ada kerentanan baru. Satu kabar per kejadian."
+    <PageHeader title="Peringatan" description="Kabar saat situs turun, naik lagi, koneksinya terputus, ada kerentanan baru, atau jadwal pembaruan selesai. Satu kabar per kejadian."
       actions={<>
         <Button variant="outline" asChild><Link to="/admin/settings"><Settings />Pengaturan</Link></Button>
         <Button onClick={() => void sendTest()} disabled={sending || !ready}><Send />{sending ? 'Mengirim…' : 'Kirim pesan tes'}</Button>
@@ -80,7 +80,10 @@ export default function AlertsPage() {
             <span className="w-32 shrink-0 text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</span>
             <span className="w-full min-w-0 break-words sm:w-auto sm:flex-1">
               <b>{KIND_LABELS[entry.kind]}</b>
-              {entry.site_id !== null && <> · <Link className="hover:text-primary hover:underline" to={`/app/situs/${entry.site_id}#pemantauan`}>{entry.site_name}</Link></>}
+              {entry.site_id !== null ? <> · <Link className="hover:text-primary hover:underline" to={`/app/situs/${entry.site_id}#pemantauan`}>{entry.site_name}</Link></>
+                : entry.site_name && <> · {entry.site_name}</>}
+              {/* A schedule's first line is "🗓️ Jadwal <name>: <outcome>": the name is shown already, the outcome is what the kind does not say. */}
+              {entry.kind === 'schedule' && <> · {entry.text.split('\n')[0].split(': ').pop()}</>}
               {entry.kind !== 'test' && <span className="block text-xs whitespace-pre-line text-muted-foreground">{entry.text.split('\n').slice(1).join('\n')}</span>}
               {entry.telegram_error && <span className="block text-xs text-destructive">Telegram: {entry.telegram_error}</span>}
               {entry.email_error && <span className="block text-xs text-destructive">Email: {entry.email_error}</span>}

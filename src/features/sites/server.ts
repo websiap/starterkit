@@ -1,12 +1,14 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, markUpdates, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf, withPrevious,
+  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, markUpdates, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf, updateTarget, withPrevious,
   type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
-  type Ignore, type IgnoreItem, type IgnoreResult, type LoginResult, type ManageItem, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
+  type Ignore, type IgnoreItem, type IgnoreResult, type LoginResult, type ManageItem, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
 import { callSite, checkHome } from './remote'
+import { reportRuns, runSchedules } from './schedules'
+import { canManage, ignoresOf, ignoresOfSites, logActivity, queueUpdates, runningUpdates, storedSnapshot, type UpdatePayload } from './store'
 import { runMonitor } from '@/features/monitor/server'
 import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
@@ -30,14 +32,7 @@ const LOGIN_TIMEOUT_MS = 20_000
 /** How long the connector needs, after the enrolment's answer, to store the key it was given. */
 const ENROLL_PING_DELAY_MS = 3_000
 
-const canManage = (actor: Actor | null) => actor === null || actor?.role === 'admin'
 const now = () => new Date().toISOString()
-
-/** Appends to the activity log. Keys, tokens, and login links never go in it (TC-04). */
-export function logActivity(sql: SqlStorage, actor: Pick<Actor, 'name'> | null, site: Pick<Site, 'id' | 'name'> | null, action: ActivityAction, result: string, target = '', detail = '') {
-  sql.exec('INSERT INTO sit_activity (actor_name, site_id, site_name, action, target, result, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    actor?.name ?? 'Sistem', site?.id ?? null, site?.name ?? '', action, target, result, detail)
-}
 
 type SiteRecord = Omit<Site, 'busy' | 'tags'> & { busy: number; tags: string }
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
@@ -54,14 +49,6 @@ export function getSite(sql: SqlStorage, actor: Actor, id: number): Site | null 
   return canManage(actor) ? findSite(sql, id) : null
 }
 
-/** A site's stored snapshot and when it was made, without the counts kept beside it. Null before the first sync. */
-function storedSnapshot(sql: SqlStorage, id: number): { snapshot: Snapshot; synced_at: string } | null {
-  const row = sql.exec<{ data: string; synced_at: string }>('SELECT data, synced_at FROM sit_snapshots WHERE site_id = ?', id).toArray()[0]
-  if (!row) return null
-  const { updates: _updates, ignored: _ignored, ...snapshot } = JSON.parse(row.data) as Snapshot & { updates: number; ignored: number }
-  return { snapshot, synced_at: row.synced_at }
-}
-
 /** The last sync's snapshot, null before the first. */
 export function getSnapshot(sql: SqlStorage, actor: Actor, id: number): { snapshot: Snapshot | null; synced_at: string | null } | null {
   if (!getSite(sql, actor, id)) return null
@@ -74,16 +61,6 @@ export function getSnapshotView(sql: SqlStorage, actor: Actor, id: number): { sn
   return stored && { ...stored, ignores: ignoresOf(sql, id) }
 }
 
-type IgnoreRow = { site_id: number | null; kind: UpdateKind; file: string; version: string }
-const asIgnore = (row: IgnoreRow): Ignore => ({ kind: row.kind, file: row.file, version: row.version, scope: row.site_id === null ? 'all' : 'site' })
-/** The ignores that apply to a site: its own, and those for every site. */
-const ignoresOf = (sql: SqlStorage, siteId: number): Ignore[] =>
-  sql.exec<IgnoreRow>('SELECT site_id, kind, file, version FROM sit_ignored WHERE site_id = ? OR site_id IS NULL', siteId).toArray().map(asIgnore)
-/** The same for every site at once, read once: what applies to a site, by its id. */
-function ignoresOfSites(sql: SqlStorage): (siteId: number) => Ignore[] {
-  const rows = sql.exec<IgnoreRow>('SELECT site_id, kind, file, version FROM sit_ignored').toArray()
-  return siteId => rows.filter(row => row.site_id === null || row.site_id === siteId).map(asIgnore)
-}
 /** What is kept beside a snapshot, so lists read two numbers and not the snapshot: how many of its updates are to be shown, and how many are ignored. */
 function countUpdates(snapshot: Snapshot, ignores: readonly Ignore[]) {
   const marked = markUpdates(snapshot, ignores)
@@ -262,8 +239,6 @@ function keyRow(sql: SqlStorage, actor: Actor | null, id: number): KeyRow | null
 }
 
 type JobPayload = { log_as?: ActivityAction; actor?: string; then_sync?: boolean }
-/** An `update` job's payload: the item as the snapshot showed it when it was chosen. */
-type UpdatePayload = Update & { actor?: string }
 /**
  * An `update` job's result. `home_before`: the home page was fine before the site's first item of the batch (only on
  * the job that checked). `home`: what broke the home page after this item. `cancelled`: stopped because of it.
@@ -333,7 +308,6 @@ async function syncJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
 }
 
 const UPDATE_TIMEOUT_MS = 120_000
-const updateTarget = (update: Update) => update.kind === 'translation' ? update.name : `${update.name} ${update.from} → ${update.to}`
 
 /**
  * Mulai pembaruan (SPEC section 7): one `update` job per item, per site in the order plugins, themes, translations,
@@ -344,29 +318,8 @@ const updateTarget = (update: Update) => update.kind === 'translation' ? update.
 export function startUpdates(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, items: UpdateItem[]): BatchResult | { error: string } | null {
   if (!canManage(actor)) return null
   const batch = crypto.randomUUID()
-  const result: BatchResult = { batch, queued: 0, skipped: 0 }
-  const running = runningUpdates(sql)
-  for (const siteId of [...new Set(items.map(item => item.site))]) {
-    const chosen = items.filter(item => item.site === siteId && !running.has(updateKey(item)))
-    const site = findSite(sql, siteId)
-    const snapshot = site?.status === 'connected' ? getSnapshot(sql, actor, siteId)?.snapshot : null
-    const updates = snapshot ? updatesOf(snapshot).filter(update => chosen.some(item => item.kind === update.kind && item.file === update.file)) : []
-    result.skipped += items.filter(item => item.site === siteId).length - updates.length
-    if (!site || !updates.length) continue
-    for (const update of updates) {
-      enqueueJob(sql, storage, { siteId, kind: 'update', batchId: batch, createdBy: actor.id, payload: { ...update, actor: actor.name } satisfies UpdatePayload })
-    }
-    result.queued += updates.length
-    logActivity(sql, actor, site, 'Mulai pembaruan', 'berhasil', `${updates.length} item`)
-  }
-  return result.queued ? result : { error: SITE_MESSAGES.nothingQueued }
-}
-
-/** Items a batch has queued or running, by `updateKey`: chosen again, they are skipped. */
-function runningUpdates(sql: SqlStorage): Set<string> {
-  return new Set(sql.exec<{ site_id: number; kind: UpdateKind; file: string }>(`SELECT site_id, json_extract(payload, '$.kind') AS kind,
-      json_extract(payload, '$.file') AS file FROM sit_jobs WHERE kind = 'update' AND status IN ('queued', 'running')`).toArray()
-    .map(row => updateKey({ site: row.site_id, kind: row.kind, file: row.file })))
+  const { queued, skipped } = queueUpdates(sql, storage, actor, batch, items)
+  return queued ? { batch, queued, skipped } : { error: SITE_MESSAGES.nothingQueued }
 }
 
 /**
@@ -678,7 +631,8 @@ export function pruneOld(sql: SqlStorage, now = Date.now()) {
 
 /**
  * The Db alarm: old data goes first, then monitoring (uptime checks and daily syncs, src/features/monitor), then alerts
- * (src/features/alerts), then the queue with what is left of the alarm's requests. A monitoring failure is logged and does not stop the queue.
+ * (src/features/alerts), then the schedules that are due (they queue their updates, no request), then the queue with what is left of the
+ * alarm's requests, and last the report of the runs that ended. A failure in monitoring or the schedules is logged and does not stop the queue.
  */
 export async function runAlarm(ctx: RpcContext) {
   await ctx.write(() => pruneOld(ctx.sql))
@@ -690,7 +644,17 @@ export async function runAlarm(ctx: RpcContext) {
   }
   // Alerts the checks just raised go out in the same alarm; delivery never throws (TC-25).
   used += await deliverAlerts(ctx)
+  try {
+    await ctx.write(() => runSchedules(ctx.sql, ctx.storage))
+  } catch (error) {
+    console.error('sites: the schedules failed', error)
+  }
   await runQueue(ctx, KINDS, used)
+  try {
+    await ctx.write(() => reportRuns(ctx.sql, ctx.storage))
+  } catch (error) {
+    console.error('sites: the report of the schedules failed', error)
+  }
 }
 
 /**
