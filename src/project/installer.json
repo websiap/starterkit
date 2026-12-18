@@ -1,4 +1,4 @@
 {
   "title": "Jagawp",
-  "description": "Kelola banyak situs WordPress dari satu dashboard: hubungkan situs lewat Connector Jagawp, perbarui plugin, tema, terjemahan, dan WordPress sekaligus dengan cek beranda otomatis, login WP Admin sekali klik, pantau uptime, cek kerentanan dari WPVulnerability, dan terima peringatan lewat Telegram atau email."
+  "description": "Kelola banyak situs WordPress dari satu dashboard: hubungkan situs lewat Connector Jagawp, perbarui plugin, tema, terjemahan, dan WordPress sekaligus, langsung atau terjadwal, dengan cek beranda otomatis; pasang dan atur plugin dan tema, kelola pengguna WordPress, nyalakan mode pemeliharaan, bersihkan database, login WP Admin sekali klik, pantau uptime, cek kerentanan dari WPVulnerability, dan terima peringatan lewat Telegram atau email."
 }
