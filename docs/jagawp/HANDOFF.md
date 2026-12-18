@@ -5,7 +5,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-18)
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
-- Current goal: phase 3 (Manage, 0.3), started by the user. Step 1, connector self-update, is done (connector 0.2.0). Next is any other step of phase 3; the user picks the order.
+- Current goal: phase 3 (Manage, 0.3), started by the user. Step 1, connector self-update, is done (connector 0.2.0). Step 2, plugins and themes, is designed and approved (PLAN, phase 3), not started: build it in three commits, (a) first.
 - Released: `jagawp/v0.2.1` (5d90a2b8fc, 2026-12-18; connector 0.2.0 with self-update), `jagawp/v0.2.0` (48c6a9260d; phase 2, whose exit check still waits on the user's Worker), `jagawp/v0.1.1` (bc5ca6408f). The installer follows the latest version. Check a release's package for `client/connector/jagawp-connector.zip`, whose SHA-256 must equal the one in `src/features/sites/connector.json` of the same build. No GitHub Release and no deploy were made.
 - Pushed: everything. Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test` (654 passed), `init-project --check`, `bun run connector:test` (TC-32) pass. The site page's connector notice and update row checked in a browser at 1280 and 360 px with mocked answers.
@@ -15,8 +15,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 1. The user updates their Worker to 0.2.1, then each connected site's connector to 0.2.0 by hand once; later connector updates come from Pembaruan.
 2. Phase 2's exit, on the user's Worker: on the user's installed Worker, fill in the Telegram settings, take a site down on purpose, and see one message when it goes down and one when it is back.
-3. Phase 3's other steps (plugins and themes, scheduled updates, maintenance and cleanup, WordPress users), in the user's order. Each changes the connector: raise `JAGAWP_VERSION` and the header `Version` together (the build refuses a mismatch).
-4. Phase 1's trial goes on in parallel: connect zaduna.my.id, then the other sites in small groups. On any other site, the proof plugin and the connector must never be active together.
+3. Phase 3 step 2, plugins and themes, commit (a): the connector's `manage` action (activate, deactivate, delete, with its own protections), `origin` and `parent` in `state`, connector 0.3.0, the `manage` job and `POST /api/sites/:id/components`, and the site page's Plugin & tema tab. Then (b) install from search, then (c) previous version and ignored updates. Each change to the connector raises `JAGAWP_VERSION` and the header `Version` together (the build refuses a mismatch).
+4. Phase 3's other steps after that (scheduled updates, maintenance and cleanup, WordPress users), in the user's order.
+5. Phase 1's trial goes on in parallel: connect zaduna.my.id, then the other sites in small groups. On any other site, the proof plugin and the connector must never be active together.
 
 ## What exists
 
