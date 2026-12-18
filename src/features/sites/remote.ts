@@ -36,6 +36,8 @@ const FAILURES: Record<string, string> = {
   plugin_active: SITE_MESSAGES.pluginActive,
   active_theme: SITE_MESSAGES.activeTheme,
   parent_theme: SITE_MESSAGES.parentTheme,
+  already_installed: SITE_MESSAGES.alreadyInstalled,
+  not_found: SITE_MESSAGES.notOnWporg,
 }
 
 /** Failures that carry WordPress's own words, after this lead. */

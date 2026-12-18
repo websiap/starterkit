@@ -1,8 +1,9 @@
 // The connector on the local WordPress (bun run wp:up), driven by the dashboard's own protocol code.
 // Covers TC-05 (refusals change nothing), TC-06 (WebCrypto signatures verify in PHP), TC-13 (login links), and the
 // connector's side of enrolment and TC-07 (after a reconnection the old key no longer works), TC-26 (activate,
-// deactivate, and delete work, and the connector refuses what it must protect), and TC-32 (the connector installs only
-// a zip with the hash the signed command carries). Run: bun run connector:test
+// deactivate, and delete work, the connector refuses what it must protect, and an install refuses before any download
+// what it must refuse), and TC-32 (the connector installs only a zip with the hash the signed command carries). The
+// downloads of an install are in tests/updates.ts. Run: bun run connector:test
 // It leaves the local site disconnected, with the worktree's connector.
 import { buildCommand } from '../../../src/features/sites/protocol'
 import { connectorFiles, connectorVersion, sha256, zipConnector } from '../build'
@@ -91,6 +92,9 @@ await run(async () => {
     $write(get_theme_root() . '/jagawp-dummy-parent/index.php', "<?php\\n// Silence is golden.\\n");
     $write(get_theme_root() . '/jagawp-dummy-child/style.css', "/*\\nTheme Name: Jagawp Dummy Child\\nTemplate: jagawp-dummy-parent\\nVersion: 1.0\\n*/\\n");`)
   const manage = (op: string, kind: string, file: string) => send(first.privateKey, buildCommand(SITE, 'manage', { op, kind, file }))
+  // An install as the dashboard sends it. The default slug is one wordpress.org does not host: a refusal that failed to
+  // refuse would find nothing to download.
+  const install = (args: Record<string, unknown> = {}) => send(first.privateKey, buildCommand(SITE, 'manage', { op: 'install', kind: 'plugin', slug: 'jagawp-no-such-plugin', activate: false, ...args }))
   const failedWith = (result: { status: number; body: Record<string, unknown> | null }, code: string) => result.status === 422 && result.body?.code === code
   const status = (name: string) => wp('plugin', 'get', name, '--field=status')
   const plugins = async () => (await wp('plugin', 'list', '--field=name')).split('\n')
@@ -144,8 +148,14 @@ await run(async () => {
   check('the connector is not deleted from the dashboard', failedWith(await manage('delete', 'plugin', self), 'connector_self') && (await plugins()).includes('jagawp-connector'))
   check('a name that is not an installed component is never used as a path', failedWith(await manage('delete', 'plugin', '../../wp-config.php'), 'not_installed')
     && failedWith(await manage('delete', 'theme', '../themes/' + original), 'not_installed') && (await themeNames()).includes(original))
-  check('an unknown action, kind, or a theme deactivation is refused', failedWith(await manage('install', 'plugin', plugin), 'bad_command')
+  check('an unknown action, kind, or a theme deactivation is refused', failedWith(await manage('upgrade', 'plugin', plugin), 'bad_command')
     && failedWith(await manage('delete', 'core', 'wordpress'), 'bad_command') && failedWith(await manage('deactivate', 'theme', original), 'bad_command'))
+  // Install: what is refused before anything is downloaded.
+  const loose: unknown[] = []
+  for (const slug of ['', '../x', 'Akismet', 'a b', 'x'.repeat(101), 'akismet\n', 5, null]) if (!failedWith(await install({ slug }), 'bad_command')) loose.push(slug)
+  check('an install takes only a wordpress.org slug: a path, capitals, spaces, or a final newline are refused', loose.length === 0, loose)
+  check('…and only a yes or no to activate, for a plugin or a theme', failedWith(await install({ activate: 'yes' }), 'bad_command') && failedWith(await install({ kind: 'core' }), 'bad_command'))
+  check('what the site has already is not installed again', failedWith(await install({ slug: 'akismet' }), 'already_installed') && failedWith(await install({ kind: 'theme', slug: original }), 'already_installed'))
 
   const child = 'jagawp-dummy-child'
   const parent = 'jagawp-dummy-parent'
@@ -158,6 +168,7 @@ await run(async () => {
   await opcache()
   try {
     check('a site that forbids file changes refuses a deletion', failedWith(await manage('delete', 'theme', child), 'file_mods') && (await themeNames()).includes(child))
+    check('…and an install', failedWith(await install(), 'file_mods'))
     check('…but not an activation', (await manage('activate', 'theme', parent)).status === 200 && await activeTheme() === parent)
   } finally {
     await wp('config', 'delete', 'DISALLOW_FILE_MODS', '--type=constant')

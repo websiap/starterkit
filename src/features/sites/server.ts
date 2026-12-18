@@ -2,7 +2,7 @@ import type { RpcContext } from '@/server/plugin'
 import {
   ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf,
   type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
-  type LoginResult, type ManageItem, type ManageOp, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
+  type LoginResult, type ManageItem, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem, type UpdateKind,
 } from './contract'
 import { cancelQueued, enqueueJob, JOB_MESSAGES, pendingJob, runQueue, type JobKind, type JobOutcome, type JobRow } from './jobs'
 import { makeKeyPair, signingKey } from './keys'
@@ -472,13 +472,18 @@ type ManagePayload = ManageItem & { name: string; actor?: string }
 /** A `manage` job's result. `home`: what was wrong with the home page after the action, when it was fine before. */
 type ManageResult = { error?: string; home?: string; settled?: true }
 const MANAGE_TIMEOUT_MS = 120_000
-/** The actions after which the home page is checked: they change what runs on the site (SPEC section 10). */
-const WATCHED: readonly ManageOp[] = ['activate', 'deactivate']
+/** The actions after which the home page is checked: they change what runs on the site (an install only when it activates). */
+const watched = (item: ManageItem) => item.op === 'install' ? item.activate : item.op !== 'delete'
+/** What the command carries: the component, or the slug to install. Never the label, never an address. */
+const manageArgs = (item: ManageItem) => item.op === 'install'
+  ? { op: item.op, kind: item.kind, slug: item.slug, activate: item.activate }
+  : { op: item.op, kind: item.kind, file: item.file }
 
 /**
- * Plugin & tema (SPEC section 10): queues one `manage` job for an action on a component the site's last snapshot shows.
- * What the snapshot says cannot be done is refused here, before any job (the connector refuses it again). A component
- * with an action already waiting gets no second one. Returns the site, busy now.
+ * Plugin & tema (SPEC section 10): queues one `manage` job for an action on a component the site's last snapshot shows,
+ * or for installing one from wordpress.org. What the snapshot says cannot be done is refused here, before any job (the
+ * connector refuses it again). A component (an install: a slug) with an action already waiting gets no second one.
+ * Returns the site, busy now.
  */
 export function startManage(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor, id: number, item: ManageItem): Site | { error: string } | null {
   const site = getSite(sql, actor, id)
@@ -489,28 +494,32 @@ export function startManage(sql: SqlStorage, storage: DurableObjectStorage, acto
   if (!snapshot) return { error: SITE_MESSAGES.notSynced }
   const refusal = manageRefusal(snapshot, item)
   if (refusal) return { error: refusal }
-  const waiting = sql.exec(`SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'manage' AND status IN ('queued', 'running')
-    AND json_extract(payload, '$.kind') = ? AND json_extract(payload, '$.file') = ?`, id, item.kind, item.file).toArray().length
+  const waiting = (item.op === 'install'
+    ? sql.exec(`SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'manage' AND status IN ('queued', 'running')
+        AND json_extract(payload, '$.op') = 'install' AND json_extract(payload, '$.kind') = ? AND json_extract(payload, '$.slug') = ?`, id, item.kind, item.slug)
+    : sql.exec(`SELECT 1 FROM sit_jobs WHERE site_id = ? AND kind = 'manage' AND status IN ('queued', 'running')
+        AND json_extract(payload, '$.kind') = ? AND json_extract(payload, '$.file') = ?`, id, item.kind, item.file)).toArray().length
   if (waiting) return { error: SITE_MESSAGES.manageRunning }
-  const { name } = (item.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === item.file)!
+  const name = item.op === 'install' ? item.name : (item.kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === item.file)!.name
   enqueueJob(sql, storage, { siteId: id, kind: 'manage', createdBy: actor.id, payload: { ...item, name, actor: actor.name } satisfies ManagePayload })
   return findSite(sql, id)
 }
 
 /**
  * A `manage` job: the connector's `manage`, never repeated. A known refusal or WordPress's error fails it; a call that
- * may still have reached the site leaves it `unknown` for the next sync to decide. Around an activation or deactivation
- * the home page is opened; broken after, when it was fine before, is reported with no automatic undo.
+ * may still have reached the site leaves it `unknown` for the next sync to decide. Around an activation, a deactivation,
+ * or an install that activates, the home page is opened; broken after, when it was fine before, is reported with no
+ * automatic undo.
  */
 async function manageJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
   const payload = JSON.parse(job.payload) as ManagePayload
   const row = await ctx.write(() => keyRow(ctx.sql, null, job.site_id))
   if (!row?.ajax_url || !row.url) return { status: 'failed', result: { error: row ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound } }
   const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
-  const watched = WATCHED.includes(payload.op)
-  const before = watched ? await checkHome(row.url) : null
-  const result = await callSite(row.ajax_url, job.site_id, key, 'manage', { op: payload.op, kind: payload.kind, file: payload.file }, MANAGE_TIMEOUT_MS)
-  const after = watched ? await checkHome(row.url) : null
+  const around = watched(payload)
+  const before = around ? await checkHome(row.url) : null
+  const result = await callSite(row.ajax_url, job.site_id, key, 'manage', manageArgs(payload), MANAGE_TIMEOUT_MS)
+  const after = around ? await checkHome(row.url) : null
   const ended: { status: JobOutcome['status']; result: ManageResult } = result.ok ? { status: 'done', result: {} }
     : { status: result.uncertain ? 'unknown' : 'failed', result: { error: result.error } }
   if (before?.ok && after && !after.ok) ended.result.home = `Beranda ${after.problem} sesudahnya.`

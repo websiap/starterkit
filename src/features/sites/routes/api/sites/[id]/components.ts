@@ -6,8 +6,9 @@ import { parseManageItem, SITE_MESSAGES } from '@/features/sites/contract'
 import { actorOf, notFound, siteId } from '@/features/sites/http'
 
 /**
- * Plugin & tema: `{ op, kind, file }` (activate, deactivate, or delete a plugin or theme the last sync shows) queues one
- * job. 202 with the site, busy now; 409 when the site's last snapshot says it cannot be done.
+ * Plugin & tema: `{ op, kind, file }` (activate, deactivate, or delete a plugin or theme the last sync shows) or
+ * `{ op: 'install', kind, slug, activate, name }` (install what wordpress.org hosts under `slug`) queues one job.
+ * 202 with the site, busy now; 409 when the site's last snapshot says it cannot be done.
  */
 export const POST: Handler<Env> = async c => {
   const id = siteId(c)

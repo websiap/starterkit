@@ -1,11 +1,12 @@
-// Plugins and themes (SPEC section 10), the dashboard's side, against the fake site of test-helpers.ts: each action is
-// one job in the queue, the dashboard refuses what the last snapshot says cannot be done without calling the site, and the
-// connector's own refusals come back as sentences. The connector's side (TC-26) is wordpress/jagawp-connector/tests/e2e.ts.
+// Plugins and themes (SPEC section 10), the dashboard's side, against the fake site of test-helpers.ts: each action
+// (activate, deactivate, delete, and install from wordpress.org) is one job in the queue, the dashboard refuses what the
+// last snapshot says cannot be done without calling the site, and the connector's own refusals come back as sentences.
+// The connector's side (TC-26) is wordpress/jagawp-connector/tests/e2e.ts and updates.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import {
   ACTIVITY_ACTIONS, CONNECTOR_FILE, MANAGE_ACTIVITY, manageAction, manageApplied, parseManageItem, parseSnapshot, SITE_MESSAGES,
-  type ActivityEntry, type ManageItem, type Site, type Snapshot,
+  type ActivityEntry, type ComponentItem, type InstallItem, type ManageItem, type Site, type Snapshot,
 } from './contract'
 import { addSite, applyManage, connect, drain, fakeSite, member, raw, retry, STATE, type FakeComponent } from './test-helpers'
 
@@ -26,12 +27,16 @@ const THEMES = [
 ]
 const CLASSIC = { op: 'activate', kind: 'plugin', file: 'classic-editor/classic-editor.php' } as const
 const HELLO = { op: 'delete', kind: 'plugin', file: 'hello-dolly/hello.php' } as const
+const INSTALL = { op: 'install', kind: 'plugin', slug: 'wp-super-cache', activate: false, name: 'WP Super Cache' } as const satisfies InstallItem
+const NEW_THEME = { op: 'install', kind: 'theme', slug: 'twentytwentyone', activate: true, name: 'Twenty Twenty-One' } as const satisfies InstallItem
+/** What the site is told of an install: the slug and whether to activate, never the label. */
+const sent = ({ name: _name, ...args }: InstallItem) => args
 
-/** A connected site whose connector (0.3.0) lists these plugins and themes; synced, so the dashboard has the snapshot. */
-async function managed(cookie: string, over: Partial<typeof STATE & { self_update: boolean }> = {}) {
-  const site = fakeSite()
+/** A connected site whose connector (0.3.0) lists these plugins and themes; synced, so the dashboard has the snapshot. A test with more than one site gives each its own `host`. */
+async function managed(cookie: string, over: Partial<typeof STATE & { self_update: boolean }> = {}, host = 'wp.example.com') {
+  const site = fakeSite(host)
   const ticket = await addSite(cookie)
-  await connect(site, ticket)
+  await connect(site, ticket, host)
   site.state = { ...site.state, connector: '0.3.0', self_update: true, plugins: PLUGINS, themes: THEMES, ...over }
   await retry(cookie, ticket.site.id)
   return { site, id: ticket.site.id }
@@ -257,6 +262,134 @@ describe('Plugin & tema: what the connector answers', () => {
   })
 })
 
+describe('Plugin & tema: installing from wordpress.org', () => {
+  it('installs through a job, then syncs, and logs it by the name the person saw', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    const response = await manage(cookie, id, INSTALL)
+    expect([response.status, await response.json()]).toEqual([202, expect.objectContaining({ id, busy: true })])
+    const before = site.actions.length
+    await drain()
+    expect(site.manages).toEqual([sent(INSTALL)])
+    expect(site.actions.slice(before)).toEqual(['manage', 'state'])
+    expect((await snapshotOf(cookie, id)).plugins.find(p => p.slug === INSTALL.slug)).toMatchObject({ active: false, origin: 'wporg' })
+    expect(await manageJobs(id)).toEqual([{ status: 'done' }])
+    expect((await activity(cookie, id)).find(entry => entry.action === 'Pasang plugin')).toMatchObject({ target: 'WP Super Cache', result: 'berhasil', actor_name: 'owner' })
+  })
+
+  it('installs a theme and activates it when asked', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    await manage(cookie, id, NEW_THEME)
+    await drain()
+    expect(site.manages).toEqual([sent(NEW_THEME)])
+    expect((await snapshotOf(cookie, id)).themes.map(t => [t.slug, t.active])).toEqual([['astra', false], ['astra-child', false], ['twentytwentyfour', false], ['twentytwentyone', true]])
+    expect((await activity(cookie, id)).find(entry => entry.action === 'Pasang tema')).toMatchObject({ target: 'Twenty Twenty-One', result: 'berhasil' })
+  })
+
+  it('opens the home page around an install that activates, and not around one that does not', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    const visits = async (item: InstallItem) => {
+      const before = site.visits
+      await manage(cookie, id, item)
+      await drain()
+      return site.visits - before
+    }
+    expect(await visits(INSTALL)).toBe(0)
+    expect(await visits({ ...INSTALL, slug: 'redirection', name: 'Redirection', activate: true })).toBe(2)
+    // Broken after, as it was fine before: told, never undone.
+    site.manage = args => { const answer = applyManage(site, args); site.home = () => new Response('<body><div class="wp-die-message">Galat kritis.</div></body>'); return answer }
+    await manage(cookie, id, { ...INSTALL, slug: 'broken-one', name: 'Broken One', activate: true })
+    await drain()
+    expect((await manageJobs(id)).at(-1)).toEqual({ status: 'done', home: 'Beranda menampilkan galat kritis WordPress sesudahnya.' })
+    expect(site.manages.at(-1)).toMatchObject({ op: 'install', slug: 'broken-one' })
+  })
+
+  it('refuses, and calls nothing, what the site has already or cannot take', { timeout: 30_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    for (const item of [{ ...INSTALL, slug: 'akismet' }, { ...INSTALL, kind: 'theme', slug: 'astra' }] as const) {
+      const response = await manage(cookie, id, item)
+      expect([response.status, await response.json()]).toEqual([409, { error: SITE_MESSAGES.alreadyInstalled }])
+    }
+    const forbidden = await managed(cookie, { file_mods: false }, 'closed.example.com')
+    const refused = await manage(cookie, forbidden.id, INSTALL)
+    expect([refused.status, await refused.json()]).toEqual([409, { error: SITE_MESSAGES.fileMods }])
+    const old = await managed(cookie, { connector: '0.2.0' }, 'old.example.com')
+    const tooOld = await manage(cookie, old.id, INSTALL)
+    expect([tooOld.status, await tooOld.json()]).toEqual([409, { error: SITE_MESSAGES.manageOld }])
+    expect([site.manages, forbidden.site.manages, old.site.manages]).toEqual([[], [], []])
+    expect(await manageJobs(id)).toEqual([])
+  })
+
+  it('refuses a malformed install with 400', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    for (const body of [{ ...INSTALL, slug: '' }, { ...INSTALL, slug: 'Akismet' }, { ...INSTALL, slug: '../x' }, { ...INSTALL, slug: 'a b' }, { ...INSTALL, slug: 'x'.repeat(101) },
+      { ...INSTALL, slug: 5 }, { ...INSTALL, activate: 'yes' }, { ...INSTALL, kind: 'core' }, { op: 'install', kind: 'plugin', file: 'a/a.php' }, { op: 'install', kind: 'plugin' }]) {
+      const response = await manage(cookie, id, body)
+      expect([response.status, await response.json(), body]).toEqual([400, { error: SITE_MESSAGES.badManage }, body])
+    }
+    expect(site.manages).toEqual([])
+  })
+
+  it('takes the slug as the label when the name is missing, blank, or too long', () => {
+    expect(parseManageItem({ op: 'install', kind: 'plugin', slug: 'x' })).toEqual({ op: 'install', kind: 'plugin', slug: 'x', activate: false, name: 'x' })
+    for (const name of ['', '   ', 'N'.repeat(151), 5]) expect(parseManageItem({ ...INSTALL, name })).toMatchObject({ slug: INSTALL.slug, name: INSTALL.slug })
+    expect(parseManageItem({ ...INSTALL, name: '  Nama  ' })).toMatchObject({ name: 'Nama' })
+    expect(parseManageItem({ ...INSTALL, kind: 'theme', activate: undefined })).toMatchObject({ kind: 'theme', activate: false })
+  })
+
+  it('does not queue the same install twice, but queues another slug, or the same slug as the other kind', { timeout: 20_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    expect((await manage(cookie, id, INSTALL)).status).toBe(202)
+    const again = await manage(cookie, id, INSTALL)
+    expect([again.status, await again.json()]).toEqual([409, { error: SITE_MESSAGES.manageRunning }])
+    expect((await manage(cookie, id, { ...INSTALL, slug: 'other-plugin', name: 'Other' })).status).toBe(202)
+    expect((await manage(cookie, id, { ...INSTALL, kind: 'theme', activate: false })).status).toBe(202)
+    await drain()
+    expect(site.manages.map(args => `${args.op} ${args.kind} ${args.slug}`)).toEqual(['install plugin wp-super-cache', 'install plugin other-plugin', 'install theme wp-super-cache'])
+  })
+
+  it('gives each answer of the connector to an install its sentence, and WordPress’s own words', { timeout: 30_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    const answers: [string, string, string][] = [
+      ['already_installed', '', SITE_MESSAGES.alreadyInstalled],
+      ['not_found', 'Plugin not found.', SITE_MESSAGES.notOnWporg],
+      ['file_mods', '', SITE_MESSAGES.fileMods],
+      ['credentials', '', SITE_MESSAGES.credentials],
+      ['manage_failed', 'Terpasang, tetapi tidak bisa diaktifkan: Boom.', 'Tindakan gagal di situs: Terpasang, tetapi tidak bisa diaktifkan: Boom.'],
+    ]
+    const codes = answers.map(([code, message]) => ({ code, message }))
+    site.manage = () => { const next = codes.shift()!; return failure(next.code, next.message) }
+    for (const _ of answers) {
+      await manage(cookie, id, INSTALL)
+      await drain()
+    }
+    expect(await manageJobs(id)).toEqual(answers.map(([, , error]) => ({ status: 'failed', error })))
+    expect((await activity(cookie, id)).find(entry => entry.action === 'Pasang plugin')).toMatchObject({ result: 'gagal', detail: 'Tindakan gagal di situs: Terpasang, tetapi tidak bisa diaktifkan: Boom.' })
+  })
+
+  it('is not sent again after a timeout, and the next sync decides: there is done, absent is failed', { timeout: 30_000 }, async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { site, id } = await managed(cookie)
+    site.manage = args => { applyManage(site, args); return timeout() }
+    await manage(cookie, id, INSTALL)
+    await drain()
+    expect(site.manages).toEqual([sent(INSTALL)])
+    expect(await manageJobs(id)).toEqual([{ status: 'done', settled: true }])
+    expect((await activity(cookie, id)).filter(entry => entry.action === 'Pasang plugin').map(entry => entry.result)).toEqual(['berhasil', 'tidak diketahui'])
+
+    site.manage = () => timeout()
+    await manage(cookie, id, { ...INSTALL, slug: 'never-arrived', name: 'Never Arrived' })
+    await drain()
+    expect((await manageJobs(id))[1]).toEqual({ status: 'failed', error: SITE_MESSAGES.manageUnchanged, settled: true })
+  })
+})
+
 describe('TC-10 for manage: a change whose result is unknown', () => {
   it('is not sent again, and the next sync marks it done when the site shows it applied', { timeout: 20_000 }, async () => {
     const { cookie } = await bootstrapAdmin()
@@ -285,12 +418,17 @@ describe('TC-10 for manage: a change whose result is unknown', () => {
 
   it('judges an action by what the snapshot shows, for each op and kind', () => {
     const snapshot = parseSnapshot({ ...STATE, plugins: PLUGINS, themes: THEMES })!
-    const applied = (op: ManageItem['op'], kind: ManageItem['kind'], file: string) => manageApplied(snapshot, { op, kind, file })
+    const applied = (op: ComponentItem['op'], kind: ComponentItem['kind'], file: string) => manageApplied(snapshot, { op, kind, file })
     expect([
       applied('activate', 'plugin', 'akismet/akismet.php'), applied('activate', 'plugin', CLASSIC.file), applied('activate', 'theme', 'astra-child'), applied('activate', 'theme', 'astra'),
       applied('deactivate', 'plugin', CLASSIC.file), applied('deactivate', 'plugin', 'akismet/akismet.php'),
       applied('delete', 'plugin', 'gone/gone.php'), applied('delete', 'plugin', CLASSIC.file), applied('delete', 'theme', 'gone'), applied('delete', 'theme', 'astra'),
     ]).toEqual([true, false, true, false, true, false, true, false, true, false])
+    // An install is applied once the slug is there, active or not.
+    expect([
+      manageApplied(snapshot, { ...INSTALL, slug: 'akismet' }), manageApplied(snapshot, INSTALL), manageApplied(snapshot, { ...INSTALL, slug: 'astra-child', kind: 'theme', activate: true }),
+      manageApplied(snapshot, { ...INSTALL, slug: 'akismet', kind: 'theme' }),
+    ]).toEqual([true, false, true, false])
   })
 })
 
@@ -306,8 +444,11 @@ describe('Plugin & tema: the snapshot and the log', () => {
   })
 
   it('names every manage action in the activity log, so the filter lists it and the page reports its outcome', () => {
-    const items: ManageItem[] = (['plugin', 'theme'] as const).flatMap(kind => (['activate', 'deactivate', 'delete'] as const).map(op => ({ op, kind, file: 'x' }))).filter(item => parseManageItem(item))
-    expect(items).toHaveLength(5)
+    const items: ManageItem[] = [
+      ...(['plugin', 'theme'] as const).flatMap(kind => (['activate', 'deactivate', 'delete'] as const).map(op => ({ op, kind, file: 'x' }))),
+      ...(['plugin', 'theme'] as const).map(kind => ({ op: 'install' as const, kind, slug: 'x', activate: false, name: 'X' })),
+    ].filter(item => parseManageItem(item))
+    expect(items).toHaveLength(7)
     for (const item of items) {
       expect(ACTIVITY_ACTIONS).toContain(manageAction(item))
       expect(MANAGE_ACTIVITY).toContain(manageAction(item))

@@ -53,12 +53,16 @@ function jagawp_offer(string $transient, string $key, callable $refresh): mixed
 	return $offer;
 }
 
-/** Fails with the upgrader's error, if there was one. `$result` is one item's result, or the whole run's. */
-function jagawp_check_upgrade(mixed $result, WP_Ajax_Upgrader_Skin $skin): void
+/**
+ * Fails with the upgrader's error, if there was one. `$result` is one item's result, or the whole run's. An update fails
+ * as `update_failed`; an installation (manage.php) as `manage_failed`, and `$unfinished` says so in its own words when
+ * the upgrader gave no reason.
+ */
+function jagawp_check_upgrade(mixed $result, WP_Ajax_Upgrader_Skin $skin, string $code = 'update_failed', string $unfinished = 'WordPress tidak menyelesaikan pembaruan.'): void
 {
 	$error = is_wp_error($result) ? $result : ($skin->get_errors()->has_errors() ? $skin->get_errors() : null);
 	if ($error === null && ($result === false || $result === null)) {
-		$error = new WP_Error('failed', 'WordPress tidak menyelesaikan pembaruan.');
+		$error = new WP_Error('failed', $unfinished);
 	}
 	if ($error === null) {
 		return;
@@ -66,7 +70,7 @@ function jagawp_check_upgrade(mixed $result, WP_Ajax_Upgrader_Skin $skin): void
 	if (in_array($error->get_error_code(), ['fs_unavailable', 'fs_error', 'fs_no_root_dir', 'fs_no_content_dir', 'fs_no_plugins_dir', 'fs_no_themes_dir'], true)) {
 		jagawp_fail('credentials');
 	}
-	jagawp_fail('update_failed', wp_strip_all_tags(implode(' ', $error->get_error_messages())));
+	jagawp_fail($code, jagawp_error_text($error));
 }
 
 function jagawp_update_plugin(string $file, WP_Ajax_Upgrader_Skin $skin): array

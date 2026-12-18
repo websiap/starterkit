@@ -1,8 +1,9 @@
 // TC-17 on the local WordPress (bun run wp:up): plugin, theme, translation, and core updates through the connector
-// really change what is installed, and the known refusals give their codes. Slow: it downgrades WordPress first, and
-// every update downloads from wordpress.org. Run: bun run connector:test-updates
+// really change what is installed, and the known refusals give their codes. Then TC-26's install from wordpress.org: a
+// plugin and a theme are downloaded, activated when asked, and removed again. Slow: it downgrades WordPress first, and
+// every update and install downloads from wordpress.org. Run: bun run connector:test-updates
 // It leaves the local site disconnected, on the newest WordPress, with classic-editor, twentytwentyfour, and the
-// Indonesian translation installed.
+// Indonesian translation installed, and with the theme it found active.
 import { buildCommand } from '../../../src/features/sites/protocol'
 import { check, enrol, keyPair, run, send, SITE, wp } from './harness'
 
@@ -68,5 +69,50 @@ await run(async () => {
   check('a core update installs the new version', coreDone.status === 200 && coreDone.body?.version === state.core && coreNow === state.core, { coreDone, coreNow })
   const again = await update('core')
   check('nothing is left to update', again.body?.code === 'no_update', again)
+
+  // TC-26: install from wordpress.org, with a small plugin and a small theme. What the test adds, it removes.
+  const manage = (args: Record<string, unknown>) => command('manage', args)
+  const install = (kind: string, slug: string, activate = false) => manage({ op: 'install', kind, slug, activate })
+  const refusedWith = (result: { status: number; body: Record<string, unknown> | null }, code: string) => result.status === 422 && result.body?.code === code
+  const pluginStatus = (name: string) => wp('plugin', 'get', name, '--field=status').catch(() => 'absent')
+  const themeNames = async () => (await wp('theme', 'list', '--field=name')).split('\n')
+  const activeTheme = () => wp('theme', 'list', '--status=active', '--field=name')
+  // A run that stopped halfway may have left the new theme active: another one first.
+  const original = (await activeTheme()) === 'twentytwentyone' ? 'twentytwentyfour' : await activeTheme()
+  await wp('theme', 'activate', original)
+  await wp('plugin', 'delete', 'hello-dolly').catch(() => '')
+  await wp('theme', 'delete', 'twentytwentyone').catch(() => '')
+
+  const planted = await install('plugin', 'hello-dolly')
+  check('an install puts a wordpress.org plugin on the site, inactive', planted.status === 200 && await pluginStatus('hello-dolly') === 'inactive', planted)
+  check('…and a second one is refused', refusedWith(await install('plugin', 'hello-dolly'), 'already_installed'))
+  check('a slug wordpress.org does not host is not found', refusedWith(await install('plugin', 'jagawp-no-such-plugin-zzz'), 'not_found')
+    && refusedWith(await install('theme', 'jagawp-no-such-theme-zzz'), 'not_found'))
+  await manage({ op: 'delete', kind: 'plugin', file: 'hello-dolly/hello.php' })
+  check('an installed plugin is deleted like any other', await pluginStatus('hello-dolly') === 'absent')
+  const live = await install('plugin', 'hello-dolly', true)
+  check('an install can activate what it installed', live.status === 200 && await pluginStatus('hello-dolly') === 'active', live)
+  await manage({ op: 'deactivate', kind: 'plugin', file: 'hello-dolly/hello.php' })
+  await manage({ op: 'delete', kind: 'plugin', file: 'hello-dolly/hello.php' })
+  // An activation that fails after the download leaves the plugin on the site, and the answer says so.
+  const hook = 'jagawp-test-activation.php'
+  await wp('eval', `wp_mkdir_p(WPMU_PLUGIN_DIR); file_put_contents(WPMU_PLUGIN_DIR . '/${hook}', "<?php\\nadd_action('activate_hello-dolly/hello.php', function () { throw new Error('Boom saat aktivasi'); });\\n");`)
+  try {
+    const half = await install('plugin', 'hello-dolly', true)
+    check('an activation that fails is said so, and the plugin stays installed', refusedWith(half, 'manage_failed') && String(half.body?.message).startsWith('Terpasang, tetapi')
+      && String(half.body?.message).includes('Boom saat aktivasi') && await pluginStatus('hello-dolly') === 'inactive', half)
+  } finally {
+    await wp('eval', `unlink(WPMU_PLUGIN_DIR . '/${hook}');`)
+    await wp('plugin', 'delete', 'hello-dolly').catch(() => '')
+  }
+  const skin = await install('theme', 'twentytwentyone')
+  check('an install puts a wordpress.org theme on the site, not active', skin.status === 200 && (await themeNames()).includes('twentytwentyone') && await activeTheme() === original, skin)
+  check('…and a second one is refused', refusedWith(await install('theme', 'twentytwentyone'), 'already_installed'))
+  await manage({ op: 'delete', kind: 'theme', file: 'twentytwentyone' })
+  const worn = await install('theme', 'twentytwentyone', true)
+  check('an install can activate a theme', worn.status === 200 && await activeTheme() === 'twentytwentyone', worn)
+  await manage({ op: 'activate', kind: 'theme', file: original })
+  await manage({ op: 'delete', kind: 'theme', file: 'twentytwentyone' })
+  check('the site is as the test found it', await activeTheme() === original && !(await themeNames()).includes('twentytwentyone') && await pluginStatus('hello-dolly') === 'absent')
   await command('forget')
 })

@@ -1,23 +1,25 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader, Power, PowerOff, Trash2 } from 'lucide-react'
+import { Loader, Plus, Power, PowerOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  connectorUpdate, manageAction, MANAGE_ACTIVITY, manageRefusal, manageSupported,
-  type ActivityEntry, type Component, type ManageItem, type ManageKind, type Site, type Snapshot,
+  connectorUpdate, manageAction, MANAGE_ACTIVITY, manageRefusal, manageSupported, SITE_MESSAGES,
+  type ActivityEntry, type Component, type ComponentItem, type ManageItem, type ManageKind, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { RowActions, type RowAction } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { CONNECTOR_ZIP } from './format'
+import { InstallDialog } from './InstallDialog'
 
 // SPEC section 10: the site page's Plugin & tema tab, from the last sync. An action is one job; it is hidden when the
 // snapshot says it cannot be done (`manageRefusal`, the same rule the dashboard and the connector enforce).
 
 /** What the dialog asks before an action that is hard to take back or changes the whole site. */
-function confirmation({ op, kind }: ManageItem, name: string) {
+function confirmation({ op, kind }: Pick<ManageItem, 'op' | 'kind'>, name: string) {
   if (op === 'delete') return {
     title: `Hapus ${kind === 'plugin' ? 'plugin' : 'tema'} ${name}?`, confirmLabel: 'Hapus', destructive: true,
     description: kind === 'plugin'
@@ -34,24 +36,27 @@ function confirmation({ op, kind }: ManageItem, name: string) {
 const byName = (a: Component, b: Component) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 
 export function ComponentsTab({ site, snapshot }: { site: Site; snapshot: Snapshot | null }) {
-  const [asking, setAsking] = useState<{ item: ManageItem; name: string } | null>(null)
+  const [asking, setAsking] = useState<{ item: ComponentItem; name: string } | null>(null)
+  const [installing, setInstalling] = useState<ManageKind | null>(null)
   if (!snapshot) return <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Belum pernah disinkronkan.</p>
 
   const supported = manageSupported(snapshot)
   const connected = site.status === 'connected'
+  // Installing writes files, like deleting does: a site that forbids file changes has neither.
+  const canInstall = supported && connected && snapshot.file_mods
 
   async function run(item: ManageItem, name: string) {
     await request<Site>(`/api/sites/${site.id}/components`, 'POST', item)
     toast.info(`${manageAction(item)}: ${name} sedang dikerjakan.`)
   }
-  async function choose(item: ManageItem, name: string) {
+  async function choose(item: ComponentItem, name: string) {
     if (confirmation(item, name)) return setAsking({ item, name })
     try { await run(item, name) } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.') }
   }
 
   function actions(kind: ManageKind, component: Component): { actions: RowAction[]; danger: RowAction[] } {
-    const available = (op: ManageItem['op']) => supported && connected && !manageRefusal(snapshot!, { op, kind, file: component.file })
-    const pick = (op: ManageItem['op']) => () => void choose({ op, kind, file: component.file }, component.name)
+    const available = (op: ComponentItem['op']) => supported && connected && !manageRefusal(snapshot!, { op, kind, file: component.file })
+    const pick = (op: ComponentItem['op']) => () => void choose({ op, kind, file: component.file }, component.name)
     const disabled = site.busy
     return {
       actions: [
@@ -76,9 +81,13 @@ export function ComponentsTab({ site, snapshot }: { site: Site; snapshot: Snapsh
     </p>}
     {supported && site.busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="size-4 animate-spin" />Situs sedang mengerjakan tugas. Tindakan bisa dipilih lagi setelah selesai.</p>}
     {supported && !connected && <p className="text-sm text-muted-foreground">Tindakan tersedia setelah situs terhubung dan tidak dijeda.</p>}
+    {supported && connected && !snapshot.file_mods && <p className="text-sm text-muted-foreground">{SITE_MESSAGES.fileMods} Plugin dan tema tidak bisa dipasang atau dihapus dari dashboard.</p>}
 
     {sections.map(({ kind, title, list }) => <section key={kind} className="space-y-2" aria-label={title}>
-      <h2 className="text-sm font-medium">{title} <span className="text-muted-foreground">({list.length})</span></h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">{title} <span className="text-muted-foreground">({list.length})</span></h2>
+        {canInstall && <Button size="sm" variant="outline" onClick={() => setInstalling(kind)}><Plus />Pasang {kind === 'plugin' ? 'plugin' : 'tema'}</Button>}
+      </div>
       <div className="divide-y rounded-xl border bg-card">
         {list.map(component => {
           const menu = actions(kind, component)
@@ -104,6 +113,8 @@ export function ComponentsTab({ site, snapshot }: { site: Site; snapshot: Snapsh
     <ConfirmDialog open={!!asking} onOpenChange={(value) => { if (!value) setAsking(null) }}
       title={dialog?.title} description={dialog?.description} confirmLabel={dialog?.confirmLabel} destructive={dialog?.destructive}
       onConfirm={() => run(asking!.item, asking!.name)} />
+    {installing && <InstallDialog site={site} kind={installing} installed={installing === 'plugin' ? snapshot.plugins : snapshot.themes}
+      onInstall={(item) => run(item, item.name)} onClose={() => setInstalling(null)} />}
   </div>
 }
 

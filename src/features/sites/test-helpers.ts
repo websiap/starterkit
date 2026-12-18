@@ -68,12 +68,24 @@ export function applyUpdate(site: { state: FakeState }, args: UpdateArgs) {
   return version ? Response.json({ ok: true, version }) : Response.json({ ok: false, error: 'failed', code: 'no_update', message: '' }, { status: 422 })
 }
 
-/** What the connector does for `manage`: changes `state` as WordPress would, or answers `not_installed`. It enforces no protection: the dashboard's own refusals are what tests look at. */
+/**
+ * What the connector does for `manage`: changes `state` as WordPress would, or answers `not_installed` (`already_installed`
+ * for an install of a slug it has). An install makes `<slug>/<slug>.php` or the theme `<slug>`, from wordpress.org, named
+ * after its slug. It enforces no protection: the dashboard's own refusals are what tests look at.
+ */
 export function applyManage(site: { state: FakeState }, args: ManageArgs) {
   const key = args.kind === 'plugin' ? 'plugins' : 'themes'
   const list = site.state[key]
+  const failed = (code: string) => Response.json({ ok: false, error: 'failed', code, message: '' }, { status: 422 })
+  if (args.op === 'install') {
+    const slug = String(args.slug)
+    if (list.some(c => c.slug === slug)) return failed('already_installed')
+    const added: FakeComponent = { file: key === 'plugins' ? `${slug}/${slug}.php` : slug, slug, name: slug, version: '1.0', active: !!args.activate, update: null, package: null, origin: 'wporg', parent: null }
+    site.state = { ...site.state, [key]: [...(args.activate && key === 'themes' ? list.map(c => ({ ...c, active: false })) : list), added] }
+    return Response.json({ ok: true })
+  }
   const item = list.find(c => c.file === args.file)
-  if (!item) return Response.json({ ok: false, error: 'failed', code: 'not_installed', message: '' }, { status: 422 })
+  if (!item) return failed('not_installed')
   // Activating a theme deactivates the active one.
   const next = args.op === 'delete' ? list.filter(c => c !== item)
     : list.map(c => c === item ? { ...c, active: args.op === 'activate' } : key === 'themes' && args.op === 'activate' ? { ...c, active: false } : c)
@@ -91,7 +103,8 @@ export type FakeComponent = {
 type FakeState = Omit<typeof STATE, 'plugins' | 'themes'> & { plugins: FakeComponent[]; themes: FakeComponent[]; core: string | null; self_update?: boolean }
 /** `file` for components; `version` and `sha256` for the connector. */
 type UpdateArgs = { kind: string; file?: string; version?: string; sha256?: string }
-type ManageArgs = { op: string; kind: string; file: string }
+/** `file` for a component the site has; `slug` and `activate` for an install. */
+type ManageArgs = { op: string; kind: string; file?: string; slug?: string; activate?: boolean }
 type FakeSite = {
   key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: FakeState
   /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */
@@ -114,6 +127,44 @@ export const vulnDb = { answers: new Map<string, unknown>(), lookups: [] as stri
 const UNKNOWN = { error: 0, message: null, data: { name: null, vulnerability: null }, updated: 0 }
 
 /**
+ * wordpress.org's directory, as the Worker's search sees it: `answer` gets the request's URL (by default it lists
+ * nothing), `requests` lists what was asked. Reset with each first `mockFetch()` of a test.
+ */
+export const wporgApi = {
+  requests: [] as URL[],
+  answer: (_url: URL): Response | Promise<Response> => Response.json({ info: { page: 1, pages: 0, results: 0 }, plugins: [], themes: [] }),
+}
+const emptyListing = wporgApi.answer
+
+/**
+ * Puts one `fetch` spy in place for the test (restored by `vi.restoreAllMocks()`): the fake sites (`fakeSite`),
+ * WPVulnerability (`vulnDb`), and wordpress.org's directory (`wporgApi`) answer; everything else goes through.
+ */
+export function mockFetch() {
+  if (vi.isMockFunction(globalThis.fetch)) return
+  fakes.clear()
+  vulnDb.answers.clear()
+  vulnDb.lookups.length = 0
+  wporgApi.requests.length = 0
+  wporgApi.answer = emptyListing
+  const original = globalThis.fetch
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    if (url.host === 'www.wpvulnerability.net') {
+      const path = url.pathname.replace(/^\/|\/$/g, '')
+      vulnDb.lookups.push(path)
+      return Response.json(vulnDb.answers.get(path) ?? UNKNOWN)
+    }
+    if (url.host === 'api.wordpress.org') {
+      wporgApi.requests.push(url)
+      return wporgApi.answer(url)
+    }
+    const fake = fakes.get(url.host)
+    return fake ? await answer(fake, url, init) : original(input, init)
+  })
+}
+
+/**
  * A WordPress site with the connector, at `host`. Only commands signed for `key` and `id` pass; `forget` drops the
  * key; `login` gives a token to a user in `state.admins` (recorded in `logins`). Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
  */
@@ -121,22 +172,7 @@ export function fakeSite(host = 'wp.example.com') {
   const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: structuredClone(STATE), updates: [],
     update: args => applyUpdate(site, args), manage: args => applyManage(site, args), manages: [],
     home: () => new Response('<!doctype html><title>Beranda</title>'), visits: 0 }
-  if (!vi.isMockFunction(globalThis.fetch)) {
-    fakes.clear()
-    vulnDb.answers.clear()
-    vulnDb.lookups.length = 0
-    const original = globalThis.fetch
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      if (url.host === 'www.wpvulnerability.net') {
-        const path = url.pathname.replace(/^\/|\/$/g, '')
-        vulnDb.lookups.push(path)
-        return Response.json(vulnDb.answers.get(path) ?? UNKNOWN)
-      }
-      const fake = fakes.get(url.host)
-      return fake ? await answer(fake, url, init) : original(input, init)
-    })
-  }
+  mockFetch()
   fakes.set(host, site)
   return site
 }

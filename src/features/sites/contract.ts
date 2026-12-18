@@ -29,7 +29,7 @@ export type Site = {
 /** Who acts: a signed-in account. Only an admin sees or changes sites (SPEC section 2). */
 export type Actor = { id: number; role: AuthRole; name: string }
 
-export const SITE_LIMITS = { name: 100, url: 2000, notes: 5000, tag: 40, tags: 10 } as const
+export const SITE_LIMITS = { name: 100, url: 2000, notes: 5000, tag: 40, tags: 10, component: 150 } as const
 
 export const SITE_MESSAGES = {
   notFound: 'Situs tidak ditemukan.',
@@ -67,6 +67,10 @@ export const SITE_MESSAGES = {
   parentTheme: 'Tema ini induk dari tema aktif, jadi tidak bisa dihapus.',
   manageRunning: 'Tindakan untuk komponen ini sedang berjalan.',
   manageUnchanged: 'Status di situs tidak berubah.',
+  alreadyInstalled: 'Sudah terpasang di situs.',
+  notOnWporg: 'Plugin atau tema ini tidak ditemukan di wordpress.org.',
+  badSearch: 'Pilih plugin atau tema, dan tulis kata kunci yang lebih pendek.',
+  wporgDown: 'wordpress.org tidak menjawab. Coba lagi sebentar lagi.',
 } as const
 
 /** Why the rest of a site's items were cancelled (SPEC section 7). */
@@ -342,10 +346,16 @@ export function updateApplied(snapshot: Snapshot, update: Pick<Update, 'kind' | 
 // Plugins and themes (SPEC section 10): what a site's last snapshot allows, shared by the page (which hides what does not
 // apply), the dashboard (which refuses it before queueing a job), and the connector (which refuses it again).
 
-export type ManageOp = 'activate' | 'deactivate' | 'delete'
+export type ManageOp = 'install' | 'activate' | 'deactivate' | 'delete'
 export type ManageKind = 'plugin' | 'theme'
-/** One action on one component, named by its `file` in the snapshot (a theme cannot be deactivated, only another activated). */
-export type ManageItem = { op: ManageOp; kind: ManageKind; file: string }
+/** One action on a component the site has, named by its `file` in the snapshot (a theme cannot be deactivated, only another activated). */
+export type ComponentItem = { op: 'activate' | 'deactivate' | 'delete'; kind: ManageKind; file: string }
+/** Installs what wordpress.org hosts under `slug`, and activates it when `activate`. `name` only labels the log entry. */
+export type InstallItem = { op: 'install'; kind: ManageKind; slug: string; activate: boolean; name: string }
+export type ManageItem = ComponentItem | InstallItem
+
+/** What wordpress.org calls a plugin or theme: lowercase letters and digits, joined by hyphens (older ones also underscores). */
+export const WPORG_SLUG = /^[a-z0-9][a-z0-9_-]{0,99}$/
 
 /** The first connector that answers `manage`. */
 export const MANAGE_MIN = '0.3.0'
@@ -353,24 +363,40 @@ export const manageSupported = (snapshot: Pick<Snapshot, 'connector'>) => compar
 
 export function parseManageItem(value: unknown): ManageItem | null {
   if (!value || typeof value !== 'object') return null
-  const { op, kind, file } = value as Record<string, unknown>
-  if (op !== 'activate' && op !== 'deactivate' && op !== 'delete') return null
+  const { op, kind, file, slug, activate, name } = value as Record<string, unknown>
   if (kind !== 'plugin' && kind !== 'theme') return null
+  if (op === 'install') {
+    if (typeof slug !== 'string' || !WPORG_SLUG.test(slug) || (activate !== undefined && typeof activate !== 'boolean')) return null
+    return { op, kind, slug, activate: activate === true, name: short(name, SITE_LIMITS.component)?.trim() || slug }
+  }
+  if (op !== 'activate' && op !== 'deactivate' && op !== 'delete') return null
   if (typeof file !== 'string' || !file || file.length > 300 || (kind === 'theme' && op === 'deactivate')) return null
   return { op, kind, file }
 }
 
 /** An action's entry in the activity log. */
-export const manageAction = ({ op, kind }: Pick<ManageItem, 'op' | 'kind'>): ActivityAction => op === 'activate'
-  ? kind === 'plugin' ? 'Aktifkan plugin' : 'Aktifkan tema'
-  : op === 'deactivate' ? 'Nonaktifkan plugin' : kind === 'plugin' ? 'Hapus plugin' : 'Hapus tema'
+export function manageAction({ op, kind }: Pick<ManageItem, 'op' | 'kind'>): ActivityAction {
+  const plugin = kind === 'plugin'
+  switch (op) {
+    case 'install': return plugin ? 'Pasang plugin' : 'Pasang tema'
+    case 'activate': return plugin ? 'Aktifkan plugin' : 'Aktifkan tema'
+    case 'deactivate': return 'Nonaktifkan plugin'
+    case 'delete': return plugin ? 'Hapus plugin' : 'Hapus tema'
+  }
+}
 /** The activity actions that are manage actions: the site page tells their outcome when the entry appears. */
-export const MANAGE_ACTIVITY: readonly string[] = ['Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema'] satisfies ActivityAction[]
+export const MANAGE_ACTIVITY: readonly string[] = ['Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema'] satisfies ActivityAction[]
 
 /** Why an action cannot be done on what the snapshot shows (as a sentence), or null when it can. */
-export function manageRefusal(snapshot: Snapshot, { op, kind, file }: ManageItem): string | null {
+export function manageRefusal(snapshot: Snapshot, item: ManageItem): string | null {
   if (!manageSupported(snapshot)) return SITE_MESSAGES.manageOld
-  const list = kind === 'plugin' ? snapshot.plugins : snapshot.themes
+  const list = item.kind === 'plugin' ? snapshot.plugins : snapshot.themes
+  if (item.op === 'install') {
+    // What wordpress.org hosts sits in a folder named after its slug, which `state` gives as `slug` (the connector checks the folder).
+    if (!snapshot.file_mods) return SITE_MESSAGES.fileMods
+    return list.some(c => c.slug === item.slug) ? SITE_MESSAGES.alreadyInstalled : null
+  }
+  const { op, kind, file } = item
   const component = list.find(c => c.file === file)
   if (!component) return SITE_MESSAGES.componentGone
   const connector = kind === 'plugin' && file === CONNECTOR_FILE
@@ -383,10 +409,18 @@ export function manageRefusal(snapshot: Snapshot, { op, kind, file }: ManageItem
 }
 
 /** Whether a snapshot shows an action done. Decides one that ended `unknown`, as `updateApplied` does for updates. */
-export function manageApplied(snapshot: Snapshot, { op, kind, file }: ManageItem): boolean {
-  const component = (kind === 'plugin' ? snapshot.plugins : snapshot.themes).find(c => c.file === file)
-  return op === 'delete' ? !component : !!component && component.active === (op === 'activate')
+export function manageApplied(snapshot: Snapshot, item: ManageItem): boolean {
+  const list = item.kind === 'plugin' ? snapshot.plugins : snapshot.themes
+  // An install counts once the component is there, active or not: an activation that failed after it is told on its own.
+  if (item.op === 'install') return list.some(c => c.slug === item.slug)
+  const component = list.find(c => c.file === item.file)
+  return item.op === 'delete' ? !component : !!component && component.active === (item.op === 'activate')
 }
+
+/** A plugin or theme of wordpress.org's directory, as the search lists it. `rating` is 0 to 100; `installs` is for plugins only. */
+export type WporgResult = { slug: string; name: string; version: string; author: string; description: string; installs: number | null; rating: number | null }
+/** The directory search: the longest query (empty lists the popular ones), and how many it lists. */
+export const WPORG_SEARCH = { query: 60, results: 12 } as const
 
 /** What `POST /api/sites/sync` did: jobs queued (or already waiting), and sites skipped. */
 export type SyncResult = { queued: number; paused: number; unenrolled: number }
@@ -397,7 +431,7 @@ export type ActivityEntry = { id: number; at: string; actor_name: string; action
 export const ACTIVITY_ACTIONS = [
   'Tambah situs', 'Hubungkan', 'Hubungkan ulang', 'Periksa koneksi', 'Sinkronkan', 'Jeda', 'Lanjutkan', 'Ubah pengguna login', 'Login WP Admin',
   'Mulai pembaruan', 'Perbarui plugin', 'Perbarui tema', 'Perbarui terjemahan', 'Perbarui WordPress', 'Perbarui connector',
-  'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema', 'Hapus situs',
+  'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 
