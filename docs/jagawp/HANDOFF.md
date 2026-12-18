@@ -6,6 +6,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, from `main` at 87f68511c3.
 - Current goal: phase 1, step 10 (the trial). Steps 1 to 9 are done; the trial starts only when the user asks to deploy.
+- Released: `jagawp/v0.1.0` (tag on 82f320dbab, pushed; the Release workflow builds the installer package). No GitHub Release and no deploy were made. A fix found in the trial goes out as 0.1.1.
 - Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test` (621 passed), `init-project --check`, `bun run connector:test`, and `bun run connector:test-updates` (local WordPress must be up) pass. Situs list, site page (with WP Admin), Pembaruan, the batch page, and Aktivitas checked in a browser at 1280 and 360 px against the dev server (Pembaruan and batch with mocked API answers): no console errors, no overflow.
 - The proof plugin is still installed and active on zaduna.my.id (key `~/.config/jagawp-proof/zaduna.json`), kept for the ACF PRO check. Ask the user to remove it after that check.
