@@ -5,10 +5,11 @@ import type { AuthError } from '@/features/auth/contract'
 import { activeAccount, administrator, sessionHash } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
 import { presetByClientId } from './clients'
-import { mcpAllows, runtimeOf, type McpRuntime } from './config'
+import { codingAgentsAllowed, mcpAllows, oauthClientAllowed, runtimeOf, type McpRuntime } from './config'
 import { parseScopes, type McpAuthResult, type McpConnection, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { configFingerprint, newToken, sha256Hex, tokenHash, userFingerprint } from './tokens'
+import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -24,6 +25,8 @@ export const CALLS_PER_MINUTE = 60
 /** A revoked grant's row stays this long, then is pruned. */
 const REVOKED_KEEP = DAY
 const PRUNE_BATCH = 100
+const MANUAL_CLIENT = 'mcp-manual'
+const grantClientAllowed = (config: McpRuntime, id: string) => id === MANUAL_CLIENT ? codingAgentsAllowed(config) : oauthClientAllowed(config, id)
 
 type GrantRow = {
   id: number; user_id: number; client_id: string; resource: string; scopes: string; config_fp: string; user_fp: string
@@ -52,7 +55,7 @@ export async function authenticate(sql: SqlStorage, state: DurableObjectState, t
   const row = sql.exec<GrantRow & { token_expires_at: number }>(`SELECT ${GRANT_COLUMNS}, t.expires_at AS token_expires_at
     FROM mcp_access_tokens t JOIN mcp_grants g ON g.id = t.grant_id WHERE t.token_hash = ?`, hash).toArray()[0]
   if (!row || row.token_expires_at <= now || row.revoked_at !== null || row.expires_at <= now || row.idle_expires_at <= now) return invalid
-  if (row.resource !== config.resource || !config.clients.some(client => client.clientId === row.client_id)) return invalid
+  if (row.resource !== config.resource || !grantClientAllowed(config, row.client_id)) return invalid
   const account = activeAccount(sql, row.user_id)
   const scopes = parseScopes(row.scopes)
   if (!account || account.user.must_change_password || !scopes || !mcpAllows(config, account.user.role)) return invalid
@@ -63,7 +66,8 @@ export async function authenticate(sql: SqlStorage, state: DurableObjectState, t
   return { ok: true, user: account.user, grantId: row.id, scopes }
 }
 
-export type Issued = { grantId: number; accessToken: string; refreshToken: string; scopes: McpScope[]; /** Seconds the access token lives. */ expiresIn: number }
+type AccessIssued = { grantId: number; accessToken: string; scopes: McpScope[]; /** Seconds the access token lives. */ expiresIn: number }
+export type Issued = AccessIssued & { refreshToken: string }
 export type IssueError = { error: 'unavailable' | 'too_many_grants' }
 export type RefreshError = { error: 'invalid_grant' }
 
@@ -85,27 +89,40 @@ export const revoke = (sql: SqlStorage, grantId: number, now: number) =>
  * fingerprint makes the grant unusable, never more permissive. Row caps are checked in the inserting transaction.
  */
 export async function issueGrant(storage: Storage, input: { userId: number; clientId: string; scopes: McpScope[] }, now = Date.now()): Promise<Issued | IssueError> {
+  if (input.clientId === MANUAL_CLIENT) return { error: 'unavailable' }
+  const refreshToken = newToken('rt')
+  const issued = await mintGrant(storage, input, refreshToken, now)
+  return 'error' in issued ? issued : { ...issued, refreshToken }
+}
+
+/** A browser user creates a non-refreshable token with a fixed lifetime and the same grant checks. */
+export async function createManualToken(storage: Storage, userId: number, scopes: McpScope[], now = Date.now()) {
+  const issued = await mintGrant(storage, { userId, scopes, clientId: MANUAL_CLIENT }, null, now)
+  return 'error' in issued ? issued : { token: issued.accessToken, expires_at: iso(now + GRANT_LIFETIME) }
+}
+
+async function mintGrant(storage: Storage, input: { userId: number; clientId: string; scopes: McpScope[] }, refreshToken: string | null, now: number): Promise<AccessIssued | IssueError> {
   const { sql } = storage
   const config = runtime(sql)
   const account = activeAccount(sql, input.userId)
   if (!config || !account || account.user.must_change_password || !mcpAllows(config, account.user.role) || input.scopes.length === 0
-    || !config.clients.some(client => client.clientId === input.clientId)) return { error: 'unavailable' }
+    || !grantClientAllowed(config, input.clientId)) return { error: 'unavailable' }
   const accessToken = newToken('at')
-  const refreshToken = newToken('rt')
   const [configFp, userFp, accessHash, refreshHash] = await Promise.all([
-    configFingerprint(config.binding), userFingerprint(account.passwordHash, account.user.role), sha256Hex(accessToken), sha256Hex(refreshToken),
+    configFingerprint(config.binding), userFingerprint(account.passwordHash, account.user.role), sha256Hex(accessToken), refreshToken === null ? null : sha256Hex(refreshToken),
   ])
   return storage.transactionSync(() => {
     prune(sql, now)
     const active = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mcp_grants WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?', input.userId, now).one().n
     if (active >= MAX_GRANTS_PER_USER) return { error: 'too_many_grants' as const }
-    const idle = now + REFRESH_IDLE
+    const idle = now + (refreshToken === null ? GRANT_LIFETIME : REFRESH_IDLE)
+    const accessUntil = now + (refreshToken === null ? GRANT_LIFETIME : ACCESS_TTL)
     const grantId = sql.exec<{ id: number }>(`INSERT INTO mcp_grants (user_id, client_id, resource, scopes, config_fp, user_fp, created_at, idle_expires_at, expires_at, last_refreshed_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       input.userId, input.clientId, config.resource, input.scopes.join(' '), configFp, userFp, now, idle, now + GRANT_LIFETIME, now).one().id
-    sql.exec('INSERT INTO mcp_access_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', accessHash, grantId, now + ACCESS_TTL)
-    sql.exec('INSERT INTO mcp_refresh_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', refreshHash, grantId, idle)
-    return { grantId, accessToken, refreshToken, scopes: input.scopes, expiresIn: ACCESS_TTL / 1000 }
+    sql.exec('INSERT INTO mcp_access_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', accessHash, grantId, accessUntil)
+    if (refreshHash !== null) sql.exec('INSERT INTO mcp_refresh_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', refreshHash, grantId, idle)
+    return { grantId, accessToken, scopes: input.scopes, expiresIn: (accessUntil - now) / 1000 }
   })
 }
 
@@ -140,7 +157,7 @@ export async function refreshGrant(storage: Storage, refreshToken: unknown, clie
     if (row.consumed_at !== null) { revoke(sql, row.id, now); return invalidGrant }
     // A role MCP is not open to (`mcp.access`) pauses the grant like an inactive account: refused, not revoked.
     if (row.revoked_at !== null || !config || !account || account.user.must_change_password || !mcpAllows(config, account.user.role)) return invalidGrant
-    const bound = row.client_id === clientId && row.resource === config.resource && config.clients.some(client => client.clientId === row.client_id)
+    const bound = row.client_id === clientId && row.resource === config.resource && oauthClientAllowed(config, row.client_id)
       && row.config_fp === configFp && row.user_fp === userFp
     const live = row.expires_at > now && row.idle_expires_at > now && row.refresh_expires_at > now
     const scopes = parseScopes(row.scopes)
@@ -163,7 +180,8 @@ export function listConnections(sql: SqlStorage, userId: number, now = Date.now(
     WHERE g.user_id = ? AND g.revoked_at IS NULL AND g.expires_at > ? ORDER BY g.id DESC`, userId, now).toArray()
   return rows.flatMap(row => {
     const scopes = parseScopes(row.scopes)
-    return scopes ? [{ id: row.id, client: presetByClientId(row.client_id)?.name ?? row.client_id, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
+    const manual = row.client_id === MANUAL_CLIENT
+    return scopes ? [{ id: row.id, client: manual ? t('Token akses') : presetByClientId(row.client_id)?.name ?? row.client_id, manual, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
   })
 }
 
