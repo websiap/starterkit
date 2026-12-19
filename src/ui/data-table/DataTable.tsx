@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, PlusCircle, Search } from 'lucide-react'
 import { PAGE_SIZES } from '@/features/list/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -55,15 +55,27 @@ function FacetFilter({ facet, selected, onChange }: { facet: Facet; selected: st
   </Popover>
 }
 
-/** Search box that waits for a pause in typing before it touches the URL. */
+/**
+ * Search box that waits for a pause in typing before it touches the URL. What the person types is never rewritten by the
+ * URL: the trimmed text that comes back as `value` is our own echo (a trailing space or a letter typed since would be lost),
+ * so only a different `value` (Reset, Back) replaces the text.
+ */
 function SearchBox({ value, placeholder, onSearch }: { value: string; placeholder: string; onSearch: (q: string) => void }) {
   const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  const sent = useRef(value)
+  const search = useRef(onSearch)
+  useEffect(() => { search.current = onSearch })
   useEffect(() => {
-    if (text.trim() === value) return
-    const timer = setTimeout(() => onSearch(text.trim()), 300)
+    if (value === sent.current) return
+    sent.current = value
+    setText(value)
+  }, [value])
+  useEffect(() => {
+    const q = text.trim()
+    if (q === sent.current) return
+    const timer = setTimeout(() => { sent.current = q; search.current(q) }, 300)
     return () => clearTimeout(timer)
-  }, [text, value, onSearch])
+  }, [text])
   return <div className="relative w-full sm:w-64">
     <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
     <Input type="search" className="h-9 pl-8" value={text} placeholder={placeholder} aria-label={placeholder} onChange={(event) => setText(event.target.value)} />
