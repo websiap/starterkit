@@ -51,17 +51,20 @@ export default function Memories() {
     finally { setSaving(false) }
   }
 
+  const similarity = (item: Result) => 'similarity' in item && typeof item.similarity === 'number'
+    ? <Badge variant="outline" title="Kemiripan semantik (kosinus)">kemiripan {item.similarity.toFixed(2).replace('.', ',')}</Badge> : null
   const columns: Column<Result>[] = [{
     id: 'content', header: 'Isi', className: 'w-full max-w-0 whitespace-normal',
     cell: item => 'entity_type' in item && item.entity_type === 'chunk'
       ? <Link className="block space-y-1 hover:text-primary" to={`/app/docs/${item.slug}`}>
-        <span className="flex items-center gap-2 font-medium"><FileText className="size-4 shrink-0" />{item.title} · {item.heading}</span>
+        <span className="flex items-center gap-2 font-medium"><FileText className="size-4 shrink-0" />{item.title} · {item.heading}{similarity(item)}</span>
         <span className="line-clamp-3 break-words text-muted-foreground">{item.content}</span>
       </Link>
       : <button type="button" className="block w-full cursor-pointer text-left hover:text-primary" onClick={() => view.open(item.id)}>
         <span className="line-clamp-3 break-words whitespace-pre-wrap">{item.content}</span>
         <span className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge variant="secondary">{typeNames[item.memory_type]}</Badge>
+          {similarity(item)}
           {item.space_id && <span className="max-w-full truncate">{spaces.find(s => s.id === item.space_id)?.title}</span>}
           {item.tags.map(tag => <span className="break-all" key={tag}>#{tag}</span>)}
           {date.format(new Date(item.updated_at))}

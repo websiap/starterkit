@@ -21,9 +21,10 @@ export type Search = {
   query?: string; space_id?: number | null; memory_type?: MemoryType; tag?: string; pinned?: boolean
   at?: string; limit?: number; page?: number
 }
-export type Hit = (Memory & { entity_type: 'memory' }) | {
+/** `similarity` is the cosine score of the semantic neighbour (0 to 1); absent on hits found by keywords only. */
+export type Hit = ((Memory & { entity_type: 'memory' }) | {
   entity_type: 'chunk'; id: number; doc_id: number; slug: string; title: string; heading: string; content: string; space_id: number | null
-}
+}) & { similarity?: number }
 export type Hits = { items: Hit[]; total: number; mode: 'fts' | 'hybrid' }
 export type Failure = { error: string; status: 400 | 401 | 403 | 404 | 409 | 503 }
 export const fail = (error: string, status: Failure['status'] = 400): Failure => ({ error, status })

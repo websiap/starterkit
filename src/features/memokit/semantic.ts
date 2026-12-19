@@ -154,9 +154,12 @@ export async function recall(ctx: RpcContext, uid: number, input: unknown): Prom
   const byId = new Map(vectorItems.map(hit => [`${hit.entity_type === 'memory' ? 'm' : 'c'}:${hit.id}`, hit]))
   const ranked = matches.flatMap(match => byId.has(match.id) ? [byId.get(match.id)!] : [])
   const fused = fuseRanked(fts.items, ranked, 100)
-  return {
-    items: fused.slice(offset, offset + limit), total: Math.max(fts.total, fused.length), mode: 'hybrid',
-  }
+  const similarity = new Map(matches.map(match => [match.id, Math.round(match.score * 1000) / 1000]))
+  const items = fused.slice(offset, offset + limit).map(hit => {
+    const score = similarity.get(`${hit.entity_type === 'memory' ? 'm' : 'c'}:${hit.id}`)
+    return score === undefined ? hit : { ...hit, similarity: score }
+  })
+  return { items, total: Math.max(fts.total, fused.length), mode: 'hybrid' }
 }
 
 /**

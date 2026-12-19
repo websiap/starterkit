@@ -67,7 +67,7 @@ async function setFloor(cookie: string, value: number) {
   const saved = await call('/api/admin/settings/memokit', { method: 'PUT', cookie, body: { changes: { 'memokit.semanticMinScore': value } } })
   expect(saved.status).toBe(200)
 }
-type Recalled = { mode: string; items: { id: number; entity_type: string }[]; total: number }
+type Recalled = { mode: string; items: { id: number; entity_type: string; similarity?: number }[]; total: number }
 async function recall(cookie: string, body: Record<string, unknown>) {
   const response = await call('/api/memokit/recall', { method: 'POST', cookie, body: { limit: 10, ...body } })
   expect(response.status).toBe(200)
@@ -208,6 +208,10 @@ describe('Memokit semantic search and maintenance', () => {
     expect((await recall(cookie, { query: 'hewan' })).items.map(item => item.id)).toEqual([close.id, middling.id])
     await setFloor(cookie, 0.8)
     expect(await recall(cookie, { query: 'hewan' })).toMatchObject({ total: 0, items: [] })
+    // The floor is meant to be tuned by numbers: with it at 0, every hit that came from the vector index shows its cosine.
+    await setFloor(cookie, 0)
+    const scored = await recall(cookie, { query: 'hewan' })
+    expect(scored.items.map(item => [item.id, item.similarity])).toEqual([[close.id, 0.707], [middling.id, 0.447]])
     const refused = await call('/api/admin/settings/memokit', { method: 'PUT', cookie, body: { changes: { 'memokit.semanticMinScore': 1.5 } } })
     expect(refused.status).toBe(422)
   })
