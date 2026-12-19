@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, CheckCircle2, Circle, CircleAlert, Download, ExternalLink, Loader2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Circle, CircleAlert, ExternalLink, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -14,10 +14,10 @@ import { activeToken, connectionFor } from '../deploy/connections'
 import { inspectInstalled, install, STEPS, type Installed, type StepId } from '../deploy/install'
 import { saveKit } from '../deploy/kit'
 import { aiBinding, r2Buckets, unsupportedBindings, vectorizeIndexes } from '../deploy/script'
-import { kitData, makeSecrets, recoveryKit, secretProblem, typedSecrets, type KitData } from '../deploy/secrets'
+import { kitData, makeSecrets, secretProblem, typedSecrets } from '../deploy/secrets'
 import { NeedsToken } from './Accounts'
 import { BackupButton } from './Tabs'
-import { download, getJson, useConnections } from './Connect'
+import { getJson, useConnections } from './Connect'
 
 // Shared by the installer (/app/pasang) and the upgrade tab of an app's sheet: loading a release, the install steps,
 // and recording the result in "Aplikasi saya".
@@ -114,10 +114,8 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
   const [problem, setProblem] = useState('')
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [backedUp, setBackedUp] = useState(false)
-  // New secrets, once made, are kept: a retry sends the same values. A kit that could not go to KV is downloaded.
+  // New secrets, once made, are kept: a retry sends the same values.
   const [secrets, setSecrets] = useState<Record<string, string> | null>(null)
-  const [kitToDownload, setKitToDownload] = useState<{ kit: KitData; reason: string } | null>(null)
-  const [kitSaved, setKitSaved] = useState(false)
   const [steps, setSteps] = useState(waitingSteps)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
@@ -157,7 +155,7 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
   const toType = typedSecrets(release).filter(secret => !installed.secretNames.includes(secret.name))
   const migrations = installed.newMigrations
   const typedReady = toType.every(secret => !secretProblem(secret, typed[secret.name] ?? ''))
-  const ready = typedReady && (!migrations.length || backedUp) && (!kitToDownload || kitSaved)
+  const ready = typedReady && (!migrations.length || backedUp)
 
   async function run(event: FormEvent) {
     event.preventDefault()
@@ -168,12 +166,9 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
     try {
       if (!made) {
         made = makeSecrets(release, bundle.wrangler.secrets?.required ?? [], typed, installed.secretNames)
+        // The kit goes to the account's KV first; a failure stops here, before anything changes, and a retry saves it again.
+        if (Object.keys(made).length) await saveKit(cf, accountId, kitData({ release, workerName, accountId, now: new Date() }, made), true)
         setSecrets(made)
-        if (Object.keys(made).length) {
-          const kit = kitData({ release, workerName, accountId, now: new Date() }, made)
-          const stored = await saveKit(cf, accountId, kit, true).then(() => true, (reason: Error) => { setKitToDownload({ kit, reason: reason.message }); return false })
-          if (!stored) { setRunning(false); return } // the member downloads the kit, then presses again
-        }
       }
       setSteps(waitingSteps())
       let current: StepId = 'verify'
@@ -234,15 +229,6 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
       <div className="flex items-center gap-2">
         <Checkbox id="upgrade-backed-up" checked={backedUp} disabled={running} onCheckedChange={checked => setBackedUp(checked === true)} />
         <Label htmlFor="upgrade-backed-up">Saya sudah membuat dan menyimpan backup</Label>
-      </div>
-    </div>}
-
-    {kitToDownload && <div className="space-y-3 rounded-lg border p-4">
-      <p className="text-sm">Rahasia baru versi ini tidak bisa disimpan ke kit di akun Cloudflare Anda ({kitToDownload.reason}). Unduh dan simpan sendiri; rahasia lama tidak berubah.</p>
-      <Button type="button" variant="outline" size="sm" onClick={() => download(`${workerName}-kit-pemulihan.txt`, recoveryKit(kitToDownload.kit))}><Download />Unduh kit pemulihan</Button>
-      <div className="flex items-center gap-2">
-        <Checkbox id="upgrade-kit-saved" checked={kitSaved} disabled={running} onCheckedChange={checked => setKitSaved(checked === true)} />
-        <Label htmlFor="upgrade-kit-saved">Saya sudah menyimpan kit pemulihan di tempat aman</Label>
       </div>
     </div>}
 

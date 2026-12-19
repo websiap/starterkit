@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { ArrowLeft, CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, Globe, Loader2, Plus } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ChevronRight, CircleAlert, ExternalLink, Globe, Loader2, Plus } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
@@ -10,7 +10,7 @@ import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { kitNamespaceTitle, type MyInstallations, type Offer } from '../contract'
+import { type MyInstallations, type Offer } from '../contract'
 import { AppCatalog, Requirements } from './Catalog'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
@@ -18,10 +18,10 @@ import { accountSubdomain, inspectInstalled, install, VECTORIZE_PERMISSION, WORK
 import { vectorizeIndexes } from '../deploy/script'
 import { activeToken, connectionFor, isActive, selectAccount } from '../deploy/connections'
 import { finishOAuth } from '../deploy/oauth'
-import { Connect, CopyButton, download, isWanted, useAddToken, useConnections, useVault, type Wanted } from './Connect'
+import { Connect, CopyButton, isWanted, useAddToken, useConnections, useVault, type Wanted } from './Connect'
 import { until, useInstallerConfig } from './Accounts'
 import { canVectorize, loadRelease, probeHost, recordInstallation, resourcesNote, StepList, waitingSteps } from './Upgrade'
-import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
+import { kitData, makeSecrets, secretProblem, SETUP_CODE, typedSecrets } from '../deploy/secrets'
 import { saveKit } from '../deploy/kit'
 
 type Stage = 'configure' | 'install'
@@ -194,10 +194,6 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
   const [workerName, setWorkerName] = useState(WORKER_NAME.test(name) ? name : picked.usecase)
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [secrets, setSecrets] = useState<Record<string, string> | null>(null)
-  const [kitSaved, setKitSaved] = useState(false)
-  // The kit kept in the account's KV (deploy/kit.ts), or why it could not be (the user downloads it instead).
-  const [kitStored, setKitStored] = useState<KitData | null>(null)
-  const [kitProblem, setKitProblem] = useState('')
   // Retry state and typed secrets are scoped to this account and app.
   const [steps, setSteps] = useState(waitingSteps)
   const [result, setResult] = useState<InstallResult | null>(null)
@@ -214,10 +210,8 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
   const [recordProblem, setRecordProblem] = useState('')
 
   const cf = useMemo(() => relayClient(token), [token])
-  // An upgrade keeps the secrets the app has, so a recovery kit is only for new ones; a backup comes first when the
-  // new version adds database migrations.
-  const kitNeeded = !installed || (!!secrets && Object.keys(secrets).length > 0)
-  const ready = !!secrets && (kitSaved || !!kitStored || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
+  // A backup comes first when the new version adds database migrations.
+  const needsBackup = !!installed?.newMigrations.length
   const stage: Stage = result || steps.verify.state !== 'waiting' ? 'install' : 'configure'
   const installRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -251,44 +245,24 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
     return () => { current = false; clearTimeout(timer) }
   }, [cf, accountId, bundle, workerName, secrets])
 
-  function resetSecrets() {
-    setSecrets(null)
-    setKitSaved(false)
-    setKitStored(null)
-    setKitProblem('')
-    setBackedUp(false)
-  }
-
-  async function prepare(event: FormEvent) {
+  function start(event: FormEvent) {
     event.preventDefault()
-    if (checking || busy || secrets) return
+    if (checking || busy || secrets || (needsBackup && !backedUp)) return
     setError('')
-    setBusy(true)
     try {
       if (!WORKER_NAME.test(workerName)) throw new Error('Nama alamat aplikasi hanya boleh berisi huruf kecil, angka, dan tanda hubung (maksimal 63 karakter).')
       if (nameProblem) throw new Error(nameProblem)
       if (vectorizeIndexes(bundle, workerName).length && !canVectorize(accountId)) throw new Error(VECTORIZE_PERMISSION)
       const made = makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed, installed?.secretNames)
       setSecrets(made)
-      // Keep the kit in the account before anything is installed; a download is asked for only when that fails.
-      if (!installed || Object.keys(made).length) {
-        await saveKit(cf, accountId, kitData({ release: bundle.release, workerName, accountId, now: new Date() }, made), !!installed)
-          .then(setKitStored, (reason: Error) => setKitProblem(reason.message))
-      }
+      void run(made)
     } catch (reason) {
       setError((reason as Error).message)
-    } finally {
-      setBusy(false)
     }
   }
 
-  function downloadKit() {
-    if (!secrets) return
-    download(`${workerName}-kit-pemulihan.txt`, recoveryKit(kitStored ?? kitData({ release: bundle.release, workerName, accountId, now: new Date() }, secrets)))
-  }
-
-  async function run() {
-    if (!ready || !secrets || busy) return
+  async function run(made = secrets) {
+    if (!made || busy || (needsBackup && !backedUp)) return
     onLock(true)
     setError('')
     setBusy(true)
@@ -297,7 +271,13 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
     setSteps(waitingSteps())
     let current: StepId = 'verify'
     try {
-      const done = await install(cf, { accountId, workerName, bundle, secrets, ownScripts, upgrade: installed, backedUp }, {
+      // Keep the recovery kit in the account's KV before anything is installed. An upgrade keeps the secrets the
+      // app has, so its kit is only for new ones. A failure stops here, before anything exists to lose.
+      if (!installed || Object.keys(made).length) {
+        setSteps(old => ({ ...old, verify: { state: 'running', detail: 'menyimpan kit pemulihan' } }))
+        await saveKit(cf, accountId, kitData({ release: bundle.release, workerName, accountId, now: new Date() }, made), !!installed)
+      }
+      const done = await install(cf, { accountId, workerName, bundle, secrets: made, ownScripts, upgrade: installed, backedUp }, {
         step: (id, state, detail) => { current = id; setSteps(old => ({ ...old, [id]: { state, detail } })) },
         probe: probeHost,
       })
@@ -323,7 +303,7 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
     <Section number={2} title="Atur aplikasi" active={stage === 'configure'} done={stage === 'install'}
       summary={<code className="break-all">{workerName}.{subdomain ?? '<subdomain>'}.workers.dev</code>}>
       {stage === 'configure' && <CardContent className="space-y-5">
-        <form className="space-y-4" onSubmit={prepare}>
+        <form className="space-y-4" onSubmit={start}>
           <fieldset disabled={busy || !!secrets} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="worker-name">Nama alamat aplikasi</Label>
@@ -358,37 +338,17 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
                 {picked.notes && <p className="whitespace-pre-line">Yang baru: {picked.notes}</p>}
               </AlertDescription>
             </Alert>}
-            {!secrets && errorBox}
-            {!secrets && <Button type="submit" className="w-full sm:w-auto" disabled={checking || !!nameProblem}>{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}
-            {!secrets && busy && <p className="text-xs text-muted-foreground">Menyimpan kit pemulihan ke akun Cloudflare Anda…</p>}
+            {needsBackup && <div className="space-y-2">
+              <p className="text-sm">Versi {bundle.release.version} mengubah struktur database ({installed.newMigrations.join(', ')}). Perubahan ini tidak bisa dibatalkan, jadi buat backup dulu di <a className="underline" href={`https://${installed.host}/admin/backup`} target="_blank" rel="noreferrer">Admin &gt; Backup</a> aplikasi Anda.</p>
+              <div className="flex items-start gap-2">
+                <Checkbox id="backed-up" className="mt-0.5" checked={backedUp} onCheckedChange={checked => setBackedUp(checked === true)} />
+                <Label htmlFor="backed-up" className="font-normal">Saya sudah membuat dan menyimpan backup</Label>
+              </div>
+            </div>}
+            {errorBox}
+            <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={checking || !!nameProblem || (needsBackup && !backedUp)}>{busy ? <Loader2 className="animate-spin" /> : null}{upgrading ? 'Perbarui' : 'Pasang'} {picked.title}</Button>
           </fieldset>
         </form>
-        {secrets && <div className="space-y-3 rounded-lg border p-4">
-          {installed && !!installed.newMigrations.length && <div className="space-y-2">
-            <p className="text-sm">Versi {bundle.release.version} mengubah struktur database ({installed.newMigrations.join(', ')}). Perubahan ini tidak bisa dibatalkan, jadi buat backup dulu di <a className="underline" href={`https://${installed.host}/admin/backup`} target="_blank" rel="noreferrer">Admin &gt; Backup</a> aplikasi Anda.</p>
-            <div className="flex items-start gap-2">
-              <Checkbox id="backed-up" className="mt-0.5" checked={backedUp} onCheckedChange={checked => setBackedUp(checked === true)} />
-              <Label htmlFor="backed-up" className="font-normal">Saya sudah membuat dan menyimpan backup</Label>
-            </div>
-          </div>}
-          {kitNeeded && kitStored && <div className="space-y-2">
-            <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /><span>Kit pemulihan{upgrading ? ', ditambah rahasia baru versi ini,' : ''} tersimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(workerName)}</code>). WebSIAP tidak menyimpan salinannya. Anda bisa mengunduhnya kapan saja dari Aplikasi saya.</span></p>
-            <Button variant="outline" size="sm" onClick={downloadKit}><Download />Unduh salinan</Button>
-          </div>}
-          {kitNeeded && !kitStored && <>
-            <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} WebSIAP tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
-            <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
-            <div className="flex items-start gap-2">
-              <Checkbox id="kit-saved" className="mt-0.5" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
-              <Label htmlFor="kit-saved" className="font-normal">Saya sudah menyimpan kit pemulihan di tempat aman</Label>
-            </div>
-          </>}
-          {errorBox}
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={!ready || busy} onClick={() => void run()}>{upgrading ? 'Perbarui' : 'Pasang'} {picked.title}</Button>
-            <Button variant="ghost" disabled={busy} onClick={resetSecrets}>Ubah</Button>
-          </div>
-        </div>}
       </CardContent>}
     </Section>
 

@@ -51,7 +51,9 @@ Keep `?app=`, `?worker=`, `?account=`, auth `?next=` and OAuth resume working. A
 
 Use `Nama alamat aplikasi` with the existing URL preview, naming validation and warning about the fixed name. Keep required inputs and warnings visible; move generated secret names, resource identifiers and implementation details into `Informasi teknis`. Do not hide costs, irreversible changes or recovery instructions there.
 
-Preserve name collision and upgrade checks, required backup confirmation, kit storage/download fallback, progress, safe retry and navigation warnings. Distinguish an installation that succeeded but could not be recorded from a failed deployment. On a new install, lead with `Buka aplikasi dan buat admin`, explaining that this creates the first admin **of that app**. Keep copy-address and return-to-launcher actions. A successful upgrade should offer opening the app, not creating another admin.
+Preserve name collision and upgrade checks, required backup confirmation, automatic recovery-kit storage (see below), progress, safe retry and navigation warnings. Distinguish an installation that succeeded but could not be recorded from a failed deployment. On a new install, lead with `Buka aplikasi dan buat admin`, explaining that this creates the first admin **of that app**. Keep copy-address and return-to-launcher actions. A successful upgrade should offer opening the app, not creating another admin.
+
+**Recovery kit:** there is one primary action (`Pasang …` or `Perbarui …`), with no separate prepare step. The kit (new secrets only, on an upgrade) is saved to the member's own Workers KV as the first part of the install, shown in the progress list. If that save fails, the install stops before anything is deployed, shows the error and offers `Coba lagi`. There is no download option or `saved it` confirmation in the install flow; the member downloads the kit later from `Aplikasi saya`.
 
 ## 4. Open and manage
 
