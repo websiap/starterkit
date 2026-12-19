@@ -7,7 +7,7 @@ import { dumpChunks } from '@/features/backup/dump'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
 const sql = <T,>(run: (db: SqlStorage) => T) => runInDurableObject(main(), (_, state) => run(state.storage.sql))
-const synonyms: Record<string, string> = { printer: 'pencetak' }
+const synonyms: Record<string, string> = { printer: 'pencetak', hewan: 'kucing' }
 const words = (text: string) => text.replace(/^task: search result \| query: /, '').replace(/^title: .*? \| text: /, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
 function embedding(text: string): number[] {
@@ -68,6 +68,24 @@ async function sync(cookie: string) {
 }
 
 describe('Memokit semantic search and maintenance', () => {
+  it('drops vector neighbours below the similarity floor instead of padding recall with noise', async () => {
+    const { cookie } = await setup()
+    fakeStore()
+    const close = await createMemory(cookie, 'Kucing Oren.')
+    const weak = await createMemory(cookie, 'Kucing tidur di sofa merah besar setiap sore hari ketika hujan turun deras sekali tanpa henti di rumah kami.')
+    await sync(cookie)
+
+    const response = await call('/api/memokit/recall', { method: 'POST', cookie, body: { query: 'hewan', limit: 10 } })
+    expect(response.status).toBe(200)
+    const result = await response.json<{ mode: string; items: { id: number }[] }>()
+    expect(result.mode).toBe('hybrid')
+    expect(result.items.map(item => item.id)).toEqual([close.id])
+    expect(result.items.map(item => item.id)).not.toContain(weak.id)
+
+    const unrelated = await call('/api/memokit/recall', { method: 'POST', cookie, body: { query: 'resep rendang padang', limit: 10 } })
+    expect(await unrelated.json()).toMatchObject({ mode: 'hybrid', total: 0, items: [] })
+  })
+
   it('TC-05 fuses FTS and vector rankings and falls back to FTS when bindings fail', async () => {
     const { cookie } = await setup()
     const store = fakeStore()

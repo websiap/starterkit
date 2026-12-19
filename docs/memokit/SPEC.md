@@ -169,7 +169,7 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 **Screens**: Search bar on `/app` (with mode indicator: *Hibrida* vs *Kata kunci*, filters by space, type, tag, pinned, and optional `at` timestamp).
 
 **Actions**:
-- `recall(query, filters, limit)`: hybrid search (default) — runs SQLite FTS5 (`mk_memories_fts` + optionally `mk_doc_chunks_fts`) and, when `memokit.semanticSearch` is enabled and `AI` + `VECTORS` bindings are available, embeds the query via `@cf/google/embeddinggemma-2` (256d), queries Vectorize filtered by `user_id` (and `space_id` if given), and fuses rankings with weighted Reciprocal Rank Fusion (`k = 60`).
+- `recall(query, filters, limit)`: hybrid search (default) — runs SQLite FTS5 (`mk_memories_fts` + optionally `mk_doc_chunks_fts`) and, when `memokit.semanticSearch` is enabled and `AI` + `VECTORS` bindings are available, embeds the query via `@cf/google/embeddinggemma-2` (256d), queries Vectorize filtered by `user_id` (and `space_id` if given), and fuses rankings with weighted Reciprocal Rank Fusion (`k = 60`). Vectorize neighbours below cosine `0.35` are dropped before fusion, so a query that matches nothing returns nothing instead of unrelated memories.
 - `search(query, filters, limit)`: FTS5 keyword-only search (zero Workers AI / Vectorize usage).
 - **Scoring boost**: apply composite boost from `pinned` (+0.15), `importance`, `memory_type` salience (`decision`/`procedure` > `fact` > `preference` > `note`), and recency/access frequency (`decay_score`).
 - **Fallback**: if Workers AI or Vectorize fails or is not bound (local dev / tests / quota exceeded), silently fall back to FTS5 and return `mode: 'fts'` so recall never crashes.
@@ -295,5 +295,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-14 | JSONL export and import round-trip spaces, memories, documents, edges, and tombstones while skipping duplicates and respecting tombstones. |
 | TC-15 | Personal API keys under `/api/v1/memokit/*`: `read` key succeeds on GET/recall and gets 403 on writes; `write` key mutates own data; revoked key gets 401. |
 | TC-16 | Browser check: `/app`, detail drawer, `/app/spaces`, `/app/docs`, `/app/graph`, `/app/maintenance`, and `/app/api-keys` work cleanly at desktop width and 360 px. |
+| TC-17 | `recall` drops Vectorize neighbours below the `0.35` cosine floor, so a query unrelated to the stored memories returns `total: 0` rather than padding the list. |
 
 Plus: `bun run init-project --check`, `bun run check`, and `bun run test` pass.

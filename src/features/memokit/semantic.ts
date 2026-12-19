@@ -4,7 +4,7 @@ import { fail, isFailure, parseSearch, sha256, type Failure, type Hit, type Hits
 import { orphans, rebuildLinks } from './knowledge'
 import { searchFts, vectorHits } from './server'
 import { protect } from './privacy'
-import { documentText, vectorStore, type VectorStore } from './vectors'
+import { documentText, SEMANTIC_MIN_SCORE, vectorStore, type VectorStore } from './vectors'
 
 const BATCH_SIZE = 32
 const MAX_BATCHES = 10
@@ -135,10 +135,10 @@ export async function recall(ctx: RpcContext, uid: number, input: unknown): Prom
   if (!store || offset >= 50) return searchFts(ctx, uid, search)
   const safeQuery = protect(search.query!, getSetting(ctx.sql, 'memokit.privacyMode'))
   if (isFailure(safeQuery)) return searchFts(ctx, uid, search)
-  let matches: { id: string }[]
+  let matches: { id: string; score: number }[]
   try {
     const [queryVector] = await store.embed([safeQuery.value], 'query')
-    matches = await store.query(queryVector, uid, search.space_id, 50)
+    matches = (await store.query(queryVector, uid, search.space_id, 50)).filter(match => match.score >= SEMANTIC_MIN_SCORE)
   } catch {
     return searchFts(ctx, uid, search)
   }
