@@ -4,8 +4,12 @@ import { fail, isFailure, parseSearch, sha256, type Failure, type Hit, type Hits
 import { orphans, rebuildLinks } from './knowledge'
 import { searchFts, vectorHits } from './server'
 import { protect } from './privacy'
-import { documentText, SEMANTIC_MIN_SCORE, vectorStore, type VectorStore } from './vectors'
+import { documentText, vectorStore, type VectorStore } from './vectors'
 
+/** Vectorize returns its top-K neighbours, relevant or not; `memokit.semanticMinScore` drops the noise. */
+const TOP_K = 50
+/** Type, tag and pin filters run in SQLite after Vectorize answers, so a filtered query asks for more neighbours. */
+const FILTERED_TOP_K = 100
 const BATCH_SIZE = 32
 const MAX_BATCHES = 10
 const DAY = 86_400_000
@@ -138,7 +142,9 @@ export async function recall(ctx: RpcContext, uid: number, input: unknown): Prom
   let matches: { id: string; score: number }[]
   try {
     const [queryVector] = await store.embed([safeQuery.value], 'query')
-    matches = (await store.query(queryVector, uid, search.space_id, 50)).filter(match => match.score >= SEMANTIC_MIN_SCORE)
+    const floor = getSetting(ctx.sql, 'memokit.semanticMinScore')
+    const filtered = Boolean(search.memory_type || search.tag || search.pinned !== undefined)
+    matches = (await store.query(queryVector, uid, search.space_id, filtered ? FILTERED_TOP_K : TOP_K)).filter(match => match.score >= floor)
   } catch {
     return searchFts(ctx, uid, search)
   }
@@ -153,13 +159,18 @@ export async function recall(ctx: RpcContext, uid: number, input: unknown): Prom
   }
 }
 
-const salience: Record<Memory['memory_type'], number> = { decision: 1.08, procedure: 1.08, fact: 1, preference: 0.94, note: 0.88 }
+/**
+ * RRF scores of neighbouring ranks differ by roughly 1.6% near the top, and by about 15% between ranks 1 and 10.
+ * The boosts below only break ties: even a pinned, important decision gains about 3.5%, which moves it up two
+ * or three places and never past a clearly more relevant hit. A typical memory (importance 0.5, fact, fresh) scores exactly 1.
+ */
+const salience: Record<Memory['memory_type'], number> = { decision: 1.005, procedure: 1.005, fact: 1, preference: 0.9975, note: 0.995 }
 function hitBoost(hit: Hit): number {
   if (hit.entity_type !== 'memory') return 1
   const daysOld = Math.max(0, (Date.now() - Date.parse(hit.updated_at)) / DAY)
-  const recency = 0.85 + 0.15 * Math.exp(-daysOld / 180)
-  const access = 1 + Math.min(hit.access_count, 20) * 0.005
-  return (hit.pinned ? 1.15 : 1) * (0.9 + hit.importance * 0.2) * salience[hit.memory_type] * recency * access * (0.9 + hit.decay_score * 0.2)
+  const recency = 0.99 + 0.01 * Math.exp(-daysOld / 180)
+  const access = 1 + Math.min(hit.access_count, 20) * 0.0005
+  return (hit.pinned ? 1.02 : 1) * (0.99 + hit.importance * 0.02) * salience[hit.memory_type] * recency * access * (0.995 + hit.decay_score * 0.01)
 }
 function fuseRanked(fts: Hit[], vector: Hit[], limit: number): Hit[] {
   const scores = new Map<string, number>()

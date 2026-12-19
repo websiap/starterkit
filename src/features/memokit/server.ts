@@ -18,9 +18,15 @@ function find(sql: SqlStorage, uid: number, id: number) {
   return isId(id) ? sql.exec('SELECT * FROM mk_memories WHERE user_id=? AND id=?', uid, id).toArray()[0] : undefined
 }
 
+const DAY = 86_400_000
+
+/** An explicit read counts as an access at most once a day, so reading never costs more than one row write a day. `recall` never writes. */
 export function getMemory({ sql }: RpcContext, uid: number, id: number) {
-  const row = find(sql, uid, id)
-  if (!row) return null
+  const found = find(sql, uid, id)
+  if (!found) return null
+  const recent = Date.now() - Date.parse(String(found.last_accessed_at)) < DAY
+  const row = recent ? found : sql.exec('UPDATE mk_memories SET access_count=access_count+1,last_accessed_at=? WHERE id=? AND user_id=? RETURNING *',
+    new Date().toISOString(), id, uid).one()
   const documents = sql.exec<{slug: string; title: string}>(`SELECT d.slug,d.title FROM mk_documents d
     JOIN mk_doc_links l ON d.id=l.doc_id WHERE d.user_id=? AND l.memory_id=? ORDER BY d.title`, uid, id).toArray()
   return { ...memoryRow(row), documents }
@@ -102,11 +108,15 @@ export function forgetMemory({ sql, storage }: RpcContext, uid: number, id: numb
   return storage.transactionSync(() => {
     const row = find(sql, uid, id)
     if (!row) return missing()
-    if (reason === 'wrong') sql.exec(`INSERT OR IGNORE INTO mk_tombstones(user_id,normalized_hash,preview,created_at)
-      VALUES(?,?,?,?)`, uid, row.normalized_hash, String(row.content).slice(0, 160), new Date().toISOString())
+    let tombstone_id: number | undefined
+    if (reason === 'wrong') {
+      sql.exec(`INSERT OR IGNORE INTO mk_tombstones(user_id,normalized_hash,preview,created_at)
+        VALUES(?,?,?,?)`, uid, row.normalized_hash, String(row.content).slice(0, 160), new Date().toISOString())
+      tombstone_id = sql.exec<{ id: number }>('SELECT id FROM mk_tombstones WHERE user_id=? AND normalized_hash=?', uid, row.normalized_hash).one().id
+    }
     sql.exec('UPDATE mk_memories SET valid_to=NULL,superseded_by=NULL WHERE user_id=? AND superseded_by=?', uid, id)
     sql.exec('DELETE FROM mk_memories WHERE id=? AND user_id=?', id, uid)
-    return { deleted: true }
+    return tombstone_id === undefined ? { deleted: true } : { deleted: true, tombstone_id }
   })
 }
 
@@ -147,10 +157,17 @@ function conditions(uid: number, s: Search, doc = false) {
   return { where: where.join(' AND '), args }
 }
 
+// Question and filler words of Indonesian and English. Joined by OR they match nearly every memory and bury the real keywords.
+const STOPWORDS = new Set(`yang di ke dari dan atau untuk pada dengan ini itu apa siapa kapan bagaimana berapa kenapa mengapa dimana
+  ada adalah akan saya aku kami kita anda juga sudah belum tidak bukan bisa dapat agar supaya karena jika kalau saat lalu
+  the a an of to in on at for and or is are was were be what when where who how why did do does we i my our you your it that this about with from by`.split(/\s+/))
+
 function match(query: string) {
   // Treat user input as literal tokens, not FTS operators, column selectors or prefix syntax.
-  const words = query.match(/[\p{L}\p{N}\p{M}]+/gu) ?? []
-  return [...new Set(words)].map(word => `"${word}"`).join(' OR ')
+  const words = [...new Set(query.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [])]
+  // A query made only of filler words keeps them: matching on those beats matching nothing.
+  const keywords = words.filter(word => !STOPWORDS.has(word.toLowerCase()))
+  return (keywords.length ? keywords : words).map(word => `"${word}"`).join(' OR ')
 }
 
 export function listMemories({ sql }: RpcContext, uid: number, input: unknown = {}) {
@@ -202,16 +219,17 @@ export function searchFts(ctx: RpcContext, uid: number, input: unknown): Hits | 
   if (!tokens) return { items: [], total: 0, mode: 'fts' }
   const memory = conditions(uid, s)
   const args: SqlStorageValue[] = [tokens, ...memory.args]
-  let candidates = `SELECT 'm:'||m.id key,f.rank score FROM mk_memories_fts f JOIN mk_memories m ON m.id=f.rowid
+  // bm25 scores of two tables are not comparable (each has its own term statistics), so merge by position within each table.
+  let candidates = `SELECT 'm:'||m.id key,f.rank score,row_number() OVER (ORDER BY f.rank) pos FROM mk_memories_fts f JOIN mk_memories m ON m.id=f.rowid
     WHERE mk_memories_fts MATCH ? AND ${memory.where}`
   if (includeDocs(s)) {
     const doc = conditions(uid, s, true)
-    candidates += ` UNION ALL SELECT 'c:'||c.id key,f.rank score FROM ${chunkSource} JOIN mk_doc_chunks_fts f ON f.rowid=c.id
+    candidates += ` UNION ALL SELECT 'c:'||c.id key,f.rank score,row_number() OVER (ORDER BY f.rank) pos FROM ${chunkSource} JOIN mk_doc_chunks_fts f ON f.rowid=c.id
       WHERE mk_doc_chunks_fts MATCH ? AND ${doc.where}`
     args.push(tokens, ...doc.args)
   }
   const limit = s.limit ?? 20
-  const rows = ctx.sql.exec<{key: string; total: number}>(`SELECT key,count(*) OVER() total FROM (${candidates}) ORDER BY score,key LIMIT ? OFFSET ?`,
+  const rows = ctx.sql.exec<{key: string; total: number}>(`SELECT key,count(*) OVER() total FROM (${candidates}) ORDER BY pos,score,key LIMIT ? OFFSET ?`,
     ...args, limit, ((s.page ?? 1) - 1) * limit).toArray()
   const ids = rows.map(row => row.key)
   const byId = new Map(vectorHits(ctx, uid, s, ids).map(hit => [(hit.entity_type === 'memory' ? 'm:' : 'c:') + hit.id, hit]))

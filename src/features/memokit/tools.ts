@@ -75,11 +75,11 @@ export default {
     const parsed = parseMemory(input, true)
     return isId(id) && !isFailure(parsed) ? { id, input: parsed } : null
   }, (db, uid, args) => db.memokitUpdateMemory(uid, args.id, args.input)),
-  'memokit.forget': operation('write', 'Permanently delete a memory. Set reason to wrong to also block storing that value again.',
+  'memokit.forget': operation('write', 'Permanently delete a memory. Set reason to wrong to also block storing that value again; the result then carries tombstone_id, the id memokit.tombstone_remove takes to allow it again.',
     schema({ id, reason: { type: 'string', enum: ['wrong'] } }, ['id']),
     ({ id, reason }) => isId(id) && (reason === undefined || reason === 'wrong') ? { id, reason } : null,
     (db, uid, args) => db.memokitForgetMemory(uid, args.id, args.reason), destructive),
-  'memokit.tombstone_remove': operation('write', 'Remove a tombstone so its value may be remembered again.',
+  'memokit.tombstone_remove': operation('write', 'Remove a tombstone so its value may be remembered again. The id is the tombstone_id that memokit.forget returned.',
     byId, recordId, (db, uid, id) => db.memokitRemoveTombstone(uid, id), destructive),
   'memokit.space_list': operation('read', 'List your spaces.', empty, noArgs, (db, uid) => db.memokitListSpaces(uid)),
   'memokit.space_create': operation('write', 'Create a new personal space with a unique slug.',

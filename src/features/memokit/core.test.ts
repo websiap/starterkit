@@ -1,3 +1,5 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Hits, Memory, Tombstone } from './contract'
@@ -31,9 +33,28 @@ describe('TC-01 · personal memories', () => {
     expect((await search(cookie, { query: 'pagi' })).items).toEqual([])
     expect(await (await call(path, { cookie })).json()).toMatchObject({ content: 'Rapat malam', pinned: true })
     expect(await (await call(`${base}/stats`, { cookie: other })).json()).toMatchObject({ memories: 0 })
-    expect((await call(path, { cookie, method: 'DELETE' })).status).toBe(200)
+    const removed = await call(path, { cookie, method: 'DELETE' })
+    expect(removed.status).toBe(200)
+    expect(await removed.json()).toEqual({ deleted: true })
     expect((await call(path, { cookie })).status).toBe(404)
     expect((await search(cookie, { query: 'malam' })).items).toEqual([])
+  })
+
+  it('counts an explicit read as one access a day and never counts a search or recall', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const other = await accountSession(cookie)
+    const m = await create(cookie, { content: 'Catatan akses unik' })
+    const path = `${memories}/${m.id}`
+    expect(m).toMatchObject({ access_count: 0, last_accessed_at: null })
+    await search(cookie, { query: 'akses' }, 'search')
+    await search(cookie, { query: 'akses' }, 'recall')
+    expect(await (await call(path, { cookie })).json()).toMatchObject({ access_count: 1 })
+    expect(await (await call(path, { cookie })).json()).toMatchObject({ access_count: 1 })
+    expect((await call(path, { cookie: other })).status).toBe(404)
+    const db = env.DB.get(env.DB.idFromName('main'))
+    await runInDurableObject(db, (_, state) => state.storage.sql.exec('UPDATE mk_memories SET last_accessed_at=? WHERE id=?', new Date(Date.now() - 2 * 86_400_000).toISOString(), m.id))
+    expect(await (await call(path, { cookie })).json()).toMatchObject({ access_count: 2 })
+    expect((await search(cookie, { query: 'akses' }, 'recall')).items[0]).toMatchObject({ id: m.id, access_count: 2 })
   })
 
   it('rejects forged fields and invalid ranges without storing partial data', async () => {
@@ -67,7 +88,9 @@ it('TC-03 · blocks normalized repeats until the owner clears the tombstone, not
   const other = await accountSession(cookie)
   const wrong = await create(cookie, { content: 'Ｆakta   Keliru!' })
   const keep = await create(cookie, { content: 'Benar' })
-  expect((await call(`${memories}/${wrong.id}?reason=wrong`, { cookie, method: 'DELETE' })).status).toBe(200)
+  const forgotten = await call(`${memories}/${wrong.id}?reason=wrong`, { cookie, method: 'DELETE' })
+  expect(forgotten.status).toBe(200)
+  const { tombstone_id } = await forgotten.json<{ deleted: true; tombstone_id: number }>()
   const body = { content: 'fakta keliru.' }
   for (const method of ['POST', 'PATCH']) {
     const path = method === 'POST' ? memories : `${memories}/${keep.id}`
@@ -76,6 +99,7 @@ it('TC-03 · blocks normalized repeats until the owner clears the tombstone, not
   await create(other, body)
   const [t] = await (await call(`${base}/tombstones`, { cookie })).json<Tombstone[]>()
   expect(t.preview).toBe(wrong.content)
+  expect(t.id).toBe(tombstone_id)
   const path = `${base}/tombstones/${t.id}`
   expect((await call(path, { cookie: other, method: 'DELETE' })).status).toBe(404)
   expect((await call(path, { cookie, method: 'DELETE' })).status).toBe(200)

@@ -151,7 +151,7 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 **Screens**: `/app` (Memori list + quick remember bar + search), Detail drawer (`?view=<id>`) with inline edit, pin, tags, edges, and history; `/app/tombstones` (Daftar Tolak).
 
 **Actions**:
-- Create memory (`remember`), partial update (`update`), pin/unpin, forget (`delete` or `forget --reason wrong` which also inserts a tombstone), list tombstones, remove tombstone.
+- Create memory (`remember`), partial update (`update`), pin/unpin, forget (`delete` or `forget --reason wrong` which also inserts a tombstone and returns its `tombstone_id`, the id `tombstone_remove` takes), list tombstones, remove tombstone.
 
 **Rules & Indonesian error messages**:
 - Empty or oversized content (>10,000 chars): `Isi memori wajib diisi dan maksimal 10.000 karakter.`
@@ -169,11 +169,11 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 **Screens**: Search bar on `/app` (with mode indicator: *Hibrida* vs *Kata kunci*, filters by space, type, tag, pinned, and optional `at` timestamp).
 
 **Actions**:
-- `recall(query, filters, limit)`: hybrid search (default) — runs SQLite FTS5 (`mk_memories_fts` + optionally `mk_doc_chunks_fts`) and, when `memokit.semanticSearch` is enabled and `AI` + `VECTORS` bindings are available, embeds the query via `@cf/google/embeddinggemma-2` (256d), queries Vectorize filtered by `user_id` (and `space_id` if given), and fuses rankings with weighted Reciprocal Rank Fusion (`k = 60`). Vectorize neighbours below cosine `0.35` are dropped before fusion, so a query that matches nothing returns nothing instead of unrelated memories.
-- `search(query, filters, limit)`: FTS5 keyword-only search (zero Workers AI / Vectorize usage).
-- **Scoring boost**: apply composite boost from `pinned` (+0.15), `importance`, `memory_type` salience (`decision`/`procedure` > `fact` > `preference` > `note`), and recency/access frequency (`decay_score`).
+- `recall(query, filters, limit)`: hybrid search (default) — runs SQLite FTS5 (`mk_memories_fts` + optionally `mk_doc_chunks_fts`) and, when `memokit.semanticSearch` is enabled and `AI` + `VECTORS` bindings are available, embeds the query via `@cf/google/embeddinggemma-2` (256d), queries Vectorize filtered by `user_id` (and `space_id` if given), and fuses rankings with weighted Reciprocal Rank Fusion (`k = 60`). Vectorize neighbours below the admin setting `memokit.semanticMinScore` (cosine, default `0.5`) are dropped before fusion, so a query that matches nothing returns nothing instead of unrelated memories. The score cannot be measured offline, so the owner tunes it: raise it when unrelated queries still return hits, lower it when correct paraphrases vanish. Vectorize filters only by `user_id` and `space_id`; type, tag, and pin filters run in SQLite on the returned neighbours, so a filtered query asks for 100 neighbours instead of 50. Filtering inside the index would need Vectorize metadata indexes and a re-sync.
+- `search(query, filters, limit)`: FTS5 keyword-only search (zero Workers AI / Vectorize usage). Filler words (`yang`, `kapan`, `the`, `what`, ...) are left out of the keyword query unless the query is nothing else, and memory and document hits are merged by position within each table, because bm25 scores of two tables are not comparable.
+- **Scoring boost**: a composite from `pinned` (+2%), `importance`, `memory_type` salience (`decision`/`procedure` > `fact` > `preference` > `note`), recency, access frequency, and `decay_score`. It only breaks ties: RRF scores of neighbouring ranks differ by about 1.6%, and even a pinned, important decision gains about 3.5%, so a boost never lifts a memory past a clearly more relevant one.
 - **Fallback**: if Workers AI or Vectorize fails or is not bound (local dev / tests / quota exceeded), silently fall back to FTS5 and return `mode: 'fts'` so recall never crashes.
-- **Access tracking**: `recall` does not write to SQLite on every read (Free-Plan write discipline and backup-lock friendliness); `access_count` / `last_accessed_at` updates are optional or batched/throttled (at most once per memory per 24h on explicit `get`).
+- **Access tracking**: `recall` does not write to SQLite on every read (Free-Plan write discipline and backup-lock friendliness); `access_count` / `last_accessed_at` rise only on an explicit `get` (API, MCP, or the detail drawer), at most once per memory per 24h, so `get` is a write method.
 
 **Rules & Indonesian error messages**:
 - Empty query on `recall`/`search` (max 500 chars): `Kata kunci pencarian wajib diisi (maksimal 500 karakter).`
@@ -295,6 +295,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-14 | JSONL export and import round-trip spaces, memories, documents, edges, and tombstones while skipping duplicates and respecting tombstones. |
 | TC-15 | Personal API keys under `/api/v1/memokit/*`: `read` key succeeds on GET/recall and gets 403 on writes; `write` key mutates own data; revoked key gets 401. |
 | TC-16 | Browser check: `/app`, detail drawer, `/app/spaces`, `/app/docs`, `/app/graph`, `/app/maintenance`, and `/app/api-keys` work cleanly at desktop width and 360 px. |
-| TC-17 | `recall` drops Vectorize neighbours below the `0.35` cosine floor, so a query unrelated to the stored memories returns `total: 0` rather than padding the list. |
+| TC-17 | `recall` drops Vectorize neighbours below the `memokit.semanticMinScore` cosine floor (default `0.5`, admin-tunable), so a query unrelated to the stored memories returns `total: 0` rather than padding the list. |
 
 Plus: `bun run init-project --check`, `bun run check`, and `bun run test` pass.

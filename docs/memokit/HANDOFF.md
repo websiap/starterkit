@@ -2,18 +2,24 @@
 
 ## Where the work stands (2026-12-19)
 
-- `usecase/memokit` is on `origin` and includes starter `1f22652` (coding-agent OAuth, manual MCP access tokens). Phases 0–5 and the release steps in [PLAN.md](PLAN.md) are complete.
-- Remote tags: `memokit/v0.1.2` at `7374658` (current), `memokit/v0.1.1` at `c34ee67`, `memokit/v0.1.0` at `752414d`. Release run [50429246460](https://github.com/websiap/starterkit/actions/runs/50429246460) passed and uploaded the installer to R2.
-- The Websiap catalog shows Memokit (`notebook-pen`) with `offered_version` `0.1.2` and tags `pribadi`, `developer`, `ai`, `api-otomasi`. `follow_latest` is true, the owner's own setting; saving a release writes it explicitly, so pass the owner's value when saving.
-- v0.1.2 adds the similarity floor: `recall` drops Vectorize neighbours below cosine `0.35` (`SEMANTIC_MIN_SCORE`) before RRF, so an unrelated query returns no memories instead of every memory (TC-17). The full suite passed: 671 tests, 24 skipped.
-- The installed instance (`https://test-memokit.websiap-dev.workers.dev`) still runs the build from before the floor, so it will keep padding results until it is reinstalled from the catalog. Its database was emptied of all probe data.
-- Local checks on the released commit: `init-project --check`, `tsc`, full tests, installer smoke test, ZIP checksum, and `release.json` metadata. No Worker deployment.
+- Released and on `origin`: `usecase/memokit` at `394e38e` with tags `memokit/v0.1.0`, `v0.1.1`, and `v0.1.2` (`7374658`). The catalog offers `0.1.2`.
+- **Uncommitted, unreleased (planned `v0.1.3`)**: fixes from a comprehensive MCP test of an installed v0.1.2 instance (`test2-memokit`). Changed files: `semantic.ts`, `server.ts`, `plugin.ts`, `settings.ts`, `vectors.ts`, `tools.ts`, the memokit tests, and `SPEC.md`/`PLAN.md`. `bun run check`, `init-project --check`, and the full suite pass (677 tests, 24 skipped). Nothing is committed, tagged, or deployed.
+- What the test found and what changed:
+  - The `0.35` floor filtered nothing (unrelated queries returned 50+ hits). The floor is now the admin setting `memokit.semanticMinScore`, default `0.5`. **The right value is unmeasured**: the server returns no scores and nothing was run against the Cloudflare account.
+  - Boosts (pin, salience, importance, recency) outranked more relevant hits. They are now tie-breakers: a pinned, important decision gains about 3.5%.
+  - Type, tag, and pin filters ran after Vectorize's top 50. Filtered recalls now ask for 100. Filtering inside the index still needs Vectorize metadata indexes and a re-sync.
+  - `get` now counts an access at most once a day (`memokitGetMemory` is a write method). `recall` still never writes; that is the SPEC, so `access_count` stays 0 after recall.
+  - `forget` with `reason: wrong` returns `tombstone_id`; `memokit.tombstone_remove` takes that id.
+  - Keyword search skips filler words and merges memory and document hits by position within each table.
+- The test data is still on the `test2-memokit` instance: 72 memories (tag `eval-vektor`), the document `eval-panduan-onboarding`, and the space `eval-sandbox`. MCP has no tool to delete a document or space; use the web UI.
 
 ## Next
 
-- No open MVP or release steps. The **Later** ideas are not in v0.1.2.
-- Expected next work, not requested yet: watch a fresh install of v0.1.2 for two things the live probe exposed — whether the `0.35` floor is too strict on real paraphrases (raise or lower `SEMANTIC_MIN_SCORE` in `vectors.ts`), and whether the roughly one-minute gap before a new memory is vector-searchable matters in practice.
-- Raising semver: sync, verify, tag `<project>/v<version>`, wait for the release workflow, then save the catalog release with `offered_version` and the owner's `follow_latest`.
+- Commit and release `v0.1.3` when the owner asks, then reinstall the instance from the catalog. The 36-query run (corpus and queries are in the earlier session transcript) gave a baseline on v0.1.2: rank 1 for 21 of 36 answerable queries (58%), top 3 for 83%, top 5 for 92%, MRR 0.72.
+- After reinstalling, calibrate `memokit.semanticMinScore` in admin settings: unrelated queries ("cara menyetel gitar akustik") must return `total` 0 while paraphrases still return their memory. Consider returning the similarity in `recall` hits if tuning by trial is too slow.
+- Still open from the test: paraphrase queries over documents are weak (1 of 3 at rank 1), and the document prefix (`title: none | text:`) for memories was never A/B tested.
+- Not testable over MCP: user isolation (TC-01), backup of vector tables (TC-12), dream cycle, JSONL, API keys, and the UI (TC-13 to TC-16).
+- Raising semver: sync, verify, tag `<project>/v<version>`, wait for the release workflow, then save the catalog release with `offered_version` and the owner's `follow_latest` (true today).
 
 ## What exists
 

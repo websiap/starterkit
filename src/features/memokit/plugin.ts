@@ -14,7 +14,7 @@ const plugin = definePlugin({
   afterWrite: semantic.afterWrite,
   rpc: {
     memokitListMemories: read(memory.listMemories),
-    memokitGetMemory: read(memory.getMemory),
+    memokitGetMemory: write(memory.getMemory),
     memokitCreateMemory: write(memory.createMemory),
     memokitUpdateMemory: write(memory.updateMemory),
     memokitForgetMemory: write(memory.forgetMemory),

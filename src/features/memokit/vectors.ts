@@ -2,9 +2,6 @@ import { getSetting } from '@/features/settings/read'
 
 export const EMBEDDING_MODEL = '@cf/google/embeddinggemma-2'
 export const SEMANTIC_DIMENSIONS = 256
-/** Vectorize always returns its top-K neighbours, relevant or not; below this cosine score a match is noise. */
-export const SEMANTIC_MIN_SCORE = 0.35
-
 type VectorMatch = { id: string; score: number }
 export type VectorInput = { id: string; values: number[]; user_id: number; space_id: number | null; entity_type: 'memory' | 'chunk'; entity_id: number }
 export type VectorStore = {
