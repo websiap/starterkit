@@ -196,6 +196,23 @@ describe('/mcp tools', () => {
     expect((await (await call('/api/notes', { cookie: alice })).json<ListPage<NoteSummary>>()).total).toBe(0)
   })
 
+  notesIt('enforces manual token scopes at the real MCP endpoint', async () => {
+    const { admin, alice } = await mcpWorld()
+    await saveMcp(admin, { 'mcp.allowedClients': ['coding-agent'] })
+    const create = async (scope: string) => {
+      const response = await call('/api/mcp/connections', { method: 'POST', cookie: alice, body: { scope } })
+      expect(response.status).toBe(201)
+      return (await response.json<{ token: string }>()).token
+    }
+    const read = await create('mcp:read')
+    const both = await create('mcp:read mcp:write')
+    const listed = await (await mcp(read, rpc(1, 'tools/list'))).json<Reply>()
+    expect(listed.result!.tools!.map(item => item.name)).toEqual(['auth.me', 'notes.get', 'notes.list'])
+    expect((await mcp(read, rpc(1, 'tools/call', { name: 'notes.create', arguments: draft }))).status).toBe(403)
+    const note = await data<Note>(both, 'notes.create', draft)
+    expect(await data<Note>(read, 'notes.get', { id: note.id })).toMatchObject({ id: note.id, title: draft.title })
+  })
+
   it('answers an unknown tool, and one the account may not use, as a protocol error', async () => {
     const { aliceId } = await world()
     const { accessToken } = await issue(aliceId, BOTH)
