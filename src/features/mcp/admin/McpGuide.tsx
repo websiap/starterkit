@@ -83,6 +83,8 @@ export default function McpGuide({ settings, off, baseUrlEdit, onUseBaseUrl }: {
     <div className="space-y-2 text-muted-foreground">
       <p><span className="font-medium text-foreground">{t('Menjeda.')}</span> {t('Matikan "Aktifkan MCP" lalu simpan. Semua akses berhenti, tetapi koneksi tetap tersimpan dan berlaku lagi saat Anda mengaktifkannya kembali.')}</p>
       <p><span className="font-medium text-foreground">{t('Memutus.')}</span> {t('"Cabut semua koneksi" mengakhiri setiap koneksi semua pengguna secara permanen. Pengguna harus menyetujui ulang dari awal. Mengubah URL dasar atau daftar klien juga memutus semuanya.')}</p>
+      <p><span className="font-medium text-foreground">{t('Coding agent.')}</span> {t('Pilih Coding agent di daftar klien yang diizinkan untuk mengaktifkan koneksi OAuth dan token akses manual.')}</p>
+      <p><span className="font-medium text-foreground">{t('Token akses manual.')}</span> {t('Jika Coding agent diizinkan, pengguna dapat membuat token di halaman Koneksi MCP. Token berlaku 30 hari, tidak dapat diperbarui, dan dapat dicabut. Jaga token seperti kata sandi.')}</p>
       <p><span className="font-medium text-foreground">{t('Izin tulis.')}</span> {t('Aplikasi AI yang diberi izin tulis dapat membuat, mengubah, dan menghapus catatan pengguna, termasuk menerbitkannya. Hak akses akun pengguna tetap berlaku, dan pengaturan, kata sandi, peran, serta backup tidak bisa diubah lewat MCP.')}</p>
     </div>
 

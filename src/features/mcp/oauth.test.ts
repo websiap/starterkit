@@ -669,3 +669,116 @@ describe('a client that registers itself (Gemini)', () => {
     expect((await authorize(world, world.alice, query(challenge, { client_id: GEMINI, redirect_uri: RELAY }))).status).toBe(400)
   })
 })
+describe('coding-agent native OAuth registration', () => {
+  const register = (world: Setup, redirect: string, extra: Record<string, unknown> = {}) =>
+    call('/oauth/register', { method: 'POST', body: { redirect_uris: [redirect], ...extra }, ip: world.ip })
+
+  async function enable(world: Setup) {
+    await saveMcp(world.admin, { 'mcp.allowedClients': ['claude', 'coding-agent'] })
+  }
+
+  it('deduplicates ephemeral loopback registrations and completes a PKCE grant', async () => {
+    const world = await setup()
+    await enable(world)
+    const uri = 'http://localhost:49152/callback'
+    const response = await register(world, uri, { client_name: 'ignored', token_endpoint_auth_method: 'none' })
+    expect(response.status).toBe(201)
+    const registration = await response.json<{ client_id: string; client_name: string }>()
+    expect(registration.client_id).toMatch(/^mcp_native_[A-Za-z0-9_-]{43}$/)
+    expect(registration.client_name).toBe('Coding agent')
+    expect(await (await register(world, 'http://localhost:63821/callback')).json()).toMatchObject({ client_id: registration.client_id })
+
+    const { verifier, challenge } = await pkce()
+    const callback = 'http://localhost:49152/callback'
+    const page = await authorize(world, world.alice, query(challenge, { client_id: registration.client_id, redirect_uri: callback }))
+    expect(page.status, await page.clone().text()).toBe(200)
+    expect(await page.clone().text()).toContain('Coding agent')
+    const decision = await formPost('/oauth/authorize', { nonce: await nonceOf(page), decision: 'approve' }, { cookie: world.alice, ip: world.ip })
+    expect(decision.status).toBe(303)
+    const redirect = location(decision)
+    const code = redirect.searchParams.get('code') ?? ''
+    const responseToken = await exchange(world, { ...tokenFields({ code, verifier }, { client_id: registration.client_id, redirect_uri: callback }) })
+    expect(responseToken.status).toBe(200)
+    const tokens = await responseToken.json<Tokens>()
+    expect(await authenticate(tokens.access_token)).toMatchObject({ ok: true, user: { id: world.aliceId }, scopes: ['mcp:read'] })
+    const renewed = await exchange(world, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: registration.client_id })
+    expect(renewed.status).toBe(200)
+    expect(await authenticate((await renewed.json<Tokens>()).access_token)).toMatchObject({ ok: true, user: { id: world.aliceId } })
+  })
+
+  it.each(['https://claude.ai/oauth/claude-code-client-metadata', 'https://chatgpt.com/oauth/codex/client.json'])('accepts the pinned native client %s only when enabled', async client_id => {
+    const world = await setup()
+    const { challenge } = await pkce()
+    const redirect_uri = 'http://127.0.0.1:55023/callback'
+    expect((await authorize(world, world.alice, query(challenge, { client_id, redirect_uri }))).status).toBe(400)
+    await enable(world)
+    const flow = await approve(world, world.alice, { client_id, redirect_uri })
+    const token = await exchange(world, tokenFields(flow, { client_id, redirect_uri }))
+    expect(token.status).toBe(200)
+    expect(await authenticate((await token.json<Tokens>()).access_token)).toMatchObject({ ok: true, user: { id: world.aliceId } })
+    for (const uri of ['http://localhost:1255/oauth/callback', 'http://[::1]:3456/callback', 'https://vscode.dev/redirect']) {
+      expect((await authorize(world, world.alice, query(challenge, { client_id, redirect_uri: uri }))).status).toBe(400)
+    }
+  })
+
+  it('keeps registered hosts and paths exact, and binds the code to the actual ephemeral port', async () => {
+    const world = await setup()
+    await enable(world)
+    const redirect_uri = 'http://127.0.0.1:54321/oauth/callback'
+    const { client_id } = await (await register(world, redirect_uri)).json<{ client_id: string }>()
+    const { challenge } = await pkce()
+    for (const uri of ['http://localhost:54321/oauth/callback', 'http://127.0.0.1:54321/callback', 'https://vscode.dev/redirect']) {
+      const response = await authorize(world, world.alice, query(challenge, { client_id, redirect_uri: uri }))
+      expect(response.status).toBe(400)
+      expect(response.headers.get('location')).toBeNull()
+    }
+    const actual = 'http://127.0.0.1:62341/oauth/callback'
+    const flow = await approve(world, world.alice, { client_id, redirect_uri: actual })
+    expect((await exchange(world, tokenFields(flow, { client_id, redirect_uri }))).status).toBe(400)
+    const next = await approve(world, world.alice, { client_id, redirect_uri: actual })
+    expect((await exchange(world, tokenFields(next, { client_id, redirect_uri: actual }))).status).toBe(200)
+    await inMain(state => state.storage.sql.exec('UPDATE mcp_native_clients SET expires_at = 0 WHERE client_id = ?', client_id))
+    expect((await authorize(world, world.alice, query(challenge, { client_id, redirect_uri: actual }))).status).toBe(400)
+  })
+
+  it('limits the registration table, deduplicates existing clients and reclaims expired registrations', async () => {
+    const world = await setup()
+    await enable(world)
+    const uri = 'http://localhost:12345/callback'
+    expect((await register(world, uri)).status).toBe(201)
+    await inMain(state => {
+      for (let i = 0; i < 999; i++) state.storage.sql.exec('INSERT INTO mcp_native_clients VALUES (?, ?, ?)', `test-${i}`, '[]', Date.now() + 60_000)
+    })
+    expect((await register(world, 'http://localhost:12346/callback')).status).toBe(201)
+    expect((await register(world, 'http://localhost:12345/other')).status).toBe(429)
+    await inMain(state => state.storage.sql.exec('UPDATE mcp_native_clients SET expires_at = 0 WHERE client_id = ?', 'test-0'))
+    expect((await register(world, 'http://localhost:12345/other')).status).toBe(201)
+  })
+
+  it.each([
+    'http://127.1/callback',
+    'http://0x7f000001/callback',
+    'http://localhost:0/callback',
+    'http://user@localhost/callback',
+    'http://localhost/callback?',
+    'http://localhost\\@evil.test/callback',
+    'http://localhost/foo/../callback',
+    'https://evil.test/callback',
+  ])('rejects unapproved native redirect %s', async (uri) => {
+    const world = await setup()
+    await enable(world)
+    const response = await register(world, uri)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: 'invalid_redirect_uri' })
+    expect(await rows('mcp_native_clients')).toBe(0)
+  })
+
+  it('refuses unsupported OAuth authentication methods and never redirects an unregistered callback', async () => {
+    const world = await setup()
+    await enable(world)
+    expect((await register(world, 'http://localhost:34567/callback', { token_endpoint_auth_method: 'client_secret_basic' })).status).toBe(400)
+    const { challenge } = await pkce()
+    const result = await authorize(world, world.alice, query(challenge, { client_id: `mcp_native_${'A'.repeat(43)}`, redirect_uri: 'http://localhost:34567/callback' }))
+    expect(result.status).toBe(400)
+  })
+})

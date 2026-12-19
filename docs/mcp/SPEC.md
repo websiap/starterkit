@@ -20,13 +20,14 @@ MCP is a transport for existing application capabilities, not a second backend o
 - Global admin enable switch (pause), who may connect (every user or admins only), canonical public URL, allowed-client selection, admin "revoke all connections".
 - Self-service connection list and revoke at `/app/mcp`.
 - Tests for data ownership, live authorization, token lifecycle, backups and downstream plugin discovery.
+- Coding-agent access (approved 2026-12-19): native OAuth clients and manually generated Bearer access tokens (sections 7.2 and 7.4).
 
 ### 2.2 Deferred until a concrete need
 
 Each item below is a later, separate change; none is built speculatively.
 
 - More tools (`auth.updateProfile`, `auth.listUsers`, `auth.userStats`, project tools).
-- The second registration mechanism (CIMD or DCR, whichever Task 1 did not pick) and the second protocol revision.
+- The second protocol revision.
 - Project-defined client policies (`src/project/mcp.ts`): added on `main` as a slot only when a project needs a client the presets lack.
 - A durable audit table of tool calls (the MVP logs to the Worker log).
 
@@ -152,8 +153,8 @@ The application is its own authorization and resource server, using the existing
 | POST `/oauth/authorize` | Same-origin consent submission bound to user, session and request |
 | POST `/oauth/token` | Form-encoded code exchange or refresh; no cookies |
 | POST `/oauth/revoke` | Form-encoded revocation; RFC 7009 non-disclosing |
-| POST `/oauth/register` | JSON registration for a preset that registers itself (Gemini, 7.2); stateless; 404 unless such a preset is allowed |
-| GET `/api/mcp/connections`, DELETE `/api/mcp/connections/:id` | Session-authenticated self-service; DELETE same-origin |
+| POST `/oauth/register` | JSON registration for Gemini and coding agents; 404 unless one is enabled (7.2) |
+| GET or POST `/api/mcp/connections`, DELETE `/api/mcp/connections/:id` | Session-authenticated self-service; POST creates a manual token, DELETE revokes; writes same-origin |
 | POST `/api/admin/mcp/revoke-all` | Admin: revoke every grant and pending authorization |
 
 Authorization requests need `response_type=code`, `code_challenge_method=S256`, explicit scopes, the exact registered redirect URI and `resource=<canonical origin>/mcp`. The one-time code is bound to user, client, redirect URI, resource, scopes, PKCE challenge and expiry. Return `iss`; preserve `state`. An invalid client or redirect renders a local error, never a redirect to the untrusted URI.
@@ -164,13 +165,19 @@ The canonical base URL is an admin setting, never derived from Host or forwarded
 
 `features/mcp/clients.ts` holds reviewed presets. Each preset names exact client identifiers or CIMD URLs, exact redirect URIs (a native loopback port range only where the preset says so) and optional browser origins. The admin selects enabled presets in settings; no client is trusted by default. Claude and ChatGPT presets use URLs verified from current primary documentation in Task 1, never guesses. A development-only loopback preset serves the local Inspector.
 
-**Chosen mechanism (confirmed by the user): CIMD.** All three targets support both; CIMD needs no registration endpoint or client table. Reviewed presets (Task 1 evidence, PLAN execution log): Claude `https://claude.ai/oauth/mcp-oauth-client-metadata` with redirect `https://claude.ai/api/mcp/auth_callback`; ChatGPT `https://chatgpt.com/oauth/client.json` with redirect `https://chatgpt.com/connector_platform_oauth_redirect`; optional Claude Code `https://claude.ai/oauth/claude-code-client-metadata` (loopback `localhost`/`127.0.0.1` `/callback`, port ignored); the development-only Inspector preset is a static client (never fetched) with `http://127.0.0.1:6274/oauth/callback` and `http://127.0.0.1:6276/oauth/callback`. Authorization-server metadata must advertise `client_id_metadata_document_supported: true`, `"none"` in `token_endpoint_auth_methods_supported`, `code_challenge_methods_supported: ["S256"]` and `authorization_response_iss_parameter_supported: true`. Restricted DCR stays described below only as the rejected fallback; add it only if a real client fails with CIMD and the user asks.
+**Original mechanism (confirmed by the user): pinned CIMD.** Task 1 chose Claude `https://claude.ai/oauth/mcp-oauth-client-metadata` with redirect `https://claude.ai/api/mcp/auth_callback`; ChatGPT `https://chatgpt.com/oauth/client.json` with redirect `https://chatgpt.com/connector_platform_oauth_redirect`; and the local Inspector static client (`mcp-inspector-dev`, callbacks `http://127.0.0.1:6274/oauth/callback` and `http://127.0.0.1:6276/oauth/callback`). The server advertises `client_id_metadata_document_supported: true`, `token_endpoint_auth_methods_supported: ["none"]`, `code_challenge_methods_supported: ["S256"]` and `authorization_response_iss_parameter_supported: true`. Restricted DCR was added for Gemini and later coding agents, as described below.
 
 The two mechanisms:
 
-- **CIMD**: the preset is the registration. **The server does not fetch the client's metadata document** (decided in Task 4): the preset already pins the exact `client_id` and redirect URIs, so a fetched document could only repeat them or disagree, and fetching would add an outbound request, a cache table and a timeout for no gain. A request is accepted only for an allowed preset's exact `client_id` and one of its exact redirect URIs. (If a client ever needs values the preset lacks, add them to the preset after checking its published document.)
+- **CIMD**: reviewed presets pin the known metadata URL and authorized callback(s). The server does not fetch metadata documents; native pinned clients may vary the loopback port, not the host or path. Unknown metadata URLs require a separately supported registration mechanism or a manual token.
 - **Restricted DCR**: public clients only (`token_endpoint_auth_method=none`, `authorization_code` + `refresh_token`); every submitted redirect must match an enabled preset; match the actual redirect again at authorization and exchange. Client names are untrusted labels. Consent never auto-approves a registered client.
 - **Gemini (added after Task 7, user decision; proven by hand in ahwal-pb):** Gemini registers itself with DCR and then uses a per-user path on Google's OAuth relay, so it has no CIMD document and no fixed redirect URI. Its preset (`gemini`, fixed `client_id` `gemini`) has `dynamic: true` and `redirectPatterns` (the six patterns Google documents: `https://oauth-redirect[-sandbox|-test].googleusercontent.com/{r,a}/<id>`, no query string). `POST /oauth/register` is **stateless**: it stores nothing and returns the preset's fixed `client_id`, `token_endpoint_auth_method: none`, and the submitted URIs, when 1 to 6 URIs all match one allowed dynamic preset; otherwise `invalid_redirect_uri`. The client's name and requested auth method are ignored (consent names the preset). It shares the per-IP ceiling, takes JSON up to 16 KiB, and exists only while an admin has allowed such a preset: the metadata document advertises `registration_endpoint` only then, and the endpoint answers 404 otherwise. What protects the flow is not the registration but the checks that stay: the preset must be allowed, and `parseAuthorize` and the consent decision both match the redirect against the preset again. Because no row is stored there is no registration table and no client cap. Every Gemini user shares one `client_id`, which is fine for a public client with PKCE; a grant is per user. Claude and ChatGPT are unchanged.
+
+**Coding agents (approved 2026-12-19).** Add one opt-in `coding-agent` choice to `mcp.allowedClients`. It covers pinned native CIMD identifiers for Claude Code (`https://claude.ai/oauth/claude-code-client-metadata`) and Codex (`https://chatgpt.com/oauth/codex/client.json`), with HTTP `/callback` at `localhost` or `127.0.0.1`, any valid port. Other clients can use DCR, or the manual token option. No arbitrary external metadata fetch.
+
+- DCR for public coding agents accepts canonical HTTP loopback URLs (`localhost`, `127.0.0.1`, `[::1]`), with no credentials, query or fragment, and reviewed exact HTTPS relays for VS Code and Cursor. Register the submitted callbacks; ignore the port (not host or path) for native callbacks, per RFC 8252. At exchange compare the exact redirect used at authorization, including port. Reject unknown external hosts and confidential-client authentication methods. Client-supplied names are not identities; consent and connections name DCR clients "Coding agent".
+- Store deduplicated DCR registrations in `mcp_native_clients` (rowless, up to 1,000 rows, 90-day registration lifetime, prune expired rows on registration). Expiration requires re-registration for new authorizations; issued grants retain their own expiry and revocation policy. Existing IP and pending limits apply. No outbound requests during registration. DCR is advertised when Gemini or coding agents are enabled.
+- The existing hosted presets retain their restrictions. Agents without compatible automatic OAuth can use the manual token option if they support Streamable HTTP and Bearer authorization. Verify real-client compatibility separately.
 
 Remote logos are never fetched or rendered; metadata is shown as text.
 
@@ -205,6 +212,12 @@ Because the configuration fingerprint covers the whole allowed-client list, addi
 
 A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters change) also changes the user fingerprint; this is rare and fails safe (the user reconnects). A mismatched fingerprint makes the grant unusable; the next write-path touch (refresh, revoke, pruning) marks it revoked. All checks run when the token is used (section 4.3), with the one-round-trip window stated there.
 
+### 7.4 Manual access tokens
+
+- A signed-in eligible account may create a token in `/app/mcp` only while the coding-agent option is enabled. Use an existing grant with internal client ID `mcp-manual`, one opaque access token with the same hash storage, and no refresh token. This ID is not an OAuth client.
+- User chooses read-only (default) or read and write. The token expires after 30 days, with no earlier idle expiry. It counts toward the same ten-grant cap. Account, role, password, settings binding, MCP toggle, backup and per-user call limits match OAuth.
+- `POST /api/mcp/connections` requires a same-origin eligible session. It returns the token once in a no-store response. The browser displays it once with a copy button and Bearer header instructions. No token in listings, URLs, logs or persistent browser storage. Existing individual and admin revoke-all controls apply.
+
 ## 8. Settings
 
 `features/mcp/settings.ts` declares `mcp.enabled` (false), `mcp.access` (`user`: every active account; `admin`: admins only; public, so the browser can hide the sidebar entry), `mcp.baseUrl` (empty) and `mcp.allowedClients` (empty multiselect). Validation of each value uses the existing per-setting validation. The combination "enabled without a valid URL or client" is not rejected at save time (that would need a new settings hook); instead MCP fails closed at runtime and the settings guide shows an Indonesian warning while it is misconfigured. Project overrides change defaults or visibility as for any setting.
@@ -217,7 +230,7 @@ New migrations are append-only and prefixed `mcp_`. Use foreign keys, indexes, e
 
 | Table | Contents |
 |---|---|
-| Clients | Not built: the presets are the registration and nothing is fetched or cached (7.2) |
+| Native client registrations (`mcp_native_clients`) | Registered client ID, exact callback list with native ports normalized, expiry (7.2); other presets need no table |
 | Consent requests (`mcp_consents`) | Hashed nonce, user, browser-session hash, client, redirect, scopes, `state`, PKCE challenge, expiry |
 | Codes (`mcp_codes`) | Hash, user, client, redirect, resource, scopes, PKCE challenge, expiry |
 | Grants | User, client, resource, scopes, configuration fingerprint, user fingerprint, created/idle/absolute expiry, `revoked_at`, `last_refreshed_at` |
@@ -226,16 +239,16 @@ New migrations are append-only and prefixed `mcp_`. Use foreign keys, indexes, e
 
 All of these are `rowlessTables`: restoring a backup never restores delegations or operational identities.
 
-Rate limits live in memory in the `Db` instance (it is the only instance): bounded maps with time windows, discarded on restart. Initial ceilings (constants): per client IP per minute, 10 registrations and 30 authorize/token attempts; per user, 60 MCP calls per minute. The IP comes only from Cloudflare's `CF-Connecting-IP`; maps have a fixed maximum size and evict oldest entries, so attacker-chosen values cannot grow memory without bound. A restart resets counters; this is accepted for abuse throttling. Row caps are checked in the same transaction as the insert: 10 active grants per user, 50 live dynamic clients, 200 pending consents/codes.
+Rate limits live in memory in the `Db` instance: bounded maps with time windows, discarded on restart. Ceilings: 30 OAuth requests per client IP per minute, including registration; 60 MCP calls per user per minute. The IP comes only from Cloudflare's `CF-Connecting-IP`; maps have a fixed maximum size and evict oldest entries. Row caps: 10 active grants per user, 1,000 native client registrations, 200 pending consents/codes.
 
-MCP reads write nothing: no admission row, no last-use update. "Last used" in the connections page is `last_refreshed_at` (accurate to the 15-minute access-token lifetime). MVP activity record is the Worker log only: one structured line per tool call (grant ID, user ID, tool ID, outcome code, duration), never arguments, results or tokens. A durable audit table is deferred (section 2.2); if added later it is a separate write after the operation, not part of its transaction.
+MCP reads write nothing: no admission row, no last-use update. The connections page shows `last_refreshed_at` for OAuth grants only. Activity is recorded in the Worker log: one structured line per tool call (grant ID, user ID, tool ID, outcome code, duration), never arguments, results or tokens. A durable audit table is deferred (section 2.2).
 
 ## 10. User surfaces
 
 Use existing UI patterns; no new shell.
 
 - Admin Settings: MCP toggle, canonical URL, allowed presets, endpoint copy, Indonesian guide, misconfiguration warning, "Cabut semua koneksi" with confirmation.
-- `/app/mcp`: own connections with client, scopes, created/expiry/last-refresh times, revoke with confirmation. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled. Its sidebar entry is hidden from members while `mcp.access` is `admin` (their paused grants stay; an admin's "Cabut semua koneksi" ends them).
+- `/app/mcp`: own connections with client, scopes, created/expiry/last-refresh times, revoke with confirmation, and manual token creation when coding-agent access is allowed. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled. Its sidebar entry is hidden from members while `mcp.access` is `admin` (their paused grants stay; an admin's "Cabut semua koneksi" ends them).
 - `/oauth/authorize`: focused consent page outside the SPA shell, using the normal login and safe return. Works with password and Google-only login. No tokens in URLs, storage, page HTML or analytics.
 
 Approval is never an agent-supplied boolean or preview token. A future sensitive tool must bind a server-recorded human decision to user, grant, operation, normalized arguments, record version, expiry and single use; otherwise it stays browser-only.
@@ -258,6 +271,8 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 8. Browser proof covers settings, consent, connections, deny/revoke, forced-password and Google-only eligibility, desktop/mobile, keyboard and error states.
 9. Protocol fixtures exercise the chosen revision. The local Inspector completes connect/list/read/write/revoke. Claude and ChatGPT presets are marked verified only after a real flow against an explicitly authorized HTTPS test deployment; otherwise reported as unverified.
 10. A synthetic project plugin gains its declared tool without editing `main` and loses it when disabled.
+11. Coding-agent OAuth: native registration, pinned metadata, ephemeral ports, consent, PKCE, exact code binding and refresh work; disabled option, unknown IDs, hostile callbacks and unsupported authentication methods are refused.
+12. Manual tokens: creation requires an eligible session and enabled setting; scope, expiry, revocation, role gating, cap and no redisclosure tested. Browser proof covers create, copy and revoke.
 
 ## 13. Alternatives rejected
 
@@ -280,6 +295,7 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 - Gemini (2026-11-29): stateless `POST /oauth/register` and the `gemini` preset with redirect patterns (7.2, section 6 table); no table, no migration.
 - Tasks 2 to 7 (2026-11-27): implementation changes recorded in the PLAN log: no client metadata fetch (7.2, 9), a batch is 400 and one message per request (6), a tool the caller may not call is not registered, a missing scope is a 403 challenge (6), a result over 1 MiB is a tool error (6), consent pages send `Referrer-Policy: same-origin` (10).
 - Admins only (2026-11-30): `mcp.access` setting, checked at consent, decision, grant issue, call and refresh; a pause for members, never a revoke (7.3).
+- Coding agents (2026-12-19, approved by user): restricted native DCR, pinned native CIMD and manual access tokens, without arbitrary metadata fetch or a new transport.
 - Revision 3: tools run in the Worker and call existing RPC after `mcpAuthenticate`, like browser routes after `authStatus`; `toolRead`/`toolWrite` removed; write audit moves to the Worker log; Agent-Native comparison recorded.
 - Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
 
