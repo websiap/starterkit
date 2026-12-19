@@ -2,14 +2,14 @@
 
 ## Where the work stands (2026-12-19)
 
-- Released and on `origin`: `usecase/memokit` at `b7ff815` with tags `memokit/v0.1.0` to `v0.1.4`. `v0.1.3` (`c51c4da`) fixed the ranking, filters, access tracking, tombstone id, and keyword search found by the comprehensive MCP test of v0.1.2. `v0.1.4` (`b7ff815`) adds `similarity` (cosine, 3 decimals) to hybrid `recall` hits: in the API, the MCP tool, and a badge in `/app`. Keyword-only hits have none.
-- The catalog offer is not saved for `0.1.3` or `0.1.4` yet (it needs the Websiap MCP and the owner's go-ahead; `follow_latest` is true today).
+- Released and on `origin`: `usecase/memokit` with tags `memokit/v0.1.0` to `v0.1.5`. `v0.1.3` (`c51c4da`) fixed the ranking, filters, access tracking, tombstone id, and keyword search found by the comprehensive MCP test of v0.1.2. `v0.1.4` (`b7ff815`) adds `similarity` (cosine, 3 decimals) to hybrid `recall` hits: in the API, the MCP tool, and a badge in `/app`. Keyword-only hits have none. `v0.1.5` adds a card on `/app` (`app/McpOnboarding.tsx`) that enables MCP in one click and guides the first connection. It was never exercised in a browser, only typechecked and its API contract tested; check it visually first. The per-client steps in it come from memory, so verify the menu names.
+- The catalog offer is not saved for `0.1.3` to `0.1.5` yet (it needs the Websiap MCP and the owner's go-ahead; `follow_latest` is true today).
 - The default floor `memokit.semanticMinScore` is `0.5` and **unmeasured**. The test instance `test2-memokit` still runs v0.1.2.
 - The test data is still on `test2-memokit`: 72 memories (tag `eval-vektor`), the document `eval-panduan-onboarding`, and the space `eval-sandbox`. MCP has no tool to delete a document or space; use the web UI.
 
 ## Next
 
-- Reinstall `test2-memokit` from the catalog (v0.1.4). Then calibrate: set `memokit.semanticMinScore` to `0`, run unrelated queries ("cara menyetel gitar akustik") and paraphrases, read the badges, and set the floor between the highest unrelated score and the lowest correct paraphrase. Then change the default in `settings.ts` if the owner wants it.
+- Reinstall `test2-memokit` from the catalog (v0.1.5). Then calibrate: set `memokit.semanticMinScore` to `0`, run unrelated queries ("cara menyetel gitar akustik") and paraphrases, read the badges, and set the floor between the highest unrelated score and the lowest correct paraphrase. Then change the default in `settings.ts` if the owner wants it.
 - Baseline of the 36-query run (corpus and queries are in an earlier session transcript) on v0.1.2: rank 1 for 21 of 36 answerable queries (58%), top 3 for 83%, top 5 for 92%, MRR 0.72. Re-run it after the reinstall.
 - Still open: paraphrase queries over documents are weak (1 of 3 at rank 1), and the document prefix (`title: none | text:`) for memories was never A/B tested.
 - Not testable over MCP: user isolation (TC-01), backup of vector tables (TC-12), dream cycle, JSONL, API keys, and the UI (TC-13 to TC-16).
