@@ -1,6 +1,6 @@
 # Shared actions and MCP implementation plan
 
-Status: planning only, revision 3 (2026-11-26). Implements [SPEC.md](./SPEC.md) revision 3 (MVP scope, section 2.1). No application code changed. Do not begin implementation merely because this plan exists. Session resume: [HANDOFF.md](./HANDOFF.md).
+Status: Task 8 implemented and locally verified (2026-12-19); downstream checks pending on the feature branch pull request. Tasks 1–7 implemented. See [SPEC.md](./SPEC.md) and [HANDOFF.md](./HANDOFF.md).
 
 ## Working rules
 
@@ -121,6 +121,15 @@ Acceptance: keyboard-accessible decisions, no overflow or token leak, accurate e
 - [ ] Rewrite HANDOFF with observed commands/results and remaining gates.
 
 Acceptance: all locally reachable gates have evidence; remote-client gaps are reported explicitly.
+
+## Task 8 — Coding-agent compatibility (SPEC 7.2, 7.4, gates 11–12)
+
+- [x] Add opt-in coding-agent preset, pinned Claude Code/Codex metadata identifiers and bounded DCR registrations for native callbacks and reviewed HTTPS relays. Validate registered host/path at authorization, exact redirect at exchange. Preserve hosted presets.
+- [x] Reuse grants/access-token storage for 30-day manual tokens, with session-authenticated create, scope selection, existing limits and revocation. No refresh token or OAuth client ID for manual tokens.
+- [x] Update localized settings and connections screen, including one-time token reveal/copy and Bearer instructions. Keep token out of listings and persistent browser state.
+- [x] Focused workerd tests of native OAuth, negative redirects, manual expiry, scopes, revocation, account/settings gating and transport; typecheck; local browser verification. Report real-client verification separately.
+
+Exit: a user can authorize a standards-compatible coding agent or create an expiring token for a compatible HTTP MCP client accepting Bearer headers. No new plugin hooks or transport.
 
 ## Review checkpoints
 
@@ -334,3 +343,10 @@ Differences from ahwal-pb: there each registration is a row (`mcp_oauth_clients`
 Evidence: `src/features/mcp/oauth.test.ts`, describe "a client that registers itself (Gemini)": not offered and 404 until allowed; fixed client ID, nothing stored, name and auth method ignored; 11 refused bodies (other host, look-alike host, HTTP, query, seven URIs, another client's redirect, mixed good and bad); non-JSON and oversize bodies; the per-IP ceiling; a full registration, consent and code exchange with tokens that authenticate as the user; redirects outside the patterns refused at authorize; removal from the list ends it. `bun run check` clean.
 
 Not verified: a real Gemini connector against this server (it was against ahwal-pb). The first real run should confirm the `/register` body Gemini sends and that it accepts a `token_endpoint_auth_method` of `none` in the answer.
+
+### 2026-12-19 — Task 8: Coding agents and manual tokens
+
+- User chose OAuth plus an optional manual Bearer token. Claude Code and Codex client metadata were checked at their published URLs ([Claude Code](https://claude.ai/oauth/claude-code-client-metadata), [Codex](https://chatgpt.com/oauth/codex/client.json)); both use public native loopback clients. OMP uses DCR in its [OAuth flow](https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/mcp/oauth-flow.ts). Gemini CLI documents random-port `/oauth/callback`; VS Code documents its loopback and relay callbacks in [#278512](https://github.com/microsoft/vscode/issues/278512); Cursor/Grok documents its fixed callbacks and public registration in [MCP documentation](https://cursor.com/docs/mcp). No arbitrary client metadata fetch, no protocol transport change.
+- `bun run check` passed. `bun run test -- src/features/mcp tests/locale.test.ts tests/backup-lock.test.ts tests/disabled-plugins.test.ts tests/plugins.test.ts` passed (12 files, 217 tests). Coverage includes pinned client flows, restricted registration, port matching, code exchange, refresh, expiry/cap, manual-token scopes and lifecycle, rowless backup, settings and locale.
+- Local Chromium: enabled Coding agent in Admin Settings; `/app/mcp` at 1200 and 360 px; created a read-only token, saw the one-time reveal and copy-success notification, closed it, listed `auth.me`, `notes.get`, `notes.list` over authenticated HTTP (200), revoked through the UI and confirmed the same token returned 401. The browser denied clipboard read permission, so clipboard contents were not independently read. Restored the original local setting.
+- Not verified: real coding-agent OAuth sessions and deployed server behavior. Unknown metadata URLs can use DCR where the client supports it, otherwise manual tokens. Downstream checks run on the feature branch PR before merging to main.
