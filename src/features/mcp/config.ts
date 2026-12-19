@@ -1,5 +1,5 @@
 // What the MCP settings mean at runtime. Pure: the settings validation and the Durable Object both use it.
-import { CLIENT_PRESETS, type ClientPreset } from './clients'
+import { CLIENT_PRESETS, CODING_AGENT_ID, NATIVE_CLIENT_IDS, type ClientPreset } from './clients'
 
 export type McpSettings = { enabled: boolean; baseUrl: string; allowedClients: string[]; access: McpAccess }
 
@@ -28,6 +28,18 @@ export type McpRuntime = {
   /** What the configuration fingerprint covers: the origin and the sorted client IDs. */
   binding: string
   access: McpAccess
+}
+
+export function codingAgentsAllowed(config: McpRuntime): boolean {
+  return config.clients.some(client => client.id === CODING_AGENT_ID)
+}
+
+const NATIVE_CLIENT_ID = /^mcp_native_[A-Za-z0-9_-]{43}$/
+
+export function oauthClientAllowed(config: McpRuntime, clientId: unknown): clientId is string {
+  return typeof clientId === 'string' && clientId !== 'mcp-manual' && clientId !== CODING_AGENT_ID
+    && (config.clients.some(preset => preset.id !== CODING_AGENT_ID && preset.clientId === clientId)
+      || (codingAgentsAllowed(config) && (NATIVE_CLIENT_IDS.includes(clientId as typeof NATIVE_CLIENT_IDS[number]) || NATIVE_CLIENT_ID.test(clientId))))
 }
 
 /** Whether an account of `role` may authorize, call and refresh under `config`. */
