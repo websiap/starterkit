@@ -163,6 +163,8 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
     }
     match = /\/workers\/scripts\/([^/]+)$/.exec(path)
     if (call.method === 'PUT' && match) {
+      // Like Cloudflare: no Worker is accepted before the account has a workers.dev subdomain.
+      if (!state.subdomain) return { status: 400, success: false, errors: [{ code: 10063, message: 'You need a workers.dev subdomain in order to proceed.' }], result: null }
       const metadata = JSON.parse(await (call.form!.get('metadata') as File).text())
       const current = state.scripts.get(match[1]!)?.migrationTag ?? null
       if (metadata.migrations && (metadata.migrations.old_tag ?? null) !== current) return reply(null, 412)
@@ -653,6 +655,13 @@ describe('install', () => {
     const result = await install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks())
     expect(state.subdomain).toMatch(/^resto-[0-9a-f]{4}$/)
     expect(result.host).toBe(`resto.${state.subdomain}.workers.dev`)
+  })
+
+  it('stops with a plain next step when the subdomain cannot be created', async () => {
+    const { cf, state } = fakeAccount({ subdomain: null })
+    const denied: typeof cf = async call => call.method === 'PUT' && call.path.endsWith('/workers/subdomain') ? { status: 403, success: false, errors: [], result: null } : cf(call)
+    await expect(install(denied, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks())).rejects.toThrow(/Workers & Pages/)
+    expect(state.scripts.has('resto')).toBe(false)
   })
 
   it('finishes without "live" when the app does not answer in time', async () => {

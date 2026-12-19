@@ -123,6 +123,8 @@ async function ensureVectorizeIndex(cf: Cf, accountId: string, index: VectorizeP
   }
 }
 
+const NO_SUBDOMAIN = 'Akun Cloudflare Anda belum punya alamat workers.dev dan WebSIAP tidak bisa membuatnya otomatis. Buka dash.cloudflare.com, pilih menu Workers & Pages sekali (alamat dibuat otomatis), lalu kembali ke sini dan tekan Coba lagi.'
+
 const randomSuffix = () => Array.from(crypto.getRandomValues(new Uint8Array(2)), byte => byte.toString(16).padStart(2, '0')).join('')
 
 async function ensureSubdomain(cf: Cf, accountId: string, workerName: string) {
@@ -135,6 +137,7 @@ async function ensureSubdomain(cf: Cf, accountId: string, workerName: string) {
     last = await cf({ method: 'PUT', path: `/accounts/${accountId}/workers/subdomain`, json: { subdomain } })
     if (last.status < 400 && last.success) return (last.result as { subdomain?: string } | null)?.subdomain || subdomain
   }
+  if (last!.status === 401 || last!.status === 403) throw new Error(NO_SUBDOMAIN)
   ok(last!, 'Membuat subdomain workers.dev')
   throw new Error('Gagal membuat subdomain workers.dev.')
 }
@@ -216,8 +219,12 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
   hooks.step('assets', 'done', `${bundle.client.size} berkas`)
 
   hooks.step('script', 'running')
+  // An account that never used workers.dev needs its subdomain before Cloudflare accepts the Worker (error 10063).
+  const subdomain = upgrade ? null : await ensureSubdomain(cf, accountId, workerName)
   const form = scriptForm(bundle, { workerName, secrets, assetsJwt, migrationTag: existing?.migration_tag ?? null, keepSecrets: !!upgrade })
-  ok(await cf({ method: 'PUT', path: `/accounts/${accountId}/workers/scripts/${workerName}`, form }), 'Mengunggah Worker')
+  const uploaded = await cf({ method: 'PUT', path: `/accounts/${accountId}/workers/scripts/${workerName}`, form })
+  if (uploaded.errors.some(error => error.code === 10063)) throw new Error(NO_SUBDOMAIN)
+  ok(uploaded, 'Mengunggah Worker')
   plan.ownScripts.add(workerName)
   const crons = bundle.wrangler.triggers?.crons ?? []
   if (crons.length) {
@@ -231,7 +238,6 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
     // An upgrade leaves the address as it is (the owner may have turned workers.dev off).
     host = upgrade.host
   } else {
-    const subdomain = await ensureSubdomain(cf, accountId, workerName)
     ok(await cf({ method: 'POST', path: `/accounts/${accountId}/workers/scripts/${workerName}/subdomain`, json: { enabled: true, previews_enabled: false } }), 'Mengaktifkan workers.dev')
     host = `${workerName}.${subdomain}.workers.dev`
   }
