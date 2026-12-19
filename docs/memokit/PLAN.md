@@ -1,6 +1,6 @@
 # Memokit: build plan
 
-Status: done. Released as `memokit/v0.1.1` on 2026-12-19 and offered in the Websiap catalog. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: done. Released as `memokit/v0.1.2` on 2026-12-19, offered in the Websiap catalog. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -103,4 +103,5 @@ Exit: Background maintenance, full JSONL portability, and personal HTTP API keys
 - 2026-12-18: created branch `usecase/memokit` in worktree `../websiap-starterkit-memokit`, ran `bun run init-project memokit` (`MemokitDb`), drafted `AGENTS.project.md`, `docs/memokit/SPEC.md`, `docs/memokit/PLAN.md`, and `docs/memokit/HANDOFF.md` (user).
 - 2026-12-19: approved the four decisions and completed phases 0–5 (commit: `feat(memokit): implement personal memory, hybrid recall and agent access`). TC-01–15 passed in workerd; TC-16 passed in Chromium at 1366 and 360 px. Project check, typecheck, build, and full tests passed (653 passed, 23 skipped). Workers AI and Vectorize used a test double, not a deployed index.
 - 2026-12-19: pushed `usecase/memokit` and verified the remote tag `memokit/v0.1.0` at `752414d`. The local installer ZIP passed its smoke test, checksum, and catalog metadata checks.
-- 2026-12-19: fast-forwarded the branch to starter `1f22652` (coding-agent OAuth, manual MCP tokens) and ran `sync-upstream --verify origin/main` (typecheck, 670 tests passed). Tagged `memokit/v0.1.1` at `c34ee67`; release run 50426509232 passed and uploaded the installer to R2. The catalog offers `0.1.1` with `follow_latest` false (set by the owner). MCP checks on the installed instance confirmed privacy masking, tombstones, and working paraphrase recall, and exposed two unfixed limits: no Vectorize score floor, and a roughly one-minute index lag for new memories.
+- 2026-12-19: fast-forwarded the branch to starter `1f22652` (coding-agent OAuth, manual MCP tokens) and ran `sync-upstream --verify origin/main` (typecheck, 670 tests passed). Tagged `memokit/v0.1.1` at `c34ee67`; release run 50426509232 passed and uploaded the installer to R2. MCP checks on the installed instance confirmed privacy masking, tombstones, and working paraphrase recall, and exposed two limits: no Vectorize score floor, and a roughly one-minute index lag for new memories.
+- 2026-12-19: released `memokit/v0.1.2` at `7374658` (run 50429246460, upload to R2 succeeded). `recall` now drops Vectorize neighbours below cosine `0.35` before RRF (TC-17, `SEMANTIC_MIN_SCORE`); full suite 671 passed. The catalog offers `0.1.2` with `follow_latest` true (the owner's setting). The installed instance still runs the older build until it is reinstalled from the catalog.
