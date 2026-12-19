@@ -2,24 +2,18 @@
 
 ## Where the work stands (2026-12-19)
 
-- Released and on `origin`: `usecase/memokit` at `394e38e` with tags `memokit/v0.1.0`, `v0.1.1`, and `v0.1.2` (`7374658`). The catalog offers `0.1.2`.
-- **Uncommitted, unreleased (planned `v0.1.3`)**: fixes from a comprehensive MCP test of an installed v0.1.2 instance (`test2-memokit`). Changed files: `semantic.ts`, `server.ts`, `plugin.ts`, `settings.ts`, `vectors.ts`, `tools.ts`, the memokit tests, and `SPEC.md`/`PLAN.md`. `bun run check`, `init-project --check`, and the full suite pass (677 tests, 24 skipped). Nothing is committed, tagged, or deployed.
-- What the test found and what changed:
-  - The `0.35` floor filtered nothing (unrelated queries returned 50+ hits). The floor is now the admin setting `memokit.semanticMinScore`, default `0.5`. **The right value is unmeasured**: the server returns no scores and nothing was run against the Cloudflare account.
-  - Boosts (pin, salience, importance, recency) outranked more relevant hits. They are now tie-breakers: a pinned, important decision gains about 3.5%.
-  - Type, tag, and pin filters ran after Vectorize's top 50. Filtered recalls now ask for 100. Filtering inside the index still needs Vectorize metadata indexes and a re-sync.
-  - `get` now counts an access at most once a day (`memokitGetMemory` is a write method). `recall` still never writes; that is the SPEC, so `access_count` stays 0 after recall.
-  - `forget` with `reason: wrong` returns `tombstone_id`; `memokit.tombstone_remove` takes that id.
-  - Keyword search skips filler words and merges memory and document hits by position within each table.
-- The test data is still on the `test2-memokit` instance: 72 memories (tag `eval-vektor`), the document `eval-panduan-onboarding`, and the space `eval-sandbox`. MCP has no tool to delete a document or space; use the web UI.
+- Released and on `origin`: `usecase/memokit` at `b7ff815` with tags `memokit/v0.1.0` to `v0.1.4`. `v0.1.3` (`c51c4da`) fixed the ranking, filters, access tracking, tombstone id, and keyword search found by the comprehensive MCP test of v0.1.2. `v0.1.4` (`b7ff815`) adds `similarity` (cosine, 3 decimals) to hybrid `recall` hits: in the API, the MCP tool, and a badge in `/app`. Keyword-only hits have none.
+- The catalog offer is not saved for `0.1.3` or `0.1.4` yet (it needs the Websiap MCP and the owner's go-ahead; `follow_latest` is true today).
+- The default floor `memokit.semanticMinScore` is `0.5` and **unmeasured**. The test instance `test2-memokit` still runs v0.1.2.
+- The test data is still on `test2-memokit`: 72 memories (tag `eval-vektor`), the document `eval-panduan-onboarding`, and the space `eval-sandbox`. MCP has no tool to delete a document or space; use the web UI.
 
 ## Next
 
-- Commit and release `v0.1.3` when the owner asks, then reinstall the instance from the catalog. The 36-query run (corpus and queries are in the earlier session transcript) gave a baseline on v0.1.2: rank 1 for 21 of 36 answerable queries (58%), top 3 for 83%, top 5 for 92%, MRR 0.72.
-- After reinstalling, calibrate `memokit.semanticMinScore` in admin settings: unrelated queries ("cara menyetel gitar akustik") must return `total` 0 while paraphrases still return their memory. Consider returning the similarity in `recall` hits if tuning by trial is too slow.
-- Still open from the test: paraphrase queries over documents are weak (1 of 3 at rank 1), and the document prefix (`title: none | text:`) for memories was never A/B tested.
+- Reinstall `test2-memokit` from the catalog (v0.1.4). Then calibrate: set `memokit.semanticMinScore` to `0`, run unrelated queries ("cara menyetel gitar akustik") and paraphrases, read the badges, and set the floor between the highest unrelated score and the lowest correct paraphrase. Then change the default in `settings.ts` if the owner wants it.
+- Baseline of the 36-query run (corpus and queries are in an earlier session transcript) on v0.1.2: rank 1 for 21 of 36 answerable queries (58%), top 3 for 83%, top 5 for 92%, MRR 0.72. Re-run it after the reinstall.
+- Still open: paraphrase queries over documents are weak (1 of 3 at rank 1), and the document prefix (`title: none | text:`) for memories was never A/B tested.
 - Not testable over MCP: user isolation (TC-01), backup of vector tables (TC-12), dream cycle, JSONL, API keys, and the UI (TC-13 to TC-16).
-- Raising semver: sync, verify, tag `<project>/v<version>`, wait for the release workflow, then save the catalog release with `offered_version` and the owner's `follow_latest` (true today).
+- Raising semver: sync, verify, tag `<project>/v<version>`, wait for the release workflow, then save the catalog release with `offered_version` and the owner's `follow_latest`.
 
 ## What exists
 
