@@ -14,6 +14,7 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { useViewParam } from '@/ui/DetailDrawer'
 import { PageHeader } from '@/ui/page'
 import { date, request } from '@/ui/shared'
+import McpOnboarding from './McpOnboarding'
 import { MemoryDrawer, typeNames } from './MemoryDrawer'
 
 const extra = ['memory_type', 'space_id', 'tag', 'pinned', 'at']
@@ -78,6 +79,7 @@ export default function Memories() {
         {status?.enabled ? `${status.indexed} terindeks · ${status.pending} menunggu` : !mode && 'Pencarian kata kunci'}
       </Link>} />
     {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
+    <McpOnboarding />
     <form onSubmit={remember} className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
       <label htmlFor="quick-memory" className="text-sm font-medium">Memori baru</label>
       <Textarea id="quick-memory" value={content} onChange={event => setContent(event.target.value)} maxLength={10000} rows={3}
