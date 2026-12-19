@@ -72,19 +72,28 @@ const plugin = definePlugin({
   );
   CREATE INDEX mcp_codes_expiry ON mcp_codes(expires_at);`,
     },
+    {
+      name: 'mcp_0003_native_clients',
+      sql: `CREATE TABLE mcp_native_clients (
+    client_id TEXT PRIMARY KEY CHECK(length(client_id) BETWEEN 1 AND 512),
+    redirect_uris TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX mcp_native_clients_expiry ON mcp_native_clients(expires_at);`,
+    },
   ],
-  rowlessTables: ['mcp_grants', 'mcp_access_tokens', 'mcp_refresh_tokens', 'mcp_consents', 'mcp_codes'],
+  rowlessTables: ['mcp_grants', 'mcp_access_tokens', 'mcp_refresh_tokens', 'mcp_consents', 'mcp_codes', 'mcp_native_clients'],
   rpc: {
     // A read: it writes nothing, so MCP calls never wait for a backup. The Worker calls it for every MCP request.
     mcpAuthenticate: read(({ sql, state }: RpcContext, token: unknown) => mcp.authenticate(sql, state, token)),
     mcpListConnections: read(({ sql }: RpcContext, userId: number) => mcp.listConnections(sql, userId)),
+    mcpCreateManualToken: write(({ storage }: RpcContext, userId: number, scopes: Parameters<typeof mcp.createManualToken>[2]) => mcp.createManualToken(storage, userId, scopes)),
     mcpRevokeConnection: write(({ sql }: RpcContext, userId: number, id: number) => mcp.revokeConnection(sql, userId, id)),
     mcpRevokeAll: write(({ storage }: RpcContext, token: string | null) => mcp.revokeAll(storage, token)),
     // The OAuth endpoints (src/features/mcp/http.tsx). Each writes (consents, codes, grants), so each takes the backup
     // lock. `ip` is the Worker's `CF-Connecting-IP` for the per-IP ceiling; `token` is the browser's session cookie.
     mcpMetadata: read(({ sql }: RpcContext) => oauth.metadata(sql)),
-    // Stateless (nothing written), so a read.
-    mcpRegister: read(({ sql, state }: RpcContext, ip: string, body: unknown) => oauth.registerClient(sql, state, ip, body)),
+    mcpRegister: write(({ storage, state }: RpcContext, ip: string, body: unknown) => oauth.registerClient(storage, state, ip, body)),
     mcpAuthorize: write(({ storage, state }: RpcContext, ip: string, token: string | null, query: string) => oauth.beginAuthorization(storage, state, ip, token, query)),
     mcpDecide: write(({ storage }: RpcContext, token: string | null, nonce: unknown, approve: boolean) => oauth.decideAuthorization(storage, token, nonce, approve)),
     mcpToken: write(({ storage, state }: RpcContext, ip: string, params: Record<string, string>) => oauth.tokenRequest(storage, state, ip, params)),
