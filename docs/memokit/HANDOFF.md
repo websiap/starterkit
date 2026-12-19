@@ -4,15 +4,15 @@
 
 - `usecase/memokit` is on `origin` and includes starter `1f22652` (coding-agent OAuth, manual MCP access tokens). Phases 0–5 and both release steps in [PLAN.md](PLAN.md) are complete.
 - Remote tags: `memokit/v0.1.1` at `c34ee670527ff2de4567471ba98d5cd03a1eb53c` (current), `memokit/v0.1.0` at `752414d`. Release run [50426509232](https://github.com/websiap/starterkit/actions/runs/50426509232) passed and uploaded the installer to R2.
-- The Websiap catalog shows Memokit (`notebook-pen`) with `offered_version` `0.1.1`, `follow_latest` false, tags `pribadi`, `developer`, `ai`, `api-otomasi`. A release resets `follow_latest` to true, so re-pin after each upload.
-- The installed instance is reachable through the `/mcp` connection of `fadlee` (admin). An MCP round trip passed: remember, list, search (keyword, `mode: fts`), recall (`mode: hybrid`), privacy masking (`DB_PASSWORD=[RAHASIA_DISEMBUNYIKAN]`, `redacted: true`), forget with a tombstone, tombstone removal. The probe data was deleted; the instance is empty again.
+- The Websiap catalog shows Memokit (`notebook-pen`) with `offered_version` `0.1.1` and tags `pribadi`, `developer`, `ai`, `api-otomasi`. `follow_latest` is the owner's choice (currently false, set by the user); nothing resets it automatically.
+- The installed instance (`https://test-memokit.websiap-dev.workers.dev`) was checked through MCP. Embeddings and Vectorize work: a memory about a Cloudflare deploy was found by the paraphrase `bagaimana proses rilis ke server?`, ranked first, with no shared keywords. Two limits were observed and are not yet fixed: (1) `vectorStore.query` keeps every Vectorize match regardless of score, so an unrelated query (`resep rendang padang`) returned all memories; (2) a new memory needs roughly a minute before the vector index has it, while FTS finds it immediately. Probe data was deleted; the instance is empty again.
 - Local checks on the released commit: `init-project --check`, `tsc`, 670 tests (24 skipped), installer smoke test, ZIP checksum and metadata. No uncommitted work. No Worker deployment.
 
 ## Next
 
 - No open MVP or release steps. The **Later** ideas are not in v0.1.1.
-- The installed instance returns `hybrid` from `recall`, which means the vector path is reachable; it has no data yet. First real checks after connecting an agent: write a memory from a client, confirm it appears in the dashboard, and confirm scheduled maintenance runs without errors.
-- Raising semver later: sync, verify, tag `<project>/v<version>`, wait for the release workflow, then re-save the catalog pin (see above).
+- Open quality issue before the next release, if the owner wants it: drop Vectorize matches below a similarity floor in `vectorStore.query` (currently every match is a candidate, so unrelated memories surface), and cover it with a test using `setVectorStoreDouble`. Pick the floor from a few real queries on the installed instance.
+- Raising semver: sync, verify, tag `<project>/v<version>`, wait for the release workflow, then set the catalog pin (see above).
 
 ## What exists
 
