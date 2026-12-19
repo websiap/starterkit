@@ -87,6 +87,7 @@ function Relationships({ id }: { id: number }) {
   const [target, setTarget] = useState('')
   const [relation, setRelation] = useState<Relation>('references')
   const [busy, setBusy] = useState(false)
+  const [removingEdge, setRemovingEdge] = useState<Links['edges'][number] | null>(null)
   async function add(event: FormEvent) {
     event.preventDefault()
     setBusy(true)
@@ -111,8 +112,11 @@ function Relationships({ id }: { id: number }) {
       <Link className="min-w-0 break-words hover:underline" to={`/app?view=${edge.from_id === id ? edge.to_id : edge.from_id}`}>
         #{edge.from_id} · {relationNames[edge.relation]} → #{edge.to_id}<br />{edge.from_id === id ? edge.to_content : edge.from_content}
       </Link>
-      <Button size="icon" variant="ghost" aria-label="Hapus relasi" onClick={() => request(`${base}/edges/${edge.id}`, 'DELETE').catch(e => toast.error(e.message))}><Trash2 /></Button>
+      <Button size="sm" variant="ghost" className="shrink-0 text-muted-foreground hover:text-destructive" onClick={() => setRemovingEdge(edge)}><Trash2 />Hapus</Button>
     </div>)}
     <Link className="underline" to="/app/graph">Jelajahi graf</Link>
+    <ConfirmDialog open={removingEdge !== null} onOpenChange={open => { if (!open) setRemovingEdge(null) }} destructive title="Hapus relasi ini?"
+      description={removingEdge && <>#{removingEdge.from_id} {relationNames[removingEdge.relation].toLowerCase()} #{removingEdge.to_id}. Kedua memori tetap ada; hanya hubungannya yang dihapus.</>}
+      confirmLabel="Hapus relasi" onConfirm={() => removingEdge && request(`${base}/edges/${removingEdge.id}`, 'DELETE').catch(e => toast.error(e.message))} />
   </section>
 }

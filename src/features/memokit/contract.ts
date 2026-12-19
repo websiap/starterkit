@@ -20,6 +20,8 @@ export type Memory = Dates & MemoryInput & {
 export type Search = {
   query?: string; space_id?: number | null; memory_type?: MemoryType; tag?: string; pinned?: boolean
   at?: string; limit?: number; page?: number
+  /** `recall` only: `similarity` lists vector hits by cosine, highest first, and keyword-only hits after them. Default: the hybrid rank. */
+  order?: 'relevance' | 'similarity'
 }
 /** `similarity` is the cosine score of the semantic neighbour (0 to 1); absent on hits found by keywords only. */
 export type Hit = ((Memory & { entity_type: 'memory' }) | {
@@ -79,7 +81,7 @@ export function queryInput(params: URLSearchParams): Record<string, unknown> {
 }
 
 export function parseSearch(input: unknown, requireQuery = true): Search | Failure {
-  if (!object(input) || !only(input, ['query', 'space_id', 'memory_type', 'tag', 'pinned', 'at', 'limit', 'page'])) return fail('Filter pencarian tidak valid.')
+  if (!object(input) || !only(input, ['query', 'space_id', 'memory_type', 'tag', 'pinned', 'at', 'limit', 'page', 'order'])) return fail('Filter pencarian tidak valid.')
   const { query, space_id, memory_type, tag, pinned, at, limit, page } = input
   if ((requireQuery || query !== undefined) && (typeof query !== 'string' || !query.trim() || query.length > 500)) return fail('Kata kunci pencarian wajib diisi (maksimal 500 karakter).')
   if (limit !== undefined && (!isId(limit) || limit > 50)) return fail('Batas hasil pencarian harus antara 1 sampai 50.')
@@ -88,6 +90,7 @@ export function parseSearch(input: unknown, requireQuery = true): Search | Failu
   if (space_id != null && !isId(space_id)) return fail('Ruang tidak valid.')
   if (memory_type !== undefined && !isType(memory_type)) return fail('Tipe memori tidak valid.')
   if (tag !== undefined && (typeof tag !== 'string' || !tag.trim() || tag.length > 40)) return fail('Tag tidak valid.')
+  if (input.order !== undefined && input.order !== 'relevance' && input.order !== 'similarity') return fail('Urutan pencarian tidak valid.')
   if (pinned !== undefined && typeof pinned !== 'boolean') return fail('Status sematan tidak valid.')
   const filters = { ...input } as Search
   if (filters.at) filters.at = new Date(filters.at).toISOString()

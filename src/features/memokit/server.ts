@@ -160,6 +160,7 @@ function conditions(uid: number, s: Search, doc = false) {
 // Question and filler words of Indonesian and English. Joined by OR they match nearly every memory and bury the real keywords.
 const STOPWORDS = new Set(`yang di ke dari dan atau untuk pada dengan ini itu apa siapa kapan bagaimana berapa kenapa mengapa dimana
   ada adalah akan saya aku kami kita anda juga sudah belum tidak bukan bisa dapat agar supaya karena jika kalau saat lalu
+  mau ingin lagi sedang sangat sekali banget dong sih deh kok nih tuh lah saja aja hanya cuma telah
   the a an of to in on at for and or is are was were be what when where who how why did do does we i my our you your it that this about with from by`.split(/\s+/))
 
 function match(query: string) {

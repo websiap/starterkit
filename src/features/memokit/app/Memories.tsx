@@ -17,7 +17,7 @@ import { date, request } from '@/ui/shared'
 import McpOnboarding from './McpOnboarding'
 import { MemoryDrawer, typeNames } from './MemoryDrawer'
 
-const extra = ['memory_type', 'space_id', 'tag', 'pinned', 'at']
+const extra = ['memory_type', 'space_id', 'tag', 'pinned', 'at', 'order']
 const endpoint = '/api/memokit/memories'
 const select = 'h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm'
 type Result = Memory | Hit
@@ -96,6 +96,9 @@ export default function Memories() {
     </form>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Telusuri memori</h2>
+      {table.state.q && <select aria-label="Urutan hasil" className={select} value={filters.order} onChange={e => setExtra({ order: e.target.value })}>
+        <option value="">Urutan: gabungan kata kunci dan makna</option><option value="similarity">Urutan: kemiripan tertinggi</option>
+      </select>}
       {Object.values(filters).some(Boolean) && <Button size="sm" variant="ghost" onClick={() => setExtra(Object.fromEntries(extra.map(k => [k, ''])))}><X />Hapus filter</Button>}
     </div>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_1fr_1fr_auto_auto]">

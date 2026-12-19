@@ -253,6 +253,27 @@ describe('Memokit semantic search and maintenance', () => {
     const real = await createMemory(cookie, 'Rapat mingguan tim hari Rabu.')
     expect((await recall(cookie, { query: 'kapan rapat mingguan tim diadakan yang' })).items.map(item => item.id)).toEqual([real.id])
     expect((await recall(cookie, { query: 'kapan yang' })).items.map(item => item.id)).toEqual([noise.id])
+    const wants = await createMemory(cookie, 'Anak bungsu mau makan brokoli.')
+    const nausea = await createMemory(cookie, 'Obat mual diminum sebelum makan.')
+    expect((await recall(cookie, { query: 'mau mual' })).items.map(item => item.id)).toEqual([nausea.id])
+    expect(wants.id).not.toBe(nausea.id)
+  })
+
+  it('lists vector hits by cosine, highest first, when asked, and keeps the hybrid order otherwise', async () => {
+    const { cookie } = await setup()
+    fakeStore()
+    await setFloor(cookie, 0)
+    const middling = await createMemory(cookie, 'Kucing tidur di sofa merah.')
+    const close = await createMemory(cookie, 'Kucing Oren.')
+    const keywordOnly = await createMemory(cookie, 'Rapat tidur siang tim.')
+    await sync(cookie)
+
+    const blended = await recall(cookie, { query: 'tidur hewan' })
+    const bySimilarity = await recall(cookie, { query: 'tidur hewan', order: 'similarity' })
+    // Hybrid rank puts the keyword hit above 'Kucing Oren.'; by cosine it comes last (0.632, 0.5, 0.354).
+    expect(blended.items.map(item => item.id)).toEqual([middling.id, keywordOnly.id, close.id])
+    expect(bySimilarity.items.map(item => item.id)).toEqual([middling.id, close.id, keywordOnly.id])
+    expect((await call('/api/memokit/recall', { method: 'POST', cookie, body: { query: 'kucing', order: 'acak' } })).status).toBe(400)
   })
 
   it('merges memory and document keyword hits by position in each table, not by raw bm25', async () => {

@@ -59,7 +59,8 @@ const destructive = { destructive: true, idempotent: true }
 
 export default {
   'memokit.recall': operation('read', 'Find your memories and document chunks by semantic and keyword similarity. Falls back to keywords.',
-    schema(search, ['query']), searchArgs, (db, uid, args) => db.memokitRecall(uid, args)),
+    schema({ ...search, order: { type: 'string', enum: ['relevance', 'similarity'], description: 'relevance (default) blends keyword and semantic rank; similarity lists semantic hits by cosine, highest first.' } }, ['query']),
+    searchArgs, (db, uid, args) => db.memokitRecall(uid, args)),
   'memokit.search': operation('read', 'Search your own memories and document chunks by keyword only.',
     schema(search, ['query']), searchArgs, (db, uid, args) => db.memokitSearchFts(uid, args)),
   'memokit.list': operation('read', 'List your memories, optionally filtered by space, type, tag, pin or validity date.',
