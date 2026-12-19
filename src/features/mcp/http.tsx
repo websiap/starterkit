@@ -129,7 +129,7 @@ mcpHttp.post('/oauth/authorize', tooLarge, c => unlessBusy(c, async () => {
     : notice(c, 400, t('Permintaan kedaluwarsa'), t('Permintaan ini sudah dipakai, kedaluwarsa, atau bukan milik sesi Anda. Mulai lagi dari aplikasi yang meminta akses.'))
 }, c => notice(c, 503, t('Sedang sibuk'), BUSY_MESSAGE)))
 
-// Registration, for a client that registers itself (Gemini): JSON in, the preset's fixed client ID out. Nothing is stored.
+// Registration: JSON metadata in, a public client ID and its allowed callbacks out.
 mcpHttp.post('/oauth/register', tooLarge, c => unlessBusy(c, async () => {
   if (!c.req.header('Content-Type')?.startsWith('application/json')) return oauthError(c, 400, 'invalid_client_metadata', t('Gunakan application/json.'))
   const body = await c.req.json().catch(() => null)
