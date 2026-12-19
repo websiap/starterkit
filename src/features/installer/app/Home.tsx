@@ -59,6 +59,9 @@ function useDomainSync(installation: Installation) {
   })
 }
 
+/** The version the app reports when it answers, else the one recorded at install. */
+const activeVersion = (installation: Installation, probe?: Probe | null) => probe?.version?.version ?? installation.version
+
 function AppStatus({ probe }: { probe: Probe | null | undefined }) {
   const variant = !probe ? 'outline' : probe.setup || !probe.version ? 'warning' : 'success'
   return <Badge variant={variant} className="max-w-full whitespace-normal">{installationStatus(probe)}</Badge>
@@ -77,7 +80,10 @@ function Tile({ installation, offer, onOpen }: { installation: Installation; off
       <div className="min-w-0 space-y-1">
         <h3 className="font-semibold wrap-anywhere">{title}</h3>
         <p className="text-sm wrap-anywhere text-muted-foreground">{address}</p>
-        <AppStatus probe={probe.isError ? null : probe.data} />
+        <div className="flex flex-wrap items-center gap-2">
+          <AppStatus probe={probe.isError ? null : probe.data} />
+          <span className="text-xs text-muted-foreground">v{activeVersion(installation, probe.data)}</span>
+        </div>
       </div>
     </div>
     <div className="mt-auto space-y-2">
@@ -191,7 +197,7 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
   return <DetailDrawer open={!!installation} onOpenChange={open => { if (!open && !busy) onClose() }}
     title={<span className="flex items-center gap-3"><AppIcon icon={offer?.icon ?? ''} className="size-8" /><span className="truncate">{title}</span></span>}
     status={overview && <AppStatus probe={probe.isError ? null : probe.data} />}
-    subtitle={address && <span className="wrap-anywhere">{address}</span>}
+    subtitle={address && installation && <span className="wrap-anywhere">{address} · v{activeVersion(installation, probe.data)}</span>}
     actions={overview ? <>
       {probe.data?.setup
         ? <Button size="sm" className="min-h-10" disabled={busy} onClick={() => setTab('admin')}>Selesaikan pengaturan</Button>
