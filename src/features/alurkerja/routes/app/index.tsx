@@ -1,1 +1,2 @@
-export { default } from '@/features/alurkerja/app/Home'
+/** @jsxImportSource react */
+export { default } from '../../app/MyWork'

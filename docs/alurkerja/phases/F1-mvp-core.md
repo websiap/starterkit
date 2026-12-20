@@ -2,7 +2,7 @@
 
 Goal: Teams can organize folders & SOP workflows in Library, build and publish immutable workflow versions, execute checklists with Stop Tasks, role assignments, and timezone-aware dynamic due dates, and work through assigned and personal tasks in `Tugas Saya` (`/app`).
 
-Status: not started (ready to implement).
+Status: done 2026-12-20 (`TC-02`–`TC-05` passing, Worker 291 KB gzipped, desktop 1280px & mobile 360px verified).
 
 ## Data
 
@@ -210,8 +210,8 @@ All access rules run in `server.ts` inside `AlurkerjaDb` (unpermitted records re
 
 ## Steps
 
-1. [ ] Add migration `alurkerja_0002_workflows` in `plugin.ts` and `schemaVersion: 1` + pure-TS TipTap JSON validator + timezone due-date calculator in `contract.ts` / `dates.ts`.
-2. [ ] Implement Library & Folder RPC methods + routes (`/api/alurkerja/library`, `/api/alurkerja/folders/*`, `/api/alurkerja/workflows/*`) and tests (`TC-02`, `TC-03`).
-3. [ ] Implement Runner, Stop Task, Reopen, Role Assignments (`ak_task_assignees`), Dynamic Due Dates, and `Tugas Saya` RPC methods + routes (`/api/alurkerja/runs/*`, `/api/alurkerja/my-work`, `/api/alurkerja/tasks/*`) and tests (`TC-04`, `TC-05`).
-4. [ ] Install TipTap browser packages (client-only) and build `/app` (`Tugas Saya`), `/app/library`, `/app/workflows/:id`, `/app/runs`, `/app/runs/:id`, plus sidebar entries & `navVisible` updates in `client.ts`.
-5. [ ] Run `bun run init-project --check`, `bun run check`, `bun run test`, `bun run build` (verify Worker size < 3 MB gzipped), and browser check at desktop width and at 360 px.
+1. [x] Add migration `alurkerja_0002_workflows` in `plugin.ts` and `schemaVersion: 1` + pure-TS TipTap JSON validator + timezone due-date calculator in `contract.ts` / `dates.ts`.
+2. [x] Implement Library & Folder RPC methods + routes (`/api/alurkerja/library`, `/api/alurkerja/folders/*`, `/api/alurkerja/workflows/*`) and tests (`TC-02`, `TC-03`).
+3. [x] Implement Runner, Stop Task, Reopen, Role Assignments (`ak_task_assignees`), Dynamic Due Dates, and `Tugas Saya` RPC methods + routes (`/api/alurkerja/runs/*`, `/api/alurkerja/my-work`, `/api/alurkerja/tasks/*`) and tests (`TC-04`, `TC-05`).
+4. [x] Install TipTap browser packages (client-only) and build `/app` (`Tugas Saya`), `/app/library`, `/app/workflows/:id`, `/app/runs`, `/app/runs/:id`, plus sidebar entries & `navVisible` updates in `client.ts`.
+5. [x] Run `bun run init-project --check`, `bun run check`, `bun run test`, `bun run build` (verify Worker size < 3 MB gzipped), and browser check at desktop width and at 360 px.

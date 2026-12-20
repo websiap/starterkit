@@ -1,8 +1,8 @@
-import { Home, LayoutDashboard, ShieldCheck } from 'lucide-react'
+import { CheckSquare, FolderKanban, LayoutDashboard, PlayCircle, ShieldCheck } from 'lucide-react'
 import { ORG_ROLE_LABELS, type OrgMembership } from './contract'
 import { defineClient } from '@/ui/pages'
 
-const GUEST_HIDDEN_PATHS = new Set(['/app/mcp'])
+const GUEST_HIDDEN_PATHS = new Set(['/app/mcp', '/app/library'])
 
 let currentMembership: OrgMembership | null = null
 
@@ -17,7 +17,9 @@ export function getSessionMembership(): OrgMembership | null {
 
 export default defineClient({
   nav: [
-    { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
+    { area: 'app', path: '/app', label: 'Tugas Saya', icon: CheckSquare, order: 0 },
+    { area: 'app', path: '/app/library', label: 'Pustaka', icon: FolderKanban, order: 10 },
+    { area: 'app', path: '/app/runs', label: 'Eksekusi', icon: PlayCircle, order: 20 },
     { area: 'admin', path: '/admin', label: 'Ringkasan', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/org', label: 'Peran & Grup', icon: ShieldCheck, order: 15 },
   ],

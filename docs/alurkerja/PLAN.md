@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 0 hardened & ready for Phase 1 (`phases/F1-mvp-core.md`), 2026-12-20. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 1 complete (`TC-02`–`TC-05` passing, browser verified at 1280px & 360px); ready for Phase 2 (Conditional logic AST, Approvals & SOP Pages), 2026-12-20. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -29,14 +29,14 @@ Exit: org roles, groups, role labels, guest MCP hiding, and cache sync work clea
 
 Plugin: `src/features/alurkerja/`. Detailed contract: [`phases/F1-mvp-core.md`](phases/F1-mvp-core.md).
 
-- [ ] Migration `alurkerja_0002_workflows`: `ak_folders`, `ak_workflows`, `ak_workflow_versions`, `ak_workflow_runs`, `ak_task_runs`, `ak_task_assignees`, `ak_standalone_tasks`.
-- [ ] Library & Folder CRUD (`org` / `private` ownership, non-empty folder guard, cycle prevention, `guest` isolation in `server.ts`).
-- [ ] Workflow Builder v1 (`schemaVersion: 1`): reorder tasks, 5 initial content widgets (`text` TipTap JSON pure-TS allowlist, `image`, `video`, `subtasks`, `embed` allowlist) + 10 core form fields (`short_text`, `long_text`, `email`, `website`, `date`, `numbers`, `dropdown`, `multi_choice`, `user`, `hidden`), role slots, dynamic due date rules.
-- [ ] Draft auto-save & Publish (immutable `ak_workflow_versions` snapshot, duplicate/invalid key validation, empty-workflow guard).
-- [ ] Workflow Runner: pinned `version_id`, form validation, **Stop Task** enforcement, reopen task handling, Role Assignment mapping (`ak_task_assignees`), **Dynamic Due Dates** (+ business days skip in `alurkerja.timezone`).
-- [ ] Replace `/app` with `Tugas Saya` (`My Work` v1): assigned task runs (via `ak_task_assignees`) + ad-hoc personal tasks, filter workflow, group by due date in `alurkerja.timezone`.
+- [x] Migration `alurkerja_0002_workflows`: `ak_folders`, `ak_workflows`, `ak_workflow_versions`, `ak_workflow_runs`, `ak_task_runs`, `ak_task_assignees`, `ak_standalone_tasks`.
+- [x] Library & Folder CRUD (`org` / `private` ownership, non-empty folder guard, cycle prevention, `guest` isolation in `server.ts`).
+- [x] Workflow Builder v1 (`schemaVersion: 1`): reorder tasks, 5 initial content widgets (`text` TipTap JSON pure-TS allowlist, `image`, `video`, `subtasks`, `embed` allowlist) + 10 core form fields (`short_text`, `long_text`, `email`, `website`, `date`, `numbers`, `dropdown`, `multi_choice`, `user`, `hidden`), role slots, dynamic due date rules.
+- [x] Draft auto-save & Publish (immutable `ak_workflow_versions` snapshot, duplicate/invalid key validation, empty-workflow guard).
+- [x] Workflow Runner: pinned `version_id`, form validation, **Stop Task** enforcement, reopen task handling, Role Assignment mapping (`ak_task_assignees`), **Dynamic Due Dates** (+ business days skip in `alurkerja.timezone`).
+- [x] Replace `/app` with `Tugas Saya` (`My Work` v1): assigned task runs (via `ak_task_assignees`) + ad-hoc personal tasks, filter workflow, group by due date in `alurkerja.timezone`.
 
-Exit: team can build SOP workflows, publish versions, run checklists with Stop Tasks & dynamic due dates, and complete tasks in `Tugas Saya` (`/app`). Tests: `TC-02`, `TC-03`, `TC-04`, `TC-05`.
+Exit: team can build SOP workflows, publish versions, run checklists with Stop Tasks & dynamic due dates, and complete tasks in `Tugas Saya` (`/app`). Tests: `TC-02`, `TC-03`, `TC-04`, `TC-05` (passing).
 
 ### 2. Conditional logic, Approvals & Pages (SOP docs)
 
@@ -114,4 +114,5 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-20: created branch `usecase/alurkerja` in worktree `../websiap-starterkit-alurkerja`, ran `init-project alurkerja --app-name "AlurKerja"`, drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md` with MCP placed at Phase 4 right after Phase 3 (user).
 - 2026-12-20: built clickable prototypes for all main screens in `docs/alurkerja/prototypes/` (awaiting user review).
 - 2026-12-20: SPEC approved by user (`areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing) and Phase 0 implemented (`src/features/alurkerja/`, migration `alurkerja_0001_org`, `/`, `/app`, `/admin`, `/admin/org`, `TC-01` passing) (user).
-- 2026-12-20: refined `SPEC.md`, `PLAN.md`, `spec-interactive.html`, wrote `phases/F1-mvp-core.md`, and hardened Phase 0 (DO membership cache, `afterWrite` role sync, `client.ts` `session`/`roleLabel`/`navVisible`/`logout` hiding `/app/mcp` from `guest`).
+- 2026-12-20: refined `SPEC.md`, `PLAN.md`, `spec-interactive.html`, wrote `phases/F1-mvp-core.md`, and hardened Phase 0 (DO membership cache, `afterWrite` role sync, `client.ts` `session`/`roleLabel`/`navVisible`/`logout` hiding `/app/mcp` from `guest`) (`cdfcaf02d2`).
+- 2026-12-20: completed Phase 1 (`alurkerja_0002_workflows`, pure-TS TipTap JSON validator, timezone dynamic due dates, Library/Folder CRUD, Workflow Builder v1, Draft→Publish, Runner + Stop Task + Reopen + `ak_task_assignees`, `/app` = `Tugas Saya`; `TC-02`–`TC-05` passing, Worker 291 KB gzipped, desktop 1280px & mobile 360px verified).

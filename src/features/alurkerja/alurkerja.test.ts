@@ -181,7 +181,9 @@ describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
     setSessionMembership({ userId: 10, orgRole: 'guest', groupIds: [] })
     expect(client.roleLabel?.(guest)).toBe('Guest')
     expect(client.navVisible?.(guest, '/app/mcp')).toBe(false)
+    expect(client.navVisible?.(guest, '/app/library')).toBe(false)
     expect(client.navVisible?.(guest, '/app')).toBe(true)
+    expect(client.navVisible?.(guest, '/app/runs')).toBe(true)
 
     const builder = fakeUser(11, 'member')
     setSessionMembership({ userId: 11, orgRole: 'builder', groupIds: [1] })

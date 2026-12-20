@@ -1,0 +1,477 @@
+// Library, folders, workflow templates, drafts, and immutable version publishing.
+// Runs inside the Durable Object (AlurkerjaDb); access is enforced here.
+
+import {
+  EMPTY_WORKFLOW_SCHEMA,
+  parseWorkflowSchema,
+  type Folder,
+  type FolderInput,
+  type LibraryPayload,
+  type LibraryScope,
+  type OrgMembership,
+  type WorkflowDetail,
+  type WorkflowSaveInput,
+  type WorkflowSchemaV1,
+  type WorkflowSummary,
+} from './contract'
+import { getMembership } from './server'
+
+type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
+
+type FolderRow = {
+  id: number
+  parent_id: number | null
+  scope: LibraryScope
+  owner_id: number
+  name: string
+  position: number
+  archived_at: number | null
+  created_at: number
+  updated_at: number
+}
+
+type WorkflowRow = {
+  id: number
+  folder_id: number | null
+  scope: LibraryScope
+  owner_id: number
+  title: string
+  emoji: string
+  description: string
+  published_version_id: number | null
+  published_version_no: number | null
+  published_schema_json: string | null
+  published_at: number | null
+  draft_json: string
+  status: 'active' | 'archived'
+  created_at: number
+  updated_at: number
+}
+
+function mapFolder(row: FolderRow): Folder {
+  return {
+    id: row.id,
+    parentId: row.parent_id,
+    scope: row.scope,
+    ownerId: row.owner_id,
+    name: row.name,
+    position: row.position,
+    archivedAt: row.archived_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function parseStoredSchema(raw: string): WorkflowSchemaV1 {
+  try {
+    const parsed = parseWorkflowSchema(JSON.parse(raw))
+    return parsed.ok ? parsed.schema : EMPTY_WORKFLOW_SCHEMA
+  } catch {
+    return EMPTY_WORKFLOW_SCHEMA
+  }
+}
+
+function mapWorkflowSummary(row: WorkflowRow): WorkflowSummary {
+  const draft = parseStoredSchema(row.draft_json)
+  const hasDraftChanges = row.published_schema_json === null || row.published_schema_json !== row.draft_json
+  return {
+    id: row.id,
+    folderId: row.folder_id,
+    scope: row.scope,
+    ownerId: row.owner_id,
+    title: row.title,
+    emoji: row.emoji,
+    description: row.description,
+    publishedVersionId: row.published_version_id,
+    publishedVersionNo: row.published_version_no,
+    hasDraftChanges,
+    taskCount: draft.tasks.length,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function mapWorkflowDetail(row: WorkflowRow): WorkflowDetail {
+  return {
+    ...mapWorkflowSummary(row),
+    draft: parseStoredSchema(row.draft_json),
+    publishedAt: row.published_at,
+  }
+}
+
+function canManageScope(actor: OrgMembership, scope: LibraryScope, ownerId: number): boolean {
+  if (actor.orgRole === 'admin') return true
+  if (scope === 'org') return actor.orgRole === 'builder'
+  return actor.orgRole !== 'guest' && ownerId === actor.userId
+}
+
+function canViewWorkflow(actor: OrgMembership, row: { scope: LibraryScope; owner_id: number; published_version_id: number | null }): boolean {
+  if (actor.orgRole === 'admin') return true
+  if (actor.orgRole === 'guest') return false
+  if (row.scope === 'private') return row.owner_id === actor.userId
+  if (actor.orgRole === 'builder') return true
+  return row.published_version_id !== null
+}
+
+function queryWorkflowRow(sql: SqlStorage, id: number): WorkflowRow | null {
+  return (
+    sql.exec<WorkflowRow>(
+      `SELECT w.id, w.folder_id, w.scope, w.owner_id, w.title, w.emoji, w.description,
+              w.published_version_id, v.version_no AS published_version_no,
+              v.schema_json AS published_schema_json, v.published_at,
+              w.draft_json, w.status, w.created_at, w.updated_at
+       FROM ak_workflows w
+       LEFT JOIN ak_workflow_versions v ON v.id = w.published_version_id
+       WHERE w.id = ?`,
+      id,
+    ).toArray()[0] ?? null
+  )
+}
+
+function hasFolderCycle(sql: SqlStorage, folderId: number, candidateParentId: number | null): boolean {
+  let cursor = candidateParentId
+  let guard = 0
+  while (cursor !== null && guard++ < 100) {
+    if (cursor === folderId) return true
+    const parent = sql.exec<{ parent_id: number | null }>('SELECT parent_id FROM ak_folders WHERE id = ?', cursor).toArray()[0]
+    cursor = parent ? parent.parent_id : null
+  }
+  return false
+}
+
+export function listLibrary(
+  sql: SqlStorage,
+  actorId: number,
+  options?: { scope?: LibraryScope; includeArchived?: boolean; search?: string },
+): Result<LibraryPayload> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') {
+    return { ok: false, status: 404, error: 'Pustaka tidak ditemukan.' }
+  }
+
+  const includeArchived = Boolean(options?.includeArchived)
+  const scopeFilter = options?.scope
+  const search = options?.search?.trim().toLowerCase() ?? ''
+
+  const folderRows = sql.exec<FolderRow>(
+    `SELECT id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at
+     FROM ak_folders
+     WHERE (? = 1 OR archived_at IS NULL)
+     ORDER BY position ASC, lower(name) ASC, id ASC`,
+    includeArchived ? 1 : 0,
+  ).toArray()
+
+  const folders = folderRows
+    .filter((f) => {
+      if (scopeFilter && f.scope !== scopeFilter) return false
+      if (actor.orgRole === 'admin') return true
+      if (f.scope === 'org') return true
+      return f.owner_id === actor.userId
+    })
+    .map(mapFolder)
+
+  const wfRows = sql.exec<WorkflowRow>(
+    `SELECT w.id, w.folder_id, w.scope, w.owner_id, w.title, w.emoji, w.description,
+            w.published_version_id, v.version_no AS published_version_no,
+            v.schema_json AS published_schema_json, v.published_at,
+            w.draft_json, w.status, w.created_at, w.updated_at
+     FROM ak_workflows w
+     LEFT JOIN ak_workflow_versions v ON v.id = w.published_version_id
+     WHERE (? = 1 OR w.status = 'active')
+     ORDER BY w.updated_at DESC, w.id DESC`,
+    includeArchived ? 1 : 0,
+  ).toArray()
+
+  const workflows = wfRows
+    .filter((w) => {
+      if (scopeFilter && w.scope !== scopeFilter) return false
+      if (!canViewWorkflow(actor, w)) return false
+      if (search && !w.title.toLowerCase().includes(search) && !w.description.toLowerCase().includes(search)) return false
+      return true
+    })
+    .map(mapWorkflowSummary)
+
+  return {
+    ok: true,
+    data: {
+      folders,
+      workflows,
+      canCreateOrg: actor.orgRole === 'admin' || actor.orgRole === 'builder',
+      orgRole: actor.orgRole,
+    },
+  }
+}
+
+export function saveFolder(sql: SqlStorage, actorId: number, input: FolderInput, id?: number): Result<Folder> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') {
+    return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
+  }
+
+  let existing: FolderRow | null = null
+  if (id !== undefined) {
+    existing = sql.exec<FolderRow>(
+      'SELECT id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at FROM ak_folders WHERE id = ?',
+      id,
+    ).toArray()[0] ?? null
+    if (!existing) return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
+    if (existing.scope === 'private' && existing.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+      return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
+    }
+    if (!canManageScope(actor, existing.scope, existing.owner_id)) {
+      return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola folder organisasi.' }
+    }
+  }
+
+  const targetScope = existing ? existing.scope : input.scope
+  const targetOwnerId = existing ? existing.owner_id : actor.userId
+
+  if (existing && input.scope !== existing.scope) {
+    return { ok: false, status: 400, error: 'Cakupan folder tidak dapat diubah.' }
+  }
+  if (!canManageScope(actor, targetScope, targetOwnerId)) {
+    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola folder organisasi.' }
+  }
+
+  if (input.parentId !== null) {
+    const parent = sql.exec<FolderRow>(
+      'SELECT id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at FROM ak_folders WHERE id = ?',
+      input.parentId,
+    ).toArray()[0]
+    if (!parent) return { ok: false, status: 404, error: 'Folder induk tidak ditemukan.' }
+    if (parent.scope === 'private' && parent.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+      return { ok: false, status: 404, error: 'Folder induk tidak ditemukan.' }
+    }
+    if (parent.scope !== targetScope || (targetScope === 'private' && parent.owner_id !== targetOwnerId)) {
+      return { ok: false, status: 400, error: 'Subfolder harus berada pada cakupan dan pemilik yang sama.' }
+    }
+    if (id !== undefined && hasFolderCycle(sql, id, input.parentId)) {
+      return { ok: false, status: 400, error: 'Folder tidak dapat dipindahkan ke dalam dirinya sendiri.' }
+    }
+  }
+
+  const now = Date.now()
+  if (id === undefined) {
+    const row = sql.exec<FolderRow>(
+      `INSERT INTO ak_folders (parent_id, scope, owner_id, name, position, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       RETURNING id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at`,
+      input.parentId,
+      targetScope,
+      targetOwnerId,
+      input.name,
+      input.position ?? 0,
+      now,
+      now,
+    ).one()
+    return { ok: true, data: mapFolder(row) }
+  }
+
+  const row = sql.exec<FolderRow>(
+    `UPDATE ak_folders
+     SET parent_id = ?, name = ?, position = ?, updated_at = ?
+     WHERE id = ?
+     RETURNING id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at`,
+    input.parentId,
+    input.name,
+    input.position ?? existing!.position,
+    now,
+    id,
+  ).one()
+  return { ok: true, data: mapFolder(row) }
+}
+
+export function deleteFolder(sql: SqlStorage, actorId: number, id: number): Result<{ deleted: true }> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') {
+    return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
+  }
+
+  const folder = sql.exec<FolderRow>(
+    'SELECT id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at FROM ak_folders WHERE id = ?',
+    id,
+  ).toArray()[0]
+  if (!folder) return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
+  if (folder.scope === 'private' && folder.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+    return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
+  }
+  if (!canManageScope(actor, folder.scope, folder.owner_id)) {
+    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menghapus folder organisasi.' }
+  }
+
+  const childFolders = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM ak_folders WHERE parent_id = ?', id).one().c
+  const childWorkflows = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM ak_workflows WHERE folder_id = ?', id).one().c
+  if (childFolders > 0 || childWorkflows > 0) {
+    return { ok: false, status: 400, error: 'Folder masih berisi item. Pindahkan atau hapus isinya terlebih dahulu.' }
+  }
+
+  sql.exec('DELETE FROM ak_folders WHERE id = ?', id)
+  return { ok: true, data: { deleted: true } }
+}
+
+export function getWorkflow(sql: SqlStorage, actorId: number, id: number): Result<WorkflowDetail> {
+  const actor = getMembership(sql, actorId)
+  if (!actor) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  const row = queryWorkflowRow(sql, id)
+  if (!row || !canViewWorkflow(actor, row)) {
+    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+  return { ok: true, data: mapWorkflowDetail(row) }
+}
+
+export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSaveInput, id?: number): Result<WorkflowDetail> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') {
+    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+
+  let existing: WorkflowRow | null = null
+  if (id !== undefined) {
+    existing = queryWorkflowRow(sql, id)
+    if (!existing) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+    if (existing.scope === 'private' && existing.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+      return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+    }
+    if (!canManageScope(actor, existing.scope, existing.owner_id)) {
+      return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengubah alur kerja organisasi.' }
+    }
+  }
+
+  const targetScope = input.scope
+  const targetOwnerId = existing ? existing.owner_id : actor.userId
+  if (!canManageScope(actor, targetScope, targetOwnerId)) {
+    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola alur kerja organisasi.' }
+  }
+
+  if (input.folderId !== null) {
+    const folder = sql.exec<FolderRow>(
+      'SELECT id, parent_id, scope, owner_id, name, position, archived_at, created_at, updated_at FROM ak_folders WHERE id = ?',
+      input.folderId,
+    ).toArray()[0]
+    if (!folder) return { ok: false, status: 404, error: 'Folder tujuan tidak ditemukan.' }
+    if (folder.scope === 'private' && folder.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+      return { ok: false, status: 404, error: 'Folder tujuan tidak ditemukan.' }
+    }
+    if (folder.scope !== targetScope || (targetScope === 'private' && folder.owner_id !== targetOwnerId)) {
+      return { ok: false, status: 400, error: 'Folder harus sesuai dengan cakupan alur kerja.' }
+    }
+  }
+
+  const parsed = parseWorkflowSchema(input.draft)
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
+  const draftJson = JSON.stringify(parsed.schema)
+  const now = Date.now()
+
+  if (id === undefined) {
+    const inserted = sql.exec<{ id: number }>(
+      `INSERT INTO ak_workflows (folder_id, scope, owner_id, title, emoji, description, draft_json, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+       RETURNING id`,
+      input.folderId,
+      targetScope,
+      targetOwnerId,
+      input.title,
+      input.emoji,
+      input.description,
+      draftJson,
+      now,
+      now,
+    ).one()
+    const created = queryWorkflowRow(sql, inserted.id)!
+    return { ok: true, data: mapWorkflowDetail(created) }
+  }
+
+  sql.exec(
+    `UPDATE ak_workflows
+     SET folder_id = ?, scope = ?, title = ?, emoji = ?, description = ?, draft_json = ?, updated_at = ?
+     WHERE id = ?`,
+    input.folderId,
+    targetScope,
+    input.title,
+    input.emoji,
+    input.description,
+    draftJson,
+    now,
+    id,
+  )
+  return { ok: true, data: mapWorkflowDetail(queryWorkflowRow(sql, id)!) }
+}
+
+export function archiveWorkflow(sql: SqlStorage, actorId: number, id: number, archived: boolean): Result<WorkflowSummary> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') {
+    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+  const existing = queryWorkflowRow(sql, id)
+  if (!existing) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  if (existing.scope === 'private' && existing.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+  if (!canManageScope(actor, existing.scope, existing.owner_id)) {
+    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengarsipkan alur kerja organisasi.' }
+  }
+
+  sql.exec(
+    'UPDATE ak_workflows SET status = ?, updated_at = ? WHERE id = ?',
+    archived ? 'archived' : 'active',
+    Date.now(),
+    id,
+  )
+  return { ok: true, data: mapWorkflowSummary(queryWorkflowRow(sql, id)!) }
+}
+
+export function publishWorkflow(sql: SqlStorage, actorId: number, id: number): Result<WorkflowDetail> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') {
+    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+  const existing = queryWorkflowRow(sql, id)
+  if (!existing) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  if (existing.scope === 'private' && existing.owner_id !== actor.userId && actor.orgRole !== 'admin') {
+    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+  if (!canManageScope(actor, existing.scope, existing.owner_id)) {
+    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menerbitkan alur kerja organisasi.' }
+  }
+
+  let parsedRaw: unknown
+  try {
+    parsedRaw = JSON.parse(existing.draft_json)
+  } catch {
+    return { ok: false, status: 400, error: 'Draft alur kerja tidak valid.' }
+  }
+  const parsed = parseWorkflowSchema(parsedRaw)
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
+  if (parsed.schema.tasks.length === 0) {
+    return { ok: false, status: 400, error: 'Tambahkan minimal satu tugas sebelum menerbitkan alur kerja.' }
+  }
+
+  const nextVersionNo = sql.exec<{ next: number }>(
+    'SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM ak_workflow_versions WHERE workflow_id = ?',
+    id,
+  ).one().next
+  const now = Date.now()
+  const canonicalJson = JSON.stringify(parsed.schema)
+
+  const inserted = sql.exec<{ id: number }>(
+    `INSERT INTO ak_workflow_versions (workflow_id, version_no, schema_json, published_by, published_at)
+     VALUES (?, ?, ?, ?, ?)
+     RETURNING id`,
+    id,
+    nextVersionNo,
+    canonicalJson,
+    actorId,
+    now,
+  ).one()
+
+  sql.exec(
+    'UPDATE ak_workflows SET published_version_id = ?, draft_json = ?, updated_at = ? WHERE id = ?',
+    inserted.id,
+    canonicalJson,
+    now,
+    id,
+  )
+
+  return { ok: true, data: mapWorkflowDetail(queryWorkflowRow(sql, id)!) }
+}

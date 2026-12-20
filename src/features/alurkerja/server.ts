@@ -1,4 +1,4 @@
-import type { GroupInput, OrgGroup, OrgMember, OrgMembership, OrgRole } from './contract'
+import type { DirectoryPayload, GroupInput, OrgGroup, OrgMember, OrgMembership, OrgRole } from './contract'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
 
@@ -234,4 +234,23 @@ export function deleteGroup(sql: SqlStorage, id: number): boolean {
   sql.exec('DELETE FROM ak_groups WHERE id = ?', id)
   invalidateMembershipCache(sql)
   return true
+}
+
+export function listDirectory(sql: SqlStorage, actorId: number): Result<DirectoryPayload> {
+  const actor = getMembership(sql, actorId)
+  if (!actor || actor.orgRole === 'guest') return { ok: false, status: 404, error: 'Tidak ditemukan.' }
+  const users = listMembers(sql)
+    .filter((m) => m.active)
+    .map((m) => ({
+      id: m.id,
+      username: m.username,
+      displayName: m.displayName || m.username,
+      orgRole: m.orgRole,
+    }))
+  const groups = listGroups(sql).map((g) => ({
+    id: g.id,
+    name: g.name,
+    memberIds: g.memberIds,
+  }))
+  return { ok: true, data: { users, groups } }
 }
