@@ -100,7 +100,21 @@ export default function Pages() {
         || editNote.trim().length > 0
         || JSON.stringify(editDoc) !== JSON.stringify(activePage.content)),
   )
-  useUnsaved(editDirty, saving)
+  const bypassUnsaved = useUnsaved(editDirty, saving)
+
+  function resetEditFields() {
+    if (!activePage) return
+    setEditTitle(activePage.title)
+    setEditFolderId(activePage.folderId)
+    setEditReviewDays(activePage.reviewCycleDays ? String(activePage.reviewCycleDays) : '')
+    setEditDoc(activePage.content)
+    setEditNote('')
+  }
+
+  function confirmDiscardEdit(): boolean {
+    if (!editDirty) return true
+    return window.confirm('Perubahan belum disimpan. Abaikan perubahan?')
+  }
 
   async function createPage() {
     setCreating(true)
@@ -167,11 +181,15 @@ export default function Pages() {
 
   async function toggleArchive() {
     if (!activePage) return
+    if (!confirmDiscardEdit()) return
     try {
       await request(`/api/alurkerja/pages/${activePage.id}`, 'PATCH', { archived: activePage.status !== 'archived' })
       toast.success(activePage.status === 'archived' ? 'Halaman dipulihkan.' : 'Halaman diarsipkan.')
+      bypassUnsaved.current = true
+      setEditing(false)
       await qc.invalidateQueries({ queryKey: [listUrl] })
       navigate('/app/pages')
+      bypassUnsaved.current = false
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengubah status arsip.')
     }
@@ -179,10 +197,12 @@ export default function Pages() {
 
   async function restoreVersion(versionNo: number) {
     if (!activePage) return
+    if (!confirmDiscardEdit()) return
     try {
       const updated = await request<PageDetail>(`/api/alurkerja/pages/${activePage.id}/restore`, 'POST', { versionNo })
       qc.setQueryData([detailUrl], updated)
       setHistoryOpen(false)
+      setEditing(false)
       toast.success(`Versi v${versionNo} dipulihkan sebagai v${updated.currentVersionNo}.`)
       await qc.invalidateQueries({ queryKey: [listUrl] })
     } catch (err) {
@@ -204,7 +224,13 @@ export default function Pages() {
               </Button>
             )}
             {canManage && (
-              <Button size="sm" onClick={() => setNewSheetOpen(true)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!confirmDiscardEdit()) return
+                  setNewSheetOpen(true)
+                }}
+              >
                 <Plus className="size-4" />
                 Halaman baru
               </Button>
@@ -222,9 +248,13 @@ export default function Pages() {
       <Tabs
         value={scope}
         onValueChange={(v) => {
+          if (!confirmDiscardEdit()) return
+          bypassUnsaved.current = true
           setScope(v as LibraryScope)
           setEditing(false)
+          resetEditFields()
           navigate('/app/pages')
+          bypassUnsaved.current = false
         }}
       >
         <TabsList>
@@ -264,8 +294,13 @@ export default function Pages() {
                 key={p.id}
                 type="button"
                 onClick={() => {
+                  if (p.id === activeId) return
+                  if (!confirmDiscardEdit()) return
+                  bypassUnsaved.current = true
                   setEditing(false)
+                  resetEditFields()
                   navigate(`/app/pages/${p.id}`)
+                  bypassUnsaved.current = false
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
                   p.id === activeId
@@ -309,7 +344,19 @@ export default function Pages() {
                   </div>
                   {canManage && (
                     <div className="flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (editing) {
+                            if (!confirmDiscardEdit()) return
+                            resetEditFields()
+                            setEditing(false)
+                          } else {
+                            setEditing(true)
+                          }
+                        }}
+                      >
                         {editing ? <Eye className="size-4" /> : <Pencil className="size-4" />}
                         {editing ? 'Pratinjau' : 'Edit'}
                       </Button>
@@ -389,7 +436,17 @@ export default function Pages() {
                     </div>
 
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setEditing(false)}>Batal</Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (!confirmDiscardEdit()) return
+                          resetEditFields()
+                          setEditing(false)
+                        }}
+                      >
+                        Batal
+                      </Button>
                       <Button size="sm" disabled={saving || !editTitle.trim()} onClick={() => void savePage()}>
                         <Save className="size-4" />
                         {saving ? 'Menyimpan...' : `Simpan versi v${activePage.currentVersionNo + 1}`}

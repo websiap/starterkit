@@ -516,6 +516,10 @@ export default function WorkflowBuilder() {
   async function handleQuickRun() {
     if (!wf) return
     try {
+      if (dirty) {
+        const saved = await persistDraft(false)
+        if (!saved) return
+      }
       const started = await request<RunDetail>('/api/alurkerja/runs', 'POST', {
         workflowId: wf.id,
         title: `${title || wf.title}`,

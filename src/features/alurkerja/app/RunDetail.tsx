@@ -157,7 +157,7 @@ export default function RunDetailPage() {
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({})
 
   const valuesDirty = dirtyKeys.size > 0
-  useUnsaved(valuesDirty, savingValues)
+  useUnsaved(valuesDirty || approvalNote.trim().length > 0, savingValues || actingTask)
 
   // Assignee editor state
   const [assigneeSheetOpen, setAssigneeSheetOpen] = useState(false)
@@ -874,7 +874,11 @@ export default function RunDetailPage() {
         onOpenChange={setAssigneeSheetOpen}
         title={`Penanggung jawab: ${activeTaskRun?.title ?? ''}`}
         description="Pilih pengguna atau grup yang bertanggung jawab menyelesaikan tugas ini."
-        dirty={false}
+        dirty={
+          activeTaskRun !== null
+          && JSON.stringify([...selectedAssignees].map((a) => `${a.type}:${a.id}`).sort())
+            !== JSON.stringify([...activeTaskRun.assignees].map((a) => `${a.type}:${a.id}`).sort())
+        }
         busy={savingAssignees}
         onSubmit={() => void saveAssignees()}
       >

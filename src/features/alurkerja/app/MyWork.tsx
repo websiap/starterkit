@@ -15,7 +15,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { request, type Workspace } from '@/ui/shared'
+import { request, useUnsaved, type Workspace } from '@/ui/shared'
 
 const BUCKET_ORDER: DueBucket[] = ['overdue', 'today', 'this_week', 'upcoming', 'no_due']
 const BUCKET_LABEL: Record<DueBucket, string> = {
@@ -43,6 +43,8 @@ export default function MyWork() {
   const [newTitle, setNewTitle] = useState('')
   const [newDue, setNewDue] = useState('')
   const [adding, setAdding] = useState(false)
+
+  useUnsaved(newTitle.trim().length > 0 || newDue.length > 0, adding)
 
   const { data, isLoading, error } = useQuery<MyWorkPayload>({
     queryKey: ['/api/alurkerja/my-work'],

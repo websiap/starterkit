@@ -75,6 +75,7 @@ export default function Library() {
   const [runTarget, setRunTarget] = useState<WorkflowDetail | null>(null)
   const [runTitle, setRunTitle] = useState('')
   const [roleMap, setRoleMap] = useState<Record<string, PrincipalRef>>({})
+  const [initialRoleMap, setInitialRoleMap] = useState<Record<string, PrincipalRef>>({})
   const [startingRun, setStartingRun] = useState(false)
 
   const libraryUrl = `/api/alurkerja/library?scope=${scope}${showArchived ? '&archived=1' : ''}`
@@ -232,6 +233,7 @@ export default function Library() {
       setRunTarget(detail)
       setRunTitle(`${detail.title}`)
       setRoleMap(defaults)
+      setInitialRoleMap(defaults)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal membuka detail alur kerja.')
     }
@@ -459,7 +461,11 @@ export default function Library() {
         onOpenChange={setFolderSheetOpen}
         title={editingFolder ? 'Ubah folder' : 'Buat folder baru'}
         description="Kelompokkan alur kerja berdasarkan divisi atau proses."
-        dirty={folderName.trim().length > 0}
+        dirty={
+          editingFolder
+            ? folderName !== editingFolder.name || folderParentId !== editingFolder.parentId
+            : folderName.trim().length > 0
+        }
         busy={savingFolder}
         onSubmit={() => void saveFolder()}
       >
@@ -535,7 +541,10 @@ export default function Library() {
         onOpenChange={(open) => !open && setRunTarget(null)}
         title={`Jalankan: ${runTarget?.title ?? ''}`}
         description={`Eksekusi baru akan dipin ke versi terbit v${runTarget?.publishedVersionNo ?? 1}.`}
-        dirty={false}
+        dirty={
+          runTarget !== null
+          && (runTitle !== runTarget.title || JSON.stringify(roleMap) !== JSON.stringify(initialRoleMap))
+        }
         busy={startingRun}
         submitLabel="Mulai eksekusi"
         onSubmit={() => void confirmStartRun()}
