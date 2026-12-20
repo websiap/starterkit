@@ -99,7 +99,7 @@ function CatalogForm({ catalog }: { catalog?: Detail }) {
         </CardContent></Card>
         {form.kind === 'manual' ? <ManualProducts form={form} setForm={setForm} error={errors.productIds} /> : <Conditions form={form} setForm={setForm} error={errors.conditions} />}
       </div>
-      <aside><Preview form={form} /></aside>
+      <aside className="lg:sticky lg:top-20 lg:self-start"><Preview form={form} /></aside>
     </div>
   </FormPage>
 }

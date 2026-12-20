@@ -34,7 +34,7 @@ export default function AbandonedList() {
     {data && allowed('order.settings') && <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
       <span className="font-medium">Email pengingat</span>
       <div className="w-48"><Select id="reminder" value={data.reminder} options={ABANDONED_REMINDER} onChange={(v) => void setReminder(v)} /></div>
-      <span className="text-muted-foreground">setelah perubahan terakhir, sekali saja. Atur isinya di <Link to="/admin/design/email" className="underline">Template Email</Link> (Checkout Tertinggal).</span>
+      <span className="text-muted-foreground">setelah perubahan terakhir, sekali saja. Atur isinya di <Link to="/admin/store/email" className="underline">Template Email</Link> (Checkout Tertinggal).</span>
     </div>}
     {data && !data.items.length && <EmptyState icon={ShoppingCart} title="Tidak ada checkout tertinggal" description="Checkout tercatat setelah pembeli mengisi data dan menekan Lanjut." />}
     {data && data.items.length > 0 && <ul className="divide-y rounded-xl border bg-card">{data.items.map((a) => {

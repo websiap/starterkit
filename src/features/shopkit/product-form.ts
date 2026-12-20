@@ -49,13 +49,18 @@ export function addGroup(draft: Draft, name: string, options: string[] = ['']): 
   }
 }
 
+const VARY_KEYS = { price: 'varyPrice', stock: 'varyStock', weight: 'varyWeight' } as const
+
 export function removeGroup(draft: Draft, index: number): Draft {
   const narrow = <T extends { opts: Opts }>(rule: T): T => ({ ...rule, opts: rule.opts.filter((_, i) => i !== index) })
-  return {
+  const groups = draft.groups.filter((_, i) => i !== index)
+  const next: Draft = {
     ...draft,
-    groups: draft.groups.filter((_, i) => i !== index),
+    groups,
     priceRules: draft.priceRules.map(narrow), resellerRules: draft.resellerRules.map(narrow), stockRules: draft.stockRules.map(narrow), weightRules: draft.weightRules.map(narrow),
   }
+  if (groups.length > 0) return next
+  return (['price', 'stock', 'weight'] as const).reduce((d, kind) => (d[VARY_KEYS[kind]] ? setVary(d, kind, false) : d), next)
 }
 
 export function addOption(draft: Draft, group: number, name = ''): Draft {

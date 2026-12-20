@@ -111,7 +111,7 @@ function BundleForm({ bundle }: { bundle?: Bundle }) {
           </div>
         </Section>
       </div>
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Side title="Visibilitas"><label className="flex items-center gap-2 text-sm"><Switch checked={form.visibility === 'public'} onCheckedChange={(v) => set('visibility', v ? 'public' : 'hidden')} />{form.visibility === 'public' ? 'Tampil di toko' : 'Disembunyikan'}</label></Side>
         <Side title="Gambar"><ImagesField max={1} value={form.image ? [form.image] : []} onChange={(keys) => set('image', keys[0] ?? null)} /></Side>
         <Side title="Alamat halaman"><Field id="slug" label="Slug" error={errors.slug} hint="Kosongkan agar mengikuti nama."><Input id="slug" maxLength={80} value={form.slug} aria-invalid={!!errors.slug} onChange={(e) => set('slug', e.target.value)} /></Field></Side>

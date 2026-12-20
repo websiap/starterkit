@@ -1,1 +1,6 @@
-export { default } from '@/features/shopkit/admin/WhatsappTemplates'
+/** @jsxImportSource react */
+import { Navigate } from 'react-router-dom'
+
+export default function LegacyDesignWhatsappRedirect() {
+  return <Navigate to="/admin/store/whatsapp" replace />
+}

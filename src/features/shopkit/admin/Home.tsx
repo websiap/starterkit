@@ -26,10 +26,10 @@ export default function Home() {
   const { data: payment } = useQuery<PaymentSettings>({ queryKey: ['/api/admin/shopkit/payment'] })
   const { data: products } = useQuery<ListPage<unknown>>({ queryKey: ['/api/admin/shopkit/products'], enabled: seesProducts })
   const steps: Step[] = [
-    { label: 'Isi nama dan alamat toko', done: !!data?.storeAddress.trim() && !!data.storeDistrict, to: '/admin/settings/general' },
+    { label: 'Isi nama dan alamat toko', done: !!data?.storeAddress.trim() && !!data.storeDistrict, to: '/admin/store/general' },
     { label: 'Tambahkan produk pertama', done: (products?.total ?? 0) > 0, to: '/admin/product/new' },
-    { label: 'Atur ongkos kirim', done: !!couriers?.some((c) => !c.hidden) || !!shipping?.pickup, to: '/admin/settings/shipping' },
-    { label: 'Atur pembayaran', done: (!!payment?.bankTransfer && payment.accounts.length > 0) || !!payment?.cod, to: '/admin/settings/payment' },
+    { label: 'Atur ongkos kirim', done: !!couriers?.some((c) => !c.hidden) || !!shipping?.pickup, to: '/admin/store/shipping' },
+    { label: 'Atur pembayaran', done: (!!payment?.bankTransfer && payment.accounts.length > 0) || !!payment?.cod, to: '/admin/store/payment' },
   ]
   const { data: figures } = useQuery<HomeView>({ queryKey: ['/api/admin/shopkit/home'] })
   const { data: stock } = useQuery<ListPage<StockRow>>({ queryKey: ['/api/admin/shopkit/inventory?sort=stock&size=6'], enabled: seesProducts })
@@ -65,7 +65,7 @@ export default function Home() {
             {r.stock <= 0 && <AlertTriangle className="size-4 text-destructive" aria-label="Habis" />}
             <span className="min-w-0 flex-1 truncate"><span className="font-medium">{r.product_name}</span>{!/^[*\s/]+$/.test(r.rule) && <span className="text-muted-foreground"> · {r.rule}</span>}</span>
             <span className={r.stock <= 0 ? 'font-semibold text-destructive tabular-nums' : 'tabular-nums'}>{formatNumber(r.stock)}</span></Link></li>)}
-            <li><Link to="/admin/inventory" className="block px-6 py-3 text-sm text-primary hover:underline">Kelola Stok</Link></li></ul>}</CardContent>
+            <li><Link to="/admin/product/inventory" className="block px-6 py-3 text-sm text-primary hover:underline">Kelola Stok</Link></li></ul>}</CardContent>
       </Card>}
     </div>
     {!ready && currentAccess().full && <Card className="max-w-xl">

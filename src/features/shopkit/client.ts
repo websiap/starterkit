@@ -1,6 +1,7 @@
 import { BadgePercent, ChartColumn, Home, KeyRound, Package, Palette, Plug, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { currentAccess, loadAccess } from './access-client'
+import { StorefrontLink } from './admin/StorefrontLink'
 import { menuTarget } from './permissions'
 
 /** A menu whose first page is closed to this staff account opens its first open one. */
@@ -18,11 +19,12 @@ export default defineClient({
     { area: 'admin', path: '/admin/discount', label: 'Diskon', icon: Tag, order: 40 },
     { area: 'admin', path: '/admin/report', label: 'Laporan', icon: ChartColumn, order: 50, href: href('/admin/report') },
     { area: 'admin', path: '/admin/design', label: 'Tampilan', icon: Palette, order: 60, href: href('/admin/design') },
-    { area: 'admin', path: '/admin/settings/general', label: 'Pengaturan', icon: Settings, order: 70, href: href('/admin/settings/general') },
+    { area: 'admin', path: '/admin/store', label: 'Pengaturan', icon: Settings, order: 70, href: href('/admin/store') },
     { area: 'admin', path: '/admin/staff', label: 'Hak Akses', icon: KeyRound, order: 11, group: 'Sistem' },
     // /app itself only sends admins back here, so its one page they use is linked from this sidebar.
     { area: 'admin', path: '/app/mcp', label: 'Koneksi MCP', icon: Plug, order: 95, group: 'Sistem' },
   ],
+  header: { admin: StorefrontLink },
   session: async (user, area) => { if (area === 'admin' && user?.role === 'admin') await loadAccess() },
   navVisible: (_user, path) => !path.startsWith('/admin') || menuTarget(currentAccess(), path) !== null,
 })

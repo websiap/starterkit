@@ -6,11 +6,12 @@ import { allowed } from '../access-client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Copy, CopyPlus, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, CopyPlus, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatNumber, orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
@@ -54,6 +55,81 @@ export default function OrderDetail() {
       <Side order={order} />
     </div>
   </div>
+}
+
+/** Quick-view order sheet on the order list: review, confirm payment, pack, and step through orders with Prev/Next. */
+export function OrderSheet({ number, numbers, onSelect, onClose }: {
+  number: string | null
+  numbers: string[]
+  onSelect: (number: string) => void
+  onClose: () => void
+}) {
+  const index = number ? numbers.indexOf(number) : -1
+  const prev = index > 0 ? numbers[index - 1]! : null
+  const next = index >= 0 && index < numbers.length - 1 ? numbers[index + 1]! : null
+  const { data: order, error } = useQuery<AdminOrder>({
+    queryKey: [`/api/admin/shopkit/orders/${encodeURIComponent(number ?? '')}`],
+    enabled: !!number,
+  })
+
+  useEffect(() => {
+    if (!number) return
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement | null)?.isContentEditable) return
+      if (e.key === 'j' || e.key === 'ArrowDown') { if (next) { e.preventDefault(); onSelect(next) } }
+      else if (e.key === 'k' || e.key === 'ArrowUp') { if (prev) { e.preventDefault(); onSelect(prev) } }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [number, prev, next, onSelect])
+
+  return <Sheet open={number !== null} onOpenChange={(open) => { if (!open) onClose() }}>
+    <SheetContent className="w-full gap-0 p-0 sm:max-w-2xl">
+      {number && <div className="flex h-full min-h-0 flex-col">
+        <SheetHeader className="space-y-2 border-b pr-14">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <SheetTitle className="flex flex-wrap items-center gap-2">
+                <span>#{number}</span>
+                {order && <><PaymentBadge status={order.paymentStatus} /><ShippingBadge status={order.shippingStatus} /></>}
+              </SheetTitle>
+              <SheetDescription>
+                {order ? `${order.buyer.name} · ${time.format(new Date(order.createdAt))}` : 'Memuat order…'}
+              </SheetDescription>
+            </div>
+            <div className="flex items-center gap-1">
+              {numbers.length > 1 && <>
+                <span className="mr-1 text-xs tabular-nums text-muted-foreground">{index >= 0 ? `${index + 1}/${numbers.length}` : ''}</span>
+                <Button type="button" size="icon" variant="outline" className="size-8" disabled={!prev} onClick={() => prev && onSelect(prev)} aria-label="Order sebelumnya" title="Sebelumnya (K / ↑)"><ChevronLeft className="size-4" /></Button>
+                <Button type="button" size="icon" variant="outline" className="size-8" disabled={!next} onClick={() => next && onSelect(next)} aria-label="Order berikutnya" title="Berikutnya (J / ↓)"><ChevronRight className="size-4" /></Button>
+              </>}
+              {order && <PrintMenu numbers={[order.number]} />}
+              <Button type="button" size="sm" variant="outline" asChild>
+                <Link to={`/admin/order/detail/${encodeURIComponent(number)}`}><ExternalLink className="size-3.5" />Buka penuh</Link>
+              </Button>
+            </div>
+          </div>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
+          {error ? <EmptyState title="Order tidak ditemukan" description={error.message} />
+            : !order ? <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
+            : <>
+              {order.preorder && <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">Pre Order</span>
+                <span className="font-medium">{orderReadyLabel(order.preorder)}</span><span>· Barang dikirim setelah semua produk pre-order siap.</span>
+              </p>}
+              <PaymentBox order={order} />
+              <OrderShippingBox order={order} />
+              <Items order={order} />
+              {order.payments.length > 0 && <Payments order={order} />}
+              <Side order={order} />
+              <History order={order} />
+            </>}
+        </div>
+      </div>}
+    </SheetContent>
+  </Sheet>
 }
 
 function Box({ title, children, className, action }: { title: string; children: ReactNode; className?: string; action?: ReactNode }) {
@@ -172,7 +248,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Side({ order }: { order: AdminOrder }) {
   const link = `${window.location.origin}${order.invoiceUrl}`
   const wa = whatsappLink(order.buyer.phone)
-  return <aside className="space-y-4 rounded-xl border bg-card p-4">
+  return <aside className="space-y-4 rounded-xl border bg-card p-4 lg:sticky lg:top-20 lg:self-start">
     <Row label="Waktu Order">{time.format(new Date(order.createdAt))}</Row>
     <Row label="Link Invoice">
       <div className="flex gap-1.5">

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Tampilan > Template Email (`/admin/design/email`): Berdu's email list by group; each has a subject and a plain-text
+// Pengaturan > Template Email (`/admin/store/email`): Berdu's email list by group; each has a subject and a plain-text
 // body with `{{ variables }}`, an on/off switch, Kembalikan ke bawaan, and Kirim test email.
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -18,7 +18,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { DESIGN_LINKS, SectionNav } from './SectionNav'
+import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 
 const API = '/api/admin/shopkit/email-templates'
 type List = { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] }
@@ -31,11 +31,11 @@ export default function EmailTemplates() {
   const current = data.templates.find((t) => t.key === params.get('t')) ?? data.templates[0]!
   return <div className="space-y-6">
     <PageHeader title="Template Email" description="Email yang dikirim toko ke pembeli dan staf. Tulis teks biasa; {{ variabel }} diisi otomatis." />
-    <SectionNav links={DESIGN_LINKS} label="Tampilan" />
+    <SectionNav links={SETTINGS_LINKS} label="Pengaturan" />
     {!data.mailEnabled && <Alert><AlertTriangle /><AlertDescription>
-      <p>Email belum aktif, jadi belum ada yang dikirim. Atur SMTP di <Link className="font-medium underline" to="/admin/settings">Pengaturan aplikasi</Link>.</p></AlertDescription></Alert>}
+      <p>Email belum aktif, jadi belum ada yang dikirim. Atur SMTP di <Link className="font-medium underline" to="/admin/settings">Integrasi &amp; Sistem</Link>.</p></AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <nav aria-label="Daftar template" className="space-y-4">
+      <nav aria-label="Daftar template" className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         {GROUPS.map((group) => <div key={group}>
           <p className="mb-1 px-2 text-xs font-medium uppercase text-muted-foreground">{group}</p>
           <ul>{data.templates.filter((t) => t.group === group).map((t) => <li key={t.key}>

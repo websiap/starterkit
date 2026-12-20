@@ -7,14 +7,18 @@ import { accountSession, bootstrapAdmin, call, MULTIPLE_ADMINS } from '../../../
 
 const API = '/api/admin/shopkit'
 
+const adminRoutes = (() => {
+  const files = import.meta.glob('./routes/api/admin/shopkit/**/*.ts', { eager: true }) as Record<string, Record<string, unknown>>
+  return Object.entries(files).flatMap(([file, module]) => {
+    const path = file.replace('./routes', '').replace(/\.ts$/, '').replace(/\/index$/, '').replace(/\[\w+\]/g, 'X1')
+    return ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((method) => module[method]).map((method) => ({ method, path }))
+  })
+})()
+
 describe('permissions', () => {
   it('has a rule for every admin route of shopkit, and none for the starter\'s', () => {
-    const files = import.meta.glob('./routes/api/admin/shopkit/**/*.ts', { eager: true }) as Record<string, Record<string, unknown>>
-    const missing = Object.entries(files).flatMap(([file, module]) => {
-      const path = file.replace('./routes', '').replace(/\.ts$/, '').replace(/\/index$/, '').replace(/\[\w+\]/g, 'X1')
-      return ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((method) => module[method] && routeAccess(method, path) === null).map((method) => `${method} ${path}`)
-    })
-    expect(Object.keys(files).length).toBeGreaterThan(50)
+    const missing = adminRoutes.filter(({ method, path }) => routeAccess(method, path) === null).map(({ method, path }) => `${method} ${path}`)
+    expect(adminRoutes.length).toBeGreaterThan(50)
     expect(missing).toEqual([])
     for (const path of ['/mcp', '/api/admin/users', '/api/admin/backup', `${API}/unknown`]) expect(routeAccess('GET', path)).toBeNull()
   })
@@ -24,7 +28,7 @@ describe('permissions', () => {
     expect(parseAccess({ full: false, permissions: ['order.all'] })).toBeNull()
     expect(parseAccess({ full: true, permissions: ['order.view'] })).toEqual({ full: true, permissions: [] })
     const access: Access = { full: false, permissions: ['settings.payment'] }
-    expect(menuTarget(access, '/admin/settings/general')).toBe('/admin/settings/payment')
+    expect(menuTarget(access, '/admin/store')).toBe('/admin/store/payment')
     expect(menuTarget(access, '/admin/order')).toBeNull()
     expect(pageAllowed(access, '/admin/backup')).toBe(false)
     expect(menuTarget({ full: true, permissions: [] }, '/admin/backup')).toBe('/admin/backup')
@@ -92,5 +96,136 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     // The owner steps down to member: the staff account left is the only one, so it gets full access.
     expect((await call(`/api/admin/users/${self.id}`, { method: 'PUT', cookie: owner, body: { role: 'member', active: true } })).status).toBe(200)
     expect(await status('/api/admin/users')).toBe(200)
+  })
+
+  it('enforces every admin route of shopkit against anon, member, empty staff, and granted staff', async () => {
+    const member = await accountSession(owner, 'pembeli', 'member')
+    const send = (method: string, path: string, cookie: string) =>
+      path.endsWith('/media') || path.endsWith('/digital-files')
+        ? call(path, { method, cookie, headers: { 'Content-Type': 'multipart/form-data; boundary=test' } })
+        : call(path, { method, cookie, ...(method === 'GET' || method === 'DELETE' ? {} : { body: {} }) })
+
+    // Anonymous and non-admin accounts are refused on every single admin endpoint.
+    const anonFailures: string[] = []
+    const memberFailures: string[] = []
+    for (const { method, path } of adminRoutes) {
+      const anonStatus = (await send(method, path, '')).status
+      if (anonStatus !== 401) anonFailures.push(`${method} ${path}: ${anonStatus}`)
+      const memberStatus = (await send(method, path, member)).status
+      if (memberStatus !== 403) memberFailures.push(`${method} ${path}: ${memberStatus}`)
+    }
+    expect(anonFailures).toEqual([])
+    expect(memberFailures).toEqual([])
+
+    // Staff with zero permissions: only 'staff' routes pass; every 'full' and permission-gated route is 403.
+    await limit([])
+    const emptyFailures: string[] = []
+    for (const { method, path } of adminRoutes) {
+      const need = routeAccess(method, path)!
+      const got = (await send(method, path, staff)).status
+      if (need === 'staff') {
+        if (got === 401 || got === 403 || got >= 500) emptyFailures.push(`${method} ${path} (staff): ${got}`)
+      } else if (got !== 403) {
+        emptyFailures.push(`${method} ${path} (${need === 'full' ? 'full' : need.join('|')}): ${got}`)
+      }
+    }
+    expect(emptyFailures).toEqual([])
+
+    // Staff granted one permission at a time: every route accepting that permission passes the access gate (never 401/403/5xx).
+    const grantedFailures: string[] = []
+    for (const permission of PERMISSIONS) {
+      const matching = adminRoutes.filter(({ method, path }) => {
+        const need = routeAccess(method, path)
+        return Array.isArray(need) && need.includes(permission)
+      })
+      if (!matching.length) continue
+      await limit([permission])
+      for (const { method, path } of matching) {
+        // Export checks an additional per-kind permission inside its handler; tested separately below.
+        if (path === `${API}/export/X1`) continue
+        // Payment action checks paymentPermission(action) inside its handler; tested separately below.
+        if (path === `${API}/orders/X1/payment`) continue
+        const got = (await send(method, path, staff)).status
+        if (got === 401 || got === 403 || got >= 500) grantedFailures.push(`${permission} → ${method} ${path}: ${got}`)
+      }
+    }
+    expect(grantedFailures).toEqual([])
+  })
+
+  it('enforces per-action payment permissions, per-kind exports, home figures, and print page access', async () => {
+    const member = await accountSession(owner, 'biasa', 'member')
+    const { order } = await readyStore(owner, 10)
+    const { number } = await order()
+
+    // Print page is outside /api/admin/**, so it enforces auth, role, and order.view itself.
+    expect((await call(`/admin/order/print?type=invoice&n=${encodeURIComponent(number)}`)).status).toBe(302)
+    expect((await call(`/admin/order/print?type=invoice&n=${encodeURIComponent(number)}`, { cookie: member })).status).toBe(302)
+    await limit([])
+    expect(await status(`/admin/order/print?type=invoice&n=${encodeURIComponent(number)}`)).toBe(403)
+    expect(await (await call(`${API}/home`, { cookie: staff })).json()).toEqual({ today: null, week: null, needs: null })
+
+    // Home leaks neither sales to order-only staff nor order counts to sales-only staff.
+    await limit(['report.sales'])
+    const salesOnlyHome = await (await call(`${API}/home`, { cookie: staff })).json<{ today: unknown; week: unknown; needs: unknown }>()
+    expect(salesOnlyHome.today).not.toBeNull()
+    expect(salesOnlyHome.needs).toBeNull()
+    await limit(['order.view'])
+    const orderOnlyHome = await (await call(`${API}/home`, { cookie: staff })).json<{ today: unknown; week: unknown; needs: unknown }>()
+    expect([orderOnlyHome.today, orderOnlyHome.week]).toEqual([null, null])
+    expect(orderOnlyHome.needs).not.toBeNull()
+
+    // Every payment action needs its own permission (cancel vs refund vs payment).
+    await limit(['order.cancel'])
+    expect(await status(`orders/${number}/payment`, 'POST', { action: 'paid' })).toBe(403)
+    expect(await status(`orders/${number}/payment`, 'POST', { action: 'refund', mode: 'total', amount: null, reason: 'Batal' })).toBe(403)
+    expect(await status(`orders/${number}/payment`, 'POST', { action: 'reject', reason: 'Stok habis' })).toBe(200)
+
+    await limit(['order.refund'])
+    expect(await status(`orders/${number}/payment`, 'POST', { action: 'paid' })).toBe(403)
+    expect(await status(`orders/${number}/payment`, 'POST', { action: 'expire' })).toBe(403)
+    expect([403, 401]).not.toContain(await status(`orders/${number}/payment`, 'POST', { action: 'cancel_refund' }))
+
+    // Every export kind requires both data.export and the record's own view (plus product.cost for prices).
+    await limit(['data.export'])
+    for (const kind of ['orders', 'products', 'prices', 'stocks', 'weights', 'customers']) {
+      expect([kind, await status(`export/${kind}`)]).toEqual([kind, 403])
+    }
+    await limit(['data.export', 'product.view'])
+    for (const kind of ['products', 'stocks', 'weights']) expect([kind, await status(`export/${kind}`)]).toEqual([kind, 200])
+    expect(await status('export/prices')).toBe(403)
+    expect(await status('export/orders')).toBe(403)
+    expect(await status('export/customers')).toBe(403)
+    await limit(['data.export', 'product.view', 'product.cost'])
+    expect(await status('export/prices')).toBe(200)
+    await limit(['data.export', 'order.view'])
+    expect(await status('export/orders')).toBe(200)
+    await limit(['data.export', 'customer.view'])
+    expect(await status('export/customers')).toBe(200)
+  })
+
+  it('hides cost prices on product duplicate, product restore, and sales report profit totals', async () => {
+    const priceRules = [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: 30_000 }]
+    const { product, order } = await readyStore(owner, 10, { priceRules })
+    await order()
+    await limit(['product.create', 'product.edit', 'product.delete', 'report.sales'])
+
+    // Duplicate strips cost in the response while preserving the stored cost for the owner.
+    const dupRes = await call(`${API}/products/${product.code}/duplicate`, { method: 'POST', cookie: staff })
+    expect(dupRes.status).toBe(201)
+    const dup = await dupRes.json<Product>()
+    expect(dup.priceRules[0]!.cost).toBeNull()
+    expect((await (await call(`${API}/products/${dup.code}`, { cookie: owner })).json<Product>()).priceRules[0]!.cost).toBe(30_000)
+
+    // Delete archives a product that has orders; restore strips cost in the response while keeping it for the owner.
+    expect((await call(`${API}/products/${product.code}`, { method: 'DELETE', cookie: owner })).status).toBe(200)
+    const restoreRes = await call(`${API}/products/${product.code}/restore`, { method: 'POST', cookie: staff })
+    expect(restoreRes.status).toBe(200)
+    expect((await restoreRes.json<Product>()).priceRules[0]!.cost).toBeNull()
+    expect((await (await call(`${API}/products/${product.code}`, { cookie: owner })).json<Product>()).priceRules[0]!.cost).toBe(30_000)
+
+    // Sales report hides profit totals and refuses data=profit without product.cost.
+    expect(await status('reports/sales?data=profit')).toBe(403)
+    const sales = await (await call(`${API}/reports/sales`, { cookie: staff })).json<{ totals: { profit: number } }>()
+    expect(sales.totals.profit).toBe(0)
   })
 })

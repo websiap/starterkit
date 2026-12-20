@@ -2,7 +2,7 @@
 // Pengaturan > Pengiriman: couriers, rounding and Ambil di Toko, a quote tool, and the region data.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { Pencil, Plus, RefreshCw, Trash2, Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import type { District, RegionStatus } from '@/features/shopkit/region-data'
@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Input } from '@/ui/components/input'
 import { PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
+import { CourierSheet } from './CourierForm'
 import { Field, Select, Side } from './fields'
 import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 
@@ -37,7 +38,7 @@ export default function Shipping() {
         <Couriers />
         {data && <RegionCard status={data} />}
       </div>
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <ShippingOptions />
         {data && data.counts.districts > 0 && <QuoteTool />}
       </div>
@@ -47,26 +48,36 @@ export default function Shipping() {
 
 function Couriers() {
   const { data } = useQuery<CourierSummary[]>({ queryKey: ['/api/admin/shopkit/couriers'] })
+  const [params, setParams] = useSearchParams()
   const [removing, setRemoving] = useState<CourierSummary | null>(null)
+  const raw = params.get('courier')
+  const editing: 'new' | number | null = raw === 'new' ? 'new' : raw && /^\d+$/.test(raw) ? Number(raw) : null
+  const openSheet = (target: 'new' | number | null) => {
+    const next = new URLSearchParams(params)
+    if (target === null) next.delete('courier')
+    else next.set('courier', String(target))
+    setParams(next, { replace: true })
+  }
   return <Card>
     <CardHeader className="flex flex-row items-start justify-between gap-3">
       <div className="space-y-1.5"><CardTitle>Kurir</CardTitle><CardDescription>Kurir toko sendiri dengan tarif per wilayah, atau ongkir yang dihitung staf.</CardDescription></div>
-      <Button asChild size="sm"><Link to="/admin/settings/shipping/courier/new"><Plus />Tambah Kurir</Link></Button>
+      <Button size="sm" onClick={() => openSheet('new')}><Plus />Tambah Kurir</Button>
     </CardHeader>
     <CardContent className="px-0">
       {data?.length === 0 && <p className="px-6 text-sm text-muted-foreground">Belum ada kurir. Pembeli belum bisa memilih pengiriman.</p>}
       <ul className="divide-y">{data?.map((courier) => <li key={courier.id} className="flex items-center gap-3 px-6 py-2.5">
         {courier.image ? <img src={`/media/${courier.image}`} alt="" className="size-8 rounded border object-cover" /> : <span className="grid size-8 place-items-center rounded border bg-muted text-muted-foreground"><Truck className="size-4" /></span>}
         <div className="min-w-0 flex-1">
-          <Link to={`/admin/settings/shipping/courier/edit/${courier.id}`} className="block truncate font-medium hover:text-primary hover:underline">{courier.name}</Link>
+          <button type="button" onClick={() => openSheet(courier.id)} className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline">{courier.name}</button>
           <p className="text-xs text-muted-foreground">{courier.mode === 'staff' ? 'Dihitung oleh Staf' : 'Dihitung di Checkout'} · {courier.rates} wilayah
             {courier.missing > 0 && <span className="text-amber-700 dark:text-amber-400"> · {courier.missing} wilayah perlu diperiksa</span>}</p>
         </div>
         {courier.hidden && <Badge variant="secondary">Tersembunyi</Badge>}
-        <RowActions label={`Aksi untuk ${courier.name}`} actions={[{ label: 'Edit', icon: Pencil, to: `/admin/settings/shipping/courier/edit/${courier.id}` }]}
+        <RowActions label={`Aksi untuk ${courier.name}`} actions={[{ label: 'Edit', icon: Pencil, onSelect: () => openSheet(courier.id) }]}
           danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(courier) }]} />
       </li>)}</ul>
     </CardContent>
+    <CourierSheet target={editing} onClose={() => openSheet(null)} />
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus kurir “${removing?.name ?? ''}”?`} description="Kurir ini tidak lagi muncul di checkout."
       onConfirm={async () => { if (removing) { await request(`/api/admin/shopkit/couriers/${removing.id}`, 'DELETE'); toast.success('Kurir dihapus.') } }} />

@@ -16,19 +16,19 @@ export function SectionNav({ links, label }: { links: SectionLink[]; label: stri
   </nav>
 }
 
-/** Pengaturan's pages. Pembayaran joins in Phase 4. */
+/** Pengaturan toko's pages. */
 export const SETTINGS_LINKS: SectionLink[] = [
-  { to: '/admin/settings/general', label: 'General' },
-  { to: '/admin/settings/payment', label: 'Pembayaran' },
-  { to: '/admin/settings/shipping', label: 'Pengiriman' },
-  { to: '/admin/users', label: 'Staf' },
-  { to: '/admin/staff', label: 'Hak Akses' },
+  { to: '/admin/store/general', label: 'General' },
+  { to: '/admin/store/payment', label: 'Pembayaran' },
+  { to: '/admin/store/shipping', label: 'Pengiriman' },
+  { to: '/admin/store/email', label: 'Template Email' },
+  { to: '/admin/store/whatsapp', label: 'Template WhatsApp' },
 ]
 
 /** Produk's pages. Impor joins in Phase 9. */
 export const PRODUCT_LINKS: SectionLink[] = [
   { to: '/admin/product/list', label: 'Produk' },
-  { to: '/admin/inventory', label: 'Kelola Stok' },
+  { to: '/admin/product/inventory', label: 'Kelola Stok' },
   { to: '/admin/product/category/list', label: 'Kategori' },
   { to: '/admin/product/catalog/list', label: 'Katalog' },
   { to: '/admin/product/bundle/list', label: 'Bundle' },
@@ -38,8 +38,6 @@ export const PRODUCT_LINKS: SectionLink[] = [
 /** Tampilan's pages. */
 export const DESIGN_LINKS: SectionLink[] = [
   { to: '/admin/design/page', label: 'Halaman Tambahan' },
-  { to: '/admin/design/email', label: 'Template Email' },
-  { to: '/admin/design/whatsapp', label: 'Template WhatsApp' },
 ]
 
 /** Order's pages. */
@@ -60,6 +58,6 @@ export const RESELLER_LINKS: SectionLink[] = [
 /** Laporan's pages. */
 export const REPORT_LINKS: SectionLink[] = [
   { to: '/admin/report/sales', label: 'Penjualan' },
-  { to: '/admin/product/stock/all/all', label: 'Riwayat Stok' },
+  { to: '/admin/report/stock', label: 'Riwayat Stok' },
   { to: '/admin/report/email', label: 'Riwayat Email' },
 ]

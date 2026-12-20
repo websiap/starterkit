@@ -3,7 +3,7 @@
 // `can` and `pageAllowed` only to hide what the API would refuse. A route missing here is refused to limited staff.
 
 export const PERMISSION_GROUPS = [
-  { label: 'Order', items: [
+  { section: 'Penjualan', label: 'Order', items: [
     { key: 'order.view', label: 'Lihat order', hint: 'Daftar, detail, print, dan Checkout Tertinggal.' },
     { key: 'order.create', label: 'Buat order', hint: 'Draft dan duplikat order.' },
     { key: 'order.edit', label: 'Edit order', hint: 'Barang, alamat, stok order, label, dan catatan staf.' },
@@ -13,7 +13,7 @@ export const PERMISSION_GROUPS = [
     { key: 'order.shipping', label: 'Kirim barang', hint: 'Packing, resi, retur, dan produk digital.' },
     { key: 'order.settings', label: 'Atur label dan pengingat', hint: 'Daftar label order, pengingat Checkout Tertinggal.' },
   ] },
-  { label: 'Produk', items: [
+  { section: 'Penjualan', label: 'Produk', items: [
     { key: 'product.view', label: 'Lihat produk dan stok' },
     { key: 'product.create', label: 'Tambah produk', hint: 'Termasuk duplikat.' },
     { key: 'product.edit', label: 'Edit produk', hint: 'Termasuk harga dan stok di formulir produk.' },
@@ -23,32 +23,34 @@ export const PERMISSION_GROUPS = [
     { key: 'product.organize', label: 'Atur kategori, katalog, dan spesifikasi' },
     { key: 'product.bundle', label: 'Atur bundle' },
   ] },
-  { label: 'Pelanggan', items: [
+  { section: 'Penjualan', label: 'Diskon', items: [
+    { key: 'discount.view', label: 'Lihat diskon' },
+    { key: 'discount.edit', label: 'Tambah dan edit diskon' },
+    { key: 'discount.delete', label: 'Hapus diskon' },
+  ] },
+  { section: 'Pelanggan', label: 'Pelanggan', items: [
     { key: 'customer.view', label: 'Lihat pelanggan' },
     { key: 'customer.edit', label: 'Tambah dan edit pelanggan' },
     { key: 'customer.delete', label: 'Hapus pelanggan' },
     { key: 'customer.login', label: 'Login sebagai pelanggan', hint: 'Termasuk mengubah password pelanggan.' },
     { key: 'reseller.manage', label: 'Atur reseller', hint: 'Grup, formulir, dan persetujuan pendaftaran.' },
   ] },
-  { label: 'Diskon', items: [
-    { key: 'discount.view', label: 'Lihat diskon' },
-    { key: 'discount.edit', label: 'Tambah dan edit diskon' },
-    { key: 'discount.delete', label: 'Hapus diskon' },
-  ] },
-  { label: 'Laporan dan data', items: [
+  { section: 'Toko', label: 'Laporan', items: [
     { key: 'report.sales', label: 'Laporan penjualan', hint: 'Termasuk angka penjualan di Home.' },
     { key: 'report.stock', label: 'Riwayat stok' },
     { key: 'report.email', label: 'Riwayat email' },
     { key: 'data.export', label: 'Export data', hint: 'Untuk data yang boleh dilihat.' },
   ] },
-  { label: 'Tampilan dan pengaturan', items: [
+  { section: 'Toko', label: 'Tampilan', items: [
     { key: 'design.pages', label: 'Halaman Tambahan' },
-    { key: 'design.templates', label: 'Template email dan WhatsApp' },
+  ] },
+  { section: 'Toko', label: 'Pengaturan', items: [
     { key: 'settings.general', label: 'Pengaturan general' },
     { key: 'settings.payment', label: 'Pengaturan pembayaran', hint: 'Termasuk rekening tujuan transfer.' },
     { key: 'settings.shipping', label: 'Pengaturan pengiriman' },
+    { key: 'design.templates', label: 'Template email dan WhatsApp' },
   ] },
-] as const satisfies readonly { label: string; items: readonly { key: string; label: string; hint?: string }[] }[]
+] as const satisfies readonly { section: string; label: string; items: readonly { key: string; label: string; hint?: string }[] }[]
 
 export type Permission = (typeof PERMISSION_GROUPS)[number]['items'][number]['key']
 export const PERMISSIONS: readonly Permission[] = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key))
@@ -155,23 +157,24 @@ export const exportPermissions = (kind: string): Permission[] =>
 const PAGES: Record<string, RouteAccess> = {
   '/admin': 'staff',
   '/admin/order/list': ['order.view'], '/admin/order/draft/list': ['order.create'], '/admin/order/abandoned': ['order.view'], '/admin/order/labels': ['order.settings'],
-  '/admin/product/list': ['product.view'], '/admin/inventory': ['product.view'], '/admin/product/category/list': ['product.organize'],
+  '/admin/product/list': ['product.view'], '/admin/product/inventory': ['product.view'], '/admin/product/category/list': ['product.organize'],
   '/admin/product/catalog/list': ['product.organize'], '/admin/product/bundle/list': ['product.bundle'], '/admin/product/specs': ['product.organize'],
   '/admin/customer': ['customer.view'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
-  '/admin/report/sales': ['report.sales'], '/admin/product/stock/all/all': ['report.stock'], '/admin/report/email': ['report.email'],
-  '/admin/design/page': ['design.pages'], '/admin/design/email': ['design.templates'], '/admin/design/whatsapp': ['design.templates'],
-  '/admin/settings/general': ['settings.general'], '/admin/settings/payment': ['settings.payment'], '/admin/settings/shipping': ['settings.shipping'],
+  '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
+  '/admin/design/page': ['design.pages'],
+  '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
+  '/admin/store/email': ['design.templates'], '/admin/store/whatsapp': ['design.templates'],
 }
 /** The sidebar entries that stand for several pages, in tab order. */
 const MENUS: Record<string, string[]> = {
   '/admin/order': ['/admin/order/list'],
   '/admin/product': ['/admin/product/list'],
   '/admin/reseller': ['/admin/reseller/list'],
-  '/admin/report': ['/admin/report/sales', '/admin/product/stock/all/all', '/admin/report/email'],
-  '/admin/design': ['/admin/design/page', '/admin/design/email'],
-  '/admin/settings/general': ['/admin/settings/general', '/admin/settings/payment', '/admin/settings/shipping'],
+  '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
+  '/admin/design': ['/admin/design/page'],
+  '/admin/store': ['/admin/store/general', '/admin/store/payment', '/admin/store/shipping', '/admin/store/email', '/admin/store/whatsapp'],
 }
 /** Whether a page is open to this access; one not listed (Staf, Backup, Hak Akses) needs full access. */
 export function pageAllowed(access: Access, path: string): boolean {

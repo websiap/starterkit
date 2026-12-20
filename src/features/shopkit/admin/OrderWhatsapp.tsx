@@ -36,7 +36,7 @@ function Messages({ number }: { number: string }) {
         variant={to === value ? 'secondary' : 'ghost'} onClick={() => setTo(value)}>{value === 'buyer' ? `Pembeli (${data.buyer.name})` : `Dropshipper (${data.dropshipper!.name})`}</Button>)}
     </div>}
     <p className="text-sm text-muted-foreground">Ke {person.name} · {person.phone}</p>
-    {data.messages.length === 0 ? <p className="text-sm">Belum ada template. <Link className="text-primary hover:underline" to="/admin/design/whatsapp">Buat Template WhatsApp</Link>.</p>
+    {data.messages.length === 0 ? <p className="text-sm">Belum ada template. <Link className="text-primary hover:underline" to="/admin/store/whatsapp">Buat Template WhatsApp</Link>.</p>
       : <ul className="space-y-2">{data.messages.map((m) => {
         const link = whatsappLink(person.phone, m.text)
         return <li key={m.id} className="rounded-md border p-3">

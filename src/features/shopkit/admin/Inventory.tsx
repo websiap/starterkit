@@ -19,7 +19,7 @@ import { PRODUCT_LINKS, SectionNav } from './SectionNav'
 
 type Adjusting = { row: StockRow; mode: 'add' | 'set' }
 
-/** Produk > Kelola Stok (`/admin/inventory`): every stock rule of products that track stock, lowest first. */
+/** Produk > Kelola Stok (`/admin/product/inventory`): every stock rule of products that track stock, lowest first. */
 export default function Inventory() {
   const table = useDataTable<StockRow>({ endpoint: '/api/admin/shopkit/inventory', defaultSort: 'stock' })
   const [adjusting, setAdjusting] = useState<Adjusting | null>(null)
@@ -33,7 +33,7 @@ export default function Inventory() {
   ]
   return <div className="space-y-6">
     <PageHeader title="Kelola Stok" description="Tambah stok saat barang datang, atau setel angkanya setelah menghitung ulang. Setiap perubahan tercatat."
-      actions={allowed('report.stock') && <Button variant="outline" asChild><Link to="/admin/product/stock/all/all"><History />Riwayat Stok</Link></Button>} />
+      actions={allowed('report.stock') && <Button variant="outline" asChild><Link to="/admin/report/stock"><History />Riwayat Stok</Link></Button>} />
     <SectionNav links={PRODUCT_LINKS} label="Menu produk" />
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari produk atau SKU…" empty="Belum ada produk yang dilacak stoknya."
       actions={(row) => <div className="flex justify-end gap-1">

@@ -5,7 +5,7 @@ import { allowed } from '../access-client'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArchiveRestore } from 'lucide-react'
+import { ArchiveRestore, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { PRODUCT_LIMITS, slugify, VISIBILITY, VISIBILITY_LABELS, type Category, type Product, type Visibility } from '@/features/shopkit/contract'
 import { draftOf, emptyDraft, type Draft } from '@/features/shopkit/product-form'
@@ -115,7 +115,7 @@ function ProductForm({ product }: { product?: Product }) {
   const tabError = (value: string) => TABS.find((t) => t.value === value)!.fields.some((f) => errors[f])
   const generalPrice = (patch: Partial<typeof price>) => set('priceRules', [{ ...price, ...patch }, ...draft.priceRules.slice(1)])
 
-  return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code} · <Link className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</Link></> : 'Isi detail produk, lalu atur variasi bila ada.'}
+  return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code} · <Link className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</Link>{saved.visibility !== 'hidden' && !saved.archivedAt && <> · <a className="inline-flex items-center gap-1 text-primary hover:underline" href={`/produk/${saved.slug}`} target="_blank" rel="noopener noreferrer">Lihat di toko<ExternalLink className="size-3.5" /></a></>}</> : 'Isi detail produk, lalu atur variasi bila ada.'}
     back={{ to: '/admin/product/list', label: 'Produk' }} dirty={dirty} busy={busy}
     status={saved && <Badge variant={saved.visibility === 'public' ? 'default' : 'secondary'}>{VISIBILITY_LABELS[saved.visibility]}</Badge>}
     actions={!allowed(saved ? 'product.edit' : 'product.create') ? [] : [{ id: 'save', label: 'Simpan', primary: true }, ...(allowed('product.create') ? [{ id: 'new', label: 'Simpan & tambah baru' }] : [])]} onAction={(id, leave) => void save(id, leave)}>

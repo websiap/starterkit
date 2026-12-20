@@ -28,6 +28,12 @@ describe('product form state', () => {
     expect(without.groups.map((g) => g.name)).toEqual(['Warna'])
     expect(without.priceRules.map((r) => r.opts)).toEqual([[null], [null]])
     expect(without.stockRules.map((r) => r.opts)).toEqual([[1], [null]])
+    expect([without.varyPrice, without.varyStock, without.varyWeight]).toEqual([true, true, false])
+    const none = removeGroup(without, 0)
+    expect(none.groups).toEqual([])
+    expect([none.varyPrice, none.varyStock, none.varyWeight]).toEqual([false, false, false])
+    expect(none.priceRules.map((r) => r.opts)).toEqual([[]])
+    expect(none.stockRules).toEqual([{ id: 7, opts: [], sku: 'M', stock: 3 }])
   })
 
   it('gives a new option the next ref and drops the rules of a removed one', () => {

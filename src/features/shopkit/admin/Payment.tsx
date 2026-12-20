@@ -120,7 +120,7 @@ function PaymentForm({ initial }: { initial: PaymentSettingsView }) {
         </Card>
       </div>
 
-      <aside className="space-y-4">
+      <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Side title="Kode Unik">
           <p className="text-sm text-muted-foreground">Angka kecil yang membuat total tiap pesanan berbeda, supaya transfer mudah dicocokkan dengan mutasi rekening.</p>
           <Field id="uniqueCode" label="Cara" error={errors.uniqueCode}>
@@ -136,11 +136,11 @@ function PaymentForm({ initial }: { initial: PaymentSettingsView }) {
   </form>
 }
 
-/** Whether Duitku is set up (its key is on Pengaturan aplikasi, full access only), and a live test of it. */
+/** Whether Duitku is set up (its key is on Integrasi & Sistem, full access only), and a live test of it. */
 function OnlineSetup({ mode }: { mode: PaymentSettingsView['duitku'] }) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
-  const settings = currentAccess().full ? <Link to="/admin/settings" className="underline">Pengaturan aplikasi</Link> : 'Pengaturan aplikasi (staf dengan akses penuh)'
+  const settings = currentAccess().full ? <Link to="/admin/settings" className="underline">Integrasi &amp; Sistem</Link> : 'Integrasi & Sistem (staf dengan akses penuh)'
   if (!mode) return <Alert><AlertDescription><p>Belum tampil di checkout. Isi merchant code dan API key Duitku di {settings}, bagian Pembayaran Online (Duitku).</p></AlertDescription></Alert>
   return <div className="space-y-3 text-sm">
     <p>{mode === 'sandbox' ? 'Mode sandbox: pembayaran hanya simulasi, jangan dipakai untuk pembeli sungguhan.' : 'Mode produksi: pembayaran memakai uang sungguhan.'} Ubah di {settings}.</p>

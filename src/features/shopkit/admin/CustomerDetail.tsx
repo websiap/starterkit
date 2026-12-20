@@ -58,7 +58,7 @@ export default function CustomerDetail() {
           {e.detail && <p>{e.detail}</p>}<p className="text-xs text-muted-foreground">{time.format(new Date(e.at))}</p>
         </li>)}</ol>
       </section>}</div>
-      <aside className="space-y-4 rounded-xl border bg-card p-4 text-sm">
+      <aside className="space-y-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-20 lg:self-start">
         <Fact label="Tipe"><Badge variant={c.type === 'login' ? 'default' : 'secondary'}>{CUSTOMER_TYPE_LABELS[c.type]}</Badge></Fact>
         <Fact label="Grup Reseller">{c.resellerGroup ? <Badge variant="outline">{c.resellerGroup.name}</Badge> : <span className="text-muted-foreground">Bukan reseller</span>}</Fact>
         <Fact label="Total Belanja"><span className="text-base font-semibold tabular-nums">{rupiah(c.totalSpent)}</span><p className="text-xs text-muted-foreground">Dari order yang sudah terbayar.</p></Fact>

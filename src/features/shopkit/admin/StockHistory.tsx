@@ -22,11 +22,11 @@ const columns: Column<StockHistoryRow>[] = [
   { id: 'reason', header: 'Keterangan', cell: (row) => <span>{STOCK_REASONS[row.reason] ?? row.reason}{row.ref ? ` · ${row.ref}` : ''}{row.actor ? <span className="text-muted-foreground"> · {row.actor}</span> : null}</span> },
 ]
 
-/** Laporan > Riwayat Stok (`/admin/product/stock/all/all`), newest first. */
+/** Laporan > Riwayat Stok (`/admin/report/stock`), newest first. */
 export default function StockHistory() {
   const table = useDataTable<StockHistoryRow>({ endpoint: '/api/admin/shopkit/stock-history', defaultSort: '-id' })
   return <div className="space-y-6">
-    <PageHeader title="Riwayat Stok" description="Setiap perubahan stok: siapa, kapan, dan mengapa." back={{ to: '/admin/inventory', label: 'Kelola Stok' }} />
+    <PageHeader title="Riwayat Stok" description="Setiap perubahan stok: siapa, kapan, dan mengapa." back={{ to: '/admin/product/inventory', label: 'Kelola Stok' }} />
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari nama produk…" empty="Belum ada perubahan stok." />
   </div>
 }

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Tampilan > Template WhatsApp (`/admin/design/whatsapp`): named messages staff open in WhatsApp from an order, with
+// Pengaturan > Template WhatsApp (`/admin/store/whatsapp`): named messages staff open in WhatsApp from an order, with
 // the same {{ variables }} as emails.
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -15,7 +15,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
-import { DESIGN_LINKS, SectionNav } from './SectionNav'
+import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 
 const API = '/api/admin/shopkit/whatsapp-templates'
 
@@ -26,7 +26,7 @@ export default function WhatsappTemplates() {
   return <div className="space-y-6">
     <PageHeader title="Template WhatsApp" description="Pesan siap kirim yang dibuka di WhatsApp dari halaman order, ke pembeli atau dropshipper."
       actions={<Button onClick={() => setEditing('new')}><Plus />Tambah Template</Button>} />
-    <SectionNav links={DESIGN_LINKS} label="Tampilan" />
+    <SectionNav links={SETTINGS_LINKS} label="Pengaturan" />
     {!data ? <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
       : data.length === 0 ? <EmptyState title="Belum ada template" description="Tambahkan pesan yang sering kamu kirim ke pembeli." />
         : <ul className="grid gap-3 md:grid-cols-2">{data.map((t) => <li key={t.id} className="flex flex-col rounded-xl border bg-card p-4">

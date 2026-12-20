@@ -179,7 +179,7 @@ function DiscountForm({ discount }: { discount?: DiscountDetail }) {
               <span className="block text-xs text-muted-foreground">Bila mati, diskon ini berlaku sendiri; pembeli mendapat pilihan yang paling menguntungkan.</span></span></label>
         </Section>
       </div>
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Side title="Status">
           <label className="flex items-center gap-2 text-sm"><Switch checked={form.active} onCheckedChange={(v) => set('active', v)} />{form.active ? 'Aktif' : 'Nonaktif'}</label>
         </Side>

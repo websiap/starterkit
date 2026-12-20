@@ -5,7 +5,7 @@ import { allowed } from '../access-client'
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { ExternalLink, Loader2 } from 'lucide-react'
 import type { Product } from '@/features/shopkit/contract'
 import { formatNumber, rupiah } from '@/features/shopkit/format'
 import {
@@ -53,7 +53,7 @@ export function ProductReportPage() {
   if (error) return <div className="space-y-6"><PageHeader title="Laporan Produk" back={back} /><EmptyState title="Produk tidak ditemukan" description={error.message} /></div>
   return <div className="space-y-6">
     <PageHeader title={product ? `Laporan ${product.name}` : 'Laporan Produk'} back={back}
-      description={<>{code} · <Link className="text-primary hover:underline" to={`/admin/product/edit/${code}`}>Edit produk</Link></>} />
+      description={<>{code} · <Link className="text-primary hover:underline" to={`/admin/product/edit/${code}`}>Edit produk</Link>{product && product.visibility !== 'hidden' && !product.archivedAt && <> · <a className="inline-flex items-center gap-1 text-primary hover:underline" href={`/produk/${product.slug}`} target="_blank" rel="noopener noreferrer">Lihat di toko<ExternalLink className="size-3.5" /></a></>}</>} />
     <Report product={code} />
   </div>
 }

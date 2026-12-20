@@ -95,7 +95,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
             <Field id="storeDistrict" label="Kecamatan" error={errors.storeDistrict}
               hint={form.storeDistrict || (regions && regions.counts.districts === 0) ? undefined : 'Ketik paling sedikit 3 huruf.'}>
               {regions && regions.counts.districts === 0
-                ? <p className="text-sm text-muted-foreground">Data wilayah belum ada. <Link className="text-primary underline" to="/admin/settings/shipping">Sinkronkan di Pengiriman</Link>.</p>
+                ? <p className="text-sm text-muted-foreground">Data wilayah belum ada. <Link className="text-primary underline" to="/admin/store/shipping">Sinkronkan di Pengiriman</Link>.</p>
                 : <DistrictPicker id="storeDistrict" value={form.storeDistrict} invalid={!!errors.storeDistrict}
                   onChange={(district) => {
                     setPostalCodes(district?.postalCodes ?? [])
@@ -116,7 +116,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
           </CardContent>
         </Card>
       </div>
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Side title="Fitur">
           <div className="flex items-start gap-2">
             <Checkbox id="preorder" checked={form.preorder} onCheckedChange={(checked) => set('preorder')(checked === true)} />

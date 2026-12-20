@@ -130,7 +130,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
   const def = emailDefinition(key)
   if (!def) return { error: 'Template tidak ditemukan.', status: 404 }
   if (typeof to !== 'string' || !validAddress(to.trim()) || to.length > 254) return { errors: { to: 'Isi alamat email yang benar.' } }
-  if (!mailEnabled(sql)) return { error: 'Email belum aktif. Atur SMTP di Pengaturan aplikasi dulu.', status: 503 }
+  if (!mailEnabled(sql)) return { error: 'Email belum aktif. Atur SMTP di Integrasi & Sistem dulu.', status: 503 }
   const tpl = template(sql, def.key)
   const latest = sql.exec<{ number: string }>('SELECT number FROM shopkit_orders ORDER BY id DESC LIMIT 1').toArray()[0]
   const order = latest ? getAdminOrder(sql, latest.number) : null

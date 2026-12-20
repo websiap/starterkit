@@ -67,7 +67,7 @@ function PageForm({ page }: { page?: StaticPage }) {
         <Field id="title" label="Judul" error={errors.title}><Input id="title" maxLength={PAGE_LIMITS.title} value={form.title} aria-invalid={!!errors.title} onChange={(e) => set('title', e.target.value)} /></Field>
         <BodyField value={form.body} onChange={(body) => set('body', body)} error={errors.body} />
       </Section></div>
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Side title="Visibilitas"><Select id="visibility" value={form.visibility} onChange={(v) => set('visibility', v as Visibility)}
           options={(['public', 'link', 'hidden'] as const).map((value) => ({ value, label: PAGE_VISIBILITY_LABELS[value] }))} /></Side>
         <Side title="Alamat halaman"><Field id="slug" label="Slug" error={errors.slug} hint={form.slug ? `/halaman/${form.slug}` : 'Kosongkan agar mengikuti judul.'}>
