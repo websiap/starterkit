@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tugas Saya · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="my-work" data-title="Tugas Saya" class="space-y-6"></main>
+<script>
+let filterWf = 'all'
+let showDone = false
+
+function bucket(dueAt) {
+  if (!dueAt) return 'Tanpa tenggat'
+  if (dueAt < S.today) return 'Terlambat'
+  if (dueAt === S.today) return 'Hari ini'
+  return 'Akan datang'
+}
+
+function render() {
+  const me = S.currentUser().name
+  const runTasks = []
+  for (const r of S.db.runs) {
+    const wf = S.db.workflows.find((w) => w.id === r.workflowId)
+    if (!wf) continue
+    const { hiddenTasks } = S.hiddenTargets(wf, r.values)
+    for (const tr of r.taskRuns) {
+      if (hiddenTasks.has(tr.key)) continue
+      const def = wf.tasks.find((t) => t.key === tr.key)
+      const done = ['completed', 'approved'].includes(tr.status)
+      if (!showDone && done) continue
+      if (filterWf !== 'all' && wf.id !== filterWf) continue
+      const assigned = S.role === 'admin' || tr.assignees.includes(me)
+      if (!assigned) continue
+      runTasks.push({
+        id: `${r.id}:${tr.key}`,
+        kind: def?.kind === 'approval' ? 'Persetujuan' : 'Alur Kerja',
+        isStop: !!def?.isStop,
+        title: def?.title || tr.key,
+        runId: r.id,
+        runTitle: r.title,
+        wfTitle: wf.title,
+        dueAt: tr.dueAt,
+        status: tr.status,
+        assignees: tr.assignees.join(', '),
+      })
+    }
+  }
+  const personal = S.db.standaloneTasks
+    .filter((t) => (showDone || t.status !== 'completed') && (S.role === 'admin' || t.owner === me))
+    .map((t) => ({ id: t.id, kind: 'Pribadi', isStop: false, title: t.title, runId: null, runTitle: 'Tugas ad-hoc', wfTitle: '-', dueAt: t.dueAt, status: t.status, assignees: t.owner }))
+
+  const all = [...runTasks, ...personal]
+  const order = ['Terlambat', 'Hari ini', 'Akan datang', 'Tanpa tenggat']
+  const grouped = order.map((g) => [g, all.filter((x) => bucket(x.dueAt) === g)]).filter(([, items]) => items.length)
+
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Tugas Saya', `Daftar tugas aktif yang ditugaskan kepada ${UI.esc(me)} (Admin melihat semua tugas).`,
+      `<button class="btn btn-outline" onclick="showDone=!showDone;render()"><i data-lucide="${showDone ? 'eye-off' : 'eye'}"></i>${showDone ? 'Sembunyikan selesai' : 'Tampilkan selesai'}</button>
+       <button class="btn btn-primary" onclick="P.open('addTask')"><i data-lucide="plus"></i>Tugas baru</button>`)}
+    <div class="flex flex-wrap items-center gap-3">
+      <select class="input max-w-xs" onchange="filterWf=this.value;render()">
+        <option value="all" ${filterWf === 'all' ? 'selected' : ''}>Semua alur kerja</option>
+        ${S.db.workflows.filter((w) => w.status === 'published').map((w) => `<option value="${w.id}" ${filterWf === w.id ? 'selected' : ''}>${UI.esc(w.emoji)} ${UI.esc(w.title)}</option>`).join('')}
+      </select>
+      <div class="flex gap-2 text-xs text-muted-foreground">
+        <span class="badge badge-destructive">${all.filter((x) => bucket(x.dueAt) === 'Terlambat').length} terlambat</span>
+        <span class="badge badge-warning">${all.filter((x) => bucket(x.dueAt) === 'Hari ini').length} hari ini</span>
+        <span class="badge badge-secondary">${all.length} total</span>
+      </div>
+    </div>
+    ${grouped.length ? grouped.map(([label, items]) => `
+      <section class="space-y-2">
+        <h2 class="flex items-center gap-2 text-sm font-semibold ${label === 'Terlambat' ? 'text-destructive' : ''}">${label} <span class="text-xs font-normal text-muted-foreground">(${items.length})</span></h2>
+        <div class="overflow-x-auto rounded-xl border bg-card">
+          <table class="tbl">
+            <thead><tr><th>Tugas</th><th>Eksekusi</th><th>Tipe</th><th>Tenggat</th><th>Penanggung Jawab</th><th class="text-right">Aksi</th></tr></thead>
+            <tbody>
+              ${items.map((x) => `<tr>
+                <td class="whitespace-normal">
+                  <div class="flex items-center gap-2">
+                    ${x.runId ? `<a href="app-run.html?id=${x.runId}" class="font-medium hover:text-primary hover:underline">${UI.esc(x.title)}</a>`
+                      : `<button class="flex items-center gap-2 text-left font-medium hover:text-primary" onclick="togglePersonal('${x.id}')"><i data-lucide="${x.status === 'completed' ? 'check-square' : 'square'}" class="size-4 text-muted-foreground"></i><span class="${x.status === 'completed' ? 'line-through text-muted-foreground' : ''}">${UI.esc(x.title)}</span></button>`}
+                    ${x.isStop ? '<span class="badge badge-warning">Stop</span>' : ''}
+                  </div>
+                </td>
+                <td class="text-muted-foreground">${x.runId ? `<a class="hover:underline" href="app-run.html?id=${x.runId}">${UI.esc(x.runTitle)}</a>` : UI.esc(x.runTitle)}</td>
+                <td><span class="badge ${x.kind === 'Persetujuan' ? 'badge-warning' : x.kind === 'Pribadi' ? 'badge-outline' : 'badge-secondary'}">${x.kind}</span></td>
+                <td class="${bucket(x.dueAt) === 'Terlambat' ? 'font-medium text-destructive' : ''}">${UI.date(x.dueAt)}</td>
+                <td class="text-muted-foreground">${UI.esc(x.assignees)}</td>
+                <td class="text-right">
+                  ${x.runId ? `<a class="btn btn-outline btn-sm" href="app-run.html?id=${x.runId}">Buka</a>`
+                    : `<button class="btn btn-ghost btn-sm" onclick="togglePersonal('${x.id}')">${x.status === 'completed' ? 'Buka lagi' : 'Selesai'}</button>`}
+                </td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `).join('') : '<div class="rounded-xl border bg-card p-10 text-center text-sm text-muted-foreground">Tidak ada tugas yang cocok dengan filter saat ini.</div>'}
+    <p class="proto-note">Guest hanya melihat tugas yang ditugaskan kepadanya; Admin melihat seluruh tugas organisasi. Fitur <em>Create tasks via email</em> dan <em>Snooze</em> dijadwalkan di Fase 5.</p>
+    ${UI.sheet('addTask', 'Tambah tugas pribadi',
+      UI.field('Judul tugas', '<input id="newTaskTitle" class="input" placeholder="Mis. Cek ulang laporan bulanan">') +
+      UI.field('Tenggat (opsional)', `<input id="newTaskDue" type="date" class="input" value="${S.today}">`),
+      '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="addTask()">Simpan</button>')}`
+  P.icons()
+}
+
+function addTask() {
+  try {
+    S.addStandaloneTask(document.getElementById('newTaskTitle').value, document.getElementById('newTaskDue').value)
+    P.close('addTask'); P.toast('Tugas ditambahkan.'); render()
+  } catch (e) { P.toast(e.message, 'error') }
+}
+function togglePersonal(id) {
+  S.toggleStandaloneTask(id); P.toast('Status tugas diperbarui.'); render()
+}
+</script>
+</body>
+</html>

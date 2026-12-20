@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peran & Audit · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="admin" data-title="Peran & Audit" data-roles="admin" class="space-y-6"></main>
+<script>
+let tab = new URLSearchParams(location.search).get('tab') || 'users'
+
+function render() {
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Pengelolaan Organisasi', 'Atur peran organisasi, grup, log aktivitas, dan koneksi AI MCP (khusus Admin).', '')}
+    <div class="tabs-list max-w-full overflow-x-auto" role="tablist">
+      <button class="tabs-trigger" aria-selected="${tab === 'users'}" onclick="tab='users';render()"><i data-lucide="users"></i>Peran & Grup</button>
+      <button class="tabs-trigger" aria-selected="${tab === 'mcp'}" onclick="tab='mcp';render()"><i data-lucide="sparkles"></i>Koneksi MCP</button>
+      <button class="tabs-trigger" aria-selected="${tab === 'audit'}" onclick="tab='audit';render()"><i data-lucide="scroll-text"></i>Log Aktivitas</button>
+    </div>
+
+    ${tab === 'users' ? `
+      <div class="overflow-x-auto rounded-xl border bg-card">
+        <table class="tbl">
+          <thead><tr><th>Nama</th><th>Email</th><th>Grup</th><th>Peran Organisasi</th></tr></thead>
+          <tbody>
+            ${S.db.users.map((u) => `<tr>
+              <td class="font-medium">${UI.esc(u.name)}</td>
+              <td class="text-muted-foreground">${UI.esc(u.email)}</td>
+              <td><span class="badge badge-outline">${UI.esc(u.group)}</span></td>
+              <td>
+                <select class="input h-8 w-36" onchange="setRole('${u.id}', this.value)">
+                  ${['admin', 'builder', 'user', 'guest'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+                </select>
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <p class="proto-note">Coba turunkan peran <strong>Budi Santoso</strong> (admin aktif terakhir) untuk melihat validasi <em>"Admin aktif terakhir tidak dapat diturunkan perannya."</em></p>` : ''}
+
+    ${tab === 'mcp' ? `
+      <div class="space-y-4">
+        <div class="rounded-xl border bg-card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold">Akses MCP (Fase 4)</h2>
+              <p class="text-sm text-muted-foreground">Memakai plugin <code>mcp</code> bawaan starterkit agar Claude/ChatGPT/Gemini/coding agent dapat membaca SOP &amp; menjalankan tugas sesuai izin user.</p>
+            </div>
+            <span class="badge badge-success">Endpoint: /mcp</span>
+          </div>
+          <div class="grid gap-3 md:grid-cols-2 text-xs">
+            <div class="rounded-lg border bg-muted/30 p-3 space-y-1">
+              <strong class="text-foreground">Tools Baca (<code>mcp:read</code>)</strong>
+              <p class="font-mono text-muted-foreground">workflowList, workflowGet, pageSearch, pageGet, dataSetList, dataSetQuery, runList, runGet, myWork</p>
+            </div>
+            <div class="rounded-lg border bg-muted/30 p-3 space-y-1">
+              <strong class="text-foreground">Tools Tulis (<code>mcp:write</code>)</strong>
+              <p class="font-mono text-muted-foreground">runStart, taskComplete, taskUpdateFields, approvalDecide, commentAdd, taskCreate</p>
+            </div>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border bg-card">
+          <table class="tbl">
+            <thead><tr><th>Klien AI</th><th>Pengguna</th><th>Scope</th><th>Terakhir Dipakai</th><th>Status</th></tr></thead>
+            <tbody>
+              ${S.db.mcpGrants.map((g) => `<tr>
+                <td class="font-medium">${UI.esc(g.client)}</td>
+                <td>${UI.esc(g.user)}</td>
+                <td><code class="text-xs">${UI.esc(g.scopes)}</code></td>
+                <td class="text-muted-foreground">${g.lastUsed}</td>
+                <td><span class="badge badge-success">${g.status}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>` : ''}
+
+    ${tab === 'audit' ? `
+      <div class="overflow-x-auto rounded-xl border bg-card">
+        <table class="tbl">
+          <thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Ringkasan</th></tr></thead>
+          <tbody>
+            ${S.db.activityLog.map((l) => `<tr>
+              <td class="text-xs text-muted-foreground">${l.at}</td>
+              <td class="font-medium">${UI.esc(l.actor)}</td>
+              <td><code class="text-xs">${UI.esc(l.action)}</code></td>
+              <td class="whitespace-normal">${UI.esc(l.summary)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : ''}`
+  P.icons()
+}
+
+function setRole(userId, newRole) {
+  try { S.changeUserRole(userId, newRole); P.toast('Peran berhasil diperbarui.'); render() }
+  catch (e) { P.toast(e.message, 'error'); render() }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor Alur Kerja · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="library" data-title="Editor Alur Kerja" data-roles="admin builder" class="space-y-6"></main>
+<script>
+const params = new URLSearchParams(location.search)
+let wfId = params.get('id') || 'wf-onboard'
+let activeTab = 'edit'
+let selectedTaskKey = null
+
+function getWf() {
+  return S.db.workflows.find((w) => w.id === wfId) || S.db.workflows[0]
+}
+
+function render() {
+  const wf = getWf()
+  if (!selectedTaskKey || !wf.tasks.some((t) => t.key === selectedTaskKey)) {
+    selectedTaskKey = wf.tasks[0]?.key || null
+  }
+  const task = wf.tasks.find((t) => t.key === selectedTaskKey)
+
+  document.getElementById('page').innerHTML = `
+    ${UI.head(`${wf.emoji} ${wf.title}`, `Status: ${wf.status === 'published' ? `Terbit v${wf.version}` : 'Draft'}${wf.hasDraftChanges ? ' · Perubahan draft tersimpan' : ''}`,
+      `<button class="btn btn-outline btn-sm" onclick="P.open('diffDlg')"><i data-lucide="git-compare"></i>Bandingkan</button>
+       <button class="btn btn-primary btn-sm" onclick="publish()"><i data-lucide="upload-cloud"></i>Terbitkan</button>`)}
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="tabs-list max-w-full overflow-x-auto" role="tablist">
+        <button class="tabs-trigger" aria-selected="${activeTab === 'edit'}" onclick="activeTab='edit';render()"><i data-lucide="pencil-line"></i>Edit</button>
+        <button class="tabs-trigger" aria-selected="${activeTab === 'logic'}" onclick="activeTab='logic';render()"><i data-lucide="git-branch"></i>Logika (${wf.rules.length})</button>
+        <button class="tabs-trigger" aria-selected="${activeTab === 'settings'}" onclick="activeTab='settings';render()"><i data-lucide="sliders-horizontal"></i>Pengaturan</button>
+      </div>
+      <a href="app-library.html" class="text-sm text-muted-foreground hover:underline">← Kembali ke Pustaka</a>
+    </div>
+
+    ${activeTab === 'edit' ? `
+      <div class="grid gap-6 lg:grid-cols-[280px_1fr]">
+        <div class="min-w-0 space-y-2 rounded-xl border bg-card p-3">
+          <div class="flex items-center justify-between px-1 pb-1">
+            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daftar Tugas (${wf.tasks.length})</span>
+            <button class="btn btn-ghost btn-sm h-7 px-2" onclick="addTask()"><i data-lucide="plus"></i>Tugas</button>
+          </div>
+          ${wf.tasks.map((t, i) => `
+            <button onclick="selectedTaskKey='${t.key}';render()" class="flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${t.key === selectedTaskKey ? 'border-primary bg-primary/5 font-medium' : 'border-transparent hover:bg-muted/60'}">
+              <span class="mt-0.5 text-xs text-muted-foreground">${i + 1}.</span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate">${UI.esc(t.title)}</span>
+                <span class="mt-1 flex flex-wrap gap-1">
+                  ${t.isStop ? '<span class="badge badge-warning text-[10px]">Stop</span>' : ''}
+                  ${t.kind === 'approval' ? '<span class="badge badge-secondary text-[10px]">Approval</span>' : ''}
+                  <span class="text-[11px] text-muted-foreground">${UI.esc(t.role || 'Umum')}</span>
+                </span>
+              </span>
+            </button>`).join('')}
+        </div>
+
+        <div class="min-w-0 space-y-4 rounded-xl border bg-card p-5">
+          ${task ? `
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+              <div class="min-w-0 flex-1 space-y-1">
+                <label class="text-xs text-muted-foreground">Judul tugas</label>
+                <input class="input font-semibold" value="${UI.esc(task.title)}" onchange="updateTaskTitle(this.value)">
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-4">
+                <button class="btn btn-sm ${task.isStop ? 'btn-secondary' : 'btn-outline'}" onclick="toggleStop()"><i data-lucide="hand"></i>${task.isStop ? 'Stop Task aktif' : 'Jadikan Stop'}</button>
+                <button class="btn btn-sm ${task.kind === 'approval' ? 'btn-secondary' : 'btn-outline'}" onclick="toggleApproval()"><i data-lucide="badge-check"></i>${task.kind === 'approval' ? 'Mode Approval' : 'Jadikan Approval'}</button>
+              </div>
+            </div>
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold">Widget & Form Field</h3>
+                <button class="btn btn-outline btn-sm" onclick="P.open('addWidgetDlg')"><i data-lucide="plus"></i>Tambah widget</button>
+              </div>
+              ${task.widgets.map((w) => `
+                <div class="rounded-lg border bg-background p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex min-w-0 flex-wrap items-center gap-2">
+                      <span class="badge badge-outline">${w.kind === 'field' ? UI.esc(w.type) : UI.esc(w.kind)}</span>
+                      <span class="text-sm font-medium">${UI.esc(w.label || w.key)}</span>
+                      ${w.required ? '<span class="text-xs text-destructive">*Wajib</span>' : ''}
+                    </div>
+                    ${w.key ? `<code class="text-xs text-muted-foreground">{{${UI.esc(w.key)}}}</code>` : ''}
+                  </div>
+                  ${w.body ? `<p class="mt-2 text-sm text-muted-foreground">${UI.esc(w.body)}</p>` : ''}
+                  ${w.template ? `<p class="mt-2 rounded bg-muted px-2 py-1 font-mono text-xs">${UI.esc(w.template)}</p>` : ''}
+                  ${w.options ? `<p class="mt-2 text-xs text-muted-foreground">Opsi: ${w.options.map(UI.esc).join(' · ')}</p>` : ''}
+                  ${w.dataSetId ? `<p class="mt-2 text-xs text-primary">Terhubung ke Data Set: <strong>${UI.esc(S.db.dataSets.find((d) => d.id === w.dataSetId)?.name || w.dataSetId)}</strong></p>` : ''}
+                </div>`).join('')}
+            </div>
+          ` : '<p class="text-sm text-muted-foreground">Tambahkan tugas pertama di panel kiri.</p>'}
+        </div>
+      </div>` : ''}
+
+    ${activeTab === 'logic' ? `
+      <div class="space-y-4 rounded-xl border bg-card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-semibold">Aturan Logika Kondisional (JSON AST)</h2>
+            <p class="text-sm text-muted-foreground">Dievaluasi deterministik tanpa <code>eval()</code> di browser maupun server.</p>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="P.open('addRuleDlg')"><i data-lucide="plus"></i>Tambah aturan</button>
+        </div>
+        ${wf.rules.length ? wf.rules.map((r) => `
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-4 text-sm">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-secondary">IF</span><code>${UI.esc(r.ifField)}</code>
+                <span class="text-muted-foreground">${UI.esc(r.op)}</span>
+                <span class="font-medium">"${UI.esc(r.value)}"</span>
+                <span class="badge badge-warning">THEN ${UI.esc(r.effect.toUpperCase())}</span>
+                <code>${UI.esc(r.targetKey)}</code>
+              </div>
+              <p class="text-xs text-muted-foreground">${UI.esc(r.note || 'Tanpa catatan')}</p>
+            </div>
+            <button class="btn btn-ghost btn-sm text-destructive" onclick="removeRule('${r.id}')"><i data-lucide="trash-2"></i></button>
+          </div>`).join('') : '<p class="text-sm text-muted-foreground">Belum ada aturan logika.</p>'}
+      </div>` : ''}
+
+    ${activeTab === 'settings' ? `
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="space-y-3 rounded-xl border bg-card p-5">
+          <h2 class="font-semibold">Opsi Eksekusi (Fase 5)</h2>
+          <p class="text-sm text-muted-foreground">Link publik, jadwal berulang (alarm DO), Run via Email (Cloudflare Email Routing), dan Run Multiple akan aktif di Fase 5.</p>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-outline btn-sm" onclick="P.toast('Contoh link publik disalin (simulasi Fase 5).')"><i data-lucide="link"></i>Salin link publik</button>
+            <button class="btn btn-outline btn-sm" onclick="P.toast('Penjadwalan masuk Fase 5.')"><i data-lucide="calendar-clock"></i>Jadwalkan</button>
+          </div>
+        </div>
+        <div class="space-y-3 rounded-xl border bg-card p-5">
+          <h2 class="font-semibold">Ringkasan Versi</h2>
+          <div class="kv"><span>Versi aktif</span><span>${wf.version ? `v${wf.version}` : 'Belum terbit'}</span></div>
+          <div class="kv"><span>Total tugas</span><span>${wf.tasks.length}</span></div>
+          <div class="kv"><span>Terakhir diubah</span><span>${UI.date(wf.updatedAt)}</span></div>
+        </div>
+      </div>` : ''}
+
+    ${UI.dialog('diffDlg', 'Bandingkan Draft dengan Versi Terbit',
+      `<div class="space-y-2 text-sm">
+        <p class="text-muted-foreground">Eksekusi yang sedang berjalan tetap terikat ke versi saat dimulai (snapshot <code>ak_workflow_versions</code>).</p>
+        <div class="rounded-lg border bg-muted/40 p-3 font-mono text-xs">
+          ${wf.hasDraftChanges ? '+ Draft memiliki perubahan yang belum diterbitkan.\n~ Klik "Terbitkan" untuk membuat versi v' + (wf.version + 1) + '.' : '= Draft sama dengan versi terbit v' + wf.version + '.'}
+        </div>
+      </div>`,
+      '<button class="btn btn-outline" data-close>Tutup</button><button class="btn btn-primary" onclick="P.close(\'diffDlg\');publish()">Terbitkan sekarang</button>')}
+
+    ${UI.sheet('addWidgetDlg', 'Tambah Widget / Form Field',
+      `<div class="space-y-3 text-sm">
+        <p class="font-medium text-muted-foreground">Konten (8 tipe)</p>
+        <div class="flex flex-wrap gap-2">
+          ${['text', 'image', 'file', 'video', 'page', 'send_email', 'subtasks', 'embed'].map((k) => `<button class="btn btn-outline btn-sm" onclick="addWidget('content','${k}')">${k}</button>`).join('')}
+        </div>
+        <p class="pt-2 font-medium text-muted-foreground">Form Field (13 tipe)</p>
+        <div class="flex flex-wrap gap-2">
+          ${['short_text', 'long_text', 'email', 'website', 'file_upload', 'date', 'numbers', 'dropdown', 'multi_choice', 'user', 'table', 'snippet', 'hidden'].map((k) => `<button class="btn btn-outline btn-sm" onclick="addWidget('field','${k}')">${k}</button>`).join('')}
+        </div>
+      </div>`)}
+
+    ${UI.dialog('addRuleDlg', 'Tambah aturan logika',
+      UI.field('Jika field (key)', '<input id="rField" class="input" value="tipe_kerja">') +
+      UI.field('Bernilai sama dengan', '<input id="rVal" class="input" value="Remote">') +
+      UI.field('Sembunyikan target (field key)', '<input id="rTarget" class="input" value="email_kantor">') +
+      UI.field('Catatan', '<input id="rNote" class="input" placeholder="Opsional">'),
+      '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveRule()">Simpan</button>')}`
+  P.icons()
+}
+
+function addTask() {
+  const wf = getWf()
+  const key = 't' + (wf.tasks.length + 1) + '_' + Date.now().toString().slice(-3)
+  wf.tasks.push({ key, position: wf.tasks.length + 1, title: 'Tugas Baru', kind: 'task', isStop: false, role: 'Operasional', dueOffset: wf.tasks.length, widgets: [] })
+  wf.hasDraftChanges = true; selectedTaskKey = key; S.save(); P.toast('Tugas ditambahkan ke draft.'); render()
+}
+function updateTaskTitle(v) {
+  const wf = getWf(); const t = wf.tasks.find((x) => x.key === selectedTaskKey)
+  if (t && v.trim()) { t.title = v.trim(); wf.hasDraftChanges = true; S.save(); render() }
+}
+function toggleStop() {
+  const wf = getWf(); const t = wf.tasks.find((x) => x.key === selectedTaskKey)
+  if (t) { t.isStop = !t.isStop; wf.hasDraftChanges = true; S.save(); render() }
+}
+function toggleApproval() {
+  const wf = getWf(); const t = wf.tasks.find((x) => x.key === selectedTaskKey)
+  if (t) { t.kind = t.kind === 'approval' ? 'task' : 'approval'; wf.hasDraftChanges = true; S.save(); render() }
+}
+function addWidget(group, type) {
+  const wf = getWf(); const t = wf.tasks.find((x) => x.key === selectedTaskKey)
+  if (!t) return
+  if (group === 'field') t.widgets.push({ kind: 'field', key: `${type}_${t.widgets.length + 1}`, type, label: `Field ${type}`, required: false })
+  else t.widgets.push({ kind: type, label: `Widget ${type}`, body: 'Konten contoh' })
+  wf.hasDraftChanges = true; S.save(); P.close('addWidgetDlg'); P.toast(`Widget ${type} ditambahkan.`); render()
+}
+function saveRule() {
+  const wf = getWf()
+  wf.rules.push({
+    id: 'r-' + Date.now(),
+    note: document.getElementById('rNote').value,
+    ifField: document.getElementById('rField').value.trim(),
+    op: 'is',
+    value: document.getElementById('rVal').value.trim(),
+    effect: 'hide',
+    targetType: 'field',
+    targetKey: document.getElementById('rTarget').value.trim(),
+  })
+  wf.hasDraftChanges = true; S.save(); P.close('addRuleDlg'); P.toast('Aturan ditambahkan.'); render()
+}
+function removeRule(id) {
+  const wf = getWf(); wf.rules = wf.rules.filter((r) => r.id !== id); wf.hasDraftChanges = true; S.save(); render()
+}
+function publish() {
+  try {
+    const wf = S.publishWorkflow(getWf().id)
+    P.toast(`Versi v${wf.version} berhasil diterbitkan.`); render()
+  } catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>

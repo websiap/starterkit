@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eksekusi · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="run" data-title="Eksekusi" class="space-y-6"></main>
+<script>
+const params = new URLSearchParams(location.search)
+let runId = params.get('id') || 'run-1'
+let selectedKey = null
+
+function getRun() {
+  return S.db.runs.find((r) => r.id === runId) || S.db.runs[0]
+}
+
+function render() {
+  const run = getRun()
+  const wf = S.db.workflows.find((w) => w.id === run.workflowId)
+  if (!wf) return
+  const { hiddenFields, hiddenTasks } = S.hiddenTargets(wf, run.values)
+  const visibleTasks = wf.tasks.filter((t) => !hiddenTasks.has(t.key))
+  if (!selectedKey || !visibleTasks.some((t) => t.key === selectedKey)) {
+    selectedKey = visibleTasks[0]?.key
+  }
+  const taskDef = visibleTasks.find((t) => t.key === selectedKey)
+  const taskRun = run.taskRuns.find((tr) => tr.key === selectedKey)
+  const doneCount = visibleTasks.filter((t) => ['completed', 'approved'].includes(run.taskRuns.find((tr) => tr.key === t.key)?.status)).length
+  const pct = visibleTasks.length ? Math.round((doneCount / visibleTasks.length) * 100) : 0
+
+  document.getElementById('page').innerHTML = `
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <select class="input h-8 w-auto max-w-full text-sm font-medium" onchange="runId=this.value;selectedKey=null;render()">
+            ${S.db.runs.map((r) => `<option value="${r.id}" ${r.id === run.id ? 'selected' : ''}>${UI.esc(r.title)}</option>`).join('')}
+          </select>
+          <span class="badge ${run.status === 'completed' ? 'badge-success' : 'badge-secondary'}">${run.status === 'completed' ? 'Selesai' : 'Berjalan'}</span>
+          <span class="badge badge-outline">v${run.version}</span>
+        </div>
+        <p class="text-sm text-muted-foreground">${UI.esc(wf.title)} · Progres ${doneCount}/${visibleTasks.length} tugas (${pct}%)</p>
+      </div>
+      <div class="w-40 space-y-1">
+        <div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full bg-primary transition-all" style="width:${pct}%"></div></div>
+        <p class="text-right text-xs text-muted-foreground">Tenggat: ${UI.date(run.dueAt)}</p>
+      </div>
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-[290px_1fr]">
+      <aside class="space-y-2 rounded-xl border bg-card p-3">
+        ${visibleTasks.map((t, i) => {
+          const tr = run.taskRuns.find((x) => x.key === t.key)
+          const done = ['completed', 'approved'].includes(tr?.status)
+          const rejected = tr?.status === 'rejected'
+          return `<button onclick="selectedKey='${t.key}';render()" class="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm ${t.key === selectedKey ? 'border-primary bg-primary/5 font-medium' : 'border-transparent hover:bg-muted/60'}">
+            <i data-lucide="${done ? 'check-circle-2' : rejected ? 'x-circle' : t.kind === 'approval' ? 'shield-alert' : 'circle'}" class="mt-0.5 size-4 shrink-0 ${done ? 'text-success' : rejected ? 'text-destructive' : 'text-muted-foreground'}"></i>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate">${i + 1}. ${UI.esc(t.title)}</span>
+              <span class="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                ${t.isStop ? '<span class="badge badge-warning text-[10px]">Stop</span>' : ''}
+                <span>${UI.date(tr?.dueAt)}</span>
+              </span>
+            </span>
+          </button>`
+        }).join('')}
+      </aside>
+
+      <div class="space-y-6">
+        ${taskDef && taskRun ? `
+        <section class="space-y-5 rounded-xl border bg-card p-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+            <div class="space-y-1">
+              <h2 class="text-lg font-semibold">${UI.esc(taskDef.title)}</h2>
+              <p class="text-xs text-muted-foreground">Role: ${UI.esc(taskDef.role)} · Penanggung jawab: ${UI.esc(taskRun.assignees.join(', '))} · Tenggat: ${UI.date(taskRun.dueAt)}</p>
+            </div>
+            ${taskDef.kind === 'approval'
+              ? `<span class="badge badge-warning">Persetujuan (${UI.esc(taskDef.approvalMode || 'single')})</span>`
+              : taskDef.isStop ? '<span class="badge badge-warning">Tugas Penghenti</span>' : ''}
+          </div>
+
+          <div class="space-y-4">
+            ${taskDef.widgets.map((w) => {
+              if (w.kind === 'field' && hiddenFields.has(w.key)) {
+                return `<div class="rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-xs text-muted-foreground">Field <strong>${UI.esc(w.label)}</strong> disembunyikan oleh aturan logika kondisional.</div>`
+              }
+              if (w.kind === 'text') return `<div class="rounded-lg bg-muted/40 p-3 text-sm">${UI.esc(w.body)}</div>`
+              if (w.kind === 'snippet') return `<div class="rounded-lg border bg-primary/5 p-3 text-sm"><strong>Ringkasan dinamis:</strong><br>${UI.esc(S.interpolate(w.template, run.values))}</div>`
+              if (w.kind === 'page') {
+                const pg = S.db.pages.find((p) => p.id === w.pageId)
+                return pg ? `<a href="app-pages.html?id=${pg.id}" class="flex items-center justify-between rounded-lg border p-3 text-sm hover:border-primary/50"><span><i data-lucide="file-text" class="mr-2 inline size-4 text-primary"></i>${UI.esc(pg.title)} (v${pg.version})</span><span class="text-xs text-primary">Buka SOP →</span></a>` : ''
+              }
+              if (w.kind === 'subtasks') {
+                return `<div class="space-y-2"><label class="label">${UI.esc(w.label)}</label>${w.items.map((item, idx) => `
+                  <label class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted/40">
+                    <input type="checkbox" ${taskRun.subtasksDone.includes(idx) ? 'checked' : ''} onchange="toggleSub(${idx})">
+                    <span class="${taskRun.subtasksDone.includes(idx) ? 'line-through text-muted-foreground' : ''}">${UI.esc(item)}</span>
+                  </label>`).join('')}</div>`
+              }
+              if (w.kind === 'field') {
+                const val = run.values[w.key] ?? ''
+                const reqMark = w.required ? ' <span class="text-destructive">*</span>' : ''
+                if (w.type === 'dropdown') {
+                  const opts = w.dataSetId ? (S.db.dataSets.find((d) => d.id === w.dataSetId)?.rows.map((r) => r[1]) || []) : (w.options || [])
+                  return UI.field(w.label + reqMark, `<select class="input" onchange="setVal('${w.key}', this.value)"><option value="">Pilih...</option>${opts.map((o) => `<option value="${UI.esc(o)}" ${val === o ? 'selected' : ''}>${UI.esc(o)}</option>`).join('')}</select>`)
+                }
+                if (w.type === 'long_text') {
+                  return UI.field(w.label + reqMark, `<textarea class="textarea" onchange="setVal('${w.key}', this.value)">${UI.esc(val)}</textarea>`)
+                }
+                const inputType = w.type === 'date' ? 'date' : w.type === 'numbers' ? 'number' : w.type === 'email' ? 'email' : 'text'
+                return UI.field(w.label + reqMark, `<input type="${inputType}" class="input" value="${UI.esc(val)}" onchange="setVal('${w.key}', this.value)">`)
+              }
+              return ''
+            }).join('')}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 border-t pt-4">
+            ${taskDef.kind === 'approval' ? `
+              <input id="approvalNote" class="input flex-1 min-w-[200px]" placeholder="Catatan persetujuan / alasan penolakan">
+              <button class="btn btn-destructive" onclick="decide('rejected')"><i data-lucide="x"></i>Tolak</button>
+              <button class="btn btn-primary" onclick="decide('approved')"><i data-lucide="check"></i>Setujui</button>
+            ` : `
+              <button class="btn btn-primary" onclick="complete()" ${taskRun.status === 'completed' ? 'disabled' : ''}>
+                <i data-lucide="check"></i>${taskRun.status === 'completed' ? 'Tugas sudah selesai' : 'Selesaikan tugas'}
+              </button>
+            `}
+          </div>
+          ${run.approvals.length ? `<div class="space-y-1 rounded-lg bg-muted/40 p-3 text-xs"><strong>Riwayat persetujuan:</strong>${run.approvals.map((a) => `<div>${UI.esc(a.actor)} — <strong>${a.decision === 'approved' ? 'Disetujui' : 'Ditolak'}</strong> (${a.at}) ${a.note ? '· ' + UI.esc(a.note) : ''}</div>`).join('')}</div>` : ''}
+        </section>` : ''}
+
+        <section class="space-y-3 rounded-xl border bg-card p-5">
+          <h3 class="text-sm font-semibold">Komentar (${run.comments.length})</h3>
+          <div class="space-y-2">
+            ${run.comments.length ? run.comments.map((c) => `<div class="rounded-lg bg-muted/40 p-3 text-sm"><div class="flex justify-between text-xs text-muted-foreground"><strong class="text-foreground">${UI.esc(c.author)}</strong><span>${c.at}</span></div><p class="mt-1">${UI.esc(c.body)}</p></div>`).join('') : '<p class="text-xs text-muted-foreground">Belum ada komentar.</p>'}
+          </div>
+          <div class="flex gap-2">
+            <input id="commentInput" class="input" placeholder="Tulis komentar...">
+            <button class="btn btn-outline" onclick="postComment()">Kirim</button>
+          </div>
+        </section>
+
+        <p class="proto-note">Coba ubah field <strong>Tipe kerja</strong> ke <em>WFO (Kantor)</em> pada Tugas 1 untuk melihat aturan logika menyembunyikan <em>Alamat pengiriman</em> di Tugas 2 secara langsung. Coba juga klik Tugas 2 & 3 sebelum Tugas 1 (Stop Task) selesai.</p>
+      </div>
+    </div>`
+  P.icons()
+}
+
+function setVal(k, v) { getRun().values[k] = v; S.save(); render() }
+function toggleSub(idx) {
+  const tr = getRun().taskRuns.find((x) => x.key === selectedKey)
+  if (!tr) return
+  tr.subtasksDone = tr.subtasksDone.includes(idx) ? tr.subtasksDone.filter((i) => i !== idx) : [...tr.subtasksDone, idx]
+  S.save(); render()
+}
+function complete() {
+  try { S.completeTask(getRun().id, selectedKey); P.toast('Tugas selesai.'); render() }
+  catch (e) { P.toast(e.message, 'error') }
+}
+function decide(decision) {
+  try {
+    S.decideApproval(getRun().id, selectedKey, decision, document.getElementById('approvalNote')?.value)
+    P.toast(decision === 'approved' ? 'Persetujuan dicatat.' : 'Tugas ditolak.'); render()
+  } catch (e) { P.toast(e.message, 'error') }
+}
+function postComment() {
+  try { S.addComment(getRun().id, document.getElementById('commentInput').value); P.toast('Komentar terkirim.'); render() }
+  catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>

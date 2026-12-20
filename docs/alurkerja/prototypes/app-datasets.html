@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Set · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="datasets" data-title="Data Set" data-roles="admin builder user" class="space-y-6"></main>
+<script>
+let selectedDs = 'ds-divisi'
+let q = ''
+
+function render() {
+  const ds = S.db.dataSets.find((d) => d.id === selectedDs) || S.db.dataSets[0]
+  const rows = ds.rows.filter((r) => !q || r.some((c) => String(c).toLowerCase().includes(q.toLowerCase())))
+
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Data Set', 'Tabel data terstruktur sebagai referensi dropdown & variabel lintas alur kerja.',
+      `<button class="btn btn-outline" onclick="P.toast('Impor CSV/TSV memakai PasteImport bawaan starterkit (Fase 3).')"><i data-lucide="upload"></i>Impor CSV</button>
+       <button class="btn btn-primary" onclick="P.open('addRowDlg')"><i data-lucide="plus"></i>Tambah baris</button>`)}
+
+    <div class="flex flex-wrap gap-2">
+      ${S.db.dataSets.map((d) => `<button class="btn btn-sm ${d.id === ds.id ? 'btn-secondary' : 'btn-outline'}" onclick="selectedDs='${d.id}';q='';render()"><i data-lucide="table-2"></i>${UI.esc(d.name)} <span class="text-xs text-muted-foreground">(${d.rows.length})</span></button>`).join('')}
+    </div>
+
+    <div class="space-y-3 rounded-xl border bg-card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-semibold">${UI.esc(ds.name)}</h2>
+          <p class="text-xs text-muted-foreground">${UI.esc(ds.description)}</p>
+        </div>
+        <input class="input max-w-xs" placeholder="Cari baris..." value="${UI.esc(q)}" oninput="q=this.value;render()">
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border">
+        <table class="tbl">
+          <thead><tr>${ds.columns.map((c) => `<th>${UI.esc(c)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${rows.length ? rows.map((r) => `<tr>${r.map((cell, i) => `<td class="${i === 0 ? 'font-mono text-xs font-medium' : ''}">${UI.esc(cell)}</td>`).join('')}</tr>`).join('')
+              : `<tr><td colspan="${ds.columns.length}" class="p-6 text-center text-muted-foreground">Tidak ada baris cocok.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="proto-note">Baris baru di <strong>Daftar Divisi &amp; Lead</strong> langsung muncul sebagai pilihan dropdown di halaman <a href="app-run.html" class="underline text-primary">Eksekusi</a>.</p>
+
+    ${UI.sheet('addRowDlg', `Tambah baris — ${ds.name}`,
+      ds.columns.map((col, idx) => UI.field(col, `<input id="col_${idx}" class="input" autocomplete="off">`)).join(''),
+      '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveRow()">Simpan</button>')}`
+  P.icons()
+}
+
+function saveRow() {
+  const ds = S.db.dataSets.find((d) => d.id === selectedDs)
+  const vals = ds.columns.map((_, idx) => document.getElementById(`col_${idx}`).value.trim())
+  try { S.addDataSetRow(ds.id, vals); P.close('addRowDlg'); P.toast('Baris ditambahkan ke Data Set.'); render() }
+  catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>

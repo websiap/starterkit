@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halaman SOP · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pages" data-title="Halaman SOP" data-roles="admin builder user" class="space-y-6"></main>
+<script>
+const params = new URLSearchParams(location.search)
+let pageId = params.get('id') || 'pg-onboard'
+let editing = false
+
+function render() {
+  const canBuild = ['admin', 'builder'].includes(S.role)
+  const doc = S.db.pages.find((p) => p.id === pageId) || S.db.pages[0]
+
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Halaman SOP', 'Dokumentasi prosedur & kebijakan berversi (TipTap JSON tervalidasi + siklus review).',
+      canBuild ? `<button class="btn btn-outline" onclick="P.open('historySheet')"><i data-lucide="history"></i>Riwayat versi</button>
+                  <button class="btn btn-primary" onclick="editing=!editing;render()"><i data-lucide="${editing ? 'eye' : 'pencil'}"></i>${editing ? 'Pratinjau' : 'Edit SOP'}</button>` : '')}
+
+    <div class="grid gap-6 lg:grid-cols-[260px_1fr]">
+      <aside class="space-y-1 rounded-xl border bg-card p-3">
+        <p class="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dokumen</p>
+        ${S.db.pages.map((p) => `
+          <button onclick="pageId='${p.id}';editing=false;render()" class="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm ${p.id === doc.id ? 'border-primary bg-primary/5 font-medium' : 'border-transparent hover:bg-muted/60'}">
+            <span class="truncate">${UI.esc(p.title)}</span>
+            <span class="badge badge-secondary">v${p.version}</span>
+          </button>`).join('')}
+      </aside>
+
+      <article class="space-y-4 rounded-xl border bg-card p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-4">
+          <div class="space-y-1">
+            <h2 class="text-xl font-semibold">${UI.esc(doc.title)}</h2>
+            <p class="text-xs text-muted-foreground">Versi v${doc.version} · Diperbarui ${UI.date(doc.updatedAt)} · Review berikutnya ${UI.date(doc.nextReviewAt)} (tiap ${doc.reviewCycleDays} hari)</p>
+          </div>
+          <span class="badge badge-success">Terbit</span>
+        </div>
+
+        ${editing ? `
+          <div class="space-y-3">
+            ${UI.field('Judul SOP', `<input id="docTitle" class="input" value="${UI.esc(doc.title)}">`)}
+            ${UI.field('Isi dokumen (simulasi editor TipTap JSON)', `<textarea id="docBody" class="textarea min-h-[220px] font-sans">${UI.esc(doc.body)}</textarea>`)}
+            ${UI.field('Catatan revisi', '<input id="docNote" class="input" placeholder="Jelaskan perubahan singkat...">')}
+            <div class="flex justify-end gap-2">
+              <button class="btn btn-outline" onclick="editing=false;render()">Batal</button>
+              <button class="btn btn-primary" onclick="saveDoc('${doc.id}')"><i data-lucide="save"></i>Simpan versi v${doc.version + 1}</button>
+            </div>
+          </div>
+        ` : `<div class="whitespace-pre-line text-sm leading-relaxed">${UI.esc(doc.body)}</div>`}
+      </article>
+    </div>
+
+    <p class="proto-note">Pada implementasi nyata (Fase 2), isi dokumen memakai editor TipTap dan disimpan sebagai JSON tervalidasi allowlist (tanpa raw HTML).</p>
+
+    ${UI.sheet('historySheet', 'Riwayat Versi',
+      doc.revisions.map((rev) => `<div class="rounded-lg border p-3 text-sm">
+        <div class="flex justify-between"><strong>v${rev.version}</strong><span class="text-xs text-muted-foreground">${UI.date(rev.at)}</span></div>
+        <p class="mt-1 text-muted-foreground">${UI.esc(rev.note)}</p>
+        <p class="mt-1 text-xs text-muted-foreground">Oleh ${UI.esc(rev.by)}</p>
+      </div>`).join(''))}`
+  P.icons()
+}
+
+function saveDoc(id) {
+  const doc = S.db.pages.find((p) => p.id === id)
+  if (!doc) return
+  doc.title = document.getElementById('docTitle').value.trim() || doc.title
+  doc.body = document.getElementById('docBody').value
+  doc.version += 1
+  doc.updatedAt = S.today
+  doc.revisions.unshift({ version: doc.version, by: S.currentUser().name, at: S.today, note: document.getElementById('docNote').value.trim() || 'Pembaruan dokumen' })
+  editing = false; S.save(); P.toast(`SOP disimpan sebagai v${doc.version}.`); render()
+}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prototype {{appName}}</title>
+<title>Prototype AlurKerja</title>
 <script src="assets/theme.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
@@ -11,17 +11,26 @@
 <body class="bg-muted/40">
 <main class="mx-auto max-w-4xl space-y-8 px-5 py-12">
   <div class="space-y-2">
-    <h1 class="text-3xl font-semibold tracking-tight">Prototype {{appName}}</h1>
-    <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>). Data contoh fiktif dan tersimpan di browser ini, jadi aksi di satu halaman terlihat di halaman lain. Yang berlaku tetap <a class="text-primary underline" href="../SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="../PLAN.md">PLAN.md</a>.</p>
-    <div class="flex flex-wrap items-center gap-2 pt-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span>
-      <span class="tabs-list" id="roles"></span><button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
+    <h1 class="text-3xl font-semibold tracking-tight">Prototype AlurKerja</h1>
+    <p class="text-muted-foreground">Acuan tampilan interaktif sebelum implementasi, memakai tema dan komponen starter (single-org, UI Bahasa Indonesia). Data contoh tersimpan di <code>localStorage</code> browser ini, jadi perubahan di satu halaman tampil di halaman lainnya. Sumber aturan tetap <a class="text-primary underline" href="../SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="../PLAN.md">PLAN.md</a>.</p>
+    <div class="flex flex-wrap items-center gap-2 pt-2 text-sm">
+      <span class="text-muted-foreground">Lihat sebagai:</span>
+      <span class="tabs-list" id="roles"></span>
+      <button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button>
+    </div>
   </div>
   <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
 </main>
 <script>
-// One card per prototype page: [area, href, title, what it shows, lucide icon].
 const PAGES = [
-  ['Aplikasi', 'app-example.html', 'Contoh', 'Daftar dengan tambah data lewat panel samping; aturan nama unik dicek seperti di server.', 'list'],
+  ['Fase 1 · Utama', 'app-my-work.html', 'Tugas Saya', 'Daftar tugas eksekusi & tugas pribadi yang dikelompokkan berdasarkan tenggat.', 'check-square'],
+  ['Fase 1 · Pustaka', 'app-library.html', 'Pustaka & Folder', 'Folder Organisasi/Pribadi, alur kerja (Draft/Terbit), dan tombol jalankan.', 'folder-kanban'],
+  ['Fase 1–2 · Editor', 'app-builder.html', 'Editor Alur Kerja', 'Susun tugas, widget, form field, logika kondisional AST, dan bandingkan versi sebelum terbit.', 'workflow'],
+  ['Fase 1–2 · Eksekusi', 'app-run.html', 'Eksekusi Checklist', 'Jalankan alur kerja lengkap dengan Stop Task, logika kondisional live, persetujuan, dan komentar.', 'play-circle'],
+  ['Fase 2 · SOP', 'app-pages.html', 'Halaman SOP', 'Dokumen SOP berversi dengan siklus review dan histori revisi.', 'file-text'],
+  ['Fase 3 · Data', 'app-datasets.html', 'Data Set', 'Tabel referensi terstruktur yang terhubung ke dropdown alur kerja.', 'table-2'],
+  ['Fase 3 · Analisa', 'app-reports.html', 'Laporan & Tampilan Tersimpan', 'Tabel eksekusi dengan filter, saved views, ekspor CSV, dan ringkasan grafik.', 'bar-chart-3'],
+  ['Fase 0 & 4 · Admin', 'app-admin.html', 'Peran, Audit & Koneksi MCP', 'Kelola peran organisasi (Admin/Builder/User/Guest), log aktivitas, dan koneksi AI MCP.', 'shield-check'],
 ]
 function draw() {
   document.getElementById('roles').innerHTML = PROTO.roles.map((r) => `<button class="tabs-trigger" aria-selected="${S.role === r.id}" onclick="S.role='${r.id}';draw()">${r.label}</button>`).join('')

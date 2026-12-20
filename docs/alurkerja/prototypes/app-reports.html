@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laporan · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="reports" data-title="Laporan" data-roles="admin builder user" class="space-y-6"></main>
+<script>
+let viewId = 'sv-active'
+let tab = 'table'
+let q = ''
+
+function filteredRuns() {
+  const me = S.currentUser().name
+  const view = S.db.savedViews.find((v) => v.id === viewId)
+  return S.db.runs.filter((r) => {
+    if (q && !r.title.toLowerCase().includes(q.toLowerCase())) return false
+    if (!view) return true
+    if (view.filter === 'active') return r.status === 'active'
+    if (view.filter === 'completed') return r.status === 'completed'
+    if (view.filter === 'overdue') return r.status === 'active' && r.dueAt && r.dueAt < S.today
+    if (view.filter === 'mine') return r.taskRuns.some((tr) => tr.assignees.includes(me))
+    return true
+  })
+}
+
+function render() {
+  const runs = filteredRuns()
+  const stats = S.db.workflows.filter((w) => w.status === 'published').map((w) => {
+    const wr = S.db.runs.filter((r) => r.workflowId === w.id)
+    return {
+      title: w.title,
+      active: wr.filter((r) => r.status === 'active').length,
+      completed: wr.filter((r) => r.status === 'completed').length,
+      overdue: wr.filter((r) => r.status === 'active' && r.dueAt < S.today).length,
+      total: wr.length,
+    }
+  })
+
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Laporan', 'Pantau progres semua eksekusi dengan Tampilan Tersimpan, ekspor CSV, dan ringkasan analitik.',
+      `<button class="btn btn-outline" onclick="P.toast('Ekspor CSV berhasil dibuat (simulasi).')"><i data-lucide="download"></i>Ekspor CSV</button>`)}
+
+    <div class="grid gap-6 lg:grid-cols-[230px_1fr]">
+      <aside class="min-w-0 space-y-1 rounded-xl border bg-card p-3">
+        <p class="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tampilan Tersimpan</p>
+        ${S.db.savedViews.map((v) => `
+          <button onclick="viewId='${v.id}';render()" class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${viewId === v.id ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-muted/60'}">
+            <span>${UI.esc(v.name)}</span>
+          </button>`).join('')}
+      </aside>
+
+      <div class="min-w-0 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="tabs-list" role="tablist">
+            <button class="tabs-trigger" aria-selected="${tab === 'table'}" onclick="tab='table';render()"><i data-lucide="table"></i>Tabel</button>
+            <button class="tabs-trigger" aria-selected="${tab === 'analytics'}" onclick="tab='analytics';render()"><i data-lucide="bar-chart-3"></i>Analitik</button>
+          </div>
+          <input class="input max-w-xs" placeholder="Cari eksekusi..." value="${UI.esc(q)}" oninput="q=this.value;render()">
+        </div>
+
+        ${tab === 'table' ? `
+          <div class="overflow-x-auto rounded-xl border bg-card">
+            <table class="tbl">
+              <thead><tr><th>Eksekusi</th><th>Alur Kerja</th><th>Versi</th><th>Progres</th><th>Tenggat</th><th>Status</th></tr></thead>
+              <tbody>
+                ${runs.length ? runs.map((r) => {
+                  const wf = S.db.workflows.find((w) => w.id === r.workflowId)
+                  const done = r.taskRuns.filter((t) => ['completed', 'approved'].includes(t.status)).length
+                  const overdue = r.status === 'active' && r.dueAt < S.today
+                  return `<tr>
+                    <td class="font-medium"><a href="app-run.html?id=${r.id}" class="hover:text-primary hover:underline">${UI.esc(r.title)}</a></td>
+                    <td class="text-muted-foreground">${UI.esc(wf?.title || '-')}</td>
+                    <td><span class="badge badge-outline">v${r.version}</span></td>
+                    <td>${done}/${r.taskRuns.length}</td>
+                    <td class="${overdue ? 'font-medium text-destructive' : ''}">${UI.date(r.dueAt)}</td>
+                    <td><span class="badge ${r.status === 'completed' ? 'badge-success' : overdue ? 'badge-destructive' : 'badge-secondary'}">${r.status === 'completed' ? 'Selesai' : overdue ? 'Terlambat' : 'Berjalan'}</span></td>
+                  </tr>`
+                }).join('') : '<tr><td colspan="6" class="p-8 text-center text-muted-foreground">Tidak ada eksekusi di tampilan ini.</td></tr>'}
+              </tbody>
+            </table>
+          </div>` : `
+          <div class="grid gap-4 md:grid-cols-2">
+            <div class="space-y-4 rounded-xl border bg-card p-5 md:col-span-2">
+              <h3 class="text-sm font-semibold">Status Eksekusi per Alur Kerja (Rollup)</h3>
+              <div class="space-y-3">
+                ${stats.map((s) => `
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-xs"><span class="font-medium">${UI.esc(s.title)}</span><span class="text-muted-foreground">${s.total} total</span></div>
+                    <div class="flex h-3 overflow-hidden rounded-full bg-muted">
+                      ${s.completed ? `<div class="bg-success" style="width:${(s.completed / Math.max(s.total, 1)) * 100}%"></div>` : ''}
+                      ${s.overdue ? `<div class="bg-destructive" style="width:${(s.overdue / Math.max(s.total, 1)) * 100}%"></div>` : ''}
+                      ${s.active - s.overdue > 0 ? `<div class="bg-primary" style="width:${((s.active - s.overdue) / Math.max(s.total, 1)) * 100}%"></div>` : ''}
+                    </div>
+                  </div>`).join('')}
+              </div>
+              <div class="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                <span class="flex items-center gap-1.5"><span class="inline-block size-2.5 rounded-full bg-success"></span>Selesai</span>
+                <span class="flex items-center gap-1.5"><span class="inline-block size-2.5 rounded-full bg-primary"></span>Berjalan</span>
+                <span class="flex items-center gap-1.5"><span class="inline-block size-2.5 rounded-full bg-destructive"></span>Terlambat</span>
+              </div>
+            </div>
+          </div>`}
+      </div>
+    </div>
+
+    <p class="proto-note">Tab Tabel memakai <code>ListSpec</code> + <code>DataTable</code> bawaan starterkit (filter disimpan di URL sehingga siap dijadikan Saved View). Tab Analitik memakai counter/rollup (Fase 6) agar hemat <em>rows read</em> di Free Plan.</p>`
+  P.icons()
+}
+</script>
+</body>
+</html>

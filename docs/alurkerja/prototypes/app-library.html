@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pustaka · Prototype AlurKerja</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="library" data-title="Pustaka" data-roles="admin builder user" class="space-y-6"></main>
+<script>
+let scopeTab = 'org'
+let selectedFolder = 'all'
+let runWfId = null
+
+function render() {
+  const canBuild = ['admin', 'builder'].includes(S.role)
+  const folders = S.db.folders.filter((f) => f.scope === scopeTab && (scopeTab === 'org' || S.role === 'admin' || f.ownerId === 'u2'))
+  const wfs = S.db.workflows.filter((w) => w.scope === scopeTab && S.canSeeWorkflow(w, S.role) && (selectedFolder === 'all' || w.folderId === selectedFolder))
+  const pages = scopeTab === 'org' ? S.db.pages.filter((p) => selectedFolder === 'all' || p.folderId === selectedFolder) : []
+
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Pustaka', 'Kelola folder, template alur kerja, dan halaman SOP organisasi maupun pribadi.',
+      canBuild ? `<button class="btn btn-outline" onclick="P.open('addFolder')"><i data-lucide="folder-plus"></i>Folder baru</button>
+                  <a class="btn btn-primary" href="app-builder.html"><i data-lucide="plus"></i>Alur kerja baru</a>` : '')}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="tabs-list" role="tablist">
+        <button class="tabs-trigger" aria-selected="${scopeTab === 'org'}" onclick="scopeTab='org';selectedFolder='all';render()">Organisasi</button>
+        <button class="tabs-trigger" aria-selected="${scopeTab === 'private'}" onclick="scopeTab='private';selectedFolder='all';render()">Pribadi</button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-sm ${selectedFolder === 'all' ? 'btn-secondary' : 'btn-ghost'}" onclick="selectedFolder='all';render()">Semua folder</button>
+        ${folders.map((f) => `<button class="btn btn-sm ${selectedFolder === f.id ? 'btn-secondary' : 'btn-ghost'}" onclick="selectedFolder='${f.id}';render()"><i data-lucide="folder"></i>${UI.esc(f.name)}</button>`).join('')}
+      </div>
+    </div>
+
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold text-muted-foreground">Alur Kerja (${wfs.length})</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        ${wfs.length ? wfs.map((w) => {
+          const runCount = S.db.runs.filter((r) => r.workflowId === w.id).length
+          return `<div class="flex flex-col justify-between gap-4 rounded-xl border bg-card p-5">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xl">${UI.esc(w.emoji)}</span>
+                  <h3 class="font-semibold">${UI.esc(w.title)}</h3>
+                </div>
+                <span class="badge ${w.status === 'published' ? 'badge-success' : 'badge-warning'}">${w.status === 'published' ? `Terbit v${w.version}` : 'Draft'}</span>
+              </div>
+              <p class="text-sm text-muted-foreground">${UI.esc(w.description)}</p>
+              <div class="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                <span>${w.tasks.length} tugas</span>
+                <span>${w.rules.length} aturan logika</span>
+                <span>${runCount} eksekusi</span>
+                ${w.hasDraftChanges && w.status === 'published' ? '<span class="text-warning font-medium">Ada perubahan draft</span>' : ''}
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button class="btn btn-primary btn-sm" onclick="openRunModal('${w.id}')" ${w.status !== 'published' ? 'disabled' : ''}><i data-lucide="play"></i>Jalankan</button>
+              ${canBuild ? `<a class="btn btn-outline btn-sm" href="app-builder.html?id=${w.id}"><i data-lucide="pencil"></i>Edit</a>` : ''}
+              <a class="btn btn-ghost btn-sm" href="app-reports.html"><i data-lucide="bar-chart-2"></i>Laporan</a>
+            </div>
+          </div>`
+        }).join('') : '<div class="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground md:col-span-2">Belum ada alur kerja di tampilan ini.</div>'}
+      </div>
+    </section>
+
+    ${scopeTab === 'org' ? `
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold text-muted-foreground">Halaman SOP (${pages.length})</h2>
+      <div class="overflow-x-auto rounded-xl border bg-card">
+        <table class="tbl">
+          <thead><tr><th>Judul</th><th>Versi</th><th>Review berikutnya</th><th>Diperbarui</th><th class="text-right">Aksi</th></tr></thead>
+          <tbody>
+            ${pages.map((p) => `<tr>
+              <td class="font-medium"><a href="app-pages.html?id=${p.id}" class="hover:text-primary hover:underline">${UI.esc(p.title)}</a></td>
+              <td><span class="badge badge-secondary">v${p.version}</span></td>
+              <td>${UI.date(p.nextReviewAt)}</td>
+              <td class="text-muted-foreground">${UI.date(p.updatedAt)}</td>
+              <td class="text-right"><a class="btn btn-outline btn-sm" href="app-pages.html?id=${p.id}">Buka</a></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>` : ''}
+
+    <p class="proto-note">User biasa hanya melihat alur kerja yang sudah terbit; Builder/Admin dapat mengedit dan menerbitkan. Item pribadi milik orang lain menjawab 404 di server.</p>
+
+    ${UI.sheet('addFolder', 'Buat folder baru',
+      UI.field('Nama folder', '<input id="folderName" class="input" placeholder="Mis. Keuangan & Pajak">') +
+      UI.field('Cakupan', '<select id="folderScope" class="input"><option value="org">Organisasi (semua anggota)</option><option value="private">Pribadi</option></select>'),
+      '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveFolder()">Simpan</button>')}
+
+    ${UI.dialog('startRunDlg', 'Mulai eksekusi baru',
+      UI.field('Nama eksekusi', '<input id="runTitle" class="input" placeholder="Mis. Onboarding — Nama Karyawan">'),
+      '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="confirmStartRun()"><i data-lucide="play"></i>Mulai</button>')}`
+  P.icons()
+}
+
+function saveFolder() {
+  try {
+    S.addFolder(document.getElementById('folderName').value, document.getElementById('folderScope').value)
+    P.close('addFolder'); P.toast('Folder dibuat.'); render()
+  } catch (e) { P.toast(e.message, 'error') }
+}
+function openRunModal(id) {
+  runWfId = id
+  const wf = S.db.workflows.find((w) => w.id === id)
+  document.getElementById('runTitle').value = `${wf.title} — Baru`
+  P.open('startRunDlg')
+}
+function confirmStartRun() {
+  try {
+    const run = S.startRun(runWfId, document.getElementById('runTitle').value)
+    location.href = `app-run.html?id=${run.id}`
+  } catch (e) { P.toast(e.message, 'error') }
+}
+</script>
+</body>
+</html>
