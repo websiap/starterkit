@@ -2,10 +2,8 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spesifikasi {{appName}}</title>
-<!-- Optional: a page to walk the client or a reviewer through SPEC.md. It reuses the prototypes' theme; SPEC.md and
-     PLAN.md stay the source of truth, so update this page after them, never instead of them. Delete a section that
-     says nothing for this project. -->
+<title>Spesifikasi AlurKerja</title>
+<!-- Companion overview of SPEC.md and PLAN.md. SPEC.md and PLAN.md stay the source of truth; update this page after them. -->
 <script src="prototypes/assets/theme.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
@@ -17,116 +15,285 @@
 <body class="bg-muted/40">
 <div class="mx-auto flex max-w-6xl gap-8 px-5 py-10">
   <aside class="sticky top-6 hidden h-fit w-52 shrink-0 space-y-4 lg:block">
-    <div><div class="font-semibold">{{appName}}</div><div class="text-xs text-muted-foreground">Spesifikasi · {{date}}</div></div>
+    <div>
+      <div class="font-semibold">AlurKerja</div>
+      <div class="text-xs text-muted-foreground">Spesifikasi · 2026-12-20</div>
+    </div>
     <nav class="flex flex-col gap-0.5 text-sm" id="toc"></nav>
   </aside>
 
   <main class="min-w-0 flex-1 space-y-10">
     <header class="space-y-3">
-      <h1 class="text-3xl font-semibold tracking-tight">{{appName}}</h1>
-      <p class="max-w-3xl text-muted-foreground">Ringkasan interaktif dari <a class="text-primary underline" href="SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="PLAN.md">PLAN.md</a>. Bila berbeda, yang berlaku adalah kedua dokumen itu.</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="badge badge-success">Disetujui · 2026-12-20</span>
+        <span class="badge badge-outline">Single-Org · Cloudflare Free Plan</span>
+        <span class="badge badge-outline">UI Bahasa Indonesia</span>
+      </div>
+      <h1 class="text-3xl font-semibold tracking-tight">AlurKerja</h1>
+      <p class="max-w-3xl text-muted-foreground">Ringkasan interaktif dari <a class="text-primary underline" href="SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="PLAN.md">PLAN.md</a>. Bila ada perbedaan, yang berlaku adalah kedua dokumen Markdown tersebut.</p>
     </header>
 
     <section id="ikhtisar" class="section" data-title="Ikhtisar">
       <h2 class="section-title">Ikhtisar</h2>
-      <p class="max-w-3xl">Masalah yang diselesaikan, untuk siapa, dan hasil yang diharapkan, dalam dua atau tiga kalimat.</p>
+      <p class="max-w-3xl">AlurKerja adalah platform SOP, alur kerja dinamis, persetujuan berjenjang, dan checklist tim untuk satu organisasi di Cloudflare Workers (Free Plan) dengan satu Durable Object SQLite (<code>AlurkerjaDb</code>). Mengubah SOP statis menjadi eksekusi terukur dengan logika kondisional AST, versi terpin, Data Set, laporan, dan integrasi AI via MCP.</p>
       <div class="grid gap-4 sm:grid-cols-3">
-        <div class="stat"><div class="text-sm text-muted-foreground">Pengguna utama</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Fitur inti</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Di luar cakupan</div><div class="font-medium">…</div></div>
+        <div class="stat">
+          <div class="text-sm text-muted-foreground">Pengguna utama</div>
+          <div class="font-medium">Tim operasional, HR, IT &amp; manajemen dalam 1 organisasi</div>
+        </div>
+        <div class="stat">
+          <div class="text-sm text-muted-foreground">Fitur inti</div>
+          <div class="font-medium">Pustaka, Builder berversi, Stop Task, AST, Approval, SOP Pages, Data Set, MCP</div>
+        </div>
+        <div class="stat">
+          <div class="text-sm text-muted-foreground">Di luar cakupan</div>
+          <div class="font-medium">Code Tasks JS bebas, Multi-tenant SaaS, SAML/SCIM, Inbound Email (ditunda)</div>
+        </div>
       </div>
     </section>
 
     <section id="fitur" class="section" data-title="Peta fitur">
       <h2 class="section-title">Peta fitur</h2>
-      <p class="text-muted-foreground">Fitur per plugin; plugin bawaan starter yang dipakai ulang ditandai.</p>
+      <p class="text-muted-foreground">Fitur per plugin; plugin bawaan starterkit yang dipakai ulang ditandai <code>starter</code>.</p>
       <div class="grid gap-4 sm:grid-cols-2">
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="puzzle" class="size-4 text-primary"></i><span class="font-medium">&lt;plugin&gt;</span><span class="badge badge-secondary">baru</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Kemampuan pertama</li><li>Kemampuan kedua</li></ul></div>
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="users" class="size-4 text-primary"></i><span class="font-medium">users</span><span class="badge badge-outline">starter</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Akun, peran, dan sesi dari starter</li></ul></div>
+        <div class="card p-5 space-y-2">
+          <div class="flex items-center gap-2"><i data-lucide="workflow" class="size-4 text-primary"></i><span class="font-medium">alurkerja</span><span class="badge badge-secondary">baru</span></div>
+          <ul class="list-disc pl-5 text-sm text-muted-foreground space-y-1">
+            <li>Peran organisasi (<code>admin</code>/<code>builder</code>/<code>user</code>/<code>guest</code>) &amp; grup tim</li>
+            <li>Pustaka &amp; folder berjenjang (<code>org</code> / <code>private</code>), <code>/app</code> = Tugas Saya</li>
+            <li>Workflow Builder (9 widget konten/display + 12 form field), versi immutable &amp; diff</li>
+            <li>Eksekusi terpin, Stop Task, Role Assignment, Dynamic Due Dates (zona waktu org)</li>
+            <li>Logika Kondisional JSON AST (tanpa <code>eval</code>), Persetujuan (single/sequential/parallel)</li>
+            <li>Halaman SOP (TipTap JSON), File R2, Data Set, Komentar realtime WS, Laporan, Audit</li>
+            <li>Tools MCP (Fase 4), Jadwal/Alarm, Public Run Link + Rate Limit, REST API &amp; Webhook (Fase 5)</li>
+          </ul>
+        </div>
+        <div class="card p-5 space-y-2">
+          <div class="flex items-center gap-2"><i data-lucide="puzzle" class="size-4 text-primary"></i><span class="font-medium">Plugin starter dipakai ulang</span><span class="badge badge-outline">starter</span></div>
+          <ul class="list-disc pl-5 text-sm text-muted-foreground space-y-1">
+            <li><code>auth</code> — akun, sesi, login Google, reset sandi</li>
+            <li><code>settings</code> — pengaturan org &amp; rahasia terenkripsi AES-GCM</li>
+            <li><code>backup</code> — ekspor SQLite konsisten dengan <code>WriteLock</code> &amp; <code>rowlessTables</code></li>
+            <li><code>brand</code> — logo, nama aplikasi, manifest PWA</li>
+            <li><code>mcp</code> — server MCP (OAuth &amp; Bearer) + UI <code>/app/mcp</code> (disembunyikan dari Guest)</li>
+            <li><code>mail</code> — outbox SMTP 465/587 (<code>enqueueMail</code>, <code>deliverDue</code>, <code>nextMailDue</code>)</li>
+            <li>Dinonaktifkan: <code>notes</code> dan <code>home</code></li>
+          </ul>
+        </div>
       </div>
     </section>
 
     <section id="peran" class="section" data-title="Peran & akses">
       <h2 class="section-title">Peran &amp; akses</h2>
-      <div class="card overflow-x-auto p-4"><table class="tbl">
-        <thead><tr><th>Aksi</th><th class="text-center">Admin</th><th class="text-center">Pengguna</th><th class="text-center">Publik</th></tr></thead>
-        <tbody>
-          <tr><td>Melihat data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-          <tr><td>Mengubah data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-        </tbody></table></div>
+      <p class="text-sm text-muted-foreground">Akses ditegakkan di dalam Durable Object (<code>server.ts</code>). Data tanpa izin selalu menjawab <code>404</code> agar keberadaannya tidak bocor.</p>
+      <div class="card overflow-x-auto p-4">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Kemampuan</th>
+              <th class="text-center">Admin</th>
+              <th class="text-center">Builder</th>
+              <th class="text-center">User</th>
+              <th class="text-center">Guest</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Pustaka Organisasi (lihat)</td><td class="text-center">✓ semua</td><td class="text-center">✓ semua</td><td class="text-center">✓ terbit saja</td><td class="text-center">—</td></tr>
+            <tr><td>Buat / edit / terbitkan Alur Kerja &amp; SOP</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">pribadi saja</td><td class="text-center">—</td></tr>
+            <tr><td>Jalankan eksekusi baru</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">—</td></tr>
+            <tr><td>Selesaikan tugas &amp; komentar pada tugas ditugaskan</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">✓ terbatas</td></tr>
+            <tr><td>Setujui / tolak gate Persetujuan ditugaskan</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">—</td></tr>
+            <tr><td>Data Set &amp; Laporan</td><td class="text-center">✓ penuh</td><td class="text-center">✓ kelola</td><td class="text-center">✓ sesuai izin</td><td class="text-center">—</td></tr>
+            <tr><td>Koneksi AI MCP (<code>/mcp</code>)</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">✓</td><td class="text-center">— diblokir</td></tr>
+            <tr><td>Peran, Grup, Pengaturan Org, API Key, Webhook, Backup</td><td class="text-center">✓</td><td class="text-center">—</td><td class="text-center">—</td><td class="text-center">—</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section id="arsitektur" class="section" data-title="Arsitektur">
       <h2 class="section-title">Arsitektur</h2>
-      <p class="max-w-3xl text-muted-foreground">Satu Worker dan satu Durable Object <code>Db</code> (SQLite). Rute plugin tipis, aturan di <code>server.ts</code>, setiap penulisan lewat <code>write(...)</code>. Tulis di sini hanya yang khusus proyek: binding tambahan, layanan luar, pekerjaan terjadwal.</p>
+      <p class="max-w-3xl text-muted-foreground">Satu Worker dan satu Durable Object <code>AlurkerjaDb</code> (SQLite). Rute plugin tipis, aturan di <code>server.ts</code>, setiap penulisan lewat <code>write(...)</code>, dan panggilan jaringan luar (SMTP, webhook, AI, konektor) hanya berjalan di <code>steps(...)</code> atau satu hook <code>alarm</code> dengan <code>ctx.write(...)</code> per transaksi.</p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="card p-4 space-y-1 text-sm">
+          <div class="font-medium">Disiplin Cloudflare Free Plan</div>
+          <ul class="list-disc pl-5 text-muted-foreground space-y-1">
+            <li>Lookup membership di-cache di memori DO (<code>WeakMap&lt;SqlStorage, ...&gt;</code>) dan di-invalidate sinkron saat mutasi</li>
+            <li>Penugasan tugas memakai tabel terindeks <code>ak_task_assignees</code> (tanpa full-scan JSON untuk Tugas Saya)</li>
+            <li>Editor TipTap hanya di bundle browser; validasi TipTap JSON server memakai pure TypeScript agar Worker &lt; 3 MB gzip</li>
+            <li>File upload disimpan di Cloudflare R2 (<code>FILES</code> mulai Fase 3), bukan di SQLite</li>
+          </ul>
+        </div>
+        <div class="card p-4 space-y-1 text-sm">
+          <div class="font-medium">Kompatibilitas Starter &amp; Integrasi</div>
+          <ul class="list-disc pl-5 text-muted-foreground space-y-1">
+            <li>Mode <code>areas: 'combined'</code>: satu sidebar gabungan (<code>/app</code> = Tugas Saya + bagian Pengelolaan untuk Admin)</li>
+            <li>Hook <code>afterWrite</code> menyinkronkan peran <code>ak_memberships</code> saat <code>users.role</code> diubah lewat <code>/admin/users</code></li>
+            <li>Hook <code>alarm</code> tunggal memproses <code>ak_jobs</code> sekaligus <code>deliverDue</code> milik plugin <code>mail</code> (<code>min(nextAkJobDue, nextMailDue)</code>)</li>
+            <li><code>ak_rate_limits</code> masuk <code>rowlessTables</code> agar backup <code>.sql</code> tetap ramping</li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <section id="data" class="section" data-title="Model data">
-      <h2 class="section-title">Model data</h2>
-      <details class="card p-4" open><summary class="cursor-pointer font-medium">&lt;tabel&gt;</summary>
-        <table class="tbl mt-3"><thead><tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr></thead>
-          <tbody><tr><td>id</td><td>TEXT</td><td>kunci utama</td></tr><tr><td>name</td><td>TEXT</td><td>unik per pemilik</td></tr></tbody></table></details>
+      <h2 class="section-title">Model data (prefiks <code>ak_</code>)</h2>
+      <div class="space-y-3">
+        <details class="card p-4" open>
+          <summary class="cursor-pointer font-medium">Fase 0 — Organisasi (<code>alurkerja_0001_org</code>)</summary>
+          <table class="tbl mt-3">
+            <thead><tr><th>Tabel</th><th>Kolom kunci</th><th>Catatan</th></tr></thead>
+            <tbody>
+              <tr><td><code>ak_memberships</code></td><td><code>user_id</code> (PK), <code>org_role</code>, <code>updated_at</code></td><td>Peran <code>admin</code>/<code>builder</code>/<code>user</code>/<code>guest</code>; cache DO</td></tr>
+              <tr><td><code>ak_groups</code> &amp; <code>ak_group_members</code></td><td><code>id</code>, <code>name</code> (unik NOCASE), <code>(group_id, user_id)</code></td><td>Grup tim untuk penugasan kolektif</td></tr>
+            </tbody>
+          </table>
+        </details>
+        <details class="card p-4" open>
+          <summary class="cursor-pointer font-medium">Fase 1–2 — Pustaka, Alur Kerja, Eksekusi &amp; SOP (<code>alurkerja_0002_workflows</code>+)</summary>
+          <table class="tbl mt-3">
+            <thead><tr><th>Tabel</th><th>Kolom kunci</th><th>Catatan</th></tr></thead>
+            <tbody>
+              <tr><td><code>ak_folders</code></td><td><code>id</code>, <code>parent_id</code>, <code>scope</code>, <code>owner_id</code>, <code>name</code></td><td><code>ON DELETE RESTRICT</code>; cegah parent loop</td></tr>
+              <tr><td><code>ak_workflows</code> &amp; <code>ak_workflow_versions</code></td><td><code>published_version_id</code>, <code>draft_json</code>, <code>version_no</code>, <code>schema_json</code></td><td><code>schemaVersion: 1</code>; versi terbit immutable</td></tr>
+              <tr><td><code>ak_workflow_runs</code> &amp; <code>ak_task_runs</code></td><td><code>version_id</code> (terpin), <code>values_json</code>, <code>is_stop</code>, <code>subtasks_done_json</code></td><td>Run lama tidak berubah saat draft diedit</td></tr>
+              <tr><td><code>ak_task_assignees</code></td><td><code>(task_run_id, principal_type, principal_id)</code></td><td>Index O(log N) untuk Tugas Saya, Guest, Laporan</td></tr>
+              <tr><td><code>ak_standalone_tasks</code></td><td><code>owner_id</code>, <code>title</code>, <code>due_at</code>, <code>status</code></td><td>Tugas pribadi di <code>/app</code> (Tugas Saya)</td></tr>
+              <tr><td><code>ak_approvals</code>, <code>ak_pages</code>, <code>ak_page_revisions</code></td><td><code>decision</code>, <code>note</code>, <code>content_json</code>, <code>review_cycle_days</code></td><td>Fase 2: audit persetujuan &amp; SOP berversi</td></tr>
+            </tbody>
+          </table>
+        </details>
+        <details class="card p-4">
+          <summary class="cursor-pointer font-medium">Fase 3–5 — File R2, Data Set, Kolaborasi, Audit, Job &amp; Otomasi</summary>
+          <table class="tbl mt-3">
+            <thead><tr><th>Tabel</th><th>Fase</th><th>Catatan</th></tr></thead>
+            <tbody>
+              <tr><td><code>ak_files</code>, <code>ak_data_sets</code>, <code>ak_data_set_rows</code></td><td>Fase 3</td><td>Metadata R2 (<code>FILES</code>) &amp; tabel referensi lookup dropdown</td></tr>
+              <tr><td><code>ak_comments</code>, <code>ak_notifications</code>, <code>ak_saved_views</code>, <code>ak_activity_log</code></td><td>Fase 3</td><td>Komentar realtime WS Hibernation, Laporan tersimpan, audit append-only</td></tr>
+              <tr><td><code>ak_jobs</code>, <code>ak_schedules</code>, <code>ak_share_links</code>, <code>ak_rate_limits</code></td><td>Fase 5</td><td>Satu antrean <code>alarm</code>; <code>ak_rate_limits</code> masuk <code>rowlessTables</code></td></tr>
+              <tr><td><code>ak_api_keys</code>, <code>ak_webhooks</code>, <code>ak_webhook_deliveries</code></td><td>Fase 5</td><td>SHA-256 API key, HMAC-SHA256 webhook max 3 retry (prune 30 hari)</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </div>
     </section>
 
     <section id="aturan" class="section" data-title="Simulator aturan">
-      <h2 class="section-title">Simulator aturan</h2>
-      <p class="text-muted-foreground">Coba satu aturan bisnis dengan masukan sendiri. Ganti <code>rule()</code> dengan aturan proyek; server tetap yang menegakkannya.</p>
+      <h2 class="section-title">Simulator aturan: Stop Task &amp; Logika Kondisional</h2>
+      <p class="text-muted-foreground">Coba kombinasi aturan inti saat menyelesaikan <strong>Tugas #2 (Siapkan Laptop)</strong>. Di produksi, aturan ini ditegakkan secara deterministik di <code>server.ts</code> tanpa <code>eval()</code>.</p>
       <div class="card grid gap-4 p-5 sm:grid-cols-2">
-        <label class="space-y-2"><span class="label">Jumlah</span><input class="input" id="sim-amount" type="number" value="100000"></label>
-        <label class="space-y-2"><span class="label">Batas</span><input class="input" id="sim-limit" type="number" value="250000"></label>
+        <label class="space-y-1.5">
+          <span class="label">Status Tugas #1 (Stop Task di atasnya)</span>
+          <select class="input" id="sim-stop">
+            <option value="completed">Selesai</option>
+            <option value="pending">Belum selesai</option>
+          </select>
+        </label>
+        <label class="space-y-1.5">
+          <span class="label">Tipe kerja (memicu aturan AST)</span>
+          <select class="input" id="sim-work">
+            <option value="Remote">Remote (field alamat kirim WAJIB &amp; tampil)</option>
+            <option value="WFO">WFO (aturan AST menyembunyikan alamat kirim)</option>
+          </select>
+        </label>
+        <label class="space-y-1.5 sm:col-span-2">
+          <span class="label">Alamat pengiriman perangkat</span>
+          <input class="input" id="sim-addr" type="text" placeholder="Kosongkan untuk menguji validasi field wajib">
+        </label>
         <div class="sm:col-span-2" id="sim-result"></div>
       </div>
     </section>
 
     <section id="status" class="section" data-title="Status & alur">
-      <h2 class="section-title">Status &amp; alur</h2>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <span class="badge badge-secondary">draf</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-default">aktif</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-outline">selesai</span>
+      <h2 class="section-title">Siklus Alur Kerja &amp; Eksekusi</h2>
+      <div class="space-y-3 text-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground w-24">Template:</span>
+          <span class="badge badge-secondary">Draft</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
+          <span class="badge badge-default">Terbit (v1, v2…)</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
+          <span class="badge badge-outline">Arsip</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground w-24">Eksekusi:</span>
+          <span class="badge badge-default">Aktif (terpin ke vN)</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
+          <span class="badge badge-success">Selesai</span><i data-lucide="arrow-left-right" class="size-4 text-muted-foreground"></i>
+          <span class="badge badge-warning">Dibuka ulang / Ditolak → Aktif</span>
+        </div>
       </div>
-      <p class="text-sm text-muted-foreground">Siapa memindahkan status, dan apa yang tidak boleh lagi berubah setelahnya.</p>
+      <p class="text-sm text-muted-foreground">Versi yang sudah terbit bersifat <strong>immutable</strong>. Perubahan draft berikutnya tidak memengaruhi eksekusi yang sedang berjalan. Membuka kembali tugas yang sudah selesai atau menolak persetujuan mengembalikan status eksekusi dari <code>completed</code> menjadi <code>active</code>.</p>
     </section>
 
     <section id="prototipe" class="section" data-title="Prototipe">
       <h2 class="section-title">Prototipe</h2>
-      <div class="card overflow-hidden"><iframe class="h-[36rem] w-full" src="prototypes/index.html" title="Prototipe"></iframe></div>
+      <p class="text-sm text-muted-foreground">Prototipe layar interaktif dengan data contoh di <code>localStorage</code> (<a class="text-primary underline" href="prototypes/index.html" target="_blank">buka di tab baru</a>).</p>
+      <div class="card overflow-hidden"><iframe class="h-[36rem] w-full" src="prototypes/index.html" title="Prototipe AlurKerja"></iframe></div>
     </section>
 
     <section id="rencana" class="section" data-title="Rencana">
-      <h2 class="section-title">Rencana</h2>
+      <h2 class="section-title">Rencana bertahap</h2>
       <div class="card space-y-3 p-5" id="phases"></div>
     </section>
 
     <section id="keputusan" class="section" data-title="Keputusan">
-      <h2 class="section-title">Keputusan &amp; pertanyaan terbuka</h2>
-      <ul class="list-disc space-y-1 pl-5 text-sm"><li><b>Diputuskan:</b> …</li><li><b>Terbuka:</b> …</li></ul>
+      <h2 class="section-title">Keputusan (2026-12-20)</h2>
+      <ul class="list-disc space-y-1.5 pl-5 text-sm">
+        <li><b>Nama &amp; cabang:</b> <code>AlurKerja</code>, Worker <code>alurkerja</code>, DO <code>AlurkerjaDb</code>, branch <code>usecase/alurkerja</code>.</li>
+        <li><b>Single-org &amp; Bahasa:</b> 1 Worker = 1 organisasi di Free Plan; UI &amp; pesan galat Bahasa Indonesia (<code>id-ID</code>).</li>
+        <li><b>Tata letak &amp; plugin starter:</b> <code>areas: 'combined'</code>, nonaktifkan <code>notes</code> dan <code>home</code>, <code>/app</code> menjadi <strong>Tugas Saya</strong> mulai Fase 1.</li>
+        <li><b>Urutan fase:</b> <strong>MCP di Fase 4</strong> tepat setelah Fase 3 (File R2, Data Set, Kolaborasi, Laporan), sebelum Penjadwalan &amp; Webhook (Fase 5).</li>
+        <li><b>Akses Guest terhadap MCP:</b> <code>guest</code> dilarang memakai MCP (menu <code>/app/mcp</code> disembunyikan via <code>navVisible</code> dan seluruh tool <code>alurkerja.*</code> menolak <code>guest</code> di server).</li>
+        <li><b>Penyimpanan file &amp; Email masuk:</b> R2 bucket <code>FILES</code> diaktifkan mulai Fase 3; inbound <em>Run via Email</em> (Cloudflare Email Routing) ditunda ke <em>Later</em>.</li>
+      </ul>
     </section>
   </main>
 </div>
 <script>
-// Table of contents from the sections' data-title.
 document.getElementById('toc').innerHTML = [...document.querySelectorAll('section[data-title]')]
   .map((s) => `<a class="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground" href="#${s.id}">${s.dataset.title}</a>`).join('')
 
-// Rule simulator: replace with one rule from SPEC.md. Returns [allowed, message].
-function rule(amount, limit) {
-  return amount <= limit ? [true, `Diterima: ${P.rp(amount)} tidak melebihi batas ${P.rp(limit)}.`] : [false, `Ditolak: melebihi batas ${P.rp(limit)}.`]
+function rule(stopStatus, workType, address) {
+  if (stopStatus !== 'completed') {
+    return [false, 'Ditolak (400): "Selesaikan tugas penghenti di atas terlebih dahulu."']
+  }
+  const hiddenByAst = workType === 'WFO'
+  if (!hiddenByAst && !address.trim()) {
+    return [false, 'Ditolak (400): "Isi semua field wajib sebelum menyelesaikan tugas." (Alamat pengiriman wajib untuk Remote/Hybrid)']
+  }
+  if (hiddenByAst) {
+    return [true, 'Diterima (200): Tugas #2 selesai. Field "Alamat pengiriman" disembunyikan oleh aturan AST (tipe kerja = WFO) sehingga tidak wajib diisi.']
+  }
+  return [true, 'Diterima (200): Tugas #2 selesai. Stop Task di atas sudah tuntas dan seluruh field wajib terisi.']
 }
+
 function simulate() {
-  const [ok, message] = rule(Number(document.getElementById('sim-amount').value), Number(document.getElementById('sim-limit').value))
+  const [ok, message] = rule(
+    document.getElementById('sim-stop').value,
+    document.getElementById('sim-work').value,
+    document.getElementById('sim-addr').value,
+  )
   document.getElementById('sim-result').innerHTML = `<div class="rounded-lg border px-4 py-3 text-sm ${ok ? 'border-success/40 bg-success/10' : 'border-destructive/40 bg-destructive/10'}">${message}</div>`
 }
-document.querySelectorAll('#aturan input').forEach((el) => el.addEventListener('input', simulate))
+document.querySelectorAll('#aturan input, #aturan select').forEach((el) => {
+  el.addEventListener('input', simulate)
+  el.addEventListener('change', simulate)
+})
 simulate()
 
-// Plan phases: keep in step with PLAN.md. [phase, title, done steps, total steps].
-const PHASES = [['F0', 'Contoh fase', 0, 3]]
+// Keep in step with PLAN.md: [phase, title, done steps, total steps]
+const PHASES = [
+  ['F0', 'Setup proyek, peran/grup & hardening pra-Fase 1', 5, 6],
+  ['F1', 'MVP inti: Pustaka, Builder v1, Eksekusi, Stop Task & Tugas Saya (/app)', 0, 6],
+  ['F2', 'Logika Kondisional AST, Diff versi, Persetujuan & Halaman SOP', 0, 6],
+  ['F3', 'File R2, Data Set, Komentar Realtime, Pencarian, Laporan & Audit', 0, 6],
+  ['F4', 'Integrasi MCP (AI Agent, diblokir untuk Guest)', 0, 4],
+  ['F5', 'Penjadwalan (alarm), Public Form, Outbound Email, REST API & Webhook', 0, 5],
+  ['F6', 'Polish opsional (Template, Analitik Rollup, AI Generator, Konektor)', 0, 5],
+]
 document.getElementById('phases').innerHTML = PHASES.map(([id, title, done, total]) => `<div class="space-y-1">
-  <div class="flex justify-between text-sm"><span><b>${id}</b> ${title}</span><span class="text-muted-foreground">${done}/${total}</span></div>
-  <div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" style="width:${(100 * done) / total}%"></div></div></div>`).join('')
+  <div class="flex justify-between gap-2 text-sm"><span><b>${id}</b> ${title}</span><span class="shrink-0 text-muted-foreground">${done}/${total}</span></div>
+  <div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" style="width:${Math.round((100 * done) / total)}%"></div></div></div>`).join('')
+
+if (window.lucide) window.lucide.createIcons()
 </script>
 </body>
 </html>

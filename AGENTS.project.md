@@ -23,7 +23,7 @@ One name per concept, in code and in the UI.
 | `workflow` | Alur Kerja | Reusable SOP/process template with `draft` and `published` versions. |
 | `workflowVersion` | Versi | Immutable snapshot created on Publish; active runs stay pinned to it. |
 | `task` | Tugas | One step inside a workflow template (or standalone ad-hoc task). |
-| `widget` | Widget | Content or form field block inside a task (`text`, `image`, `file`, `video`, `page`, `send_email`, `subtasks`, `embed`, and 13 form field types). |
+| `widget` | Widget | Content/display block (`text`, `image`, `file`, `video`, `page`, `send_email`, `subtasks`, `embed`, `snippet`) or form field (12 types) inside a task. |
 | `workflowRun` | Eksekusi | One running or completed instance of a published workflow. |
 | `taskRun` | Tugas Eksekusi | One task inside a workflow run with status, assignees, due date, and form values. |
 | `stopTask` | Tugas Penghenti | Enforces sequential completion: tasks below cannot complete until this task completes. |
@@ -45,7 +45,9 @@ One name per concept, in code and in the UI.
 - Conditional logic uses a pure TypeScript JSON AST evaluator (never `eval()` or `new Function()`).
 - External `fetch()` calls (webhooks, SMTP, AI/LLM, Google Sheets) never run inside `write(...)`; use `steps(...)` or the single `alarm` hook with `ctx.write(...)` per DB step.
 - File uploads live in Cloudflare R2 (not DO SQLite), with `backupNote` and `userDeleted` cleanup.
-- Rich text uses TipTap JSON validated against a node/mark allowlist on the server (no raw HTML stored or rendered).
+- Rich text uses TipTap JSON validated against a node/mark allowlist on the server using pure TypeScript (never import TipTap/ProseMirror into Worker/server code, so the Worker stays under Cloudflare's 3 MB gzipped limit; no raw HTML stored or rendered).
+- Task/run assignments live in `ak_task_assignees` (indexed by principal) and membership lookups are cached in DO memory (`WeakMap<SqlStorage, ...>`) with synchronous invalidation on writes.
+- `guest` accounts have no MCP access (`/app/mcp` hidden via `navVisible`; all `alurkerja.*` MCP tools deny `guest` in `server.ts`).
 - Prototypes (`docs/alurkerja/prototypes/`) and `spec-interactive.html` are in Indonesian, like the UI. They show intent; they are not the source of truth.
 - Rewrite `docs/alurkerja/HANDOFF.md` at the end of every session, in the same commit as the work.
 

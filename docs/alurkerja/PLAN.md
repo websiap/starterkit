@@ -1,12 +1,13 @@
 # AlurKerja: build plan
 
-Status: Phase 0 complete except prototype review sign-off (ready for Phase 1, 2026-12-20). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 0 hardened & ready for Phase 1 (`phases/F1-mvp-core.md`), 2026-12-20. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
 - Work on branch `usecase/alurkerja` (worktree `/Users/fadlee/Projects/websiap-starterkit-alurkerja`); take starter updates with `bun run sync-main`.
 - Primary plugin: `src/features/alurkerja/`. `Db` methods start with `alurkerja`, migrations with `alurkerja_`, tables with `ak_`. Access is resolved in the Durable Object.
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`. External `fetch()` runs only in `steps(...)` or `alarm` with `ctx.write(...)` per DB transition.
+- Keep Worker bundle well under 3 MB gzipped: TipTap runs only in the browser bundle; server-side TipTap JSON validation is pure TypeScript with zero TipTap/ProseMirror imports.
 - Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
 - A step that needs a starter change (a filter, a slot) is marked "needs main first": it is made on `main`, then synced.
 - Rewrite `HANDOFF.md` at the end of every session.
@@ -16,36 +17,37 @@ Status: Phase 0 complete except prototype review sign-off (ready for Phase 1, 20
 ### 0. Project setup & org foundation
 
 - [x] Branch `usecase/alurkerja` created at `../websiap-starterkit-alurkerja` and named via `bun run init-project alurkerja --app-name "AlurKerja"`.
-- [x] SPEC approved by the user (all 4 Open questions resolved: `areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing).
-- [ ] Prototypes for the main screens (`My Work`, `Library`, `Builder`, `Runner`, `Reports`) reviewed by the user.
+- [x] SPEC approved by the user (`areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing, deny MCP for `guest`, `/app` as `Tugas Saya` in Phase 1).
+- [ ] Prototypes for the main screens (`Tugas Saya`, `Pustaka`, `Editor`, `Eksekusi`, `Laporan`) reviewed by the user (optional before Phase 1).
 - [x] Configure `src/project/config.ts` (disable `notes`/`home`, `areas: 'combined'`), `settings.ts` (org timezone, date format).
 - [x] Migration `alurkerja_0001_org`: `ak_memberships` (`admin`/`builder`/`user`/`guest`), `ak_groups`, `ak_group_members` + admin UI (`/admin/org`) and `/`, `/app`, `/admin` replacements.
+- [x] Pre-Phase 1 hardening: DO in-memory membership cache (`WeakMap<SqlStorage, ...>`), `afterWrite` role sync with starter `/admin/users`, and `client.ts` `session` / `roleLabel` / `navVisible` (hiding `/app/mcp` from `guest`) / `logout` hooks.
 
-Exit: org roles and groups work cleanly inside the combined shell. Tests: `TC-01` (passing).
+Exit: org roles, groups, role labels, guest MCP hiding, and cache sync work cleanly inside the combined shell. Tests: `TC-01` (passing).
 
-### 1. MVP core: Library, Workflow Builder v1, Runs & My Work
+### 1. MVP core: Library, Workflow Builder v1, Runs & Tugas Saya (`/app`)
 
-Plugin: `src/features/alurkerja/`.
+Plugin: `src/features/alurkerja/`. Detailed contract: [`phases/F1-mvp-core.md`](phases/F1-mvp-core.md).
 
-- [ ] Migration `alurkerja_0002_workflows`: `ak_folders`, `ak_workflows`, `ak_workflow_versions`, `ak_workflow_runs`, `ak_task_runs`, `ak_standalone_tasks`.
-- [ ] Library & Folder CRUD (`org` / `private` ownership enforced in `server.ts`).
-- [ ] Workflow Builder v1: reorder tasks, 6 initial content widgets (`text` TipTap JSON allowlist, `image`/`video` URL, `subtasks`, `embed` allowlist) + 10 core form fields (`short_text`, `long_text`, `email`, `website`, `date`, `numbers`, `dropdown`, `multi_choice`, `user`, `hidden`).
-- [ ] Draft auto-save & Publish (immutable `ak_workflow_versions` snapshot).
-- [ ] Workflow Runner: pinned `version_id`, form validation, **Stop Task** enforcement, Role Assignment mapping, **Dynamic Due Dates** (+ business days skip).
-- [ ] `My Work` v1: assigned task runs + ad-hoc personal tasks, filter workflow, group by due date.
+- [ ] Migration `alurkerja_0002_workflows`: `ak_folders`, `ak_workflows`, `ak_workflow_versions`, `ak_workflow_runs`, `ak_task_runs`, `ak_task_assignees`, `ak_standalone_tasks`.
+- [ ] Library & Folder CRUD (`org` / `private` ownership, non-empty folder guard, cycle prevention, `guest` isolation in `server.ts`).
+- [ ] Workflow Builder v1 (`schemaVersion: 1`): reorder tasks, 5 initial content widgets (`text` TipTap JSON pure-TS allowlist, `image`, `video`, `subtasks`, `embed` allowlist) + 10 core form fields (`short_text`, `long_text`, `email`, `website`, `date`, `numbers`, `dropdown`, `multi_choice`, `user`, `hidden`), role slots, dynamic due date rules.
+- [ ] Draft auto-save & Publish (immutable `ak_workflow_versions` snapshot, duplicate/invalid key validation, empty-workflow guard).
+- [ ] Workflow Runner: pinned `version_id`, form validation, **Stop Task** enforcement, reopen task handling, Role Assignment mapping (`ak_task_assignees`), **Dynamic Due Dates** (+ business days skip in `alurkerja.timezone`).
+- [ ] Replace `/app` with `Tugas Saya` (`My Work` v1): assigned task runs (via `ak_task_assignees`) + ad-hoc personal tasks, filter workflow, group by due date in `alurkerja.timezone`.
 
-Exit: team can build SOP workflows, publish versions, run checklists with Stop Tasks & dynamic due dates, and complete tasks in `My Work`. Tests: `TC-02`, `TC-03`, `TC-04`, `TC-05`.
+Exit: team can build SOP workflows, publish versions, run checklists with Stop Tasks & dynamic due dates, and complete tasks in `Tugas Saya` (`/app`). Tests: `TC-02`, `TC-03`, `TC-04`, `TC-05`.
 
 ### 2. Conditional logic, Approvals & Pages (SOP docs)
 
 Plugin: `src/features/alurkerja/`.
 
-- [ ] Conditional Logic JSON AST engine (pure TS, shared client preview + server validation, zero `eval`) + visual rule editor tab (`LOGIC`).
-- [ ] **Compare with published** diff view before Publish.
-- [ ] Advanced form fields: `table` (reuse `LineEditor` UX) and `snippet` (`{{field}}` template).
+- [ ] Conditional Logic JSON AST engine (pure TS, shared client preview + server validation, zero `eval`) + visual rule editor tab (`Logika`).
+- [ ] **Compare with published** diff view before Publish (using immutable task/widget keys from `schemaVersion: 1`).
+- [ ] Additional blocks: `table` form field (reuse `LineEditor` UX) and `snippet` display widget (`{{field}}` interpolation).
 - [ ] Task permissions enforcement (`server.ts`).
-- [ ] Approvals (`single`, `sequential`, `parallel`) with append-only `ak_approvals` log, notes, and reject handling.
-- [ ] Pages (SOP docs): `ak_pages` & `ak_page_revisions` (TipTap JSON allowlist, review cycle metadata) + `page` widget linking a Page into a task.
+- [ ] Approvals (`single`, `sequential`, `parallel`) with append-only `ak_approvals` log, mandatory rejection reason, and reopen upstream task / run `active` handling.
+- [ ] Pages (SOP docs): `ak_pages` & `ak_page_revisions` (pure-TS TipTap JSON allowlist, review cycle metadata) + `page` widget linking a Page into a task.
 
 Exit: branching SOPs, multi-stage approvals, and versioned SOP Pages work end-to-end. Tests: `TC-06`, `TC-07`, `TC-08`.
 
@@ -57,30 +59,31 @@ Plugin: `src/features/alurkerja/`.
 - [ ] Data Sets (`ak_data_sets`, `ak_data_set_rows`): column editor, CSV/TSV import/export (`PasteImport` / `CopyTsv`), Dropdown lookup binding.
 - [ ] Comments (`ak_comments`), in-app notifications (`ak_notifications`), realtime WebSocket Hibernation (`tag: 'alurkerja'`, `afterWrite` broadcast only).
 - [ ] Global search (`⌘+K`) fed via `client.ts` `commands` / `search`.
-- [ ] Reports table (`ListSpec` + `DataTable`), Saved Views (`ak_saved_views`), CSV export.
+- [ ] Reports table (`ListSpec` + `DataTable` on indexed run columns + `ak_task_assignees` filter + custom `values_json` display columns), Saved Views (`ak_saved_views`), CSV export.
 - [ ] Append-only Activity Log (`ak_activity_log`) + admin view.
 
 Exit: full operational suite with files, Data Sets, live comments, search, saved reports, and audit trail. Tests: `TC-09`, `TC-10`, `TC-11`, `TC-12`.
 
 ### 4. MCP (AI Agent integration)
 
-Plugin: `src/features/alurkerja/tools.ts` (reuses starter `mcp` plugin).
+Plugin: `src/features/alurkerja/tools.ts` (reuses starter `mcp` plugin; starter `/app/mcp` handles connection UI, hidden from `guest` via `navVisible`).
 
+- [ ] Export Indonesian `consent: ToolConsent` sentences (`read`, `write`) for OAuth consent page.
 - [ ] Register read tools (`workflowList`, `workflowGet`, `pageSearch`, `pageGet`, `dataSetList`, `dataSetQuery`, `runList`, `runGet`, `myWork`) under `mcp:read`.
 - [ ] Register write tools (`runStart`, `taskComplete`, `taskUpdateFields`, `approvalDecide`, `commentAdd`, `taskCreate`) under `mcp:write`.
-- [ ] Verify permission/ownership isolation, `adminAccess` boundaries, and output schemas against `tests/tools.test.ts` patterns.
+- [ ] Enforce `orgRole` ownership/isolation in `server.ts`, explicitly denying `guest` on every `alurkerja.*` tool, and verify against `tests/tools.test.ts` patterns.
 
-Exit: Claude/ChatGPT/Gemini/coding agents can inspect SOPs, query Data Sets, start runs, update/complete tasks, and record approvals as the approving user. Tests: `TC-13`.
+Exit: Claude/ChatGPT/Gemini/coding agents can inspect SOPs, query Data Sets, start runs, update/complete tasks, and record approvals as the approving user (`admin`/`builder`/`user`; never `guest`). Tests: `TC-13`.
 
 ### 5. Scheduling, Public Forms, Outbound Email & Automations
 
 Plugin: `src/features/alurkerja/`.
 
-- [ ] Single job queue (`ak_jobs`) + single DO `alarm` hook (also invoking `deliverDue(ctx)` from `mail` plugin).
+- [ ] Single job queue (`ak_jobs`) + single DO `alarm` hook (invoking `deliverDue(ctx)` from `mail` plugin and scheduling `min(nextAkJobDue, nextMailDue(sql))`).
 - [ ] Scheduled Workflows (`ak_schedules`), due-date reminders, and snooze.
-- [ ] Public Run Link / Standalone Form (`access = 'public'`, hashed token in `ak_share_links`, rate limit) + batched *Run Multiple* via `ak_jobs`.
+- [ ] Public Run Link / Standalone Form (`access = 'public'`, hashed token in `ak_share_links`, rate limit via `ak_rate_limits` in `rowlessTables`) + batched *Run Multiple* via `ak_jobs`.
 - [ ] Outbound `Send Email` widget (variable interpolation → `enqueueMail` in `mail` plugin, SMTP 465/587).
-- [ ] REST API `/api/v1/*` (`serverApi`), API keys (`ak_api_keys`, SHA-256 + `read`/`write` scopes), incoming webhook triggers, outgoing HMAC webhooks (`ak_webhooks`, `ak_webhook_deliveries`, max 3 retries via `steps(...)`).
+- [ ] REST API `/api/v1/*` (`serverApi`), API keys (`ak_api_keys`, SHA-256 + `read`/`write` scopes), incoming webhook triggers, outgoing HMAC webhooks (`ak_webhooks`, `ak_webhook_deliveries` pruned after 30 days, max 3 retries via `steps(...)`).
 
 Exit: recurring runs, public forms, email triggers/actions, REST API, and webhooks run reliably under Free Plan limits. Tests: `TC-14`, `TC-15`.
 
@@ -96,6 +99,7 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 
 ### Last. Release
 
+- [ ] Add `src/project/installer.json` (`title`, Indonesian `description`) and verify installer ZIP metadata (`RELEASE_USECASE=alurkerja RELEASE_VERSION=<version> bun scripts/release.ts`).
 - [ ] Tag a release only when the user asks (`websiap-release` skill: `alurkerja/v<version>`).
 
 ## Later
@@ -110,3 +114,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-20: created branch `usecase/alurkerja` in worktree `../websiap-starterkit-alurkerja`, ran `init-project alurkerja --app-name "AlurKerja"`, drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md` with MCP placed at Phase 4 right after Phase 3 (user).
 - 2026-12-20: built clickable prototypes for all main screens in `docs/alurkerja/prototypes/` (awaiting user review).
 - 2026-12-20: SPEC approved by user (`areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing) and Phase 0 implemented (`src/features/alurkerja/`, migration `alurkerja_0001_org`, `/`, `/app`, `/admin`, `/admin/org`, `TC-01` passing) (user).
+- 2026-12-20: refined `SPEC.md`, `PLAN.md`, `spec-interactive.html`, wrote `phases/F1-mvp-core.md`, and hardened Phase 0 (DO membership cache, `afterWrite` role sync, `client.ts` `session`/`roleLabel`/`navVisible`/`logout` hiding `/app/mcp` from `guest`).

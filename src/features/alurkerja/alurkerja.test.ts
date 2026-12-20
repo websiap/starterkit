@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call, cookieOf, PASSWORD } from '../../../tests/helpers'
+import type { AuthUser } from '@/features/auth/contract'
+import client, { getSessionMembership, setSessionMembership } from './client'
 import type { OrgGroup, OrgMember, OrgMembership } from './contract'
 
 async function loginAs(username: string, password: string) {
@@ -128,5 +130,71 @@ describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
     // Delete group
     expect((await call(`/api/admin/alurkerja/groups/${group.id}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
     expect((await call(`/api/admin/alurkerja/groups/${group.id}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(404)
+
+    // Cache reflects deleted group immediately
+    const meAfterDelete = await (await call('/api/alurkerja/me', { cookie: staff.cookie })).json<OrgMembership>()
+    expect(meAfterDelete.groupIds).toEqual([])
+  })
+
+  it('syncs ak_memberships and invalidates cache when starter /api/admin/users updates role', async () => {
+    const { cookie: adminCookie } = await bootstrapAdmin('owner')
+    const staff = await createMember(adminCookie, 'nadia')
+
+    // Set staff to builder and warm the DO membership cache
+    expect((await call(`/api/admin/alurkerja/members/${staff.id}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { orgRole: 'builder' },
+    })).status).toBe(200)
+    expect((await (await call('/api/alurkerja/me', { cookie: staff.cookie })).json<OrgMembership>()).orgRole).toBe('builder')
+
+    // Promote to admin through starter /api/admin/users/:id -> afterWrite syncs ak_memberships to 'admin'
+    expect((await call(`/api/admin/users/${staff.id}`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      body: { role: 'admin' },
+    })).status).toBe(200)
+    const promotedCookie = await loginAs('nadia', 'Permanent-member-123!')
+    expect((await (await call('/api/alurkerja/me', { cookie: promotedCookie })).json<OrgMembership>()).orgRole).toBe('admin')
+
+    // Demote back to member through starter /api/admin/users/:id -> becomes 'user', not stale 'builder'
+    expect((await call(`/api/admin/users/${staff.id}`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      body: { role: 'member' },
+    })).status).toBe(200)
+    const demotedCookie = await loginAs('nadia', 'Permanent-member-123!')
+    expect((await (await call('/api/alurkerja/me', { cookie: demotedCookie })).json<OrgMembership>()).orgRole).toBe('user')
+  })
+
+  it('resolves org role labels, hides /app/mcp from guest, and clears membership on logout', async () => {
+    const fakeUser = (id: number, role: 'admin' | 'member'): AuthUser => ({
+      id,
+      username: `u${id}`,
+      role,
+      must_change_password: false,
+      active: true,
+      created_at: '2026-12-20T00:00:00.000Z',
+    })
+
+    const guest = fakeUser(10, 'member')
+    setSessionMembership({ userId: 10, orgRole: 'guest', groupIds: [] })
+    expect(client.roleLabel?.(guest)).toBe('Guest')
+    expect(client.navVisible?.(guest, '/app/mcp')).toBe(false)
+    expect(client.navVisible?.(guest, '/app')).toBe(true)
+
+    const builder = fakeUser(11, 'member')
+    setSessionMembership({ userId: 11, orgRole: 'builder', groupIds: [1] })
+    expect(client.roleLabel?.(builder)).toBe('Builder')
+    expect(client.navVisible?.(builder, '/app/mcp')).toBe(true)
+
+    const admin = fakeUser(1, 'admin')
+    expect(client.roleLabel?.(admin)).toBe('Admin')
+    expect(client.navVisible?.(admin, '/app/mcp')).toBe(true)
+
+    expect(await client.logout?.(builder, async () => false)).toBe(false)
+    expect(getSessionMembership()?.userId).toBe(11)
+    expect(await client.logout?.(builder, async () => true)).toBe(true)
+    expect(getSessionMembership()).toBeNull()
   })
 })

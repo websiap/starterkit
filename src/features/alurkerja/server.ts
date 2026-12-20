@@ -2,6 +2,32 @@ import type { GroupInput, OrgGroup, OrgMember, OrgMembership, OrgRole } from './
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
 
+const membershipCache = new WeakMap<SqlStorage, Map<number, OrgMembership>>()
+
+const USER_MUTATION_METHODS = new Set([
+  'createUser',
+  'updateUser',
+  'deleteUser',
+  'register',
+  'authGoogleLogin',
+  'authRecover',
+  'recoverAdmin',
+])
+
+function cacheOf(sql: SqlStorage): Map<number, OrgMembership> {
+  let cache = membershipCache.get(sql)
+  if (!cache) {
+    cache = new Map()
+    membershipCache.set(sql, cache)
+  }
+  return cache
+}
+
+export function invalidateMembershipCache(sql: SqlStorage, userId?: number): void {
+  if (userId === undefined) membershipCache.delete(sql)
+  else membershipCache.get(sql)?.delete(userId)
+}
+
 function resolveRole(starterRole: string, storedRole: string | null): OrgRole {
   if (starterRole === 'admin') return 'admin'
   if (storedRole === 'builder' || storedRole === 'user' || storedRole === 'guest') return storedRole
@@ -9,6 +35,10 @@ function resolveRole(starterRole: string, storedRole: string | null): OrgRole {
 }
 
 export function getMembership(sql: SqlStorage, userId: number): OrgMembership | null {
+  const cache = cacheOf(sql)
+  const cached = cache.get(userId)
+  if (cached) return { userId: cached.userId, orgRole: cached.orgRole, groupIds: [...cached.groupIds] }
+
   const user = sql.exec<{ id: number; role: string; org_role: string | null }>(
     `SELECT u.id, u.role, m.org_role
      FROM users u
@@ -21,7 +51,31 @@ export function getMembership(sql: SqlStorage, userId: number): OrgMembership | 
     'SELECT group_id FROM ak_group_members WHERE user_id = ? ORDER BY group_id',
     userId,
   ).toArray().map((row) => row.group_id)
-  return { userId: user.id, orgRole: resolveRole(user.role, user.org_role), groupIds }
+  const membership: OrgMembership = { userId: user.id, orgRole: resolveRole(user.role, user.org_role), groupIds }
+  cache.set(userId, membership)
+  return { userId: membership.userId, orgRole: membership.orgRole, groupIds: [...membership.groupIds] }
+}
+
+/** Keeps `ak_memberships` and the DO membership cache in sync after starter auth writes. Runs inside WriteLock. */
+export function syncAfterWrite(sql: SqlStorage, method: string, result: unknown): void {
+  if (method === 'updateUser' && result && typeof result === 'object' && (result as { success?: unknown }).success === true) {
+    const now = Date.now()
+    sql.exec(
+      `UPDATE ak_memberships SET org_role = 'admin', updated_at = ?
+       WHERE org_role != 'admin' AND user_id IN (SELECT id FROM users WHERE role = 'admin')`,
+      now,
+    )
+    sql.exec(
+      `UPDATE ak_memberships SET org_role = 'user', updated_at = ?
+       WHERE org_role = 'admin' AND user_id IN (SELECT id FROM users WHERE role = 'member')`,
+      now,
+    )
+    invalidateMembershipCache(sql)
+    return
+  }
+  if (USER_MUTATION_METHODS.has(method)) {
+    invalidateMembershipCache(sql)
+  }
 }
 
 export function listMembers(sql: SqlStorage): OrgMember[] {
@@ -95,6 +149,7 @@ export function setMemberRole(sql: SqlStorage, targetUserId: number, orgRole: Or
     orgRole,
     now,
   )
+  invalidateMembershipCache(sql, targetUserId)
 
   const updated = listMembers(sql).find((member) => member.id === targetUserId)
   if (!updated) return { ok: false, status: 404, error: 'Pengguna tidak ditemukan.' }
@@ -166,6 +221,7 @@ export function saveGroup(sql: SqlStorage, input: GroupInput, id?: number): Resu
   for (const userId of allowedIds) {
     sql.exec('INSERT INTO ak_group_members (group_id, user_id) VALUES (?, ?)', groupId, userId)
   }
+  invalidateMembershipCache(sql)
 
   const saved = listGroups(sql).find((g) => g.id === groupId)
   if (!saved) return { ok: false, status: 404, error: 'Grup tidak ditemukan.' }
@@ -176,5 +232,6 @@ export function deleteGroup(sql: SqlStorage, id: number): boolean {
   const found = sql.exec<{ id: number }>('SELECT id FROM ak_groups WHERE id = ?', id).toArray()[0]
   if (!found) return false
   sql.exec('DELETE FROM ak_groups WHERE id = ?', id)
+  invalidateMembershipCache(sql)
   return true
 }

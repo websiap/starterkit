@@ -36,6 +36,7 @@ const plugin = definePlugin({
     alurkerjaSaveGroup: write(({ sql }: RpcContext, input: GroupInput, id?: number) => alurkerja.saveGroup(sql, input, id)),
     alurkerjaDeleteGroup: write(({ sql }: RpcContext, id: number) => alurkerja.deleteGroup(sql, id)),
   },
+  afterWrite: ({ sql }, method, result) => alurkerja.syncAfterWrite(sql, method, result),
 })
 
 export default plugin
