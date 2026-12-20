@@ -1,4 +1,5 @@
 import type { DueBucket, DueDateAnchor, DueDateRule, DueDateUnit } from './dates'
+import { LOGIC_OPS, type LogicAction, type LogicCondition, type LogicOp, type LogicRuleV1 } from './logic'
 import { parseRichDoc, type RichDoc } from './richtext'
 
 // --- Phase 0: Org roles & groups ---
@@ -62,7 +63,7 @@ export type DirectoryPayload = {
   groups: DirectoryGroup[]
 }
 
-// --- Phase 1: Library, Workflows, Versions, Runs, My Work ---
+// --- Phase 1 & 2: Library, Workflows, Versions, Logic, Approvals, Runs, My Work, Pages ---
 
 export type LibraryScope = 'org' | 'private'
 
@@ -77,7 +78,7 @@ export type RoleSlot = {
   defaultAssignee?: PrincipalRef | null
 }
 
-export const CONTENT_WIDGET_TYPES = ['text', 'image', 'video', 'subtasks', 'embed'] as const
+export const CONTENT_WIDGET_TYPES = ['text', 'image', 'video', 'subtasks', 'embed', 'snippet', 'page'] as const
 export type ContentWidgetType = (typeof CONTENT_WIDGET_TYPES)[number]
 
 export const FORM_FIELD_TYPES = [
@@ -90,6 +91,7 @@ export const FORM_FIELD_TYPES = [
   'dropdown',
   'multi_choice',
   'user',
+  'table',
   'hidden',
 ] as const
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number]
@@ -99,12 +101,22 @@ export type SubtaskItem = {
   label: string
 }
 
+export type TableColumnDef = {
+  key: string
+  label: string
+  type: 'text' | 'number'
+}
+
+export type TableRowValue = Record<string, string | number>
+
 export type ContentWidgetV1 =
   | { kind: 'content'; type: 'text'; key: string; label?: string; doc: RichDoc }
   | { kind: 'content'; type: 'image'; key: string; label?: string; url: string; alt?: string }
   | { kind: 'content'; type: 'video'; key: string; label?: string; url: string }
   | { kind: 'content'; type: 'subtasks'; key: string; label?: string; items: SubtaskItem[] }
   | { kind: 'content'; type: 'embed'; key: string; label?: string; url: string }
+  | { kind: 'content'; type: 'snippet'; key: string; label?: string; template: string }
+  | { kind: 'content'; type: 'page'; key: string; label?: string; pageId: number }
 
 export type FormFieldWidgetV1 = {
   kind: 'field'
@@ -115,10 +127,68 @@ export type FormFieldWidgetV1 = {
   placeholder?: string
   helpText?: string
   options?: string[]
+  columns?: TableColumnDef[]
   defaultValue?: string
 }
 
 export type WorkflowWidgetV1 = ContentWidgetV1 | FormFieldWidgetV1
+
+export type TaskPermissionMode = 'all' | 'assignees_only' | 'restricted'
+
+export type TaskPermissionConfig = {
+  mode: TaskPermissionMode
+  allow?: PrincipalRef[]
+}
+
+export type ApprovalMode = 'single' | 'sequential' | 'parallel'
+
+export type ApprovalStepDef = {
+  label: string
+  approvers: PrincipalRef[]
+}
+
+export type ApprovalConfig = {
+  mode: ApprovalMode
+  steps: ApprovalStepDef[]
+  reopenTaskKey?: string | null
+}
+
+export type ApprovalStepState = {
+  label: string
+  approvers: PrincipalRef[]
+  status: 'pending' | 'approved' | 'rejected'
+  decidedBy?: number | null
+  decidedByName?: string | null
+  decidedAt?: number | null
+  note?: string
+}
+
+export type ApprovalState = {
+  mode: ApprovalMode
+  currentStepIndex: number
+  reopenTaskKey?: string | null
+  steps: ApprovalStepState[]
+}
+
+export type ApprovalDecision = 'approved' | 'rejected'
+
+export type ApprovalDecisionInput = {
+  decision: ApprovalDecision
+  note: string
+}
+
+export type ApprovalRecord = {
+  id: number
+  taskRunId: number
+  taskKey: string
+  runId: number
+  stepOrder: number
+  actorId: number
+  actorName: string
+  decision: ApprovalDecision
+  note: string
+  createdAt: number
+}
 
 export type WorkflowTaskV1 = {
   key: string
@@ -128,6 +198,8 @@ export type WorkflowTaskV1 = {
   roleSlotKey?: string | null
   defaultAssignees?: PrincipalRef[]
   dueRule?: DueDateRule | null
+  permissions?: TaskPermissionConfig | null
+  approval?: ApprovalConfig | null
   widgets: WorkflowWidgetV1[]
 }
 
@@ -136,8 +208,7 @@ export type WorkflowSchemaV1 = {
   roleSlots: RoleSlot[]
   runDueRule?: DueDateRule | null
   tasks: WorkflowTaskV1[]
-  /** Reserved for Phase 2 Conditional Logic AST rules; serializable over DO RPC. */
-  rules: Array<Record<string, string | number | boolean | null>>
+  rules: LogicRuleV1[]
 }
 
 export type Folder = {
@@ -178,6 +249,7 @@ export type WorkflowSummary = {
 
 export type WorkflowDetail = WorkflowSummary & {
   draft: WorkflowSchemaV1
+  publishedSchema: WorkflowSchemaV1 | null
   publishedAt: number | null
 }
 
@@ -200,7 +272,8 @@ export type LibraryPayload = {
 export type RunStatus = 'active' | 'completed' | 'archived'
 export type TaskRunStatus = 'pending' | 'completed' | 'approved' | 'rejected'
 
-export type RunValues = Record<string, string | number | string[] | null>
+export type RunFieldValue = string | number | string[] | TableRowValue[] | null
+export type RunValues = Record<string, RunFieldValue>
 
 export type StartRunInput = {
   workflowId: number
@@ -225,6 +298,14 @@ export type TaskRunView = {
   completedBy: number | null
   completedAt: number | null
   assignees: PrincipalRef[]
+  approvalState: ApprovalState | null
+}
+
+export type LinkedPagePreview = {
+  id: number
+  title: string
+  versionNo: number
+  content: RichDoc
 }
 
 export type RunSummary = {
@@ -251,6 +332,9 @@ export type RunDetail = RunSummary & {
   values: RunValues
   roleMap: Record<string, PrincipalRef>
   taskRuns: TaskRunView[]
+  approvals: ApprovalRecord[]
+  hiddenFields: string[]
+  linkedPages: Record<string, LinkedPagePreview>
   timezone: string
 }
 
@@ -288,6 +372,7 @@ export type MyWorkTaskRunItem = {
   workflowEmoji: string
   taskKey: string
   title: string
+  kind: 'task' | 'approval'
   isStop: boolean
   status: TaskRunStatus
   dueAt: number | null
@@ -303,6 +388,55 @@ export type MyWorkPayload = {
   orgRole: OrgRole
   taskRuns: MyWorkTaskRunItem[]
   standaloneTasks: MyWorkStandaloneItem[]
+}
+
+// --- Phase 2: SOP Pages ---
+
+export type PageStatus = 'draft' | 'published' | 'archived'
+
+export type PageSummary = {
+  id: number
+  folderId: number | null
+  scope: LibraryScope
+  ownerId: number
+  title: string
+  currentVersionNo: number
+  reviewCycleDays: number | null
+  nextReviewAt: number | null
+  status: PageStatus
+  createdAt: number
+  updatedAt: number
+}
+
+export type PageDetail = PageSummary & {
+  content: RichDoc
+}
+
+export type PageRevision = {
+  id: number
+  pageId: number
+  versionNo: number
+  title: string
+  content: RichDoc
+  note: string
+  createdBy: number
+  createdByName: string
+  createdAt: number
+}
+
+export type PageSaveInput = {
+  folderId: number | null
+  scope: LibraryScope
+  title: string
+  content: RichDoc
+  reviewCycleDays: number | null
+  note: string
+}
+
+export type PagesListPayload = {
+  pages: PageSummary[]
+  canCreateOrg: boolean
+  orgRole: OrgRole
 }
 
 // --- Allowlists & constants ---
@@ -366,7 +500,7 @@ export function parsePositiveId(raw: string | undefined): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
-// --- Phase 1 parsers ---
+// --- Phase 1 & 2 parsers ---
 
 function safeHttpUrl(value: unknown, requireHttps = false): string | null {
   if (typeof value !== 'string') return null
@@ -432,6 +566,116 @@ export function parseDueDateRule(raw: unknown): DueDateRule | null | undefined {
   const anchorKey = typeof obj.anchorKey === 'string' ? obj.anchorKey.trim() : undefined
   if (anchor !== 'run_start' && (!anchorKey || !KEY_RE.test(anchorKey))) return undefined
   return { anchor, ...(anchorKey ? { anchorKey } : {}), offsetValue, offsetUnit }
+}
+
+function parseTaskPermissions(raw: unknown): TaskPermissionConfig | null | undefined {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const obj = raw as Record<string, unknown>
+  const mode = obj.mode as TaskPermissionMode
+  if (mode !== 'all' && mode !== 'assignees_only' && mode !== 'restricted') return undefined
+  if (mode === 'restricted') {
+    const allow = parsePrincipalList(obj.allow ?? [])
+    if (!allow) return undefined
+    return { mode, allow }
+  }
+  return { mode }
+}
+
+function parseApprovalConfig(raw: unknown): ApprovalConfig | null | undefined {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const obj = raw as Record<string, unknown>
+  const mode = obj.mode as ApprovalMode
+  if (mode !== 'single' && mode !== 'sequential' && mode !== 'parallel') return undefined
+  if (!Array.isArray(obj.steps) || obj.steps.length === 0 || obj.steps.length > 20) return undefined
+  const steps: ApprovalStepDef[] = []
+  for (const s of obj.steps) {
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return undefined
+    const step = s as Record<string, unknown>
+    const label = typeof step.label === 'string' ? step.label.trim() : ''
+    if (!label || label.length > 120) return undefined
+    const approvers = parsePrincipalList(step.approvers)
+    if (!approvers || approvers.length === 0) return undefined
+    steps.push({ label, approvers })
+  }
+  const reopenTaskKey =
+    typeof obj.reopenTaskKey === 'string' && obj.reopenTaskKey.trim()
+      ? obj.reopenTaskKey.trim()
+      : null
+  if (reopenTaskKey && !KEY_RE.test(reopenTaskKey)) return undefined
+  return { mode, steps, ...(reopenTaskKey ? { reopenTaskKey } : {}) }
+}
+
+function parseLogicRules(raw: unknown): { ok: true; rules: LogicRuleV1[] } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, rules: [] }
+  if (!Array.isArray(raw) || raw.length > 100) {
+    return { ok: false, error: 'Daftar aturan logika tidak valid.' }
+  }
+  const ids = new Set<string>()
+  const rules: LogicRuleV1[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, error: 'Aturan logika tidak valid.' }
+    }
+    const obj = item as Record<string, unknown>
+    const id = typeof obj.id === 'string' ? obj.id.trim() : ''
+    if (!KEY_RE.test(id) || ids.has(id)) {
+      return { ok: false, error: 'ID aturan logika duplikat atau tidak valid.' }
+    }
+    const match = obj.match === 'any' ? 'any' : obj.match === 'all' ? 'all' : null
+    if (!match) return { ok: false, error: 'Mode cocok aturan logika harus all (AND) atau any (OR).' }
+    const note = typeof obj.note === 'string' ? obj.note.trim().slice(0, 200) : undefined
+
+    if (!Array.isArray(obj.conditions) || obj.conditions.length === 0 || obj.conditions.length > 20) {
+      return { ok: false, error: 'Aturan logika membutuhkan minimal satu kondisi.' }
+    }
+    const conditions: LogicCondition[] = []
+    for (const c of obj.conditions) {
+      if (!c || typeof c !== 'object' || Array.isArray(c)) {
+        return { ok: false, error: 'Kondisi logika tidak valid.' }
+      }
+      const cond = c as Record<string, unknown>
+      const fieldKey = typeof cond.fieldKey === 'string' ? cond.fieldKey.trim() : ''
+      const op = cond.op as LogicOp
+      if (!FIELD_KEY_RE.test(fieldKey) || !(LOGIC_OPS as readonly string[]).includes(op)) {
+        return { ok: false, error: 'Field atau operator kondisi logika tidak valid.' }
+      }
+      let value: string | number | string[] | null | undefined = undefined
+      if (cond.value !== undefined && cond.value !== null) {
+        if (typeof cond.value === 'string') value = cond.value.slice(0, 500)
+        else if (typeof cond.value === 'number' && Number.isFinite(cond.value)) value = cond.value
+        else if (Array.isArray(cond.value) && cond.value.every((x) => typeof x === 'string')) {
+          value = (cond.value as string[]).map((x) => x.trim()).filter(Boolean).slice(0, 50)
+        } else {
+          return { ok: false, error: 'Nilai pembanding kondisi logika tidak valid.' }
+        }
+      }
+      conditions.push({ fieldKey, op, ...(value !== undefined ? { value } : {}) })
+    }
+
+    if (!Array.isArray(obj.actions) || obj.actions.length === 0 || obj.actions.length > 30) {
+      return { ok: false, error: 'Aturan logika membutuhkan minimal satu aksi.' }
+    }
+    const actions: LogicAction[] = []
+    for (const a of obj.actions) {
+      if (!a || typeof a !== 'object' || Array.isArray(a)) {
+        return { ok: false, error: 'Aksi logika tidak valid.' }
+      }
+      const act = a as Record<string, unknown>
+      const effect = act.effect === 'show' ? 'show' : act.effect === 'hide' ? 'hide' : null
+      const targetType = act.targetType === 'field' ? 'field' : act.targetType === 'task' ? 'task' : null
+      const targetKey = typeof act.targetKey === 'string' ? act.targetKey.trim() : ''
+      if (!effect || !targetType || !KEY_RE.test(targetKey)) {
+        return { ok: false, error: 'Target aksi logika tidak valid.' }
+      }
+      actions.push({ effect, targetType, targetKey })
+    }
+
+    ids.add(id)
+    rules.push({ id, ...(note ? { note } : {}), match, conditions, actions })
+  }
+  return { ok: true, rules }
 }
 
 export function parseFolderInput(body: unknown): FolderInput | null {
@@ -536,6 +780,17 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
     if (dueRule === undefined) {
       return { ok: false, error: 'Aturan tenggat tugas tidak valid.' }
     }
+    const permissions = parseTaskPermissions(t.permissions)
+    if (permissions === undefined) {
+      return { ok: false, error: 'Pengaturan izin tugas tidak valid.' }
+    }
+    const approval = parseApprovalConfig(t.approval)
+    if (approval === undefined) {
+      return { ok: false, error: 'Konfigurasi persetujuan tugas tidak valid.' }
+    }
+    if (kind === 'approval' && !approval) {
+      return { ok: false, error: 'Tugas persetujuan memerlukan minimal satu tahap penyetuju.' }
+    }
 
     const rawWidgets = t.widgets === undefined ? [] : t.widgets
     if (!Array.isArray(rawWidgets) || rawWidgets.length > 80) {
@@ -566,6 +821,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
         const helpText = typeof w.helpText === 'string' ? w.helpText.trim().slice(0, 400) : undefined
         const defaultValue = typeof w.defaultValue === 'string' ? w.defaultValue.slice(0, 1000) : undefined
         let options: string[] | undefined
+        let columns: TableColumnDef[] | undefined
         if (type === 'dropdown' || type === 'multi_choice') {
           if (!Array.isArray(w.options)) {
             return { ok: false, error: 'Field pilihan membutuhkan daftar opsi.' }
@@ -579,6 +835,27 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
             return { ok: false, error: 'Tambahkan minimal satu opsi pada field pilihan.' }
           }
         }
+        if (type === 'table') {
+          if (!Array.isArray(w.columns) || w.columns.length === 0 || w.columns.length > 20) {
+            return { ok: false, error: 'Field tabel membutuhkan minimal satu kolom.' }
+          }
+          const colKeys = new Set<string>()
+          columns = []
+          for (const rc of w.columns) {
+            if (!rc || typeof rc !== 'object' || Array.isArray(rc)) {
+              return { ok: false, error: 'Definisi kolom tabel tidak valid.' }
+            }
+            const col = rc as Record<string, unknown>
+            const colKey = typeof col.key === 'string' ? col.key.trim() : ''
+            const colLabel = typeof col.label === 'string' ? col.label.trim() : ''
+            const colType = col.type === 'number' ? 'number' : col.type === 'text' ? 'text' : null
+            if (!FIELD_KEY_RE.test(colKey) || colKeys.has(colKey) || !colLabel || colLabel.length > 80 || !colType) {
+              return { ok: false, error: 'Kolom tabel duplikat atau tidak valid.' }
+            }
+            colKeys.add(colKey)
+            columns.push({ key: colKey, label: colLabel, type: colType })
+          }
+        }
         fieldKeys.add(key)
         widgets.push({
           kind: 'field',
@@ -589,6 +866,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           ...(placeholder ? { placeholder } : {}),
           ...(helpText ? { helpText } : {}),
           ...(options ? { options } : {}),
+          ...(columns ? { columns } : {}),
           ...(defaultValue !== undefined ? { defaultValue } : {}),
         })
       } else if (w.kind === 'content') {
@@ -640,6 +918,15 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
             items.push({ key: subKey, label: subLabel })
           }
           widgets.push({ kind: 'content', type: 'subtasks', key, ...(label ? { label } : {}), items })
+        } else if (type === 'snippet') {
+          if (typeof w.template !== 'string' || w.template.length > 4000) {
+            return { ok: false, error: 'Template snippet maksimal 4.000 karakter.' }
+          }
+          widgets.push({ kind: 'content', type: 'snippet', key, ...(label ? { label } : {}), template: w.template })
+        } else if (type === 'page') {
+          const pageId = typeof w.pageId === 'number' && Number.isSafeInteger(w.pageId) && w.pageId > 0 ? w.pageId : null
+          if (!pageId) return { ok: false, error: 'Pilih halaman SOP yang valid untuk widget halaman.' }
+          widgets.push({ kind: 'content', type: 'page', key, ...(label ? { label } : {}), pageId })
         }
       } else {
         return { ok: false, error: 'Jenis widget tidak dikenal.' }
@@ -655,9 +942,14 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
       ...(roleSlotKey ? { roleSlotKey } : {}),
       ...(defaultAssignees.length ? { defaultAssignees } : {}),
       ...(dueRule ? { dueRule } : {}),
+      ...(permissions ? { permissions } : {}),
+      ...(kind === 'approval' && approval ? { approval } : {}),
       widgets,
     })
   }
+
+  const parsedRules = parseLogicRules(obj.rules)
+  if (!parsedRules.ok) return parsedRules
 
   return {
     ok: true,
@@ -666,7 +958,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
       roleSlots,
       runDueRule,
       tasks,
-      rules: [],
+      rules: parsedRules.rules,
     },
   }
 }
@@ -747,6 +1039,53 @@ export function parseUpdateRunValuesInput(body: unknown): UpdateRunValuesInput |
   return out
 }
 
+export function parseApprovalDecisionInput(body: unknown): ApprovalDecisionInput | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+  const data = body as Record<string, unknown>
+  const decision = data.decision === 'approved' ? 'approved' : data.decision === 'rejected' ? 'rejected' : null
+  if (!decision) return null
+  const note = typeof data.note === 'string' ? data.note.trim().slice(0, 2000) : ''
+  return { decision, note }
+}
+
+export function parsePageSaveInput(body: unknown): { ok: true; data: PageSaveInput } | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, error: 'Input halaman SOP tidak valid.' }
+  }
+  const data = body as Record<string, unknown>
+  const title = typeof data.title === 'string' ? data.title.trim() : ''
+  if (!title || title.length > 160) {
+    return { ok: false, error: 'Judul halaman SOP wajib diisi (maksimal 160 karakter).' }
+  }
+  const scope: LibraryScope = data.scope === 'private' ? 'private' : data.scope === 'org' ? 'org' : ('' as LibraryScope)
+  if (!scope) return { ok: false, error: 'Cakupan halaman SOP harus org atau private.' }
+
+  let folderId: number | null = null
+  if (data.folderId !== undefined && data.folderId !== null) {
+    if (typeof data.folderId !== 'number' || !Number.isSafeInteger(data.folderId) || data.folderId <= 0) {
+      return { ok: false, error: 'Folder tidak valid.' }
+    }
+    folderId = data.folderId
+  }
+
+  const content = parseRichDoc(data.content)
+  if (!content) {
+    return { ok: false, error: 'Format dokumen SOP tidak valid.' }
+  }
+
+  let reviewCycleDays: number | null = null
+  if (data.reviewCycleDays !== undefined && data.reviewCycleDays !== null && data.reviewCycleDays !== '') {
+    const days = Number(data.reviewCycleDays)
+    if (!Number.isInteger(days) || days < 7 || days > 3650) {
+      return { ok: false, error: 'Siklus review harus antara 7 sampai 3650 hari.' }
+    }
+    reviewCycleDays = days
+  }
+
+  const note = typeof data.note === 'string' ? data.note.trim().slice(0, 300) : ''
+  return { ok: true, data: { folderId, scope, title, content, reviewCycleDays, note } }
+}
+
 export function parseStandaloneTaskInput(body: unknown): StandaloneTaskInput | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null
   const data = body as Record<string, unknown>
@@ -778,9 +1117,9 @@ export function parseStandaloneTaskInput(body: unknown): StandaloneTaskInput | n
 export function validateFieldValue(
   field: FormFieldWidgetV1,
   raw: unknown,
-): { ok: true; value: string | number | string[] | null } | { ok: false; error: string } {
+): { ok: true; value: RunFieldValue } | { ok: false; error: string } {
   if (raw === null || raw === undefined || raw === '') {
-    return { ok: true, value: field.type === 'multi_choice' ? [] : null }
+    return { ok: true, value: field.type === 'multi_choice' || field.type === 'table' ? [] : null }
   }
   switch (field.type) {
     case 'short_text':
@@ -841,6 +1180,44 @@ export function validateFieldValue(
       const id = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN
       if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: `Pengguna pada "${field.label}" tidak valid.` }
       return { ok: true, value: id }
+    }
+    case 'table': {
+      if (!Array.isArray(raw) || raw.length > 200) {
+        return { ok: false, error: `Data tabel pada "${field.label}" tidak valid.` }
+      }
+      const cols = field.columns ?? []
+      const rows: TableRowValue[] = []
+      for (const item of raw) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return { ok: false, error: `Baris tabel pada "${field.label}" tidak valid.` }
+        }
+        const src = item as Record<string, unknown>
+        const row: TableRowValue = {}
+        let hasAny = false
+        for (const col of cols) {
+          const cell = src[col.key]
+          if (cell === undefined || cell === null || cell === '') continue
+          if (col.type === 'number') {
+            const num = typeof cell === 'number' ? cell : typeof cell === 'string' ? Number(cell.trim()) : Number.NaN
+            if (!Number.isFinite(num)) {
+              return { ok: false, error: `Kolom "${col.label}" pada "${field.label}" harus berupa angka.` }
+            }
+            row[col.key] = num
+            hasAny = true
+          } else {
+            if (typeof cell !== 'string') {
+              return { ok: false, error: `Kolom "${col.label}" pada "${field.label}" harus berupa teks.` }
+            }
+            const s = cell.trim().slice(0, 500)
+            if (s) {
+              row[col.key] = s
+              hasAny = true
+            }
+          }
+        }
+        if (hasAny) rows.push(row)
+      }
+      return { ok: true, value: rows }
     }
   }
 }

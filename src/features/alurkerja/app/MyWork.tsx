@@ -233,6 +233,11 @@ export default function MyWork() {
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-foreground">{item.title}</span>
+                            {item.kind === 'approval' && (
+                              <Badge variant="default" className="text-[11px]">
+                                Persetujuan
+                              </Badge>
+                            )}
                             {item.isStop && (
                               <Badge variant="secondary" className="gap-1 text-[11px]">
                                 <Hand className="size-3" />

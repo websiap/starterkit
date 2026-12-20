@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 1 complete (`TC-02`–`TC-05` passing, browser verified at 1280px & 360px); ready for Phase 2 (Conditional logic AST, Approvals & SOP Pages), 2026-12-20. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 2 complete (`TC-06`–`TC-08` passing, browser verified at 1280px & 360px); ready for Phase 3 (Files R2, Data Sets, Realtime Collaboration & Reports), 2026-12-20. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -40,16 +40,16 @@ Exit: team can build SOP workflows, publish versions, run checklists with Stop T
 
 ### 2. Conditional logic, Approvals & Pages (SOP docs)
 
-Plugin: `src/features/alurkerja/`.
+Plugin: `src/features/alurkerja/`. Detailed contract: [`phases/F2-logic-approvals-pages.md`](phases/F2-logic-approvals-pages.md).
 
-- [ ] Conditional Logic JSON AST engine (pure TS, shared client preview + server validation, zero `eval`) + visual rule editor tab (`Logika`).
-- [ ] **Compare with published** diff view before Publish (using immutable task/widget keys from `schemaVersion: 1`).
-- [ ] Additional blocks: `table` form field (reuse `LineEditor` UX) and `snippet` display widget (`{{field}}` interpolation).
-- [ ] Task permissions enforcement (`server.ts`).
-- [ ] Approvals (`single`, `sequential`, `parallel`) with append-only `ak_approvals` log, mandatory rejection reason, and reopen upstream task / run `active` handling.
-- [ ] Pages (SOP docs): `ak_pages` & `ak_page_revisions` (pure-TS TipTap JSON allowlist, review cycle metadata) + `page` widget linking a Page into a task.
+- [x] Conditional Logic JSON AST engine (pure TS, shared client preview + server validation, zero `eval`) + visual rule editor tab (`Logika`).
+- [x] **Compare with published** diff view before Publish (using immutable task/widget keys from `schemaVersion: 1`).
+- [x] Additional blocks: `table` form field (reuse `LineEditor` UX) and `snippet` display widget (`{{field}}` interpolation).
+- [x] Task permissions enforcement (`server.ts` / `runs.ts`).
+- [x] Approvals (`single`, `sequential`, `parallel`) with append-only `ak_approvals` log, mandatory rejection reason, and reopen upstream task / run `active` handling.
+- [x] Pages (SOP docs): `ak_pages` & `ak_page_revisions` (pure-TS TipTap JSON allowlist, review cycle metadata) + `page` widget linking a Page into a task.
 
-Exit: branching SOPs, multi-stage approvals, and versioned SOP Pages work end-to-end. Tests: `TC-06`, `TC-07`, `TC-08`.
+Exit: branching SOPs, multi-stage approvals, and versioned SOP Pages work end-to-end. Tests: `TC-06`, `TC-07`, `TC-08` (passing).
 
 ### 3. Files (R2), Data Sets, Collaboration & Reports
 
@@ -115,4 +115,5 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-20: built clickable prototypes for all main screens in `docs/alurkerja/prototypes/` (awaiting user review).
 - 2026-12-20: SPEC approved by user (`areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing) and Phase 0 implemented (`src/features/alurkerja/`, migration `alurkerja_0001_org`, `/`, `/app`, `/admin`, `/admin/org`, `TC-01` passing) (user).
 - 2026-12-20: refined `SPEC.md`, `PLAN.md`, `spec-interactive.html`, wrote `phases/F1-mvp-core.md`, and hardened Phase 0 (DO membership cache, `afterWrite` role sync, `client.ts` `session`/`roleLabel`/`navVisible`/`logout` hiding `/app/mcp` from `guest`) (`cdfcaf02d2`).
-- 2026-12-20: completed Phase 1 (`alurkerja_0002_workflows`, pure-TS TipTap JSON validator, timezone dynamic due dates, Library/Folder CRUD, Workflow Builder v1, Draft→Publish, Runner + Stop Task + Reopen + `ak_task_assignees`, `/app` = `Tugas Saya`; `TC-02`–`TC-05` passing, Worker 291 KB gzipped, desktop 1280px & mobile 360px verified).
+- 2026-12-20: completed Phase 1 (`alurkerja_0002_workflows`, pure-TS TipTap JSON validator, timezone dynamic due dates, Library/Folder CRUD, Workflow Builder v1, Draft→Publish, Runner + Stop Task + Reopen + `ak_task_assignees`, `/app` = `Tugas Saya`; `TC-02`–`TC-05` passing, Worker 291 KB gzipped, desktop 1280px & mobile 360px verified) (`b16d867596`).
+- 2026-12-20: completed Phase 2 (`alurkerja_0003_phase2`, pure-TS Conditional Logic JSON AST + visual `Logika` tab, Compare with published diff, `table` field via `LineEditor`, `snippet` widget, `page` widget, task permissions, `single`/`sequential`/`parallel` approvals with append-only `ak_approvals`, and versioned SOP Pages `/app/pages`; `TC-06`–`TC-08` passing, Worker 299 KB gzipped, desktop 1280px & mobile 360px verified).

@@ -96,6 +96,7 @@ function mapWorkflowDetail(row: WorkflowRow): WorkflowDetail {
   return {
     ...mapWorkflowSummary(row),
     draft: parseStoredSchema(row.draft_json),
+    publishedSchema: row.published_schema_json ? parseStoredSchema(row.published_schema_json) : null,
     publishedAt: row.published_at,
   }
 }
@@ -302,7 +303,8 @@ export function deleteFolder(sql: SqlStorage, actorId: number, id: number): Resu
 
   const childFolders = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM ak_folders WHERE parent_id = ?', id).one().c
   const childWorkflows = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM ak_workflows WHERE folder_id = ?', id).one().c
-  if (childFolders > 0 || childWorkflows > 0) {
+  const childPages = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM ak_pages WHERE folder_id = ?', id).one().c
+  if (childFolders > 0 || childWorkflows > 0 || childPages > 0) {
     return { ok: false, status: 400, error: 'Folder masih berisi item. Pindahkan atau hapus isinya terlebih dahulu.' }
   }
 

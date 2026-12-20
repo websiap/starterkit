@@ -182,6 +182,7 @@ describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
     expect(client.roleLabel?.(guest)).toBe('Guest')
     expect(client.navVisible?.(guest, '/app/mcp')).toBe(false)
     expect(client.navVisible?.(guest, '/app/library')).toBe(false)
+    expect(client.navVisible?.(guest, '/app/pages')).toBe(false)
     expect(client.navVisible?.(guest, '/app')).toBe(true)
     expect(client.navVisible?.(guest, '/app/runs')).toBe(true)
 

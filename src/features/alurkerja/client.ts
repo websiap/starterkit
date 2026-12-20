@@ -1,8 +1,8 @@
-import { CheckSquare, FolderKanban, LayoutDashboard, PlayCircle, ShieldCheck } from 'lucide-react'
+import { CheckSquare, FileText, FolderKanban, LayoutDashboard, PlayCircle, ShieldCheck } from 'lucide-react'
 import { ORG_ROLE_LABELS, type OrgMembership } from './contract'
 import { defineClient } from '@/ui/pages'
 
-const GUEST_HIDDEN_PATHS = new Set(['/app/mcp', '/app/library'])
+const GUEST_HIDDEN_PATHS = new Set(['/app/mcp', '/app/library', '/app/pages'])
 
 let currentMembership: OrgMembership | null = null
 
@@ -19,6 +19,7 @@ export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Tugas Saya', icon: CheckSquare, order: 0 },
     { area: 'app', path: '/app/library', label: 'Pustaka', icon: FolderKanban, order: 10 },
+    { area: 'app', path: '/app/pages', label: 'Halaman SOP', icon: FileText, order: 15 },
     { area: 'app', path: '/app/runs', label: 'Eksekusi', icon: PlayCircle, order: 20 },
     { area: 'admin', path: '/admin', label: 'Ringkasan', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/org', label: 'Peran & Grup', icon: ShieldCheck, order: 15 },

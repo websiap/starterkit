@@ -5,7 +5,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   ArrowUp,
+  BadgeCheck,
+  GitBranch,
+  GitCompare,
   Hand,
+  Lock,
   Play,
   Plus,
   Save,
@@ -17,19 +21,25 @@ import { toast } from 'sonner'
 import {
   CONTENT_WIDGET_TYPES,
   FORM_FIELD_TYPES,
+  type ApprovalMode,
   type ContentWidgetType,
   type DirectoryPayload,
   type FormFieldType,
   type LibraryPayload,
+  type PagesListPayload,
   type PrincipalRef,
   type RoleSlot,
   type RunDetail,
+  type TableColumnDef,
+  type TaskPermissionMode,
   type WorkflowDetail,
   type WorkflowSchemaV1,
   type WorkflowTaskV1,
   type WorkflowWidgetV1,
 } from '@/features/alurkerja/contract'
 import type { DueDateAnchor, DueDateRule, DueDateUnit } from '@/features/alurkerja/dates'
+import { diffWorkflowSchemas } from '@/features/alurkerja/diff'
+import { LOGIC_OPS, type LogicOp, type LogicRuleV1 } from '@/features/alurkerja/logic'
 import { richFromText } from '@/features/alurkerja/richtext'
 import { RichEditor } from './RichText'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -37,6 +47,14 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -51,6 +69,8 @@ const CONTENT_LABELS: Record<ContentWidgetType, string> = {
   video: 'Video (URL)',
   subtasks: 'Checklist sub-tugas',
   embed: 'Embed (YouTube/Figma/Loom/Docs)',
+  snippet: 'Snippet dinamis ({{field}})',
+  page: 'Halaman SOP tertaut',
 }
 
 const FIELD_LABELS: Record<FormFieldType, string> = {
@@ -63,7 +83,20 @@ const FIELD_LABELS: Record<FormFieldType, string> = {
   dropdown: 'Dropdown (Pilihan tunggal)',
   multi_choice: 'Pilihan ganda',
   user: 'Pengguna',
+  table: 'Tabel (Baris terstruktur)',
   hidden: 'Field tersembunyi',
+}
+
+const LOGIC_OP_LABELS: Record<LogicOp, string> = {
+  is: 'sama dengan',
+  is_not: 'tidak sama dengan',
+  contains: 'mengandung',
+  not_contains: 'tidak mengandung',
+  is_empty: 'kosong',
+  is_not_empty: 'tidak kosong',
+  gt: 'lebih dari (>)',
+  lt: 'kurang dari (<)',
+  in: 'salah satu dari (pisah koma)',
 }
 
 function makeKey(prefix: string): string {
@@ -112,7 +145,7 @@ function DueRuleEditor({
         <div className="grid gap-2 sm:grid-cols-3">
           <select
             aria-label="Patokan tenggat"
-            className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+            className="h-9 max-w-full rounded-md border border-input bg-background px-2 text-xs"
             value={value.anchor}
             onChange={(e) => {
               const anchor = e.target.value as DueDateAnchor
@@ -133,7 +166,7 @@ function DueRuleEditor({
           {value.anchor === 'task_completed' && (
             <select
               aria-label="Tugas patokan"
-              className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+              className="h-9 max-w-full rounded-md border border-input bg-background px-2 text-xs"
               value={value.anchorKey ?? ''}
               onChange={(e) => onChange({ ...value, anchorKey: e.target.value })}
             >
@@ -146,7 +179,7 @@ function DueRuleEditor({
           {value.anchor === 'date_field' && (
             <select
               aria-label="Field tanggal patokan"
-              className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+              className="h-9 max-w-full rounded-md border border-input bg-background px-2 text-xs"
               value={value.anchorKey ?? ''}
               onChange={(e) => onChange({ ...value, anchorKey: e.target.value })}
             >
@@ -195,6 +228,7 @@ export default function WorkflowBuilder() {
     queryKey: [`/api/alurkerja/library?scope=${wf?.scope ?? 'org'}`],
     enabled: Boolean(wf),
   })
+  const { data: pagesList } = useQuery<PagesListPayload>({ queryKey: ['/api/alurkerja/pages'] })
 
   const [title, setTitle] = useState('')
   const [emoji, setEmoji] = useState('')
@@ -205,6 +239,7 @@ export default function WorkflowBuilder() {
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [diffOpen, setDiffOpen] = useState(false)
   const [lastSavedText, setLastSavedText] = useState<string>('')
   const hydratedId = useRef<number | null>(null)
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -235,17 +270,22 @@ export default function WorkflowBuilder() {
     }
   }, [dirty, title, emoji, description, folderId, schema])
 
-  const dateFields = useMemo(() => {
-    const out: Array<{ key: string; label: string }> = []
+  const allFields = useMemo(() => {
+    const out: Array<{ key: string; label: string; type: FormFieldType }> = []
     for (const t of schema?.tasks ?? []) {
       for (const w of t.widgets) {
-        if (w.kind === 'field' && w.type === 'date') {
-          out.push({ key: w.key, label: w.label })
-        }
+        if (w.kind === 'field') out.push({ key: w.key, label: w.label, type: w.type })
       }
     }
     return out
   }, [schema])
+
+  const dateFields = useMemo(() => allFields.filter((f) => f.type === 'date'), [allFields])
+
+  const diff = useMemo(
+    () => (schema && wf ? diffWorkflowSchemas(wf.publishedSchema, schema) : null),
+    [wf?.publishedSchema, schema],
+  )
 
   const selectedIndex = (schema?.tasks ?? []).findIndex((t) => t.key === selectedTaskKey)
   const selectedTask = selectedIndex >= 0 ? schema!.tasks[selectedIndex]! : null
@@ -293,6 +333,22 @@ export default function WorkflowBuilder() {
     if (selectedTaskKey === taskKey) setSelectedTaskKey(nextTasks[0]?.key ?? null)
   }
 
+  function toggleApprovalMode(task: WorkflowTaskV1) {
+    const fallbackApprover: PrincipalRef | null = directory?.users[0] ? { type: 'user', id: directory.users[0].id } : null
+    if (task.kind === 'approval') {
+      updateTask(task.key, (t) => ({ ...t, kind: 'task', approval: null }))
+    } else {
+      updateTask(task.key, (t) => ({
+        ...t,
+        kind: 'approval',
+        approval: t.approval ?? {
+          mode: 'single',
+          steps: [{ label: 'Penyetuju 1', approvers: fallbackApprover ? [fallbackApprover] : [] }],
+        },
+      }))
+    }
+  }
+
   function addContentWidget(type: ContentWidgetType) {
     if (!selectedTask) return
     const key = makeKey('w')
@@ -313,6 +369,18 @@ export default function WorkflowBuilder() {
       case 'embed':
         widget = { kind: 'content', type: 'embed', key, label: 'Embed', url: 'https://www.youtube.com/embed/dQw4w9WgXcQ' }
         break
+      case 'snippet':
+        widget = { kind: 'content', type: 'snippet', key, label: 'Ringkasan dinamis', template: allFields[0] ? `Ringkasan: {{${allFields[0].key}}}` : 'Tulis template dengan {{kunci_field}}' }
+        break
+      case 'page': {
+        const firstPageId = pagesList?.pages[0]?.id
+        if (!firstPageId) {
+          toast.error('Buat minimal satu Halaman SOP terlebih dahulu di menu Halaman SOP.')
+          return
+        }
+        widget = { kind: 'content', type: 'page', key, label: 'Panduan SOP terkait', pageId: firstPageId }
+        break
+      }
     }
     updateTask(selectedTask.key, (t) => ({ ...t, widgets: [...t.widgets, widget] }))
   }
@@ -327,6 +395,14 @@ export default function WorkflowBuilder() {
       label: FIELD_LABELS[type],
       required: false,
       ...(type === 'dropdown' || type === 'multi_choice' ? { options: ['Opsi 1', 'Opsi 2'] } : {}),
+      ...(type === 'table'
+        ? {
+            columns: [
+              { key: 'item', label: 'Item', type: 'text' },
+              { key: 'jumlah', label: 'Jumlah', type: 'number' },
+            ] as TableColumnDef[],
+          }
+        : {}),
     }
     updateTask(selectedTask.key, (t) => ({ ...t, widgets: [...t.widgets, widget] }))
   }
@@ -359,6 +435,37 @@ export default function WorkflowBuilder() {
   function addRoleSlot() {
     const slot: RoleSlot = { key: makeKey('role'), label: 'Peran baru', defaultAssignee: null }
     mutateSchema((prev) => ({ ...prev, roleSlots: [...prev.roleSlots, slot] }))
+  }
+
+  function addLogicRule() {
+    if (!allFields.length) {
+      toast.error('Tambahkan minimal satu form field terlebih dahulu sebelum membuat aturan logika.')
+      return
+    }
+    const targetTask = schema?.tasks[1]?.key ?? schema?.tasks[0]?.key ?? ''
+    const rule: LogicRuleV1 = {
+      id: makeKey('rule'),
+      note: '',
+      match: 'all',
+      conditions: [{ fieldKey: allFields[0]!.key, op: 'is', value: '' }],
+      actions: [
+        allFields[1]
+          ? { effect: 'hide', targetType: 'field', targetKey: allFields[1].key }
+          : { effect: 'hide', targetType: 'task', targetKey: targetTask },
+      ],
+    }
+    mutateSchema((prev) => ({ ...prev, rules: [...prev.rules, rule] }))
+  }
+
+  function updateLogicRule(ruleId: string, updater: (r: LogicRuleV1) => LogicRuleV1) {
+    mutateSchema((prev) => ({
+      ...prev,
+      rules: prev.rules.map((r) => (r.id === ruleId ? updater(r) : r)),
+    }))
+  }
+
+  function removeLogicRule(ruleId: string) {
+    mutateSchema((prev) => ({ ...prev, rules: prev.rules.filter((r) => r.id !== ruleId) }))
   }
 
   async function persistDraft(silent = false): Promise<boolean> {
@@ -397,6 +504,7 @@ export default function WorkflowBuilder() {
       const published = await request<WorkflowDetail>(`/api/alurkerja/workflows/${wf.id}/publish`, 'POST')
       qc.setQueryData([wfUrl], published)
       setDirty(false)
+      setDiffOpen(false)
       toast.success(`Alur kerja diterbitkan sebagai versi v${published.publishedVersionNo}.`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menerbitkan alur kerja.')
@@ -456,9 +564,13 @@ export default function WorkflowBuilder() {
             ) : null}
           </span>
         }
-        description="Susun tugas, Stop Task, widget konten, form field, peran, dan tenggat dinamis lalu terbitkan versi baru."
+        description="Susun tugas, Stop Task, logika kondisional AST, persetujuan, widget & form field, lalu bandingkan sebelum terbit."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDiffOpen(true)}>
+              <GitCompare className="size-4" />
+              Bandingkan
+            </Button>
             <Button variant="outline" size="sm" disabled={saving || !dirty} onClick={() => void persistDraft(false)}>
               <Save className="size-4" />
               {saving ? 'Menyimpan...' : 'Simpan draft'}
@@ -479,10 +591,14 @@ export default function WorkflowBuilder() {
 
       <Tabs defaultValue="tasks" className="space-y-4">
         <TabsList className="max-w-full overflow-x-auto">
-          <TabsTrigger value="tasks">Tugas &amp; Widget ({schema.tasks.length})</TabsTrigger>
+          <TabsTrigger value="tasks">Tugas ({schema.tasks.length})</TabsTrigger>
+          <TabsTrigger value="logic">
+            <GitBranch className="mr-1.5 size-3.5" />
+            Logika ({schema.rules.length})
+          </TabsTrigger>
           <TabsTrigger value="settings">
             <SlidersHorizontal className="mr-1.5 size-3.5" />
-            Pengaturan &amp; Peran ({schema.roleSlots.length})
+            Pengaturan ({schema.roleSlots.length})
           </TabsTrigger>
         </TabsList>
 
@@ -526,6 +642,12 @@ export default function WorkflowBuilder() {
                             Stop
                           </Badge>
                         )}
+                        {task.kind === 'approval' && (
+                          <Badge variant="default" className="gap-0.5 px-1.5 py-0 text-[10px]">
+                            <BadgeCheck className="size-2.5" />
+                            Approval
+                          </Badge>
+                        )}
                         <span className="text-[11px] text-muted-foreground">{task.widgets.length} blok</span>
                       </div>
                     </button>
@@ -542,7 +664,7 @@ export default function WorkflowBuilder() {
               )}
             </div>
 
-                    {/* Right panel: selected task editor */}
+            {/* Right panel: selected task editor */}
             <div className="min-w-0 space-y-5 overflow-x-hidden rounded-xl border bg-card p-4 sm:p-5">
               {selectedTask ? (
                 <>
@@ -564,7 +686,16 @@ export default function WorkflowBuilder() {
                         onClick={() => updateTask(selectedTask.key, (t) => ({ ...t, isStop: !t.isStop }))}
                       >
                         <Hand className="size-3.5" />
-                        {selectedTask.isStop ? 'Stop Task aktif' : 'Jadikan Stop Task'}
+                        {selectedTask.isStop ? 'Stop aktif' : 'Jadikan Stop'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={selectedTask.kind === 'approval' ? 'default' : 'outline'}
+                        onClick={() => toggleApprovalMode(selectedTask)}
+                      >
+                        <BadgeCheck className="size-3.5" />
+                        {selectedTask.kind === 'approval' ? 'Mode Approval' : 'Jadikan Approval'}
                       </Button>
                       <Button
                         type="button"
@@ -578,51 +709,237 @@ export default function WorkflowBuilder() {
                     </div>
                   </div>
 
-                  {/* Role slot & Due rule */}
-                  <div className="grid gap-3 md:grid-cols-2">
+                  {/* Approval config panel */}
+                  {selectedTask.kind === 'approval' && selectedTask.approval && (
+                    <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                          Konfigurasi Persetujuan
+                        </span>
+                        <select
+                          aria-label="Mode persetujuan"
+                          className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
+                          value={selectedTask.approval.mode}
+                          onChange={(e) =>
+                            updateTask(selectedTask.key, (t) => ({
+                              ...t,
+                              approval: t.approval ? { ...t.approval, mode: e.target.value as ApprovalMode } : null,
+                            }))
+                          }
+                        >
+                          <option value="single">Tunggal (Single)</option>
+                          <option value="sequential">Berjenjang (Sequential)</option>
+                          <option value="parallel">Paralel (Semua tahap wajib setuju)</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-2">
+                        {selectedTask.approval.steps.map((step, sIdx) => (
+                          <div key={sIdx} className="grid gap-2 rounded-md border bg-background p-2.5 sm:grid-cols-[1fr_1fr_auto]">
+                            <Input
+                              className="h-8 text-xs"
+                              value={step.label}
+                              placeholder="Nama tahap (mis. Manajer HR)"
+                              onChange={(e) =>
+                                updateTask(selectedTask.key, (t) => ({
+                                  ...t,
+                                  approval: t.approval
+                                    ? {
+                                        ...t.approval,
+                                        steps: t.approval.steps.map((st, i) => (i === sIdx ? { ...st, label: e.target.value } : st)),
+                                      }
+                                    : null,
+                                }))
+                              }
+                            />
+                            <select
+                              aria-label={`Penyetuju tahap ${sIdx + 1}`}
+                              className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
+                              value={encodePrincipal(step.approvers[0])}
+                              onChange={(e) => {
+                                const ref = decodePrincipal(e.target.value)
+                                if (!ref) return
+                                updateTask(selectedTask.key, (t) => ({
+                                  ...t,
+                                  approval: t.approval
+                                    ? {
+                                        ...t.approval,
+                                        steps: t.approval.steps.map((st, i) => (i === sIdx ? { ...st, approvers: [ref] } : st)),
+                                      }
+                                    : null,
+                                }))
+                              }}
+                            >
+                              <option value="">Pilih penyetuju...</option>
+                              {(directory?.groups ?? []).map((g) => (
+                                <option key={`g-${g.id}`} value={`group:${g.id}`}>Grup: {g.name}</option>
+                              ))}
+                              {(directory?.users ?? []).map((u) => (
+                                <option key={`u-${u.id}`} value={`user:${u.id}`}>{u.displayName}</option>
+                              ))}
+                            </select>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              disabled={selectedTask.approval!.steps.length <= 1}
+                              onClick={() =>
+                                updateTask(selectedTask.key, (t) => ({
+                                  ...t,
+                                  approval: t.approval
+                                    ? { ...t.approval, steps: t.approval.steps.filter((_, i) => i !== sIdx) }
+                                    : null,
+                                }))
+                              }
+                            >
+                              <Trash2 className="size-3.5 text-destructive" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {selectedTask.approval.mode !== 'single' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs"
+                            onClick={() => {
+                              const fallback = directory?.users[0] ? [{ type: 'user' as const, id: directory.users[0].id }] : []
+                              updateTask(selectedTask.key, (t) => ({
+                                ...t,
+                                approval: t.approval
+                                  ? {
+                                      ...t.approval,
+                                      steps: [
+                                        ...t.approval.steps,
+                                        { label: `Tahap ${t.approval.steps.length + 1}`, approvers: fallback },
+                                      ],
+                                    }
+                                  : null,
+                              }))
+                            }}
+                          >
+                            <Plus className="size-3" />
+                            Tambah tahap
+                          </Button>
+                        )}
+                        {selectedIndex > 0 && (
+                          <select
+                            aria-label="Tugas yang dibuka ulang saat ditolak"
+                            className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
+                            value={selectedTask.approval.reopenTaskKey ?? ''}
+                            onChange={(e) =>
+                              updateTask(selectedTask.key, (t) => ({
+                                ...t,
+                                approval: t.approval
+                                  ? { ...t.approval, reopenTaskKey: e.target.value || null }
+                                  : null,
+                              }))
+                            }
+                          >
+                            <option value="">Saat ditolak: tidak membuka ulang tugas lain</option>
+                            {schema.tasks.slice(0, selectedIndex).map((prev) => (
+                              <option key={prev.key} value={prev.key}>Saat ditolak: buka ulang &quot;{prev.title}&quot;</option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Role slot, default assignee & permissions */}
+                  <div className="grid gap-3 md:grid-cols-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="ak-task-slot" className="text-xs">Slot Peran (Role Assignment)</Label>
+                      <Label htmlFor="ak-task-slot" className="text-xs">Slot Peran</Label>
                       <select
                         id="ak-task-slot"
-                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                         value={selectedTask.roleSlotKey ?? ''}
                         onChange={(e) => updateTask(selectedTask.key, (t) => ({ ...t, roleSlotKey: e.target.value || null }))}
                       >
-                        <option value="">(Tanpa slot peran — pakai default/pemulai)</option>
+                        <option value="">(Tanpa slot peran)</option>
                         {schema.roleSlots.map((slot) => (
                           <option key={slot.key} value={slot.key}>{slot.label}</option>
                         ))}
                       </select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ak-task-assignee" className="text-xs">Penanggung jawab default (bila tanpa slot)</Label>
+                      <Label htmlFor="ak-task-assignee" className="text-xs">Penanggung jawab default</Label>
                       <select
                         id="ak-task-assignee"
-                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                         value={encodePrincipal(selectedTask.defaultAssignees?.[0])}
                         onChange={(e) => {
                           const ref = decodePrincipal(e.target.value)
                           updateTask(selectedTask.key, (t) => ({ ...t, defaultAssignees: ref ? [ref] : [] }))
                         }}
                       >
-                        <option value="">(Otomatis: pemulai eksekusi)</option>
-                        {(directory?.groups ?? []).length > 0 && (
-                          <optgroup label="Grup">
-                            {directory!.groups.map((g) => (
-                              <option key={`g-${g.id}`} value={`group:${g.id}`}>Grup: {g.name}</option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {(directory?.users ?? []).length > 0 && (
-                          <optgroup label="Pengguna">
-                            {directory!.users.map((u) => (
-                              <option key={`u-${u.id}`} value={`user:${u.id}`}>{u.displayName}</option>
-                            ))}
-                          </optgroup>
-                        )}
+                        <option value="">(Pemulai eksekusi)</option>
+                        {(directory?.groups ?? []).map((g) => (
+                          <option key={`g-${g.id}`} value={`group:${g.id}`}>Grup: {g.name}</option>
+                        ))}
+                        {(directory?.users ?? []).map((u) => (
+                          <option key={`u-${u.id}`} value={`user:${u.id}`}>{u.displayName}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ak-task-perm" className="inline-flex items-center gap-1 text-xs">
+                        <Lock className="size-3" />
+                        Izin Tugas
+                      </Label>
+                      <select
+                        id="ak-task-perm"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                        value={selectedTask.permissions?.mode ?? 'all'}
+                        onChange={(e) => {
+                          const mode = e.target.value as TaskPermissionMode
+                          updateTask(selectedTask.key, (t) => ({
+                            ...t,
+                            permissions:
+                              mode === 'all'
+                                ? null
+                                : mode === 'restricted'
+                                  ? { mode, allow: t.permissions?.allow ?? (directory?.users[0] ? [{ type: 'user', id: directory.users[0].id }] : []) }
+                                  : { mode },
+                          }))
+                        }}
+                      >
+                        <option value="all">Semua peserta eksekusi</option>
+                        <option value="assignees_only">Hanya penanggung jawab</option>
+                        <option value="restricted">Terbatas (hanya user/grup tertentu)</option>
                       </select>
                     </div>
                   </div>
+
+                  {selectedTask.permissions?.mode === 'restricted' && (
+                    <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
+                      <Label className="text-xs">Siapa yang boleh melihat &amp; mengerjakan tugas terbatas ini:</Label>
+                      <select
+                        aria-label="User atau grup diizinkan"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                        value={encodePrincipal(selectedTask.permissions.allow?.[0])}
+                        onChange={(e) => {
+                          const ref = decodePrincipal(e.target.value)
+                          updateTask(selectedTask.key, (t) => ({
+                            ...t,
+                            permissions: { mode: 'restricted', allow: ref ? [ref] : [] },
+                          }))
+                        }}
+                      >
+                        <option value="">Pilih pengguna atau grup...</option>
+                        {(directory?.groups ?? []).map((g) => (
+                          <option key={`g-${g.id}`} value={`group:${g.id}`}>Grup: {g.name}</option>
+                        ))}
+                        {(directory?.users ?? []).map((u) => (
+                          <option key={`u-${u.id}`} value={`user:${u.id}`}>{u.displayName}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <DueRuleEditor
                     value={selectedTask.dueRule}
@@ -668,7 +985,7 @@ export default function WorkflowBuilder() {
 
                     {selectedTask.widgets.length === 0 ? (
                       <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                        Tambahkan widget konten (instruksi, gambar, video, sub-tugas, embed) atau form field di atas.
+                        Tambahkan widget konten (instruksi, gambar, video, sub-tugas, embed, snippet, halaman SOP) atau form field di atas.
                       </div>
                     ) : (
                       selectedTask.widgets.map((widget, wIdx) => (
@@ -720,6 +1037,64 @@ export default function WorkflowBuilder() {
                                 placeholder="https://..."
                                 onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, url: e.target.value })}
                               />
+                            </div>
+                          )}
+
+                          {widget.kind === 'content' && widget.type === 'snippet' && (
+                            <div className="space-y-2">
+                              <Input
+                                value={widget.label ?? ''}
+                                placeholder="Judul snippet (opsional)"
+                                onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
+                              />
+                              <Textarea
+                                rows={3}
+                                value={widget.template}
+                                placeholder="Contoh: Onboarding {{nama_lengkap}} — divisi {{divisi}}"
+                                onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, template: e.target.value })}
+                              />
+                              {allFields.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 text-xs">
+                                  <span className="text-muted-foreground">Sisipkan field:</span>
+                                  {allFields.slice(0, 8).map((f) => (
+                                    <button
+                                      key={f.key}
+                                      type="button"
+                                      className="rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] hover:bg-muted"
+                                      onClick={() =>
+                                        updateWidget(selectedTask.key, wIdx, {
+                                          ...widget,
+                                          template: `${widget.template}{{${f.key}}}`,
+                                        })
+                                      }
+                                    >
+                                      {`{{${f.key}}}`}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {widget.kind === 'content' && widget.type === 'page' && (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <Input
+                                value={widget.label ?? ''}
+                                placeholder="Label (opsional)"
+                                onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
+                              />
+                              <select
+                                aria-label="Pilih halaman SOP"
+                                className="h-9 max-w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                value={widget.pageId}
+                                onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, pageId: Number(e.target.value) })}
+                              >
+                                {(pagesList?.pages ?? []).map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.title} (v{p.currentVersionNo})
+                                  </option>
+                                ))}
+                              </select>
                             </div>
                           )}
 
@@ -820,6 +1195,77 @@ export default function WorkflowBuilder() {
                                   />
                                 </div>
                               )}
+                              {widget.type === 'table' && (
+                                <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+                                  <Label className="text-xs">Kolom tabel</Label>
+                                  {(widget.columns ?? []).map((col, cIdx) => (
+                                    <div key={cIdx} className="grid gap-1.5 sm:grid-cols-[1fr_1fr_110px_auto]">
+                                      <Input
+                                        className="h-8 text-xs"
+                                        value={col.label}
+                                        placeholder="Label kolom"
+                                        onChange={(e) => {
+                                          const columns = (widget.columns ?? []).map((c, i) => (i === cIdx ? { ...c, label: e.target.value } : c))
+                                          updateWidget(selectedTask.key, wIdx, { ...widget, columns })
+                                        }}
+                                      />
+                                      <Input
+                                        className="h-8 font-mono text-xs"
+                                        value={col.key}
+                                        placeholder="kunci_kolom"
+                                        onChange={(e) => {
+                                          const columns = (widget.columns ?? []).map((c, i) => (i === cIdx ? { ...c, key: e.target.value } : c))
+                                          updateWidget(selectedTask.key, wIdx, { ...widget, columns })
+                                        }}
+                                      />
+                                      <select
+                                        className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                                        value={col.type}
+                                        onChange={(e) => {
+                                          const columns = (widget.columns ?? []).map((c, i) =>
+                                            i === cIdx ? { ...c, type: e.target.value as 'text' | 'number' } : c,
+                                          )
+                                          updateWidget(selectedTask.key, wIdx, { ...widget, columns })
+                                        }}
+                                      >
+                                        <option value="text">Teks</option>
+                                        <option value="number">Angka</option>
+                                      </select>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="size-8"
+                                        disabled={(widget.columns ?? []).length <= 1}
+                                        onClick={() => {
+                                          const columns = (widget.columns ?? []).filter((_, i) => i !== cIdx)
+                                          updateWidget(selectedTask.key, wIdx, { ...widget, columns })
+                                        }}
+                                      >
+                                        <Trash2 className="size-3.5 text-destructive" />
+                                      </Button>
+                                    </div>
+                                  ))}
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs"
+                                    onClick={() =>
+                                      updateWidget(selectedTask.key, wIdx, {
+                                        ...widget,
+                                        columns: [
+                                          ...(widget.columns ?? []),
+                                          { key: `kol_${(widget.columns?.length ?? 0) + 1}`, label: `Kolom ${(widget.columns?.length ?? 0) + 1}`, type: 'text' },
+                                        ],
+                                      })
+                                    }
+                                  >
+                                    <Plus className="size-3" />
+                                    Tambah kolom
+                                  </Button>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
@@ -834,6 +1280,227 @@ export default function WorkflowBuilder() {
               )}
             </div>
           </div>
+        </TabsContent>
+
+        {/* Logic AST tab */}
+        <TabsContent value="logic" className="space-y-4">
+          <Card>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base">Aturan Logika Kondisional (JSON AST)</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Dievaluasi deterministik tanpa <code>eval()</code> di browser maupun server. Field wajib atau Stop Task yang disembunyikan tidak memblokir eksekusi.
+                </p>
+              </div>
+              <Button type="button" size="sm" onClick={addLogicRule}>
+                <Plus className="size-4" />
+                Tambah aturan
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {schema.rules.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  Belum ada aturan logika. Tambahkan aturan untuk menyembunyikan atau menampilkan field/tugas secara otomatis.
+                </p>
+              ) : (
+                schema.rules.map((rule, rIdx) => (
+                  <div key={rule.id} className="space-y-3 rounded-lg border bg-background p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">Aturan #{rIdx + 1}</Badge>
+                        <select
+                          aria-label="Mode cocok"
+                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                          value={rule.match}
+                          onChange={(e) => updateLogicRule(rule.id, (r) => ({ ...r, match: e.target.value as 'all' | 'any' }))}
+                        >
+                          <option value="all">Cocok SEMUA kondisi (AND)</option>
+                          <option value="any">Cocok SALAH SATU kondisi (OR)</option>
+                        </select>
+                      </div>
+                      <Button type="button" variant="ghost" size="icon" className="size-7" onClick={() => removeLogicRule(rule.id)}>
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </Button>
+                    </div>
+
+                    <Input
+                      className="h-8 text-xs"
+                      value={rule.note ?? ''}
+                      placeholder="Catatan aturan (opsional, mis. Sembunyikan alamat kirim untuk WFO)"
+                      onChange={(e) => updateLogicRule(rule.id, (r) => ({ ...r, note: e.target.value }))}
+                    />
+
+                    {/* Conditions */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium text-muted-foreground">JIKA (Kondisi):</div>
+                      {rule.conditions.map((cond, cIdx) => (
+                        <div key={cIdx} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                          <select
+                            className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
+                            value={cond.fieldKey}
+                            onChange={(e) =>
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                conditions: r.conditions.map((c, i) => (i === cIdx ? { ...c, fieldKey: e.target.value } : c)),
+                              }))
+                            }
+                          >
+                            {allFields.map((f) => (
+                              <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
+                            ))}
+                          </select>
+                          <select
+                            className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
+                            value={cond.op}
+                            onChange={(e) =>
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                conditions: r.conditions.map((c, i) => (i === cIdx ? { ...c, op: e.target.value as LogicOp } : c)),
+                              }))
+                            }
+                          >
+                            {LOGIC_OPS.map((op) => (
+                              <option key={op} value={op}>{LOGIC_OP_LABELS[op]}</option>
+                            ))}
+                          </select>
+                          {cond.op !== 'is_empty' && cond.op !== 'is_not_empty' ? (
+                            <Input
+                              className="h-8 text-xs"
+                              value={Array.isArray(cond.value) ? cond.value.join(', ') : String(cond.value ?? '')}
+                              placeholder="Nilai pembanding"
+                              onChange={(e) => {
+                                const raw = e.target.value
+                                const nextVal = cond.op === 'in'
+                                  ? raw.split(',').map((s) => s.trim()).filter(Boolean)
+                                  : raw
+                                updateLogicRule(rule.id, (r) => ({
+                                  ...r,
+                                  conditions: r.conditions.map((c, i) => (i === cIdx ? { ...c, value: nextVal } : c)),
+                                }))
+                              }}
+                            />
+                          ) : (
+                            <div className="flex items-center text-xs text-muted-foreground">(tanpa nilai)</div>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            disabled={rule.conditions.length <= 1}
+                            onClick={() =>
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                conditions: r.conditions.filter((_, i) => i !== cIdx),
+                              }))
+                            }
+                          >
+                            <Trash2 className="size-3.5 text-destructive" />
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() =>
+                          updateLogicRule(rule.id, (r) => ({
+                            ...r,
+                            conditions: [...r.conditions, { fieldKey: allFields[0]?.key ?? '', op: 'is', value: '' }],
+                          }))
+                        }
+                      >
+                        <Plus className="size-3" />
+                        Tambah kondisi
+                      </Button>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="space-y-2 border-t pt-2">
+                      <div className="text-xs font-medium text-muted-foreground">MAKA (Aksi):</div>
+                      {rule.actions.map((act, aIdx) => (
+                        <div key={aIdx} className="grid gap-2 sm:grid-cols-[120px_120px_1fr_auto]">
+                          <select
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            value={act.effect}
+                            onChange={(e) =>
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                actions: r.actions.map((a, i) => (i === aIdx ? { ...a, effect: e.target.value as 'show' | 'hide' } : a)),
+                              }))
+                            }
+                          >
+                            <option value="hide">Sembunyikan</option>
+                            <option value="show">Tampilkan</option>
+                          </select>
+                          <select
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            value={act.targetType}
+                            onChange={(e) => {
+                              const targetType = e.target.value as 'field' | 'task'
+                              const targetKey = targetType === 'field' ? (allFields[0]?.key ?? '') : (schema.tasks[0]?.key ?? '')
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                actions: r.actions.map((a, i) => (i === aIdx ? { ...a, targetType, targetKey } : a)),
+                              }))
+                            }}
+                          >
+                            <option value="field">Field</option>
+                            <option value="task">Tugas</option>
+                          </select>
+                          <select
+                            className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
+                            value={act.targetKey}
+                            onChange={(e) =>
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                actions: r.actions.map((a, i) => (i === aIdx ? { ...a, targetKey: e.target.value } : a)),
+                              }))
+                            }
+                          >
+                            {act.targetType === 'field'
+                              ? allFields.map((f) => <option key={f.key} value={f.key}>{f.label} ({f.key})</option>)
+                              : schema.tasks.map((t) => <option key={t.key} value={t.key}>{t.title}</option>)}
+                          </select>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            disabled={rule.actions.length <= 1}
+                            onClick={() =>
+                              updateLogicRule(rule.id, (r) => ({
+                                ...r,
+                                actions: r.actions.filter((_, i) => i !== aIdx),
+                              }))
+                            }
+                          >
+                            <Trash2 className="size-3.5 text-destructive" />
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() =>
+                          updateLogicRule(rule.id, (r) => ({
+                            ...r,
+                            actions: [...r.actions, { effect: 'hide', targetType: 'task', targetKey: schema.tasks[0]?.key ?? '' }],
+                          }))
+                        }
+                      >
+                        <Plus className="size-3" />
+                        Tambah aksi
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-4">
@@ -910,7 +1577,7 @@ export default function WorkflowBuilder() {
                       }
                     />
                     <select
-                      className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                      className="h-9 max-w-full rounded-md border border-input bg-background px-2 text-sm"
                       value={encodePrincipal(slot.defaultAssignee)}
                       onChange={(e) => {
                         const ref = decodePrincipal(e.target.value)
@@ -949,6 +1616,60 @@ export default function WorkflowBuilder() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Compare with published Dialog */}
+      <Dialog open={diffOpen} onOpenChange={setDiffOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Bandingkan Draft dengan Versi Terbit</DialogTitle>
+            <DialogDescription>
+              {wf.publishedVersionNo
+                ? `Membandingkan draft saat ini dengan versi terbit v${wf.publishedVersionNo}. Eksekusi yang sedang berjalan tetap terpin ke versinya.`
+                : 'Alur kerja ini belum pernah diterbitkan. Menerbitkan akan membuat versi v1.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {diff && (
+            <div className="space-y-3 text-sm">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <Badge variant="default">+{diff.summary.added} Ditambah</Badge>
+                <Badge variant="secondary">~{diff.summary.modified} Diubah</Badge>
+                <Badge variant="destructive">-{diff.summary.removed} Dihapus</Badge>
+              </div>
+              {diff.items.length === 0 ? (
+                <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+                  Tidak ada perbedaan antara draft dan versi terbit saat ini.
+                </p>
+              ) : (
+                <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-lg border p-3">
+                  {diff.items.map((item, idx) => (
+                    <div key={idx} className="flex items-start gap-2 text-xs">
+                      <Badge
+                        variant={item.kind === 'added' ? 'default' : item.kind === 'removed' ? 'destructive' : 'secondary'}
+                        className="shrink-0 font-mono text-[10px]"
+                      >
+                        {item.kind === 'added' ? '+' : item.kind === 'removed' ? '-' : '~'}
+                      </Badge>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium">{item.label}</div>
+                        {item.detail && <div className="text-muted-foreground">{item.detail}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDiffOpen(false)}>Tutup</Button>
+            <Button disabled={publishing || saving} onClick={() => void handlePublish()}>
+              <UploadCloud className="size-4" />
+              {publishing ? 'Menerbitkan...' : 'Terbitkan sekarang'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

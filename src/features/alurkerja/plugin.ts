@@ -1,9 +1,11 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type {
+  ApprovalDecisionInput,
   FolderInput,
   GroupInput,
   LibraryScope,
   OrgRole,
+  PageSaveInput,
   PrincipalRef,
   RunStatus,
   StandaloneTaskInput,
@@ -14,6 +16,7 @@ import type {
 import * as alurkerja from './server'
 import * as workflows from './workflows'
 import * as runs from './runs'
+import * as pages from './pages'
 
 const plugin = definePlugin({
   name: 'alurkerja',
@@ -142,6 +145,50 @@ const plugin = definePlugin({
   );
   CREATE INDEX ak_standalone_tasks_owner ON ak_standalone_tasks(owner_id, status, due_at);`,
     },
+    {
+      name: 'alurkerja_0003_phase2',
+      sql: `CREATE TABLE ak_approvals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_run_id INTEGER NOT NULL REFERENCES ak_task_runs(id) ON DELETE CASCADE,
+    run_id INTEGER NOT NULL REFERENCES ak_workflow_runs(id) ON DELETE CASCADE,
+    step_order INTEGER NOT NULL CHECK(step_order >= 1),
+    actor_id INTEGER NOT NULL REFERENCES users(id),
+    decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 2000),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_approvals_task ON ak_approvals(task_run_id, created_at);
+  CREATE INDEX ak_approvals_run ON ak_approvals(run_id, created_at);
+
+  CREATE TABLE ak_pages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id INTEGER REFERENCES ak_folders(id) ON DELETE RESTRICT,
+    scope TEXT NOT NULL CHECK(scope IN ('org', 'private')),
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160),
+    current_version_no INTEGER NOT NULL DEFAULT 1 CHECK(current_version_no >= 1),
+    content_json TEXT NOT NULL,
+    review_cycle_days INTEGER CHECK(review_cycle_days IS NULL OR (review_cycle_days BETWEEN 7 AND 3650)),
+    next_review_at INTEGER,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published', 'archived')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_pages_folder ON ak_pages(folder_id, status);
+  CREATE INDEX ak_pages_scope_owner ON ak_pages(scope, owner_id, status);
+
+  CREATE TABLE ak_page_revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    page_id INTEGER NOT NULL REFERENCES ak_pages(id) ON DELETE CASCADE,
+    version_no INTEGER NOT NULL CHECK(version_no >= 1),
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160),
+    content_json TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 300),
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    UNIQUE(page_id, version_no)
+  );`,
+    },
   ],
   rpc: {
     // Phase 0: Org roles & groups
@@ -190,6 +237,26 @@ const plugin = definePlugin({
       runs.saveStandaloneTask(sql, actorId, input, id, now)),
     alurkerjaDeleteStandaloneTask: write(({ sql }: RpcContext, actorId: number, id: number) =>
       runs.deleteStandaloneTask(sql, actorId, id)),
+
+    // Phase 2: Approvals & SOP Pages
+    alurkerjaDecideApproval: write(({ sql }: RpcContext, actorId: number, runId: number, taskKey: string, input: ApprovalDecisionInput, now?: number) =>
+      runs.decideApproval(sql, actorId, runId, taskKey, input, now)),
+    alurkerjaResetApproval: write(({ sql }: RpcContext, actorId: number, runId: number, taskKey: string, now?: number) =>
+      runs.resetApproval(sql, actorId, runId, taskKey, now)),
+    alurkerjaListPages: read(({ sql }: RpcContext, actorId: number, options?: { scope?: LibraryScope; includeArchived?: boolean; search?: string }) =>
+      pages.listPages(sql, actorId, options)),
+    alurkerjaGetPage: read(({ sql }: RpcContext, actorId: number, id: number) =>
+      pages.getPage(sql, actorId, id)),
+    alurkerjaSavePage: write(({ sql }: RpcContext, actorId: number, input: PageSaveInput, id?: number, now?: number) =>
+      pages.savePage(sql, actorId, input, id, now)),
+    alurkerjaPublishPage: write(({ sql }: RpcContext, actorId: number, id: number, now?: number) =>
+      pages.publishPage(sql, actorId, id, now)),
+    alurkerjaArchivePage: write(({ sql }: RpcContext, actorId: number, id: number, archived: boolean, now?: number) =>
+      pages.archivePage(sql, actorId, id, archived, now)),
+    alurkerjaListPageRevisions: read(({ sql }: RpcContext, actorId: number, pageId: number) =>
+      pages.listPageRevisions(sql, actorId, pageId)),
+    alurkerjaRestorePageRevision: write(({ sql }: RpcContext, actorId: number, pageId: number, versionNo: number, now?: number) =>
+      pages.restorePageRevision(sql, actorId, pageId, versionNo, now)),
   },
   afterWrite: ({ sql }, method, result) => alurkerja.syncAfterWrite(sql, method, result),
 })
