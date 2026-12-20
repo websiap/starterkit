@@ -3,14 +3,15 @@
 ## Status
 
 Worktree `/Users/fadlee/Projects/websiap-starterkit-shopkit` on `usecase/shopkit` (synced with `origin/main` at `263e614`).
-Everything up to step 13 (Pre Order) is committed and pushed to `origin/usecase/shopkit`. Uncommitted changes port the
+Everything up to step 13 (Pre Order) is pushed to `origin/usecase/shopkit`. Local commits (not pushed yet) port the
 admin UX, navigation, access, and test improvements from `websiap-nicostore` (2026-12-20): sticky sidebars, `Lihat Toko`
 topbar and product storefront links, `removeGroup` `vary*` reset fix, workflow-grouped sidebar (`Penjualan`,
 `Pelanggan`, `Toko`, `Sistem`), store settings moved to `/admin/store/*` (with `/admin/settings` renamed to
 `Integrasi & Sistem`, `Template Email`/`Template WhatsApp` moved under Pengaturan, `/admin/product/inventory`,
-`/admin/report/stock`, and redirects from all legacy URLs), `Categories` add dialog, `StaffAccess` grouped by sidebar
-section, compact `OrderList` (`Tanggal` popover, header check-all, status dropdown, `OrderSheet` quick-view with
-Prev/Next & J/K/arrow keys), `CourierSheet` wide side sheet (`?courier=new|<id>`), and full staff access matrix tests.
+`/admin/report/stock` with `Laporan` `SectionNav`, and redirects from all legacy URLs), `Categories` add dialog,
+`StaffAccess` grouped by sidebar section, compact `OrderList` (`Tanggal` popover, header check-all, status dropdown,
+`OrderSheet` quick-view with Prev/Next & J/K/arrow keys), `CourierSheet` wide side sheet (`?courier=new|<id>`), and
+full staff access matrix tests. Verified in browser on `http://localhost:5175` (2026-12-20).
 
 Phases 0 and 1 of [PLAN.md](PLAN.md) are done, and Phase 2: products with variation groups and ordered
 price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migration `shopkit_0002_products`), admin
@@ -44,10 +45,9 @@ payment that revives an expired order notes `online_oversold` when its stock wen
 simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
 pending report accepted.
 
-Next: review and commit the uncommitted 2026-12-20 admin UX port (optional browser spot-check for `/admin/order/list`,
-`/admin/store/shipping`, `/admin/product/category/list`, and `/admin/staff/:id`), and decide separately on the deferred
-`websiap-nicostore` items: global `shopkit.variations` toggle (recommend default `true`), single-page adaptive product
-form, generic Indonesian `docs` plugin, and Indonesian `scripts/seed.ts`.
+Next: push `usecase/shopkit` when ready, and decide separately on the deferred `websiap-nicostore` items: global
+`shopkit.variations` toggle (recommend default `true`), single-page adaptive product form, generic Indonesian `docs`
+plugin, and Indonesian `scripts/seed.ts`.
 
 Pre Order follow-ups the user may pick: the estimate on printed invoices and packing slips (not shown yet), then
 DP (down payment, Berdu's model) or a list/campaign PO (a publisher's partner model), both on step 13's data; research in

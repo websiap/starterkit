@@ -6,6 +6,7 @@ import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 import { cn } from '@/ui/utils'
+import { REPORT_LINKS, SectionNav } from './SectionNav'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -27,6 +28,7 @@ export default function StockHistory() {
   const table = useDataTable<StockHistoryRow>({ endpoint: '/api/admin/shopkit/stock-history', defaultSort: '-id' })
   return <div className="space-y-6">
     <PageHeader title="Riwayat Stok" description="Setiap perubahan stok: siapa, kapan, dan mengapa." back={{ to: '/admin/product/inventory', label: 'Kelola Stok' }} />
+    <SectionNav links={REPORT_LINKS} label="Laporan" />
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari nama produk…" empty="Belum ada perubahan stok." />
   </div>
 }
