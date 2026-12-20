@@ -64,9 +64,12 @@ const inArea = (area: Area, path: string) => path === area.base || path.startsWi
 
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
+const isProfilePath = (pathname: string) => pathname === '/admin/profile' || pathname === '/app/profile'
+
 /** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
 function useCurrentItem(area: Area, user: AuthUser | undefined) {
   const { pathname } = useLocation()
+  if (isProfilePath(pathname)) return undefined
   return (user ? groupsOf(area, user) : []).flatMap(group => group.items)
     .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
     .sort((a, b) => b.href.length - a.href.length)[0]
@@ -269,7 +272,7 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
         <Separator orientation="vertical" className={cn('mr-2 data-[orientation=vertical]:h-4', mobileNav && 'max-md:hidden')} />
         {!focus && <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
-          {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
+          {(current?.label ?? (isProfilePath(pathname) ? t('Profil saya') : null)) && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current?.label ?? t('Profil saya')}</BreadcrumbPage></BreadcrumbItem></>}
         </BreadcrumbList></Breadcrumb>}
         {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
         <div className="ml-auto flex min-w-0 items-center gap-2">
