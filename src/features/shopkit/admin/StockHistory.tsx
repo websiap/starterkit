@@ -27,7 +27,7 @@ const columns: Column<StockHistoryRow>[] = [
 export default function StockHistory() {
   const table = useDataTable<StockHistoryRow>({ endpoint: '/api/admin/shopkit/stock-history', defaultSort: '-id' })
   return <div className="space-y-6">
-    <PageHeader title="Riwayat Stok" description="Setiap perubahan stok: siapa, kapan, dan mengapa." back={{ to: '/admin/product/inventory', label: 'Kelola Stok' }} />
+    <PageHeader title="Riwayat Stok" description="Setiap perubahan stok: siapa, kapan, dan mengapa." />
     <SectionNav links={REPORT_LINKS} label="Laporan" />
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari nama produk…" empty="Belum ada perubahan stok." />
   </div>
