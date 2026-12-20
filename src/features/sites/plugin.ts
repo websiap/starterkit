@@ -1,6 +1,7 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as care from './care'
-import type { ActivityFilter, Actor, CleanupInput, EnrollInput, IgnoreItem, Maintenance, ManageItem, NewUser, ScheduleInput, UpdateItem, UsersQuery } from './contract'
+import * as clients from './clients'
+import type { ActivityFilter, Actor, ClientInput, CleanupInput, EnrollInput, IgnoreItem, Maintenance, ManageItem, NewUser, ScheduleInput, UpdateItem, UsersQuery } from './contract'
 import * as schedules from './schedules'
 import * as sites from './server'
 import * as wpusers from './wpusers'
@@ -136,6 +137,19 @@ const plugin = definePlugin({
     CHECK((site_id IS NULL) != (tag IS NULL))
   );`,
     },
+    {
+      // SPEC section 11, the clients of 0.4. A site has at most one client; deleting a client keeps its sites (TC-33).
+      name: 'sites_0005_clients',
+      sql: `CREATE TABLE sit_clients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    email TEXT NOT NULL DEFAULT '' CHECK(length(email) <= 254),
+    notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 5000),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  ALTER TABLE sit_sites ADD COLUMN client_id INTEGER REFERENCES sit_clients(id) ON DELETE SET NULL;
+  CREATE INDEX sit_sites_client ON sit_sites(client_id) WHERE client_id IS NOT NULL;`,
+    },
   ],
   // Connectors call `/api/connector/enroll` without a session; the route checks the one-time code.
   serverApi: { prefix: '/api/connector' },
@@ -166,6 +180,10 @@ const plugin = definePlugin({
     sitesScheduleCreate: write(({ sql, storage }: RpcContext, actor: Actor, input: ScheduleInput) => schedules.createSchedule(sql, storage, actor, input)),
     sitesScheduleChange: write(({ sql, storage }: RpcContext, actor: Actor, id: number, input: ScheduleInput) => schedules.changeSchedule(sql, storage, actor, id, input)),
     sitesScheduleRemove: write(({ sql, storage }: RpcContext, actor: Actor, id: number) => schedules.removeSchedule(sql, storage, actor, id)),
+    sitesClients: read(({ sql }: RpcContext, actor: Actor) => clients.listClients(sql, actor)),
+    sitesClientCreate: write(({ sql }: RpcContext, actor: Actor, input: ClientInput) => clients.createClient(sql, actor, input)),
+    sitesClientChange: write(({ sql }: RpcContext, actor: Actor, id: number, input: ClientInput) => clients.changeClient(sql, actor, id, input)),
+    sitesClientRemove: write(({ sql }: RpcContext, actor: Actor, id: number) => clients.removeClient(sql, actor, id)),
     sitesManage: write(({ sql, storage }: RpcContext, actor: Actor, id: number, item: ManageItem) => sites.startManage(sql, storage, actor, id, item)),
     sitesLogin: steps((ctx: RpcContext, actor: Actor, id: number) => sites.loginSite(ctx, actor, id)),
     sitesMaintenance: steps((ctx: RpcContext, actor: Actor, id: number, input: Maintenance) => care.setMaintenance(ctx, actor, id, input)),

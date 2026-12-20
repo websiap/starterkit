@@ -108,16 +108,19 @@ describe('the list: search, filters, tags (TC-12)', () => {
 
   it('finds sites by name or address, status, tag, and pending updates', () => {
     const site = (over: Partial<Site>): Site => ({ id: 1, name: '', url: null, ajax_url: null, status: 'connected', error: null, public_key: '',
-      login_user: null, notes: '', last_sync_at: null, created_at: '', busy: false, wp: null, php: null, updates: null, tags: [], ...over })
+      login_user: null, notes: '', last_sync_at: null, created_at: '', busy: false, wp: null, php: null, updates: null, tags: [], client_id: null, client_name: null, ...over })
     const sites = [
       site({ id: 1, name: 'Toko Batik', url: 'https://batiksekar.my.id', tags: ['klien', 'toko'], updates: 3 }),
       site({ id: 2, name: 'Klinik', url: 'https://klinik.id', tags: ['klien'], updates: 0 }),
       site({ id: 3, name: 'Studio', url: 'https://studio.id', status: 'paused', updates: 1 }),
       site({ id: 4, name: 'Baru', status: 'pending' }),
     ]
-    const ids = (filter: Partial<Parameters<typeof filterSites>[1]>) => filterSites(sites, { q: '', status: '', tag: '', updates: false, ...filter }).map(s => s.id)
+    const ids = (filter: Partial<Parameters<typeof filterSites>[1]>) => filterSites(sites, { q: '', status: '', tag: '', client: '', updates: false, ...filter }).map(s => s.id)
     expect(ids({})).toEqual([1, 2, 3, 4])
     expect(ids({ q: 'SEKAR' })).toEqual([1])
+    sites[0].client_id = 7
+    expect(ids({ client: '7' })).toEqual([1])
+    expect(ids({ client: 'none' })).toEqual([2, 3, 4])
     expect(ids({ q: ' klinik ' })).toEqual([2])
     expect(ids({ status: 'paused' })).toEqual([3])
     expect(ids({ tag: 'Klien' })).toEqual([1, 2])

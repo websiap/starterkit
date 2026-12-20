@@ -16,13 +16,14 @@ import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
 // `actor` null is the system itself (the jobs that follow an enrolment).
 
-const SITE_COLUMNS = 'id, name, url, ajax_url, status, error, public_key, login_user, notes, last_sync_at, created_at'
+const SITE_COLUMNS = 'id, name, url, ajax_url, status, error, public_key, login_user, notes, last_sync_at, created_at, client_id'
 // `busy`: a job of the site is queued or running, so pages look again until it is done. The versions and the number
 // of updates come from the last sync's snapshot (`updates`, the ones not ignored, is counted when it is stored).
 const SITE_SELECT = `SELECT ${SITE_COLUMNS},
     EXISTS (SELECT 1 FROM sit_jobs j WHERE j.site_id = sit_sites.id AND j.status IN ('queued', 'running')) AS busy,
     json_extract(sn.data, '$.wp') AS wp, json_extract(sn.data, '$.php') AS php, json_extract(sn.data, '$.updates') AS updates,
-    (SELECT json_group_array(t.name) FROM sit_site_tags st JOIN sit_tags t ON t.id = st.tag_id WHERE st.site_id = sit_sites.id) AS tags
+    (SELECT json_group_array(t.name) FROM sit_site_tags st JOIN sit_tags t ON t.id = st.tag_id WHERE st.site_id = sit_sites.id) AS tags,
+    (SELECT c.name FROM sit_clients c WHERE c.id = sit_sites.client_id) AS client_name
   FROM sit_sites LEFT JOIN sit_snapshots sn ON sn.site_id = sit_sites.id`
 /** A check, not a change: a dead site should not keep the dialog waiting for the 120 seconds a change may take. */
 const PING_TIMEOUT_MS = 20_000
@@ -213,6 +214,13 @@ export function updateSite(sql: SqlStorage, actor: Actor, id: number, input: Sit
       logActivity(sql, actor, site, 'Ubah pengguna login', 'berhasil', input.login_user)
     }
   }
+  if (input.client_id !== undefined && input.client_id !== site.client_id) {
+    const client = input.client_id === null ? null
+      : sql.exec<{ name: string }>('SELECT name FROM sit_clients WHERE id = ?', input.client_id).toArray()[0]
+    if (client === undefined) return { error: SITE_MESSAGES.noClient }
+    sql.exec('UPDATE sit_sites SET client_id = ? WHERE id = ?', input.client_id, id)
+    logActivity(sql, actor, site, 'Ubah klien situs', 'berhasil', client?.name ?? 'Tanpa klien', site.client_name ? `Sebelumnya ${site.client_name}.` : '')
+  }
   if (input.notes !== undefined) sql.exec('UPDATE sit_sites SET notes = ? WHERE id = ?', input.notes, id)
   if (input.tags) {
     sql.exec('DELETE FROM sit_site_tags WHERE site_id = ?', id)
@@ -225,7 +233,7 @@ export function updateSite(sql: SqlStorage, actor: Actor, id: number, input: Sit
   return findSite(sql, id)
 }
 
-export type SiteChanges = { notes?: string; tags?: string[]; login_user?: string }
+export type SiteChanges = { notes?: string; tags?: string[]; login_user?: string; client_id?: number | null }
 
 type JobPayload = { log_as?: ActivityAction; actor?: string; then_sync?: boolean }
 /**

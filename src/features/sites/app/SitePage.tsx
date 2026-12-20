@@ -6,7 +6,7 @@ import { CircleAlert, CircleArrowUp, Construction, KeyRound, LogIn, PauseCircle,
 import { toast } from 'sonner'
 import {
   CONNECTOR, connectorUpdate, manageSupported, markUpdates, SITE_LIMITS, UPDATE_KIND_LABEL,
-  type ActivityEntry, type Ignore, type LoginResult, type RemoveResult, type Site, type Snapshot,
+  type ActivityEntry, type Client, type Ignore, type LoginResult, type RemoveResult, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -118,7 +118,7 @@ export default function SitePage() {
         </Card>
         <div className="min-w-0 space-y-4">
           <LoginUser site={site} admins={snapshot?.admins ?? []} />
-          <Details key={`${site.notes}\n${site.tags.join(',')}`} site={site} />
+          <Details key={`${site.client_id}\n${site.notes}\n${site.tags.join(',')}`} site={site} />
         </div>
       </TabsContent>
 
@@ -267,17 +267,20 @@ function LoginUser({ site, admins }: { site: Site; admins: string[] }) {
   </Card>
 }
 
-/** Tags and notes, saved together. */
+/** The client, tags, and notes, saved together. */
 function Details({ site }: { site: Site }) {
+  const { data: clients } = useQuery<Client[]>({ queryKey: ['/api/clients'] })
+  const [client, setClient] = useState(site.client_id === null ? '' : String(site.client_id))
   const [tags, setTags] = useState(site.tags.join(', '))
   const [notes, setNotes] = useState(site.notes)
   const [saving, setSaving] = useState(false)
-  const dirty = tags !== site.tags.join(', ') || notes !== site.notes
+  const clientId = client ? Number(client) : null
+  const dirty = clientId !== site.client_id || tags !== site.tags.join(', ') || notes !== site.notes
   async function save() {
     setSaving(true)
     try {
-      await request(`/api/sites/${site.id}`, 'PATCH', { tags, notes })
-      toast.success('Tag dan catatan disimpan.')
+      await request(`/api/sites/${site.id}`, 'PATCH', { client_id: clientId, tags, notes })
+      toast.success('Klien, tag, dan catatan disimpan.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
     } finally {
@@ -285,11 +288,21 @@ function Details({ site }: { site: Site }) {
     }
   }
   return <Card className="min-w-0">
-    <CardHeader><CardTitle>Tag dan catatan</CardTitle></CardHeader>
+    <CardHeader><CardTitle>Klien, tag, dan catatan</CardTitle></CardHeader>
     <CardContent className="space-y-4">
       <div className="space-y-2">
+        <Label htmlFor="site-client">Klien</Label>
+        <select id="site-client" className={`${selectClass} w-full`} value={client} onChange={(event) => setClient(event.target.value)}>
+          <option value="">Tanpa klien</option>
+          {/* The site's client shows even before the list has loaded. */}
+          {!clients && site.client_id !== null && <option value={site.client_id}>{site.client_name}</option>}
+          {clients?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+        <p className="text-xs text-muted-foreground">Satu situs punya paling banyak satu klien. <Link to="/app/klien" className="text-primary underline underline-offset-4">Kelola klien</Link></p>
+      </div>
+      <div className="space-y-2">
         <Label htmlFor="site-tags">Tag</Label>
-        <Input id="site-tags" value={tags} placeholder="klien, toko" onChange={(event) => setTags(event.target.value)} />
+        <Input id="site-tags" value={tags} placeholder="toko, langganan" onChange={(event) => setTags(event.target.value)} />
         <p className="text-xs text-muted-foreground">Pisahkan dengan koma. Dipakai untuk filter di daftar situs.</p>
       </div>
       <div className="space-y-2">

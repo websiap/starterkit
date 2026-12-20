@@ -1,5 +1,6 @@
 // Shared by client and server: no React, Hono, or database imports.
 import type { AuthRole } from '@/features/auth/contract'
+import { isAddress } from '@/features/mail/contract'
 import connectorBuild from './connector.json'
 
 export type SiteStatus = 'pending' | 'connected' | 'error' | 'paused'
@@ -24,6 +25,9 @@ export type Site = {
   php: string | null
   updates: number | null
   tags: string[]
+  /** The client the site belongs to (SPEC section 11), at most one. */
+  client_id: number | null
+  client_name: string | null
 }
 
 /** Who acts: a signed-in account. Only an admin sees or changes sites (SPEC section 2). */
@@ -78,6 +82,9 @@ export const SITE_MESSAGES = {
   notIgnoredNow: 'Pembaruan yang dipilih tidak sedang diabaikan.',
   badSearch: 'Pilih plugin atau tema, dan tulis kata kunci yang lebih pendek.',
   wporgDown: 'wordpress.org tidak menjawab. Coba lagi sebentar lagi.',
+  badClient: 'Isi nama klien 1 sampai 100 karakter, email yang valid atau kosong, dan catatan maksimal 5000 karakter.',
+  clientNotFound: 'Klien tidak ditemukan.',
+  noClient: 'Klien yang dipilih tidak ada lagi. Muat ulang halaman.',
   badSchedule: 'Isi nama jadwal, pilih satu situs atau satu tag, hari, jam, zona waktu yang dikenal, dan minimal satu jenis pembaruan.',
   scheduleNotFound: 'Jadwal tidak ditemukan.',
   badMaintenance: 'Isi judul (maksimal 100 karakter) dan pesan (maksimal 500 karakter) untuk pengunjung.',
@@ -338,6 +345,31 @@ export function parseTags(value: unknown): string[] | null {
 
 export function parseNotes(value: unknown): string | null {
   return typeof value === 'string' && value.length <= SITE_LIMITS.notes ? value : null
+}
+
+/** A site's client: an id, or null for none. Undefined when it is neither. */
+export function parseClientId(value: unknown): number | null | undefined {
+  if (value === null) return null
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
+// Clients (SPEC section 11): the person or organisation a site belongs to. A site has at most one; deleting a client
+// keeps its sites (TC-33).
+
+export type Client = { id: number; name: string; email: string; notes: string; created_at: string; sites: number }
+export type ClientInput = { name: string; email: string; notes: string }
+export const CLIENT_LIMITS = { name: 100, email: 254, notes: 5000 } as const
+
+/** What Tambah klien and Ubah klien send, trimmed. Null when a field is missing or over its limit. */
+export function parseClientInput(value: unknown): ClientInput | null {
+  const body = value as Record<string, unknown> | null
+  if (!body || typeof body !== 'object') return null
+  const { name, email = '', notes = '' } = body
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof notes !== 'string') return null
+  const input = { name: name.trim(), email: email.trim(), notes }
+  if (!input.name || input.name.length > CLIENT_LIMITS.name || input.notes.length > CLIENT_LIMITS.notes) return null
+  if (input.email && (input.email.length > CLIENT_LIMITS.email || !isAddress(input.email))) return null
+  return input
 }
 
 /** A WordPress username from the site's administrators (the snapshot keeps them up to 60 characters). */
@@ -654,6 +686,7 @@ export const ACTIVITY_ACTIONS = [
   'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema',
   'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan',
   'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal',
+  'Tambah klien', 'Ubah klien', 'Hapus klien', 'Ubah klien situs',
   'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
@@ -689,7 +722,8 @@ export function parseActivityFilter(get: (name: string) => string | null): Activ
 export const RETENTION_DAYS = { jobs: 30, activity: 365 } as const
 
 /** The site list's search and filters (SPEC section 5). */
-export type SiteFilter = { q: string; status: SiteStatus | ''; tag: string; updates: boolean }
+/** `client`: '' for every site, 'none' for sites without a client, else a client's id. */
+export type SiteFilter = { q: string; status: SiteStatus | ''; tag: string; client: string; updates: boolean }
 
 export function filterSites(sites: Site[], filter: SiteFilter): Site[] {
   const q = filter.q.trim().toLowerCase()
@@ -697,6 +731,7 @@ export function filterSites(sites: Site[], filter: SiteFilter): Site[] {
   return sites.filter(site => (!q || site.name.toLowerCase().includes(q) || (site.url ?? '').toLowerCase().includes(q))
     && (!filter.status || site.status === filter.status)
     && (!tag || site.tags.some(t => t.toLowerCase() === tag))
+    && (!filter.client || (filter.client === 'none' ? site.client_id === null : String(site.client_id) === filter.client))
     && (!filter.updates || !!site.updates))
 }
 

@@ -4,7 +4,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { CircleArrowUp, Globe, Plus, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { filterSites, type Site, type SiteFilter, type SyncResult } from '@/features/sites/contract'
+import { filterSites, type Client, type Site, type SiteFilter, type SyncResult } from '@/features/sites/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -31,7 +31,7 @@ export async function syncSites(ids: number[] | null) {
   }
 }
 
-const NO_FILTER: SiteFilter = { q: '', status: '', tag: '', updates: false }
+const NO_FILTER: SiteFilter = { q: '', status: '', tag: '', client: '', updates: false }
 
 export default function SiteList() {
   const { user } = useOutletContext<Workspace>()
@@ -41,6 +41,7 @@ export default function SiteList() {
     queryKey: ['/api/sites'],
     refetchInterval: (query) => query.state.data?.some(site => site.busy) ? 3_000 : false,
   })
+  const { data: clients = [] } = useQuery<Client[]>({ queryKey: ['/api/clients'], enabled: admin })
   const [filter, setFilter] = useState(NO_FILTER)
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [adding, setAdding] = useState(false)
@@ -79,6 +80,11 @@ export default function SiteList() {
           <option value="">Semua tag</option>
           {tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
         </select>
+        {clients.length > 0 && <select className={selectClass} aria-label="Klien" value={filter.client} onChange={(event) => set({ client: event.target.value })}>
+          <option value="">Semua klien</option>
+          {clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}
+          <option value="none">Tanpa klien</option>
+        </select>}
         <label className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm">
           <Checkbox checked={filter.updates} onCheckedChange={(value) => set({ updates: value === true })} />Ada pembaruan
         </label>
@@ -99,7 +105,7 @@ export default function SiteList() {
               <TableHead className="w-8"><Checkbox aria-label="Pilih semua" checked={selected.length === rows.length}
                 onCheckedChange={(value) => setPicked(value === true ? new Set(rows.map(site => site.id)) : new Set())} /></TableHead>
               <TableHead>Situs</TableHead><TableHead>Status</TableHead><TableHead>WordPress</TableHead><TableHead>PHP</TableHead>
-              <TableHead>Pembaruan</TableHead><TableHead>Tag</TableHead><TableHead>Sinkron</TableHead>
+              <TableHead>Pembaruan</TableHead><TableHead>Klien dan tag</TableHead><TableHead>Sinkron</TableHead>
             </TableRow></TableHeader>
             <TableBody>{rows.map(site => <TableRow key={site.id}>
               <TableCell><Checkbox aria-label={`Pilih ${site.name}`} checked={picked.has(site.id)} onCheckedChange={(value) => pick(site.id, value === true)} /></TableCell>
@@ -108,7 +114,7 @@ export default function SiteList() {
               <TableCell>{site.wp ?? '-'}</TableCell>
               <TableCell>{site.php ?? '-'}</TableCell>
               <TableCell><Updates site={site} /></TableCell>
-              <TableCell><div className="flex flex-wrap gap-1"><Tags tags={site.tags} /></div></TableCell>
+              <TableCell><div className="flex flex-wrap gap-1"><ClientBadge site={site} /><Tags tags={site.tags} /></div></TableCell>
               <TableCell className="text-muted-foreground">{ago(site.last_sync_at)}</TableCell>
             </TableRow>)}</TableBody>
           </Table>
@@ -120,7 +126,7 @@ export default function SiteList() {
             <SiteLine site={site} />
             <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               {site.wp && <span>WP {site.wp} · PHP {site.php} ·</span>}<span>{ago(site.last_sync_at)}</span>
-              {!!site.updates && <Badge variant="warning">{site.updates} pembaruan</Badge>}<Tags tags={site.tags} />
+              {!!site.updates && <Badge variant="warning">{site.updates} pembaruan</Badge>}<ClientBadge site={site} /><Tags tags={site.tags} />
             </span>
           </Link>
         </div>)}</div>
@@ -144,3 +150,5 @@ function Updates({ site }: { site: Site }) {
 }
 
 const Tags = ({ tags }: { tags: string[] }) => <>{tags.map(tag => <Badge key={tag} variant="outline">{tag}</Badge>)}</>
+
+const ClientBadge = ({ site }: { site: Site }) => site.client_name ? <Badge variant="secondary">{site.client_name}</Badge> : null

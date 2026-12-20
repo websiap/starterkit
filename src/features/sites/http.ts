@@ -39,3 +39,4 @@ export const siteId = routeId
 
 export const notFound = (c: Context<Env>) => c.json({ error: SITE_MESSAGES.notFound }, 404)
 export const scheduleNotFound = (c: Context<Env>) => c.json({ error: SITE_MESSAGES.scheduleNotFound }, 404)
+export const clientNotFound = (c: Context<Env>) => c.json({ error: SITE_MESSAGES.clientNotFound }, 404)
