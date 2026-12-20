@@ -59,8 +59,9 @@ function CustomerForm({ customer }: { customer?: Customer }) {
   }
 
   const login = customer?.type === 'login'
-  return <div className="max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title={customer ? 'Edit Pelanggan' : 'Tambah Pelanggan'} back={back} />
+    <div className="max-w-4xl space-y-6">
     <Card title="Data Pelanggan">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="first" label="Nama Depan" error={errors.firstName}><Input id="first" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} /></Field>
@@ -103,6 +104,7 @@ function CustomerForm({ customer }: { customer?: Customer }) {
     <div className="flex gap-2">
       <Button disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}Simpan</Button>
       <Button variant="ghost" onClick={() => void navigate(back.to)}>Batal</Button>
+    </div>
     </div>
   </div>
 }

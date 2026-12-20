@@ -28,7 +28,7 @@ export default function ResellerApplications() {
   const { data } = useQuery<{ items: Application[]; counts: Record<ApplicationStatus, number> }>({ queryKey: [`${API}?status=${status}`] })
   const { data: form } = useQuery<SignupForm>({ queryKey: ['/api/admin/shopkit/reseller-form'] })
   const [deciding, setDeciding] = useState<{ app: Application; action: 'approve' | 'reject' } | null>(null)
-  return <div className="max-w-4xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Reseller" description="Pelanggan yang mendaftar lewat halaman Pendaftaran Reseller. Setujui untuk memasukkannya ke grup reseller."
       actions={form?.enabled ? <Button variant="outline" asChild><a href="/daftar-reseller" target="_blank" rel="noopener"><ExternalLink />Buka Halaman</a></Button> : undefined} />
     <SectionNav links={RESELLER_LINKS} label="Menu reseller" />

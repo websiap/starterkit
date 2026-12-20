@@ -25,7 +25,7 @@ export default function ResellerGroups() {
   const [editing, setEditing] = useState<ResellerGroup | 'new' | null>(params.get('new') ? 'new' : null)
   const [deleting, setDeleting] = useState<ResellerGroup | null>(null)
   const close = () => { setEditing(null); if (params.get('new')) setParams({}, { replace: true }) }
-  return <div className="max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Reseller" description="Grup reseller mendapat harga khusus. Atur anggotanya di form pelanggan, harganya di tab Reseller pada produk."
       actions={<Button onClick={() => setEditing('new')}><Plus />Tambah Grup</Button>} />
     <SectionNav links={RESELLER_LINKS} label="Menu reseller" />

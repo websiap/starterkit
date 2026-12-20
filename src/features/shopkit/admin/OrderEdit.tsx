@@ -70,8 +70,9 @@ function Editor({ order, back }: { order: AdminOrder; back: { to: string; label:
     } finally { setBusy(false) }
   }
 
-  return <div className="max-w-4xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Edit Order" back={back} description="Total dihitung ulang saat disimpan. Kode unik order tetap sama." />
+    <div className="max-w-4xl space-y-6">
 
     <Card title="Barang">
       <ul className="divide-y rounded-lg border">
@@ -129,6 +130,7 @@ function Editor({ order, back }: { order: AdminOrder; back: { to: string; label:
     <div className="flex gap-2">
       <Button disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}Simpan Order</Button>
       <Button variant="ghost" onClick={() => void navigate(back.to)}>Batal</Button>
+    </div>
     </div>
   </div>
 }

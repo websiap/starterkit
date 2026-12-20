@@ -52,8 +52,9 @@ export default function OrderReturn() {
     } finally { setBusy(false) }
   }
 
-  return <div className="max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Retur Barang" back={back} description={`${order.buyer.name} mengirim barang kembali ke toko.`} />
+    <div className="max-w-4xl space-y-6">
     <section className="space-y-4 rounded-xl border bg-card p-4">
       <div role="radiogroup" aria-label="Barang yang diretur" className="flex gap-2">
         {[[true, 'Retur Semua'], [false, 'Retur Sebagian']].map(([value, label]) => <Button key={String(value)} role="radio" aria-checked={all === value} size="sm"
@@ -85,6 +86,7 @@ export default function OrderReturn() {
     <div className="flex gap-2">
       <Button disabled={busy} onClick={() => void submit()}>{busy && <Loader2 className="animate-spin" />}Retur Barang</Button>
       <Button variant="ghost" onClick={() => void navigate(detailPath)}>Batal</Button>
+    </div>
     </div>
   </div>
 }

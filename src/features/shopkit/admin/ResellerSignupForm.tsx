@@ -40,11 +40,12 @@ export default function ResellerSignupForm() {
       if (fields) setErrors(fields); else toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan.')
     } finally { setBusy(false) }
   }
-  return <div className="max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Reseller" description="Halaman tempat pelanggan mendaftar jadi reseller. Pendaftar harus masuk ke akun pelanggan dulu."
       actions={<>{form.enabled && <Button variant="outline" asChild><a href="/daftar-reseller" target="_blank" rel="noopener"><ExternalLink />Buka Halaman</a></Button>}
         <Button disabled={busy} onClick={() => void save()}>Simpan</Button></>} />
     <SectionNav links={RESELLER_LINKS} label="Menu reseller" />
+    <div className="max-w-4xl space-y-6">
     <Card><CardContent className="space-y-4">
       <label className="flex items-center justify-between gap-3">
         <span><span className="block font-medium">Buka pendaftaran</span><span className="text-sm text-muted-foreground">Halaman /daftar-reseller aktif dan tautannya tampil di footer toko.</span></span>
@@ -79,5 +80,6 @@ export default function ResellerSignupForm() {
       <Button variant="outline" size="sm" disabled={form.questions.length >= SIGNUP_LIMITS.questions}
         onClick={() => set('questions', [...form.questions, { id: '', label: '', kind: 'text', options: [], required: false }])}><Plus />Tambah Pertanyaan</Button>
     </CardContent></Card>
+    </div>
   </div>
 }

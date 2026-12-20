@@ -109,9 +109,10 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
       ...(address ? { district: address.district, address: address.address, postalCode: address.postalCode } : {}) }))
   }
 
-  return <div className="max-w-4xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title={draft ? `Draft #${draft.number}` : 'Buat Draft'} back={{ to: LIST, label: 'Draft' }}
       description="Draft boleh disimpan belum lengkap. Tetapkan Order memeriksa semua isian dan membuat order dengan nomor berikutnya." />
+    <div className="max-w-4xl space-y-6">
 
     <Card title="Barang">
       <ul className="divide-y rounded-lg border">
@@ -205,6 +206,7 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
         <Button disabled={busy} onClick={() => void save().then((saved) => saved && setFinalizing(saved))}>Tetapkan Order</Button>
       </div>
     </section>
+    </div>
 
     {finalizing && <FinalizeDialog number={finalizing} email={form.email} phone={form.phone} total={total} transfer={form.payment === 'transfer'}
       onClose={() => { setFinalizing(null); if (!draft) void navigate(`/admin/order/draft/edit/${finalizing}`, { replace: true }) }}

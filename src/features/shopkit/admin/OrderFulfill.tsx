@@ -53,8 +53,9 @@ export default function OrderFulfill() {
     } finally { setBusy(false) }
   }
 
-  return <div className="max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <PageHeader title="Kirim Barang" back={back} description={`${order.buyer.name}${order.address ? ` · ${order.address.region}` : ' · Ambil di Toko'}`} />
+    <div className="max-w-4xl space-y-6">
     <section className="space-y-4 rounded-xl border bg-card p-4">
       <div role="radiogroup" aria-label="Barang yang dikirim" className="flex gap-2">
         {[[true, 'Kirim Semua'], [false, 'Kirim Sebagian']].map(([value, label]) => <Button key={String(value)} role="radio" aria-checked={all === value} size="sm"
@@ -84,6 +85,7 @@ export default function OrderFulfill() {
     <div className="flex gap-2">
       <Button disabled={busy} onClick={() => void submit()}>{busy && <Loader2 className="animate-spin" />}Kirim Barang</Button>
       <Button variant="ghost" onClick={() => void navigate(detailPath)}>Batal</Button>
+    </div>
     </div>
   </div>
 }
