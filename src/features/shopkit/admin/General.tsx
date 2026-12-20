@@ -29,11 +29,13 @@ const API = '/api/admin/shopkit/general'
 export default function GeneralRoute() {
   // The form reads `data` once, so never show a cached copy a refetch could not update.
   const { data, error } = useQuery<GeneralSettings>({ queryKey: [API], gcTime: 0, refetchOnWindowFocus: false })
-  return <div className="space-y-6">
+  if (!data) return <div className="space-y-6">
+    <PageHeader title="General" description="Identitas toko dan aturan dasar produk serta order." />
     <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
-      : data ? <GeneralForm initial={data} /> : <p role="status">Memuat pengaturan…</p>}
+      : <p role="status">Memuat pengaturan…</p>}
   </div>
+  return <GeneralForm initial={data} />
 }
 
 function GeneralForm({ initial }: { initial: GeneralSettings }) {
@@ -78,6 +80,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
         {dirty && <span className="text-xs text-amber-700" role="status">Ada perubahan belum disimpan</span>}
         <Button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
       </>} />
+    <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     {errors.form && <Alert variant="destructive" role="alert"><AlertDescription>{errors.form}</AlertDescription></Alert>}
     <fieldset disabled={busy} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-6">

@@ -30,8 +30,8 @@ const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
 export default function Shipping() {
   const { data, error } = useQuery<RegionStatus>({ queryKey: [API] })
   return <div className="space-y-6">
-    <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     <PageHeader title="Pengiriman" description="Kurir, ongkos kirim, dan data wilayah untuk alamat." />
+    <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-6">

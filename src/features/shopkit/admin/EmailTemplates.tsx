@@ -27,11 +27,11 @@ const GROUPS: EmailGroup[] = ['Pelanggan', 'Order', 'Staf']
 export default function EmailTemplates() {
   const { data } = useQuery<List>({ queryKey: [API] })
   const [params, setParams] = useSearchParams()
-  if (!data) return <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
-  const current = data.templates.find((t) => t.key === params.get('t')) ?? data.templates[0]!
+  const current = data ? (data.templates.find((t) => t.key === params.get('t')) ?? data.templates[0]!) : null
   return <div className="space-y-6">
     <PageHeader title="Template Email" description="Email yang dikirim toko ke pembeli dan staf. Tulis teks biasa; {{ variabel }} diisi otomatis." />
     <SectionNav links={SETTINGS_LINKS} label="Pengaturan" />
+    {!data || !current ? <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div> : <>
     {!data.mailEnabled && <Alert><AlertTriangle /><AlertDescription>
       <p>Email belum aktif, jadi belum ada yang dikirim. Atur SMTP di <Link className="font-medium underline" to="/admin/settings">Integrasi &amp; Sistem</Link>.</p></AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
@@ -49,6 +49,7 @@ export default function EmailTemplates() {
       </nav>
       <Editor key={`${current.key}:${current.custom}:${current.subject}`} template={current} staffEmails={data.staffEmails} mailEnabled={data.mailEnabled} />
     </div>
+    </>}
   </div>
 }
 

@@ -24,11 +24,13 @@ const API = '/api/admin/shopkit/payment'
 
 export default function PaymentRoute() {
   const { data, error } = useQuery<PaymentSettingsView>({ queryKey: [API], gcTime: 0, refetchOnWindowFocus: false })
-  return <div className="space-y-6">
+  if (!data) return <div className="space-y-6">
+    <PageHeader title="Pembayaran" description="Cara pembeli membayar pesanan." />
     <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
-      : data ? <PaymentForm initial={data} /> : <p role="status">Memuat pengaturan…</p>}
+      : <p role="status">Memuat pengaturan…</p>}
   </div>
+  return <PaymentForm initial={data} />
 }
 
 type Form = Omit<PaymentSettingsView, 'uniqueCodeMax'> & { uniqueCodeMax: number | null }
@@ -66,6 +68,7 @@ function PaymentForm({ initial }: { initial: PaymentSettingsView }) {
         {dirty && <span className="text-xs text-amber-700" role="status">Ada perubahan belum disimpan</span>}
         <Button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
       </>} />
+    <SectionNav label="Pengaturan" links={SETTINGS_LINKS} />
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-6">
         <Card>
