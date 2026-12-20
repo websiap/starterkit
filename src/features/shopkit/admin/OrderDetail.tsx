@@ -52,7 +52,7 @@ export default function OrderDetail() {
         {order.payments.length > 0 && <Payments order={order} />}
         <History order={order} />
       </div>
-      <Side order={order} />
+      <Side order={order} sticky />
     </div>
   </div>
 }
@@ -245,10 +245,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className="space-y-0.5"><p className="text-xs text-muted-foreground">{label}</p><div className="text-sm">{children}</div></div>
 }
 
-function Side({ order }: { order: AdminOrder }) {
+function Side({ order, sticky = false }: { order: AdminOrder; sticky?: boolean }) {
   const link = `${window.location.origin}${order.invoiceUrl}`
   const wa = whatsappLink(order.buyer.phone)
-  return <aside className="space-y-4 rounded-xl border bg-card p-4 lg:sticky lg:top-20 lg:self-start">
+  return <aside className={cn('space-y-4 rounded-xl border bg-card p-4', sticky && 'lg:sticky lg:top-20 lg:self-start')}>
     <Row label="Waktu Order">{time.format(new Date(order.createdAt))}</Row>
     <Row label="Link Invoice">
       <div className="flex gap-1.5">

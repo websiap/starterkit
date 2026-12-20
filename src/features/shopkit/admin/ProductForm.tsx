@@ -195,7 +195,7 @@ function ProductForm({ product }: { product?: Product }) {
         <TabsContent value="reseller" className="mt-4"><ResellerTab draft={draft} setDraft={setDraft} groups={resellerGroups} error={errors.resellerRules} /></TabsContent>
       </Tabs>
 
-      <aside className="space-y-4">
+      <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Card className="gap-3 py-4"><CardContent className="space-y-3 px-4">
           <Field id="kind" label="Tipe Produk" hint={draft.digital ? 'Dikirim lewat email dan halaman invoice, tanpa ongkir.' : undefined}>
             <Select id="kind" value={draft.digital ? 'digital' : 'physical'} options={[{ value: 'physical', label: 'Fisik' }, { value: 'digital', label: 'Digital' }]}
