@@ -14,6 +14,7 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
+import { usePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { PRODUCT_LINKS, SectionNav } from './SectionNav'
 import { ExportMenu, type ExportFile } from './ExportMenu'
@@ -57,6 +58,7 @@ export default function ProductList() {
   const archive = table.extra.archived === '1'
   const [removing, setRemoving] = useState<ProductSummary | null>(null)
   const navigate = useNavigate()
+  const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   const tab = archive ? 'archived' : table.state.filters.visibility?.length === 1 ? table.state.filters.visibility[0] : ''
 
   async function duplicate(product: ProductSummary) {
@@ -75,7 +77,7 @@ export default function ProductList() {
   }
 
   return <div className="space-y-6">
-    <PageHeader title="Produk" description="Semua produk toko. Harga, stok, dan berat bisa berbeda per variasi."
+    <PageHeader title="Produk" description={variationsOn ? 'Semua produk toko. Harga, stok, dan berat bisa berbeda per variasi.' : 'Semua produk toko.'}
       actions={<><ExportMenu files={PRODUCT_EXPORTS} />{allowed('product.create') && <Button asChild><Link to="/admin/product/new"><Plus />Tambah Produk</Link></Button>}</>} />
     <SectionNav links={PRODUCT_LINKS} label="Menu produk" />
 

@@ -16,14 +16,16 @@ const inDb = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(e
 describe('Pengaturan General', () => {
   it('starts at Berdu’s defaults and saves every field, the store name as the site title', async () => {
     const initial = await read()
-    expect(initial).toMatchObject({ timezone: 'Asia/Jakarta', allowBackorder: true, outOfStock: 'keep', reduceStockOn: 'checkout', expireAfter: '20160', expiryWarning: '10080', invoiceFormat: 'YYMMDD000001', invoiceStart: 1, invoicePrefix: '', unpaidReminder: 'never' })
+    expect(initial).toMatchObject({ timezone: 'Asia/Jakarta', allowBackorder: true, variations: true, outOfStock: 'keep', reduceStockOn: 'checkout', expireAfter: '20160', expiryWarning: '10080', invoiceFormat: 'YYMMDD000001', invoiceStart: 1, invoicePrefix: '', unpaidReminder: 'never' })
 
-    const next: GeneralSettings = { ...initial, storeName: '  Toko Berkah  ', storeAddress: 'Jl. Dago No. 10', storePostalCode: '40131', storePhone: '+62 811-1234', allowBackorder: false, outOfStock: 'hide', reduceStockOn: 'staff_confirm', expireAfter: '4320', expiryWarning: '1440', invoicePrefix: 'TB-', invoiceFormat: 'YYMM0001', invoiceStart: 100, unpaidReminder: '1440', timezone: 'Asia/Makassar' }
+    const next: GeneralSettings = { ...initial, storeName: '  Toko Berkah  ', storeAddress: 'Jl. Dago No. 10', storePostalCode: '40131', storePhone: '+62 811-1234', allowBackorder: false, variations: false, outOfStock: 'hide', reduceStockOn: 'staff_confirm', expireAfter: '4320', expiryWarning: '1440', invoicePrefix: 'TB-', invoiceFormat: 'YYMM0001', invoiceStart: 100, unpaidReminder: '1440', timezone: 'Asia/Makassar' }
     const saved = await call(API, { method: 'PUT', cookie: admin, body: next })
     expect(saved.status).toBe(200)
     expect(await saved.json()).toEqual({ ...next, storeName: 'Toko Berkah' })
     expect(await read()).toEqual({ ...next, storeName: 'Toko Berkah' })
-    expect((await (await call('/api/auth/settings')).json<Record<string, unknown>>())['site.title']).toBe('Toko Berkah')
+    const publicSettings = await (await call('/api/auth/settings')).json<Record<string, unknown>>()
+    expect(publicSettings['site.title']).toBe('Toko Berkah')
+    expect(publicSettings['shopkit.variations']).toBe(false)
   })
 
   it('saves nothing when a field is invalid, and names each bad field', async () => {

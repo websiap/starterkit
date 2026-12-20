@@ -13,6 +13,7 @@ import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
+import { usePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { NumberInput } from './NumberInput'
 import { PRODUCT_LINKS, SectionNav } from './SectionNav'
@@ -23,10 +24,11 @@ type Adjusting = { row: StockRow; mode: 'add' | 'set' }
 export default function Inventory() {
   const table = useDataTable<StockRow>({ endpoint: '/api/admin/shopkit/inventory', defaultSort: 'stock' })
   const [adjusting, setAdjusting] = useState<Adjusting | null>(null)
+  const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   const columns: Column<StockRow>[] = [
     { id: 'product_name', header: 'Produk', sortable: true, className: 'max-w-80', cell: (row) => <div className="min-w-0">
       <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</Link>
-      <p className="truncate text-xs text-muted-foreground">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>
+      {(variationsOn || row.rule !== '*') && <p className="truncate text-xs text-muted-foreground">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
     </div> },
     { id: 'sku', header: 'SKU', cell: (row) => row.sku || <span className="text-muted-foreground">–</span> },
     { id: 'stock', header: 'Stok', sortable: true, cell: (row) => <span className={cn('tabular-nums', row.stock <= 0 && 'font-medium text-destructive')}>{formatNumber(row.stock)}</span> },

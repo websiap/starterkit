@@ -17,6 +17,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { EmptyState, PageHeader } from '@/ui/page'
+import { usePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { LabelFilter } from './OrderLabels'
 import { REPORT_LINKS, SectionNav } from './SectionNav'
@@ -38,8 +39,9 @@ const { profit: _profit, ...rest } = REPORT_DATA_LABELS
 const dataWithoutProfit = rest as typeof REPORT_DATA_LABELS
 
 export default function SalesReportPage() {
+  const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   return <div className="space-y-6">
-    <PageHeader title="Laporan Penjualan" description="Penjualan toko per periode, dengan rincian per produk, variasi, pelanggan, dan provinsi." />
+    <PageHeader title="Laporan Penjualan" description={variationsOn ? 'Penjualan toko per periode, dengan rincian per produk, variasi, pelanggan, dan provinsi.' : 'Penjualan toko per periode, dengan rincian per produk, pelanggan, dan provinsi.'} />
     <SectionNav links={REPORT_LINKS} label="Laporan" />
     <Report product={null} />
   </div>
@@ -66,8 +68,12 @@ function Report({ product }: { product: string | null }) {
   const [shipping, setShipping] = useState<ReportShipping>('all')
   const [method, setMethod] = useState<ReportMethod>('all')
   const [label, setLabel] = useState('')
+  const [tab, setTab] = useState(() => (product ? 'variation' : 'product'))
+  const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   const params = new URLSearchParams({ from, to, data, payment, shipping, method, ...(product ? { product } : {}), ...(label ? { label } : {}) })
   const { data: report, error, isFetching } = useQuery<SalesReport>({ queryKey: [`/api/admin/shopkit/reports/sales?${params}`], placeholderData: keepPreviousData })
+  const showVariations = variationsOn || (!!report && report.byVariation.some((row) => !row.key.endsWith('|')))
+  const activeTab = tab === 'variation' && !showVariations ? (product ? 'customer' : 'product') : tab
   const money = data !== 'orders'
   const fmt = (v: number) => money ? rupiah(v) : formatNumber(v)
   const short = (v: number) => !money ? formatNumber(v) : v >= 1_000_000 ? `${formatNumber(Math.round(v / 100_000) / 10)} jt` : v >= 1000 ? `${formatNumber(Math.round(v / 1000))} rb` : formatNumber(v)
@@ -102,15 +108,15 @@ function Report({ product }: { product: string | null }) {
           <BarChart label={`${REPORT_DATA_LABELS[data]} per ${report.bucket === 'day' ? 'hari' : 'bulan'}`} format={short} height={220} empty="Belum ada penjualan di periode ini."
             data={report.series.map((p) => ({ label: pointLabel(p.key), value: p.value, detail: <>{fmt(p.value)} · {formatNumber(p.orders)} order</> }))} />
         </section>
-        <Tabs defaultValue={product ? 'variation' : 'product'} className="space-y-3">
+        <Tabs value={activeTab} onValueChange={setTab} className="space-y-3">
           <TabsList>
             {!product && <TabsTrigger value="product">Produk</TabsTrigger>}
-            <TabsTrigger value="variation">Variasi</TabsTrigger>
+            {showVariations && <TabsTrigger value="variation">Variasi</TabsTrigger>}
             <TabsTrigger value="customer">Pelanggan</TabsTrigger>
             <TabsTrigger value="province">Provinsi</TabsTrigger>
           </TabsList>
           {!product && <TabsContent value="product"><Breakdown rows={report.byProduct} fmt={fmt} head="Produk" link={(row) => row.key.startsWith('P-') ? `/admin/product/detail/${row.key}` : null} /></TabsContent>}
-          <TabsContent value="variation"><Breakdown rows={report.byVariation} fmt={fmt} head="Variasi" /></TabsContent>
+          {showVariations && <TabsContent value="variation"><Breakdown rows={report.byVariation} fmt={fmt} head="Variasi" /></TabsContent>}
           <TabsContent value="customer"><Breakdown rows={report.byCustomer} fmt={fmt} head="Pelanggan" link={(row) => row.key.startsWith('C-') ? `/admin/customer/${row.key}/detail` : null} /></TabsContent>
           <TabsContent value="province"><Breakdown rows={report.byProvince} fmt={fmt} head="Provinsi" /></TabsContent>
         </Tabs>

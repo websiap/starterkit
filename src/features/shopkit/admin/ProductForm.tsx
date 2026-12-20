@@ -73,8 +73,13 @@ function ProductForm({ product }: { product?: Product }) {
   // The Reseller tab appears once a reseller group exists (or the product still has reseller prices).
   const { data: resellerGroups = [] } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
   // With the feature off the fields are hidden; the product keeps its estimate for when it is turned on again.
-  const preorderOn = usePublicSettings()['shopkit.preorder'] === true
-  const tabs = TABS.filter((t) => (t.value !== 'reseller' || resellerGroups.length > 0) && (t.value !== 'berat' || !draft.digital))
+  const publicSettings = usePublicSettings()
+  const preorderOn = publicSettings['shopkit.preorder'] === true
+  const variationsOn = publicSettings['shopkit.variations'] !== false
+  // Keep the Variasi tab reachable while a product still has variations or a vary flag/error to clear.
+  const showVariations = variationsOn || draft.groups.length > 0 || draft.varyPrice || draft.varyStock || draft.varyWeight || !!errors.groups
+  const tabs = TABS.filter((t) => (t.value !== 'reseller' || resellerGroups.length > 0) && (t.value !== 'berat' || !draft.digital) && (t.value !== 'variasi' || showVariations))
+  const activeTab = tabs.some((t) => t.value === tab) ? tab : 'general'
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value })
   const simplePrice = !draft.varyPrice && !draft.wholesale
@@ -115,7 +120,7 @@ function ProductForm({ product }: { product?: Product }) {
   const tabError = (value: string) => TABS.find((t) => t.value === value)!.fields.some((f) => errors[f])
   const generalPrice = (patch: Partial<typeof price>) => set('priceRules', [{ ...price, ...patch }, ...draft.priceRules.slice(1)])
 
-  return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code} · <Link className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</Link>{saved.visibility !== 'hidden' && !saved.archivedAt && <> · <a className="inline-flex items-center gap-1 text-primary hover:underline" href={`/produk/${saved.slug}`} target="_blank" rel="noopener noreferrer">Lihat di toko<ExternalLink className="size-3.5" /></a></>}</> : 'Isi detail produk, lalu atur variasi bila ada.'}
+  return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code} · <Link className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</Link>{saved.visibility !== 'hidden' && !saved.archivedAt && <> · <a className="inline-flex items-center gap-1 text-primary hover:underline" href={`/produk/${saved.slug}`} target="_blank" rel="noopener noreferrer">Lihat di toko<ExternalLink className="size-3.5" /></a></>}</> : variationsOn ? 'Isi detail produk, lalu atur variasi bila ada.' : 'Isi detail produk.'}
     back={{ to: '/admin/product/list', label: 'Produk' }} dirty={dirty} busy={busy}
     status={saved && <Badge variant={saved.visibility === 'public' ? 'default' : 'secondary'}>{VISIBILITY_LABELS[saved.visibility]}</Badge>}
     actions={!allowed(saved ? 'product.edit' : 'product.create') ? [] : [{ id: 'save', label: 'Simpan', primary: true }, ...(allowed('product.create') ? [{ id: 'new', label: 'Simpan & tambah baru' }] : [])]} onAction={(id, leave) => void save(id, leave)}>
@@ -124,7 +129,7 @@ function ProductForm({ product }: { product?: Product }) {
       {allowed('product.edit') && <Button size="sm" variant="outline" disabled={busy} onClick={() => void restore()}><ArchiveRestore />Pulihkan</Button>}
     </AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+      <Tabs value={activeTab} onValueChange={setTab} className="min-w-0">
         <TabsList className="w-full justify-start overflow-x-auto">
           {tabs.map((t) => <TabsTrigger key={t.value} value={t.value} className="flex-none">
             {t.label}{(tabError(t.value) || (t.value === 'general' && simplePrice && errors.priceRules)) && <span aria-label="ada kesalahan" className="ml-1 size-1.5 rounded-full bg-destructive" />}

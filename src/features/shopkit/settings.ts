@@ -86,6 +86,8 @@ const declaration = defineSettings({
     'shopkit.abandonedReminder': { section, type: 'select', label: 'Email Checkout Tertinggal', default: '180', options: ABANDONED_REMINDER, hidden: true },
     // Pre Order is offered at all. Public: the storefront and the product form read it. Off keeps products' estimates.
     'shopkit.preorder': { section, type: 'boolean', label: 'Pre Order', default: false, hidden: true, public: true },
+    // Product variations in admin UI. Public: admin product, inventory, report, and bundle pages read it. Off keeps existing variations.
+    'shopkit.variations': { section, type: 'boolean', label: 'Variasi produk', default: true, hidden: true, public: true },
     'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
   },
 })

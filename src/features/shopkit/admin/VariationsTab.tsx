@@ -45,7 +45,7 @@ export function VariationsTab({ draft, setDraft, error }: { draft: Draft; setDra
       </CardContent>
     </Card>
 
-    {draft.groups.length > 0 && <Card>
+    {(draft.groups.length > 0 || draft.varyPrice || draft.varyStock || draft.varyWeight) && <Card>
       <CardHeader><CardTitle>Yang berbeda per variasi</CardTitle><CardDescription>Nyalakan, lalu atur aturannya di tab Harga, Stok, atau Berat.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {VARY.map((item) => <label key={item.kind} className="flex items-center gap-2 text-sm">

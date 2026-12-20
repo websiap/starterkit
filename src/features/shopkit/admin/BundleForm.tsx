@@ -15,6 +15,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { FormPage } from '@/ui/FormPage'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
+import { usePublicSettings } from '@/ui/site'
 import { Chooser, Section, type Chip } from './DiscountForm'
 import { Field, Select, Side } from './fields'
 import { ImagesField } from './ImagesField'
@@ -51,6 +52,7 @@ function BundleForm({ bundle }: { bundle?: Bundle }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
+  const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   const dirty = JSON.stringify(inputOf(form)) !== JSON.stringify(inputOf(baseline))
   const set = <K extends keyof Form>(key: K, value: Form[K]) => { setForm((f) => ({ ...f, [key]: value })); setErrors(({ [key]: _, ...rest }) => rest) }
   const setGroup = (key: string, change: Partial<GroupForm>) => set('groups', form.groups.map((g) => (g.key === key ? { ...g, ...change } : g)))
@@ -80,7 +82,7 @@ function BundleForm({ bundle }: { bundle?: Bundle }) {
           <Field id="description" label="Deskripsi" error={errors.description}><Textarea id="description" rows={4} maxLength={BUNDLE_LIMITS.description} value={form.description} onChange={(e) => set('description', e.target.value)} /></Field>
         </Section>
 
-        <Section title="Isi Bundle" description="Di setiap grup, pembeli memilih satu produk dan variasinya. Stok dan berat mengikuti produk yang dipilih.">
+        <Section title="Isi Bundle" description={variationsOn ? 'Di setiap grup, pembeli memilih satu produk dan variasinya. Stok dan berat mengikuti produk yang dipilih.' : 'Di setiap grup, pembeli memilih satu produk. Stok dan berat mengikuti produk yang dipilih.'}>
           {errors.groups && <p role="alert" className="text-sm text-destructive">{errors.groups}</p>}
           {form.groups.map((g, i) => <div key={g.key} className="space-y-3 rounded-md border p-3">
             <div className="flex items-center justify-between gap-2">

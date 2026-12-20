@@ -66,6 +66,8 @@ export type GeneralSettings = {
   unpaidReminder: string
   /** Fitur Pre Order. */
   preorder: boolean
+  /** Fitur Variasi produk. */
+  variations: boolean
 }
 
 /** Each field of the General page and the setting it is stored in. */
@@ -86,6 +88,7 @@ export const GENERAL_KEYS = {
   invoiceStart: 'shopkit.invoiceStart',
   unpaidReminder: 'shopkit.unpaidReminder',
   preorder: 'shopkit.preorder',
+  variations: 'shopkit.variations',
 } as const satisfies Record<keyof GeneralSettings, string>
 
 /** Answer of a save that failed validation: messages by field. */

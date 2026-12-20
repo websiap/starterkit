@@ -65,7 +65,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
     try {
       const saved = await request<GeneralSettings>(API, 'PUT', form)
       setForm(saved); setBaseline(saved)
-      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder })
+      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder, 'shopkit.variations': saved.variations })
       toast.success('Pengaturan tersimpan.')
     } catch (error) {
       const fields = error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined
@@ -121,6 +121,13 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
       </div>
       <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <Side title="Fitur">
+          <div className="flex items-start gap-2">
+            <Checkbox id="variations" checked={form.variations} onCheckedChange={(checked) => set('variations')(checked === true)} />
+            <div className="space-y-1">
+              <Label htmlFor="variations" className="font-normal leading-snug">Variasi produk</Label>
+              <p className="text-xs text-muted-foreground">Dimatikan: menyembunyikan tab Variasi untuk produk tanpa variasi dan kolom variasi di laporan/stok; variasi yang sudah ada tetap tersimpan.</p>
+            </div>
+          </div>
           <div className="flex items-start gap-2">
             <Checkbox id="preorder" checked={form.preorder} onCheckedChange={(checked) => set('preorder')(checked === true)} />
             <div className="space-y-1">
