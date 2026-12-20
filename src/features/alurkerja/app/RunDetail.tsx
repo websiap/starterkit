@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  ExternalLink,
   FileText,
   Hand,
   RotateCcw,
@@ -41,7 +42,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 
 function formatDue(ms: number | null, tz: string): string {
   if (ms === null) return 'Tanpa tenggat'
@@ -149,11 +150,14 @@ export default function RunDetailPage() {
   })
 
   const [draftValues, setDraftValues] = useState<RunValues>({})
-  const [valuesDirty, setValuesDirty] = useState(false)
+  const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(() => new Set())
   const [savingValues, setSavingValues] = useState(false)
   const [actingTask, setActingTask] = useState(false)
   const [approvalNote, setApprovalNote] = useState('')
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({})
+
+  const valuesDirty = dirtyKeys.size > 0
+  useUnsaved(valuesDirty, savingValues)
 
   // Assignee editor state
   const [assigneeSheetOpen, setAssigneeSheetOpen] = useState(false)
@@ -163,7 +167,7 @@ export default function RunDetailPage() {
   useEffect(() => {
     if (!run) return
     setDraftValues(run.values)
-    setValuesDirty(false)
+    setDirtyKeys(new Set())
   }, [run?.id, run?.updatedAt])
 
   // Live AST evaluation in browser so fields & tasks react immediately while typing
@@ -203,22 +207,31 @@ export default function RunDetailPage() {
 
   function setFieldValue(key: string, value: RunFieldValue) {
     setDraftValues((prev) => ({ ...prev, [key]: value }))
-    setValuesDirty(true)
+    setDirtyKeys((prev) => {
+      const next = new Set(prev)
+      next.add(key)
+      return next
+    })
   }
 
   async function saveValues(silent = false): Promise<boolean> {
-    if (!run || !activeTaskDef) return true
-    const taskFieldKeys = activeTaskDef.widgets.filter((w) => w.kind === 'field').map((w) => w.key)
-    if (!taskFieldKeys.length) return true
+    if (!run) return true
+    const keysToSave = new Set<string>(dirtyKeys)
+    if (activeTaskDef) {
+      for (const w of activeTaskDef.widgets) {
+        if (w.kind === 'field' && w.key in draftValues) keysToSave.add(w.key)
+      }
+    }
+    if (!keysToSave.size) return true
     const patch: RunValues = {}
-    for (const key of taskFieldKeys) {
+    for (const key of keysToSave) {
       if (key in draftValues) patch[key] = draftValues[key] ?? null
     }
     setSavingValues(true)
     try {
       const updated = await request<RunDetail>(`/api/alurkerja/runs/${run.id}/values`, 'PATCH', { values: patch })
       qc.setQueryData([runUrl], updated)
-      setValuesDirty(false)
+      setDirtyKeys(new Set())
       if (!silent) toast.success('Nilai form tersimpan.')
       return true
     } catch (err) {
@@ -578,9 +591,15 @@ export default function RunDetailPage() {
                               >
                                 {expanded ? 'Tutup pratinjau' : 'Baca di sini'}
                               </Button>
-                              <Link to={`/app/pages/${linked.id}`} className="text-xs text-primary hover:underline">
-                                Buka SOP →
-                              </Link>
+                              <a
+                                href={`/app/pages/${linked.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                              >
+                                Buka SOP
+                                <ExternalLink className="size-3" />
+                              </a>
                             </div>
                           </div>
                           {expanded && (

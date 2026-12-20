@@ -34,7 +34,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 
 function formatDate(ms: number | null): string {
   if (ms === null) return '–'
@@ -90,6 +90,17 @@ export default function Pages() {
   }, [activePage?.id, activePage?.currentVersionNo, activePage?.updatedAt])
 
   const canManage = scope === 'private' ? listData?.orgRole !== 'guest' : Boolean(listData?.canCreateOrg)
+
+  const editDirty = Boolean(
+    editing
+      && activePage
+      && (editTitle !== activePage.title
+        || editFolderId !== activePage.folderId
+        || editReviewDays !== (activePage.reviewCycleDays ? String(activePage.reviewCycleDays) : '')
+        || editNote.trim().length > 0
+        || JSON.stringify(editDoc) !== JSON.stringify(activePage.content)),
+  )
+  useUnsaved(editDirty, saving)
 
   async function createPage() {
     setCreating(true)
