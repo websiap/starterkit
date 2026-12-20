@@ -192,6 +192,9 @@ export function interpolateSnippet(template: string, values: RunValues): string 
       if (typeof val[0] === 'string') return (val as string[]).join(', ')
       return `${val.length} baris`
     }
+    if (typeof val === 'object' && 'filename' in val && typeof val.filename === 'string') {
+      return val.filename
+    }
     return `[${key}]`
   })
 }

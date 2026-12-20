@@ -33,6 +33,17 @@ const declaration = defineSettings({
         { value: 'MM/DD/YYYY', label: 'MM/DD/YYYY (12/20/2026)' },
       ],
     },
+    'alurkerja.maxUploadMb': {
+      section: 'alurkerja',
+      type: 'number',
+      label: 'Maksimum ukuran unggahan file (MB)',
+      description: 'Batas ukuran unggahan file ke R2 untuk widget file dan form file_upload (1–95 MB).',
+      default: 25,
+      min: 1,
+      max: 95,
+      step: 1,
+      integer: true,
+    },
   },
 })
 

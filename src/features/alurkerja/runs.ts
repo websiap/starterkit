@@ -2,6 +2,7 @@
 // Runs inside the Durable Object (AlurkerjaDb); access is enforced here.
 
 import { getSetting } from '@/features/settings/read'
+import { expandPrincipalUserIds, logActivity, notifyUsers } from './activity'
 import {
   EMPTY_WORKFLOW_SCHEMA,
   isFieldEmpty,
@@ -27,9 +28,11 @@ import {
   type WorkflowSchemaV1,
   type WorkflowTaskV1,
 } from './contract'
+import { resolveLookupOptions } from './datasets'
 import { computeDueAt, dueBucket, isoDateToAnchorMs, type DueDateRule } from './dates'
 import { evaluateLogic } from './logic'
 import { loadLinkedPages } from './pages'
+import { emitChange } from './realtime'
 import { getMembership } from './server'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
@@ -154,7 +157,7 @@ function principalMatchesActor(actor: OrgMembership, refs: PrincipalRef[]): bool
   )
 }
 
-function canViewTask(actor: OrgMembership, taskDef: WorkflowTaskV1 | undefined): boolean {
+export function canViewTask(actor: OrgMembership, taskDef: WorkflowTaskV1 | undefined): boolean {
   if (actor.orgRole === 'admin') return true
   if (taskDef?.permissions?.mode === 'restricted') {
     return principalMatchesActor(actor, taskDef.permissions.allow ?? [])
@@ -162,7 +165,7 @@ function canViewTask(actor: OrgMembership, taskDef: WorkflowTaskV1 | undefined):
   return true
 }
 
-function canEditOrCompleteTask(actor: OrgMembership, taskDef: WorkflowTaskV1, taskRun: TaskRunView): boolean {
+export function canEditOrCompleteTask(actor: OrgMembership, taskDef: WorkflowTaskV1, taskRun: TaskRunView): boolean {
   if (actor.orgRole === 'admin') return true
   if (taskDef.permissions?.mode === 'restricted') {
     return principalMatchesActor(actor, taskDef.permissions.allow ?? [])
@@ -204,7 +207,7 @@ function isAssignedToRun(sql: SqlStorage, actor: OrgMembership, runId: number): 
   return Boolean(found)
 }
 
-function canAccessRun(sql: SqlStorage, actor: OrgMembership, run: { id: number; started_by: number }): boolean {
+export function canAccessRun(sql: SqlStorage, actor: OrgMembership, run: { id: number; started_by: number }): boolean {
   if (actor.orgRole === 'admin') return true
   if (actor.orgRole !== 'guest' && run.started_by === actor.userId) return true
   return isAssignedToRun(sql, actor, run.id)
@@ -276,6 +279,9 @@ function loadTaskRunsWithAssignees(sql: SqlStorage, runId: number): TaskRunView[
     approvalState: parseJsonObject<ApprovalState | null>(r.approval_json, null),
   }))
 }
+
+/** Exported helper for `files.ts` to check task-level edit permissions cleanly. */
+export const loadTaskRunsForFileCheck = loadTaskRunsWithAssignees
 
 function loadApprovalHistory(sql: SqlStorage, runId: number): ApprovalRecord[] {
   const rows = sql.exec<{
@@ -352,7 +358,7 @@ function resolveRuleDueAt(
 }
 
 /** Syncs `ak_task_runs.is_hidden` from Conditional Logic AST and updates run status if needed. */
-function syncVisibilityAndRunStatus(
+export function syncVisibilityAndRunStatus(
   sql: SqlStorage,
   runId: number,
   currentRunStatus: RunStatus,
@@ -401,10 +407,14 @@ function buildRunDetail(sql: SqlStorage, actor: OrgMembership, row: RunRow): Run
   const completedTasks = visible.filter((t) => t.status === 'completed' || t.status === 'approved').length
 
   const referencedPageIds: number[] = []
+  const lookupOptions: Record<string, string[]> = {}
   for (const t of schema.tasks) {
     if (!canViewTask(actor, t)) continue
     for (const w of t.widgets) {
       if (w.kind === 'content' && w.type === 'page') referencedPageIds.push(w.pageId)
+      if (w.kind === 'field' && w.type === 'dropdown' && w.dataSetLookup) {
+        lookupOptions[w.key] = resolveLookupOptions(sql, w.dataSetLookup.dataSetId, w.dataSetLookup.columnKey)
+      }
     }
   }
 
@@ -432,8 +442,25 @@ function buildRunDetail(sql: SqlStorage, actor: OrgMembership, row: RunRow): Run
     approvals: loadApprovalHistory(sql, row.id),
     hiddenFields: [...hiddenFields],
     linkedPages: loadLinkedPages(sql, actor, referencedPageIds),
+    lookupOptions,
     timezone: orgTimezone(sql),
   }
+}
+
+function validateFieldWithLookup(
+  sql: SqlStorage,
+  field: FormFieldWidgetV1,
+  raw: unknown,
+): ReturnType<typeof validateFieldValue> {
+  const base = validateFieldValue(field, raw)
+  if (!base.ok) return base
+  if (field.type === 'dropdown' && field.dataSetLookup && typeof base.value === 'string' && base.value) {
+    const allowed = resolveLookupOptions(sql, field.dataSetLookup.dataSetId, field.dataSetLookup.columnKey)
+    if (!allowed.includes(base.value)) {
+      return { ok: false, error: `Pilihan "${base.value}" tidak tersedia pada Data Set untuk "${field.label}".` }
+    }
+  }
+  return base
 }
 
 function allFieldsByKey(schema: WorkflowSchemaV1): Map<string, { taskKey: string; field: FormFieldWidgetV1 }> {
@@ -547,7 +574,7 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     for (const [key, raw] of Object.entries(input.initialValues)) {
       const entry = fieldIndex.get(key)
       if (!entry) continue
-      const checked = validateFieldValue(entry.field, raw)
+      const checked = validateFieldWithLookup(sql, entry.field, raw)
       if (!checked.ok) return { ok: false, status: 400, error: checked.error }
       values[key] = checked.value
     }
@@ -576,6 +603,7 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
 
   const runId = insertedRun.id
 
+  const allAssignedRefs: PrincipalRef[] = []
   schema.tasks.forEach((task, index) => {
     const taskDueAt = resolveRuleDueAt(task.dueRule, dueCtx)
     const approvalState = buildInitialApprovalState(task)
@@ -611,6 +639,7 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     }
 
     for (const ref of assignees) {
+      allAssignedRefs.push(ref)
       sql.exec(
         'INSERT OR IGNORE INTO ak_task_assignees (task_run_id, principal_type, principal_id) VALUES (?, ?, ?)',
         insertedTask.id,
@@ -619,6 +648,18 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
       )
     }
   })
+
+  notifyUsers(
+    sql,
+    expandPrincipalUserIds(sql, allAssignedRefs),
+    'task_assigned',
+    `Anda ditugaskan pada eksekusi "${runTitle}"`,
+    `/app/runs/${runId}`,
+    actorId,
+    now,
+  )
+  logActivity(sql, actorId, 'run.started', 'run', runId, `Memulai eksekusi "${runTitle}"`, { workflowId: wf.id }, now)
+  emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
@@ -738,7 +779,7 @@ export function updateRunValues(
       if (!canEditOrCompleteTask(actor, taskDef, targetTask)) {
         return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah field pada tugas ini.' }
       }
-      const checked = validateFieldValue(entry.field, raw)
+      const checked = validateFieldWithLookup(sql, entry.field, raw)
       if (!checked.ok) return { ok: false, status: 400, error: checked.error }
       currentValues[key] = checked.value
       if (entry.field.type === 'date') updatedDateFields.add(key)
@@ -793,6 +834,7 @@ export function updateRunValues(
   )
 
   syncVisibilityAndRunStatus(sql, runId, row.status, schema, currentValues, now)
+  emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
@@ -861,6 +903,8 @@ export function completeTask(
 
   recalcDownstreamDueDates(sql, row, schema, taskRuns, values, taskKey, now)
   syncVisibilityAndRunStatus(sql, runId, row.status, schema, values, now)
+  logActivity(sql, actorId, 'task.completed', 'task_run', target.id, `Menyelesaikan tugas "${target.title}" pada "${row.title}"`, { runId, taskKey }, now)
+  emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
@@ -994,6 +1038,27 @@ export function decideApproval(
     syncVisibilityAndRunStatus(sql, runId, row.status, schema, values, now)
   }
 
+  notifyUsers(
+    sql,
+    [row.started_by],
+    input.decision === 'approved' ? 'approval_approved' : 'approval_rejected',
+    `${actorName} ${input.decision === 'approved' ? 'menyetujui' : 'menolak'} "${target.title}" pada "${row.title}"`,
+    `/app/runs/${runId}?task=${encodeURIComponent(taskKey)}`,
+    actorId,
+    now,
+  )
+  logActivity(
+    sql,
+    actorId,
+    input.decision === 'approved' ? 'approval.approved' : 'approval.rejected',
+    'approval',
+    target.id,
+    `${input.decision === 'approved' ? 'Menyetujui' : 'Menolak'} "${target.title}" pada "${row.title}"`,
+    { runId, taskKey, stepOrder: stepIndex + 1 },
+    now,
+  )
+  emitChange(sql, { t: 'run', runId })
+
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
 
@@ -1036,6 +1101,8 @@ export function resetApproval(
     now,
     runId,
   )
+  logActivity(sql, actorId, 'approval.reset', 'approval', target.id, `Mengajukan ulang persetujuan "${taskDef.title}" pada "${row.title}"`, { runId, taskKey }, now)
+  emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
@@ -1078,6 +1145,8 @@ export function reopenTask(
   } else {
     sql.exec('UPDATE ak_workflow_runs SET updated_at = ? WHERE id = ?', now, runId)
   }
+  logActivity(sql, actorId, 'task.reopened', 'task_run', target.id, `Membuka kembali tugas "${target.title}" pada "${row.title}"`, { runId, taskKey }, now)
+  emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
@@ -1118,6 +1187,17 @@ export function reassignTask(
     )
   }
   sql.exec('UPDATE ak_workflow_runs SET updated_at = ? WHERE id = ?', now, runId)
+  notifyUsers(
+    sql,
+    expandPrincipalUserIds(sql, valid),
+    'task_assigned',
+    `Anda ditugaskan pada tugas di eksekusi "${row.title}"`,
+    `/app/runs/${runId}?task=${encodeURIComponent(taskKey)}`,
+    actorId,
+    now,
+  )
+  logActivity(sql, actorId, 'task.reassigned', 'task_run', target.id, `Mengubah penanggung jawab tugas pada "${row.title}"`, { runId, taskKey }, now)
+  emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }

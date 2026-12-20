@@ -12,6 +12,8 @@ import type {
   PageStatus,
   PageSummary,
 } from './contract'
+import { logActivity } from './activity'
+import { emitChange } from './realtime'
 import { parseRichDoc, type RichDoc } from './richtext'
 import { getMembership } from './server'
 
@@ -72,7 +74,7 @@ function canManagePage(actor: OrgMembership, scope: LibraryScope, ownerId: numbe
   return actor.orgRole !== 'guest' && ownerId === actor.userId
 }
 
-function canViewPage(actor: OrgMembership, row: { scope: LibraryScope; owner_id: number; status: PageStatus }): boolean {
+export function canViewPage(actor: OrgMembership, row: { scope: LibraryScope; owner_id: number; status: PageStatus }): boolean {
   if (actor.orgRole === 'admin') return true
   if (actor.orgRole === 'guest') return false
   if (row.scope === 'private') return row.owner_id === actor.userId
@@ -244,6 +246,8 @@ export function savePage(
       actorId,
       now,
     )
+    logActivity(sql, actorId, 'page.created', 'page', inserted.id, `Membuat halaman SOP "${input.title}"`, undefined, now)
+    emitChange(sql, { t: 'page', pageId: inserted.id })
     return { ok: true, data: mapDetail(queryPage(sql, inserted.id)!) }
   }
 
@@ -279,6 +283,7 @@ export function savePage(
       now,
     )
   }
+  emitChange(sql, { t: 'page', pageId: id })
 
   return { ok: true, data: mapDetail(queryPage(sql, id)!) }
 }
@@ -304,6 +309,8 @@ export function publishPage(sql: SqlStorage, actorId: number, id: number, now = 
     now,
     id,
   )
+  logActivity(sql, actorId, 'page.published', 'page', id, `Menerbitkan halaman SOP "${existing.title}"`, undefined, now)
+  emitChange(sql, { t: 'page', pageId: id })
   return { ok: true, data: mapDetail(queryPage(sql, id)!) }
 }
 
@@ -424,6 +431,8 @@ export function restorePageRevision(
     actorId,
     now,
   )
+  logActivity(sql, actorId, 'page.restored', 'page', pageId, `Memulihkan halaman SOP "${rev.title}" dari v${versionNo}`, { versionNo }, now)
+  emitChange(sql, { t: 'page', pageId })
 
   return { ok: true, data: mapDetail(queryPage(sql, pageId)!) }
 }

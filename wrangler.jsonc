@@ -7,5 +7,6 @@
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "AlurkerjaDb" }]
   },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "alurkerja-files" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AlurkerjaDb"] }]
 }

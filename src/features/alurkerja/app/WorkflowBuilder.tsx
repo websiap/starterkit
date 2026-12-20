@@ -6,15 +6,18 @@ import {
   ArrowDown,
   ArrowUp,
   BadgeCheck,
+  Download,
   GitBranch,
   GitCompare,
   Hand,
   Lock,
+  Paperclip,
   Play,
   Plus,
   Save,
   SlidersHorizontal,
   Trash2,
+  Upload,
   UploadCloud,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -23,7 +26,9 @@ import {
   FORM_FIELD_TYPES,
   type ApprovalMode,
   type ContentWidgetType,
+  type DataSetSummary,
   type DirectoryPayload,
+  type FileMeta,
   type FormFieldType,
   type LibraryPayload,
   type PagesListPayload,
@@ -66,6 +71,7 @@ import { request, useUnsaved } from '@/ui/shared'
 const CONTENT_LABELS: Record<ContentWidgetType, string> = {
   text: 'Teks kaya (TipTap)',
   image: 'Gambar (URL)',
+  file: 'File lampiran (R2)',
   video: 'Video (URL)',
   subtasks: 'Checklist sub-tugas',
   embed: 'Embed (YouTube/Figma/Loom/Docs)',
@@ -78,6 +84,7 @@ const FIELD_LABELS: Record<FormFieldType, string> = {
   long_text: 'Teks panjang',
   email: 'Email',
   website: 'Website (URL)',
+  file_upload: 'Unggah file (R2)',
   date: 'Tanggal',
   numbers: 'Angka',
   dropdown: 'Dropdown (Pilihan tunggal)',
@@ -229,6 +236,11 @@ export default function WorkflowBuilder() {
     enabled: Boolean(wf),
   })
   const { data: pagesList } = useQuery<PagesListPayload>({ queryKey: ['/api/alurkerja/pages'] })
+  const { data: dataSetsData } = useQuery<{ dataSets: DataSetSummary[]; canManage: boolean }>({
+    queryKey: ['/api/alurkerja/datasets'],
+  })
+  const [uploadingFileKey, setUploadingFileKey] = useState<string | null>(null)
+  const newFileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [title, setTitle] = useState('')
   const [emoji, setEmoji] = useState('')
@@ -360,6 +372,9 @@ export default function WorkflowBuilder() {
       case 'image':
         widget = { kind: 'content', type: 'image', key, label: 'Gambar', url: 'https://placehold.co/600x320', alt: '' }
         break
+      case 'file':
+        newFileInputRef.current?.click()
+        return
       case 'video':
         widget = { kind: 'content', type: 'video', key, label: 'Video', url: 'https://example.com/video.mp4' }
         break
@@ -430,6 +445,50 @@ export default function WorkflowBuilder() {
       ...t,
       widgets: t.widgets.filter((_, i) => i !== idx),
     }))
+  }
+
+  async function uploadTemplateFile(file: File, replaceIdx?: number) {
+    if (!wf || !selectedTask) return
+    const existing = replaceIdx !== undefined ? selectedTask.widgets[replaceIdx] : undefined
+    const widgetKey = existing?.key ?? makeKey('w')
+    setUploadingFileKey(widgetKey)
+    try {
+      const form = new FormData()
+      form.set('targetType', 'workflow_widget')
+      form.set('workflowId', String(wf.id))
+      form.set('taskKey', selectedTask.key)
+      form.set('widgetKey', widgetKey)
+      form.set('file', file)
+      const res = await fetch('/api/alurkerja/files', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      })
+      const data = await res.json().catch(() => ({})) as Partial<FileMeta> & { error?: string }
+      if (!res.ok || !data.id) {
+        throw new Error(data.error || 'Gagal mengunggah file.')
+      }
+      const nextWidget: WorkflowWidgetV1 = {
+        kind: 'content',
+        type: 'file',
+        key: widgetKey,
+        label: existing?.kind === 'content' ? existing.label : 'File lampiran',
+        fileId: data.id,
+        filename: data.filename,
+        contentType: data.contentType,
+        sizeBytes: data.sizeBytes,
+      }
+      if (replaceIdx !== undefined) {
+        updateWidget(selectedTask.key, replaceIdx, nextWidget)
+      } else {
+        updateTask(selectedTask.key, (t) => ({ ...t, widgets: [...t.widgets, nextWidget] }))
+      }
+      toast.success(`File "${data.filename}" berhasil diunggah.`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengunggah file.')
+    } finally {
+      setUploadingFileKey(null)
+    }
   }
 
   function addRoleSlot() {
@@ -551,6 +610,16 @@ export default function WorkflowBuilder() {
 
   return (
     <div className="space-y-6">
+      <input
+        ref={newFileInputRef}
+        type="file"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void uploadTemplateFile(f)
+        }}
+      />
       <PageHeader
         back={{ to: '/app/library', label: 'Kembali ke Pustaka' }}
         title={
@@ -1044,6 +1113,50 @@ export default function WorkflowBuilder() {
                             </div>
                           )}
 
+                          {widget.kind === 'content' && widget.type === 'file' && (
+                            <div className="space-y-2">
+                              <Input
+                                value={widget.label ?? ''}
+                                placeholder="Label file (opsional)"
+                                onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
+                              />
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
+                                  <span className="truncate font-medium">{widget.filename || `File #${widget.fileId}`}</span>
+                                  {widget.sizeBytes ? (
+                                    <span className="text-muted-foreground">({Math.max(1, Math.round(widget.sizeBytes / 1024))} KB)</span>
+                                  ) : null}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <a
+                                    href={`/api/alurkerja/files/${widget.fileId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                  >
+                                    <Download className="size-3.5" />
+                                    Unduh
+                                  </a>
+                                  <label className="inline-flex cursor-pointer items-center gap-1 rounded border bg-background px-2 py-1 hover:bg-accent">
+                                    <Upload className="size-3" />
+                                    {uploadingFileKey === widget.key ? 'Mengunggah…' : 'Ganti'}
+                                    <input
+                                      type="file"
+                                      className="hidden"
+                                      disabled={uploadingFileKey !== null}
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0]
+                                        e.target.value = ''
+                                        if (f) void uploadTemplateFile(f, wIdx)
+                                      }}
+                                    />
+                                  </label>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
                           {widget.kind === 'content' && widget.type === 'snippet' && (
                             <div className="space-y-2">
                               <Input
@@ -1184,7 +1297,100 @@ export default function WorkflowBuilder() {
                                   />
                                 )}
                               </div>
-                              {(widget.type === 'dropdown' || widget.type === 'multi_choice') && (
+                              {widget.type === 'dropdown' && (
+                                <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Label className="text-xs">Sumber opsi dropdown:</Label>
+                                    <select
+                                      aria-label="Sumber opsi dropdown"
+                                      className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                                      value={widget.dataSetLookup ? 'dataset' : 'manual'}
+                                      onChange={(e) => {
+                                        if (e.target.value === 'dataset') {
+                                          const firstDs = dataSetsData?.dataSets[0]
+                                          const firstCol = firstDs?.columns[0]
+                                          if (!firstDs || !firstCol) {
+                                            toast.error('Buat minimal satu Data Set terlebih dahulu di menu Data Set.')
+                                            return
+                                          }
+                                          updateWidget(selectedTask.key, wIdx, {
+                                            ...widget,
+                                            options: undefined,
+                                            dataSetLookup: { dataSetId: firstDs.id, columnKey: firstCol.key },
+                                          })
+                                        } else {
+                                          updateWidget(selectedTask.key, wIdx, {
+                                            ...widget,
+                                            dataSetLookup: null,
+                                            options: widget.options?.length ? widget.options : ['Opsi 1', 'Opsi 2'],
+                                          })
+                                        }
+                                      }}
+                                    >
+                                      <option value="manual">Opsi manual</option>
+                                      <option value="dataset">Lookup dari Data Set</option>
+                                    </select>
+                                  </div>
+
+                                  {widget.dataSetLookup ? (
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                      <div className="space-y-1">
+                                        <Label className="text-xs">Data Set</Label>
+                                        <select
+                                          className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                          value={widget.dataSetLookup.dataSetId}
+                                          onChange={(e) => {
+                                            const ds = dataSetsData?.dataSets.find((d) => d.id === Number(e.target.value))
+                                            if (!ds || !ds.columns[0]) return
+                                            updateWidget(selectedTask.key, wIdx, {
+                                              ...widget,
+                                              dataSetLookup: { dataSetId: ds.id, columnKey: ds.columns[0].key },
+                                            })
+                                          }}
+                                        >
+                                          {(dataSetsData?.dataSets ?? []).map((ds) => (
+                                            <option key={ds.id} value={ds.id}>{ds.name}</option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                      <div className="space-y-1">
+                                        <Label className="text-xs">Kolom referensi</Label>
+                                        <select
+                                          className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                          value={widget.dataSetLookup.columnKey}
+                                          onChange={(e) =>
+                                            updateWidget(selectedTask.key, wIdx, {
+                                              ...widget,
+                                              dataSetLookup: { ...widget.dataSetLookup!, columnKey: e.target.value },
+                                            })
+                                          }
+                                        >
+                                          {(
+                                            dataSetsData?.dataSets.find((d) => d.id === widget.dataSetLookup?.dataSetId)?.columns ?? []
+                                          ).map((col) => (
+                                            <option key={col.key} value={col.key}>{col.label}</option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">Daftar opsi (satu per baris)</Label>
+                                      <Textarea
+                                        rows={3}
+                                        value={(widget.options ?? []).join('\n')}
+                                        onChange={(e) =>
+                                          updateWidget(selectedTask.key, wIdx, {
+                                            ...widget,
+                                            options: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                              {widget.type === 'multi_choice' && (
                                 <div className="space-y-1">
                                   <Label className="text-xs">Daftar opsi (satu per baris)</Label>
                                   <Textarea

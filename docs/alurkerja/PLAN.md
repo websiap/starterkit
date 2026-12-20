@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 2 complete (`TC-06`–`TC-08` passing, browser verified at 1280px & 360px); ready for Phase 3 (Files R2, Data Sets, Realtime Collaboration & Reports), 2026-12-20. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 3 complete (`TC-09`–`TC-12` passing, browser verified at 1280px & 360px); ready for Phase 4 (MCP AI Agent integration), 2026-12-21. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -53,16 +53,16 @@ Exit: branching SOPs, multi-stage approvals, and versioned SOP Pages work end-to
 
 ### 3. Files (R2), Data Sets, Collaboration & Reports
 
-Plugin: `src/features/alurkerja/`.
+Plugin: `src/features/alurkerja/`. Detailed contract: [`phases/F3-files-datasets-collab-reports.md`](phases/F3-files-datasets-collab-reports.md).
 
-- [ ] R2 bucket `FILES` setup + `upload` routes for `file` widget & `file_upload` field + authorized download + `backupNote` + `userDeleted` cleanup.
-- [ ] Data Sets (`ak_data_sets`, `ak_data_set_rows`): column editor, CSV/TSV import/export (`PasteImport` / `CopyTsv`), Dropdown lookup binding.
-- [ ] Comments (`ak_comments`), in-app notifications (`ak_notifications`), realtime WebSocket Hibernation (`tag: 'alurkerja'`, `afterWrite` broadcast only).
-- [ ] Global search (`⌘+K`) fed via `client.ts` `commands` / `search`.
-- [ ] Reports table (`ListSpec` + `DataTable` on indexed run columns + `ak_task_assignees` filter + custom `values_json` display columns), Saved Views (`ak_saved_views`), CSV export.
-- [ ] Append-only Activity Log (`ak_activity_log`) + admin view.
+- [x] R2 bucket `FILES` setup + `upload` routes for `file` widget & `file_upload` field + authorized download + `backupNote` + `userDeleted` cleanup.
+- [x] Data Sets (`ak_data_sets`, `ak_data_set_rows`): column editor, CSV/TSV import/export (`PasteImport` / `CopyTsv`), Dropdown lookup binding.
+- [x] Comments (`ak_comments`), in-app notifications (`ak_notifications`), realtime WebSocket Hibernation (`tag: 'alurkerja'`, `afterWrite` broadcast only).
+- [x] Global search (`⌘+K`) fed via `client.ts` `commands` / `search`.
+- [x] Reports table (`ListSpec` + `DataTable` on indexed run columns + `ak_task_assignees` filter + custom `values_json` display columns), Saved Views (`ak_saved_views`), CSV export.
+- [x] Append-only Activity Log (`ak_activity_log`) + admin view.
 
-Exit: full operational suite with files, Data Sets, live comments, search, saved reports, and audit trail. Tests: `TC-09`, `TC-10`, `TC-11`, `TC-12`.
+Exit: full operational suite with files, Data Sets, live comments, search, saved reports, and audit trail. Tests: `TC-09`, `TC-10`, `TC-11`, `TC-12` (passing).
 
 ### 4. MCP (AI Agent integration)
 
@@ -117,3 +117,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-20: refined `SPEC.md`, `PLAN.md`, `spec-interactive.html`, wrote `phases/F1-mvp-core.md`, and hardened Phase 0 (DO membership cache, `afterWrite` role sync, `client.ts` `session`/`roleLabel`/`navVisible`/`logout` hiding `/app/mcp` from `guest`) (`cdfcaf02d2`).
 - 2026-12-20: completed Phase 1 (`alurkerja_0002_workflows`, pure-TS TipTap JSON validator, timezone dynamic due dates, Library/Folder CRUD, Workflow Builder v1, Draft→Publish, Runner + Stop Task + Reopen + `ak_task_assignees`, `/app` = `Tugas Saya`; `TC-02`–`TC-05` passing, Worker 291 KB gzipped, desktop 1280px & mobile 360px verified) (`b16d867596`).
 - 2026-12-20: completed Phase 2 (`alurkerja_0003_phase2`, pure-TS Conditional Logic JSON AST + visual `Logika` tab, Compare with published diff, `table` field via `LineEditor`, `snippet` widget, `page` widget, task permissions, `single`/`sequential`/`parallel` approvals with append-only `ak_approvals`, and versioned SOP Pages `/app/pages`; `TC-06`–`TC-08` passing, Worker 299 KB gzipped, desktop 1280px & mobile 360px verified).
+- 2026-12-21: completed Phase 3 (`alurkerja_0004_phase3`, private R2 `FILES` uploads/downloads/`backupNote`/`userDeleted`, Data Sets with `PasteImport`/`CopyTsv` & DO-cached Dropdown lookup, Comments + Notifications + WebSocket Hibernation `tag: 'alurkerja'` + `NotificationBell`, Global Search `⌘+K`, Reports `ListSpec` + `DataTable` + Saved Views + CSV export, append-only Activity Log `/admin/activity`; `TC-09`–`TC-12` passing, Worker 319 KB gzipped, desktop 1280px & mobile 360px verified).

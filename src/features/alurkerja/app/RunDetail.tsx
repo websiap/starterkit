@@ -9,11 +9,15 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  Download,
   ExternalLink,
   FileText,
   Hand,
+  Paperclip,
   RotateCcw,
   Save,
+  Trash2,
+  Upload,
   Users,
   X,
   XCircle,
@@ -22,6 +26,8 @@ import { toast } from 'sonner'
 import { LOCALE } from '@/locale'
 import type {
   DirectoryPayload,
+  FileFieldValue,
+  FileMeta,
   PrincipalRef,
   RunDetail,
   RunFieldValue,
@@ -30,6 +36,7 @@ import type {
   TableRowValue,
 } from '@/features/alurkerja/contract'
 import { evaluateLogic, interpolateSnippet } from '@/features/alurkerja/logic'
+import { CommentsPanel } from './CommentsPanel'
 import { RichView } from './RichText'
 import { LineEditor, type LineColumn, type LineRow } from '@/ui/line-editor/LineEditor'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -155,6 +162,7 @@ export default function RunDetailPage() {
   const [actingTask, setActingTask] = useState(false)
   const [approvalNote, setApprovalNote] = useState('')
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({})
+  const [uploadingFieldKey, setUploadingFieldKey] = useState<string | null>(null)
 
   const valuesDirty = dirtyKeys.size > 0
   useUnsaved(valuesDirty || approvalNote.trim().length > 0, savingValues || actingTask)
@@ -212,6 +220,52 @@ export default function RunDetailPage() {
       next.add(key)
       return next
     })
+  }
+
+  async function uploadRunFieldFile(widgetKey: string, file: File) {
+    if (!run || !activeTaskRun) return
+    setUploadingFieldKey(widgetKey)
+    try {
+      const form = new FormData()
+      form.set('targetType', 'run_field')
+      form.set('runId', String(run.id))
+      form.set('taskKey', activeTaskRun.taskKey)
+      form.set('widgetKey', widgetKey)
+      form.set('file', file)
+      const res = await fetch('/api/alurkerja/files', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      })
+      const data = await res.json().catch(() => ({})) as Partial<FileMeta> & { error?: string }
+      if (!res.ok || !data.id) {
+        throw new Error(data.error || 'Gagal mengunggah file.')
+      }
+      const nextVal: FileFieldValue = {
+        fileId: data.id,
+        filename: data.filename!,
+        contentType: data.contentType!,
+        sizeBytes: data.sizeBytes!,
+      }
+      setDraftValues((prev) => ({ ...prev, [widgetKey]: nextVal }))
+      void qc.invalidateQueries({ queryKey: [runUrl] })
+      toast.success(`File "${data.filename}" berhasil diunggah.`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengunggah file.')
+    } finally {
+      setUploadingFieldKey(null)
+    }
+  }
+
+  async function removeRunFieldFile(widgetKey: string, fileId: number) {
+    try {
+      await request(`/api/alurkerja/files/${fileId}`, 'DELETE')
+      setDraftValues((prev) => ({ ...prev, [widgetKey]: null }))
+      void qc.invalidateQueries({ queryKey: [runUrl] })
+      toast.success('File dihapus.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghapus file.')
+    }
   }
 
   async function saveValues(silent = false): Promise<boolean> {
@@ -618,6 +672,28 @@ export default function RunDetailPage() {
                         </figure>
                       )
                     }
+                    if (widget.type === 'file') {
+                      return (
+                        <div key={widget.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-4 py-3 text-sm">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Paperclip className="size-4 shrink-0 text-primary" />
+                            <div className="min-w-0">
+                              <div className="truncate font-medium">{widget.label || widget.filename || `File #${widget.fileId}`}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {widget.filename || `File #${widget.fileId}`}
+                                {widget.sizeBytes ? ` · ${Math.max(1, Math.round(widget.sizeBytes / 1024))} KB` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <Button asChild size="sm" variant="outline">
+                            <a href={`/api/alurkerja/files/${widget.fileId}`} target="_blank" rel="noopener noreferrer">
+                              <Download className="size-3.5" />
+                              Unduh
+                            </a>
+                          </Button>
+                        </div>
+                      )
+                    }
                     if (widget.type === 'video') {
                       return (
                         <div key={widget.key} className="space-y-1.5">
@@ -724,11 +800,66 @@ export default function RunDetailPage() {
                           onChange={(e) => setFieldValue(widget.key, e.target.value || null)}
                         >
                           <option value="">Pilih...</option>
-                          {(widget.options ?? []).map((opt) => (
+                          {(widget.dataSetLookup ? (run.lookupOptions?.[widget.key] ?? []) : (widget.options ?? [])).map((opt) => (
                             <option key={opt} value={opt}>{opt}</option>
                           ))}
                         </select>
                       )}
+
+                      {widget.type === 'file_upload' && (() => {
+                        const fileVal = val && typeof val === 'object' && !Array.isArray(val) && 'fileId' in val
+                          ? (val as FileFieldValue)
+                          : null
+                        return (
+                          <div className="space-y-2 rounded-lg border bg-background p-3">
+                            {fileVal ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <Paperclip className="size-4 shrink-0 text-primary" />
+                                  <span className="truncate font-medium">{fileVal.filename}</span>
+                                  <span className="text-xs text-muted-foreground">
+                                    ({Math.max(1, Math.round(fileVal.sizeBytes / 1024))} KB)
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <Button asChild size="sm" variant="outline" className="h-7 text-xs">
+                                    <a href={`/api/alurkerja/files/${fileVal.fileId}`} target="_blank" rel="noopener noreferrer">
+                                      <Download className="size-3.5" />
+                                      Unduh
+                                    </a>
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-xs text-destructive"
+                                    onClick={() => void removeRunFieldFile(widget.key, fileVal.fileId)}
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                    Hapus
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed py-4 text-xs text-muted-foreground hover:bg-muted/40">
+                                <Upload className="size-4" />
+                                <span>{uploadingFieldKey === widget.key ? 'Mengunggah file…' : 'Pilih file untuk diunggah ke R2'}</span>
+                                <input
+                                  id={fieldId}
+                                  type="file"
+                                  className="hidden"
+                                  disabled={uploadingFieldKey !== null}
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0]
+                                    e.target.value = ''
+                                    if (f) void uploadRunFieldFile(widget.key, f)
+                                  }}
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )
+                      })()}
 
                       {widget.type === 'multi_choice' && (
                         <div className="space-y-1.5 rounded-lg border p-3">
@@ -862,12 +993,16 @@ export default function RunDetailPage() {
                   </div>
                 )}
               </div>
+
+              <CommentsPanel entityType="task_run" entityId={activeTaskRun.id} title="Komentar Tugas" compact />
             </>
           ) : (
             <p className="py-12 text-center text-sm text-muted-foreground">Tidak ada tugas yang tampil pada eksekusi ini.</p>
           )}
         </section>
       </div>
+
+      <CommentsPanel entityType="run" entityId={run.id} title="Diskusi Eksekusi" />
 
       <FormSheet
         open={assigneeSheetOpen}

@@ -24,6 +24,7 @@ import type {
   PagesListPayload,
 } from '@/features/alurkerja/contract'
 import { richFromText, type RichDoc } from '@/features/alurkerja/richtext'
+import { CommentsPanel } from './CommentsPanel'
 import { RichEditor, RichView } from './RichText'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -454,7 +455,10 @@ export default function Pages() {
                     </div>
                   </div>
                 ) : (
-                  <RichView doc={activePage.content} />
+                  <div className="space-y-6">
+                    <RichView doc={activePage.content} />
+                    <CommentsPanel entityType="page" entityId={activePage.id} title="Diskusi Halaman SOP" compact />
+                  </div>
                 )}
               </>
             )}

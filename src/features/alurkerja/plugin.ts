@@ -1,6 +1,12 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { sessionHash } from '@/features/auth/server'
+import type { ListState } from '@/features/list/contract'
 import type {
   ApprovalDecisionInput,
+  CommentEntityType,
+  CommentInput,
+  DataSetInput,
+  FileUploadTarget,
   FolderInput,
   GroupInput,
   LibraryScope,
@@ -8,6 +14,7 @@ import type {
   PageSaveInput,
   PrincipalRef,
   RunStatus,
+  SavedViewInput,
   StandaloneTaskInput,
   StartRunInput,
   UpdateRunValuesInput,
@@ -17,6 +24,13 @@ import * as alurkerja from './server'
 import * as workflows from './workflows'
 import * as runs from './runs'
 import * as pages from './pages'
+import * as files from './files'
+import * as datasets from './datasets'
+import * as collab from './collab'
+import * as reports from './reports'
+import * as activity from './activity'
+import * as realtime from './realtime'
+import { deleteUserR2Files } from './uploads'
 
 const plugin = definePlugin({
   name: 'alurkerja',
@@ -189,6 +203,95 @@ const plugin = definePlugin({
     UNIQUE(page_id, version_no)
   );`,
     },
+    {
+      name: 'alurkerja_0004_phase3',
+      sql: `CREATE TABLE ak_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    r2_key TEXT NOT NULL UNIQUE CHECK(length(r2_key) BETWEEN 1 AND 300),
+    owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    workflow_id INTEGER REFERENCES ak_workflows(id) ON DELETE CASCADE,
+    run_id INTEGER REFERENCES ak_workflow_runs(id) ON DELETE CASCADE,
+    task_key TEXT CHECK(task_key IS NULL OR length(task_key) BETWEEN 1 AND 64),
+    widget_key TEXT CHECK(widget_key IS NULL OR length(widget_key) BETWEEN 1 AND 64),
+    filename TEXT NOT NULL CHECK(length(filename) BETWEEN 1 AND 200),
+    content_type TEXT NOT NULL CHECK(length(content_type) BETWEEN 1 AND 120),
+    size_bytes INTEGER NOT NULL CHECK(size_bytes >= 1),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_files_run ON ak_files(run_id, widget_key);
+  CREATE INDEX ak_files_workflow ON ak_files(workflow_id, widget_key);
+  CREATE INDEX ak_files_owner ON ak_files(owner_id);
+
+  CREATE TABLE ak_data_sets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(name) BETWEEN 1 AND 120),
+    description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 500),
+    columns_json TEXT NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE ak_data_set_rows (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data_set_id INTEGER NOT NULL REFERENCES ak_data_sets(id) ON DELETE CASCADE,
+    data_json TEXT NOT NULL,
+    search_text TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_data_set_rows_ds ON ak_data_set_rows(data_set_id, position, id);
+
+  CREATE TABLE ak_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL CHECK(entity_type IN ('run', 'task_run', 'page')),
+    entity_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER
+  );
+  CREATE INDEX ak_comments_entity ON ak_comments(entity_type, entity_id, created_at);
+
+  CREATE TABLE ak_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(length(kind) BETWEEN 1 AND 40),
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 240),
+    href TEXT NOT NULL DEFAULT '' CHECK(length(href) <= 300),
+    read_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_notifications_user ON ak_notifications(user_id, read_at, created_at DESC);
+
+  CREATE TABLE ak_saved_views (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL CHECK(scope IN ('org', 'private')),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    query_string TEXT NOT NULL DEFAULT '' CHECK(length(query_string) <= 2000),
+    columns_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_saved_views_scope ON ak_saved_views(scope, owner_id);
+
+  CREATE TABLE ak_activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor_label TEXT NOT NULL CHECK(length(actor_label) BETWEEN 1 AND 160),
+    action TEXT NOT NULL CHECK(length(action) BETWEEN 1 AND 80),
+    entity_type TEXT NOT NULL CHECK(length(entity_type) BETWEEN 1 AND 40),
+    entity_id INTEGER,
+    summary TEXT NOT NULL CHECK(length(summary) BETWEEN 1 AND 400),
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_activity_log_created ON ak_activity_log(created_at DESC, id DESC);
+  CREATE INDEX ak_activity_log_entity ON ak_activity_log(entity_type, entity_id);
+  CREATE INDEX ak_activity_log_action ON ak_activity_log(action);`,
+    },
   ],
   rpc: {
     // Phase 0: Org roles & groups
@@ -257,8 +360,93 @@ const plugin = definePlugin({
       pages.listPageRevisions(sql, actorId, pageId)),
     alurkerjaRestorePageRevision: write(({ sql }: RpcContext, actorId: number, pageId: number, versionNo: number, now?: number) =>
       pages.restorePageRevision(sql, actorId, pageId, versionNo, now)),
+
+    // Phase 3: Files (R2 metadata & access)
+    alurkerjaPrepareFileUpload: read(({ sql }: RpcContext, actorId: number, target: FileUploadTarget) =>
+      files.prepareFileUpload(sql, actorId, target)),
+    alurkerjaRecordUploadedFile: write(({ sql }: RpcContext, actorId: number, target: FileUploadTarget, meta: { r2Key: string; filename: string; contentType: string; sizeBytes: number }, now?: number) =>
+      files.recordUploadedFile(sql, actorId, target, meta, now)),
+    alurkerjaGetFileAccess: read(({ sql }: RpcContext, actorId: number, fileId: number) =>
+      files.getFileAccess(sql, actorId, fileId)),
+    alurkerjaDeleteFile: write(({ sql }: RpcContext, actorId: number, fileId: number, now?: number) =>
+      files.deleteFile(sql, actorId, fileId, now)),
+    alurkerjaCleanupDeletedUserFiles: write(({ sql }: RpcContext, userId: number) =>
+      files.cleanupDeletedUserFiles(sql, userId)),
+
+    // Phase 3: Data Sets
+    alurkerjaListDataSets: read(({ sql }: RpcContext, actorId: number) =>
+      datasets.listDataSets(sql, actorId)),
+    alurkerjaGetDataSet: read(({ sql }: RpcContext, actorId: number, id: number, options?: { search?: string; limit?: number }) =>
+      datasets.getDataSet(sql, actorId, id, options)),
+    alurkerjaSaveDataSet: write(({ sql }: RpcContext, actorId: number, input: DataSetInput, id?: number, now?: number) =>
+      datasets.saveDataSet(sql, actorId, input, id, now)),
+    alurkerjaDeleteDataSet: write(({ sql }: RpcContext, actorId: number, id: number, now?: number) =>
+      datasets.deleteDataSet(sql, actorId, id, now)),
+    alurkerjaSaveDataSetRow: write(({ sql }: RpcContext, actorId: number, dataSetId: number, rawData: Record<string, unknown>, rowId?: number, now?: number) =>
+      datasets.saveDataSetRow(sql, actorId, dataSetId, rawData, rowId, now)),
+    alurkerjaDeleteDataSetRow: write(({ sql }: RpcContext, actorId: number, dataSetId: number, rowId: number, now?: number) =>
+      datasets.deleteDataSetRow(sql, actorId, dataSetId, rowId, now)),
+    alurkerjaPreviewDataSetImport: read(({ sql }: RpcContext, actorId: number, dataSetId: number, records: Record<string, unknown>[]) =>
+      datasets.previewDataSetImport(sql, actorId, dataSetId, records)),
+    alurkerjaCommitDataSetImport: write(({ sql }: RpcContext, actorId: number, dataSetId: number, records: Record<string, unknown>[], now?: number) =>
+      datasets.commitDataSetImport(sql, actorId, dataSetId, records, now)),
+
+    // Phase 3: Comments, Notifications & Global Search
+    alurkerjaListComments: read(({ sql }: RpcContext, actorId: number, entityType: CommentEntityType, entityId: number) =>
+      collab.listComments(sql, actorId, entityType, entityId)),
+    alurkerjaAddComment: write(({ sql }: RpcContext, actorId: number, input: CommentInput, now?: number) =>
+      collab.addComment(sql, actorId, input, now)),
+    alurkerjaDeleteComment: write(({ sql }: RpcContext, actorId: number, commentId: number, now?: number) =>
+      collab.deleteComment(sql, actorId, commentId, now)),
+    alurkerjaListNotifications: read(({ sql }: RpcContext, actorId: number) =>
+      collab.listNotifications(sql, actorId)),
+    alurkerjaMarkNotificationsRead: write(({ sql }: RpcContext, actorId: number, notificationId?: number, now?: number) =>
+      collab.markNotificationsRead(sql, actorId, notificationId, now)),
+    alurkerjaGlobalSearch: read(({ sql }: RpcContext, actorId: number, query: string) =>
+      collab.globalSearch(sql, actorId, query)),
+
+    // Phase 3: Reports, Saved Views & Activity Log
+    alurkerjaListReportRuns: read(({ sql }: RpcContext, actorId: number, state: ListState, extra: reports.ReportExtra, now?: number) =>
+      reports.listReportRuns(sql, actorId, state, extra, now)),
+    alurkerjaExportReportRuns: read(({ sql }: RpcContext, actorId: number, state: ListState, extra: reports.ReportExtra, now?: number) =>
+      reports.exportReportRuns(sql, actorId, state, extra, now)),
+    alurkerjaGetWorkflowReportFields: read(({ sql }: RpcContext, actorId: number, workflowId: number) =>
+      reports.getWorkflowReportFields(sql, actorId, workflowId)),
+    alurkerjaListSavedViews: read(({ sql }: RpcContext, actorId: number) =>
+      reports.listSavedViews(sql, actorId)),
+    alurkerjaSaveSavedView: write(({ sql }: RpcContext, actorId: number, input: SavedViewInput, id?: number, now?: number) =>
+      reports.saveSavedView(sql, actorId, input, id, now)),
+    alurkerjaDeleteSavedView: write(({ sql }: RpcContext, actorId: number, id: number, now?: number) =>
+      reports.deleteSavedView(sql, actorId, id, now)),
+    alurkerjaListActivityLog: read(({ sql }: RpcContext, state: ListState) =>
+      activity.listActivityLog(sql, state)),
   },
-  afterWrite: ({ sql }, method, result) => alurkerja.syncAfterWrite(sql, method, result),
+  // WebSocket Hibernation hooks: auto-respond to 'ping' and never write inside socket handlers.
+  init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
+  fetch: async ({ state, sql }, request) => {
+    if (!request?.url || new URL(request.url).pathname !== realtime.LIVE_PATH) return null
+    return realtime.connect(state, sql, await sessionHash(request.headers.get('X-Session-Token')))
+  },
+  webSocketMessage: ({ sql }, socket) => realtime.receive(sql, socket),
+  webSocketClose: (_ctx, socket, code) => {
+    try {
+      socket.close(code === 1005 || code === 1006 ? 1000 : code)
+    } catch {
+      // ignore
+    }
+  },
+  webSocketError: (_ctx, socket) => {
+    try {
+      socket.close(1011, 'Koneksi berakhir')
+    } catch {
+      // ignore
+    }
+  },
+  afterWrite: ({ sql, state }, method, result) => {
+    alurkerja.syncAfterWrite(sql, method, result)
+    realtime.flush(state, sql, !method.startsWith('alurkerja'))
+  },
+  userDeleted: (env, userId) => deleteUserR2Files(env, userId),
 })
 
 export default plugin

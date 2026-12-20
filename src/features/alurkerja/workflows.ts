@@ -14,6 +14,8 @@ import {
   type WorkflowSchemaV1,
   type WorkflowSummary,
 } from './contract'
+import { logActivity } from './activity'
+import { emitChange } from './realtime'
 import { getMembership } from './server'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
@@ -101,13 +103,13 @@ function mapWorkflowDetail(row: WorkflowRow): WorkflowDetail {
   }
 }
 
-function canManageScope(actor: OrgMembership, scope: LibraryScope, ownerId: number): boolean {
+export function canManageScope(actor: OrgMembership, scope: LibraryScope, ownerId: number): boolean {
   if (actor.orgRole === 'admin') return true
   if (scope === 'org') return actor.orgRole === 'builder'
   return actor.orgRole !== 'guest' && ownerId === actor.userId
 }
 
-function canViewWorkflow(actor: OrgMembership, row: { scope: LibraryScope; owner_id: number; published_version_id: number | null }): boolean {
+export function canViewWorkflow(actor: OrgMembership, row: { scope: LibraryScope; owner_id: number; published_version_id: number | null }): boolean {
   if (actor.orgRole === 'admin') return true
   if (actor.orgRole === 'guest') return false
   if (row.scope === 'private') return row.owner_id === actor.userId
@@ -381,6 +383,8 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
       now,
     ).one()
     const created = queryWorkflowRow(sql, inserted.id)!
+    logActivity(sql, actorId, 'workflow.created', 'workflow', inserted.id, `Membuat alur kerja "${input.title}"`, undefined, now)
+    emitChange(sql, { t: 'library' })
     return { ok: true, data: mapWorkflowDetail(created) }
   }
 
@@ -397,6 +401,7 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
     now,
     id,
   )
+  emitChange(sql, { t: 'library' })
   return { ok: true, data: mapWorkflowDetail(queryWorkflowRow(sql, id)!) }
 }
 
@@ -414,12 +419,24 @@ export function archiveWorkflow(sql: SqlStorage, actorId: number, id: number, ar
     return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengarsipkan alur kerja organisasi.' }
   }
 
+  const now = Date.now()
   sql.exec(
     'UPDATE ak_workflows SET status = ?, updated_at = ? WHERE id = ?',
     archived ? 'archived' : 'active',
-    Date.now(),
+    now,
     id,
   )
+  logActivity(
+    sql,
+    actorId,
+    archived ? 'workflow.archived' : 'workflow.unarchived',
+    'workflow',
+    id,
+    archived ? `Mengarsipkan alur kerja "${existing.title}"` : `Memulihkan alur kerja "${existing.title}"`,
+    undefined,
+    now,
+  )
+  emitChange(sql, { t: 'library' })
   return { ok: true, data: mapWorkflowSummary(queryWorkflowRow(sql, id)!) }
 }
 
@@ -474,6 +491,17 @@ export function publishWorkflow(sql: SqlStorage, actorId: number, id: number): R
     now,
     id,
   )
+  logActivity(
+    sql,
+    actorId,
+    'workflow.published',
+    'workflow',
+    id,
+    `Menerbitkan alur kerja "${existing.title}" v${nextVersionNo}`,
+    { versionNo: nextVersionNo },
+    now,
+  )
+  emitChange(sql, { t: 'library' })
 
   return { ok: true, data: mapWorkflowDetail(queryWorkflowRow(sql, id)!) }
 }

@@ -43,7 +43,7 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle>Peran &amp; Grup</CardTitle>
@@ -63,6 +63,17 @@ export default function Dashboard() {
           <CardFooter>
             <Button asChild variant="outline">
               <Link to="/admin/users">Kelola pengguna<ArrowRight /></Link>
+            </Button>
+          </CardFooter>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Log Aktivitas</CardTitle>
+            <CardDescription>Pantau jejak audit append-only untuk seluruh eksekusi, persetujuan, file, dan Data Set.</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild variant="outline">
+              <Link to="/admin/activity">Lihat log aktivitas<ArrowRight /></Link>
             </Button>
           </CardFooter>
         </Card>

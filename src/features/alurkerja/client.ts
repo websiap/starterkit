@@ -1,8 +1,34 @@
-import { CheckSquare, FileText, FolderKanban, LayoutDashboard, PlayCircle, ShieldCheck } from 'lucide-react'
-import { ORG_ROLE_LABELS, type OrgMembership } from './contract'
+import {
+  BarChart3,
+  CheckSquare,
+  Database,
+  FileText,
+  FolderKanban,
+  History,
+  LayoutDashboard,
+  PlayCircle,
+  ShieldCheck,
+} from 'lucide-react'
+import { ORG_ROLE_LABELS, type GlobalSearchPayload, type OrgMembership } from './contract'
+import NotificationBell from './app/NotificationBell'
+import R2BackupNote from './app/R2BackupNote'
 import { defineClient } from '@/ui/pages'
+import { request } from '@/ui/shared'
 
-const GUEST_HIDDEN_PATHS = new Set(['/app/mcp', '/app/library', '/app/pages'])
+const GUEST_HIDDEN_PATHS = new Set([
+  '/app/mcp',
+  '/app/library',
+  '/app/pages',
+  '/app/datasets',
+  '/app/reports',
+])
+
+const SEARCH_META = {
+  workflow: { group: 'Alur Kerja', icon: FolderKanban },
+  page: { group: 'Halaman SOP', icon: FileText },
+  run: { group: 'Eksekusi', icon: PlayCircle },
+  dataset: { group: 'Data Set', icon: Database },
+} as const
 
 let currentMembership: OrgMembership | null = null
 
@@ -21,9 +47,38 @@ export default defineClient({
     { area: 'app', path: '/app/library', label: 'Pustaka', icon: FolderKanban, order: 10 },
     { area: 'app', path: '/app/pages', label: 'Halaman SOP', icon: FileText, order: 15 },
     { area: 'app', path: '/app/runs', label: 'Eksekusi', icon: PlayCircle, order: 20 },
+    { area: 'app', path: '/app/datasets', label: 'Data Set', icon: Database, order: 25 },
+    { area: 'app', path: '/app/reports', label: 'Laporan', icon: BarChart3, order: 30 },
     { area: 'admin', path: '/admin', label: 'Ringkasan', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/org', label: 'Peran & Grup', icon: ShieldCheck, order: 15 },
+    { area: 'admin', path: '/admin/activity', label: 'Log Aktivitas', icon: History, order: 20 },
   ],
+  header: {
+    app: NotificationBell,
+  },
+  backupNote: R2BackupNote,
+  commands: [
+    { id: 'alurkerja.mywork', area: 'app', label: 'Buka Tugas Saya', keywords: ['tugas', 'checklist'], icon: CheckSquare, href: '/app' },
+    { id: 'alurkerja.library', area: 'app', label: 'Buka Pustaka Alur Kerja', keywords: ['workflow', 'sop', 'template'], icon: FolderKanban, href: '/app/library' },
+    { id: 'alurkerja.pages', area: 'app', label: 'Buka Halaman SOP', keywords: ['dokumen', 'kebijakan', 'page'], icon: FileText, href: '/app/pages' },
+    { id: 'alurkerja.datasets', area: 'app', label: 'Buka Data Set', keywords: ['tabel', 'csv', 'lookup'], icon: Database, href: '/app/datasets' },
+    { id: 'alurkerja.reports', area: 'app', label: 'Buka Laporan & Ekspor CSV', keywords: ['laporan', 'report', 'csv'], icon: BarChart3, href: '/app/reports' },
+    { id: 'alurkerja.activity', area: 'admin', label: 'Buka Log Aktivitas', keywords: ['audit', 'log'], icon: History, href: '/admin/activity', role: 'admin' },
+  ],
+  search: async (query) => {
+    const res = await request<GlobalSearchPayload>(`/api/alurkerja/search?${new URLSearchParams({ q: query })}`)
+    return res.items.map((item) => {
+      const meta = SEARCH_META[item.kind]
+      return {
+        id: item.id,
+        label: item.label,
+        description: item.description,
+        group: meta.group,
+        href: item.href,
+        icon: meta.icon,
+      }
+    })
+  },
   async session(user) {
     if (!user) {
       currentMembership = null

@@ -78,7 +78,7 @@ export type RoleSlot = {
   defaultAssignee?: PrincipalRef | null
 }
 
-export const CONTENT_WIDGET_TYPES = ['text', 'image', 'video', 'subtasks', 'embed', 'snippet', 'page'] as const
+export const CONTENT_WIDGET_TYPES = ['text', 'image', 'file', 'video', 'subtasks', 'embed', 'snippet', 'page'] as const
 export type ContentWidgetType = (typeof CONTENT_WIDGET_TYPES)[number]
 
 export const FORM_FIELD_TYPES = [
@@ -86,6 +86,7 @@ export const FORM_FIELD_TYPES = [
   'long_text',
   'email',
   'website',
+  'file_upload',
   'date',
   'numbers',
   'dropdown',
@@ -95,6 +96,18 @@ export const FORM_FIELD_TYPES = [
   'hidden',
 ] as const
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number]
+
+export type FileFieldValue = {
+  fileId: number
+  filename: string
+  contentType: string
+  sizeBytes: number
+}
+
+export type DataSetLookupRef = {
+  dataSetId: number
+  columnKey: string
+}
 
 export type SubtaskItem = {
   key: string
@@ -112,6 +125,7 @@ export type TableRowValue = Record<string, string | number>
 export type ContentWidgetV1 =
   | { kind: 'content'; type: 'text'; key: string; label?: string; doc: RichDoc }
   | { kind: 'content'; type: 'image'; key: string; label?: string; url: string; alt?: string }
+  | { kind: 'content'; type: 'file'; key: string; label?: string; fileId: number; filename?: string; contentType?: string; sizeBytes?: number }
   | { kind: 'content'; type: 'video'; key: string; label?: string; url: string }
   | { kind: 'content'; type: 'subtasks'; key: string; label?: string; items: SubtaskItem[] }
   | { kind: 'content'; type: 'embed'; key: string; label?: string; url: string }
@@ -127,6 +141,7 @@ export type FormFieldWidgetV1 = {
   placeholder?: string
   helpText?: string
   options?: string[]
+  dataSetLookup?: DataSetLookupRef | null
   columns?: TableColumnDef[]
   defaultValue?: string
 }
@@ -272,7 +287,7 @@ export type LibraryPayload = {
 export type RunStatus = 'active' | 'completed' | 'archived'
 export type TaskRunStatus = 'pending' | 'completed' | 'approved' | 'rejected'
 
-export type RunFieldValue = string | number | string[] | TableRowValue[] | null
+export type RunFieldValue = string | number | string[] | TableRowValue[] | FileFieldValue | null
 export type RunValues = Record<string, RunFieldValue>
 
 export type StartRunInput = {
@@ -335,6 +350,7 @@ export type RunDetail = RunSummary & {
   approvals: ApprovalRecord[]
   hiddenFields: string[]
   linkedPages: Record<string, LinkedPagePreview>
+  lookupOptions: Record<string, string[]>
   timezone: string
 }
 
@@ -821,8 +837,29 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
         const helpText = typeof w.helpText === 'string' ? w.helpText.trim().slice(0, 400) : undefined
         const defaultValue = typeof w.defaultValue === 'string' ? w.defaultValue.slice(0, 1000) : undefined
         let options: string[] | undefined
+        let dataSetLookup: DataSetLookupRef | undefined
         let columns: TableColumnDef[] | undefined
-        if (type === 'dropdown' || type === 'multi_choice') {
+        if (type === 'dropdown') {
+          if (w.dataSetLookup && typeof w.dataSetLookup === 'object' && !Array.isArray(w.dataSetLookup)) {
+            const lk = w.dataSetLookup as Record<string, unknown>
+            const dsId = typeof lk.dataSetId === 'number' && Number.isSafeInteger(lk.dataSetId) && lk.dataSetId > 0 ? lk.dataSetId : null
+            const colKey = typeof lk.columnKey === 'string' ? lk.columnKey.trim() : ''
+            if (!dsId || !FIELD_KEY_RE.test(colKey)) {
+              return { ok: false, error: 'Referensi Data Set pada dropdown tidak valid.' }
+            }
+            dataSetLookup = { dataSetId: dsId, columnKey: colKey }
+          }
+          if (Array.isArray(w.options)) {
+            options = w.options
+              .filter((opt): opt is string => typeof opt === 'string')
+              .map((opt) => opt.trim())
+              .filter(Boolean)
+              .slice(0, 200)
+          }
+          if (!dataSetLookup && (!options || !options.length)) {
+            return { ok: false, error: 'Tambahkan minimal satu opsi atau pilih Data Set pada dropdown.' }
+          }
+        } else if (type === 'multi_choice') {
           if (!Array.isArray(w.options)) {
             return { ok: false, error: 'Field pilihan membutuhkan daftar opsi.' }
           }
@@ -865,7 +902,8 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           ...(required ? { required: true } : {}),
           ...(placeholder ? { placeholder } : {}),
           ...(helpText ? { helpText } : {}),
-          ...(options ? { options } : {}),
+          ...(options && options.length ? { options } : {}),
+          ...(dataSetLookup ? { dataSetLookup } : {}),
           ...(columns ? { columns } : {}),
           ...(defaultValue !== undefined ? { defaultValue } : {}),
         })
@@ -890,6 +928,22 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           if (!url) return { ok: false, error: 'URL gambar harus berupa tautan http(s) yang valid.' }
           const alt = typeof w.alt === 'string' ? w.alt.trim().slice(0, 200) : undefined
           widgets.push({ kind: 'content', type: 'image', key, ...(label ? { label } : {}), url, ...(alt ? { alt } : {}) })
+        } else if (type === 'file') {
+          const fileId = typeof w.fileId === 'number' && Number.isSafeInteger(w.fileId) && w.fileId > 0 ? w.fileId : null
+          if (!fileId) return { ok: false, error: 'Unggah file terlebih dahulu untuk widget file.' }
+          const filename = typeof w.filename === 'string' && w.filename.trim() ? w.filename.trim().slice(0, 200) : undefined
+          const contentType = typeof w.contentType === 'string' && w.contentType.trim() ? w.contentType.trim().slice(0, 120) : undefined
+          const sizeBytes = typeof w.sizeBytes === 'number' && Number.isSafeInteger(w.sizeBytes) && w.sizeBytes > 0 ? w.sizeBytes : undefined
+          widgets.push({
+            kind: 'content',
+            type: 'file',
+            key,
+            ...(label ? { label } : {}),
+            fileId,
+            ...(filename ? { filename } : {}),
+            ...(contentType ? { contentType } : {}),
+            ...(sizeBytes ? { sizeBytes } : {}),
+          })
         } else if (type === 'video') {
           const url = safeHttpUrl(w.url)
           if (!url) return { ok: false, error: 'URL video harus berupa tautan http(s) yang valid.' }
@@ -1147,6 +1201,20 @@ export function validateFieldValue(
       if (!url) return { ok: false, error: `URL pada "${field.label}" tidak valid.` }
       return { ok: true, value: url }
     }
+    case 'file_upload': {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { ok: false, error: `Lampiran file pada "${field.label}" tidak valid.` }
+      }
+      const obj = raw as Record<string, unknown>
+      const fileId = typeof obj.fileId === 'number' && Number.isSafeInteger(obj.fileId) && obj.fileId > 0 ? obj.fileId : null
+      const filename = typeof obj.filename === 'string' ? obj.filename.trim().slice(0, 200) : ''
+      const contentType = typeof obj.contentType === 'string' ? obj.contentType.trim().slice(0, 120) : ''
+      const sizeBytes = typeof obj.sizeBytes === 'number' && Number.isSafeInteger(obj.sizeBytes) && obj.sizeBytes > 0 ? obj.sizeBytes : null
+      if (!fileId || !filename || !contentType || !sizeBytes) {
+        return { ok: false, error: `Lampiran file pada "${field.label}" tidak valid.` }
+      }
+      return { ok: true, value: { fileId, filename, contentType, sizeBytes } }
+    }
     case 'date': {
       if (typeof raw !== 'string') return { ok: false, error: `Tanggal pada "${field.label}" harus YYYY-MM-DD.` }
       const v = raw.trim()
@@ -1163,7 +1231,7 @@ export function validateFieldValue(
       if (typeof raw !== 'string') return { ok: false, error: `Pilihan pada "${field.label}" tidak valid.` }
       const v = raw.trim()
       if (!v) return { ok: true, value: null }
-      if (field.options && !field.options.includes(v)) {
+      if (!field.dataSetLookup && field.options && !field.options.includes(v)) {
         return { ok: false, error: `Pilihan "${v}" tidak tersedia pada "${field.label}".` }
       }
       return { ok: true, value: v }
@@ -1226,5 +1294,379 @@ export function isFieldEmpty(value: unknown): boolean {
   if (value === null || value === undefined) return true
   if (typeof value === 'string') return value.trim().length === 0
   if (Array.isArray(value)) return value.length === 0
+  if (typeof value === 'object' && 'fileId' in (value as Record<string, unknown>)) {
+    const id = (value as Record<string, unknown>).fileId
+    return !(typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
+  }
   return false
+}
+
+// --- Phase 3: Files (R2), Data Sets, Comments, Notifications, Search, Reports, Saved Views, Activity Log ---
+
+export type FileUploadTarget =
+  | { type: 'workflow_widget'; workflowId: number; taskKey?: string; widgetKey: string }
+  | { type: 'run_field'; runId: number; taskKey: string; widgetKey: string }
+
+export type FileMeta = {
+  id: number
+  ownerId: number | null
+  workflowId: number | null
+  runId: number | null
+  taskKey: string | null
+  widgetKey: string | null
+  filename: string
+  contentType: string
+  sizeBytes: number
+  createdAt: number
+}
+
+export function sanitizeFilename(raw: string): string {
+  const base = raw.replace(/^.*[/\\]/, '').replace(/[\x00-\x1f\x7f"<>|:*?]/g, '').trim()
+  if (!base) return 'berkas'
+  return base.slice(0, 180)
+}
+
+export function parseFileUploadTarget(form: FormData): FileUploadTarget | null {
+  const type = form.get('targetType')
+  const widgetKey = typeof form.get('widgetKey') === 'string' ? String(form.get('widgetKey')).trim() : ''
+  const taskKeyRaw = typeof form.get('taskKey') === 'string' ? String(form.get('taskKey')).trim() : ''
+  if (!KEY_RE.test(widgetKey)) return null
+  if (type === 'workflow_widget') {
+    const workflowId = parsePositiveId(typeof form.get('workflowId') === 'string' ? String(form.get('workflowId')) : undefined)
+    if (!workflowId) return null
+    if (taskKeyRaw && !KEY_RE.test(taskKeyRaw)) return null
+    return { type: 'workflow_widget', workflowId, ...(taskKeyRaw ? { taskKey: taskKeyRaw } : {}), widgetKey }
+  }
+  if (type === 'run_field') {
+    const runId = parsePositiveId(typeof form.get('runId') === 'string' ? String(form.get('runId')) : undefined)
+    if (!runId || !KEY_RE.test(taskKeyRaw)) return null
+    return { type: 'run_field', runId, taskKey: taskKeyRaw, widgetKey }
+  }
+  return null
+}
+
+// --- Data Sets ---
+
+export const DATA_SET_COLUMN_TYPES = ['text', 'number', 'date', 'select', 'email', 'url'] as const
+export type DataSetColumnType = (typeof DATA_SET_COLUMN_TYPES)[number]
+
+export type DataSetColumn = {
+  key: string
+  label: string
+  type: DataSetColumnType
+  required?: boolean
+  options?: string[]
+}
+
+export type DataSetSummary = {
+  id: number
+  name: string
+  description: string
+  columns: DataSetColumn[]
+  rowCount: number
+  createdBy: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type DataSetRowItem = {
+  id: number
+  dataSetId: number
+  data: Record<string, string | number | null>
+  position: number
+  createdAt: number
+  updatedAt: number
+}
+
+export type DataSetDetail = DataSetSummary & {
+  rows: DataSetRowItem[]
+  canManage: boolean
+}
+
+export type DataSetInput = {
+  name: string
+  description: string
+  columns: DataSetColumn[]
+}
+
+export type DataSetImportIssue = {
+  row: number
+  field?: string
+  message: string
+}
+
+export function parseDataSetInput(body: unknown): { ok: true; data: DataSetInput } | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, error: 'Input Data Set tidak valid.' }
+  }
+  const obj = body as Record<string, unknown>
+  const name = typeof obj.name === 'string' ? obj.name.trim() : ''
+  if (!name || name.length > 120) {
+    return { ok: false, error: 'Nama Data Set wajib diisi (maksimal 120 karakter).' }
+  }
+  const description = typeof obj.description === 'string' ? obj.description.trim().slice(0, 500) : ''
+  if (!Array.isArray(obj.columns) || obj.columns.length === 0 || obj.columns.length > 30) {
+    return { ok: false, error: 'Data Set membutuhkan 1 sampai 30 kolom.' }
+  }
+  const seenKeys = new Set<string>()
+  const columns: DataSetColumn[] = []
+  for (const rawCol of obj.columns) {
+    if (!rawCol || typeof rawCol !== 'object' || Array.isArray(rawCol)) {
+      return { ok: false, error: 'Definisi kolom Data Set tidak valid.' }
+    }
+    const c = rawCol as Record<string, unknown>
+    const key = typeof c.key === 'string' ? c.key.trim() : ''
+    const label = typeof c.label === 'string' ? c.label.trim() : ''
+    const type = c.type as DataSetColumnType
+    if (!FIELD_KEY_RE.test(key) || seenKeys.has(key)) {
+      return { ok: false, error: 'Kunci kolom Data Set duplikat atau tidak valid (huruf kecil, angka, _).' }
+    }
+    if (!label || label.length > 80) {
+      return { ok: false, error: 'Label kolom Data Set wajib diisi.' }
+    }
+    if (!(DATA_SET_COLUMN_TYPES as readonly string[]).includes(type)) {
+      return { ok: false, error: 'Jenis kolom Data Set tidak didukung.' }
+    }
+    let options: string[] | undefined
+    if (type === 'select') {
+      if (!Array.isArray(c.options)) {
+        return { ok: false, error: `Kolom pilihan "${label}" membutuhkan daftar opsi.` }
+      }
+      options = [...new Set(c.options.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean))].slice(0, 200)
+      if (!options.length) {
+        return { ok: false, error: `Tambahkan minimal satu opsi pada kolom "${label}".` }
+      }
+    }
+    seenKeys.add(key)
+    columns.push({
+      key,
+      label,
+      type,
+      ...(c.required ? { required: true } : {}),
+      ...(options ? { options } : {}),
+    })
+  }
+  return { ok: true, data: { name, description, columns } }
+}
+
+export function validateDataSetRow(
+  columns: DataSetColumn[],
+  raw: Record<string, unknown>,
+  rowIndex = 0,
+): { ok: true; data: Record<string, string | number | null>; searchText: string } | { ok: false; issues: DataSetImportIssue[] } {
+  const data: Record<string, string | number | null> = {}
+  const issues: DataSetImportIssue[] = []
+  const parts: string[] = []
+
+  for (const col of columns) {
+    const rawVal = raw[col.key]
+    const str = rawVal === null || rawVal === undefined ? '' : String(rawVal).trim()
+    if (!str) {
+      if (col.required) {
+        issues.push({ row: rowIndex, field: col.key, message: `Kolom "${col.label}" wajib diisi.` })
+      }
+      data[col.key] = null
+      continue
+    }
+
+    switch (col.type) {
+      case 'text': {
+        if (str.length > 1000) {
+          issues.push({ row: rowIndex, field: col.key, message: `Kolom "${col.label}" maksimal 1.000 karakter.` })
+        } else {
+          data[col.key] = str
+          parts.push(str)
+        }
+        break
+      }
+      case 'number': {
+        const normalized = str.replace(/,/g, '.')
+        const num = typeof rawVal === 'number' ? rawVal : Number(normalized)
+        if (!Number.isFinite(num)) {
+          issues.push({ row: rowIndex, field: col.key, message: `Kolom "${col.label}" harus berupa angka.` })
+        } else {
+          data[col.key] = num
+          parts.push(String(num))
+        }
+        break
+      }
+      case 'date': {
+        if (!ISO_DATE_RE.test(str)) {
+          issues.push({ row: rowIndex, field: col.key, message: `Kolom "${col.label}" harus berformat YYYY-MM-DD.` })
+        } else {
+          data[col.key] = str
+          parts.push(str)
+        }
+        break
+      }
+      case 'email': {
+        const email = str.toLowerCase()
+        if (email.length > 254 || !EMAIL_RE.test(email)) {
+          issues.push({ row: rowIndex, field: col.key, message: `Email pada "${col.label}" tidak valid.` })
+        } else {
+          data[col.key] = email
+          parts.push(email)
+        }
+        break
+      }
+      case 'url': {
+        const url = safeHttpUrl(str)
+        if (!url) {
+          issues.push({ row: rowIndex, field: col.key, message: `URL pada "${col.label}" harus http(s) yang valid.` })
+        } else {
+          data[col.key] = url
+          parts.push(url)
+        }
+        break
+      }
+      case 'select': {
+        if (col.options && !col.options.includes(str)) {
+          issues.push({ row: rowIndex, field: col.key, message: `Nilai "${str}" bukan opsi valid untuk "${col.label}".` })
+        } else {
+          data[col.key] = str
+          parts.push(str)
+        }
+        break
+      }
+    }
+  }
+
+  if (issues.length) return { ok: false, issues }
+  return { ok: true, data, searchText: parts.join(' ').toLowerCase().slice(0, 2000) }
+}
+
+// --- Comments & Notifications ---
+
+export type CommentEntityType = 'run' | 'task_run' | 'page'
+
+export type CommentItem = {
+  id: number
+  entityType: CommentEntityType
+  entityId: number
+  authorId: number
+  authorName: string
+  body: string
+  createdAt: number
+  canDelete: boolean
+}
+
+export type CommentInput = {
+  entityType: CommentEntityType
+  entityId: number
+  body: string
+}
+
+export function isCommentEntityType(v: unknown): v is CommentEntityType {
+  return v === 'run' || v === 'task_run' || v === 'page'
+}
+
+export function parseCommentInput(body: unknown): CommentInput | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+  const obj = body as Record<string, unknown>
+  if (!isCommentEntityType(obj.entityType)) return null
+  if (typeof obj.entityId !== 'number' || !Number.isSafeInteger(obj.entityId) || obj.entityId <= 0) return null
+  const text = typeof obj.body === 'string' ? obj.body.trim() : ''
+  if (!text || text.length > 4000) return null
+  return { entityType: obj.entityType, entityId: obj.entityId, body: text }
+}
+
+export type NotificationItem = {
+  id: number
+  kind: string
+  title: string
+  href: string
+  readAt: number | null
+  createdAt: number
+}
+
+export type NotificationsPayload = {
+  unread: number
+  items: NotificationItem[]
+}
+
+// --- Global Search ---
+
+export type GlobalSearchItem = {
+  id: string
+  kind: 'workflow' | 'page' | 'run' | 'dataset'
+  label: string
+  description: string
+  href: string
+}
+
+export type GlobalSearchPayload = {
+  items: GlobalSearchItem[]
+}
+
+// --- Reports & Saved Views ---
+
+export type ReportRunRow = {
+  id: number
+  workflowId: number
+  workflowTitle: string
+  workflowEmoji: string
+  versionNo: number
+  title: string
+  status: RunStatus
+  startedBy: number
+  startedByName: string
+  dueAt: number | null
+  completedAt: number | null
+  totalTasks: number
+  completedTasks: number
+  createdAt: number
+  updatedAt: number
+  fields: Record<string, string>
+}
+
+export type ReportFieldOption = {
+  key: string
+  label: string
+  type: FormFieldType
+}
+
+export type SavedView = {
+  id: number
+  ownerId: number
+  scope: LibraryScope
+  name: string
+  queryString: string
+  columns: string[]
+  canDelete: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export type SavedViewInput = {
+  scope: LibraryScope
+  name: string
+  queryString: string
+  columns: string[]
+}
+
+export function parseSavedViewInput(body: unknown): SavedViewInput | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+  const obj = body as Record<string, unknown>
+  const scope: LibraryScope = obj.scope === 'private' ? 'private' : obj.scope === 'org' ? 'org' : ('' as LibraryScope)
+  if (!scope) return null
+  const name = typeof obj.name === 'string' ? obj.name.trim() : ''
+  if (!name || name.length > 120) return null
+  const queryString = typeof obj.queryString === 'string' ? obj.queryString.trim().slice(0, 2000) : ''
+  const columns = Array.isArray(obj.columns)
+    ? [...new Set(obj.columns.filter((c): c is string => typeof c === 'string' && FIELD_KEY_RE.test(c.trim())).map((c) => c.trim()))].slice(0, 10)
+    : []
+  return { scope, name, queryString, columns }
+}
+
+// --- Activity Log ---
+
+export type ActivityLogItem = {
+  id: number
+  actorId: number | null
+  actorLabel: string
+  action: string
+  entityType: string
+  entityId: number | null
+  summary: string
+  createdAt: number
 }
