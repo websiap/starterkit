@@ -165,7 +165,7 @@ Rules:
 
 - **Clients**: name, email, notes. A site has at most one client.
 - **Performance**: Google PageSpeed score and main metrics for mobile and desktop, on demand or weekly. It needs the admin's own API key, stored encrypted: "Isi API key PageSpeed di Pengaturan." The weekly check is a switch per site, off by default; it is never retried, and results are kept 400 days.
-- **Client report**: a period and a client give a page with updates done, uptime, vulnerabilities closed, performance, backups, and a free note, with the installation's logo and colours. It prints to PDF from the browser and can be emailed. Its link is secret, expires after 90 days, and can be revoked. A finished report does not change afterwards.
+- **Client report**: a period and a client give a page with updates done, uptime, vulnerabilities closed, performance, backups, and a free note, with the installation's logo and colours. It prints to PDF from the browser and can be emailed. Its link is secret, expires after 90 days, and can be revoked. A finished report does not change afterwards. The period is a calendar month on the browser's clock (a running month up to the moment it is made); uptime counts the month's UTC days; vulnerabilities closed are those recorded from 0.4 on; backups join in 0.5. The report covers the sites the client has when it is made, copies the client's name, and stays when the client is changed or deleted. Its link's secret is stored, so an admin can copy it again (user, 2026-12-21); revoking is final. Email goes to the client's current address through the SMTP outbox.
 
 ## 12. Backup and restore (0.5)
 

@@ -513,7 +513,7 @@ function zoneClock(at: number, timeZone: string) {
 }
 
 /** The moment a time zone's clock reads `hour`:00 on a date (month 0 to 11). A clock that skips the hour reads the next one; one that repeats it gives the first. */
-function clockToMoment(year: number, month: number, day: number, hour: number, timeZone: string): number {
+export function clockToMoment(year: number, month: number, day: number, hour: number, timeZone: string): number {
   const wall = Date.UTC(year, month, day, hour)
   // The zone's offset at a moment: what its clock reads, taken as UTC, minus the moment.
   const offset = (at: number) => { const c = zoneClock(at, timeZone); return Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute, c.second) - at }
@@ -686,7 +686,7 @@ export const ACTIVITY_ACTIONS = [
   'Pasang plugin', 'Pasang tema', 'Aktifkan plugin', 'Nonaktifkan plugin', 'Hapus plugin', 'Aktifkan tema', 'Hapus tema',
   'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan',
   'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal',
-  'Tambah klien', 'Ubah klien', 'Hapus klien', 'Ubah klien situs',
+  'Tambah klien', 'Ubah klien', 'Hapus klien', 'Ubah klien situs', 'Buat laporan', 'Kirim laporan', 'Cabut link laporan', 'Hapus laporan',
   'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP', 'Hapus situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
