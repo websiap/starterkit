@@ -16,7 +16,7 @@ import { t } from '@/locale'
 
 export type Column<T> = {
   id: string
-  header: string
+  header: ReactNode
   /** The id doubles as the server's sort key. */
   sortable?: boolean
   className?: string
@@ -87,13 +87,15 @@ type Props<T> = {
   columns: Column<T>[]
   rowKey: (row: T) => string | number
   facets?: Facet[]
+  /** Extra filter controls rendered beside the search box and facets. */
+  toolbar?: ReactNode
   searchPlaceholder: string
   /** Last cell of each row, e.g. the ⋯ menu. */
   actions?: (row: T) => ReactNode
   empty?: string
 }
 
-export function DataTable<T>({ table, columns, rowKey, facets = [], searchPlaceholder, actions, empty = t('Tidak ada data.') }: Props<T>) {
+export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, searchPlaceholder, actions, empty = t('Tidak ada data.') }: Props<T>) {
   const { state, effectiveSort, data, loading, error, update } = table
   const total = data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / state.size))
@@ -111,6 +113,7 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], searchPlaceh
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox value={state.q} placeholder={searchPlaceholder} onSearch={(q) => update({ q })} />
       {facets.map((facet) => <FacetFilter key={facet.id} facet={facet} selected={state.filters[facet.id] ?? []} onChange={(values) => update({ filters: { ...state.filters, [facet.id]: values } })} />)}
+      {toolbar}
       {filtered && <Button variant="ghost" size="sm" onClick={() => update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) })}>{t('Atur ulang')}</Button>}
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
