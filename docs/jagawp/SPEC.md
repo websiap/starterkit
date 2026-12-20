@@ -79,7 +79,7 @@ Free tags on sites, used for filters and bulk selection.
 
 - 0.2: `mon_checks` (per site: interval, keyword, last check, failures in a row, open incident, next check and daily sync), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_components` (what each site has installed, from its last snapshot), `mon_vulns` (cached answer per component), `mon_findings` (each site's current vulnerabilities, to tell a new one), `alr_log` (alerts and how each was delivered).
 - 0.3: `sit_ignored` (the version an update goes to, set aside for one site or for every site), `sit_schedules` (one row per scheduled update: its name, one site or one tag, weekday, hour and time zone, what it updates, the next and last run, and the batch whose result is still to be reported).
-- 0.4: `sit_clients`, `rep_reports`, `mon_performance`.
+- 0.4: `sit_clients` (name, email, notes) with `sit_sites.client_id`, `mon_performance` (each PageSpeed run per strategy), `mon_fixed` (a vulnerability that stopped applying to a site, for the reports; recorded from the upgrade to 0.4 on), `rep_reports`.
 - 0.5: `bak_backups`, `bak_files`; the contents are in R2.
 
 ## 4. Connection and commands (0.1)
@@ -164,7 +164,7 @@ Rules:
 ## 11. Clients and reports (0.4)
 
 - **Clients**: name, email, notes. A site has at most one client.
-- **Performance**: Google PageSpeed score and main metrics for mobile and desktop, on demand or weekly. It needs the admin's own API key, stored encrypted: "Isi API key PageSpeed di Pengaturan."
+- **Performance**: Google PageSpeed score and main metrics for mobile and desktop, on demand or weekly. It needs the admin's own API key, stored encrypted: "Isi API key PageSpeed di Pengaturan." The weekly check is a switch per site, off by default; it is never retried, and results are kept 400 days.
 - **Client report**: a period and a client give a page with updates done, uptime, vulnerabilities closed, performance, backups, and a free note, with the installation's logo and colours. It prints to PDF from the browser and can be emailed. Its link is secret, expires after 90 days, and can be revoked. A finished report does not change afterwards.
 
 ## 12. Backup and restore (0.5)

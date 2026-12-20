@@ -40,6 +40,7 @@ export type MonitorPanel = {
   /** Average response time of the passed checks of the last 7 days. */
   avg_ms: number | null
   incidents: Incident[]
+  performance: PerformancePanel
 }
 
 /** Uptime and average response time from daily totals, over the days on or after `since` (YYYY-MM-DD). */
@@ -54,6 +55,61 @@ export function summarize(days: DayTotals[], since: string): { uptime: number | 
   const passed = checks - failures
   return { uptime: checks ? (passed / checks) * 100 : null, avg_ms: passed ? Math.round(total / passed) : null }
 }
+
+// Performance (SPEC section 11): Google PageSpeed Insights, mobile and desktop, on demand or weekly per site. The admin's
+// own API key is a secret setting (`monitor.pagespeedKey`), never returned.
+
+export const PERF_STRATEGIES = ['mobile', 'desktop'] as const
+export type PerfStrategy = typeof PERF_STRATEGIES[number]
+export const PERF_LABEL: Record<PerfStrategy, string> = { mobile: 'Seluler', desktop: 'Desktop' }
+
+/** What one PageSpeed run measured (lab data): the score 0 to 100 and the main metrics, in ms except CLS. */
+export type PerfMetrics = { score: number | null; fcp_ms: number | null; lcp_ms: number | null; tbt_ms: number | null; cls: number | null; si_ms: number | null }
+/** One run as stored: its metrics, or why it failed (`error`, the metrics then null). */
+export type PerfResult = PerfMetrics & { strategy: PerfStrategy; at: string; error: string | null }
+export type PerformancePanel = {
+  /** Checked every week (the site's own switch, off by default) and when the next check is due. */
+  weekly: boolean
+  next_at: string | null
+  /** Whether an API key is saved (never the key). */
+  key_set: boolean
+  mobile: PerfResult | null
+  desktop: PerfResult | null
+}
+
+export const PERF_MESSAGES = {
+  noKey: 'Isi API key PageSpeed di Pengaturan.',
+  noAddress: 'Situs belum terhubung, jadi alamatnya belum diketahui.',
+  keyRejected: 'Google menolak API key PageSpeed. Periksa key-nya di Pengaturan, dan pastikan PageSpeed Insights API aktif di project Google Cloud-nya.',
+  quota: 'Kuota PageSpeed habis. Coba lagi nanti.',
+  timeout: 'PageSpeed tidak menjawab dalam 60 detik. Coba lagi.',
+  unreachable: 'PageSpeed tidak bisa dihubungi. Coba lagi.',
+  badAnswer: 'Jawaban PageSpeed tidak lengkap. Coba lagi.',
+  badWeekly: 'Kirim weekly berupa true atau false.',
+} as const
+
+const AUDITS = { fcp_ms: 'first-contentful-paint', lcp_ms: 'largest-contentful-paint', tbt_ms: 'total-blocking-time', si_ms: 'speed-index' } as const
+
+/** The metrics in a PageSpeed answer (`lighthouseResult`), or null when it has no performance score. Pure. */
+export function parsePagespeed(answer: unknown): PerfMetrics | null {
+  const result = (answer as { lighthouseResult?: { categories?: { performance?: { score?: unknown } }; audits?: Record<string, { numericValue?: unknown }> } } | null)?.lighthouseResult
+  const score = result?.categories?.performance?.score
+  if (typeof score !== 'number' || !Number.isFinite(score)) return null
+  const value = (id: string) => {
+    const number = result?.audits?.[id]?.numericValue
+    return typeof number === 'number' && Number.isFinite(number) && number >= 0 ? number : null
+  }
+  const ms = (id: string) => { const number = value(id); return number === null ? null : Math.round(number) }
+  const cls = value('cumulative-layout-shift')
+  return {
+    score: Math.round(Math.min(1, Math.max(0, score)) * 100),
+    fcp_ms: ms(AUDITS.fcp_ms), lcp_ms: ms(AUDITS.lcp_ms), tbt_ms: ms(AUDITS.tbt_ms), si_ms: ms(AUDITS.si_ms),
+    cls: cls === null ? null : Math.round(cls * 1000) / 1000,
+  }
+}
+
+/** Google's colours for a score: 90 and up good, 50 to 89 needs work, below 50 poor. */
+export const scoreLevel = (score: number) => score >= 90 ? 'good' : score >= 50 ? 'average' : 'poor'
 
 // Vulnerabilities (SPEC section 9): WPVulnerability's answers, kept per component, compared with installed versions.
 

@@ -8,6 +8,7 @@ import type { Actor } from '@/features/sites/contract'
 import { enqueueJob, pendingJob, scheduleAlarm } from '@/features/sites/jobs'
 import { checkHome, type HomeCheck } from '@/features/sites/remote'
 import { raiseAlert } from '@/features/alerts/server'
+import { performancePanel, refreshPerformance } from './pagespeed'
 import { refreshVulns } from './vulns'
 import { DEFAULT_INTERVAL, summarize, type CheckInterval, type DayTotals, type Incident, type MonitorInput, type MonitorPanel } from './contract'
 
@@ -22,7 +23,7 @@ export const MONITOR_LIMITS = {
   dayMs: 86_400_000,
 } as const
 /** Kept for the client reports of 0.4, which cover past months. */
-export const MONITOR_RETENTION_DAYS = { daily: 400, incidents: 400 } as const
+export const MONITOR_RETENTION_DAYS = { daily: 400, incidents: 400, performance: 400, fixed: 400 } as const
 
 const MINUTE = 60_000
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -54,7 +55,7 @@ export async function runMonitor(ctx: RpcContext, now = Date.now()): Promise<num
     }
   }
   await Promise.all(Array.from({ length: Math.min(MONITOR_LIMITS.parallel, due.length) }, worker))
-  return due.length + await refreshVulns(ctx)
+  return due.length + await refreshVulns(ctx) + await refreshPerformance(ctx)
 }
 
 /** Sites with an address get their row, first check one interval from now. Existing sites got theirs in the migration. */
@@ -71,6 +72,8 @@ function pruneMonitor(sql: SqlStorage, now: number) {
   const day = (days: number) => iso(now - days * MONITOR_LIMITS.dayMs)
   sql.exec('DELETE FROM mon_daily WHERE day < ?', day(MONITOR_RETENTION_DAYS.daily).slice(0, 10))
   sql.exec('DELETE FROM mon_incidents WHERE ended_at < ?', day(MONITOR_RETENTION_DAYS.incidents))
+  sql.exec('DELETE FROM mon_performance WHERE at < ?', day(MONITOR_RETENTION_DAYS.performance))
+  sql.exec('DELETE FROM mon_fixed WHERE fixed_at < ?', day(MONITOR_RETENTION_DAYS.fixed))
 }
 
 /**
@@ -158,6 +161,7 @@ export function getPanel(sql: SqlStorage, actor: Actor, siteId: number, now = Da
     uptime: { d7: week.uptime, d30: summarize(days, since(30)).uptime },
     avg_ms: week.avg_ms,
     incidents,
+    performance: performancePanel(sql, siteId),
   }
 }
 

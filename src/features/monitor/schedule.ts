@@ -6,12 +6,14 @@
  * all count: an address, not paused, and checks not off (a daily sync also needs the connector's address).
  */
 export function monitorDueAt(sql: SqlStorage): number | null {
-  const { checks, syncs, vulns } = sql.exec<{ checks: string | null; syncs: string | null; vulns: string | null }>(`SELECT
+  const { checks, syncs, vulns, perf } = sql.exec<{ checks: string | null; syncs: string | null; vulns: string | null; perf: string | null }>(`SELECT
     (SELECT min(m.next_at) FROM mon_checks m JOIN sit_sites s ON s.id = m.site_id
       WHERE m.interval > 0 AND s.status != 'paused' AND s.url IS NOT NULL) AS checks,
     (SELECT min(m.sync_at) FROM mon_checks m JOIN sit_sites s ON s.id = m.site_id
       WHERE s.status != 'paused' AND s.ajax_url IS NOT NULL) AS syncs,
-    (SELECT min(next_at) FROM mon_vulns) AS vulns`).one()
-  const times = [checks, syncs, vulns].filter((time): time is string => !!time).map(time => Date.parse(time))
+    (SELECT min(next_at) FROM mon_vulns) AS vulns,
+    (SELECT min(m.perf_at) FROM mon_checks m JOIN sit_sites s ON s.id = m.site_id
+      WHERE m.perf_weekly = 1 AND s.status != 'paused' AND s.url IS NOT NULL) AS perf`).one()
+  const times = [checks, syncs, vulns, perf].filter((time): time is string => !!time).map(time => Date.parse(time))
   return times.length ? Math.min(...times) : null
 }

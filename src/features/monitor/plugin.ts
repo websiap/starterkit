@@ -1,6 +1,7 @@
-import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { Actor } from '@/features/sites/contract'
 import type { MonitorInput } from './contract'
+import * as pagespeed from './pagespeed'
 import * as monitor from './server'
 import * as vulns from './vulns'
 
@@ -116,10 +117,50 @@ const plugin = definePlugin({
       name: 'monitor_0003_drop_next_index',
       sql: 'DROP INDEX mon_checks_next;',
     },
+    {
+      // SPEC section 11, 0.4: PageSpeed runs (kept 400 days, for client reports), the weekly switch per site, and the
+      // vulnerabilities that stopped applying to a site (fixed), which reports count. The partial index is written only
+      // when the weekly time moves, not at every uptime check.
+      name: 'monitor_0004_performance',
+      sql: `CREATE TABLE mon_performance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    strategy TEXT NOT NULL CHECK(strategy IN ('mobile', 'desktop')),
+    at TEXT NOT NULL,
+    score INTEGER CHECK(score IS NULL OR score BETWEEN 0 AND 100),
+    fcp_ms INTEGER,
+    lcp_ms INTEGER,
+    tbt_ms INTEGER,
+    cls REAL,
+    si_ms INTEGER,
+    error TEXT
+  );
+  CREATE INDEX mon_performance_site ON mon_performance(site_id, strategy, at);
+  CREATE INDEX mon_performance_at ON mon_performance(at);
+  ALTER TABLE mon_checks ADD COLUMN perf_weekly INTEGER NOT NULL DEFAULT 0 CHECK(perf_weekly IN (0, 1));
+  ALTER TABLE mon_checks ADD COLUMN perf_at TEXT;
+  CREATE INDEX mon_checks_perf ON mon_checks(perf_at) WHERE perf_weekly = 1;
+
+  CREATE TABLE mon_fixed (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    vuln_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    found_at TEXT NOT NULL,
+    fixed_at TEXT NOT NULL
+  );
+  CREATE INDEX mon_fixed_site ON mon_fixed(site_id, fixed_at);
+  CREATE INDEX mon_fixed_at ON mon_fixed(fixed_at);`,
+    },
   ],
   rpc: {
     monitorPanel: read(({ sql }: RpcContext, actor: Actor, siteId: number) => monitor.getPanel(sql, actor, siteId)),
     monitorVulns: read(({ sql }: RpcContext, actor: Actor) => vulns.vulnOverview(sql, actor)),
+    monitorPerformanceRun: steps((ctx: RpcContext, actor: Actor, siteId: number) => pagespeed.runPerformanceNow(ctx, actor, siteId)),
+    monitorPerformanceWeekly: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number, weekly: boolean) => pagespeed.setWeekly(sql, storage, actor, siteId, weekly)),
     monitorSet: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number, input: MonitorInput) => monitor.setMonitor(sql, storage, actor, siteId, input)),
   },
 })

@@ -31,6 +31,9 @@ const iso = (ms: number) => new Date(ms).toISOString()
  * never looked up, and its findings are worked out again (an update may have closed some).
  */
 export function storeComponents(sql: SqlStorage, site: { id: number; name: string; url: string | null }, snapshot: Snapshot, now = Date.now()) {
+  // The names before, for a finding closed because its component is gone (`recordFixed`).
+  const names = new Map(sql.exec<{ kind: string; slug: string; name: string }>('SELECT kind, slug, name FROM mon_components WHERE site_id = ?', site.id)
+    .toArray().map(row => [`${row.kind}\n${row.slug}`, row.name]))
   sql.exec('DELETE FROM mon_components WHERE site_id = ?', site.id)
   const rows: [VulnKind, string, string, string, string | null, string][] = [
     ...snapshot.plugins.filter(c => c.slug).map(c => ['plugin', c.slug, c.name, c.version, c.update, c.file] as [VulnKind, string, string, string, string | null, string]),
@@ -42,7 +45,7 @@ export function storeComponents(sql: SqlStorage, site: { id: number; name: strin
       site.id, kind, slug, name, version, update, file)
     sql.exec('INSERT OR IGNORE INTO mon_vulns (kind, slug, next_at) VALUES (?, ?, ?)', kind, slug, iso(now))
   }
-  evaluateSite(sql, site, true, now)
+  evaluateSite(sql, site, true, now, names)
 }
 
 type CacheRow = { kind: VulnKind; slug: string; fetched_at: string | null }
@@ -117,7 +120,7 @@ function findingsOf(sql: SqlStorage, siteId: number): Finding[] {
 }
 
 /** Brings the site's `mon_findings` up to date. New findings raise one alert for the site, listing them, unless `quiet`. */
-function evaluateSite(sql: SqlStorage, site: { id: number; name: string; url: string | null }, quiet: boolean, now: number) {
+function evaluateSite(sql: SqlStorage, site: { id: number; name: string; url: string | null }, quiet: boolean, now: number, names = new Map<string, string>()) {
   const current = findingsOf(sql, site.id)
   const key = (f: { kind: string; slug: string; vuln_id: string }) => `${f.kind}\n${f.slug}\n${f.vuln_id}`
   const before = new Set(sql.exec<{ kind: string; slug: string; vuln_id: string }>('SELECT kind, slug, vuln_id FROM mon_findings WHERE site_id = ?', site.id).toArray().map(key))
@@ -125,6 +128,7 @@ function evaluateSite(sql: SqlStorage, site: { id: number; name: string; url: st
   for (const old of before) {
     if (present.has(old)) continue
     const [kind, slug, id] = old.split('\n')
+    recordFixed(sql, site.id, kind!, slug!, id!, now, names.get(`${kind}\n${slug}`))
     sql.exec('DELETE FROM mon_findings WHERE site_id = ? AND kind = ? AND slug = ? AND vuln_id = ?', site.id, kind, slug, id)
   }
   const fresh = current.filter(f => !before.has(key({ kind: f.kind, slug: f.slug, vuln_id: f.vuln.id })))
@@ -135,6 +139,22 @@ function evaluateSite(sql: SqlStorage, site: { id: number; name: string; url: st
   const lines = fresh.slice(0, 5).map(f => `${f.name} ${f.version}: ${f.vuln.title}${fixedIn(f.vuln) ? ` (diperbaiki di ${fixedIn(f.vuln)})` : ''}`)
   if (fresh.length > 5) lines.push(`dan ${fresh.length - 5} lainnya.`)
   raiseAlert(sql, { kind: 'vuln', site, detail: lines.join('\n') }, now)
+}
+
+/**
+ * A finding that no longer applies (the component was updated or removed, or the vulnerability's range changed) is
+ * kept as fixed, for the client reports (SPEC section 11). Its name and title are read before they can go.
+ */
+function recordFixed(sql: SqlStorage, siteId: number, kind: string, slug: string, vulnId: string, now: number, oldName?: string) {
+  const finding = sql.exec<{ found_at: string }>('SELECT found_at FROM mon_findings WHERE site_id = ? AND kind = ? AND slug = ? AND vuln_id = ?',
+    siteId, kind, slug, vulnId).toArray()[0]
+  if (!finding) return
+  const name = kind === 'core' ? `WordPress ${slug}` : oldName
+    ?? sql.exec<{ name: string }>('SELECT name FROM mon_components WHERE site_id = ? AND kind = ? AND slug = ?', siteId, kind, slug).toArray()[0]?.name ?? slug
+  const data = sql.exec<{ data: string }>('SELECT data FROM mon_vulns WHERE kind = ? AND slug = ?', kind, slug).toArray()[0]?.data
+  const title = data ? (JSON.parse(data) as Vuln[]).find(vuln => vuln.id === vulnId)?.title : undefined
+  sql.exec('INSERT INTO mon_fixed (site_id, kind, slug, name, vuln_id, title, found_at, fixed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    siteId, kind, slug, name, vulnId, title ?? vulnId, finding.found_at, iso(now))
 }
 
 const worst = (vulns: Vuln[]): Severity => SEVERITY_ORDER.find(s => vulns.some(v => v.severity === s)) ?? 'none'

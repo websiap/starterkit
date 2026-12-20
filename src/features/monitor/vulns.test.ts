@@ -106,6 +106,10 @@ describe('the Kerentanan page (TC-23)', () => {
     site.state = { ...STATE, plugins: STATE.plugins.map(p => p.slug === 'wordpress-seo' ? { ...p, version: '27.3', update: null, package: null } : p) }
     await retry(cookie, ticket.site.id)
     expect((await overview(cookie)).components).toEqual([])
+    // Kept as fixed, for the client reports (SPEC section 11), with the name and title it had.
+    expect(await raw('SELECT site_id, kind, slug, name, vuln_id, title FROM mon_fixed')).toEqual([
+      { site_id: ticket.site.id, kind: 'plugin', slug: 'wordpress-seo', name: 'Yoast SEO', vuln_id: '1', title: 'Yoast SEO < 27.2 - Cross-Site Scripting' },
+    ])
   })
 
   it('asks WPVulnerability once per component and day, whatever the number of sites', { timeout: 30_000 }, async () => {

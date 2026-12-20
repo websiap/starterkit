@@ -2,13 +2,19 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CHECK_INTERVALS, KEYWORD_MAX, type CheckInterval, type MonitorPanel } from '@/features/monitor/contract'
+import { Link } from 'react-router-dom'
+import { Gauge } from 'lucide-react'
+import {
+  CHECK_INTERVALS, KEYWORD_MAX, PERF_LABEL, PERF_STRATEGIES, scoreLevel,
+  type CheckInterval, type MonitorPanel, type PerformancePanel, type PerfResult,
+} from '@/features/monitor/contract'
 import { ago, formatDateTime, selectClass } from '@/features/sites/app/format'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Switch } from '@/ui/components/switch'
 import { request } from '@/ui/shared'
 import { LOCALE } from '@/locale'
 
@@ -44,6 +50,7 @@ export function MonitorTab({ siteId }: { siteId: number }) {
       </CardContent>
     </Card>
     <Settings key={`${panel.interval}\n${panel.keyword}`} siteId={siteId} panel={panel} />
+    <Performance siteId={siteId} panel={panel} />
     <Card className="min-w-0 lg:col-span-2">
       <CardHeader><CardTitle>Insiden</CardTitle></CardHeader>
       <CardContent>
@@ -119,4 +126,84 @@ function Settings({ siteId, panel }: { siteId: number; panel: MonitorPanel }) {
       <Button disabled={!dirty || saving} onClick={save}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
     </CardContent>
   </Card>
+}
+
+const seconds = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 })
+const showMs = (ms: number | null) => ms === null ? '-' : ms < 1000 ? `${ms} ms` : `${seconds.format(ms / 1000)} s`
+const SCORE_CLASS = { good: 'text-success', average: 'text-warning', poor: 'text-destructive' } as const
+
+/** SPEC section 11: PageSpeed, mobile and desktop, on demand or weekly. The run is awaited: Google takes up to a minute. */
+function Performance({ siteId, panel }: { siteId: number; panel: MonitorPanel }) {
+  const perf = panel.performance
+  const [running, setRunning] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const queryClient = useQueryClient()
+  const store = (next: PerformancePanel) => queryClient.setQueryData<MonitorPanel>([`/api/sites/${siteId}/monitor`], old => old && { ...old, performance: next })
+  async function run() {
+    setRunning(true)
+    try {
+      const next = await request<PerformancePanel>(`/api/sites/${siteId}/performance`, 'POST')
+      store(next)
+      const failed = PERF_STRATEGIES.map(strategy => next[strategy]).find(result => result?.error)
+      if (failed) toast.error(failed.error)
+      else toast.success('Performa diperiksa.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
+    } finally {
+      setRunning(false)
+    }
+  }
+  async function weekly(on: boolean) {
+    setSwitching(true)
+    try {
+      store(await request<PerformancePanel>(`/api/sites/${siteId}/performance`, 'PUT', { weekly: on }))
+      toast.success(on ? 'Performa akan diperiksa tiap minggu.' : 'Pemeriksaan mingguan dimatikan.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
+    } finally {
+      setSwitching(false)
+    }
+  }
+  return <Card className="min-w-0 lg:col-span-2">
+    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+      <CardTitle>Performa</CardTitle>
+      <Button variant="outline" size="sm" disabled={running} onClick={run}><Gauge />{running ? 'Memeriksa… (sampai 1 menit)' : 'Periksa sekarang'}</Button>
+    </CardHeader>
+    <CardContent className="space-y-4 text-sm">
+      {!perf.key_set && <p className="rounded-lg border border-warning/40 bg-warning/10 p-3">
+        Isi API key PageSpeed di <Link to="/admin/settings" className="text-primary underline underline-offset-4">Pengaturan</Link> untuk memeriksa performa.
+      </p>}
+      <div className="grid gap-3 sm:grid-cols-2">{PERF_STRATEGIES.map(strategy => <Result key={strategy} label={PERF_LABEL[strategy]} result={perf[strategy]} />)}</div>
+      <label className="flex items-start gap-3">
+        <Switch checked={perf.weekly} disabled={switching} onCheckedChange={weekly} aria-describedby="perf-weekly-help" />
+        <span className="space-y-0.5">
+          <span className="block font-medium">Periksa tiap minggu</span>
+          <span id="perf-weekly-help" className="block text-xs text-muted-foreground">
+            {perf.weekly && perf.next_at ? `Berikutnya ${formatDateTime(perf.next_at)}.` : 'Hasilnya dipakai di laporan klien.'} Skor dari data lab Google PageSpeed Insights.
+          </span>
+        </span>
+      </label>
+    </CardContent>
+  </Card>
+}
+
+function Result({ label, result }: { label: string; result: PerfResult | null }) {
+  return <div className="space-y-2 rounded-lg border p-3">
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="font-medium">{label}</span>
+      {result && <span className="text-xs text-muted-foreground">{ago(result.at)}</span>}
+    </div>
+    {!result && <p className="text-muted-foreground">Belum diperiksa.</p>}
+    {result?.error && <p className="break-words text-destructive">{result.error}</p>}
+    {result && result.score !== null && <>
+      <p className={`text-3xl font-semibold tabular-nums ${SCORE_CLASS[scoreLevel(result.score)]}`}>{result.score}</p>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+        <dt className="text-muted-foreground">LCP</dt><dd className="tabular-nums">{showMs(result.lcp_ms)}</dd>
+        <dt className="text-muted-foreground">FCP</dt><dd className="tabular-nums">{showMs(result.fcp_ms)}</dd>
+        <dt className="text-muted-foreground">TBT</dt><dd className="tabular-nums">{showMs(result.tbt_ms)}</dd>
+        <dt className="text-muted-foreground">CLS</dt><dd className="tabular-nums">{result.cls ?? '-'}</dd>
+        <dt className="text-muted-foreground">Speed Index</dt><dd className="tabular-nums">{showMs(result.si_ms)}</dd>
+      </dl>
+    </>}
+  </div>
 }

@@ -145,9 +145,26 @@ export const wporgApi = {
 }
 const emptyListing = wporgApi.answer
 
+/** A PageSpeed Insights answer with these lab numbers (score 0 to 1). */
+export const pagespeedAnswer = (score = 0.87, lcp = 2400) => ({
+  lighthouseResult: {
+    categories: { performance: { score } },
+    audits: {
+      'first-contentful-paint': { numericValue: 1200.4 }, 'largest-contentful-paint': { numericValue: lcp },
+      'total-blocking-time': { numericValue: 150 }, 'cumulative-layout-shift': { numericValue: 0.01234 }, 'speed-index': { numericValue: 3100 },
+    },
+  },
+})
+/** Google PageSpeed Insights: `answer` gets the request's URL, `requests` lists what was asked. Reset with each first `mockFetch()`. */
+export const pagespeedApi = {
+  requests: [] as URL[],
+  answer: (_url: URL): Response | Promise<Response> => Response.json(pagespeedAnswer()),
+}
+const goodScore = pagespeedApi.answer
+
 /**
  * Puts one `fetch` spy in place for the test (restored by `vi.restoreAllMocks()`): the fake sites (`fakeSite`),
- * WPVulnerability (`vulnDb`), and wordpress.org's directory (`wporgApi`) answer; everything else goes through.
+ * WPVulnerability (`vulnDb`), wordpress.org's directory (`wporgApi`), and PageSpeed (`pagespeedApi`) answer; everything else goes through.
  */
 export function mockFetch() {
   if (vi.isMockFunction(globalThis.fetch)) return
@@ -156,6 +173,8 @@ export function mockFetch() {
   vulnDb.lookups.length = 0
   wporgApi.requests.length = 0
   wporgApi.answer = emptyListing
+  pagespeedApi.requests.length = 0
+  pagespeedApi.answer = goodScore
   const original = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
@@ -163,6 +182,10 @@ export function mockFetch() {
       const path = url.pathname.replace(/^\/|\/$/g, '')
       vulnDb.lookups.push(path)
       return Response.json(vulnDb.answers.get(path) ?? UNKNOWN)
+    }
+    if (url.host === 'www.googleapis.com') {
+      pagespeedApi.requests.push(url)
+      return pagespeedApi.answer(url)
     }
     if (url.host === 'api.wordpress.org') {
       wporgApi.requests.push(url)
