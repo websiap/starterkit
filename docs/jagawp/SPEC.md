@@ -19,7 +19,7 @@ The app has two parts:
 | 0.2 | Automatic sync, uptime, vulnerabilities, Telegram and email alerts |
 | 0.3 | Manage plugins, themes, and users; previous version; scheduled updates; maintenance mode; cleanup; connector self-update |
 | 0.4 | Clients, performance check, client report |
-| 0.5 | Backup to R2 and restore |
+| 0.5 | Backup to S3-compatible storage and restore |
 
 UI text is Indonesian (`id-ID`). The connector's own admin page is Indonesian too.
 
@@ -80,7 +80,7 @@ Free tags on sites, used for filters and bulk selection.
 - 0.2: `mon_checks` (per site: interval, keyword, last check, failures in a row, open incident, next check and daily sync), `mon_daily` (one row per site per day: checks, failures, total response time), `mon_incidents`, `mon_components` (what each site has installed, from its last snapshot), `mon_vulns` (cached answer per component), `mon_findings` (each site's current vulnerabilities, to tell a new one), `alr_log` (alerts and how each was delivered).
 - 0.3: `sit_ignored` (the version an update goes to, set aside for one site or for every site), `sit_schedules` (one row per scheduled update: its name, one site or one tag, weekday, hour and time zone, what it updates, the next and last run, and the batch whose result is still to be reported).
 - 0.4: `sit_clients` (name, email, notes) with `sit_sites.client_id`, `mon_performance` (each PageSpeed run per strategy), `mon_fixed` (a vulnerability that stopped applying to a site, for the reports; recorded from the upgrade to 0.4 on), `rep_reports`.
-- 0.5: `bak_backups`, `bak_files`; the contents are in R2.
+- 0.5: `bak_backups` (one row per backup: site, status, kind, sizes, counts, error) and `bak_sites` (per site: schedule, storage used); the file lists and contents are in the S3 bucket, never in SQLite rows (a daily list of 50,000 files would pass the 100,000 rows written a day).
 
 ## 4. Connection and commands (0.1)
 
@@ -169,15 +169,19 @@ Rules:
 
 ## 12. Backup and restore (0.5)
 
-This section sets the rules. How files are packed is designed and tried on real sites before the phase starts (PLAN, phase 5).
+This section sets the rules. How files are packed is designed and measured on the local WordPress before the build (PLAN, phase 5, `phases/F5-backup.md`).
 
+- Storage is any S3-compatible bucket (R2, B2, Wasabi, AWS, MinIO), set by the admin in Pengaturan: endpoint, region, bucket, access key, and secret key (stored encrypted, never shown again). "Uji koneksi" writes, reads, and deletes a test object.
+- The connector uploads straight to the bucket; a backup's content never passes through the Worker. The connector never holds the bucket's keys: for each object the dashboard signs a short-lived presigned URL (SigV4) and sends it in a signed command. Presigned URLs are never stored or logged.
 - A backup holds the database and `wp-content`, without caches and other backup plugins' files. WordPress core and `wp-config.php` are not included.
-- The connector works in short steps of at most 20 seconds and sends parts to the dashboard, which streams them to a private R2 bucket. Unchanged files are not sent again.
+- The connector works in short steps of at most 20 seconds. Unchanged files are not sent again: file contents are stored once per site by their SHA-256.
 - Manual or scheduled (daily, weekly), keeping the last N. Files no remaining backup needs are deleted.
 - A backup is `done` only when every part arrived and its checksum matches. Otherwise it is `failed` and cannot be restored.
 - Storage used is shown, and no new backup starts above the admin's limit (default 9 GB; R2's free amount is 10 GB): "Penyimpanan backup penuh."
-- **Restore** covers database, files, or both, to the same site. The admin types the site's address to confirm, and a fresh backup is made first. If that backup fails, the restore does not start.
-- From 0.5, the update confirmation offers "Backup dulu".
+- The connector signs each backup's file list with an HMAC whose key exists only on the site and is never sent. A restore accepts only a list with that signature, and checks the SHA-256 of every file and database part before it writes anything. A dashboard taken over can therefore only bring back what the site itself backed up.
+- **Restore** covers database, files, or both, to the same site address. The admin types the site's address to confirm, and a fresh backup is made first. If that backup fails, the restore does not start. The connector keeps its own connection while restoring.
+- **Restore from zero**: a site reinstalled from nothing, with the connector installed and connected again, has no HMAC key. Its restore starts only after a WordPress administrator turns on "Izinkan pemulihan" on the connector's page (valid for one hour); the SHA-256 checks still apply.
+- From 0.5, the update confirmation offers "Backup dulu": the site's updates run only after its backup is `done`.
 
 ## 13. Platform budget
 
@@ -198,6 +202,7 @@ Target: 50 sites on the Free plan. Durable Object limits are 100,000 requests an
 6. **Vulnerability data comes from WPVulnerability; no paid source, and no SEO ranking.** Approved with the SPEC.
 7. **The connector needs PHP 8.3 or newer, the oldest PHP branch still supported by php.net (8.2 ends 2026-12-31), and WordPress 6.4 or newer, the first to support PHP 8.3.** Older sites are not supported. (user, 2026-12-17; was PHP 7.4 and WordPress 5.6)
 8. **Ed25519 key pair per site**, instead of a shared secret: the site holds nothing that can sign. Approved with the SPEC.
+9. **Backups go to an S3-compatible bucket the admin chooses, uploaded by the connector with presigned URLs; restore is guarded by a site-held HMAC, and covers a site reinstalled from zero after a WordPress administrator allows it.** Replaces "the dashboard streams parts to a private R2 bucket". (user, 2026-12-21)
 
 ## Open questions
 

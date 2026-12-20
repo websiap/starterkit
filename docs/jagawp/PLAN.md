@@ -1,6 +1,6 @@
 # Jagawp: build plan
 
-Status: phase 2 released as 0.2.0 (2026-12-18); its exit check waits for the user's Worker. Phase 3 is built and released as 0.3.0 (2026-12-19): connector self-update (0.2.1); plugins and themes (list, activate, deactivate, delete, install from a wordpress.org search, previous version, ignored updates), scheduled updates, maintenance mode, cleanup, and WordPress users built and tested (TC-26 to TC-32 pass locally); its exit check, routine work on real sites, waits for the user's Worker. Phase 1's trial runs alongside. Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phases 1 to 4 are built and released (latest `jagawp/v0.4.0`, 2026-12-21); their exit checks wait for the user's Worker, and phase 1's trial runs alongside. Phase 5 (backup and restore) started 2026-12-21: design first. Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 Every phase ends with a version that can be deployed and used. Phase 1 alone replaces the daily round of logging in to each site to update it. Later phases can stop or change order, except where "Needs" says otherwise.
 
@@ -132,14 +132,16 @@ Exit: a client receives a monthly report. Tests: TC-33 to TC-35. **Built (2026-1
 
 ### 5. Backup and restore (0.5)
 
-- [ ] Design `phases/F5-backup.md`: how files are packed and deduplicated, R2 operations and storage per site. Measure on the local WordPress and on two real sites, one small and one large. The user approves it.
-- [ ] `sitebackup` plugin and private R2 bucket (created by `bun run deploy`; see absensi); upload route that streams to R2.
-- [ ] Connector: database dump and files in short steps.
-- [ ] Backups page, schedule, retention, storage limit.
-- [ ] Restore, tested on the local WordPress, then on a staging copy, before any live site.
+Started by the user on 2026-12-21. Decisions (user, 2026-12-21): an S3-compatible bucket the admin chooses (secret settings, no R2 binding and nothing new in `wrangler.jsonc`); the connector uploads straight to it with presigned URLs signed by the dashboard, and never holds the keys; measured on the local WordPress only; restore guarded by a site-held HMAC over the backup's file list; restore from zero after a WordPress administrator allows it on the connector's page. SPEC section 12 and decision 9.
+
+- [ ] Design `phases/F5-backup.md`: storage layout (content by SHA-256 per site, small files packed or not, manifest and database parts in the bucket, never file lists as SQLite rows), steps and their limits, the checksum the presigned PUT signs, retention. MinIO in `wordpress/dev/compose.yaml` and a fixture that fills the local WordPress (about 20,000 files, 1 GB, a 200 MB database); measure scan, hashing, uploads, dump, memory, and request counts. The user approves it.
+- [ ] `sitebackup` plugin foundation: `sitebackup_0001_tables`, settings `sitebackup.*` (endpoint, region, bucket, keys, storage limit, backups kept), `s3.ts` (SigV4 presigning checked against AWS's test vector, list, delete, multipart), "Uji koneksi".
+- [ ] Connector 0.4.0: backup steps (scan, upload, database, finish with the HMAC); the dashboard's job kinds, verification, and `failed` with a reason (TC-36).
+- [ ] Backups page and the site page's Backup tab, daily or weekly schedule, retention, storage limit (TC-38); backups in the client report.
+- [ ] Restore (database, files, or both; typed address; a fresh backup first; from zero with "Izinkan pemulihan"), tested on the local WordPress (TC-37, TC-39), then on a staging copy, before any live site.
 - [ ] "Backup dulu" in the update confirmation.
 
-Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to TC-39.
+Exit: a staging site is damaged and restored from its backup, then restored from zero. Tests: TC-36 to TC-39.
 
 ### Last. Release
 
@@ -192,3 +194,4 @@ Exit: a staging site is destroyed and restored from its backup. Tests: TC-36 to 
 - 2026-12-21: Phase 4 step (b): PageSpeed performance (TC-35) and the history of fixed vulnerabilities, as PLAN phase 4 lists.
 - 2026-12-21: Phase 4 step (c): client reports (TC-34). Checked in a browser at 1280 and 360 px (Klien, site page, Laporan with its dialog, the public report and its print view): no console errors, no overflow after the report's tables were wrapped. Phase 4 is built; its exit waits for the user's Worker.
 - 2026-12-21: Released `jagawp/v0.4.0` at 120ee7341b (user's request): phase 4, clients, PageSpeed, and client reports; connector unchanged at 0.3.0. The package built locally first (`release.json` with title and the new description, connector zip SHA-256 equal to `connector.json`), and the Release workflow passed. No GitHub Release and no deploy.
+- 2026-12-21: Phase 5 started (user): backups move from "streamed through the Worker to R2" to an S3-compatible bucket uploaded by the connector with presigned URLs; restore guarded by a site-held HMAC and possible from zero (user). SPEC section 12, decision 9, and `AGENTS.project.md` updated.
