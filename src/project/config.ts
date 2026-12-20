@@ -3,4 +3,6 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'AlurKerja',
+  areas: 'combined',
+  disabled: ['notes', 'home'],
 } satisfies ProjectConfig

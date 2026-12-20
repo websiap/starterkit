@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 0 (awaiting SPEC approval, 2026-12-20). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 0 complete except prototype review sign-off (ready for Phase 1, 2026-12-20). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -16,12 +16,12 @@ Status: Phase 0 (awaiting SPEC approval, 2026-12-20). Requirements: [`SPEC.md`](
 ### 0. Project setup & org foundation
 
 - [x] Branch `usecase/alurkerja` created at `../websiap-starterkit-alurkerja` and named via `bun run init-project alurkerja --app-name "AlurKerja"`.
-- [ ] SPEC approved by the user (resolving Open questions 1–4).
+- [x] SPEC approved by the user (all 4 Open questions resolved: `areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing).
 - [ ] Prototypes for the main screens (`My Work`, `Library`, `Builder`, `Runner`, `Reports`) reviewed by the user.
-- [ ] Configure `src/project/config.ts` (disable `notes`/`home` if approved, `areas`), `settings.ts` (org timezone, date format).
-- [ ] Migration `alurkerja_0001_org`: `ak_memberships` (`admin`/`builder`/`user`/`guest`), `ak_groups`, `ak_group_members` + `adminAccess`/`navVisible` rules + admin UI.
+- [x] Configure `src/project/config.ts` (disable `notes`/`home`, `areas: 'combined'`), `settings.ts` (org timezone, date format).
+- [x] Migration `alurkerja_0001_org`: `ak_memberships` (`admin`/`builder`/`user`/`guest`), `ak_groups`, `ak_group_members` + admin UI (`/admin/org`) and `/`, `/app`, `/admin` replacements.
 
-Exit: org roles and groups work cleanly inside the combined/separate shell. Tests: `TC-01`.
+Exit: org roles and groups work cleanly inside the combined shell. Tests: `TC-01` (passing).
 
 ### 1. MVP core: Library, Workflow Builder v1, Runs & My Work
 
@@ -72,7 +72,7 @@ Plugin: `src/features/alurkerja/tools.ts` (reuses starter `mcp` plugin).
 
 Exit: Claude/ChatGPT/Gemini/coding agents can inspect SOPs, query Data Sets, start runs, update/complete tasks, and record approvals as the approving user. Tests: `TC-13`.
 
-### 5. Scheduling, Public Forms, Email & Automations
+### 5. Scheduling, Public Forms, Outbound Email & Automations
 
 Plugin: `src/features/alurkerja/`.
 
@@ -80,7 +80,6 @@ Plugin: `src/features/alurkerja/`.
 - [ ] Scheduled Workflows (`ak_schedules`), due-date reminders, and snooze.
 - [ ] Public Run Link / Standalone Form (`access = 'public'`, hashed token in `ak_share_links`, rate limit) + batched *Run Multiple* via `ak_jobs`.
 - [ ] Outbound `Send Email` widget (variable interpolation → `enqueueMail` in `mail` plugin, SMTP 465/587).
-- [ ] Inbound *Run/Task via Email* (`email` hook for Cloudflare Email Routing, optional when domain is on Cloudflare).
 - [ ] REST API `/api/v1/*` (`serverApi`), API keys (`ak_api_keys`, SHA-256 + `read`/`write` scopes), incoming webhook triggers, outgoing HMAC webhooks (`ak_webhooks`, `ak_webhook_deliveries`, max 3 retries via `steps(...)`).
 
 Exit: recurring runs, public forms, email triggers/actions, REST API, and webhooks run reliably under Free Plan limits. Tests: `TC-14`, `TC-15`.
@@ -101,6 +100,7 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 
 ## Later
 
+- Inbound *Run/Task via Email* via Cloudflare Email Routing (deferred by user on 2026-12-20).
 - Arbitrary JS Code Tasks (excluded on Cloudflare Workers Free Plan).
 - Multi-tenant SaaS billing/sharding.
 - Enterprise SAML SSO / SCIM (use Cloudflare Access if needed).
@@ -109,3 +109,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 
 - 2026-12-20: created branch `usecase/alurkerja` in worktree `../websiap-starterkit-alurkerja`, ran `init-project alurkerja --app-name "AlurKerja"`, drafted `AGENTS.project.md`, `SPEC.md`, `PLAN.md`, and `HANDOFF.md` with MCP placed at Phase 4 right after Phase 3 (user).
 - 2026-12-20: built clickable prototypes for all main screens in `docs/alurkerja/prototypes/` (awaiting user review).
+- 2026-12-20: SPEC approved by user (`areas: 'combined'`, disable `notes`/`home`, R2 `FILES` in Phase 3, defer Email Routing) and Phase 0 implemented (`src/features/alurkerja/`, migration `alurkerja_0001_org`, `/`, `/app`, `/admin`, `/admin/org`, `TC-01` passing) (user).

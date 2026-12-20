@@ -1,6 +1,6 @@
 # AlurKerja: requirements and design
 
-Status: draft (2026-12-20).
+Status: approved by the user on 2026-12-20.
 
 AlurKerja is a single-organization SOP, dynamic workflow, approval, and checklist platform built on `websiap-starterkit` for Cloudflare Workers (Free Plan) with one SQLite-backed Durable Object (`AlurkerjaDb`). It helps teams turn static procedures into tracked, repeatable workflow runs with conditional logic, approvals, versioned SOP pages, structured Data Sets, reports, MCP AI integration, schedules, and webhooks. Behaviour follows Process Street (behaviour only; never its code, text, or images).
 
@@ -18,7 +18,7 @@ In scope (phased; see `PLAN.md`):
 - **Pages (SOP Docs):** standalone versioned rich-text documents (TipTap JSON, allowlist validated), review cycles, embeddable via `page` widget.
 - **Files (R2), Data Sets, Realtime Collaboration & Reports:** private R2 uploads, structured Data Sets with CSV/TSV import/export & Dropdown lookup, comments + in-app notifications via WebSocket Hibernation, global search (`⌘+K`), Reports Table + Saved Views + CSV export, append-only Activity Log.
 - **MCP (Phase 4, right after Phase 3):** expose read/write tools via the starter's `mcp` plugin for SOPs, workflows, Data Sets, runs, tasks, and approvals.
-- **Scheduling, Public Forms, Email & Automations (Phase 5):** single `ak_jobs` queue + DO `alarm` hook (also invoking `mail` plugin's `deliverDue`), recurring schedules, reminders/snooze, public run links/standalone forms, batched bulk run creation, outbound `Send Email` (SMTP), inbound *Run/Task via Email* (Cloudflare Email Routing), REST API (`/api/v1/*`) + API keys + incoming/outgoing HMAC webhooks.
+- **Scheduling, Public Forms, Outbound Email & Automations (Phase 5):** single `ak_jobs` queue + DO `alarm` hook (also invoking `mail` plugin's `deliverDue`), recurring schedules, reminders/snooze, public run links/standalone forms, batched bulk run creation, outbound `Send Email` (SMTP), REST API (`/api/v1/*`) + API keys + incoming/outgoing HMAC webhooks.
 - **Optional Polish (Phase 6):** starter templates (Onboarding, SOP, Audit), rollup analytics charts, BYO-key AI workflow generator, 2–3 native connectors (Slack/Telegram/Google Sheets), PWA & Web Push.
 
 Out of scope unless the user asks:
@@ -28,6 +28,7 @@ Out of scope unless the user asks:
 - **Enterprise SAML SSO / SCIM / compliance certifications (HIPAA, SOC 2):** use Cloudflare Access (Zero Trust) in front of the Worker if SSO is required.
 - **5,000+ native third-party connectors:** use outgoing webhooks to n8n/Zapier/Make/Flowkit instead.
 - **Heavy server-side PDF/DOCX rendering or parsing:** use browser print-to-PDF or client-side text extraction.
+- **Inbound email (*Run/Task via Email* via Cloudflare Email Routing):** deferred by user decision on 2026-12-20 (revisit after Phase 5).
 
 ### Where we deliberately differ from Process Street
 
@@ -104,7 +105,7 @@ All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated stri
     - Read (`mcp:read`): `alurkerja.workflowList`, `alurkerja.workflowGet`, `alurkerja.pageSearch`, `alurkerja.pageGet`, `alurkerja.dataSetList`, `alurkerja.dataSetQuery`, `alurkerja.runList`, `alurkerja.runGet`, `alurkerja.myWork`.
     - Write (`mcp:write`): `alurkerja.runStart`, `alurkerja.taskComplete`, `alurkerja.taskUpdateFields`, `alurkerja.approvalDecide`, `alurkerja.commentAdd`, `alurkerja.taskCreate`.
     - Every tool resolves ownership/role via `user.id` inside `server.ts`. No tool may manage org settings, API keys, webhooks, or user roles.
-13. **Schedules, Public Forms, Email & Automations (Phase 5):** Single `alarm` hook drains `ak_jobs` and calls `mail` plugin's `deliverDue(ctx)`. Public run links use `access = 'public'` + hashed token + rate limit. Outbound webhooks sign `X-AlurKerja-Signature` (HMAC-SHA256) and retry up to 3 times via `steps(...)` outside `WriteLock`. Inbound email via Cloudflare Email Routing creates a run or standalone task.
+13. **Schedules, Public Forms, Outbound Email & Automations (Phase 5):** Single `alarm` hook drains `ak_jobs` and calls `mail` plugin's `deliverDue(ctx)`. Public run links use `access = 'public'` + hashed token + rate limit. Outbound webhooks sign `X-AlurKerja-Signature` (HMAC-SHA256) and retry up to 3 times via `steps(...)` outside `WriteLock`. Inbound *Run/Task via Email* is deferred.
 14. **Optional Polish (Phase 6):** Starter templates, rollup analytics charts (zero full-table scans on read), BYO-key AI workflow generator (calling LLM outside `WriteLock`), Slack/Telegram/Google Sheets connectors, PWA/Web Push.
 
 ## 5. Decisions (user, 2026-12-20)
@@ -114,14 +115,10 @@ All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated stri
 3. **Deployment model:** Single-org (1 Worker = 1 organization), Cloudflare Free Plan friendly.
 4. **UI language:** Indonesian (`id-ID`) only (`locale` left at default).
 5. **Phase ordering:** **MCP is Phase 4**, immediately after Phase 3 (Files, Data Sets, Realtime Collaboration, Search, Reports, Activity Log), before Scheduling/Email/Webhooks (Phase 5).
-6. **Layout:** Proposed `areas: 'combined'` in `src/project/config.ts` and disabling `notes` and `home` in Phase 0 *(to confirm on SPEC approval)*.
-
-## Open questions
-
-1. Confirm `areas: 'combined'` (one unified sidebar with `/app` + admin section) vs separate `/app` and `/admin`.
-2. Confirm whether **R2 bucket `FILES`** will be provisioned before Phase 3 (Phase 0–2 run with SQLite only).
-3. Confirm whether **Cloudflare Email Routing** is available for the target domain in Phase 5 (otherwise *Run via Email* can stay deferred).
-4. Confirm whether the starter's `notes` and `home` plugins should be disabled in Phase 0 so AlurKerja owns `/` and `/app`.
+6. **Layout:** `areas: 'combined'` in `src/project/config.ts` (one unified sidebar with `/app` + admin section). Confirmed by user on 2026-12-20.
+7. **Starter plugins:** Disable `notes` and `home` in Phase 0 so AlurKerja owns `/` and `/app`. Confirmed by user on 2026-12-20.
+8. **File storage:** Provision Cloudflare R2 bucket `FILES` starting in Phase 3 (Phases 0–2 run on SQLite only). Confirmed by user on 2026-12-20.
+9. **Inbound email:** Defer *Run/Task via Email* (Cloudflare Email Routing) out of Phase 5. Confirmed by user on 2026-12-20.
 
 ## 6. Acceptance checks
 

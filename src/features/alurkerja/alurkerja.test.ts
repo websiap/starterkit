@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { accountSession, bootstrapAdmin, call, cookieOf, PASSWORD } from '../../../tests/helpers'
+import type { OrgGroup, OrgMember, OrgMembership } from './contract'
+
+async function loginAs(username: string, password: string) {
+  const res = await call('/api/auth/login', { method: 'POST', body: { username, password } })
+  if (!res.ok) throw new Error(`login failed: ${res.status} ${await res.text()}`)
+  return cookieOf(res)
+}
+
+async function createMember(adminCookie: string, username: string) {
+  const cookie = await accountSession(adminCookie, username, 'member')
+  const me = await (await call('/api/alurkerja/me', { cookie })).json<OrgMembership>()
+  return { id: me.userId, cookie }
+}
+
+describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
+  it('renders AlurKerja public landing page', async () => {
+    const res = await call('/', { headers: { 'Content-Type': 'text/html' } })
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).toContain('AlurKerja')
+    expect(html).toContain('SOP &amp; ALUR KERJA TIM')
+  })
+
+  it('assigns builder/user/guest roles, blocks demoting last active admin, and protects admin APIs', async () => {
+    const { cookie: adminCookie, user: admin } = await bootstrapAdmin('boss')
+    const member = await createMember(adminCookie, 'rina')
+
+    // Non-admin cannot access org admin endpoints
+    expect((await call('/api/admin/alurkerja/members', { cookie: member.cookie })).status).toBe(403)
+    expect((await call(`/api/admin/alurkerja/members/${member.id}`, {
+      method: 'PATCH',
+      cookie: member.cookie,
+      body: { orgRole: 'builder' },
+    })).status).toBe(403)
+
+    // Default membership for member is 'user'
+    const meBefore = await call('/api/alurkerja/me', { cookie: member.cookie })
+    expect(meBefore.status).toBe(200)
+    expect(await meBefore.json<OrgMembership>()).toMatchObject({ userId: member.id, orgRole: 'user', groupIds: [] })
+
+    // Admin assigns builder and guest roles
+    const toBuilder = await call(`/api/admin/alurkerja/members/${member.id}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { orgRole: 'builder' },
+    })
+    expect(toBuilder.status).toBe(200)
+    expect((await toBuilder.json<OrgMember>()).orgRole).toBe('builder')
+
+    const toGuest = await call(`/api/admin/alurkerja/members/${member.id}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { orgRole: 'guest' },
+    })
+    expect(toGuest.status).toBe(200)
+    expect((await toGuest.json<OrgMember>()).orgRole).toBe('guest')
+
+    // Last active admin cannot be demoted
+    const demoteLast = await call(`/api/admin/alurkerja/members/${admin.id}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { orgRole: 'user' },
+    })
+    expect(demoteLast.status).toBe(400)
+    expect((await demoteLast.json<{ error: string }>()).error).toBe('Admin aktif terakhir tidak dapat diturunkan perannya.')
+
+    // Promote second user to admin (revokes its member session) -> log back in -> first admin can now be demoted (and loses its session)
+    const promote = await call(`/api/admin/alurkerja/members/${member.id}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { orgRole: 'admin' },
+    })
+    expect(promote.status).toBe(200)
+    expect((await promote.json<OrgMember>()).starterRole).toBe('admin')
+    expect((await call('/api/alurkerja/me', { cookie: member.cookie })).status).toBe(401)
+
+    const secondAdminCookie = await loginAs('rina', 'Permanent-member-123!')
+    const demoteFirst = await call(`/api/admin/alurkerja/members/${admin.id}`, {
+      method: 'PATCH',
+      cookie: secondAdminCookie,
+      body: { orgRole: 'user' },
+    })
+    expect(demoteFirst.status).toBe(200)
+    expect((await call('/api/admin/alurkerja/members', { cookie: adminCookie })).status).toBe(401)
+
+    // Re-login as demoted user works as 'user'
+    const demotedCookie = await loginAs('boss', PASSWORD)
+    expect((await (await call('/api/alurkerja/me', { cookie: demotedCookie })).json<OrgMembership>()).orgRole).toBe('user')
+  })
+
+  it('supports group CRUD, unique name check, and reflects groupIds in /api/alurkerja/me', async () => {
+    const { cookie: adminCookie } = await bootstrapAdmin('lead')
+    const staff = await createMember(adminCookie, 'dimas')
+
+    const created = await call('/api/admin/alurkerja/groups', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { name: 'IT Support', description: 'Tim perangkat dan akses', memberIds: [staff.id] },
+    })
+    expect(created.status).toBe(201)
+    const group = await created.json<OrgGroup>()
+    expect(group.memberIds).toEqual([staff.id])
+
+    // Duplicate group name rejected (case-insensitive)
+    const dup = await call('/api/admin/alurkerja/groups', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { name: 'it support', description: '', memberIds: [] },
+    })
+    expect(dup.status).toBe(400)
+    expect((await dup.json<{ error: string }>()).error).toBe('Nama grup sudah digunakan.')
+
+    // Member sees group membership
+    const me = await (await call('/api/alurkerja/me', { cookie: staff.cookie })).json<OrgMembership>()
+    expect(me.groupIds).toEqual([group.id])
+
+    // Update group
+    const updated = await call(`/api/admin/alurkerja/groups/${group.id}`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      body: { name: 'IT & Keamanan', description: 'Operasional IT', memberIds: [] },
+    })
+    expect(updated.status).toBe(200)
+    expect((await updated.json<OrgGroup>())).toMatchObject({ name: 'IT & Keamanan', memberIds: [] })
+
+    // Delete group
+    expect((await call(`/api/admin/alurkerja/groups/${group.id}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+    expect((await call(`/api/admin/alurkerja/groups/${group.id}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(404)
+  })
+})
