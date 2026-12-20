@@ -23,6 +23,9 @@ services:
       db: { condition: service_healthy }
     ports:
       - '127.0.0.1:${JAGAWP_WP_PORT:-8091}:80'
+      # The local S3 server (service s3) shares this container's network, so the dev server on this computer and
+      # WordPress inside the container both reach it as http://localhost:9010: a presigned URL signs its host.
+      - '127.0.0.1:${JAGAWP_S3_PORT:-9010}:9010'
     environment:
       WORDPRESS_DB_HOST: db
       WORDPRESS_DB_USER: wordpress
@@ -38,6 +41,19 @@ services:
       # The proof plugin, mounted read-only so WordPress cannot change the source. The connector is a copy in the
       # volume instead (wp.sh sync), so its self-update can be tested.
       - ../proof/plugin:/var/www/html/wp-content/plugins/jagawp-proof:ro
+
+  # S3-compatible storage for backup tests (RustFS: MinIO no longer publishes images). Bucket `jagawp`, keys below.
+  s3:
+    image: rustfs/rustfs:latest
+    network_mode: 'service:wordpress'
+    depends_on: [wordpress]
+    environment:
+      RUSTFS_ADDRESS: ':9010'
+      RUSTFS_CONSOLE_ENABLE: 'false'
+      RUSTFS_ACCESS_KEY: jagawplocal
+      RUSTFS_SECRET_KEY: jagawplocalsecret
+    volumes:
+      - s3:/data
 
   cli:
     image: wordpress:cli-php8.3
@@ -60,3 +76,4 @@ services:
 volumes:
   db:
   wp:
+  s3:

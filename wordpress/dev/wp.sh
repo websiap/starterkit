@@ -22,7 +22,7 @@ sync() {
 }
 
 up() {
-  compose up -d --wait db wordpress
+  compose up -d --wait db wordpress s3
   # The image copies WordPress into the volume on its first request-free start; wait for wp-config.php.
   for _ in $(seq 1 60); do compose exec -T wordpress test -f /var/www/html/wp-config.php && break; sleep 1; done
   if ! cli core is-installed >/dev/null 2>&1; then
