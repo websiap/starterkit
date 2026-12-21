@@ -1,6 +1,6 @@
 # F5: Backup and restore, design
 
-Phase 5 of [`PLAN.md`](../PLAN.md); rules in [`SPEC.md`](../SPEC.md) section 12. Status: **proposed, waiting for the user's approval** (2026-12-21).
+Phase 5 of [`PLAN.md`](../PLAN.md); rules in [`SPEC.md`](../SPEC.md) section 12. Status: **approved by the user** (2026-12-21).
 
 ## Measurements (local WordPress, 2026-12-21)
 

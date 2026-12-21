@@ -32,3 +32,13 @@ export const selectClass = 'h-9 rounded-md border border-input bg-background px-
 
 /** An activity entry's result as a badge colour: berhasil, tidak diketahui, or gagal. */
 export const resultVariant = (result: string) => result === 'berhasil' ? 'success' : result === 'tidak diketahui' || result === 'dilewati' ? 'warning' : 'destructive'
+
+const sizeNumber = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 })
+/** A size in bytes, in the largest unit that keeps it at 1 or more: "512 B", "3,4 MB", "8,1 GB". */
+export function formatBytes(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
+  return `${sizeNumber.format(unit === 0 ? value : Math.round(value * 10) / 10)} ${units[unit]}`
+}
