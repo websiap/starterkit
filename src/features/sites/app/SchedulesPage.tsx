@@ -106,7 +106,7 @@ const Paused = ({ schedule }: { schedule: Schedule }) => schedule.enabled ? null
 
 /** The site it updates, or the tag and how many sites carry it now. */
 function Target({ schedule }: { schedule: Schedule }) {
-  if (schedule.site !== null) return <>Situs <Link to={`/app/situs/${schedule.site}`} className="hover:text-primary hover:underline">{schedule.site_name}</Link></>
+  if (schedule.site !== null) return <>Situs <Link to={`/app/sites/${schedule.site}`} className="hover:text-primary hover:underline">{schedule.site_name}</Link></>
   return <>Tag {schedule.tag} · {schedule.sites ? `${schedule.sites} situs` : 'belum ada situs dengan tag ini'}</>
 }
 
@@ -121,7 +121,7 @@ function Last({ schedule }: { schedule: Schedule }) {
   return <>
     {ago(schedule.last_run_at)}
     <span className="block text-xs text-muted-foreground">
-      {schedule.last_note}{schedule.last_batch && <> · <Link to={`/app/pembaruan/${schedule.last_batch}`} className="text-primary underline underline-offset-4">Lihat</Link></>}
+      {schedule.last_note}{schedule.last_batch && <> · <Link to={`/app/updates/${schedule.last_batch}`} className="text-primary underline underline-offset-4">Lihat</Link></>}
     </span>
   </>
 }

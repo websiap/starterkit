@@ -77,7 +77,7 @@ export function BackupTab({ siteId, connected }: { siteId: number; connected: bo
         <p className="text-muted-foreground">Situs ini memakai {formatBytes(data.usedBytes)} penyimpanan. {data.keep} backup terakhir disimpan; file yang sama disimpan sekali.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => void start()} disabled={starting || busy || !data.supported || !connected}><HardDriveUpload />{starting ? 'Memulai…' : 'Backup sekarang'}</Button>
-          <Button variant="outline" asChild><Link to="/app/backup">Penyimpanan</Link></Button>
+          <Button variant="outline" asChild><Link to="/app/site-backups">Penyimpanan</Link></Button>
         </div>
       </CardContent>
     </Card>

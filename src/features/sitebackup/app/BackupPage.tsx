@@ -105,7 +105,7 @@ function SiteRow({ site, ready, onStarted }: { site: BackupSiteRow; ready: boole
       : <span className="text-muted-foreground">Belum ada</span>
   return <TableRow>
     <TableCell className="min-w-0 whitespace-normal">
-      <Link to={`/app/situs/${site.id}#backup`} className="break-words font-medium hover:underline">{site.name}</Link>
+      <Link to={`/app/sites/${site.id}#backups`} className="break-words font-medium hover:underline">{site.name}</Link>
       <div className="mt-1 sm:hidden">{status}</div>
     </TableCell>
     <TableCell className="hidden whitespace-normal sm:table-cell">{status}</TableCell>

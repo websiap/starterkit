@@ -68,7 +68,7 @@ export default function ActivityLog() {
               <span className="min-w-0 flex-1 break-words"><b>{entry.action}</b>{entry.target && ` · ${entry.target}`}
                 <span className="block text-xs text-muted-foreground">
                   {entry.site_name && (entry.site_exists && entry.site_id
-                    ? <Link className="underline" to={`/app/situs/${entry.site_id}`}>{entry.site_name}</Link>
+                    ? <Link className="underline" to={`/app/sites/${entry.site_id}`}>{entry.site_name}</Link>
                     : `${entry.site_name} (dihapus)`)}
                   {entry.site_name && ' · '}oleh {entry.actor_name}{entry.detail && ` · ${entry.detail}`}
                 </span>

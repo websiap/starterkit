@@ -60,7 +60,7 @@ export default function BatchPage() {
 
   if (error) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
     <h1 className="text-xl font-semibold">{error instanceof RequestError && error.status === 404 ? 'Tugas pembaruan tidak ditemukan.' : error.message}</h1>
-    <Button variant="outline" asChild><Link to="/app/pembaruan">Kembali ke Pembaruan</Link></Button>
+    <Button variant="outline" asChild><Link to="/app/updates">Kembali ke Pembaruan</Link></Button>
   </div>
   if (!batch) return <p role="status" className="text-sm text-muted-foreground">Memuat tugas…</p>
 
@@ -69,7 +69,7 @@ export default function BatchPage() {
   const done = finished === batch.items.length
 
   return <div className="space-y-6">
-    <PageHeader back={{ to: '/app/pembaruan', label: 'Pembaruan' }} title="Tugas pembaruan"
+    <PageHeader back={{ to: '/app/updates', label: 'Pembaruan' }} title="Tugas pembaruan"
       description={`Dimulai ${formatDateTime(batch.created_at)} oleh ${batch.actor}. ${done ? 'Selesai.' : 'Halaman ini boleh ditutup; pekerjaan tetap berjalan.'}`} />
 
     <div className="space-y-2 rounded-xl border bg-card p-4">
@@ -91,7 +91,7 @@ export default function BatchPage() {
         <div className="flex items-start gap-2 border-b px-4 py-3">
           <span className="pt-0.5"><Icon status={status} /></span>
           <span className="min-w-0 flex-1">
-            <Link to={`/app/situs/${site.id}`} className="block truncate font-medium hover:text-primary">{site.name}</Link>
+            <Link to={`/app/sites/${site.id}`} className="block truncate font-medium hover:text-primary">{site.name}</Link>
             {site.home && <span className={`block text-xs ${site.home === 'ok' ? 'text-muted-foreground' : 'text-warning'}`}>
               {site.home === 'ok' ? 'Beranda dicek sebelum pembaruan.' : 'Beranda sudah bermasalah sebelum pembaruan, jadi tidak ada yang dihentikan.'}</span>}
           </span>
@@ -107,7 +107,7 @@ export default function BatchPage() {
           <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{item.from ? `${item.from} → ${item.to}` : STATUS[item.status].label}</span>
         </div>)}</div>
         {status === 'failed' && <div className="border-t px-4 py-2 text-xs text-muted-foreground">
-          Cek situs lewat <Link className="underline" to={`/app/situs/${site.id}`}>halaman situs</Link> atau WP Admin.
+          Cek situs lewat <Link className="underline" to={`/app/sites/${site.id}`}>halaman situs</Link> atau WP Admin.
         </div>}
       </section>
     })}</div>

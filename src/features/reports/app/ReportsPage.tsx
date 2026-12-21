@@ -74,7 +74,7 @@ export default function ReportsPage() {
     {admin && !data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat laporan…</p>}
     {!admin && <EmptyState icon={FileText} title="Belum ada laporan" description="Hanya admin yang membuat laporan klien." />}
     {data?.length === 0 && <EmptyState icon={FileText} title="Belum ada laporan"
-      description={<>Pilih klien dan bulan. Klien diatur di halaman <Link to="/app/klien" className="text-primary underline underline-offset-4">Klien</Link>, situsnya di halaman tiap situs.</>} action={add} />}
+      description={<>Pilih klien dan bulan. Klien diatur di halaman <Link to="/app/clients" className="text-primary underline underline-offset-4">Klien</Link>, situsnya di halaman tiap situs.</>} action={add} />}
 
     {!!data?.length && <>
       <div className="hidden rounded-xl border bg-card md:block">
@@ -157,7 +157,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (repor
         {clients.map(item => <option key={item.id} value={item.id}>{item.name} ({item.sites} situs)</option>)}
       </select>
       {picked && !picked.sites && <p className="text-xs text-destructive">Klien ini belum punya situs. Pilih kliennya di halaman situs dulu.</p>}
-      {!clients.length && <p className="text-xs text-muted-foreground">Belum ada klien. <Link to="/app/klien" className="text-primary underline underline-offset-4">Tambah klien</Link></p>}
+      {!clients.length && <p className="text-xs text-muted-foreground">Belum ada klien. <Link to="/app/clients" className="text-primary underline underline-offset-4">Tambah klien</Link></p>}
     </div>
     <div className="grid gap-2">
       <Label htmlFor="report-month">Bulan</Label>

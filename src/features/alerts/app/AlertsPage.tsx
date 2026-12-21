@@ -80,7 +80,7 @@ export default function AlertsPage() {
             <span className="w-32 shrink-0 text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</span>
             <span className="w-full min-w-0 break-words sm:w-auto sm:flex-1">
               <b>{KIND_LABELS[entry.kind]}</b>
-              {entry.site_id !== null ? <> · <Link className="hover:text-primary hover:underline" to={`/app/situs/${entry.site_id}#pemantauan`}>{entry.site_name}</Link></>
+              {entry.site_id !== null ? <> · <Link className="hover:text-primary hover:underline" to={`/app/sites/${entry.site_id}#monitoring`}>{entry.site_name}</Link></>
                 : entry.site_name && <> · {entry.site_name}</>}
               {/* A schedule's first line is "🗓️ Jadwal <name>: <outcome>": the name is shown already, the outcome is what the kind does not say. */}
               {entry.kind === 'schedule' && <> · {entry.text.split('\n')[0].split(': ').pop()}</>}

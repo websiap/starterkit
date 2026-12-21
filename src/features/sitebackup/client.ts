@@ -4,6 +4,6 @@ import { defineClient } from '@/ui/pages'
 
 export default defineClient({
   nav: [
-    { area: 'app', path: '/app/backup', label: 'Backup situs', icon: HardDriveUpload, order: 2.4, visible: (user: AuthUser) => user.role === 'admin' },
+    { area: 'app', path: '/app/site-backups', label: 'Backup situs', icon: HardDriveUpload, group: 'Perawatan', order: 5, visible: (user: AuthUser) => user.role === 'admin' },
   ],
 })

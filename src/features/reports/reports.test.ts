@@ -27,7 +27,7 @@ async function siteOf(cookie: string, name: string, host: string, clientId: numb
   return ticket.site.id
 }
 const create = (cookie: string, body: unknown) => call('/api/reports', { method: 'POST', cookie, body })
-const page = (token: string) => call(`/laporan/${token}`)
+const page = (token: string) => call(`/reports/${token}`)
 const update = (site: number, at: string, target: string, result = 'berhasil', action = 'Perbarui plugin') =>
   raw("INSERT INTO sit_activity (at, actor_name, site_id, site_name, action, target, result) VALUES (?, 'admin', ?, '', ?, ?, ?)", at, site, action, target, result)
 const report = async (cookie: string, id: number) => (await call(`/api/reports/${id}`, { cookie })).json<ReportSummary>()
@@ -122,6 +122,11 @@ describe('reports (TC-34)', () => {
     expect(open.headers.get('cache-control')).toBe('no-store')
     expect(open.headers.get('x-robots-tag')).toContain('noindex')
 
+    // A link emailed before the page moved from /laporan/ still lands on it.
+    const old = await call(`/laporan/${first.token}`)
+    expect(old.status).toBe(301)
+    expect(old.headers.get('location')).toBe(`/reports/${first.token}`)
+
     expect((await page('x'.repeat(43))).status).toBe(404)
     expect((await page('pendek')).status).toBe(404)
 
@@ -189,7 +194,7 @@ describe('reports (TC-34)', () => {
     expect((await sent.json<ReportSummary>()).emailed_at).not.toBeNull()
     const [mail] = await raw<{ to_address: string; subject: string; text_body: string; ref: string }>('SELECT to_address, subject, text_body, ref FROM mail_outbox')
     expect(mail).toMatchObject({ to_address: 'pemilik@sekar.id', subject: 'Laporan perawatan situs November 2026', ref: `reports:${made.id}` })
-    expect(mail!.text_body).toContain(`/laporan/${made.token}`)
+    expect(mail!.text_body).toContain(`/reports/${made.token}`)
 
     await call(`/api/reports/${made.id}/revoke`, { method: 'POST', cookie })
     expect(await (await send()).json()).toEqual({ error: REPORT_MESSAGES.revoked })

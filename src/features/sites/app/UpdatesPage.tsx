@@ -78,7 +78,7 @@ export default function UpdatesPage() {
     if (result.refused?.length) toast.warning(`Pembaruan tidak dimulai di ${result.refused.map(site => `${site.name} (${site.error})`).join('; ')}`)
     if (result.skipped) toast.warning(`${result.skipped} pembaruan dilewati: sudah tidak tersedia di situs atau sedang berjalan.`)
     setPicked(new Set())
-    navigate(`/app/pembaruan/${result.batch}`)
+    navigate(`/app/updates/${result.batch}`)
   }
 
   return <div className="space-y-6">
@@ -101,7 +101,7 @@ export default function UpdatesPage() {
       </label>}
       {!!only.length && <>
         <Badge variant="secondary">Hanya {only.length} situs terpilih</Badge>
-        <Link to="/app/pembaruan" className="text-sm underline">Tampilkan semua</Link>
+        <Link to="/app/updates" className="text-sm underline">Tampilkan semua</Link>
       </>}
     </div>
 
@@ -166,7 +166,7 @@ function RecentBatches() {
   if (!data?.length) return null
   return <section className="space-y-2">
     <h2 className="text-sm font-medium text-muted-foreground">Tugas pembaruan terakhir</h2>
-    <div className="divide-y rounded-xl border bg-card">{data.map(batch => <Link key={batch.id} to={`/app/pembaruan/${batch.id}`}
+    <div className="divide-y rounded-xl border bg-card">{data.map(batch => <Link key={batch.id} to={`/app/updates/${batch.id}`}
       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm hover:bg-muted/50">
       <span className="w-32 shrink-0 text-muted-foreground">{formatDateTime(batch.created_at)}</span>
       <span className="min-w-0 flex-1">{batch.items} item di {batch.sites} situs <span className="text-muted-foreground">oleh {batch.actor}</span></span>

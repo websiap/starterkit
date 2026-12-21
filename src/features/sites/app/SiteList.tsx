@@ -93,7 +93,7 @@ export default function SiteList() {
       {selected.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
         <span className="font-medium">{selected.length} dipilih</span>
         <Button size="sm" variant="outline" onClick={async () => { await syncSites(selected); setPicked(new Set()) }}><RefreshCw />Sinkronkan</Button>
-        <Button size="sm" variant="outline" asChild><Link to={`/app/pembaruan?sites=${selected.join(',')}`}><CircleArrowUp />Lihat pembaruannya</Link></Button>
+        <Button size="sm" variant="outline" asChild><Link to={`/app/updates?sites=${selected.join(',')}`}><CircleArrowUp />Lihat pembaruannya</Link></Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setPicked(new Set())}>Batal pilih</Button>
       </div>}
 
@@ -109,7 +109,7 @@ export default function SiteList() {
             </TableRow></TableHeader>
             <TableBody>{rows.map(site => <TableRow key={site.id}>
               <TableCell><Checkbox aria-label={`Pilih ${site.name}`} checked={picked.has(site.id)} onCheckedChange={(value) => pick(site.id, value === true)} /></TableCell>
-              <TableCell className="max-w-72"><Link to={`/app/situs/${site.id}`} className="block truncate font-medium hover:text-primary">{site.name}</Link><SiteLine site={site} /></TableCell>
+              <TableCell className="max-w-72"><Link to={`/app/sites/${site.id}`} className="block truncate font-medium hover:text-primary">{site.name}</Link><SiteLine site={site} /></TableCell>
               <TableCell><SiteStatus site={site} /></TableCell>
               <TableCell>{site.wp ?? '-'}</TableCell>
               <TableCell>{site.php ?? '-'}</TableCell>
@@ -121,7 +121,7 @@ export default function SiteList() {
         </div>
         <div className="space-y-2 md:hidden">{rows.map(site => <div key={site.id} className="flex gap-3 rounded-xl border bg-card p-3">
           <div className="pt-0.5"><Checkbox aria-label={`Pilih ${site.name}`} checked={picked.has(site.id)} onCheckedChange={(value) => pick(site.id, value === true)} /></div>
-          <Link to={`/app/situs/${site.id}`} className="min-w-0 flex-1 space-y-1.5">
+          <Link to={`/app/sites/${site.id}`} className="min-w-0 flex-1 space-y-1.5">
             <span className="flex items-center justify-between gap-2"><span className="truncate font-medium">{site.name}</span><SiteStatus site={site} /></span>
             <SiteLine site={site} />
             <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -145,7 +145,7 @@ function SiteLine({ site }: { site: Site }) {
 
 function Updates({ site }: { site: Site }) {
   return site.updates
-    ? <Link to={`/app/situs/${site.id}#pembaruan`}><Badge variant="warning">{site.updates} pembaruan</Badge></Link>
+    ? <Link to={`/app/sites/${site.id}#updates`}><Badge variant="warning">{site.updates} pembaruan</Badge></Link>
     : <span className="text-xs text-muted-foreground">-</span>
 }
 

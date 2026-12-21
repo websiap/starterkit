@@ -116,5 +116,5 @@ export type PublicReport = {
   data: ReportData
 }
 
-export const reportPath = (token: string) => `/laporan/${token}`
+export const reportPath = (token: string) => `/reports/${token}`
 export const REPORT_STATUS_LABEL: Record<ReportStatus, string> = { active: 'Aktif', expired: 'Kedaluwarsa', revoked: 'Dicabut' }

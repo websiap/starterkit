@@ -4,6 +4,6 @@ import { defineClient } from '@/ui/pages'
 
 export default defineClient({
   nav: [
-    { area: 'app', path: '/app/peringatan', label: 'Peringatan', icon: Bell, order: 3, visible: (user: AuthUser) => user.role === 'admin' },
+    { area: 'app', path: '/app/alerts', label: 'Peringatan', icon: Bell, group: 'Pantauan', order: 8, visible: (user: AuthUser) => user.role === 'admin' },
   ],
 })

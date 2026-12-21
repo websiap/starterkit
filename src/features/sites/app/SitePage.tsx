@@ -35,7 +35,7 @@ import { UsersTab } from './UsersTab'
 // Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema, Pengguna, Perawatan.
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null; ignores: Ignore[] }
-const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pengguna', 'perawatan', 'pemantauan', 'backup', 'aktivitas'] as const
+const TABS = ['overview', 'updates', 'plugins-themes', 'users', 'maintenance', 'monitoring', 'backups', 'activity'] as const
 
 export default function SitePage() {
   const { id } = useParams()
@@ -60,15 +60,15 @@ export default function SitePage() {
 
   const { hash } = useLocation()
   const navigate = useNavigate()
-  const tab = TABS.find(name => `#${name}` === hash) ?? 'ringkasan'
-  // The tab list scrolls on a narrow screen: bring the open tab into view (a link to #perawatan lands on it).
+  const tab = TABS.find(name => `#${name}` === hash) ?? 'overview'
+  // The tab list scrolls on a narrow screen: bring the open tab into view (a link to #maintenance lands on it).
   const tabList = useRef<HTMLDivElement>(null)
   const loaded = !!site
   useEffect(() => { tabList.current?.querySelector('[data-state=active]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab, loaded])
 
   if (error) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
     <h1 className="text-xl font-semibold">{error instanceof RequestError && error.status === 404 ? 'Situs tidak ditemukan.' : error.message}</h1>
-    <Button variant="outline" asChild><Link to="/app/situs">Kembali ke Situs</Link></Button>
+    <Button variant="outline" asChild><Link to="/app/sites">Kembali ke Situs</Link></Button>
   </div>
   if (!site) return <p role="status" className="text-sm text-muted-foreground">Memuat situs…</p>
 
@@ -81,7 +81,7 @@ export default function SitePage() {
   const canSync = !!site.ajax_url && site.status !== 'paused'
 
   return <div className="space-y-6">
-    <PageHeader back={{ to: '/app/situs', label: 'Situs' }}
+    <PageHeader back={{ to: '/app/sites', label: 'Situs' }}
       title={<span className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words">{site.name}</span><SiteStatus site={site} /></span>}
       description={site.url && <a href={site.url} target="_blank" rel="noreferrer" className="break-all hover:underline">{site.url}</a>}
       actions={<>
@@ -92,19 +92,19 @@ export default function SitePage() {
     <Notice site={site} />
     {snapshot?.maintenance.on && manageSupported(snapshot) && site.status !== 'pending' && <MaintenanceNotice />}
 
-    <Tabs value={tab} onValueChange={(value) => navigate({ hash: value === 'ringkasan' ? '' : value }, { replace: true })} className="space-y-4">
+    <Tabs value={tab} onValueChange={(value) => navigate({ hash: value === 'overview' ? '' : value }, { replace: true })} className="space-y-4">
       <TabsList ref={tabList} className="max-w-full justify-start overflow-x-auto">
-        <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
-        <TabsTrigger value="pembaruan">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
-        <TabsTrigger value="plugin-tema">Plugin &amp; tema</TabsTrigger>
-        <TabsTrigger value="pengguna">Pengguna WP</TabsTrigger>
-        <TabsTrigger value="perawatan">Perawatan</TabsTrigger>
-        <TabsTrigger value="pemantauan">Pemantauan</TabsTrigger>
-        <TabsTrigger value="backup">Backup</TabsTrigger>
-        <TabsTrigger value="aktivitas">Aktivitas</TabsTrigger>
+        <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+        <TabsTrigger value="updates">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="plugins-themes">Plugin &amp; tema</TabsTrigger>
+        <TabsTrigger value="users">Pengguna WP</TabsTrigger>
+        <TabsTrigger value="maintenance">Perawatan</TabsTrigger>
+        <TabsTrigger value="monitoring">Pemantauan</TabsTrigger>
+        <TabsTrigger value="backups">Backup</TabsTrigger>
+        <TabsTrigger value="activity">Aktivitas</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="ringkasan" className="grid gap-4 lg:grid-cols-2">
+      <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
         <Card className="min-w-0">
           <CardHeader><CardTitle>Versi</CardTitle></CardHeader>
           <CardContent className="divide-y text-sm">
@@ -124,7 +124,7 @@ export default function SitePage() {
         </div>
       </TabsContent>
 
-      <TabsContent value="pembaruan" className="space-y-3">
+      <TabsContent value="updates" className="space-y-3">
         {snapshot && connectorUpdate(snapshot) === 'manual' && <p className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
           Connector Jagawp di situs ini ({snapshot.connector}) belum bisa memperbarui dirinya sendiri. Perbarui sekali secara manual:{' '}
           <a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>unduh connector {CONNECTOR.version}</a>,
@@ -141,7 +141,7 @@ export default function SitePage() {
           </Table>
         </div> : null}
         {!!updates.length && (site.status === 'connected'
-          ? <Button asChild><Link to={`/app/pembaruan?sites=${site.id}`}><CircleArrowUp />Pilih dan perbarui</Link></Button>
+          ? <Button asChild><Link to={`/app/updates?sites=${site.id}`}><CircleArrowUp />Pilih dan perbarui</Link></Button>
           : <p className="text-sm text-muted-foreground">Pembaruan bisa dijalankan setelah situs terhubung lagi.</p>)}
         {!updates.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
           {!snapshot ? 'Belum pernah disinkronkan.' : ignored.length ? 'Tidak ada pembaruan yang perlu dikerjakan.'
@@ -160,27 +160,27 @@ export default function SitePage() {
         </section>}
       </TabsContent>
 
-      <TabsContent value="plugin-tema">
+      <TabsContent value="plugins-themes">
         <ComponentsTab site={site} snapshot={snapshot} ignores={ignores} />
       </TabsContent>
 
-      <TabsContent value="pengguna">
+      <TabsContent value="users">
         <UsersTab site={site} snapshot={snapshot} />
       </TabsContent>
 
-      <TabsContent value="perawatan">
+      <TabsContent value="maintenance">
         <CareTab site={site} snapshot={snapshot} />
       </TabsContent>
 
-      <TabsContent value="pemantauan">
+      <TabsContent value="monitoring">
         <MonitorTab siteId={site.id} />
       </TabsContent>
 
-      <TabsContent value="backup">
+      <TabsContent value="backups">
         <BackupTab siteId={site.id} connected={site.status === 'connected'} />
       </TabsContent>
 
-      <TabsContent value="aktivitas">
+      <TabsContent value="activity">
         {activity?.length ? <div className="divide-y rounded-xl border bg-card">{activity.map(entry =>
           <div key={entry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
             <span className="w-32 shrink-0 text-xs text-muted-foreground">{formatDateTime(entry.at)}</span>
@@ -217,7 +217,7 @@ function MaintenanceNotice() {
   return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
     <Construction className="size-4 shrink-0 text-warning" />
     <span className="min-w-0 flex-1"><b>Mode pemeliharaan menyala.</b> Pengunjung melihat halaman pemeliharaan, bukan situs.</span>
-    <Button size="sm" variant="outline" asChild><Link to="#perawatan">Kelola</Link></Button>
+    <Button size="sm" variant="outline" asChild><Link to="#maintenance">Kelola</Link></Button>
   </div>
 }
 
@@ -304,7 +304,7 @@ function Details({ site }: { site: Site }) {
           {!clients && site.client_id !== null && <option value={site.client_id}>{site.client_name}</option>}
           {clients?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
-        <p className="text-xs text-muted-foreground">Satu situs punya paling banyak satu klien. <Link to="/app/klien" className="text-primary underline underline-offset-4">Kelola klien</Link></p>
+        <p className="text-xs text-muted-foreground">Satu situs punya paling banyak satu klien. <Link to="/app/clients" className="text-primary underline underline-offset-4">Kelola klien</Link></p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="site-tags">Tag</Label>
@@ -335,7 +335,7 @@ function SiteActions({ site }: { site: Site }) {
     const result = await request<RemoveResult>(`/api/sites/${site.id}`, 'DELETE')
     if (result.forgotten || !site.url) toast.success(`${site.name} dihapus.`)
     else toast.warning(`${site.name} dihapus dari dashboard. Situs tidak bisa dihubungi, jadi hapus plugin Connector Jagawp di sana secara manual.`)
-    navigate('/app/situs')
+    navigate('/app/sites')
   }
   const paused = site.status === 'paused'
   return <>

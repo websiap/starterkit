@@ -31,7 +31,7 @@ export default function ClientsPage() {
     actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setEditing(client) }]}
     danger={[{ label: 'Hapus klien', icon: Trash2, onSelect: () => setRemoving(client) }]} />
   const sites = (client: Client) => client.sites
-    ? <Link to="/app/situs" className="hover:text-primary hover:underline">{client.sites} situs</Link>
+    ? <Link to="/app/sites" className="hover:text-primary hover:underline">{client.sites} situs</Link>
     : <span className="text-muted-foreground">Belum ada situs</span>
 
   const add = <Button onClick={() => setEditing('new')}><Plus />Tambah klien</Button>

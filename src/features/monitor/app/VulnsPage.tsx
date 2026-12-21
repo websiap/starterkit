@@ -58,7 +58,7 @@ function ComponentCard({ component }: { component: VulnComponent }) {
   async function update() {
     try {
       const result = await request<BatchResult>('/api/batches', 'POST', { items: updatable.map(site => ({ site: site.id, kind: component.kind, file: site.file })) })
-      navigate(`/app/pembaruan/${result.batch}`)
+      navigate(`/app/updates/${result.batch}`)
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Gagal memulai pembaruan.')
     }
@@ -86,7 +86,7 @@ function ComponentCard({ component }: { component: VulnComponent }) {
       <div className="min-w-0 space-y-2">
         <h3 className="text-xs font-medium text-muted-foreground uppercase">Situs ({component.sites.length})</h3>
         <ul className="divide-y text-sm">{component.sites.map(site => <li key={site.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5">
-          <Link className="min-w-0 flex-1 break-words hover:underline" to={`/app/situs/${site.id}`}>{site.name}</Link>
+          <Link className="min-w-0 flex-1 break-words hover:underline" to={`/app/sites/${site.id}`}>{site.name}</Link>
           <span className="shrink-0 whitespace-nowrap text-muted-foreground">{site.version}{site.update ? <> → <b className="text-foreground">{site.update}</b></> : ' · belum ada pembaruan'}</span>
         </li>)}</ul>
       </div>
