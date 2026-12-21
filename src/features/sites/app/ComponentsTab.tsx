@@ -122,7 +122,7 @@ export function ComponentsTab({ site, snapshot, ignores }: { site: Site; snapsho
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant={component.active ? 'success' : 'secondary'}>{component.active ? 'Aktif' : 'Nonaktif'}</Badge>
+              <Badge variant={component.active ? 'success' : 'outline'} className={component.active ? undefined : 'border-dashed text-muted-foreground'}>{component.active ? 'Aktif' : 'Nonaktif'}</Badge>
               {supported && <Badge variant="outline">{component.origin === 'wporg' ? 'wordpress.org' : 'Lainnya'}</Badge>}
             </div>
             <RowActions label={`Aksi untuk ${component.name}`} {...menu} />

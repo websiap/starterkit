@@ -35,14 +35,15 @@ export function storeComponents(sql: SqlStorage, site: { id: number; name: strin
   const names = new Map(sql.exec<{ kind: string; slug: string; name: string }>('SELECT kind, slug, name FROM mon_components WHERE site_id = ?', site.id)
     .toArray().map(row => [`${row.kind}\n${row.slug}`, row.name]))
   sql.exec('DELETE FROM mon_components WHERE site_id = ?', site.id)
-  const rows: [VulnKind, string, string, string, string | null, string][] = [
-    ...snapshot.plugins.filter(c => c.slug).map(c => ['plugin', c.slug, c.name, c.version, c.update, c.file] as [VulnKind, string, string, string, string | null, string]),
-    ...snapshot.themes.filter(c => c.slug).map(c => ['theme', c.slug, c.name, c.version, c.update, c.file] as [VulnKind, string, string, string, string | null, string]),
-    ['core', snapshot.wp, 'WordPress', snapshot.wp, snapshot.core, 'wordpress'],
+  type Row = [VulnKind, string, string, string, string | null, string, boolean]
+  const rows: Row[] = [
+    ...snapshot.plugins.filter(c => c.slug).map(c => ['plugin', c.slug, c.name, c.version, c.update, c.file, c.active] as Row),
+    ...snapshot.themes.filter(c => c.slug).map(c => ['theme', c.slug, c.name, c.version, c.update, c.file, c.active] as Row),
+    ['core', snapshot.wp, 'WordPress', snapshot.wp, snapshot.core, 'wordpress', true],
   ]
-  for (const [kind, slug, name, version, update, file] of rows) {
-    sql.exec('INSERT OR IGNORE INTO mon_components (site_id, kind, slug, name, version, update_to, file) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      site.id, kind, slug, name, version, update, file)
+  for (const [kind, slug, name, version, update, file, active] of rows) {
+    sql.exec('INSERT OR IGNORE INTO mon_components (site_id, kind, slug, name, version, update_to, file, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      site.id, kind, slug, name, version, update, file, active ? 1 : 0)
     sql.exec('INSERT OR IGNORE INTO mon_vulns (kind, slug, next_at) VALUES (?, ?, ?)', kind, slug, iso(now))
   }
   evaluateSite(sql, site, true, now, names)
@@ -162,8 +163,8 @@ const worst = (vulns: Vuln[]): Severity => SEVERITY_ORDER.find(s => vulns.some(v
 /** The Kerentanan page. Reads the findings, not the snapshots: one row per finding and per installed component. */
 export function vulnOverview(sql: SqlStorage, actor: Actor | null): VulnOverview | null {
   if (actor?.role !== 'admin') return null
-  const rows = sql.exec<{ site_id: number; site_name: string; kind: VulnKind; slug: string; name: string; version: string; update_to: string | null; file: string; data: string; vuln_id: string }>(
-    `SELECT f.site_id, s.name AS site_name, f.kind, f.slug, c.name, c.version, c.update_to, c.file, v.data, f.vuln_id
+  const rows = sql.exec<{ site_id: number; site_name: string; kind: VulnKind; slug: string; name: string; version: string; update_to: string | null; file: string; active: number; data: string; vuln_id: string }>(
+    `SELECT f.site_id, s.name AS site_name, f.kind, f.slug, c.name, c.version, c.update_to, c.file, c.active, v.data, f.vuln_id
     FROM mon_findings f JOIN sit_sites s ON s.id = f.site_id
       JOIN mon_components c ON c.site_id = f.site_id AND c.kind = f.kind AND c.slug = f.slug
       JOIN mon_vulns v ON v.kind = f.kind AND v.slug = f.slug`).toArray()
@@ -174,7 +175,7 @@ export function vulnOverview(sql: SqlStorage, actor: Actor | null): VulnOverview
     const group = groups.get(id) ?? { kind: row.kind, slug: row.kind === 'core' ? 'wordpress' : row.slug, name: row.name, vulns: new Map(), sites: new Map() }
     const vuln = (JSON.parse(row.data) as Vuln[]).find(v => v.id === row.vuln_id)
     if (vuln) group.vulns.set(vuln.id, vuln)
-    group.sites.set(row.site_id, { id: row.site_id, name: row.site_name, version: row.version, update: row.update_to, file: row.file })
+    group.sites.set(row.site_id, { id: row.site_id, name: row.site_name, version: row.version, update: row.update_to, file: row.file, active: row.active === 1 })
     groups.set(id, group)
   }
   const components: VulnComponent[] = [...groups.values()].map(group => {

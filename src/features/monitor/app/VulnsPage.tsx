@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { CircleArrowUp, ExternalLink, TriangleAlert } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CircleArrowUp, ExternalLink, PowerOff, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { SEVERITY_LABEL, type Severity, type VulnComponent, type VulnOverview } from '@/features/monitor/contract'
-import type { BatchResult } from '@/features/sites/contract'
+import type { BatchResult, Site } from '@/features/sites/contract'
 import { ago } from '@/features/sites/app/format'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -53,8 +53,11 @@ export default function VulnsPage() {
 
 function ComponentCard({ component }: { component: VulnComponent }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
+  const [deactivating, setDeactivating] = useState(false)
   const updatable = component.sites.filter(site => site.update)
+  const running = component.sites.filter(site => site.active)
   async function update() {
     try {
       const result = await request<BatchResult>('/api/batches', 'POST', { items: updatable.map(site => ({ site: site.id, kind: component.kind, file: site.file })) })
@@ -63,10 +66,20 @@ function ComponentCard({ component }: { component: VulnComponent }) {
       toast.error(cause instanceof Error ? cause.message : 'Gagal memulai pembaruan.')
     }
   }
+  /** One job per site (the sites page's action), so a site that cannot do it does not stop the others. */
+  async function deactivate() {
+    const results = await Promise.allSettled(running.map(site => request<Site>(`/api/sites/${site.id}/components`, 'POST', { op: 'deactivate', kind: 'plugin', file: site.file })))
+    const failed = results.flatMap((result, index) => result.status === 'rejected'
+      ? [`${running[index]!.name}: ${result.reason instanceof Error ? result.reason.message : 'Gagal.'}`] : [])
+    if (failed.length < results.length) toast.info(`Menonaktifkan ${component.name}: ${results.length - failed.length} situs sedang dikerjakan.`)
+    if (failed.length) toast.error(failed.join('\n'))
+    void queryClient.invalidateQueries({ queryKey: ['/api/vulns'] })
+  }
   return <section className="min-w-0 rounded-xl border bg-card">
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
       <span className="min-w-0 flex-1 break-words font-medium">{component.name}{component.kind !== 'core' && <span className="font-normal text-muted-foreground"> · {KIND[component.kind]}</span>}</span>
       <Badge variant={VARIANT[component.severity]}>{SEVERITY_LABEL[component.severity]}</Badge>
+      {component.kind === 'plugin' && <Button size="sm" variant="outline" disabled={!running.length} onClick={() => setDeactivating(true)}><PowerOff />Nonaktifkan</Button>}
       <Button size="sm" disabled={!updatable.length} onClick={() => setConfirming(true)}><CircleArrowUp />Perbarui</Button>
     </header>
     <div className="grid gap-4 p-4 md:grid-cols-2">
@@ -87,10 +100,14 @@ function ComponentCard({ component }: { component: VulnComponent }) {
         <h3 className="text-xs font-medium text-muted-foreground uppercase">Situs ({component.sites.length})</h3>
         <ul className="divide-y text-sm">{component.sites.map(site => <li key={site.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5">
           <Link className="min-w-0 flex-1 break-words hover:underline" to={`/app/sites/${site.id}`}>{site.name}</Link>
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground">{site.version}{site.update ? <> → <b className="text-foreground">{site.update}</b></> : ' · belum ada pembaruan'}</span>
+          <span className="shrink-0 whitespace-nowrap text-muted-foreground">{!site.active && 'nonaktif · '}{site.version}{site.update ? <> → <b className="text-foreground">{site.update}</b></> : ' · belum ada pembaruan'}</span>
         </li>)}</ul>
       </div>
     </div>
+    <ConfirmDialog open={deactivating} onOpenChange={setDeactivating} title={`Nonaktifkan ${component.name}?`} confirmLabel="Nonaktifkan" onConfirm={deactivate}
+      description={`${running.length} situs yang menjalankannya.`}>
+      <p className="text-sm text-muted-foreground">Plugin tetap terpasang tetapi tidak berjalan, jadi celahnya tidak bisa dipakai. Fitur situs yang bergantung padanya berhenti sampai plugin diaktifkan lagi. Beranda tiap situs dibuka sebelum dan sesudah; jika menjadi error, Anda diberi tahu.</p>
+    </ConfirmDialog>
     <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`Perbarui ${component.name}?`} confirmLabel="Perbarui" onConfirm={update}
       description={`${updatable.length} situs, ke versi yang ditawarkan WordPress di tiap situs.`}>
       <p className="text-sm text-muted-foreground">Beranda tiap situs dibuka sebelum dan sesudah pembaruan. Jika beranda yang tadinya normal menjadi error, pembaruan situs itu dihentikan.</p>

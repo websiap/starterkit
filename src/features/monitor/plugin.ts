@@ -155,6 +155,17 @@ const plugin = definePlugin({
   CREATE INDEX mon_fixed_site ON mon_fixed(site_id, fixed_at);
   CREATE INDEX mon_fixed_at ON mon_fixed(fixed_at);`,
     },
+    {
+      // Whether the plugin or theme is active on the site, so the Kerentanan page can offer Nonaktifkan only where it applies.
+      name: 'monitor_0005_component_active',
+      sql: `ALTER TABLE mon_components ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1));
+  UPDATE mon_components SET active = 0 WHERE kind = 'plugin' AND EXISTS (
+    SELECT 1 FROM sit_snapshots sn, json_each(sn.data, '$.plugins') p
+    WHERE sn.site_id = mon_components.site_id AND json_extract(p.value, '$.slug') = mon_components.slug AND json_extract(p.value, '$.active') = 0);
+  UPDATE mon_components SET active = 0 WHERE kind = 'theme' AND EXISTS (
+    SELECT 1 FROM sit_snapshots sn, json_each(sn.data, '$.themes') t
+    WHERE sn.site_id = mon_components.site_id AND json_extract(t.value, '$.slug') = mon_components.slug AND json_extract(t.value, '$.active') = 0);`,
+    },
   ],
   rpc: {
     monitorPanel: read(({ sql }: RpcContext, actor: Actor, siteId: number) => monitor.getPanel(sql, actor, siteId)),

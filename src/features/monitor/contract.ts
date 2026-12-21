@@ -195,7 +195,7 @@ export function parseVulnAnswer(kind: VulnKind, value: unknown): { known: boolea
 }
 
 /** The Kerentanan page: each vulnerable component with its vulnerabilities and the sites that have it. */
-export type VulnSite = { id: number; name: string; version: string; update: string | null; file: string }
+export type VulnSite = { id: number; name: string; version: string; update: string | null; file: string; active: boolean }
 export type VulnComponent = { kind: VulnKind; slug: string; name: string; severity: Severity; vulns: (Vuln & { fixed: string | null })[]; sites: VulnSite[] }
 export type VulnOverview = {
   components: VulnComponent[]

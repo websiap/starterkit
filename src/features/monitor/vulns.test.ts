@@ -85,9 +85,13 @@ describe('the Kerentanan page (TC-23)', () => {
     const page = await overview(cookie)
     // Yoast 27.1 is below 27.2 (affected) but not below 26.0; Astra 4.12.0 is the fixed version itself.
     expect(page.components).toMatchObject([{ kind: 'plugin', slug: 'wordpress-seo', name: 'Yoast SEO', severity: 'critical',
-      vulns: [{ id: '1', fixed: '27.2' }], sites: [{ id: ticket.site.id, version: '27.1', update: '27.3', file: 'wordpress-seo/wp-seo.php' }] }])
+      vulns: [{ id: '1', fixed: '27.2' }], sites: [{ id: ticket.site.id, version: '27.1', update: '27.3', file: 'wordpress-seo/wp-seo.php', active: true }] }])
     expect(page.unknown).toEqual([])
     expect(page.pending).toBe(0)
+
+    // A plugin switched off on the site shows as inactive once the site is read again.
+    await raw("UPDATE mon_components SET active = 0 WHERE slug = 'wordpress-seo'")
+    expect((await overview(cookie)).components[0]!.sites[0]!.active).toBe(false)
 
     vulnDb.answers.delete('plugin/akismet')
     await raw("UPDATE mon_vulns SET next_at = '2000-01-01T00:00:00.000Z' WHERE slug = 'akismet'")
