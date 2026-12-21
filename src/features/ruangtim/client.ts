@@ -1,8 +1,9 @@
-import { Activity, BarChart3, Calendar, CalendarPlus, CircleCheckBig, FilePlus, Home, ImageUp, LayoutGrid, Mail, Megaphone, Search, SquarePlus, UserPlus, Users } from 'lucide-react'
+import { Activity, BarChart3, Calendar, CalendarPlus, CircleCheckBig, FilePlus, Home, ImageUp, LayoutGrid, Undo2, Mail, Megaphone, Search, SquarePlus, UserPlus, Users } from 'lucide-react'
 import { defineClient, type SearchResult } from '@/ui/pages'
 import { can } from './access'
 import { SEARCH_KIND_LABELS, type SearchPage } from './contract-search'
 import Layout from './app/Layout'
+import { undoLast } from './app/feedback'
 import { cachedMe, primeMe } from './app/me'
 import { endSession, keepDataWhenOffline, offlineSession, rememberSession, startOffline, translateNetworkErrors } from './app/offline'
 
@@ -45,6 +46,7 @@ export default defineClient({
   ],
   layout: { app: Layout, admin: Layout },
   commands: [
+    { area: 'app', id: 'ruangtim:undo', label: 'Urungkan', keywords: ['undo', 'batalkan'], icon: Undo2, shortcut: 'mod+z', run: undoLast },
     { area: 'app', id: 'ruangtim:task', label: 'Buat tugas', keywords: ['tugas', 'kartu'], icon: SquarePlus, run: create('task') },
     { area: 'app', id: 'ruangtim:post', label: 'Buat pengumuman', icon: Megaphone, run: create('post') },
     { area: 'app', id: 'ruangtim:event', label: 'Buat jadwal', keywords: ['acara', 'rapat'], icon: CalendarPlus, run: create('event') },

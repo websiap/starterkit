@@ -3,23 +3,39 @@
 // dialog that names its effect for what cannot, and tips shown once per person.
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { formatShortcut } from '@/ui/command/commands'
 import { Lightbulb, X } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { useMe, usePrefs } from './me'
 
+/** The newest undo toast still on screen: Ctrl/⌘+Z (`undoLast`) runs it. */
+let last: { id: string | number; run: () => void } | null = null
+
 /**
  * A reversible action already happened: say so, with "Urungkan" for 8 seconds. `undo` puts things back; its
- * failure shows as an error toast.
+ * failure shows as an error toast. The toast sits at the bottom so it never covers the controls at the top
+ * right (the card sheet's header), and names the shortcut: Ctrl/⌘+Z undoes it without reaching for the button.
  */
 export function undoToast(message: string, undo: () => Promise<unknown>, clear?: () => void) {
+  const id: string | number = crypto.randomUUID()
+  const done = () => { if (last?.id === id) last = null; clear?.() }
+  const run = () => {
+    if (last?.id === id) last = null
+    undo().catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal membatalkan.'))
+  }
+  last = { id, run: () => { run(); toast.dismiss(id) } }
   return toast(message, {
-    duration: 8000, onDismiss: clear, onAutoClose: clear,
-    action: {
-      label: 'Urungkan',
-      onClick: () => { undo().catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal membatalkan.')) },
-    },
+    id, position: 'bottom-center', description: `${formatShortcut('mod+z')} untuk mengurungkan.`,
+    duration: 8000, onDismiss: done, onAutoClose: done,
+    action: { label: 'Urungkan', onClick: run },
   })
+}
+
+/** Ctrl/⌘+Z and the palette's "Urungkan": undoes the newest action whose undo toast is still on screen. */
+export function undoLast() {
+  if (last) last.run()
+  else toast('Tidak ada yang bisa diurungkan.', { position: 'bottom-center', duration: 2000 })
 }
 
 /**
