@@ -9,7 +9,7 @@ const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 // printed from the browser and emailed through the mail plugin's outbox.
 const plugin = definePlugin({
   name: 'reports',
-  after: ['sites', 'monitor', 'mail'],
+  after: ['sites', 'monitor', 'mail', 'sitebackup'],
   migrations: [
     {
       // `data` is the whole report, worked out once (TC-34). The client's name and email are copied: the report stays

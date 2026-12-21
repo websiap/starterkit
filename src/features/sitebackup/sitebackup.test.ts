@@ -14,7 +14,7 @@ const test = (cookie: string) => call('/api/backup/test', { method: 'POST', cook
 describe('backup storage', () => {
   it('shows the bucket once every setting is there, never the secret', async () => {
     const { cookie } = await bootstrapAdmin()
-    expect(await overview(cookie)).toEqual({ storage: { configured: false, endpoint: '', bucket: '', usedBytes: 0, limitBytes: 9 * GB }, keep: 7 })
+    expect(await overview(cookie)).toEqual({ sites: [], storage: { configured: false, endpoint: '', bucket: '', usedBytes: 0, limitBytes: 9 * GB }, keep: 7 })
     const { 'sitebackup.secretKey': _, ...withoutSecret } = S3_SETTINGS
     await saveStorage(cookie, withoutSecret)
     expect((await overview(cookie)).storage.configured).toBe(false)
@@ -23,7 +23,7 @@ describe('backup storage', () => {
     await saveStorage(cookie, { 'sitebackup.secretKey': S3_SETTINGS['sitebackup.secretKey'], 'sitebackup.limitGb': 20, 'sitebackup.keep': 3 })
     const shown = await call('/api/backup', { cookie })
     const text = await shown.text()
-    expect(JSON.parse(text)).toEqual({ storage: { configured: true, endpoint: 'https://s3.example.test', bucket: 'jagawp-test', usedBytes: 0, limitBytes: 20 * GB }, keep: 3 })
+    expect(JSON.parse(text)).toEqual({ sites: [], storage: { configured: true, endpoint: 'https://s3.example.test', bucket: 'jagawp-test', usedBytes: 0, limitBytes: 20 * GB }, keep: 3 })
     const settings = await (await call('/api/admin/settings', { cookie })).text()
     for (const body of [text, settings]) expect(body).not.toContain(S3_SETTINGS['sitebackup.secretKey'])
   })

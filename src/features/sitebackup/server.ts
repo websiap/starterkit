@@ -3,7 +3,7 @@
 import type { RpcContext } from '@/server/plugin'
 import { getSecret, getSetting } from '@/features/settings/server'
 import type { Actor } from '@/features/sites/contract'
-import { BACKUP_MESSAGES, GB, s3Problem, type BackupOverview, type ConnectionTest } from './contract'
+import { BACKUP_MESSAGES, GB, s3Problem, type BackupOverview, type BackupSiteRow, type ConnectionTest } from './contract'
 import { presign, s3Fetch, type S3Config } from './s3'
 
 export const isAdmin = (actor: Actor | null) => actor?.role === 'admin'
@@ -36,7 +36,14 @@ export async function s3Config(ctx: RpcContext): Promise<S3Config | { error: str
 export function overview(sql: SqlStorage): BackupOverview {
   const { endpoint, bucket, configured } = storageSettings(sql)
   const used = sql.exec<{ used: number }>('SELECT coalesce(sum(used_bytes), 0) AS used FROM bak_sites').one().used
+  const sites = sql.exec<Omit<BackupSiteRow, 'running'> & { running: number }>(`SELECT s.id, s.name, coalesce(b.schedule, 'off') AS schedule, b.next_at, coalesce(b.used_bytes, 0) AS used_bytes,
+      l.status AS last_status, coalesce(l.finished_at, l.started_at) AS last_at,
+      EXISTS (SELECT 1 FROM bak_backups r WHERE r.site_id = s.id AND r.status = 'running') AS running
+    FROM sit_sites s LEFT JOIN bak_sites b ON b.site_id = s.id
+    LEFT JOIN bak_backups l ON l.id = (SELECT id FROM bak_backups WHERE site_id = s.id ORDER BY started_at DESC LIMIT 1)
+    WHERE s.status != 'pending' ORDER BY s.name COLLATE NOCASE`).toArray().map(row => ({ ...row, running: !!row.running }))
   return {
+    sites,
     storage: { configured, endpoint, bucket, usedBytes: used, limitBytes: getSetting(sql, 'sitebackup.limitGb') * GB },
     keep: getSetting(sql, 'sitebackup.keep'),
   }

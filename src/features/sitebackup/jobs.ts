@@ -11,6 +11,8 @@ import { getSetting } from '@/features/settings/server'
 import { BACKUP_MESSAGES, BACKUP_MIN, GB, parseStepAnswer, type Backup, type BackupKind, type SiteBackups, type StepAnswer } from './contract'
 import { backupFolder, BadAnswer, completeUploads, listSite, presignNeeds, requiredObjects, S3Error, type Required, type Uploads } from './run'
 import { presign } from './s3'
+import { pruneWaiting, queuePrune } from './prune'
+import { readSchedule } from './schedule'
 import { s3Config } from './server'
 
 /** How long the Worker waits for one step: the connector works 20 s, then finishes the uploads it started. */
@@ -45,6 +47,8 @@ export function siteBackups(sql: SqlStorage, actor: Actor | null, siteId: number
     backups: sql.exec<Backup>('SELECT * FROM bak_backups WHERE site_id = ? ORDER BY started_at DESC LIMIT 50', siteId).toArray(),
     usedBytes: row?.used_bytes ?? 0,
     supported: !!snapshot && compareVersions(snapshot.connector, BACKUP_MIN) >= 0,
+    schedule: readSchedule(sql, siteId),
+    keep: getSetting(sql, 'sitebackup.keep'),
   }
 }
 
@@ -64,6 +68,8 @@ export function startBackup(sql: SqlStorage, storage: DurableObjectStorage, acto
   if (!configured) return { error: BACKUP_MESSAGES.notConfigured }
   if (usedBytes(sql) >= getSetting(sql, 'sitebackup.limitGb') * GB) return { error: BACKUP_MESSAGES.full }
   if (sql.exec("SELECT 1 FROM bak_backups WHERE site_id = ? AND status = 'running'", siteId).toArray().length) return { error: BACKUP_MESSAGES.running }
+  // Retention deletes what no kept backup uses: a backup comparing with an index it is changing could count on deleted content.
+  if (pruneWaiting(sql, siteId)) return { error: BACKUP_MESSAGES.pruning }
   const id = crypto.randomUUID()
   sql.exec("INSERT INTO bak_backups (id, site_id, kind, status, step, started_at) VALUES (?, ?, ?, 'running', 'list', ?)", id, siteId, kind, iso())
   sql.exec('INSERT OR IGNORE INTO bak_sites (site_id) VALUES (?)', siteId)
@@ -166,6 +172,7 @@ async function verify(ctx: RpcContext, job: JobRow, payload: VerifyPayload, conf
     const site = ctx.sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', job.site_id).one()
     const skipped = answer.skipped_count ? `${answer.skipped_count} file tidak terbaca dan dilewati.` : ''
     logActivity(ctx.sql, { name: payload.actor }, site, 'Backup situs', 'berhasil', '', skipped)
+    queuePrune(ctx.sql, ctx.storage, job.site_id)
     return { status: 'done', result: { verified: true } }
   })
 }

@@ -67,12 +67,14 @@ export type ReportSite = {
   downtime_min: number
   fixed: number
   performance: Record<PerfStrategy, ReportPerf | null>
+  /** Backups that finished in the period, from the activity log (retention keeps fewer rows). Absent in reports made before 0.5. */
+  backups?: { done: number; last_at: string | null }
 }
 
 /** Everything a report shows, worked out once when it is made; it never changes afterwards (TC-34). */
 export type ReportData = {
   sites: ReportSite[]
-  totals: { updates: number; fixed: number; incidents: number; downtime_min: number; uptime: number | null }
+  totals: { updates: number; fixed: number; incidents: number; downtime_min: number; uptime: number | null; backups?: number }
   /** Up to 200 each, oldest first; `more` counts what was left out. */
   updates: { at: string; site: string; kind: UpdateKind; target: string }[]
   fixed: { at: string; site: string; name: string; title: string }[]

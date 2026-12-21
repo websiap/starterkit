@@ -70,6 +70,12 @@ export function fakeS3(): FakeS3 {
       if (!body) return error(404, 'NoSuchKey')
       return new Response(request.method === 'GET' ? body : null, { status: 200, headers: { 'content-length': String(body.length) } })
     }
+    if (request.method === 'POST' && !key && url.searchParams.has('delete')) {
+      const body = new Uint8Array(await request.arrayBuffer())
+      if (request.headers.get('content-md5') !== await md5Base64(body)) return error(400, 'InvalidDigest')
+      for (const [, deleted] of new TextDecoder().decode(body).matchAll(/<Key>([^<]*)<\/Key>/g)) s3.objects.delete(deleted!.replace(/&amp;/g, '&'))
+      return new Response('<?xml version="1.0" encoding="UTF-8"?><DeleteResult></DeleteResult>', { status: 200 })
+    }
     if (request.method === 'DELETE') {
       s3.objects.delete(key)
       return new Response(null, { status: 204 })

@@ -60,6 +60,8 @@ export function ReportView({ report }: { report: PublicReport }) {
   const { data } = report
   // The end is the first moment after the period: the last day shown is the one before it.
   const lastDay = new Date(Date.parse(report.period_end) - 1)
+  // Reports made before 0.5 have no backups: their page stays as it was.
+  const withBackups = data.totals.backups !== undefined
   return <>
     <style dangerouslySetInnerHTML={{ __html: CSS }} />
     <main class="report">
@@ -79,6 +81,7 @@ export function ReportView({ report }: { report: PublicReport }) {
         <Figure label="Uptime">{showUptime(data.totals.uptime)}</Figure>
         <Figure label="Gangguan">{data.totals.incidents}</Figure>
         <Figure label="Kerentanan ditutup">{data.totals.fixed}</Figure>
+        {data.totals.backups !== undefined && <Figure label="Backup berhasil">{data.totals.backups}</Figure>}
       </dl>
 
       {report.note && <section><h2>Catatan</h2><p class="note">{report.note}</p></section>}
@@ -86,7 +89,7 @@ export function ReportView({ report }: { report: PublicReport }) {
       <section>
         <h2>Ringkasan per situs</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>Situs</th><th class="num">Pembaruan</th><th class="num">Uptime</th><th class="num">Gangguan</th><th class="num hide-small">Waktu turun</th><th class="num">Kerentanan ditutup</th></tr></thead>
+          <thead><tr><th>Situs</th><th class="num">Pembaruan</th><th class="num">Uptime</th><th class="num">Gangguan</th><th class="num hide-small">Waktu turun</th><th class="num">Kerentanan ditutup</th>{withBackups && <th class="num">Backup</th>}</tr></thead>
           <tbody>{data.sites.map(site => <tr>
             <td><strong>{site.name}</strong>{site.url && <div class="small">{site.url.replace(/^https:\/\//, '')}</div>}</td>
             <td class="num">{Object.values(site.updates).reduce((a, b) => a + b, 0)}</td>
@@ -94,6 +97,7 @@ export function ReportView({ report }: { report: PublicReport }) {
             <td class="num">{site.incidents}</td>
             <td class="num hide-small">{site.downtime_min ? showMinutes(site.downtime_min) : '-'}</td>
             <td class="num">{site.fixed}</td>
+            {withBackups && <td class="num">{site.backups?.done ?? 0}{site.backups?.last_at && <div class="small">terakhir {date.format(new Date(site.backups.last_at))}</div>}</td>}
           </tr>)}</tbody>
         </table></div>
         <p class="small">Uptime dihitung dari pemeriksaan beranda selama hari-hari bulan ini (UTC).</p>

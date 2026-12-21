@@ -13,6 +13,8 @@ import { runMonitor } from '@/features/monitor/server'
 import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 import { BACKUP_KIND } from '@/features/sitebackup/jobs'
+import { PRUNE_KIND } from '@/features/sitebackup/prune'
+import { runBackupSchedules } from '@/features/sitebackup/schedule'
 
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
 // `actor` null is the system itself (the jobs that follow an enrolment).
@@ -620,6 +622,8 @@ const KINDS: Record<string, JobKind> = {
   manage: { requests: 3, changes: true, run: manageJob, timedOut: staleChange(logManage) },
   // One backup step, or one page of its final check (src/features/sitebackup/jobs.ts).
   backup: BACKUP_KIND,
+  // Retention of a site's backups in the bucket (src/features/sitebackup/prune.ts).
+  backup_prune: PRUNE_KIND,
 }
 
 /** Deletes finished jobs and activity entries past their retention (SPEC section 3). Both deletes use an index. */
@@ -648,6 +652,11 @@ export async function runAlarm(ctx: RpcContext) {
     await ctx.write(() => runSchedules(ctx.sql, ctx.storage))
   } catch (error) {
     console.error('sites: the schedules failed', error)
+  }
+  try {
+    await runBackupSchedules(ctx)
+  } catch (error) {
+    console.error('sitebackup: the backup schedules failed', error)
   }
   await runQueue(ctx, KINDS, used)
   try {

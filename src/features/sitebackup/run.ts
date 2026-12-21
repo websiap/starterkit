@@ -195,18 +195,54 @@ export async function listSite(config: S3Config, siteId: number, required: Requi
   let used = 0
   let next = token
   for (let page = 0; page < LIST_PAGES; page++) {
-    const query: Record<string, string> = { 'list-type': '2', prefix: siteFolder(siteId), 'max-keys': '1000' }
-    if (next) query['continuation-token'] = next
-    const xml = await expectOk(await s3Fetch(config, { method: 'GET', key: '', query }, fetcher), 'mendaftar isi penyimpanan')
-    for (const [, block] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
-      const key = unescapeXml(xmlValue(block!, 'Key') ?? '')
-      const size = Number(xmlValue(block!, 'Size') ?? -1)
+    const { objects, next: after } = await listPage(config, siteFolder(siteId), next, fetcher)
+    for (const { key, size } of objects) {
       used += Math.max(0, size)
       if (key in required && size >= required[key]!) delete required[key]
     }
-    const truncated = xmlValue(xml, 'IsTruncated') === 'true'
-    next = truncated ? unescapeXml(xmlValue(xml, 'NextContinuationToken') ?? '') || null : null
+    next = after
     if (!next) return { done: true, token: null, used }
   }
   return { done: false, token: next, used }
+}
+
+const md5Base64 = async (body: Uint8Array<ArrayBuffer>) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('MD5', body))))
+
+/** Deletes up to 1,000 keys in one request (DeleteObjects; S3 wants its body's Content-MD5). */
+export async function deleteObjects(config: S3Config, keys: string[], fetcher: typeof fetch = fetch): Promise<void> {
+  if (!keys.length) return
+  if (keys.length > 1000) throw new Error('DeleteObjects takes at most 1,000 keys')
+  const body: Uint8Array<ArrayBuffer> = new TextEncoder().encode(`<Delete><Quiet>true</Quiet>${keys.map(key => `<Object><Key>${escapeXml(key)}</Key></Object>`).join('')}</Delete>`)
+  const xml = await expectOk(await s3Fetch(config, { method: 'POST', key: '', query: { delete: '' }, body, headers: { 'content-md5': await md5Base64(body), 'content-type': 'application/xml' } }, fetcher), 'menghapus backup lama')
+  if (/<Error>/.test(xml)) throw new S3Error(`Penyimpanan menolak menghapus sebagian objek (${xmlValue(xml, 'Code') ?? 'galat'}).`)
+}
+
+export async function gzipText(text: string): Promise<Uint8Array<ArrayBuffer>> {
+  const stream = new Response(text).body!.pipeThrough(new CompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+/** Writes an index (the Worker's own PUT, after retention dropped what no kept backup uses). Returns its size. */
+export async function writeIndex(config: S3Config, key: string, index: Index, fetcher: typeof fetch = fetch): Promise<number> {
+  const body = await gzipText(JSON.stringify({ v: 1, items: index }))
+  await expectOk(await s3Fetch(config, { method: 'PUT', key, body, headers: { 'content-md5': await md5Base64(body) } }, fetcher), 'menulis indeks backup')
+  return body.length
+}
+
+export const gunzipBytes = gunzip
+
+/** Reads a gzipped object as text, or null when it is missing. */
+export async function readGzip(config: S3Config, key: string, fetcher: typeof fetch = fetch): Promise<string | null> {
+  const bytes = await readObject(config, key, fetcher)
+  return bytes ? gunzip(bytes).catch(() => '') : null
+}
+
+/** Lists keys and sizes under a prefix, one page (1,000 keys). */
+export async function listPage(config: S3Config, prefix: string, token: string | null, fetcher: typeof fetch = fetch) {
+  const query: Record<string, string> = { 'list-type': '2', prefix, 'max-keys': '1000' }
+  if (token) query['continuation-token'] = token
+  const xml = await expectOk(await s3Fetch(config, { method: 'GET', key: '', query }, fetcher), 'mendaftar isi penyimpanan')
+  const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, block]) => ({ key: unescapeXml(xmlValue(block!, 'Key') ?? ''), size: Number(xmlValue(block!, 'Size') ?? 0) }))
+  const next = xmlValue(xml, 'IsTruncated') === 'true' ? unescapeXml(xmlValue(xml, 'NextContinuationToken') ?? '') || null : null
+  return { objects, next }
 }

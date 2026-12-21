@@ -1,22 +1,27 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlugZap, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import type { BackupOverview, ConnectionTest } from '@/features/sitebackup/contract'
-import { formatBytes } from '@/features/sites/app/format'
+import type { BackupOverview, BackupSiteRow, ConnectionTest } from '@/features/sitebackup/contract'
+import { ago, formatBytes, formatDateTime } from '@/features/sites/app/format'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 
 // SPEC section 12: where site backups go. The bucket's settings live in Pengaturan > Backup situs (S3).
 
 export default function BackupPage() {
-  const { data, error } = useQuery<BackupOverview>({ queryKey: ['/api/backup'] })
+  const queryClient = useQueryClient()
+  const { data, error } = useQuery<BackupOverview>({
+    queryKey: ['/api/backup'],
+    refetchInterval: query => query.state.data?.sites.some(site => site.running) ? 3000 : false,
+  })
   const [testing, setTesting] = useState(false)
   const storage = data?.storage
 
@@ -59,5 +64,53 @@ export default function BackupPage() {
         <p className="text-muted-foreground">Menyimpan {data.keep} backup terakhir per situs.</p>
       </CardContent>
     </Card>}
+    {data && <Card className="min-w-0">
+      <CardHeader><CardTitle>Situs</CardTitle></CardHeader>
+      <CardContent>
+        {data.sites.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada situs yang terhubung.</p>
+          : <Table>
+            <TableHeader><TableRow>
+              <TableHead>Situs</TableHead><TableHead className="hidden sm:table-cell">Backup terakhir</TableHead><TableHead className="hidden md:table-cell">Jadwal</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Penyimpanan</TableHead><TableHead className="text-right"><span className="sr-only">Aksi</span></TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{data.sites.map(site => <SiteRow key={site.id} site={site} ready={!!storage?.configured}
+              onStarted={() => void queryClient.invalidateQueries({ queryKey: ['/api/backup'] })} />)}</TableBody>
+          </Table>}
+      </CardContent>
+    </Card>}
   </div>
+}
+
+const SCHEDULE_LABEL = { off: 'Mati', daily: 'Harian', weekly: 'Mingguan' } as const
+
+function SiteRow({ site, ready, onStarted }: { site: BackupSiteRow; ready: boolean; onStarted: () => void }) {
+  const [starting, setStarting] = useState(false)
+  async function start() {
+    setStarting(true)
+    try {
+      await request(`/api/sites/${site.id}/backups`, 'POST')
+      toast.success(`Backup ${site.name} dimulai.`)
+      onStarted()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Backup tidak bisa dimulai.')
+    } finally {
+      setStarting(false)
+    }
+  }
+  const status = site.running ? <Badge variant="warning">Berjalan</Badge>
+    : site.last_status ? <span className="flex flex-wrap items-center gap-2">
+      <Badge variant={site.last_status === 'done' ? 'success' : 'destructive'}>{site.last_status === 'done' ? 'Berhasil' : 'Gagal'}</Badge>
+      <span className="text-xs text-muted-foreground" title={site.last_at ? formatDateTime(site.last_at) : undefined}>{ago(site.last_at)}</span>
+    </span>
+      : <span className="text-muted-foreground">Belum ada</span>
+  return <TableRow>
+    <TableCell className="min-w-0 whitespace-normal">
+      <Link to={`/app/situs/${site.id}#backup`} className="break-words font-medium hover:underline">{site.name}</Link>
+      <div className="mt-1 sm:hidden">{status}</div>
+    </TableCell>
+    <TableCell className="hidden whitespace-normal sm:table-cell">{status}</TableCell>
+    <TableCell className="hidden md:table-cell">{SCHEDULE_LABEL[site.schedule]}</TableCell>
+    <TableCell className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{formatBytes(site.used_bytes)}</TableCell>
+    <TableCell className="text-right"><Button size="sm" variant="outline" disabled={!ready || site.running || starting} onClick={() => void start()}>{starting ? 'Memulai…' : 'Backup'}</Button></TableCell>
+  </TableRow>
 }

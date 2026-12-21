@@ -1,8 +1,22 @@
 // Backups (SPEC section 12, design in docs/jagawp/phases/F5-backup.md): what the routes, pages, and Durable Object
 // share. Pure.
+import { clockToMoment, isTimeZone } from '@/features/sites/contract'
 
-/** The Backup situs page's storage card. Keys and secrets are never in it. */
+/** A site's row on the Backup situs page. */
+export type BackupSiteRow = {
+  id: number
+  name: string
+  schedule: ScheduleKind
+  next_at: string | null
+  used_bytes: number
+  last_status: BackupStatus | null
+  last_at: string | null
+  running: boolean
+}
+
+/** The Backup situs page's storage card and sites. Keys and secrets are never in it. */
 export interface BackupOverview {
+  sites: BackupSiteRow[]
   storage: {
     /** Every S3 setting is filled in (the secret saved). */
     configured: boolean
@@ -30,6 +44,9 @@ export const BACKUP_MESSAGES = {
   full: 'Penyimpanan backup penuh.',
   unsupported: 'Connector situs ini belum bisa membuat backup. Perbarui connector ke 0.4.0 atau lebih baru.',
   running: 'Backup situs ini sedang berjalan.',
+  pruning: 'Backup lama situs ini sedang dihapus. Coba lagi sebentar.',
+  notFound: 'Backup tidak ditemukan.',
+  badSchedule: 'Jadwal tidak valid: pilih harian atau mingguan, jam 0 sampai 23, dan zona waktu yang dikenal.',
   missing: (count: number) => `${count} objek backup tidak ada di penyimpanan atau ukurannya salah.`,
   badAnswer: 'Jawaban connector untuk backup tidak dikenali.',
 } as const
@@ -57,8 +74,44 @@ export type Backup = {
   error: string | null
 }
 
+export type ScheduleKind = 'off' | 'daily' | 'weekly'
+/** A site's backup schedule: daily at an hour, or weekly on a day (0 = Sunday) at an hour, on a zone's clock. */
+export type BackupSchedule = { schedule: ScheduleKind; weekday: number | null; hour: number | null; time_zone: string | null; next_at: string | null }
+
+export function parseScheduleInput(body: unknown): Omit<BackupSchedule, 'next_at'> | null {
+  if (!body || typeof body !== 'object') return null
+  const { schedule, weekday, hour, time_zone } = body as Record<string, unknown>
+  if (schedule === 'off') return { schedule, weekday: null, hour: null, time_zone: null }
+  if (schedule !== 'daily' && schedule !== 'weekly') return null
+  if (!Number.isInteger(hour) || (hour as number) < 0 || (hour as number) > 23) return null
+  if (typeof time_zone !== 'string' || time_zone.length > 60 || !isTimeZone(time_zone)) return null
+  if (schedule === 'weekly' && (!Number.isInteger(weekday) || (weekday as number) < 0 || (weekday as number) > 6)) return null
+  return { schedule, weekday: schedule === 'weekly' ? weekday as number : null, hour: hour as number, time_zone }
+}
+
+/** The first moment after `after` (epoch ms) when a schedule runs. */
+export function nextBackupRun(after: number, schedule: Omit<BackupSchedule, 'next_at'>): number | null {
+  if (schedule.schedule === 'off' || schedule.hour === null || !schedule.time_zone) return null
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: schedule.time_zone, year: 'numeric', month: 'numeric', day: 'numeric' })
+  const parts = Object.fromEntries(clock.formatToParts(after).map(part => [part.type, Number(part.value)])) as Record<'year' | 'month' | 'day', number>
+  for (let ahead = 0; ahead <= 8; ahead++) {
+    const day = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + ahead))
+    if (schedule.schedule === 'weekly' && day.getUTCDay() !== schedule.weekday) continue
+    const at = clockToMoment(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), schedule.hour, schedule.time_zone)
+    if (at > after) return at
+  }
+  return null
+}
+
 /** A site's Backup tab. */
-export type SiteBackups = { backups: Backup[]; usedBytes: number; supported: boolean }
+export type SiteBackups = { backups: Backup[]; usedBytes: number; supported: boolean; schedule: BackupSchedule; keep: number }
+
+/** What a backup's phase means, for the pages. */
+export const PHASE_LABELS: Record<string, string> = {
+  list: 'Mendaftar file', hash: 'Memeriksa file', diff: 'Membandingkan dengan backup lalu', pack: 'Menyiapkan file',
+  db: 'Menyalin database', manifest: 'Menyusun daftar file', upload: 'Mengunggah', verify: 'Memeriksa penyimpanan', done: 'Selesai',
+}
+export const KIND_LABELS: Record<BackupKind, string> = { manual: 'Manual', scheduled: 'Terjadwal', update: 'Sebelum pembaruan', restore: 'Sebelum pemulihan' }
 
 /** What a step of the connector answers (wordpress/jagawp-connector/includes/backup.php), checked before use. */
 export interface StepAnswer {

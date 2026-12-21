@@ -93,7 +93,8 @@ describe('a backup', () => {
     await start(cookie, id)
     await drain()
     expect((await backups(cookie, id)).backups[0]!.status).toBe('done')
-    expect(s3.requests.filter(r => r.method === 'GET' && r.key === '').length).toBe(3)
+    // Five objects at two a page: three pages for the check, three more for the retention that follows.
+    expect(s3.requests.filter(r => r.method === 'GET' && r.key === '').length).toBe(6)
   })
 
   it('tries a step with no answer again, three times at most', async () => {

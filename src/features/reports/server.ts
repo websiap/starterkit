@@ -52,8 +52,10 @@ function gather(sql: SqlStorage, sites: SiteRow[], period: { start: number; end:
     const fixed = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mon_fixed WHERE site_id = ? AND fixed_at >= ? AND fixed_at < ?', site.id, from, to).one().n
     const perf = (strategy: PerfStrategy) => sql.exec<ReportPerf>(`SELECT at, score, fcp_ms, lcp_ms, tbt_ms, cls, si_ms FROM mon_performance
       WHERE site_id = ? AND strategy = ? AND score IS NOT NULL AND at < ? ORDER BY at DESC, id DESC LIMIT 1`, site.id, strategy, to).toArray()[0] ?? null
+    const backups = sql.exec<{ done: number; last_at: string | null }>(`SELECT count(*) AS done, max(at) AS last_at FROM sit_activity
+      WHERE site_id = ? AND at >= ? AND at < ? AND action = 'Backup situs' AND result = 'berhasil'`, site.id, from, to).one()
     return {
-      name: site.name, url: site.url, updates,
+      name: site.name, url: site.url, updates, backups,
       uptime: checks ? ((checks - (days.failures ?? 0)) / checks) * 100 : null, checks,
       incidents: incidents.length, downtime_min: Math.round(downtime / 60_000), fixed,
       performance: { mobile: perf('mobile'), desktop: perf('desktop') },
@@ -72,7 +74,7 @@ function gather(sql: SqlStorage, sites: SiteRow[], period: { start: number; end:
   const allUpdates = sum(site => Object.values(site.updates).reduce((a, b) => a + b, 0))
   const totals = {
     updates: allUpdates, fixed: sum(site => site.fixed), incidents: sum(site => site.incidents), downtime_min: sum(site => site.downtime_min),
-    uptime: allChecks ? ((allChecks - allFailures) / allChecks) * 100 : null,
+    uptime: allChecks ? ((allChecks - allFailures) / allChecks) * 100 : null, backups: sum(site => site.backups?.done ?? 0),
   }
   return {
     sites: counted,

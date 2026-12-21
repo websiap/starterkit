@@ -688,7 +688,7 @@ export const ACTIVITY_ACTIONS = [
   'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal',
   'Tambah klien', 'Ubah klien', 'Hapus klien', 'Ubah klien situs', 'Buat laporan', 'Kirim laporan', 'Cabut link laporan', 'Hapus laporan',
   'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP', 'Hapus situs',
-  'Backup situs',
+  'Backup situs', 'Hapus backup', 'Ubah jadwal backup',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]
 

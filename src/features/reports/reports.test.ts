@@ -87,10 +87,10 @@ describe('reports (TC-34)', () => {
     expect(data.sites).toEqual([{
       name: 'Toko Batik', url: 'https://toko.example.com',
       updates: { plugin: 1, theme: 1, translation: 0, core: 0, connector: 0 },
-      uptime: (574 / 576) * 100, checks: 576, incidents: 2, downtime_min: 40, fixed: 1,
+      uptime: (574 / 576) * 100, checks: 576, incidents: 2, downtime_min: 40, fixed: 1, backups: { done: 0, last_at: null },
       performance: { mobile: { at: '2026-11-20T00:00:00.000Z', score: 71, fcp_ms: 1000, lcp_ms: 2500, tbt_ms: 100, cls: 0.01, si_ms: 3000 }, desktop: null },
     }])
-    expect(data.totals).toEqual({ updates: 2, fixed: 1, incidents: 2, downtime_min: 40, uptime: (574 / 576) * 100 })
+    expect(data.totals).toEqual({ updates: 2, fixed: 1, incidents: 2, downtime_min: 40, uptime: (574 / 576) * 100, backups: 0 })
     expect(data.updates.map(u => [u.kind, u.target])).toEqual([['plugin', 'Yoast SEO 2 → 3'], ['theme', 'Astra 4.1 → 4.2']])
     expect(data.fixed).toEqual([{ at: '2026-11-02T00:00:00.000Z', site: 'Toko Batik', name: 'Yoast SEO', title: 'XSS di Yoast' }])
     expect(data.incident_list.map(i => i.problem)).toEqual(['menjawab HTTP 502', 'waktu habis'])

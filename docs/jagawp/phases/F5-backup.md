@@ -88,4 +88,4 @@ Connector 0.4.0 adds `backup_step` (above) and says so in `state` (`backup: 1`);
 
 ## Not in 0.5
 
-Compacting packs; restoring to another address (clone); restoring single files; encrypting on the site before upload (the bucket is private, and its provider encrypts at rest); multisite networks (backed up like a single site, but restore is tested only on single sites).
+Compacting packs; restoring to another address (clone); restoring single files; encrypting on the site before upload (the bucket is private, and its provider encrypts at rest); multisite networks (backed up like a single site, but restore is tested only on single sites); removing a deleted site's folder from the bucket (its `bak_` rows go with the site, its objects stay until the admin deletes them with the provider's tools).

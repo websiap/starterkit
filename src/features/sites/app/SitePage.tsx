@@ -22,6 +22,7 @@ import { RowActions } from '@/ui/RowActions'
 import { request, RequestError } from '@/ui/shared'
 import { ago, CONNECTOR_ZIP, formatDateTime, resultVariant, selectClass } from './format'
 import { MonitorTab } from '@/features/monitor/app/MonitorTab'
+import { BackupTab } from '@/features/sitebackup/app/BackupTab'
 import { CareTab } from './CareTab'
 import { ComponentsTab, useManageResults } from './ComponentsTab'
 import { unignore } from './IgnoreDialog'
@@ -34,7 +35,7 @@ import { UsersTab } from './UsersTab'
 // Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema, Pengguna, Perawatan.
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null; ignores: Ignore[] }
-const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pengguna', 'perawatan', 'pemantauan', 'aktivitas'] as const
+const TABS = ['ringkasan', 'pembaruan', 'plugin-tema', 'pengguna', 'perawatan', 'pemantauan', 'backup', 'aktivitas'] as const
 
 export default function SitePage() {
   const { id } = useParams()
@@ -99,6 +100,7 @@ export default function SitePage() {
         <TabsTrigger value="pengguna">Pengguna WP</TabsTrigger>
         <TabsTrigger value="perawatan">Perawatan</TabsTrigger>
         <TabsTrigger value="pemantauan">Pemantauan</TabsTrigger>
+        <TabsTrigger value="backup">Backup</TabsTrigger>
         <TabsTrigger value="aktivitas">Aktivitas</TabsTrigger>
       </TabsList>
 
@@ -172,6 +174,10 @@ export default function SitePage() {
 
       <TabsContent value="pemantauan">
         <MonitorTab siteId={site.id} />
+      </TabsContent>
+
+      <TabsContent value="backup">
+        <BackupTab siteId={site.id} connected={site.status === 'connected'} />
       </TabsContent>
 
       <TabsContent value="aktivitas">
