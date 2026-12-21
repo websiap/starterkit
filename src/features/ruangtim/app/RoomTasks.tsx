@@ -170,8 +170,8 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
               <DropdownMenuItem onSelect={() => setArchive('lists')}>Arsip list</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {manageLists && <NewList roomId={room.id} />}
           {count > 0 && <span className="text-sm text-muted-foreground">{cards.length} dari {board.cards.length} tugas</span>}
-          {manageLists && <NewList roomId={room.id} className="ml-auto" />}
         </div>
         <View {...props} />
       </div>}
