@@ -68,6 +68,8 @@ export function StorageDialog({ onClose, onDone }: { onClose: () => void; onDone
         throw cause
       }
     }}>
+    {/* The starter's dialog does not scroll; the fields do, so the buttons stay in view on a short screen. */}
+    <div className="-mx-1 grid max-h-[55dvh] gap-6 overflow-y-auto px-1">
     {loadError && <p role="alert" className="text-sm text-destructive">{loadError.message}</p>}
     {!data && !loadError && <p role="status" className="text-sm text-muted-foreground">Memuat…</p>}
     {data && keys.map(key => {
@@ -89,5 +91,6 @@ export function StorageDialog({ onClose, onDone }: { onClose: () => void; onDone
         onChange={next => setEdit(key, same(next, state.value) ? undefined : next)}
         onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
     })}
+    </div>
   </FormDialog>
 }
