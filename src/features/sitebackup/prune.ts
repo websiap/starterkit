@@ -11,6 +11,7 @@ import { getSetting } from '@/features/settings/server'
 import { BACKUP_MESSAGES } from './contract'
 import { backupFolder, BadAnswer, deleteObjects, gunzipBytes, LIST_PAGES, listPage, parseIndex, parseManifest, readGzip, readObject, S3Error, siteFolder, writeIndex } from './run'
 import { s3Config } from './server'
+import { restoreSources } from './restore'
 
 /** Manifests read per job, besides the index. */
 const MANIFESTS_PER_JOB = 8
@@ -37,6 +38,7 @@ export function deleteBackup(sql: SqlStorage, storage: DurableObjectStorage, act
   const row = sql.exec<{ site_id: number; status: string; started_at: string; name: string }>(`SELECT b.site_id, b.status, b.started_at, s.name
     FROM bak_backups b JOIN sit_sites s ON s.id = b.site_id WHERE b.id = ?`, id).toArray()[0]
   if (!row) return null
+  if (restoreSources(sql, row.site_id).includes(id)) return { error: BACKUP_MESSAGES.inUse }
   if (sql.exec("SELECT 1 FROM bak_backups WHERE site_id = ? AND status = 'running'", row.site_id).toArray().length) return { error: BACKUP_MESSAGES.running }
   sql.exec('DELETE FROM bak_backups WHERE id = ?', id)
   logActivity(sql, actor, { id: row.site_id, name: row.name }, 'Hapus backup', 'berhasil', row.started_at)
@@ -57,8 +59,12 @@ async function pruneJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
   })
   try {
     if (payload.stage === 'read') {
-      const kept = payload.kept ?? await ctx.write(() => ctx.sql.exec<{ id: string }>(`SELECT id FROM bak_backups WHERE site_id = ? AND status = 'done'
-        ORDER BY finished_at DESC LIMIT ?`, site, getSetting(ctx.sql, 'sitebackup.keep')).toArray().map(row => row.id))
+      // The newest N, and any older one a restore is reading.
+      const kept = payload.kept ?? await ctx.write(() => {
+        const newest = ctx.sql.exec<{ id: string }>(`SELECT id FROM bak_backups WHERE site_id = ? AND status = 'done'
+          ORDER BY finished_at DESC LIMIT ?`, site, getSetting(ctx.sql, 'sitebackup.keep')).toArray().map(row => row.id)
+        return [...new Set([...newest, ...restoreSources(ctx.sql, site)])]
+      })
       const live = new Set(payload.live)
       const batch = kept.slice(payload.read, payload.read + MANIFESTS_PER_JOB)
       if (batch.length) {

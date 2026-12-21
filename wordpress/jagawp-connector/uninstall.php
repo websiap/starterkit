@@ -21,3 +21,4 @@ if (is_string($work) && preg_match('/\Ajagawp-work-[0-9a-f]{32}\z/', $work) && i
 }
 delete_option('jagawp_backup_work');
 delete_option('jagawp_backup_key');
+delete_option('jagawp_restore_allowed_until');

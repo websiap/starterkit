@@ -1,6 +1,7 @@
 <?php
 // Signed commands from the dashboard, through admin-ajax.php so WordPress loads as in its admin (premium plugins
-// register their updaters there). A fixed list of actions: none runs code or writes an arbitrary file.
+// register their updaters there). A fixed list of actions: none runs code or writes an arbitrary file, except
+// `restore_step`, which writes only what this site's own signed backup holds (includes/restore.php).
 
 if (!defined('ABSPATH')) {
 	exit;
@@ -26,6 +27,7 @@ function jagawp_actions(): array
 		'user_role' => 'jagawp_action_user_role',
 		'user_delete' => 'jagawp_action_user_delete',
 		'backup_step' => 'jagawp_action_backup_step',
+		'restore_step' => 'jagawp_action_restore_step',
 	];
 }
 

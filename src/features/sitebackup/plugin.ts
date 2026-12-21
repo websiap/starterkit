@@ -4,6 +4,7 @@ import * as backup from './server'
 import * as jobs from './jobs'
 import * as prune from './prune'
 import * as schedule from './schedule'
+import * as restore from './restore'
 
 // Backups of WordPress sites to the admin's S3-compatible bucket (SPEC section 12; design in
 // docs/jagawp/phases/F5-backup.md). The connector uploads straight to the bucket with presigned URLs the Worker signs;
@@ -44,6 +45,26 @@ const plugin = definePlugin({
   CREATE INDEX bak_backups_site ON bak_backups(site_id, started_at);
   CREATE INDEX bak_backups_running ON bak_backups(status) WHERE status = 'running';`,
     },
+    {
+      name: 'sitebackup_0002_restores',
+      sql: `-- backup_id has no foreign key: retention may delete the backup's row once the restore is over.
+  CREATE TABLE bak_restores (
+    id TEXT PRIMARY KEY,
+    site_id INTEGER NOT NULL REFERENCES sit_sites(id) ON DELETE CASCADE,
+    backup_id TEXT NOT NULL,
+    backup_at TEXT NOT NULL,
+    before_id TEXT,
+    scope TEXT NOT NULL CHECK(scope IN ('both', 'db', 'files')),
+    status TEXT NOT NULL CHECK(status IN ('waiting', 'running', 'done', 'failed')),
+    step TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    actor TEXT NOT NULL,
+    error TEXT
+  );
+  CREATE INDEX bak_restores_site ON bak_restores(site_id, started_at);
+  CREATE INDEX bak_restores_before ON bak_restores(before_id) WHERE status = 'waiting';`,
+    },
   ],
   rpc: {
     sitebackupOverview: read(({ sql }: RpcContext, actor: Actor) => backup.isAdmin(actor) ? backup.overview(sql) : null),
@@ -51,6 +72,7 @@ const plugin = definePlugin({
     sitebackupSite: read(({ sql }: RpcContext, actor: Actor, siteId: number) => jobs.siteBackups(sql, actor, siteId)),
     sitebackupSchedule: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number, body: unknown) => schedule.setSchedule(sql, storage, actor, siteId, body)),
     sitebackupDelete: write(({ sql, storage }: RpcContext, actor: Actor, id: string) => prune.deleteBackup(sql, storage, actor, id)),
+    sitebackupRestore: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number, body: unknown) => restore.startRestore(sql, storage, actor, siteId, body)),
     sitebackupStart: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number) => jobs.startBackup(sql, storage, actor, siteId, 'manual')),
   },
 })

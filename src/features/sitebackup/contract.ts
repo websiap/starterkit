@@ -49,6 +49,12 @@ export const BACKUP_MESSAGES = {
   badSchedule: 'Jadwal tidak valid: pilih harian atau mingguan, jam 0 sampai 23, dan zona waktu yang dikenal.',
   missing: (count: number) => `${count} objek backup tidak ada di penyimpanan atau ukurannya salah.`,
   badAnswer: 'Jawaban connector untuk backup tidak dikenali.',
+  badRestore: 'Pilih backup yang berhasil dan apa yang dipulihkan: database, file, atau keduanya.',
+  badConfirm: 'Ketik alamat situs persis seperti tertulis untuk mengonfirmasi pemulihan.',
+  restoring: 'Pemulihan situs ini sedang berjalan.',
+  beforeFailed: 'Backup sebelum pemulihan gagal, jadi pemulihan tidak dimulai. Situs tidak diubah.',
+  inUse: 'Backup ini sedang dipakai untuk pemulihan.',
+  restoreAnswer: 'Jawaban connector untuk pemulihan tidak dikenali.',
 } as const
 
 /** The first connector that answers `backup_step`. */
@@ -103,13 +109,57 @@ export function nextBackupRun(after: number, schedule: Omit<BackupSchedule, 'nex
   return null
 }
 
+export type RestoreScope = 'both' | 'db' | 'files'
+export const SCOPE_LABELS: Record<RestoreScope, string> = { both: 'Database dan file', db: 'Database saja', files: 'File saja' }
+/** waiting: for the fresh backup made first (TC-39); running: the connector's steps. */
+export type RestoreStatus = 'waiting' | 'running' | 'done' | 'failed'
+
+/** One restore as the pages show it. */
+export type Restore = {
+  id: string
+  site_id: number
+  /** The backup restored; its row may be gone since (retention), so its time is kept too. */
+  backup_id: string
+  backup_at: string
+  /** The backup made just before. */
+  before_id: string | null
+  scope: RestoreScope
+  status: RestoreStatus
+  /** The connector's phase while running: check, plan, fetch, db, swap, files, clean, finish. */
+  step: string
+  started_at: string
+  finished_at: string | null
+  error: string | null
+}
+
+export type RestoreInput = { backup: string; scope: RestoreScope; confirm: string }
+
+export function parseRestoreInput(body: unknown): RestoreInput | null {
+  if (!body || typeof body !== 'object') return null
+  const { backup, scope, confirm } = body as Record<string, unknown>
+  if (typeof backup !== 'string' || !/^[0-9a-f-]{36}$/.test(backup)) return null
+  if (scope !== 'both' && scope !== 'db' && scope !== 'files') return null
+  if (typeof confirm !== 'string' || confirm.length > 300) return null
+  return { backup, scope, confirm }
+}
+
+/** The address typed to confirm a restore matches the site's, with or without https:// and a trailing slash. */
+export function sameAddress(typed: string, url: string): boolean {
+  const bare = (value: string) => value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '')
+  return !!bare(typed) && bare(typed) === bare(url)
+}
+
 /** A site's Backup tab. */
-export type SiteBackups = { backups: Backup[]; usedBytes: number; supported: boolean; schedule: BackupSchedule; keep: number }
+export type SiteBackups = { backups: Backup[]; restores: Restore[]; usedBytes: number; supported: boolean; schedule: BackupSchedule; keep: number; url: string | null }
 
 /** What a backup's phase means, for the pages. */
 export const PHASE_LABELS: Record<string, string> = {
   list: 'Mendaftar file', hash: 'Memeriksa file', diff: 'Membandingkan dengan backup lalu', pack: 'Menyiapkan file',
   db: 'Menyalin database', manifest: 'Menyusun daftar file', upload: 'Mengunggah', verify: 'Memeriksa penyimpanan', done: 'Selesai',
+}
+export const RESTORE_PHASE_LABELS: Record<string, string> = {
+  backup: 'Membuat backup dulu', check: 'Memeriksa daftar file', plan: 'Membandingkan file', fetch: 'Mengunduh backup', db: 'Memulihkan database',
+  swap: 'Menukar database', files: 'Menulis file', clean: 'Menghapus file baru', finish: 'Menyelesaikan', done: 'Selesai',
 }
 export const KIND_LABELS: Record<BackupKind, string> = { manual: 'Manual', scheduled: 'Terjadwal', update: 'Sebelum pembaruan', restore: 'Sebelum pemulihan' }
 
@@ -140,6 +190,20 @@ export function parseStepAnswer(body: Record<string, unknown>): StepAnswer | nul
     phase: phase.slice(0, 20), files: files as number, bytes: bytes as number, need, complete, done,
     db_bytes: int(body.db_bytes) ? body.db_bytes as number : 0, new_bytes: int(body.new_bytes) ? body.new_bytes as number : 0,
     skipped_count: int(body.skipped_count) ? body.skipped_count as number : 0,
+  }
+}
+
+/** What a step of the connector's restore answers (wordpress/jagawp-connector/includes/restore.php). */
+export type RestoreAnswer = { phase: string; done: boolean; need: string[]; placed: number; deleted: number; tables: number; signed: boolean }
+
+export function parseRestoreAnswer(body: Record<string, unknown>): RestoreAnswer | null {
+  const { phase, done, need } = body
+  if (typeof phase !== 'string' || typeof done !== 'boolean' || !Array.isArray(need) || need.length > 100) return null
+  if (!need.every(n => n && typeof n === 'object' && typeof n.key === 'string' && n.key.length <= 200)) return null
+  return {
+    phase: phase.slice(0, 20), done, need: need.map(n => n.key as string),
+    placed: int(body.placed) ? body.placed as number : 0, deleted: int(body.deleted) ? body.deleted as number : 0,
+    tables: int(body.tables) ? body.tables as number : 0, signed: body.signed === true,
   }
 }
 

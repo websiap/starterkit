@@ -13,6 +13,7 @@ import { backupFolder, BadAnswer, completeUploads, listSite, presignNeeds, requi
 import { presign } from './s3'
 import { pruneWaiting, queuePrune } from './prune'
 import { readSchedule } from './schedule'
+import { backupEnded, restoreActive, siteRestores } from './restore'
 import { s3Config } from './server'
 
 /** How long the Worker waits for one step: the connector works 20 s, then finishes the uploads it started. */
@@ -42,9 +43,12 @@ export function getBackup(sql: SqlStorage, id: string): Backup | null {
 export function siteBackups(sql: SqlStorage, actor: Actor | null, siteId: number): SiteBackups | null {
   if (!canManage(actor) || !sql.exec('SELECT 1 FROM sit_sites WHERE id = ?', siteId).toArray().length) return null
   const row = sql.exec<{ used_bytes: number }>('SELECT used_bytes FROM bak_sites WHERE site_id = ?', siteId).toArray()[0]
+  const site = sql.exec<{ url: string | null }>('SELECT url FROM sit_sites WHERE id = ?', siteId).one()
   const snapshot = storedSnapshot(sql, siteId)?.snapshot
   return {
     backups: sql.exec<Backup>('SELECT * FROM bak_backups WHERE site_id = ? ORDER BY started_at DESC LIMIT 50', siteId).toArray(),
+    restores: siteRestores(sql, siteId),
+    url: site.url,
     usedBytes: row?.used_bytes ?? 0,
     supported: !!snapshot && compareVersions(snapshot.connector, BACKUP_MIN) >= 0,
     schedule: readSchedule(sql, siteId),
@@ -68,6 +72,8 @@ export function startBackup(sql: SqlStorage, storage: DurableObjectStorage, acto
   if (!configured) return { error: BACKUP_MESSAGES.notConfigured }
   if (usedBytes(sql) >= getSetting(sql, 'sitebackup.limitGb') * GB) return { error: BACKUP_MESSAGES.full }
   if (sql.exec("SELECT 1 FROM bak_backups WHERE site_id = ? AND status = 'running'", siteId).toArray().length) return { error: BACKUP_MESSAGES.running }
+  // A backup during a restore would copy a site half restored.
+  if (restoreActive(sql, siteId)) return { error: BACKUP_MESSAGES.restoring }
   // Retention deletes what no kept backup uses: a backup comparing with an index it is changing could count on deleted content.
   if (pruneWaiting(sql, siteId)) return { error: BACKUP_MESSAGES.pruning }
   const id = crypto.randomUUID()
@@ -78,11 +84,12 @@ export function startBackup(sql: SqlStorage, storage: DurableObjectStorage, acto
   return getBackup(sql, id)
 }
 
-/** Ends a backup as failed and logs it. Runs inside a write. */
-function failBackup(sql: SqlStorage, siteId: number, payload: Payload, error: string) {
+/** Ends a backup as failed and logs it; a restore waiting on it does not start. Runs inside a write. */
+function failBackup(sql: SqlStorage, storage: DurableObjectStorage, siteId: number, payload: Payload, error: string) {
   const changed = sql.exec("UPDATE bak_backups SET status = 'failed', error = ?, finished_at = ? WHERE id = ? AND status = 'running'", error.slice(0, 500), iso(), payload.backup).rowsWritten
   const site = sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', siteId).toArray()[0]
   if (changed && site) logActivity(sql, { name: payload.actor }, site, 'Backup situs', 'gagal', '', error)
+  if (changed) backupEnded(sql, storage, payload.backup, false)
 }
 
 const failed = (error: string): JobOutcome => ({ status: 'failed', result: { error } })
@@ -97,7 +104,7 @@ async function backupJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
   }))
   if (!read.backup || read.backup.status !== 'running') return failed('Backup ini sudah tidak berjalan.')
   const fail = async (error: string) => {
-    await ctx.write(() => failBackup(ctx.sql, job.site_id, payload, error))
+    await ctx.write(() => failBackup(ctx.sql, ctx.storage, job.site_id, payload, error))
     return failed(error)
   }
   if (!read.site?.ajax_url) return fail(read.site ? SITE_MESSAGES.notEnrolled : SITE_MESSAGES.notFound)
@@ -161,7 +168,7 @@ async function verify(ctx: RpcContext, job: JobRow, payload: VerifyPayload, conf
     }
     const missing = Object.keys(required).length
     if (missing) {
-      failBackup(ctx.sql, job.site_id, payload, BACKUP_MESSAGES.missing(missing))
+      failBackup(ctx.sql, ctx.storage, job.site_id, payload, BACKUP_MESSAGES.missing(missing))
       return failed(BACKUP_MESSAGES.missing(missing))
     }
     const now = iso()
@@ -173,6 +180,7 @@ async function verify(ctx: RpcContext, job: JobRow, payload: VerifyPayload, conf
     const skipped = answer.skipped_count ? `${answer.skipped_count} file tidak terbaca dan dilewati.` : ''
     logActivity(ctx.sql, { name: payload.actor }, site, 'Backup situs', 'berhasil', '', skipped)
     queuePrune(ctx.sql, ctx.storage, job.site_id)
+    backupEnded(ctx.sql, ctx.storage, payload.backup, true)
     return { status: 'done', result: { verified: true } }
   })
 }
@@ -182,5 +190,5 @@ export const BACKUP_KIND: JobKind = {
   requests: 12,
   changes: false,
   run: backupJob,
-  timedOut: (sql, _storage, job) => failBackup(sql, job.site_id, JSON.parse(job.payload) as Payload, JOB_MESSAGES.stale),
+  timedOut: (sql, storage, job) => failBackup(sql, storage, job.site_id, JSON.parse(job.payload) as Payload, JOB_MESSAGES.stale),
 }

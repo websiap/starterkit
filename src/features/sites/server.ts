@@ -13,6 +13,7 @@ import { runMonitor } from '@/features/monitor/server'
 import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 import { BACKUP_KIND } from '@/features/sitebackup/jobs'
+import { RESTORE_KIND } from '@/features/sitebackup/restore'
 import { PRUNE_KIND } from '@/features/sitebackup/prune'
 import { runBackupSchedules } from '@/features/sitebackup/schedule'
 
@@ -622,6 +623,7 @@ const KINDS: Record<string, JobKind> = {
   manage: { requests: 3, changes: true, run: manageJob, timedOut: staleChange(logManage) },
   // One backup step, or one page of its final check (src/features/sitebackup/jobs.ts).
   backup: BACKUP_KIND,
+  restore: RESTORE_KIND,
   // Retention of a site's backups in the bucket (src/features/sitebackup/prune.ts).
   backup_prune: PRUNE_KIND,
 }

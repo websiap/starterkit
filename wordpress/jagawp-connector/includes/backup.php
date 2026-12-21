@@ -69,11 +69,15 @@ function jagawp_backup_sign(string $body, string $key): string
 	return $body . "\n" . hash_hmac('sha256', $body, $key) . "\n";
 }
 
-/** Whether a path under wp-content is left out of backups. */
+/**
+ * Whether a path under wp-content is left out of backups (and left alone by a restore). Every work folder of the
+ * connector, not only the current one: a site restored from zero, or put back from elsewhere, may hold an older one.
+ */
 function jagawp_backup_skipped(string $relative, string $work): bool
 {
 	$parts = explode('/', $relative);
-	if ($parts[0] === $work || in_array($parts[0], JAGAWP_BACKUP_SKIP, true) || str_starts_with($parts[0], 'backupwordpress')) {
+	if ($parts[0] === $work || preg_match('/\Ajagawp-work-[0-9a-f]{32}\z/', $parts[0]) || in_array($parts[0], JAGAWP_BACKUP_SKIP, true)
+		|| str_starts_with($parts[0], 'backupwordpress')) {
 		return true;
 	}
 	if ($parts[0] === 'uploads' && isset($parts[1])) {

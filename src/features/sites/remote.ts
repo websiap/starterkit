@@ -49,6 +49,7 @@ const FAILURES: Record<string, string> = {
   bad_role: SITE_MESSAGES.badRole,
   no_user: SITE_MESSAGES.noUser,
   no_reassign: SITE_MESSAGES.noReassign,
+  restore_not_allowed: 'Situs menolak backup yang tidak ditandatanganinya. Kalau situs ini dipasang ulang dari nol, minta administrator WordPress menekan "Izinkan pemulihan selama 1 jam" di Pengaturan > Jagawp, lalu ulangi.',
 }
 
 /** Failures that carry WordPress's own words, after this lead. */
@@ -56,6 +57,9 @@ const WORDS: Record<string, string> = {
   update_failed: 'Pembaruan gagal di situs', manage_failed: 'Tindakan gagal di situs',
   // Backups (wordpress/jagawp-connector/includes/backup.php): the connector's words say what and where.
   backup_s3: 'Backup gagal', backup_space: 'Backup gagal', backup_read: 'Backup gagal', backup_db: 'Backup gagal', backup_state: 'Backup gagal', backup_changing: 'Backup gagal',
+  // Restore (includes/restore.php).
+  restore_s3: 'Pemulihan gagal', restore_space: 'Pemulihan gagal', restore_manifest: 'Pemulihan gagal', restore_address: 'Pemulihan gagal',
+  restore_checksum: 'Pemulihan gagal', restore_db: 'Pemulihan gagal', restore_state: 'Pemulihan gagal',
 }
 
 /** The connector's 422 answer as a sentence. */

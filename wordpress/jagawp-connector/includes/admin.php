@@ -1,5 +1,6 @@
 <?php
-// Pengaturan > Jagawp: paste the connection code, see the connection, and turn maintenance mode off when the dashboard cannot.
+// Pengaturan > Jagawp: paste the connection code, see the connection, turn maintenance mode off when the dashboard cannot,
+// and allow a restore for an hour (a site restored from zero has no backup key; SPEC section 12).
 
 if (!defined('ABSPATH')) {
 	exit;
@@ -30,7 +31,13 @@ function jagawp_settings_page(): void
 		jagawp_maintenance_off();
 		$notice = ['success', 'Mode pemeliharaan dimatikan.'];
 	}
+	if (isset($_POST['jagawp_restore_allow']) && check_admin_referer('jagawp_restore_allow')) {
+		$on = $_POST['jagawp_restore_allow'] === '1';
+		jagawp_restore_allow($on);
+		$notice = ['success', $on ? 'Pemulihan diizinkan selama satu jam.' : 'Izin pemulihan dimatikan.'];
+	}
 	$connection = jagawp_connection();
+	$allowed = jagawp_restore_allowed_until();
 	?>
 	<div class="wrap">
 		<h1>Jagawp</h1>
@@ -67,6 +74,19 @@ function jagawp_settings_page(): void
 					<?php wp_nonce_field('jagawp_maintenance_off'); ?>
 					<input type="hidden" name="jagawp_maintenance_off" value="1">
 					<?php submit_button('Matikan mode pemeliharaan', 'secondary', 'submit', false); ?>
+				</form>
+			<?php endif; ?>
+			<?php if ($connection) : ?>
+				<h2>Izinkan pemulihan</h2>
+				<?php if ($allowed) : ?>
+					<p>Pemulihan diizinkan sampai <?php echo esc_html(wp_date(get_option('time_format'), $allowed)); ?>. Setelah itu, atau setelah satu pemulihan selesai, izin ini mati sendiri.</p>
+				<?php else : ?>
+					<p>Dashboard hanya bisa memulihkan backup yang ditandatangani situs ini. Untuk situs yang dipasang ulang dari nol, nyalakan izin ini lalu mulai pemulihan dari dashboard dalam satu jam. Isi setiap file tetap diperiksa.</p>
+				<?php endif; ?>
+				<form method="post">
+					<?php wp_nonce_field('jagawp_restore_allow'); ?>
+					<input type="hidden" name="jagawp_restore_allow" value="<?php echo $allowed ? '0' : '1'; ?>">
+					<?php submit_button($allowed ? 'Matikan izin pemulihan' : 'Izinkan pemulihan selama 1 jam', 'secondary', 'submit', false); ?>
 				</form>
 			<?php endif; ?>
 		<?php endif; ?>

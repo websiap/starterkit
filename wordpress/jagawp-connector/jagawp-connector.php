@@ -34,6 +34,7 @@ require_once __DIR__ . '/includes/maintenance.php';
 require_once __DIR__ . '/includes/cleanup.php';
 require_once __DIR__ . '/includes/users.php';
 require_once __DIR__ . '/includes/backup.php';
+require_once __DIR__ . '/includes/restore.php';
 require_once __DIR__ . '/includes/enroll.php';
 require_once __DIR__ . '/includes/admin.php';
 

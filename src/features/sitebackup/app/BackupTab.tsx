@@ -2,9 +2,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { HardDriveUpload, Trash2 } from 'lucide-react'
+import { ArchiveRestore, HardDriveUpload, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { KIND_LABELS, PHASE_LABELS, type Backup, type BackupSchedule, type ScheduleKind, type SiteBackups } from '@/features/sitebackup/contract'
+import { KIND_LABELS, PHASE_LABELS, RESTORE_PHASE_LABELS, SCOPE_LABELS, type Backup, type BackupSchedule, type Restore, type ScheduleKind, type SiteBackups } from '@/features/sitebackup/contract'
 import { WEEKDAYS } from '@/features/sites/contract'
 import { ago, formatBytes, formatDateTime, formatInZone, selectClass } from '@/features/sites/app/format'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -15,9 +15,10 @@ import { Label } from '@/ui/components/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
+import { RestoreDialog } from './RestoreDialog'
 
 // SPEC section 12: the site page's Backup tab. Backups go straight from the site to the admin's bucket; this tab
-// starts them, shows their progress and history, and sets the site's schedule.
+// starts them, shows their progress and history, sets the site's schedule, and restores one (RestoreDialog).
 
 const STATUS: Record<Backup['status'], { label: string; variant: 'success' | 'destructive' | 'warning' }> = {
   running: { label: 'Berjalan', variant: 'warning' },
@@ -30,11 +31,12 @@ export function BackupTab({ siteId, connected }: { siteId: number; connected: bo
   const key = [`/api/sites/${siteId}/backups`]
   const { data, error } = useQuery<SiteBackups>({
     queryKey: key,
-    // Every 3 s while a backup runs, as the other progress pages do.
-    refetchInterval: query => query.state.data?.backups.some(b => b.status === 'running') ? 3000 : false,
+    // Every 3 s while a backup or restore runs, as the other progress pages do.
+    refetchInterval: query => query.state.data?.backups.some(b => b.status === 'running') || query.state.data?.restores.some(activeRestore) ? 3000 : false,
   })
   const [starting, setStarting] = useState(false)
   const [removing, setRemoving] = useState<Backup | null>(null)
+  const [restoring, setRestoring] = useState<Backup | null>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: key })
 
   async function start() {
@@ -54,6 +56,8 @@ export function BackupTab({ siteId, connected }: { siteId: number; connected: bo
   if (!data) return <p role="status" className="text-sm text-muted-foreground">Memuat backup…</p>
   const running = data.backups.find(b => b.status === 'running')
   const lastDone = data.backups.find(b => b.status === 'done')
+  const restore = data.restores[0]
+  const busy = !!running || data.restores.some(activeRestore)
   return <div className="grid gap-4 lg:grid-cols-2">
     {!data.supported && <Alert className="lg:col-span-2" role="status"><AlertDescription>
       Connector situs ini belum bisa membuat backup. Perbarui connector ke 0.4.0 atau lebih baru dari halaman Pembaruan.
@@ -69,9 +73,10 @@ export function BackupTab({ siteId, connected }: { siteId: number; connected: bo
           : lastDone
             ? <p>Terakhir berhasil {ago(lastDone.finished_at)}: {lastDone.files} file, {formatBytes(lastDone.bytes)} dan database {formatBytes(lastDone.db_bytes)}.</p>
             : <p className="text-muted-foreground">Belum ada backup yang berhasil.</p>}
+        {restore && <RestoreStatus restore={restore} />}
         <p className="text-muted-foreground">Situs ini memakai {formatBytes(data.usedBytes)} penyimpanan. {data.keep} backup terakhir disimpan; file yang sama disimpan sekali.</p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void start()} disabled={starting || !!running || !data.supported || !connected}><HardDriveUpload />{starting ? 'Memulai…' : 'Backup sekarang'}</Button>
+          <Button onClick={() => void start()} disabled={starting || busy || !data.supported || !connected}><HardDriveUpload />{starting ? 'Memulai…' : 'Backup sekarang'}</Button>
           <Button variant="outline" asChild><Link to="/app/backup">Penyimpanan</Link></Button>
         </div>
       </CardContent>
@@ -84,22 +89,30 @@ export function BackupTab({ siteId, connected }: { siteId: number; connected: bo
           : <Table>
             <TableHeader><TableRow>
               <TableHead>Waktu</TableHead><TableHead>Status</TableHead><TableHead className="hidden sm:table-cell">Jenis</TableHead>
-              <TableHead className="text-right">Ukuran</TableHead><TableHead className="hidden text-right md:table-cell">Baru diunggah</TableHead><TableHead className="w-10"><span className="sr-only">Aksi</span></TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Ukuran</TableHead><TableHead className="hidden text-right md:table-cell">Baru diunggah</TableHead><TableHead className="w-20"><span className="sr-only">Aksi</span></TableHead>
             </TableRow></TableHeader>
             <TableBody>{data.backups.map(backup => <TableRow key={backup.id}>
-              <TableCell className="whitespace-nowrap">{formatDateTime(backup.started_at)}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {formatDateTime(backup.started_at)}
+                {backup.status === 'done' && <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{formatBytes(backup.bytes + backup.db_bytes)}</span>}
+              </TableCell>
               <TableCell className="whitespace-normal">
                 <Badge variant={STATUS[backup.status].variant}>{STATUS[backup.status].label}</Badge>
                 {backup.error && <p className="mt-1 max-w-md break-words text-xs text-destructive">{backup.error}</p>}
               </TableCell>
               <TableCell className="hidden sm:table-cell">{KIND_LABELS[backup.kind]}</TableCell>
-              <TableCell className="text-right whitespace-nowrap tabular-nums">{backup.status === 'done' ? formatBytes(backup.bytes + backup.db_bytes) : '-'}</TableCell>
+              <TableCell className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{backup.status === 'done' ? formatBytes(backup.bytes + backup.db_bytes) : '-'}</TableCell>
               <TableCell className="hidden text-right whitespace-nowrap tabular-nums md:table-cell">{backup.status === 'done' ? formatBytes(backup.new_bytes) : '-'}</TableCell>
-              <TableCell>{backup.status !== 'running' && <Button variant="ghost" size="icon" aria-label={`Hapus backup ${formatDateTime(backup.started_at)}`} onClick={() => setRemoving(backup)}><Trash2 /></Button>}</TableCell>
+              <TableCell className="whitespace-nowrap text-right">
+                {backup.status === 'done' && data.url && <Button variant="ghost" size="icon" aria-label={`Pulihkan backup ${formatDateTime(backup.started_at)}`} title="Pulihkan"
+                  disabled={busy || !data.supported || !connected} onClick={() => setRestoring(backup)}><ArchiveRestore /></Button>}
+                {backup.status !== 'running' && <Button variant="ghost" size="icon" aria-label={`Hapus backup ${formatDateTime(backup.started_at)}`} title="Hapus" onClick={() => setRemoving(backup)}><Trash2 /></Button>}
+              </TableCell>
             </TableRow>)}</TableBody>
           </Table>}
       </CardContent>
     </Card>
+    {restoring && data.url && <RestoreDialog siteId={siteId} url={data.url} backup={restoring} onClose={() => setRestoring(null)} onStarted={() => void refresh()} />}
     <ConfirmDialog open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus backup ${removing ? formatDateTime(removing.started_at) : ''}?`}
       description="Backup ini tidak bisa dipulihkan lagi. File yang masih dipakai backup lain tetap disimpan."
@@ -109,6 +122,25 @@ export function BackupTab({ siteId, connected }: { siteId: number; connected: bo
         toast.success('Backup dihapus.')
         void refresh()
       }} />
+  </div>
+}
+
+const activeRestore = (restore: Restore) => restore.status === 'waiting' || restore.status === 'running'
+
+/** The latest restore: its progress, or how it ended. */
+function RestoreStatus({ restore }: { restore: Restore }) {
+  const what = `${SCOPE_LABELS[restore.scope].toLowerCase()} dari backup ${formatDateTime(restore.backup_at)}`
+  if (activeRestore(restore)) return <div className="space-y-1">
+    <p className="flex flex-wrap items-center gap-2"><Badge variant="warning">Memulihkan</Badge><span>{RESTORE_PHASE_LABELS[restore.step] ?? restore.step}</span></p>
+    <p className="text-muted-foreground">Pemulihan {what}, dimulai {ago(restore.started_at)}.</p>
+  </div>
+  return <div className="space-y-1">
+    <p className="flex flex-wrap items-center gap-2">
+      <Badge variant={restore.status === 'done' ? 'success' : 'destructive'}>{restore.status === 'done' ? 'Pemulihan berhasil' : 'Pemulihan gagal'}</Badge>
+      <span className="text-muted-foreground">{ago(restore.finished_at)}</span>
+    </p>
+    <p className="text-muted-foreground">{restore.status === 'done' ? `Situs dipulihkan: ${what}.` : `Pemulihan ${what}.`}</p>
+    {restore.error && <p className="break-words text-xs text-destructive">{restore.error}</p>}
   </div>
 }
 

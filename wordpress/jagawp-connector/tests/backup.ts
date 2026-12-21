@@ -5,31 +5,10 @@
 import { createHmac } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { buildCommand } from '../../../src/features/sites/protocol'
-import { backupFolder, completeUploads, listSite, parseIndex, parseManifest, presignNeeds, readObject, requiredObjects, siteFolder, type Need, type Uploads } from '../../../src/features/sitebackup/run'
-import { s3Fetch, type S3Config } from '../../../src/features/sitebackup/s3'
+import { backupFolder, listSite, parseIndex, parseManifest, readObject, requiredObjects } from '../../../src/features/sitebackup/run'
+import { s3Fetch } from '../../../src/features/sitebackup/s3'
 import { check, enrol, keyPair, run, send, SITE, wp } from './harness'
-
-const S3: S3Config = { endpoint: 'http://localhost:9010', region: 'us-east-1', bucket: 'jagawp-test', accessKey: 'jagawplocal', secretKey: 'jagawplocalsecret' }
-
-type Answer = { phase: string; need: Need[]; complete: { key: string; etags: string[] }[]; done: boolean; files: number; bytes: number; objects?: { key: string; size: number }[]; new_bytes?: number; db_bytes?: number; skipped_count?: number }
-
-/** One whole backup, as the dashboard's jobs would run it. Returns the last answer and the number of steps. */
-async function backup(key: CryptoKey, index: string | null) {
-  const id = crypto.randomUUID()
-  const uploads: Uploads = {}
-  let urls: unknown[] = []
-  let completed: string[] = []
-  const indexUrl = index ? (await import('../../../src/features/sitebackup/s3')).presign(S3, { method: 'GET', key: index, expiresIn: 900 }) : null
-  for (let step = 1; step <= 200; step++) {
-    const result = await send(key, buildCommand(SITE, 'backup_step', { backup: id, index: await indexUrl, urls, completed }))
-    if (result.status !== 200) return { id, step, answer: null, error: result.body }
-    const answer = result.body as unknown as Answer
-    completed = await completeUploads(S3, SITE, id, answer.complete, uploads)
-    if (answer.done && !answer.complete.length) return { id, step, answer, error: null }
-    urls = await presignNeeds(S3, SITE, id, answer.need, uploads)
-  }
-  return { id, step: 200, answer: null, error: 'too many steps' }
-}
+import { backup, emptyBucket, S3 } from './s3-driver'
 
 async function verify(id: string) {
   const start = await requiredObjects(S3, SITE, id)
@@ -43,17 +22,6 @@ async function verify(id: string) {
     token = page.token
   }
   return { ok: Object.keys(start.required).length === 0, missing: Object.keys(start.required), used, manifest: start.manifest }
-}
-
-async function emptyBucket() {
-  const made = await s3Fetch(S3, { method: 'PUT', key: '' })
-  if (![200, 409].includes(made.status)) throw new Error(`bucket: ${made.status}`)
-  for (;;) {
-    const xml = await (await s3Fetch(S3, { method: 'GET', key: '', query: { 'list-type': '2', prefix: siteFolder(SITE) } })).text()
-    const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map(m => m[1]!)
-    if (!keys.length) return
-    await Promise.all(keys.map(key => s3Fetch(S3, { method: 'DELETE', key })))
-  }
 }
 
 await run(async () => {

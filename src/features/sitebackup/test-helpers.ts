@@ -155,3 +155,50 @@ export function fakeBackupConnector(site: { id: number; handle: Record<string, (
   }
   return fake
 }
+
+export interface FakeRestore {
+  /** Each call's args. */
+  calls: Record<string, unknown>[]
+  /** What the fake site holds after restoring: path → content, checked against the manifest's SHA-256. */
+  restored: Record<string, string> | null
+  /** Answer every call with this 422 failure code instead. */
+  refuse: string | null
+  /** Ask for this key too (a connector that misbehaves). */
+  extraNeed: string | null
+}
+
+const gunzipText = async (bytes: ArrayBuffer) => new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).text()
+
+/**
+ * The connector's `restore_step` on a fake site, simplified: the first call reads the manifest and index through their
+ * presigned GETs and asks for every object; the second downloads them, checks each SHA-256, and answers done.
+ */
+export function fakeRestoreConnector(site: { handle: Record<string, (args: Record<string, unknown>) => Response | Promise<Response>> }): FakeRestore {
+  const fake: FakeRestore = { calls: [], restored: null, refuse: null, extraNeed: null }
+  site.handle.restore_step = async (args) => {
+    fake.calls.push(args)
+    if (fake.refuse) return Response.json({ ok: false, error: 'failed', code: fake.refuse, message: '' }, { status: 422 })
+    const [body] = (await gunzipText(await (await fetch(String(args.manifest))).arrayBuffer())).split('\n')
+    const manifest = JSON.parse(body!) as { files: [string, number, number, string][]; db: [string, number, string][] }
+    const index = JSON.parse(await gunzipText(await (await fetch(String(args.index))).arrayBuffer())).items as Record<string, [string, number, number]>
+    const wanted = [...new Set([...manifest.files.map(([, , , sha]) => index[sha]![0]), ...manifest.db.map(([name]) => `@db/${name}`)])]
+    const urls = (args.urls ?? []) as { key: string; url: string }[]
+    const base = { ok: true, signed: true, placed: 0, deleted: 0, tables: 0 }
+    if (!urls.length) return Response.json({ ...base, phase: 'fetch', done: false, need: [...wanted, ...fake.extraNeed ? [fake.extraNeed] : []].map(key => ({ key })) })
+    const got = new Map<string, string>()
+    for (const { key, url } of urls) {
+      const response = await fetch(url)
+      if (!response.ok) return Response.json({ ok: false, error: 'failed', code: 'restore_s3', message: `Penyimpanan menjawab HTTP ${response.status} saat mengunduh.` }, { status: 422 })
+      got.set(key, new TextDecoder().decode(await response.arrayBuffer()))
+    }
+    const restored: Record<string, string> = {}
+    for (const [path, , , sha] of manifest.files) {
+      const text = got.get(index[sha]![0])!
+      if (await digest('SHA-256', new TextEncoder().encode(text)) !== sha) return Response.json({ ok: false, error: 'failed', code: 'restore_checksum', message: 'Isi backup tidak cocok.' }, { status: 422 })
+      restored[path] = text
+    }
+    fake.restored = restored
+    return Response.json({ ...base, phase: 'done', done: true, need: [], placed: manifest.files.length, tables: 1 })
+  }
+  return fake
+}
