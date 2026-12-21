@@ -170,8 +170,9 @@ function Tasks({ room, me }: { room: Room; me: Me }) {
               <DropdownMenuItem onSelect={() => setArchive('lists')}>Arsip list</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {manageLists && <NewList roomId={room.id} />}
           {count > 0 && <span className="text-sm text-muted-foreground">{cards.length} dari {board.cards.length} tugas</span>}
+          {/* Hidden while the sheet is open: the narrowed toolbar would wrap it onto a new line and push the board down. */}
+          {manageLists && !cardId && <NewList roomId={room.id} className="ml-auto" />}
         </div>
         <View {...props} />
       </div>}
