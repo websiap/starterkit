@@ -391,7 +391,8 @@ export type AvailableUpdate = MarkedUpdate & { site: number; site_name: string; 
 
 /** A batch item's state: a job's status, with `cancelled` for one stopped by a broken home page (a failed job). */
 export type BatchItemStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'unknown'
-export type BatchItem = Update & { id: number; site: number; status: BatchItemStatus; error: string | null; note: string | null }
+/** `held`: queued, but waiting for the site's backup ("Backup dulu"). */
+export type BatchItem = Update & { id: number; site: number; status: BatchItemStatus; held: boolean; error: string | null; note: string | null }
 /** `home`: how the home page was before the site's first item (null until checked). `busy`: a job of the site is still waiting. */
 export type BatchSite = { id: number; name: string; home: 'ok' | 'broken' | null; busy: boolean }
 export type Batch = { id: string; created_at: string; actor: string; sites: BatchSite[]; items: BatchItem[] }

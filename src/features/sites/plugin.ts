@@ -150,6 +150,11 @@ const plugin = definePlugin({
   ALTER TABLE sit_sites ADD COLUMN client_id INTEGER REFERENCES sit_clients(id) ON DELETE SET NULL;
   CREATE INDEX sit_sites_client ON sit_sites(client_id) WHERE client_id IS NOT NULL;`,
     },
+    {
+      // A queued job that waits for something else (a backup before an update): not claimed, and no alarm for it, until `hold` is cleared.
+      name: 'sites_0006_job_hold',
+      sql: 'ALTER TABLE sit_jobs ADD COLUMN hold TEXT;',
+    },
   ],
   // Connectors call `/api/connector/enroll` without a session; the route checks the one-time code.
   serverApi: { prefix: '/api/connector' },

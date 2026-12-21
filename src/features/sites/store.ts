@@ -60,9 +60,9 @@ export function runningUpdates(sql: SqlStorage): Set<string> {
  * Queues one `update` job per item for `batch`, per site in the order plugins, themes, translations, core, connector.
  * Only items that the site's snapshot still offers, on connected sites, and that no batch already has queued or running,
  * are queued; the rest are counted as skipped. Each site with jobs logs "Mulai pembaruan". `by` is a person, or a schedule
- * (no id). Runs inside a write.
+ * (no id). A site in `holds` has its jobs held (see `enqueueJob`). Runs inside a write.
  */
-export function queueUpdates(sql: SqlStorage, storage: DurableObjectStorage, by: { id: number | null; name: string }, batch: string, items: UpdateItem[]) {
+export function queueUpdates(sql: SqlStorage, storage: DurableObjectStorage, by: { id: number | null; name: string }, batch: string, items: UpdateItem[], holds?: Map<number, string>) {
   const result = { queued: 0, skipped: 0, sites: 0 }
   const running = runningUpdates(sql)
   for (const siteId of [...new Set(items.map(item => item.site))]) {
@@ -73,7 +73,7 @@ export function queueUpdates(sql: SqlStorage, storage: DurableObjectStorage, by:
     result.skipped += items.filter(item => item.site === siteId).length - updates.length
     if (!site || !updates.length) continue
     for (const update of updates) {
-      enqueueJob(sql, storage, { siteId, kind: 'update', batchId: batch, createdBy: by.id, payload: { ...update, actor: by.name } satisfies UpdatePayload })
+      enqueueJob(sql, storage, { siteId, kind: 'update', batchId: batch, createdBy: by.id, payload: { ...update, actor: by.name } satisfies UpdatePayload, hold: holds?.get(siteId) })
     }
     result.queued += updates.length
     result.sites++

@@ -413,8 +413,8 @@ export function unignoreUpdates(sql: SqlStorage, actor: Actor, items: IgnoreItem
 /** A batch's progress, per site and item (the batch page). Null when it has no jobs, or for anyone but an admin. */
 export function getBatch(sql: SqlStorage, actor: Actor, id: string): Batch | null {
   if (!canManage(actor)) return null
-  const rows = sql.exec<{ id: number; site_id: number; site_name: string; payload: string; status: BatchItem['status']; result: string | null; created_at: string; busy: number }>(
-    `SELECT j.id, j.site_id, s.name AS site_name, j.payload, j.status, j.result, j.created_at,
+  const rows = sql.exec<{ id: number; site_id: number; site_name: string; payload: string; status: BatchItem['status']; result: string | null; created_at: string; busy: number; held: number }>(
+    `SELECT j.id, j.site_id, s.name AS site_name, j.payload, j.status, j.result, j.created_at, (j.hold IS NOT NULL AND j.status = 'queued') AS held,
       EXISTS (SELECT 1 FROM sit_jobs o WHERE o.site_id = j.site_id AND o.status IN ('queued', 'running')) AS busy
     FROM sit_jobs j JOIN sit_sites s ON s.id = j.site_id WHERE j.batch_id = ? AND j.kind = 'update' ORDER BY j.id`, id).toArray()
   if (!rows.length) return null
@@ -425,7 +425,7 @@ export function getBatch(sql: SqlStorage, actor: Actor, id: string): Batch | nul
     const site = sites.get(row.site_id) ?? { id: row.site_id, name: row.site_name, home: null, busy: !!row.busy }
     if (result.home_before !== undefined) site.home = result.home_before ? 'ok' : 'broken'
     sites.set(row.site_id, site)
-    return { ...update, id: row.id, site: row.site_id, status: result.cancelled ? 'cancelled' : row.status, error: result.error ?? null, note: result.home ?? null }
+    return { ...update, id: row.id, site: row.site_id, status: result.cancelled ? 'cancelled' : row.status, held: !!row.held, error: result.error ?? null, note: result.home ?? null }
   })
   return { id, created_at: rows[0].created_at, actor: (JSON.parse(rows[0].payload) as UpdatePayload).actor ?? 'Sistem', sites: [...sites.values()], items }
 }

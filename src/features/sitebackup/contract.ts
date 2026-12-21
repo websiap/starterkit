@@ -53,6 +53,7 @@ export const BACKUP_MESSAGES = {
   badConfirm: 'Ketik alamat situs persis seperti tertulis untuk mengonfirmasi pemulihan.',
   restoring: 'Pemulihan situs ini sedang berjalan.',
   beforeFailed: 'Backup sebelum pemulihan gagal, jadi pemulihan tidak dimulai. Situs tidak diubah.',
+  updatesHeld: 'Backup sebelum pembaruan gagal, jadi pembaruan situs ini tidak dijalankan.',
   inUse: 'Backup ini sedang dipakai untuk pemulihan.',
   restoreAnswer: 'Jawaban connector untuk pemulihan tidak dikenali.',
 } as const

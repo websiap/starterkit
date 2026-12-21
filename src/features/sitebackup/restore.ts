@@ -4,7 +4,7 @@
 // the backup's HMAC (or its "Izinkan pemulihan" switch) and every SHA-256 itself: the dashboard is not trusted with that.
 import type { RpcContext } from '@/server/plugin'
 import { SITE_MESSAGES, type Actor } from '@/features/sites/contract'
-import { enqueueJob, JOB_MESSAGES, pendingJob, type JobKind, type JobOutcome, type JobRow } from '@/features/sites/jobs'
+import { enqueueJob, failHeld, JOB_MESSAGES, pendingJob, releaseHeld, type JobKind, type JobOutcome, type JobRow } from '@/features/sites/jobs'
 import { signingKey } from '@/features/sites/keys'
 import { callSite } from '@/features/sites/remote'
 import { canManage, keyRow, logActivity } from '@/features/sites/store'
@@ -71,11 +71,21 @@ function finishRestore(sql: SqlStorage, row: RestoreRow, error: string | null) {
   if (changed && site) logActivity(sql, { name: row.actor }, site, 'Pulihkan situs', error ? 'gagal' : 'berhasil', `${SCOPE_LABELS[row.scope]}, backup ${row.backup_at}`, error ?? '')
 }
 
+/** The hold of the update jobs that wait for a backup ("Backup dulu"). */
+export const updatesHold = (backupId: string) => `backup:${backupId}`
+
 /**
- * Called when a backup ends (jobs.ts): a restore waiting on it starts, or fails without touching the site when the
- * backup failed (TC-39). Runs inside a write.
+ * Called when a backup ends (jobs.ts): the updates held for it run, or end without touching the site when the backup
+ * failed; a restore waiting on it starts, or fails without touching the site (TC-39). Runs inside a write.
  */
 export function backupEnded(sql: SqlStorage, storage: DurableObjectStorage, backupId: string, ok: boolean) {
+  if (ok) releaseHeld(sql, storage, updatesHold(backupId))
+  else {
+    for (const siteId of new Set(failHeld(sql, updatesHold(backupId), BACKUP_MESSAGES.updatesHeld))) {
+      const site = sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', siteId).toArray()[0]
+      if (site) logActivity(sql, null, site, 'Mulai pembaruan', 'gagal', '', BACKUP_MESSAGES.updatesHeld)
+    }
+  }
   const row = sql.exec<RestoreRow>("SELECT * FROM bak_restores WHERE before_id = ? AND status = 'waiting'", backupId).toArray()[0]
   if (!row) return
   if (!ok) return finishRestore(sql, row, BACKUP_MESSAGES.beforeFailed)

@@ -46,10 +46,12 @@ const iso = (ms: number) => new Date(ms).toISOString()
 /** Queues a job and points the alarm at it. Runs inside a write. */
 export function enqueueJob(sql: SqlStorage, storage: DurableObjectStorage, job: {
   siteId: number; kind: string; payload?: Record<string, unknown>; createdBy?: number | null; batchId?: string | null; runAt?: number
+  /** The job is not claimed until `releaseHeld` clears this (or `failHeld` ends it). */
+  hold?: string
 }): number {
-  const id = sql.exec<{ id: number }>(`INSERT INTO sit_jobs (site_id, batch_id, kind, payload, created_by, run_at)
-    VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
-  job.siteId, job.batchId ?? null, job.kind, JSON.stringify(job.payload ?? {}), job.createdBy ?? null, iso(job.runAt ?? Date.now())).one().id
+  const id = sql.exec<{ id: number }>(`INSERT INTO sit_jobs (site_id, batch_id, kind, payload, created_by, run_at, hold)
+    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+  job.siteId, job.batchId ?? null, job.kind, JSON.stringify(job.payload ?? {}), job.createdBy ?? null, iso(job.runAt ?? Date.now()), job.hold ?? null).one().id
   scheduleAlarm(sql, storage)
   return id
 }
@@ -66,13 +68,24 @@ export function pendingJob(sql: SqlStorage, siteId: number, kind: string): numbe
  */
 export function scheduleAlarm(sql: SqlStorage, storage: DurableObjectStorage) {
   const { queued, claimed, scheduled } = sql.exec<{ queued: string | null; claimed: string | null; scheduled: string | null }>(`SELECT
-    (SELECT min(run_at) FROM sit_jobs WHERE status = 'queued') AS queued,
+    (SELECT min(run_at) FROM sit_jobs WHERE status = 'queued' AND hold IS NULL) AS queued,
     (SELECT min(claimed_at) FROM sit_jobs WHERE status = 'running') AS claimed,
     (SELECT min(next_run_at) FROM sit_schedules WHERE enabled = 1) AS scheduled`).one()
   const times = [queued && Date.parse(queued), claimed && Date.parse(claimed) + JOB_LIMITS.staleMs, scheduled && Date.parse(scheduled), monitorDueAt(sql), alertsDueAt(sql), backupDueAt(sql)]
     .filter((t): t is number => !!t)
   if (times.length) void storage.setAlarm(Math.max(Date.now(), Math.min(...times)))
   else void storage.deleteAlarm()
+}
+
+/** Lets the jobs held under `hold` run. Runs inside a write. */
+export function releaseHeld(sql: SqlStorage, storage: DurableObjectStorage, hold: string) {
+  if (sql.exec('UPDATE sit_jobs SET hold = NULL WHERE hold = ?', hold).rowsWritten) scheduleAlarm(sql, storage)
+}
+
+/** Ends the jobs held under `hold` as failed, with the reason as their result; returns their sites. Runs inside a write. */
+export function failHeld(sql: SqlStorage, hold: string, reason: string): number[] {
+  return sql.exec<{ site_id: number }>("UPDATE sit_jobs SET status = 'failed', result = ?, finished_at = ?, hold = NULL WHERE hold = ? AND status = 'queued' RETURNING site_id",
+    JSON.stringify({ error: reason }), iso(Date.now()), hold).toArray().map(row => row.site_id)
 }
 
 /** Ends a site's queued jobs, with the reason as their result (pausing a site). Runs inside a write. */
@@ -99,7 +112,7 @@ function sweep(sql: SqlStorage, storage: DurableObjectStorage, kinds: Record<str
  * wait for its earlier ones, so its order holds.
  */
 function claimNext(sql: SqlStorage, kinds: Record<string, JobKind>, budget: { remaining: number }, now: number): JobRow | null {
-  const due = sql.exec<JobRow>(`SELECT * FROM sit_jobs j WHERE status = 'queued' AND run_at <= ?
+  const due = sql.exec<JobRow>(`SELECT * FROM sit_jobs j WHERE status = 'queued' AND hold IS NULL AND run_at <= ?
       AND NOT EXISTS (SELECT 1 FROM sit_jobs r WHERE r.site_id = j.site_id AND r.status = 'running')
     ORDER BY run_at, id LIMIT 50`, iso(now))
   const seen = new Set<number>()

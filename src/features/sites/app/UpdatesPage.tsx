@@ -22,6 +22,10 @@ import { IgnoreDialog, unignore } from './IgnoreDialog'
 // narrows it to some sites (the site page's "Pilih dan perbarui", the site list's selection). Section 10: ignored updates
 // are left out unless asked for, and can be shown again from here.
 
+/** What the page needs of `GET /api/backup` (the sitebackup plugin; absent when it is disabled). */
+type BackupStorage = { storage: { configured: boolean } }
+type Refused = { site: number; name: string; error: string }
+
 type Group = { key: string; title: string; detail: string; items: AvailableUpdate[] }
 
 function groupsOf(updates: AvailableUpdate[], by: 'komponen' | 'situs'): Group[] {
@@ -45,6 +49,8 @@ export default function UpdatesPage() {
   const [by, setBy] = useState<'komponen' | 'situs'>('komponen')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
+  const [backupFirst, setBackupFirst] = useState(true)
+  const { data: backups } = useQuery<BackupStorage>({ queryKey: ['/api/backup'], retry: false })
   const [showIgnored, setShowIgnored] = useState(false)
   const [ignoring, setIgnoring] = useState(false)
   const navigate = useNavigate()
@@ -66,7 +72,10 @@ export default function UpdatesPage() {
   })
 
   async function run() {
-    const result = await request<BatchResult>('/api/batches', 'POST', { items: chosen.map(({ site, kind, file }) => ({ site, kind, file })) })
+    const withBackup = backupFirst && !!backups?.storage.configured
+    const result = await request<BatchResult & { refused?: Refused[] }>(withBackup ? '/api/backup/updates' : '/api/batches', 'POST',
+      { items: chosen.map(({ site, kind, file }) => ({ site, kind, file })) })
+    if (result.refused?.length) toast.warning(`Pembaruan tidak dimulai di ${result.refused.map(site => `${site.name} (${site.error})`).join('; ')}`)
     if (result.skipped) toast.warning(`${result.skipped} pembaruan dilewati: sudah tidak tersedia di situs atau sedang berjalan.`)
     setPicked(new Set())
     navigate(`/app/pembaruan/${result.batch}`)
@@ -138,10 +147,15 @@ export default function UpdatesPage() {
     <ConfirmDialog open={confirming} onOpenChange={setConfirming} title="Jalankan pembaruan?" confirmLabel="Perbarui" onConfirm={run}
       description={`${chosen.length} pembaruan di ${sites} situs. Tiap situs diperbarui berurutan: plugin, tema, terjemahan, lalu WordPress.`}>
       <p className="text-sm text-muted-foreground">Beranda tiap situs dibuka sebelum dan sesudah setiap item. Jika beranda yang tadinya normal menjadi error, sisa pembaruan situs itu dibatalkan.</p>
-      <div className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-        <span>Jagawp belum membuat backup (fitur backup datang di versi 0.5). Pastikan plugin backup di situs sudah berjalan.</span>
-      </div>
+      {backups?.storage.configured
+        ? <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
+          <Checkbox className="mt-0.5" checked={backupFirst} onCheckedChange={(value) => setBackupFirst(value === true)} />
+          <span><b>Backup dulu</b><span className="block text-muted-foreground">Tiap situs di-backup sebelum diperbarui. Jika backup gagal, pembaruan situs itu tidak dijalankan.</span></span>
+        </label>
+        : backups && <div className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+          <span>Backup situs belum diatur, jadi pembaruan berjalan tanpa backup. Atur di Pengaturan &gt; Backup situs (S3).</span>
+        </div>}
     </ConfirmDialog>
   </div>
 }

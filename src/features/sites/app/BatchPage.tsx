@@ -100,6 +100,7 @@ export default function BatchPage() {
           <span className="pt-0.5"><Icon status={item.status} /></span>
           <span className="min-w-0 flex-1">
             <span className="block break-words">{item.name} <span className="text-muted-foreground">· {UPDATE_KIND_LABEL[item.kind]}</span></span>
+            {item.held && <span className="block text-xs text-muted-foreground">Menunggu backup situs selesai.</span>}
             {item.error && <span className={`block text-xs ${item.status === 'failed' ? 'text-destructive' : 'text-warning'}`}>{item.error}</span>}
             {item.note && <span className="block text-xs text-warning">{item.note}</span>}
           </span>
