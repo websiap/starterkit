@@ -1,6 +1,7 @@
-import { definePlugin, read, steps, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { Actor } from '@/features/sites/contract'
 import * as backup from './server'
+import * as jobs from './jobs'
 
 // Backups of WordPress sites to the admin's S3-compatible bucket (SPEC section 12; design in
 // docs/jagawp/phases/F5-backup.md). The connector uploads straight to the bucket with presigned URLs the Worker signs;
@@ -45,6 +46,8 @@ const plugin = definePlugin({
   rpc: {
     sitebackupOverview: read(({ sql }: RpcContext, actor: Actor) => backup.isAdmin(actor) ? backup.overview(sql) : null),
     sitebackupTest: steps((ctx: RpcContext, actor: Actor) => backup.runTest(ctx, actor)),
+    sitebackupSite: read(({ sql }: RpcContext, actor: Actor, siteId: number) => jobs.siteBackups(sql, actor, siteId)),
+    sitebackupStart: write(({ sql, storage }: RpcContext, actor: Actor, siteId: number) => jobs.startBackup(sql, storage, actor, siteId, 'manual')),
   },
 })
 export default plugin

@@ -52,7 +52,11 @@ const FAILURES: Record<string, string> = {
 }
 
 /** Failures that carry WordPress's own words, after this lead. */
-const WORDS: Record<string, string> = { update_failed: 'Pembaruan gagal di situs', manage_failed: 'Tindakan gagal di situs' }
+const WORDS: Record<string, string> = {
+  update_failed: 'Pembaruan gagal di situs', manage_failed: 'Tindakan gagal di situs',
+  // Backups (wordpress/jagawp-connector/includes/backup.php): the connector's words say what and where.
+  backup_s3: 'Backup gagal', backup_space: 'Backup gagal', backup_read: 'Backup gagal', backup_db: 'Backup gagal', backup_state: 'Backup gagal', backup_changing: 'Backup gagal',
+}
 
 /** The connector's 422 answer as a sentence. */
 function failure(body: Record<string, unknown>): string {

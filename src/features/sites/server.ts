@@ -12,6 +12,7 @@ import { canManage, ignoresOf, ignoresOfSites, keyRow, logActivity, queueUpdates
 import { runMonitor } from '@/features/monitor/server'
 import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
+import { BACKUP_KIND } from '@/features/sitebackup/jobs'
 
 // Runs inside the Db Durable Object. Only an admin sees sites; for anyone else every site answers like a missing one.
 // `actor` null is the system itself (the jobs that follow an enrolment).
@@ -617,6 +618,8 @@ const KINDS: Record<string, JobKind> = {
   update: { requests: 3, changes: true, run: updateJob, timedOut: staleChange(logUpdate) },
   // The home page before and after (activate and deactivate only), the action.
   manage: { requests: 3, changes: true, run: manageJob, timedOut: staleChange(logManage) },
+  // One backup step, or one page of its final check (src/features/sitebackup/jobs.ts).
+  backup: BACKUP_KIND,
 }
 
 /** Deletes finished jobs and activity entries past their retention (SPEC section 3). Both deletes use an index. */

@@ -36,5 +36,8 @@ $check('expiry too far ahead', $run($connection, null, $v['command']['exp'] - 60
 $check('unknown action', $run($connection, null, 0, ['state'])[1] === 'action');
 $check('altered payload', $run($connection, str_replace('42', '43', $v['payload']))[1] === 'signature');
 
+// Backups: the signed file list (includes/backup.php) as src/features/sitebackup/run.ts reads it.
+$check('a backup manifest is signed as the vector says', jagawp_backup_sign($v['backup']['body'], $v['backup']['key']) === $v['backup']['manifest']);
+
 echo $failed ? "{$failed} failed\n" : "all passed\n";
 exit($failed ? 1 : 0);

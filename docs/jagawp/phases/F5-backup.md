@@ -36,27 +36,36 @@ One bucket per Jagawp installation. Under it, per site:
 | `sites/<site>/blobs/<sha256>` | One file of 256 KB or more, stored once whatever its name. |
 | `sites/<site>/packs/<uuid>` | Small files (under 256 KB) put end to end, up to 16 MiB. A pack holds only files that no kept object already holds. |
 | `sites/<site>/backups/<backup>/manifest.json.gz` | The signed list: backup id, site, time, every file's path, size, mtime, and SHA-256, the database parts' names and SHA-256, and the HMAC. Written by the connector. |
-| `sites/<site>/backups/<backup>/db-NNNN.sql.gz` | The dump, in parts of at most 16 MiB raw. The table prefix is replaced by a placeholder, so a site reinstalled with another prefix can be restored. |
-| `sites/<site>/index.json.gz` | Where each content lives: SHA-256 → blob, or pack, offset, and size. Written by the Worker after each backup and each deletion. |
+| `sites/<site>/backups/<backup>/db-NNNN.sql.gz` | The dump, in parts of at most 16 MiB raw, one statement per line. The manifest records the table prefix, so a site reinstalled with another prefix can be restored (restore renames the tables and the prefixed keys in options and user meta). |
+| `sites/<site>/backups/<backup>/index.json.gz` | Where each content lives: SHA-256 → blob, or pack, offset, and size. The connector writes it: the previous backup's index plus what this backup added. The latest `done` backup's index is the current one; retention writes a new one when it deletes content. |
 
 The SQLite database holds no file list (a daily list of 20,000 files would be 20% of the 100,000 rows the Free Plan writes a day). `bak_backups` has one row per backup (site, status, kind manual, scheduled, before update or before restore, sizes, new bytes, counts, the step reached, the error). `bak_sites` has one row per site (schedule, next run, storage used, last done).
 
-The HMAC covers only what the site had (paths, sizes, SHA-256s, database parts). Locations are not covered: they come from the Worker's index, and a wrong location gives content whose SHA-256 does not match, which the connector refuses.
+The HMAC covers only what the site had (paths, sizes, SHA-256s, database parts). Locations are not covered: they come from the index, and a wrong location gives content whose SHA-256 does not match, which the connector refuses.
 
 ## A backup, step by step
 
-Each step is one signed call that does at most 20 seconds of work on the site, one job on the existing queue (`KINDS` in `src/features/sites/server.ts`). A step that ends with work left queues the next one. A step with no answer is tried again up to 3 times, then the backup is `failed`. Steps only read the site and write the connector's work folder, so trying again is safe.
+The connector has one action, `backup_step` (args: `backup`, the UUID; `index`, a presigned GET of the latest index or null; `urls`, presigned PUTs for what it asked for last time; `completed`, the multipart uploads the Worker finished). Each call works at most 20 seconds and keeps where it is in `state.json` in its work folder, so a repeated call goes on from there. Each call is one job on the existing queue (`KINDS.backup` in `src/features/sites/server.ts`, run by `src/features/sitebackup/jobs.ts`). A call with no answer is tried again after 30 seconds, up to 3 times; then the backup is `failed`. Calls only read the site and write the work folder, so trying again is safe.
 
-1. **scan**: walk `wp-content` from a saved position. Leave out the work folder, `cache`, `upgrade`, and the folders of known backup plugins (UpdraftPlus, All-in-One WP Migration, Duplicator, BackWPup, WPvivid, BackupBuddy, Jetpack's backups). Write lines of path, size, mtime, SHA-256, and MD5 to `scan.tsv`, hashing only what the cache does not know.
-2. **diff**: the connector sends the gzipped list of its SHA-256s. The Worker compares it with `index.json.gz` and keeps the missing ones in the job's payload.
-3. **prepare**: for the missing contents, the connector builds packs and, for each file over 64 MiB, the MD5 of each 16 MiB part. It answers with the items to upload (id, size, MD5).
-4. **upload**: the Worker presigns PUTs (15 minutes) for as many items as one step can take. A file over 64 MiB is a multipart upload: create, a presigned PUT per part, then complete. The connector streams each file with cURL (`CURLOPT_INFILE`), 4 at a time, and reports which items got 200.
-5. **db**: dump the tables in chunks of 500 rows by primary key, from a saved table and key, leaving out the connector's own options (`jagawp_%`). Each finished part becomes an item for **upload**.
-6. **finish**: the connector writes the manifest, signs it with HMAC-SHA256 and its key (option `jagawp_backup_key`, made on first use, never sent and never in a dump), and uploads it through one more presigned PUT. The Worker lists the site's keys (ListObjectsV2) to check that every item it presigned is there with its size, writes the new index, and marks the backup `done`. Any missing or wrong item: `failed`, with the reason, and never restorable (TC-36).
+The connector's phases, in order, each resumed where the last call stopped:
 
-The work folder is `wp-content/jagawp-work-<32 random hex>/`, with `index.php`, `.htaccess`, and `web.config` denying access, and random file names (nginx ignores `.htaccess`). It is emptied after each backup and each restore.
+1. **list**: walk `wp-content` without following links into `list.tsv` (path, size, mtime). Leave out the work folder, `cache`, `upgrade`, `et-cache`, `litespeed`, and the folders of known backup plugins (UpdraftPlus, All-in-One WP Migration, Duplicator, BackWPup, WPvivid, BackupBuddy, Jetpack's backups). A path with a tab or newline, or an unreadable file, is skipped and counted.
+2. **hash**: SHA-256 and MD5 of each file into `scan.tsv`, taken from the hash cache when size and mtime are unchanged. The cache is rewritten at the end.
+3. **diff**: download the latest index (through the presigned GET). What it does not hold goes to `blobs.tsv` (256 KB or more) or `small.tsv`.
+4. **pack**: each new large file becomes an upload item (over 64 MiB: parts of 16 MiB with their MD5s, for a multipart upload); small files are copied into packs of 16 MiB and hashed again as read (a file that changed meanwhile is recorded with what was read).
+5. **db**: dump the tables of the site's prefix, 500 rows at a time by primary key, into parts of 16 MiB of SQL. The connector's own options and transients are left out.
+6. **manifest**: once every large file is uploaded, write the manifest, sign it with HMAC-SHA256 and the site's key (option `jagawp_backup_key`, made on first use, never sent, not in the dump), and write the new index.
+7. **upload**: the calls go on until every item is uploaded; then the answer is `done` with the list of objects this backup wrote.
 
-Estimate for the fixture over a real connection: a first backup takes 10 to 30 steps (hashing about 1 minute on a shared host, 839 PUTs, 1.3 GB at 10 to 50 MB/s). A daily backup of an unchanged site takes 4 steps. Each step is one request from the Durable Object; the finish step adds 1 to 5 list requests.
+At most 64 MiB wait in the work folder at once. Each call first uploads the items that have URLs (4 at a time, streamed from disk with cURL), then makes more items, and answers with `need`: items that want a URL (key, size, MD5, and part). The Worker turns `need` into presigned PUTs just before the next call; URLs are never stored, only what was asked for. Keys are checked: shared content goes under `sites/<site>/` (`blobs/<sha256>`, `packs/<id>`) and the backup's own files (`@db/…`, `@backup/…`) under its folder; anything else ends the backup (`bucketKey` in `src/features/sitebackup/run.ts`). For a multipart file the Worker creates the upload when its first part is asked for and completes it when the connector reports every part's ETag (at most 2 of each per call).
+
+If S3 refuses a large file with `BadDigest`, the file changed after it was hashed: the connector hashes it again and asks for its new key, twice at most. Any other refusal of the same item 3 times fails the backup with S3's code.
+
+When the connector is done, the Worker checks (TC-36): it reads the manifest and the index, works out every object the manifest needs (each file's blob or pack, by the index, with the least size it must have; each database part), and lists the site's folder (ListObjectsV2, 10 pages per job, more jobs if needed). Anything missing or too small: `failed`, never restorable. Otherwise `done`, and the listing's total is the site's storage used.
+
+The work folder is `wp-content/jagawp-work-<32 random hex>/`, with `index.php`, `.htaccess`, and `web.config` denying access, and random file names (nginx ignores `.htaccess`). A finished backup leaves only its `state.json`; a new backup removes the folders of earlier ones. Uninstalling the connector removes the folder and both options.
+
+Measured on the fixture (20,557 files, 1.4 GB, connector and RustFS on one computer): a first backup takes 25 calls and writes 856 objects; a second one, with nothing changed, takes 2 calls and writes 16 objects (the manifest, the index, and 14 database parts).
 
 ## Retention and storage
 
@@ -75,7 +84,7 @@ Estimate for the fixture over a real connection: a first backup takes 10 to 30 s
 
 ## Protocol
 
-New connector actions (connector 0.4.0; `backupSupported(snapshot)` hides the buttons for older ones): `backup_scan`, `backup_diff`, `backup_prepare`, `backup_upload`, `backup_db`, `backup_finish`, `restore_check`, `restore_fetch`, `restore_db`, `restore_files`, `backup_clean`. Presigned URLs travel only inside signed commands, and are never stored or logged on either side. The manifest's format and the HMAC go into `wordpress/jagawp-connector/tests/vectors.json`, checked by both sides.
+Connector 0.4.0 adds `backup_step` (above) and says so in `state` (`backup: 1`); the dashboard offers backups only to connectors of 0.4.0 or later (`BACKUP_MIN`). Its failures are 422 answers with codes `backup_s3`, `backup_space`, `backup_read`, `backup_db`, `backup_state`, and `backup_changing`, shown as "Backup gagal: " and the connector's words. Restore's actions come with step 5. The manifest's format and its HMAC are in `wordpress/jagawp-connector/tests/vectors.json`, checked by both sides.
 
 ## Not in 0.5
 

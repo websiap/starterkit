@@ -25,6 +25,7 @@ function jagawp_actions(): array
 		'user_add' => 'jagawp_action_user_add',
 		'user_role' => 'jagawp_action_user_role',
 		'user_delete' => 'jagawp_action_user_delete',
+		'backup_step' => 'jagawp_action_backup_step',
 	];
 }
 
@@ -171,6 +172,8 @@ function jagawp_action_state(array $args): array
 		'connector' => JAGAWP_VERSION,
 		// Answers `update` with kind `connector` (0.2.0 and later).
 		'self_update' => true,
+		// Answers `backup_step` (0.4.0 and later).
+		'backup' => 1,
 		'file_mods' => wp_is_file_mod_allowed('jagawp'),
 		'plugins' => $plugins,
 		'themes' => $themes,

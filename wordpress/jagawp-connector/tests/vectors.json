@@ -20,5 +20,11 @@
     "publicKey": "BJEYDw1cV+jPvdBt2hqC7AbBUS5/rnO6e/hEVbvUkQg=",
     "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
-  "codeText": "jagawp1.eyJ2IjoxLCJkIjoiaHR0cHM6Ly9qYWdhd3AuZXhhbXBsZS5jb20iLCJzIjo0MiwiayI6IkJKRVlEdzFjVitqUHZkQnQyaHFDN0FiQlVTNS9ybk82ZS9oRVZidlVrUWc9IiwidCI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEifQ"
+  "codeText": "jagawp1.eyJ2IjoxLCJkIjoiaHR0cHM6Ly9qYWdhd3AuZXhhbXBsZS5jb20iLCJzIjo0MiwiayI6IkJKRVlEdzFjVitqUHZkQnQyaHFDN0FiQlVTNS9ybk82ZS9oRVZidlVrUWc9IiwidCI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEifQ",
+  "backup": {
+    "_comment": "A backup's signed file list: body, newline, HMAC-SHA256 of the body with the site's key (as text), newline. A test key.",
+    "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "body": "{\"v\":1,\"backup\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"site\":42,\"created\":\"2026-12-21T00:00:00+00:00\",\"home\":\"https://zaduna.my.id\",\"wp\":\"7.2\",\"prefix\":\"wp_\",\"files\":[[\"uploads/2026/12/foto ü.jpg\",1234,1766275200,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]],\"db\":[[\"db-0001.sql.gz\",99,\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]]}",
+    "manifest": "{\"v\":1,\"backup\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"site\":42,\"created\":\"2026-12-21T00:00:00+00:00\",\"home\":\"https://zaduna.my.id\",\"wp\":\"7.2\",\"prefix\":\"wp_\",\"files\":[[\"uploads/2026/12/foto ü.jpg\",1234,1766275200,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]],\"db\":[[\"db-0001.sql.gz\",99,\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]]}\nc5661c0ca6a1d0e8d3b56722f2d6298c367733e10ef59d65d0dcc918a3ae65f4\n"
+  }
 }

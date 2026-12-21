@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import vectors from '../../../wordpress/jagawp-connector/tests/vectors.json'
+import { bucketKey, parseIndex, parseManifest } from './run'
 import { presign, s3Fetch, uriEncode, type S3Config } from './s3'
 
 // AWS's published examples ("Authenticating Requests: Using Query Parameters" and "Using the Authorization Header").
@@ -28,5 +30,30 @@ describe('SigV4', () => {
   it('encodes keys the SigV4 way', () => {
     expect(uriEncode('wp-content/a b+ü.txt', true)).toBe('wp-content/a%20b%2B%C3%BC.txt')
     expect(uriEncode('a/b')).toBe('a%2Fb')
+  })
+})
+
+describe('backup formats', () => {
+  it('reads the connector\'s signed file list (shared vector)', () => {
+    const manifest = parseManifest(vectors.backup.manifest)
+    expect(manifest).toMatchObject({ backup: '0f8fad5b-d9cb-469f-a165-70867728950e', site: 42, prefix: 'wp_' })
+    expect(manifest?.files[0]![0]).toBe('uploads/2026/12/foto ü.jpg')
+    expect(parseManifest(vectors.backup.manifest.replace(/\n[0-9a-f]{64}\n$/, '\n'))).toBeNull()
+    expect(parseManifest(vectors.backup.body)).toBeNull()
+  })
+
+  it('keeps every key inside the site\'s folder', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    expect(bucketKey(7, id, `blobs/${'a'.repeat(64)}`)).toBe(`sites/7/blobs/${'a'.repeat(64)}`)
+    expect(bucketKey(7, id, `packs/${'b'.repeat(32)}`)).toBe(`sites/7/packs/${'b'.repeat(32)}`)
+    expect(bucketKey(7, id, '@db/db-0001.sql.gz')).toBe(`sites/7/backups/${id}/db-0001.sql.gz`)
+    expect(bucketKey(7, id, '@backup/manifest.json.gz')).toBe(`sites/7/backups/${id}/manifest.json.gz`)
+    for (const key of ['../8/blobs/x', 'blobs/../../8', '@db/../x', '@backup/other.json', `blobs/${'A'.repeat(64)}`, 'sites/8/blobs/x']) expect(bucketKey(7, id, key)).toBeNull()
+    expect(bucketKey(7, '../x', `blobs/${'a'.repeat(64)}`)).toBeNull()
+  })
+
+  it('refuses an index entry outside the shared folders', () => {
+    expect(parseIndex(JSON.stringify({ v: 1, items: { ['a'.repeat(64)]: [`blobs/${'a'.repeat(64)}`, 0, 5] } }))).not.toBeNull()
+    expect(parseIndex(JSON.stringify({ v: 1, items: { ['a'.repeat(64)]: ['backups/x/db-0001.sql.gz', 0, 5] } }))).toBeNull()
   })
 })

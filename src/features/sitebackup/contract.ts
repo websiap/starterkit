@@ -28,7 +28,67 @@ export const BACKUP_MESSAGES = {
   denied: 'Kunci ini tidak punya izin yang dibutuhkan (baca, tulis, dan hapus objek di bucket ini).',
   checksumIgnored: 'Penyimpanan ini tidak memeriksa checksum Content-MD5, sehingga backup yang rusak tidak bisa dikenali. Pakai penyedia lain.',
   full: 'Penyimpanan backup penuh.',
+  unsupported: 'Connector situs ini belum bisa membuat backup. Perbarui connector ke 0.4.0 atau lebih baru.',
+  running: 'Backup situs ini sedang berjalan.',
+  missing: (count: number) => `${count} objek backup tidak ada di penyimpanan atau ukurannya salah.`,
+  badAnswer: 'Jawaban connector untuk backup tidak dikenali.',
 } as const
+
+/** The first connector that answers `backup_step`. */
+export const BACKUP_MIN = '0.4.0'
+
+export type BackupKind = 'manual' | 'scheduled' | 'update' | 'restore'
+export type BackupStatus = 'running' | 'done' | 'failed'
+
+/** One backup as the pages show it. */
+export type Backup = {
+  id: string
+  site_id: number
+  kind: BackupKind
+  status: BackupStatus
+  /** The connector's phase while running: list, hash, diff, pack, db, manifest, upload; then verify. */
+  step: string
+  started_at: string
+  finished_at: string | null
+  files: number
+  bytes: number
+  db_bytes: number
+  new_bytes: number
+  error: string | null
+}
+
+/** A site's Backup tab. */
+export type SiteBackups = { backups: Backup[]; usedBytes: number; supported: boolean }
+
+/** What a step of the connector answers (wordpress/jagawp-connector/includes/backup.php), checked before use. */
+export interface StepAnswer {
+  phase: string
+  files: number
+  bytes: number
+  need: { key: string; size: number; md5: string; part?: number; parts?: number }[]
+  complete: { key: string; etags: string[] }[]
+  done: boolean
+  db_bytes?: number
+  new_bytes?: number
+  skipped_count?: number
+}
+
+const int = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+
+export function parseStepAnswer(body: Record<string, unknown>): StepAnswer | null {
+  const { phase, files, bytes, need, complete, done } = body
+  if (typeof phase !== 'string' || !int(files) || !int(bytes) || typeof done !== 'boolean' || !Array.isArray(need) || !Array.isArray(complete)) return null
+  if (need.length > 100 || complete.length > 100) return null
+  const needs = need.every(n => n && typeof n === 'object' && typeof n.key === 'string' && int(n.size) && typeof n.md5 === 'string'
+    && (n.part === undefined || (int(n.part) && int(n.parts))))
+  const completes = complete.every(c => c && typeof c === 'object' && typeof c.key === 'string' && Array.isArray(c.etags) && c.etags.every((e: unknown) => typeof e === 'string' && e.length <= 200))
+  if (!needs || !completes) return null
+  return {
+    phase: phase.slice(0, 20), files: files as number, bytes: bytes as number, need, complete, done,
+    db_bytes: int(body.db_bytes) ? body.db_bytes as number : 0, new_bytes: int(body.new_bytes) ? body.new_bytes as number : 0,
+    skipped_count: int(body.skipped_count) ? body.skipped_count as number : 0,
+  }
+}
 
 /** S3's error code from an XML answer, if there is one. */
 export const s3ErrorCode = (body: string) => /<Code>([^<]{1,100})<\/Code>/.exec(body)?.[1] ?? ''
