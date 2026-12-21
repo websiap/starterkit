@@ -6,6 +6,7 @@ import { Send, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { KIND_LABELS, type AlertsOverview, type EmailStatus, type TelegramStatus, type TestResult } from '@/features/alerts/contract'
 import { formatDateTime } from '@/features/sites/app/format'
+import { SettingsDialog } from '@/features/sites/app/SettingsDialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -13,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 
-// SPEC section 9: where alerts go, which kinds are on, and what was sent. Settings live in Pengaturan > Peringatan.
+// SPEC section 9: where alerts go, which kinds are on, and what was sent. Settings are edited in a dialog here (`SettingsDialog`) and in Pengaturan > Peringatan.
 
 type Variant = 'success' | 'destructive' | 'secondary' | 'warning'
 const DELIVERY: Record<TelegramStatus | EmailStatus, { label: string; variant: Variant }> = {
@@ -29,6 +30,7 @@ export default function AlertsPage() {
   const queryClient = useQueryClient()
   const { data, error } = useQuery<AlertsOverview>({ queryKey: ['/api/alerts'], refetchInterval: 30_000 })
   const [sending, setSending] = useState(false)
+  const [editing, setEditing] = useState(false)
   const ready = !!data && (data.telegram || data.email.ready)
 
   async function sendTest() {
@@ -48,12 +50,16 @@ export default function AlertsPage() {
   return <div className="space-y-6">
     <PageHeader title="Peringatan" description="Kabar saat situs turun, naik lagi, koneksinya terputus, ada kerentanan baru, atau jadwal pembaruan selesai. Satu kabar per kejadian."
       actions={<>
-        <Button variant="outline" asChild><a href="/admin/settings"><Settings />Pengaturan</a></Button>
+        <Button variant="outline" onClick={() => setEditing(true)}><Settings />Atur peringatan</Button>
         <Button onClick={() => void sendTest()} disabled={sending || !ready}><Send />{sending ? 'Mengirim…' : 'Kirim pesan tes'}</Button>
       </>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
+    {editing && <SettingsDialog section="alerts" title="Pengaturan peringatan" refresh={['/api/alerts']} onClose={() => setEditing(false)}
+      description="Kabar dikirim lewat Telegram dan email. Pilih jenis kabar yang dikirim; token bot disimpan terenkripsi dan tidak ditampilkan kembali."
+      onDone={message => { setEditing(false); toast.success(message) }} />}
     {data && !ready && <Alert role="status"><AlertDescription>
-      Peringatan belum punya tujuan. Di Pengaturan, bagian Peringatan: isi token bot dan chat id Telegram (buat bot lewat @BotFather dan masukkan ke chat tujuan), atau alamat email.
+      Peringatan belum punya tujuan. Isi token bot dan chat id Telegram (buat bot lewat @BotFather dan masukkan ke chat tujuan), atau alamat email.
+      <Button size="sm" className="mt-2" onClick={() => setEditing(true)}>Atur peringatan</Button>
     </AlertDescription></Alert>}
     {data && <div className="grid gap-4 sm:grid-cols-2">
       <Card className="min-w-0">

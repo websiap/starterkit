@@ -7,11 +7,11 @@ import { registry } from '@/features/settings/registry'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { RequestError, request } from '@/ui/shared'
 
-// SPEC section 12: the bucket's settings, edited from the Backup situs page. They are the starter's `sitebackup` section
-// (`settings.ts`), saved through the same endpoint as Pengaturan, so both places show the same values.
+// One settings section of a plugin (backup storage, alerts, PageSpeed), edited in a dialog on the page that uses it, so the
+// admin does not leave for Pengaturan (a page of the other area, which is another bundle). It saves through the same
+// endpoint as Pengaturan, so both places show the same values.
 
 const SETTINGS = '/api/admin/settings'
-const SECTION = 'sitebackup'
 type Listing = { settings: SettingsMap }
 /** key → new value, or `null` to go back to the default (a secret: to delete it). */
 type Edits = Record<string, unknown>
@@ -20,12 +20,23 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isSecret = (state: SettingsMap[string]): state is SecretState => 'secret' in state
 const definitionOf = (key: string) => registry.settings[key as keyof typeof registry.settings]!
 
-export function StorageDialog({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
+type Props = {
+  /** The id of the section in a plugin's `settings.ts`. */
+  section: string
+  title: string
+  description: string
+  /** Query keys of the page's own data, refetched after a save. */
+  refresh: string[]
+  onClose: () => void
+  onDone: (message: string) => void
+}
+
+export function SettingsDialog({ section, title, description, refresh, onClose, onDone }: Props) {
   const queryClient = useQueryClient()
   const { data, error: loadError } = useQuery<Listing>({ queryKey: [SETTINGS] })
   const [edits, setEdits] = useState<Edits>({})
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
-  const keys = registry.sections.find(section => section.id === SECTION)?.keys ?? []
+  const keys = registry.sections.find(entry => entry.id === section)?.keys ?? []
 
   function setEdit(key: string, value: unknown) {
     setEdits(old => {
@@ -45,8 +56,7 @@ export function StorageDialog({ onClose, onDone }: { onClose: () => void; onDone
   const dirty = Object.keys(edits).length > 0
   const invalid = Object.keys(edits).some(errorOf)
 
-  return <FormDialog title="Penyimpanan backup" submit="Simpan" busyLabel="Menyimpan…" onClose={onClose}
-    description="Bucket S3-compatible milik Anda. Situs mengunggah langsung ke bucket; kuncinya tetap di dashboard dan tidak ditampilkan kembali."
+  return <FormDialog title={title} description={description} submit="Simpan" busyLabel="Menyimpan…" onClose={onClose}
     canSubmit={!!data && dirty && !invalid}
     onSubmit={async () => {
       const changes: Edits = {}
@@ -56,10 +66,10 @@ export function StorageDialog({ onClose, onDone }: { onClose: () => void; onDone
       }
       setServerErrors({})
       try {
-        const result = await request<Listing>(`${SETTINGS}/${SECTION}`, 'PUT', { changes })
+        const result = await request<Listing>(`${SETTINGS}/${section}`, 'PUT', { changes })
         queryClient.setQueryData<Listing>([SETTINGS], old => old && { settings: { ...old.settings, ...result.settings } })
-        void queryClient.invalidateQueries({ queryKey: ['/api/backup'] })
-        onDone('Penyimpanan backup tersimpan. Tekan Uji koneksi untuk memeriksanya.')
+        for (const key of refresh) void queryClient.invalidateQueries({ queryKey: [key] })
+        onDone(`${title} tersimpan.`)
       } catch (cause) {
         if (cause instanceof RequestError && cause.status === 422) {
           setServerErrors((cause.data as { errors?: Record<string, string> }).errors ?? {})

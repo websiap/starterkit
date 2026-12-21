@@ -8,6 +8,7 @@ import {
   type CheckInterval, type MonitorPanel, type PerformancePanel, type PerfResult,
 } from '@/features/monitor/contract'
 import { ago, formatDateTime, selectClass } from '@/features/sites/app/format'
+import { SettingsDialog } from '@/features/sites/app/SettingsDialog'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
@@ -136,6 +137,7 @@ function Performance({ siteId, panel }: { siteId: number; panel: MonitorPanel })
   const perf = panel.performance
   const [running, setRunning] = useState(false)
   const [switching, setSwitching] = useState(false)
+  const [editing, setEditing] = useState(false)
   const queryClient = useQueryClient()
   const store = (next: PerformancePanel) => queryClient.setQueryData<MonitorPanel>([`/api/sites/${siteId}/monitor`], old => old && { ...old, performance: next })
   async function run() {
@@ -170,8 +172,11 @@ function Performance({ siteId, panel }: { siteId: number; panel: MonitorPanel })
     </CardHeader>
     <CardContent className="space-y-4 text-sm">
       {!perf.key_set && <p className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-        Isi API key PageSpeed di <a href="/admin/settings" className="text-primary underline underline-offset-4">Pengaturan</a> untuk memeriksa performa.
+        <Button variant="link" className="h-auto p-0" onClick={() => setEditing(true)}>Isi API key PageSpeed</Button> untuk memeriksa performa.
       </p>}
+      {editing && <SettingsDialog section="pagespeed" title="PageSpeed" refresh={[`/api/sites/${siteId}/monitor`]} onClose={() => setEditing(false)}
+        description="Pemeriksaan performa situs lewat Google PageSpeed Insights."
+        onDone={message => { setEditing(false); toast.success(message) }} />}
       <div className="grid gap-3 sm:grid-cols-2">{PERF_STRATEGIES.map(strategy => <Result key={strategy} label={PERF_LABEL[strategy]} result={perf[strategy]} />)}</div>
       <label className="flex items-start gap-3">
         <Switch checked={perf.weekly} disabled={switching} onCheckedChange={weekly} aria-describedby="perf-weekly-help" />

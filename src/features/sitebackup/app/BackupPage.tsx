@@ -6,6 +6,7 @@ import { PlugZap, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import type { BackupOverview, BackupSiteRow, ConnectionTest } from '@/features/sitebackup/contract'
 import { ago, formatBytes, formatDateTime } from '@/features/sites/app/format'
+import { SettingsDialog } from '@/features/sites/app/SettingsDialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -13,9 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { StorageDialog } from './StorageDialog'
 
-// SPEC section 12: where site backups go. The bucket's settings are edited in a dialog here (`StorageDialog`) and in Pengaturan > Backup situs (S3).
+// SPEC section 12: where site backups go. The bucket's settings are edited in a dialog here (`SettingsDialog`) and in Pengaturan > Backup situs (S3).
 
 export default function BackupPage() {
   const queryClient = useQueryClient()
@@ -51,7 +51,9 @@ export default function BackupPage() {
       Penyimpanan backup belum diatur. Isi endpoint, region, bucket, access key, dan secret key dari bucket privat khusus Jagawp, lalu tekan Uji koneksi.
       <Button size="sm" className="mt-2" onClick={() => setEditing(true)}>Atur penyimpanan</Button>
     </AlertDescription></Alert>}
-    {editing && <StorageDialog onClose={() => setEditing(false)} onDone={message => { setEditing(false); toast.success(message) }} />}
+    {editing && <SettingsDialog section="sitebackup" title="Penyimpanan backup" refresh={['/api/backup']} onClose={() => setEditing(false)}
+      description="Bucket S3-compatible milik Anda. Situs mengunggah langsung ke bucket; kuncinya tetap di dashboard dan tidak ditampilkan kembali."
+      onDone={message => { setEditing(false); toast.success(`${message} Tekan Uji koneksi untuk memeriksanya.`) }} />}
     {!data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat…</p>}
     {storage && <Card className="min-w-0">
       <CardHeader><CardTitle>Penyimpanan</CardTitle></CardHeader>
