@@ -48,7 +48,7 @@ export default function AlertsPage() {
   return <div className="space-y-6">
     <PageHeader title="Peringatan" description="Kabar saat situs turun, naik lagi, koneksinya terputus, ada kerentanan baru, atau jadwal pembaruan selesai. Satu kabar per kejadian."
       actions={<>
-        <Button variant="outline" asChild><Link to="/admin/settings"><Settings />Pengaturan</Link></Button>
+        <Button variant="outline" asChild><a href="/admin/settings"><Settings />Pengaturan</a></Button>
         <Button onClick={() => void sendTest()} disabled={sending || !ready}><Send />{sending ? 'Mengirim…' : 'Kirim pesan tes'}</Button>
       </>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}

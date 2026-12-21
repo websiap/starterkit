@@ -13,8 +13,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
+import { StorageDialog } from './StorageDialog'
 
-// SPEC section 12: where site backups go. The bucket's settings live in Pengaturan > Backup situs (S3).
+// SPEC section 12: where site backups go. The bucket's settings are edited in a dialog here (`StorageDialog`) and in Pengaturan > Backup situs (S3).
 
 export default function BackupPage() {
   const queryClient = useQueryClient()
@@ -23,6 +24,7 @@ export default function BackupPage() {
     refetchInterval: query => query.state.data?.sites.some(site => site.running) ? 3000 : false,
   })
   const [testing, setTesting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const storage = data?.storage
 
   async function test() {
@@ -41,13 +43,15 @@ export default function BackupPage() {
   return <div className="space-y-6">
     <PageHeader title="Backup situs" description="Database dan wp-content setiap situs, disimpan di bucket S3-compatible milik Anda. Situs mengunggah langsung ke bucket."
       actions={<>
-        <Button variant="outline" asChild><Link to="/admin/settings"><Settings />Pengaturan</Link></Button>
+        <Button variant="outline" onClick={() => setEditing(true)}><Settings />Atur penyimpanan</Button>
         <Button onClick={() => void test()} disabled={testing || !storage?.configured}><PlugZap />{testing ? 'Menguji…' : 'Uji koneksi'}</Button>
       </>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {storage && !storage.configured && <Alert role="status"><AlertDescription>
-      Penyimpanan backup belum diatur. Di Pengaturan, bagian Backup situs (S3): isi endpoint, region, bucket, access key, dan secret key dari bucket privat khusus Jagawp, lalu tekan Uji koneksi di sini.
+      Penyimpanan backup belum diatur. Isi endpoint, region, bucket, access key, dan secret key dari bucket privat khusus Jagawp, lalu tekan Uji koneksi.
+      <Button size="sm" className="mt-2" onClick={() => setEditing(true)}>Atur penyimpanan</Button>
     </AlertDescription></Alert>}
+    {editing && <StorageDialog onClose={() => setEditing(false)} onDone={message => { setEditing(false); toast.success(message) }} />}
     {!data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat…</p>}
     {storage && <Card className="min-w-0">
       <CardHeader><CardTitle>Penyimpanan</CardTitle></CardHeader>

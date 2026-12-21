@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Link } from 'react-router-dom'
 import { Gauge } from 'lucide-react'
 import {
   CHECK_INTERVALS, KEYWORD_MAX, PERF_LABEL, PERF_STRATEGIES, scoreLevel,
@@ -171,7 +170,7 @@ function Performance({ siteId, panel }: { siteId: number; panel: MonitorPanel })
     </CardHeader>
     <CardContent className="space-y-4 text-sm">
       {!perf.key_set && <p className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-        Isi API key PageSpeed di <Link to="/admin/settings" className="text-primary underline underline-offset-4">Pengaturan</Link> untuk memeriksa performa.
+        Isi API key PageSpeed di <a href="/admin/settings" className="text-primary underline underline-offset-4">Pengaturan</a> untuk memeriksa performa.
       </p>}
       <div className="grid gap-3 sm:grid-cols-2">{PERF_STRATEGIES.map(strategy => <Result key={strategy} label={PERF_LABEL[strategy]} result={perf[strategy]} />)}</div>
       <label className="flex items-start gap-3">
