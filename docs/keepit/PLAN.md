@@ -145,3 +145,6 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - 2026-12-22: Phase 3 built, not yet tried with the app. Measured rows read: 86 for a user's lists (20 own, one shared), 363
   for their sizes, 984 to open a shared list of 300 bookmarks (three per bookmark in it, for each page). Worker size:
   499 KiB gzip.
+- 2026-12-22: First release for the installer, tag `keepit/v0.1.0` (`src/project/installer.json`), before the manual passes
+  of 2b and 3. The installer had to learn the `browser` binding (`usecase/installer`); it must be deployed with that
+  before it can install Keepit. Package: 502 KiB gzip.

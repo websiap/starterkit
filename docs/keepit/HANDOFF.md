@@ -11,6 +11,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
   real export.
 - **Phase 3 is built** (2026-12-22): shared lists, for the app only. Tests pass; not yet tried with the app and two
   accounts.
+- **Released as `keepit/v0.1.0`** (2026-12-22) for the web installer. An admin of the installer still has to deploy its
+  branch (it refuses the `browser` binding before that) and offer the version in `/admin`. Offer it to other people only
+  after the manual passes.
 - Open until a Worker is deployed: the reader view's computing time on the free plan, and rendering with the real browser.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits and
   pushes explicitly.
@@ -22,7 +25,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 2. The manual pass of phase 3, with two accounts: invite, accept, add a bookmark as editor, open a picture and an article
    of the other person, leave. An admin makes the second account under "Pengguna"; it signs in on the web first, to
    change its password.
-3. Then PLAN "Phase 4" (AI), or a first deployment to close the two open checks: the user picks.
+3. Then PLAN "Phase 4" (AI), after a first installation (through the installer) closed the two open checks.
 4. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
 
 ## Good to know
