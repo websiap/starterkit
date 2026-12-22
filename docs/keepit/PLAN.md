@@ -5,8 +5,8 @@ Checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun ru
 Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of `HANDOFF.md`. Before each item, check
 SPEC's "Reuse" table and the other branches.
 
-Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phase 0 built 2026-12-22;
-phase 1a is next.
+Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0 and
+1a built 2026-12-22; 1a still needs its pass with the real app, then 1b.
 
 ## Phase 0: project
 
@@ -31,20 +31,20 @@ phase 1a is next.
 
 Each feature brings its tables in its own migration (`keepit_0002_...`).
 
-- [ ] `apiKeys.exchange` (attempt limit, must-change-password refused),
-      `validate`, `revoke` (only itself); tests (wrong password, rate limit, revoked key, deleted
+- [x] `apiKeys.exchange` (attempt limit shared with the web login, must-change-password refused),
+      `validate`, `revoke` (only itself); tests (wrong password, rate limit, revoked key, disabled
       account, another key's id refused)
-- [ ] Web "Kunci API" page (list, create with the key shown once, revoke) and the help page for the app; disable `home`
-      and serve `/`, `/app`, and `/admin` from the plugin
-- [ ] `users.settings`, `updateSettings` (all fields stored, defaults), `stats`; `subscriptions.*` and the
+- [x] Web: "Kunci API" page (list, create with the key shown once, revoke), a landing page on `/`, and the steps to
+      connect the app on `/app`. `home` stays for `/admin`; `replace` gives us `/` and `/app`
+- [x] `users.settings`, `updateSettings` (all fields stored, defaults), `stats`; `subscriptions.*` and the
       other stubs (SPEC "Stubs"), each tested for its shape
-- [ ] Bookmarks: `createBookmark` (link/text, duplicate link → `alreadyExists`), `getBookmark`, `getBookmarks`
-      (filters, cursor, sort), `updateBookmark`, `deleteBookmark`; FTS row kept in step in each write. Until 1b a link has
+- [x] Bookmarks: `createBookmark` (link/text, saving a known link again as in SPEC), `getBookmark`, `getBookmarks`
+      (filters, cursor, sort), `updateBookmark`, `deleteBookmark`. Until 1b a link has
       `crawlStatus: 'success'`, no job, and its URL as title; `type: 'asset'` answers `BAD_REQUEST`
-- [ ] Tags: `updateTags`, `tags.list` (sort, filters, paging, counts by `attachedBy`), `get`, `create`, `update`, `delete`
-- [ ] Lists (manual): `list`, `get`, `create` (smart refused), `edit` (parent, no cycles; `public: true` refused),
+- [x] Tags: `updateTags`, `tags.list` (sort, filters, paging, counts by `attachedBy`), `get`, `create`, `update`, `delete`
+- [x] Lists (manual): `list`, `get`, `create` (smart refused), `edit` (parent, no cycles; `public: true` refused),
       `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` (a `Map` through superjson)
-- [ ] Ownership tests: another user's bookmark, tag, list, key answer `NOT_FOUND`
+- [x] Ownership tests: another user's bookmark, tag, list answer `NOT_FOUND`; another key's id `FORBIDDEN`
 - [ ] Manual pass with the Karakeep app: set server address, sign in, open every tab, share a link from another app, add
       a note, tag, favourite, archive, list, sign out; record what broke in COMPAT.md. Fix it before 1b
 
@@ -57,6 +57,7 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - [ ] Crawl, basic: job on link create; fetch within limits, HTMLRewriter metadata, banner image to R2; `crawlStatus`
       always ends in `success` or `failure`; tests with a stubbed fetch (timeout, retries used up). Links saved in 1a get
       a job
+- [ ] FTS table `kp_search`: its migration fills it from the bookmarks saved in 1a; then kept in step in each write
 - [ ] Search: query-language parser (own tests from the reference's cases), `searchBookmarks` with FTS and offset cursor
 - [ ] Ownership tests for assets and search
 - [ ] Manual pass with the app: an image, a PDF, a crawled link with its banner, search, delete a member account
@@ -110,3 +111,6 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - 2026-12-22: Phase 0 built. Changes to the plan: the first migration holds only accounts and keys; R2 moved to 1b and
   disabling `home` to 1a, when something uses or replaces them; `clientConfig` and `whoami` moved up. Worker size (gzip
   of `dist/keepit`): 263 KiB before tRPC, 300 KiB after (the limit is 3 MB).
+- 2026-12-22: Phase 1a built, not yet tried with the real app. Changes to the plan: `home` stays (only `/` and `/app` are
+  replaced), the help steps are on `/app`, the FTS table moved to 1b (nothing searches in 1a, and a migration cannot be
+  changed later), `searchBookmarks` answers "not configured" until then. Worker size: 313 KiB gzip.

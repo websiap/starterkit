@@ -1,7 +1,16 @@
-// Shapes the Karakeep app expects (docs/keepit/SPEC.md, "Procedures"), written from the spec.
+// Shapes the Karakeep app sends and expects (docs/keepit/SPEC.md, "Procedures"), written from the spec. A parser takes
+// what the app sent and throws an Error when it is not valid: tRPC answers BAD_REQUEST with its message. Also imported
+// by our web pages, so this file stays free of server code.
 
-/** A new API key, with its secret. Over RPC the date is ISO text; a procedure answers it as a `Date`. */
-export type CreatedApiKey = { id: string; name: string; key: string; createdAt: string; scopes: string[] }
+// ---- API keys
+
+/** A new API key, with its secret: the only time it is shown. */
+export type CreatedApiKey = { id: string; name: string; key: string; createdAt: Date; scopes: string[] }
+/** A key as our own page lists it. */
+export type ApiKeySummary = { id: string; name: string; created_at: string; last_used_at: string | null }
+export const KEY_NAME_MAX = 200
+
+// ---- Users and configuration
 
 export type WhoAmI = { id: string; name: string | null; email: string; image: string | null; localUser: boolean }
 
@@ -21,3 +30,401 @@ export type ClientConfig = {
   problemReports: { enabled: boolean }
   disableNewReleaseCheck: boolean
 }
+
+const TAG_STYLES = ['lowercase-hyphens', 'lowercase-spaces', 'lowercase-underscores', 'titlecase-spaces', 'titlecase-hyphens', 'camelCase', 'as-generated'] as const
+
+/** Everything is stored and returned; the backup and AI fields do nothing here yet. `null`: the app's own default. */
+export type UserSettings = {
+  bookmarkClickAction: 'open_original_link' | 'expand_bookmark_preview'
+  archiveDisplayBehaviour: 'show' | 'hide'
+  timezone: string
+  backupsEnabled: boolean
+  backupsFrequency: 'daily' | 'weekly'
+  backupsRetentionDays: number
+  readerFontSize: number | null
+  readerLineHeight: number | null
+  readerFontFamily: 'serif' | 'sans' | 'mono' | null
+  autoTaggingEnabled: boolean | null
+  autoSummarizationEnabled: boolean | null
+  tagStyle: (typeof TAG_STYLES)[number]
+  curatedTagIds: string[] | null
+  inferredTagLang: string | null
+}
+
+export const DEFAULT_SETTINGS: UserSettings = {
+  bookmarkClickAction: 'open_original_link', archiveDisplayBehaviour: 'show', timezone: 'UTC',
+  backupsEnabled: false, backupsFrequency: 'weekly', backupsRetentionDays: 30,
+  readerFontSize: null, readerLineHeight: null, readerFontFamily: null,
+  autoTaggingEnabled: null, autoSummarizationEnabled: null, tagStyle: 'titlecase-spaces', curatedTagIds: null, inferredTagLang: null,
+}
+
+export type UserStats = {
+  numBookmarks: number
+  numFavorites: number
+  numArchived: number
+  numTags: number
+  numLists: number
+  numHighlights: number
+  bookmarksByType: { link: number; text: number; asset: number }
+  topDomains: { domain: string; count: number }[]
+  totalAssetSize: number
+  assetsByType: { type: string; count: number; totalSize: number }[]
+  bookmarkingActivity: {
+    thisWeek: number
+    thisMonth: number
+    thisYear: number
+    byHour: { hour: number; count: number }[]
+    byDayOfWeek: { day: number; count: number }[]
+  }
+  tagUsage: { name: string; count: number }[]
+  bookmarksBySource: { source: BookmarkSource | null; count: number }[]
+}
+
+// ---- Bookmarks
+
+export const TITLE_MAX = 1000
+export const TEXT_MAX = 100_000
+export const NOTE_MAX = 50_000
+const URL_MAX = 8000
+/** Descriptions, summaries, authors: the app sets no limit; a row must stay small. */
+const FIELD_MAX = 50_000
+
+const SOURCES = ['api', 'web', 'cli', 'mobile', 'extension', 'singlefile', 'rss', 'import'] as const
+export type BookmarkSource = (typeof SOURCES)[number]
+export type Status = 'success' | 'failure' | 'pending'
+export type AttachedBy = 'ai' | 'human'
+
+export type LinkContent = {
+  type: 'link'
+  url: string
+  title: string | null
+  description: string | null
+  imageUrl: string | null
+  imageAssetId: string | null
+  screenshotAssetId: string | null
+  favicon: string | null
+  /** Only in `getBookmark` with `includeContent`. */
+  htmlContent: string | null
+  crawledAt: Date | null
+  crawlStatus: Status | null
+  author: string | null
+  publisher: string | null
+  datePublished: Date | null
+  dateModified: Date | null
+}
+export type TextContent = { type: 'text'; text: string; sourceUrl: string | null }
+export type Bookmark = {
+  id: string
+  createdAt: Date
+  modifiedAt: Date | null
+  title: string | null
+  archived: boolean
+  favourited: boolean
+  taggingStatus: Status | null
+  summarizationStatus: Status | null
+  embeddingStatus: Status | null
+  note: string | null
+  summary: string | null
+  source: BookmarkSource | null
+  userId: string
+  tags: { id: string; name: string; attachedBy: AttachedBy }[]
+  assets: { id: string; assetType: string; fileName: string | null; size: number | null }[]
+  content: LinkContent | TextContent
+}
+export type Cursor = { createdAt: Date; id: string }
+export type BookmarkPage = { bookmarks: Bookmark[]; nextCursor: Cursor | null }
+
+/** The fields a bookmark of any type has. A missing one stays as it is (or empty, in a new bookmark). */
+type CommonInput = {
+  title?: string | null
+  archived?: boolean
+  favourited?: boolean
+  note?: string | null
+  summary?: string | null
+  createdAt?: Date
+}
+export type NewBookmark = CommonInput & { source?: BookmarkSource } & (
+  | { type: 'link'; url: string }
+  | { type: 'text'; text: string; sourceUrl: string | null }
+)
+export type LinkInput = {
+  url?: string
+  description?: string | null
+  author?: string | null
+  publisher?: string | null
+  datePublished?: Date | null
+  dateModified?: Date | null
+}
+export type BookmarkUpdate = { bookmarkId: string; common: CommonInput; link: LinkInput; text?: string }
+export type BookmarkQuery = {
+  archived?: boolean
+  favourited?: boolean
+  tagId?: string
+  listId?: string
+  limit: number
+  cursor: Cursor | null
+  sortOrder: 'asc' | 'desc'
+}
+
+// ---- Tags
+
+export const TAG_MAX = 200
+export type TagRef = { tagId?: string; tagName?: string; attachedBy: AttachedBy }
+export type TagChanges = { bookmarkId: string; attach: TagRef[]; detach: TagRef[] }
+export type Tag = { id: string; name: string }
+export type TagWithCounts = Tag & { numBookmarks: number; numBookmarksByAttachedType: Record<AttachedBy, number> }
+export type TagQuery = {
+  nameContains?: string
+  ids?: string[]
+  attachedBy?: AttachedBy | 'none'
+  sortBy: 'name' | 'usage' | 'relevance'
+  page: number
+  /** No limit: every tag. */
+  limit?: number
+}
+export type TagPage = { tags: TagWithCounts[]; nextCursor: { page: number } | null }
+
+// ---- Lists
+
+const LIST_NAME_MAX = 100
+const LIST_DESCRIPTION_MAX = 500
+export type BookmarkList = {
+  id: string
+  name: string
+  description: string | null
+  icon: string
+  parentId: string | null
+  type: 'manual' | 'smart'
+  query: string | null
+  public: boolean
+  hasCollaborators: boolean
+  userRole: 'owner' | 'editor' | 'viewer' | 'public'
+}
+export type NewList = { name: string; description: string | null; icon: string; parentId: string | null }
+export type ListUpdate = { listId: string } & Partial<NewList>
+
+// ---- Parsers
+
+type Fields = Record<string, unknown>
+
+function fields(input: unknown): Fields {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new Error('Expected an object.')
+  return input as Fields
+}
+
+function text(value: unknown, name: string, max: number, min = 0): string {
+  if (typeof value !== 'string') throw new Error(`${name} must be text.`)
+  if (value.length < min) throw new Error(`${name} can't be empty.`)
+  if (value.length > max) throw new Error(`${name} is at most ${max} characters.`)
+  return value
+}
+
+function flag(value: unknown, name: string): boolean {
+  if (typeof value !== 'boolean') throw new Error(`${name} must be true or false.`)
+  return value
+}
+
+function oneOf<const T extends string>(value: unknown, name: string, options: readonly T[]): T {
+  const found = options.find(option => option === value)
+  if (found === undefined) throw new Error(`${name} must be one of: ${options.join(', ')}.`)
+  return found
+}
+
+function number(value: unknown, name: string, min: number, max: number, whole = true): number {
+  if (typeof value !== 'number' || !(value >= min && value <= max) || (whole && !Number.isInteger(value))) {
+    throw new Error(`${name} must be a ${whole ? 'whole ' : ''}number from ${min} to ${max}.`)
+  }
+  return value
+}
+
+/** A `Date`, or its text. Years 0 to 9999 only: outside them ISO text no longer sorts by time. */
+function date(value: unknown, name: string): Date {
+  const parsed = value instanceof Date || typeof value === 'string' ? new Date(value) : null
+  if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().length !== 24) throw new Error(`${name} must be a date.`)
+  return parsed
+}
+
+function list<T>(value: unknown, name: string, max: number, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value) || value.length > max) throw new Error(`${name} must be a list of at most ${max}.`)
+  return value.map(parse)
+}
+
+const id = (value: unknown, name: string) => text(value, name, 100, 1)
+const optional = <T>(value: unknown, parse: (value: unknown) => T) => (value === undefined ? undefined : parse(value))
+const nullable = <T>(value: unknown, parse: (value: unknown) => T) => (value === null ? null : parse(value))
+/** The object without its undefined fields, so that a missing field is not one set to nothing. */
+const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T
+
+/** http and https only: a link is opened by whoever sees it. */
+function url(value: unknown): string {
+  const typed = text(value, 'url', URL_MAX, 1).trim()
+  const parsed = URL.canParse(typed) ? new URL(typed) : null
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only http and https URLs are allowed.')
+  return typed
+}
+
+export const parseBookmarkId = (input: unknown) => ({ bookmarkId: id(fields(input).bookmarkId, 'bookmarkId') })
+export const parseTagId = (input: unknown) => ({ tagId: id(fields(input).tagId, 'tagId') })
+export const parseListId = (input: unknown) => ({ listId: id(fields(input).listId, 'listId') })
+export const parseId = (input: unknown) => ({ id: id(fields(input).id, 'id') })
+
+/** The password is checked by the account code, which answers a wrong one and an impossible one alike. */
+export function parseExchange(input: unknown) {
+  const { keyName, email, password } = fields(input)
+  return { name: parseKeyName(keyName), email: text(email, 'email', 1000), password: text(password, 'password', 1000) }
+}
+
+export function parseKeyName(value: unknown): string {
+  return text(typeof value === 'string' ? value.trim() : value, 'Key name', KEY_NAME_MAX, 1)
+}
+
+export const parseApiKey = (input: unknown) => ({ apiKey: text(fields(input).apiKey, 'apiKey', 1000) })
+
+const common = (input: Fields): CommonInput => defined({
+  title: optional(input.title, value => nullable(value, title => text(title, 'title', TITLE_MAX))),
+  archived: optional(input.archived, value => flag(value, 'archived')),
+  favourited: optional(input.favourited, value => flag(value, 'favourited')),
+  note: optional(input.note, value => nullable(value, note => text(note, 'note', NOTE_MAX))),
+  summary: optional(input.summary, value => nullable(value, summary => text(summary, 'summary', FIELD_MAX))),
+  createdAt: optional(input.createdAt, value => date(value, 'createdAt')),
+})
+
+export function parseNewBookmark(value: unknown): NewBookmark {
+  const input = fields(value)
+  const type = oneOf(input.type, 'type', ['link', 'text', 'asset'])
+  const shared = defined({ ...common(input), source: optional(input.source, source => oneOf(source, 'source', SOURCES)) })
+  if (type === 'link') return { ...shared, type, url: url(input.url) }
+  if (type === 'text') {
+    return { ...shared, type, text: text(input.text, 'text', TEXT_MAX), sourceUrl: nullable(input.sourceUrl ?? null, source => text(source, 'sourceUrl', URL_MAX)) }
+  }
+  throw new Error('File bookmarks are not supported on this server yet.')
+}
+
+export function parseBookmarkUpdate(value: unknown): BookmarkUpdate {
+  const input = fields(value)
+  if (input.assetContent !== undefined) throw new Error('This bookmark is not a file.')
+  const field = (name: 'description' | 'author' | 'publisher') => optional(input[name], given => nullable(given, filled => text(filled, name, FIELD_MAX)))
+  const day = (name: 'datePublished' | 'dateModified') => optional(input[name], given => nullable(given, filled => date(filled, name)))
+  return defined({
+    bookmarkId: id(input.bookmarkId, 'bookmarkId'),
+    common: common(input),
+    link: defined({
+      url: optional(input.url, url), description: field('description'), author: field('author'), publisher: field('publisher'),
+      datePublished: day('datePublished'), dateModified: day('dateModified'),
+    }),
+    text: optional(input.text ?? undefined, given => text(given, 'text', TEXT_MAX)),
+  })
+}
+
+export function parseBookmarkQuery(value: unknown): BookmarkQuery {
+  const input = fields(value)
+  if (input.tagId !== undefined && input.listId !== undefined) throw new Error('Filter by a list or by a tag, not both.')
+  return defined({
+    archived: optional(input.archived, given => flag(given, 'archived')),
+    favourited: optional(input.favourited, given => flag(given, 'favourited')),
+    tagId: optional(input.tagId, given => id(given, 'tagId')),
+    listId: optional(input.listId, given => id(given, 'listId')),
+    limit: number(input.limit ?? 20, 'limit', 1, 100),
+    cursor: nullable(input.cursor ?? null, given => {
+      const cursor = fields(given)
+      return { createdAt: date(cursor.createdAt, 'cursor'), id: id(cursor.id, 'cursor') }
+    }),
+    sortOrder: oneOf(input.sortOrder ?? 'desc', 'sortOrder', ['asc', 'desc']),
+  })
+}
+
+/** A tag name as it is stored: trimmed, without the leading `#`. */
+const tagName = (value: string) => value.trim().replace(/^#+/, '').trim()
+
+export function parseTagName(value: unknown): string {
+  return text(tagName(text(value, 'Tag name', 1000)), 'Tag name', TAG_MAX, 1)
+}
+
+export function parseTagChanges(value: unknown): TagChanges {
+  const input = fields(value)
+  const tag = (given: unknown): TagRef => {
+    const ref = fields(given)
+    if (!ref.tagId && !ref.tagName) throw new Error('Give a tagId or a tagName.')
+    return {
+      ...(ref.tagId ? { tagId: id(ref.tagId, 'tagId') } : { tagName: parseTagName(ref.tagName) }),
+      attachedBy: oneOf(ref.attachedBy ?? 'human', 'attachedBy', ['ai', 'human']),
+    }
+  }
+  return { bookmarkId: id(input.bookmarkId, 'bookmarkId'), attach: list(input.attach, 'attach', 500, tag), detach: list(input.detach, 'detach', 500, tag) }
+}
+
+export const parseNewTag = (input: unknown) => ({ name: parseTagName(fields(input).name) })
+export const parseTagUpdate = (input: unknown) => ({ ...parseTagId(input), name: optional(fields(input).name, parseTagName) })
+
+export function parseTagQuery(value: unknown): TagQuery {
+  const input = fields(value ?? {})
+  const nameContains = optional(input.nameContains, given => text(given, 'nameContains', 1000))
+  const sortBy = oneOf(input.sortBy ?? 'usage', 'sortBy', ['name', 'usage', 'relevance'])
+  if (sortBy === 'relevance' && nameContains === undefined) throw new Error('Sorting by relevance needs nameContains.')
+  return defined({
+    nameContains,
+    ids: optional(input.ids, given => list(given, 'ids', 1000, item => id(item, 'ids'))),
+    attachedBy: optional(input.attachedBy, given => oneOf(given, 'attachedBy', ['ai', 'human', 'none'])),
+    sortBy,
+    page: number(fields(input.cursor ?? { page: 0 }).page, 'cursor', 0, 1_000_000),
+    limit: optional(input.limit, given => number(given, 'limit', 1, 1000)),
+  })
+}
+
+const listName = (value: unknown) => text(value, 'List name', LIST_NAME_MAX, 1)
+const listDescription = (value: unknown) => nullable(value, given => text(given, 'Description', LIST_DESCRIPTION_MAX))
+const listIcon = (value: unknown) => text(value, 'icon', 100)
+const listParent = (value: unknown) => nullable(value, given => id(given, 'parentId'))
+
+export function parseNewList(value: unknown): NewList {
+  const input = fields(value)
+  if (oneOf(input.type ?? 'manual', 'type', ['manual', 'smart']) === 'smart') throw new Error('Smart lists are not supported on this server yet.')
+  if (input.query !== undefined) throw new Error('Manual lists cannot have a query.')
+  return { name: listName(input.name), description: listDescription(input.description ?? null), icon: listIcon(input.icon), parentId: listParent(input.parentId ?? null) }
+}
+
+export function parseListUpdate(value: unknown): ListUpdate {
+  const input = fields(value)
+  // The app would share a public page we do not have (SPEC "Decisions").
+  if (optional(input.public, given => flag(given, 'public'))) throw new Error('Public lists are not supported on this server.')
+  if (input.query !== undefined) throw new Error('Manual lists cannot have a query.')
+  return defined({
+    listId: id(input.listId, 'listId'),
+    name: optional(input.name, listName),
+    description: optional(input.description, listDescription),
+    icon: optional(input.icon, listIcon),
+    parentId: optional(input.parentId, listParent),
+  })
+}
+
+export const parseListDelete = (input: unknown) => ({ ...parseListId(input), deleteChildren: flag(fields(input).deleteChildren ?? false, 'deleteChildren') })
+export const parseListItem = (input: unknown) => ({ ...parseListId(input), ...parseBookmarkId(input) })
+
+function timezone(value: unknown): string {
+  const zone = text(value, 'timezone', 100, 1)
+  try { new Intl.DateTimeFormat('en-US', { timeZone: zone }) } catch { throw new Error('timezone is not a known time zone.') }
+  return zone
+}
+
+const SETTING_PARSERS: { [K in keyof UserSettings]: (value: unknown, name: string) => UserSettings[K] } = {
+  bookmarkClickAction: (value, name) => oneOf(value, name, ['open_original_link', 'expand_bookmark_preview']),
+  archiveDisplayBehaviour: (value, name) => oneOf(value, name, ['show', 'hide']),
+  timezone,
+  backupsEnabled: flag,
+  backupsFrequency: (value, name) => oneOf(value, name, ['daily', 'weekly']),
+  backupsRetentionDays: (value, name) => number(value, name, 1, 365),
+  readerFontSize: (value, name) => nullable(value, given => number(given, name, 12, 24)),
+  readerLineHeight: (value, name) => nullable(value, given => number(given, name, 1.2, 2.5, false)),
+  readerFontFamily: (value, name) => nullable(value, given => oneOf(given, name, ['serif', 'sans', 'mono'])),
+  autoTaggingEnabled: (value, name) => nullable(value, given => flag(given, name)),
+  autoSummarizationEnabled: (value, name) => nullable(value, given => flag(given, name)),
+  tagStyle: (value, name) => oneOf(value, name, TAG_STYLES),
+  curatedTagIds: (value, name) => nullable(value, given => list(given, name, 1000, item => id(item, name))),
+  inferredTagLang: (value, name) => nullable(value, given => text(given, name, 100)),
+}
+
+export function parseSettings(value: unknown): Partial<UserSettings> {
+  const input = fields(value)
+  return Object.fromEntries(Object.entries(SETTING_PARSERS).filter(([name]) => input[name] !== undefined).map(([name, parse]) => [name, parse(input[name], name)]))
+}
+

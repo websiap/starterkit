@@ -44,7 +44,7 @@ describe('/api/trpc', () => {
 
   const answer = async (thrown: Error) => {
     const broken = router({ broken: publicProcedure.query(() => { throw thrown }) })
-    const context: Context = { env, origin: ORIGIN, user: null, apiKeyId: null }
+    const context: Context = { env, origin: ORIGIN, clientKey: 'test', user: null, apiKeyId: null }
     const response = await serve(broken, new Request(`${ORIGIN}/api/keepit-app/api/trpc/broken`), async () => context)
     return { status: response.status, text: await response.text() }
   }

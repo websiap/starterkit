@@ -5,6 +5,7 @@ import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import superjson from 'superjson'
 import type { AuthUser } from '@/features/auth/contract'
 import { isBusy } from '@/server/lock'
+import type { Failure } from './failure'
 
 /** Where the starter serves /api/trpc: the plugin's serverApi prefix, then the path the app calls. */
 const ENDPOINT = '/api/keepit-app/api/trpc'
@@ -13,6 +14,8 @@ export type Context = {
   env: Cloudflare.Env
   /** The address the app reached this server at. */
   origin: string
+  /** Who is calling, for attempt limits (auth/http.ts). */
+  clientKey: string
   /** The account behind the request's API key, or null without a valid one. */
   user: AuthUser | null
   /** The id of that key. */
@@ -42,6 +45,15 @@ export const authed = publicProcedure.use(({ ctx, next }) => {
   if (!ctx.user || !ctx.apiKeyId) throw new TRPCError({ code: 'UNAUTHORIZED' })
   return next({ ctx: { ...ctx, user: ctx.user, apiKeyId: ctx.apiKeyId } })
 })
+
+/** What a Durable Object method answered, or its failure as a tRPC error. */
+export function ok<T>(result: T): Exclude<T, Failure> {
+  if (typeof result === 'object' && result !== null && 'error' in result) {
+    const { error, message } = result as Failure
+    throw new TRPCError({ code: error, message })
+  }
+  return result as Exclude<T, Failure>
+}
 
 /** Answers one tRPC request (a batch too). `createContext` runs once per request. */
 export const serve = (appRouter: AnyRouter, req: Request, createContext: () => Promise<Context>) =>

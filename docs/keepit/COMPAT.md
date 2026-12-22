@@ -12,43 +12,43 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | Procedure | Phase | Status | Note |
 |---|---|---|---|
 | `config.clientConfig` | 0 | done |  |
-| `apiKeys.exchange` | 1a | planned |  |
-| `apiKeys.validate` | 1a | planned |  |
-| `apiKeys.revoke` | 1a | planned |  |
+| `apiKeys.exchange` | 1a | done |  |
+| `apiKeys.validate` | 1a | done |  |
+| `apiKeys.revoke` | 1a | done |  |
 | `users.whoami` | 0 | done |  |
-| `users.settings` | 1a | planned |  |
-| `users.updateSettings` | 1a | planned |  |
-| `users.stats` | 1a | planned |  |
+| `users.settings` | 1a | done |  |
+| `users.updateSettings` | 1a | done |  |
+| `users.stats` | 1a | done |  |
 | `users.deleteAccount` | 1b | planned |  |
-| `bookmarks.createBookmark` | 1a | planned | assets in 1b |
-| `bookmarks.updateBookmark` | 1a | planned |  |
-| `bookmarks.deleteBookmark` | 1a | planned |  |
-| `bookmarks.getBookmark` | 1a | planned |  |
-| `bookmarks.getBookmarks` | 1a | planned |  |
-| `bookmarks.updateTags` | 1a | planned |  |
-| `bookmarks.searchBookmarks` | 1b | planned |  |
+| `bookmarks.createBookmark` | 1a | done | assets in 1b |
+| `bookmarks.updateBookmark` | 1a | done |  |
+| `bookmarks.deleteBookmark` | 1a | done |  |
+| `bookmarks.getBookmark` | 1a | done |  |
+| `bookmarks.getBookmarks` | 1a | done |  |
+| `bookmarks.updateTags` | 1a | done |  |
+| `bookmarks.searchBookmarks` | 1b | done | stub in 1a: "not configured" |
 | `bookmarks.recrawlBookmark` | 2 | planned |  |
 | `bookmarks.updateReadingProgress` | 2 | planned |  |
-| `bookmarks.getReadingProgress` | 2 | planned | stub in 1a |
+| `bookmarks.getReadingProgress` | 2 | done | stub |
 | `bookmarks.summarizeBookmark` | 4 | planned |  |
-| `bookmarks.preserveOfflineCopy` | 1a | planned | always refused (`BAD_REQUEST`) |
-| `bookmarks.preserveVideo` | 1a | planned | always refused (`BAD_REQUEST`) |
-| `tags.list` | 1a | planned |  |
-| `tags.get` | 1a | planned |  |
-| `tags.create` | 1a | planned |  |
-| `tags.update` | 1a | planned |  |
-| `tags.delete` | 1a | planned |  |
-| `lists.list` | 1a | planned |  |
-| `lists.get` | 1a | planned |  |
-| `lists.addToList` | 1a | planned |  |
-| `lists.removeFromList` | 1a | planned |  |
-| `lists.getListsOfBookmark` | 1a | planned |  |
-| `lists.stats` | 1a | planned |  |
-| `lists.delete` | 1a | planned |  |
-| `lists.create` | 1a | planned | smart lists in 2 |
-| `lists.edit` | 1a | planned | smart lists in 2 |
-| `lists.getCollaborators` | 3 | planned | stub in 1a |
-| `lists.getPendingInvitations` | 3 | planned | stub in 1a |
+| `bookmarks.preserveOfflineCopy` | 1a | done | always refused (`BAD_REQUEST`) |
+| `bookmarks.preserveVideo` | 1a | done | always refused (`BAD_REQUEST`) |
+| `tags.list` | 1a | done |  |
+| `tags.get` | 1a | done |  |
+| `tags.create` | 1a | done |  |
+| `tags.update` | 1a | done |  |
+| `tags.delete` | 1a | done |  |
+| `lists.list` | 1a | done |  |
+| `lists.get` | 1a | done |  |
+| `lists.addToList` | 1a | done |  |
+| `lists.removeFromList` | 1a | done |  |
+| `lists.getListsOfBookmark` | 1a | done |  |
+| `lists.stats` | 1a | done |  |
+| `lists.delete` | 1a | done |  |
+| `lists.create` | 1a | done | smart lists in 2 |
+| `lists.edit` | 1a | done | smart lists in 2 |
+| `lists.getCollaborators` | 3 | done | stub |
+| `lists.getPendingInvitations` | 3 | done | stub |
 | `lists.addCollaborator` | 3 | planned |  |
 | `lists.removeCollaborator` | 3 | planned |  |
 | `lists.updateCollaboratorRole` | 3 | planned |  |
@@ -56,18 +56,18 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `lists.declineInvitation` | 3 | planned |  |
 | `lists.revokeInvitation` | 3 | planned |  |
 | `lists.leaveList` | 3 | planned |  |
-| `highlights.getForBookmark` | 2 | planned | stub in 1a |
-| `highlights.getAll` | 2 | planned | stub in 1a |
+| `highlights.getForBookmark` | 2 | done | stub |
+| `highlights.getAll` | 2 | done | stub |
 | `highlights.create` | 2 | planned |  |
 | `highlights.update` | 2 | planned |  |
 | `highlights.delete` | 2 | planned |  |
-| `prompts.list` | 4 | planned | stub in 1a |
+| `prompts.list` | 4 | done | stub |
 | `prompts.create` | 4 | planned |  |
 | `prompts.update` | 4 | planned |  |
 | `prompts.delete` | 4 | planned |  |
-| `subscriptions.getSubscriptionStatus` | 1a | planned | stub only |
-| `subscriptions.getQuotaUsage` | 1a | planned | stub only |
-| `subscriptions.syncWithRevenueCat` | 1a | planned | stub only |
+| `subscriptions.getSubscriptionStatus` | 1a | done | stub only |
+| `subscriptions.getQuotaUsage` | 1a | done | stub only |
+| `subscriptions.syncWithRevenueCat` | 1a | done | stub only |
 
 REST paths the app calls: `GET /api/health` (done), `GET /api/version` (starter), `POST /api/assets` and
 `GET /api/assets/:id` (1b).

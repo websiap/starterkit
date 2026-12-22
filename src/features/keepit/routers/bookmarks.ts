@@ -1,0 +1,28 @@
+import { TRPCError } from '@trpc/server'
+import { database } from '@/server/db'
+import { parseBookmarkId, parseBookmarkQuery, parseBookmarkUpdate, parseNewBookmark, parseTagChanges } from '../contract'
+import { authed, ok, router } from '../trpc'
+
+/** For procedures about a bookmark that do nothing yet: it must exist and be the caller's all the same. */
+const ownBookmark = authed.input(parseBookmarkId).use(async ({ ctx, input, next }) => {
+  ok(await database(ctx.env).keepitGetBookmark(ctx.user.id, input.bookmarkId))
+  return next()
+})
+const unsupported = (): void => { throw new TRPCError({ code: 'BAD_REQUEST', message: 'This is not supported on this server.' }) }
+
+export const bookmarks = router({
+  createBookmark: authed.input(parseNewBookmark).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitCreateBookmark(ctx.user.id, input))),
+  getBookmark: authed.input(parseBookmarkId).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitGetBookmark(ctx.user.id, input.bookmarkId))),
+  getBookmarks: authed.input(parseBookmarkQuery).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitGetBookmarks(ctx.user.id, input))),
+  updateBookmark: authed.input(parseBookmarkUpdate).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitUpdateBookmark(ctx.user.id, input))),
+  deleteBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitDeleteBookmark(ctx.user.id, input.bookmarkId)) }),
+  updateTags: authed.input(parseTagChanges).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitUpdateBookmarkTags(ctx.user.id, input))),
+
+  // Phase 1b. The app looks for "not configured" in the message and then says so instead of showing an error.
+  searchBookmarks: authed.query((): void => { throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Search is not configured on this server' }) }),
+  // Phase 2.
+  getReadingProgress: ownBookmark.query(() => ({ readingProgressOffset: null, readingProgressAnchor: null, readingProgressPercent: null })),
+  // Never (SPEC "Decisions").
+  preserveOfflineCopy: ownBookmark.mutation(unsupported),
+  preserveVideo: ownBookmark.mutation(unsupported),
+})

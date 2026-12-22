@@ -41,7 +41,8 @@ address into the Karakeep app (iOS/Android) and uses it as their server. Later t
   `apiKeys.exchange`, `apiKeys.validate`.
 - Errors are `TRPCError` codes the app reacts to: `UNAUTHORIZED` (bad/no key; the message must be exactly
   `UNAUTHORIZED`, tRPC's default, because the app compares the text too), `NOT_FOUND` (also for
-  records the user may not see), `BAD_REQUEST`, `FORBIDDEN`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`. Messages are
+  records the user may not see), `BAD_REQUEST`, `FORBIDDEN`, `PRECONDITION_FAILED`, `TOO_MANY_REQUESTS`,
+  `SERVICE_UNAVAILABLE` (during a backup), `INTERNAL_SERVER_ERROR`. Messages are
   in English inside the tRPC layer (the app shows them; it is an English app). Our own web UI stays Indonesian.
 - REST endpoints the app calls besides tRPC:
   - `GET /api/health` → `{ status: "ok", message }` (public).
@@ -74,7 +75,7 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 | `apiKeys` | `exchange`, `validate`, `revoke` | 1 |
 | `users` | `whoami` | 0 |
 | `users` | `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
-| `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags` | 1 |
+| `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags` | 1 (`searchBookmarks` stub until 1b) |
 | `bookmarks` | `recrawlBookmark`, `getReadingProgress`, `updateReadingProgress` | 2 (`getReadingProgress` stub in 1) |
 | `bookmarks` | `summarizeBookmark` | 4 |
 | `bookmarks` | `preserveOfflineCopy`, `preserveVideo` | answer `BAD_REQUEST` ("not supported on this server"); the app hides video through `clientConfig` |
@@ -89,7 +90,8 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 right shape (after the usual key and ownership checks), never `NOT_FOUND`: `getPendingInvitations` → `[]`;
 `getCollaborators` → `{ collaborators: [], owner }`; `getForBookmark` → `{ highlights: [] }`; `getAll` →
 `{ highlights: [], nextCursor: null }`; `getReadingProgress` → its three fields (`readingProgressOffset`, `...Anchor`,
-`...Percent`) `null`; `prompts.list` → `[]`.
+`...Percent`) `null`; `prompts.list` → `[]`. One stub is an error: until 1b `searchBookmarks` answers "Search is not
+configured on this server", because the app looks for "not configured" and then shows its own notice.
 
 Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 
@@ -104,8 +106,10 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
   `pending`. So a status is `pending` only while a job for it exists, and every job ends in `success` or `failure` (a
   crawl that runs out of retries is `failure`). The three AI statuses are `null` until phase 4 and while AI is off.
 - **createBookmark** input: `type` link/text/asset plus optional `title, archived, favourited, note, summary,
-  createdAt, source`. Output: the bookmark plus `alreadyExists` (a link the user already saved returns that bookmark).
-  URLs: http(s) only.
+  createdAt, source`. Output: the bookmark plus `alreadyExists`. URLs: http(s) only. Saving a link the user already has
+  makes no second bookmark: the first one moves to the top, leaves the archive, and takes only the fields that were sent.
+  From the sources `import` and `rss` it stays as it is. A link without a title of its own shows its URL as
+  `content.title` until it is crawled.
 - **getBookmarks**: filters `archived, favourited, tagId, listId, limit (≤100, default 20), cursor {createdAt, id},
   sortOrder asc|desc, includeContent` → `{ bookmarks, nextCursor }`.
 - **searchBookmarks**: `text, limit, cursor {ver:1, offset}, sortOrder (relevance default), searchMode` →
@@ -140,13 +144,14 @@ Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match not
 
 - Accounts are starter accounts with **`login: 'email'`** (`src/project/config.ts`): the app's login form asks for an
   email, and lists share by email. Migration adds `users.email` (`after: ['auth']`, as the starter's comment says).
-- `apiKeys.exchange({ keyName, email, password })`: checks the password like the starter's login (same attempt limit:
-  `reserveAttemptKeys`/`clearAttemptKeys`, `activeAccount`, `verifyPassword` from `auth/server.ts`), refuses accounts
-  that must change their password, then creates a key and returns `{ id, name, key, createdAt, scopes }`.
+- `apiKeys.exchange({ keyName, email, password })`: checks the password like the starter's login, with the same attempt
+  counters as the web login (`reserveAttemptKeys`/`clearAttemptKeys`, `activeAccount`, `verifyPassword` from
+  `auth/server.ts`), so using both gives no extra tries. An account that must change its password first gets `FORBIDDEN`
+  with that explanation. Otherwise it creates a key and returns `{ id, name, key, createdAt, scopes }`.
 - A key is `kp_<keyId>_<secret>` (22 and 43 base62 characters); we store `keyId` and an HMAC-SHA-256 of both under
   `AUTH_PEPPER`, never the secret. Each request looks the key up by `keyId` once and compares in constant time. A key is
   dead while its account is disabled or must change its password (an admin reset it), and gone with a deleted account.
-  `scopes` is stored (`fullaccess` only for now) and returned.
+  `scopes` is stored (`fullaccess` only for now) and returned. `last_used_at` is written at most once a day per key.
 - `apiKeys.validate({ apiKey })` → `{ success: true }`, or throws `UNAUTHORIZED` for a bad key (never `success: false`);
   limited per IP.
 - `apiKeys.revoke({ id })` over tRPC revokes only the key that makes the call (the app does this on sign-out); any other
@@ -166,7 +171,7 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 |---|---|
 | `kp_api_keys` | key id, hash, name, scopes, created, last used |
 | `kp_bookmarks` | type, title, note, summary, archived, favourited, source, statuses (tagging, summarization, embedding), created/modified |
-| `kp_links` | per link bookmark: url (normalized for duplicates), metadata, crawl status, reader text, asset ids |
+| `kp_links` | per link bookmark: url as typed, `url_key` (normalized, for duplicates), metadata, crawl status, reader text, asset ids |
 | `kp_texts` | per text bookmark: text, source url |
 | `kp_assets` | id, user, bookmark (nullable until attached), type (`bookmarkAsset`, `bannerImage`, `screenshot`, ...), R2 key, content type, size, file name |
 | `kp_tags`, `kp_bookmark_tags` | tag per user (unique name), link with `attached_by` |
@@ -174,7 +179,7 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 | `kp_list_members`, `kp_list_invites` | phase 3 |
 | `kp_highlights`, `kp_reading_progress` | phase 2 |
 | `kp_prompts`, `kp_user_settings` | per user |
-| `kp_search` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write |
+| `kp_search` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write. Arrives in 1b; its migration fills it from the bookmarks already there |
 | `kp_jobs` | background work: crawl, tag, summarize, embed, delete R2 objects |
 | `kp_rate` | rowless: rate limits per user and per IP |
 
@@ -243,8 +248,10 @@ videoDownloadOnDemand: false }`, `revenueCat { isConfigured: false, purchasePlat
 ## Web UI (starter SPA)
 
 Indonesian, small: starter admin pages (users, settings, backup), "Kunci API", and a plain bookmark page (list,
-add a link, search, open) so the server is usable without the app. Phase 1 has "Kunci API" and a short "Cara pakai
-dengan aplikasi Karakeep" help page (`links`); the bookmark page comes in phase 2. `home` and `notes` are disabled.
+add a link, search, open) so the server is usable without the app. Phase 1 has a short landing page (`/`), `/app` with the
+server address and the steps to connect the app (no separate help page), and "Kunci API"; the bookmark page comes in
+phase 2. `notes` is disabled. `home` stays for its admin dashboard; `replace` in `src/project/config.ts` gives `/` and
+`/app` to our plugin.
 
 ## Keeping up
 
