@@ -342,7 +342,8 @@ add a link, search, open) so the server is usable without the app. Phase 1 has a
 server address and the steps to connect the app (no separate help page), and "Kunci API". Phase 2 adds "Bookmark" (the search
 language of the app; a link opens its site, a note a drawer, a file itself) and "Impor". Reading, editing, and lists stay
 in the app. `notes` is disabled. `home` stays for its admin dashboard; `replace` in `src/project/config.ts` gives `/` and
-`/app` to our plugin.
+`/app` to our plugin. `/app` and `/admin` show one menu (`areas: 'combined'`): the admin pages stand under "Pengelolaan", for
+admins only, and the dashboard is left out of it.
 
 ## Keeping up
 

@@ -6,7 +6,7 @@ Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of
 SPEC's "Reuse" table and the other branches.
 
 Status: branch made and spec written 2026-12-06. Phases 0 to 3 are done, tried by the user on a phone and on the first
-deployed Worker (0.1.0, 2026-12-23). 4a built and released 2026-12-23 (0.2.0), waiting for the user's manual pass.
+deployed Worker (0.1.0, 2026-12-23). 4a built and released 2026-12-23 (0.2.0, then 0.2.1), waiting for the user's manual pass.
 
 ## Phase 0: project
 
@@ -161,3 +161,5 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
   and 32 written to tag one with three new tags, 2001 read to count 1000 older ones (the admin page), 5004 read to start
   them. Worker size: 521 KiB gzip.
 - 2026-12-23: Released 4a for the installer, tag `keepit/v0.2.0`, before its manual pass: the model only answers on Cloudflare.
+- 2026-12-23: One menu for `/app` and `/admin` (`areas: 'combined'`), at the user's request: the settings were a change of sides
+  away. Released as `keepit/v0.2.1`; 4a's manual pass is still open.

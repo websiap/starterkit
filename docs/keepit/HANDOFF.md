@@ -15,7 +15,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Next
 
-1. The user updates the installed Worker to `keepit/v0.2.0` (released 2026-12-23) and does the manual pass in PLAN "Phase 4a".
+1. The user updates the installed Worker to `keepit/v0.2.1` (released 2026-12-23) and does the manual pass in PLAN "Phase 4a".
    The page "AI" shows the last error; if the model refuses `response_format`, fix `model.ts`.
 2. Set the default of `keepit.aiPerDay` by the neurons a call really takes.
 3. PLAN "Phase 4b" (images, PDFs, semantic search).

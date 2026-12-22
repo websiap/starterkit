@@ -6,6 +6,10 @@ export default {
   // The Karakeep app's login form asks for an email, and lists are shared by email (docs/keepit/SPEC.md, "Accounts").
   login: 'email',
   disabled: ['notes'],
-  // `home` stays for the admin dashboard; the landing page and the app's first page are ours.
+  // One menu: an admin also keeps bookmarks here, and need not change sides for the settings. The admin dashboard only
+  // counts accounts: it stays at its address, out of the menu.
+  areas: 'combined',
+  nav: { hide: ['/admin'] },
+  // The landing page and the app's first page are ours.
   replace: { '/': 'keepit', '/app': 'keepit' },
 } satisfies ProjectConfig
