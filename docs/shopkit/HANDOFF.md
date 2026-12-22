@@ -22,8 +22,10 @@ step built and where. Phase 11 (Import from Berdu) is put off by the user. There
 ## Next
 
 1. Check the storefront's mobile layout in a browser (sticky buy bar, cart summary bar, search row): never done.
-2. One real Duitku sandbox payment with the user's own merchant code and API key (Pengaturan aplikasi). The callback
-   only reaches a deployed Worker; locally the buyer's return or Cek Status settles the order.
+2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
+   (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
+   with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
+   enter them again in Pengaturan aplikasi after a deploy.
 3. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
 4. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
    invoices and packing slips, DP, or a list/campaign PO; research in `research/berdu-notes.md`, "Pre Order"), or
