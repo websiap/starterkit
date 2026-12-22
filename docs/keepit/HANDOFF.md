@@ -7,19 +7,19 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 - Worker `keepit`, class `KeepitDb`. **0.1.0 is installed** (tag `keepit/v0.1.0`) through the web installer, and the user
   tried phases 0 to 3 there: everything normal (2026-12-23). iPhone not tried. Never change the class name or an applied
   migration.
-- **Phase 4a is built** (2026-12-23): tags and summaries by Workers AI, off by default. Tests pass with a stand-in for the
-  model; the admin page was tried in a local browser. The real model has not answered yet: Workers AI cannot be reached
-  locally.
+- Phase 4a (tags and summaries, `keepit/v0.2.1`) is installed and tried too: normal, about 7 neurons a call.
+- **Phase 4b is built and released as `keepit/v0.3.0`, not tried yet** (2026-12-23): pictures, PDFs, semantic search. Tests pass with stand-ins for the
+  models and Vectorize; neither can be reached locally, so the real ones have not answered yet.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits,
   pushes, and releases explicitly.
 
 ## Next
 
-1. The user updates the installed Worker to `keepit/v0.2.1` (released 2026-12-23) and does the manual pass in PLAN "Phase 4a".
-   The page "AI" shows the last error; if the model refuses `response_format`, fix `model.ts`.
-2. Set the default of `keepit.aiPerDay` by the neurons a call really takes.
-3. PLAN "Phase 4b" (images, PDFs, semantic search).
-4. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
+1. The user updates the installed Worker to `keepit/v0.3.0`. That update makes the Vectorize index, so the installer's Cloudflare
+   access needs the Vectorize permission.
+2. The manual pass in PLAN "Phase 4b". The page "AI" shows the last error. If the model refuses a picture as a data URI, fix
+   `ask` in `model.ts`; if searches by meaning find too much or too little, change `SCORE_MIN` in `vectors.ts`.
+3. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
 
 ## Good to know
 
@@ -37,8 +37,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 - `import-file.ts` runs in the browser and is pure; `import.ts` runs in the Durable Object. An imported link that waits is
   `success` without `crawled_at` (`WAITING` in `crawl.ts`); a test that makes a link by hand sets both.
 - `ai.ts` decides when the model is asked and what is kept, `model.ts` asks. `crawl.ts` and `ai.ts` import each other: use
-  the other's exports only inside functions. Tests replace `env.AI` (`ai.test.ts`); locally each call fails with "Binding
+  the other's exports only inside functions. Tests replace `env.AI` and `env.VECTORS` with `fakeAi` (`testing.ts`), in the Worker too; locally each call fails with "Binding
   AI needs to be run remotely", which the admin page shows.
+- A lookup by a few ids that also checks the owner writes `+b.user_id = ?`: otherwise SQLite reads all of the user's bookmarks.
 - Rendering never works locally: Wrangler's `BROWSER` binding has no `quickAction`. The log says so and the first result
   stays. Tests stub it (`render.test.ts`).
 - Trying it on a phone that shares a Tailscale network with this machine: `bun run build`, then `bunx vite preview --host

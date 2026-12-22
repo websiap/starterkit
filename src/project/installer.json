@@ -1,4 +1,5 @@
 {
   "title": "Keepit",
-  "description": "Penyimpan bookmark pribadi: simpan tautan, catatan, gambar, dan PDF, baca artikel tanpa gangguan, beri highlight, dan bagikan daftar. Tag otomatis dan ringkasan dari AI bisa dinyalakan. Bisa dipakai dari aplikasi ponsel Karakeep."
+  "description": "Penyimpan bookmark pribadi: simpan tautan, catatan, gambar, dan PDF, baca artikel tanpa gangguan, beri highlight, dan bagikan daftar. Tag otomatis, ringkasan, dan pencarian menurut makna dari AI bisa dinyalakan. Bisa dipakai dari aplikasi ponsel Karakeep.",
+  "vectorize": [{ "binding": "VECTORS", "dimensions": 256, "metric": "cosine", "metadataIndexes": [] }]
 }

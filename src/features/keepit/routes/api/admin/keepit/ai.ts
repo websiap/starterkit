@@ -5,10 +5,11 @@ import type { Env } from '@/server/types'
 
 export const GET: Handler<Env> = async c => c.json(await database(c.env).keepitAiStatus())
 
-/** `{ run }`: starts or stops the older bookmarks. */
+/** `{ action }`: `start` or `stop` the older bookmarks, or `rebuild` the index of meanings. */
 export const POST: Handler<Env> = async c => {
-  const run = (await jsonInput(c))?.run
-  if (typeof run !== 'boolean') return c.json({ error: 'Permintaan tidak valid.' }, 400)
-  const status = await database(c.env).keepitRunBacklog(run)
-  return run && !status.enabled ? c.json({ error: 'Nyalakan AI di Pengaturan dulu.' }, 400) : c.json(status)
+  const action = (await jsonInput(c))?.action
+  if (action !== 'start' && action !== 'stop' && action !== 'rebuild') return c.json({ error: 'Permintaan tidak valid.' }, 400)
+  const db = database(c.env)
+  const status = action === 'rebuild' ? await db.keepitRebuildVectors() : await db.keepitRunBacklog(action === 'start')
+  return action !== 'stop' && !status.enabled ? c.json({ error: 'Nyalakan AI di Pengaturan dulu.' }, 400) : c.json(status)
 }

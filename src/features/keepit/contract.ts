@@ -60,15 +60,15 @@ export const DEFAULT_SETTINGS: UserSettings = {
   autoTaggingEnabled: null, autoSummarizationEnabled: null, tagStyle: 'titlecase-spaces', curatedTagIds: null, inferredTagLang: null,
 }
 
-/** What a user's own rule for the model is about (`images`: from phase 4b). */
+/** What a user's own rule for the model is about (`text`: also PDFs). */
 const PROMPT_USES = ['all_tagging', 'text', 'images', 'summary'] as const
 export type PromptUse = (typeof PROMPT_USES)[number]
 export type Prompt = { id: string; text: string; enabled: boolean; appliesTo: PromptUse }
 export type NewPrompt = Pick<Prompt, 'text' | 'appliesTo'>
 export type PromptUpdate = { promptId: string } & Partial<Omit<Prompt, 'id'>>
 
-/** For the admin's page about the AI. `left`: older bookmarks the model has not seen; `running`: it is going through them. */
-export type AiStatus = { enabled: boolean; used: number; perDay: number; exhausted: boolean; error: string | null; left: number; running: boolean }
+/** For the admin's page about the AI. `left`: older bookmarks the model has not seen; `running`: it is going through them. `unindexed`: bookmarks without a vector of their present words. */
+export type AiStatus = { enabled: boolean; used: number; perDay: number; exhausted: boolean; error: string | null; left: number; running: boolean; unindexed: number }
 
 export type UserStats = {
   numBookmarks: number
@@ -190,7 +190,8 @@ export type BookmarkQuery = {
 
 // ---- Search
 
-export type SearchQuery = { text: string; condition: Condition | null; limit: number; offset: number; sortOrder: 'relevance' | 'asc' | 'desc' }
+/** `mode`: by words (`fts`), by meaning (`semantic`), or both (`hybrid`). */
+export type SearchQuery = { mode: 'fts' | 'semantic' | 'hybrid'; text: string; condition: Condition | null; limit: number; offset: number; sortOrder: 'relevance' | 'asc' | 'desc' }
 export type SearchPage = { bookmarks: Bookmark[]; nextCursor: { ver: 1; offset: number } | null }
 
 // ---- Files
@@ -410,11 +411,11 @@ const FILTERS_MAX = 30
 
 export function parseSearch(value: unknown): SearchQuery {
   const input = fields(value)
-  if (oneOf(input.searchMode ?? 'fts', 'searchMode', ['fts', 'semantic', 'hybrid']) !== 'fts') throw new Error('Semantic search is not enabled on this server.')
   const query = parseQuery(text(input.text, 'text', 1000))
   if (countFilters(query.condition) > FILTERS_MAX) throw new Error(`A search has at most ${FILTERS_MAX} filters.`)
   return {
     ...query,
+    mode: oneOf(input.searchMode ?? 'fts', 'searchMode', ['fts', 'semantic', 'hybrid']),
     limit: number(input.limit ?? 20, 'limit', 1, 100),
     offset: nullable(input.cursor ?? null, given => number(fields(given).offset, 'cursor', 0, 1_000_000)) ?? 0,
     sortOrder: oneOf(input.sortOrder ?? 'relevance', 'sortOrder', ['relevance', 'asc', 'desc']),

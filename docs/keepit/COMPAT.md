@@ -28,7 +28,7 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `bookmarks.getBookmark` | 1a | done |  |
 | `bookmarks.getBookmarks` | 1a | done |  |
 | `bookmarks.updateTags` | 1a | done |  |
-| `bookmarks.searchBookmarks` | 1b | done | `fts` only until phase 4b |
+| `bookmarks.searchBookmarks` | 1b | done | `semantic` and `hybrid` need the AI turned on |
 | `bookmarks.recrawlBookmark` | 1b | done |  |
 | `bookmarks.updateReadingProgress` | 2a | done |  |
 | `bookmarks.getReadingProgress` | 2a | done |  |

@@ -89,9 +89,9 @@ export function getBookmark(sql: SqlStorage, userId: number, id: string, include
   return bookmark
 }
 
-/** The user's bookmarks among `ids`, in no order. */
+/** The user's bookmarks among `ids`, in no order. `+`: looked up by id; otherwise SQLite reads all of the user's. */
 export const presentBookmarks = (sql: SqlStorage, userId: number, ids: string[]) =>
-  present(sql, userId, sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`, userId, JSON.stringify(ids)).toArray())
+  present(sql, userId, sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE +b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`, userId, JSON.stringify(ids)).toArray())
 
 export function getBookmarks(sql: SqlStorage, userId: number, query: BookmarkQuery): BookmarkPage | Failure {
   const list = query.listId === undefined ? undefined : findList(sql, userId, query.listId)
@@ -184,7 +184,7 @@ export function createBookmark(sql: SqlStorage, userId: number, input: NewBookma
   } else {
     id = insertBookmark(sql, userId, input)
     if (input.type === 'link') queueCrawl(sql, id)
-    else if (input.type === 'text') queueAi(sql, id)
+    else queueAi(sql, id)
     indexBookmark(sql, id)
   }
   const bookmark = getBookmark(sql, userId, id)

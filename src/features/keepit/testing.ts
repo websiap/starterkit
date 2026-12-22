@@ -51,6 +51,42 @@ export const runJobs = ({ onlyDue = false } = {}) => runInDurableObject(main(), 
 })
 export const fileKeys = async () => (await env.FILES.list()).objects.map(object => object.key).sort()
 
+// A model and an index in memory. The meaning of a text is its words, with a few that mean the same.
+const SAME: Record<string, string> = { coffee: 'kopi', printer: 'pencetak', cetak: 'pencetak' }
+const wordsOf = (text: string) => text.toLowerCase().replace(/^title: |^task: [^|]*\| query: |\| text: /g, '').match(/[a-z0-9]+/g) ?? []
+function meaning(text: string) {
+  const values = Array.from({ length: 256 }, () => 0)
+  for (const word of wordsOf(text)) values[[...(SAME[word] ?? word)].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 251, 7)]! += 1
+  const norm = Math.hypot(...values) || 1
+  return values.map(value => value / norm)
+}
+type Vector = { id: string; namespace?: string; values: number[] }
+
+/** Puts doubles of Workers AI and Vectorize in place, in the Worker and in the Durable Object. */
+export async function fakeAi(chat: (name: string, input: never) => Promise<unknown>) {
+  const vectors = new Map<string, Vector>()
+  const embedded: string[] = []
+  const pdf = vi.fn<(file: { name: string; blob: Blob }) => Promise<unknown>>(async () => ({ format: 'markdown', data: '' }))
+  const embedding = vi.fn(async ({ input }: { input: string[] }): Promise<unknown> => {
+    embedded.push(...input)
+    return { data: input.map(text => ({ embedding: meaning(text) })) }
+  })
+  const query = vi.fn(async (values: number[], { topK, namespace }: { topK: number; namespace: string }) => ({
+    matches: [...vectors.values()].filter(vector => vector.namespace === namespace)
+      .map(({ id, values: other }) => ({ id, score: other.reduce((sum, value, index) => sum + value * values[index]!, 0) }))
+      .sort((a, b) => b.score - a.score).slice(0, topK),
+  }))
+  const upsert = vi.fn(async (list: Vector[]) => { for (const vector of list) vectors.set(vector.id, vector) })
+  const bindings = {
+    AI: { run: (name: string, input: never) => (name.includes('embedding') ? embedding(input) : chat(name, input)), toMarkdown: pdf },
+    VECTORS: { upsert, query, deleteByIds: async (ids: string[]) => { for (const id of ids) vectors.delete(id) } },
+  }
+  const place = (target: object) => { for (const [name, value] of Object.entries(bindings)) Object.defineProperty(target, name, { value, configurable: true }) }
+  place(env)
+  await runInDurableObject(main(), instance => place((instance as unknown as { env: object }).env))
+  return { vectors, embedded, embedding, query, upsert, pdf }
+}
+
 /** Inputs as the app sends them: the router's types describe what the parsers make of them. */
 type Loose<T> = T extends { query: (...args: never[]) => infer R } ? { query: (input?: unknown) => R }
   : T extends { mutate: (...args: never[]) => infer R } ? { mutate: (input?: unknown) => R }

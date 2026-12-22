@@ -284,4 +284,20 @@ export const MIGRATIONS: Migration[] = [
     DELETE FROM kp_jobs WHERE kind = 'ai' AND ref = OLD.id;
   END;`,
   },
+  {
+    // `kp_asset_texts`: what a file says, a PDF's text or a picture's description; empty when it says nothing.
+    // `has_vector`: the Vectorize index may hold one, so it must go with the bookmark. A bookmark from before has none yet.
+    name: 'keepit_0017_files_and_vectors',
+    sql: `CREATE TABLE kp_asset_texts (
+    bookmark_id TEXT PRIMARY KEY REFERENCES kp_bookmarks(id) ON DELETE CASCADE,
+    text TEXT NOT NULL
+  );
+  DROP INDEX kp_bookmarks_untagged;
+  CREATE INDEX kp_bookmarks_untagged ON kp_bookmarks(created_at) WHERE tagging_status IS NULL;
+  ALTER TABLE kp_bookmarks ADD COLUMN has_vector INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX kp_bookmarks_unembedded ON kp_bookmarks(created_at) WHERE embedding_status IS NOT 'success';
+  CREATE TRIGGER kp_bookmarks_vector AFTER DELETE ON kp_bookmarks WHEN OLD.has_vector = 1 BEGIN
+    INSERT OR IGNORE INTO kp_jobs (kind, ref, run_at) VALUES ('delete_vector', OLD.id, 0);
+  END;`,
+  },
 ]

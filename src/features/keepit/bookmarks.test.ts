@@ -147,7 +147,8 @@ describe('bookmarks', () => {
     await other.users.updateSettings.mutate({ timezone: 'Asia/Jakarta' })
     await other.prompts.create.mutate({ text: 'a', appliesTo: 'summary' })
     const { assetId } = await uploadFile(otherKey, PNG)
-    await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })
+    const image = await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })
+    await inDb(sql => sql.exec("INSERT INTO kp_asset_texts VALUES (?, 'a')", image.id))
     const counts = () => inDb(sql => {
       const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'kp\\_%' ESCAPE '\\'").toArray().filter(({ name }) => !others.includes(name))
       return Object.fromEntries(tables.map(({ name }) => [name, sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${name}`).one().n]))

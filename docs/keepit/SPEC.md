@@ -103,8 +103,8 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
   the app never asks for it there, and a page of 100 articles would be too large.
 - **Statuses**: the app polls a bookmark every second while `taggingStatus`, `summarizationStatus`, or `crawlStatus` is
   `pending`. So a status is `pending` only while a job for it exists, and every job ends in `success` or `failure` (a
-  crawl that runs out of retries is `failure`). `embeddingStatus` is `null` until phase 4b; the other two AI
-  statuses follow "AI" below.
+  crawl that runs out of retries is `failure`). `embeddingStatus` is not polled; the AI statuses follow "AI" and
+  "Semantic search" below.
 - **createBookmark** input: `type` link/text/asset plus optional `title, archived, favourited, note, summary,
   createdAt, source`. Output: the bookmark plus `alreadyExists`. URLs: http(s) only. Saving a link the user already has
   makes no second bookmark: the first one moves to the top, leaves the archive, and takes only the fields that were sent.
@@ -114,8 +114,8 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 - **getBookmarks**: filters `archived, favourited, tagId, listId, limit (≤100, default 20), cursor {createdAt, id},
   sortOrder asc|desc, includeContent` → `{ bookmarks, nextCursor }`.
 - **searchBookmarks**: `text, limit, cursor {ver:1, offset}, sortOrder (relevance default), searchMode` →
-  `{ bookmarks, nextCursor }`. Only `fts` until phase 4b (`semantic`/`hybrid` answer `BAD_REQUEST` while
-  `search.semanticSearchEnabled` is false).
+  `{ bookmarks, nextCursor }`. `semantic` and `hybrid`: "Semantic search" below; they answer `BAD_REQUEST` while
+  `search.semanticSearchEnabled` is false (`hybrid` with only filters works always).
 - **updateTags**: `attach`/`detach` of `{tagId?|tagName?, attachedBy}` → `{ attached: ids, detached: ids }`. Tag names
   are trimmed and lose leading `#`; unique per user.
 - **Tag list**: `nameContains, ids, attachedBy, sortBy name|usage|relevance, cursor {page}, limit` →
@@ -211,6 +211,7 @@ except through a shared list (`access.ts` decides). IDs are random strings (22 b
 | `kp_links` | per link bookmark: url as typed, `url_key` (normalized, for duplicates), metadata, crawl status, reader text, asset ids |
 | `kp_texts` | per text bookmark: text, source url |
 | `kp_assets` | id, user, bookmark (nullable until attached), type (`bookmarkAsset`, `bannerImage`, `screenshot`, ...), R2 key, content type, size, file name |
+| `kp_asset_texts` | per file bookmark: a PDF's text or a picture's description, for the search index; empty when it says nothing |
 | `kp_tags`, `kp_bookmark_tags` | tag per user (unique name), link with `attached_by` |
 | `kp_lists`, `kp_list_items` | lists (parent, icon; a `query` makes it a smart one), items of manual lists |
 | `kp_articles` | per link: the article as HTML and as text (at most 200 000 characters, for the search index), apart from `kp_links` so that lists of bookmarks never read it |
@@ -218,7 +219,7 @@ except through a shared list (`access.ts` decides). IDs are random strings (22 b
 | `kp_highlights`, `kp_reading_progress` | marked passages; per user and link, where reading stopped |
 | `kp_prompts`, `kp_user_settings` | per user |
 | `kp_search`, `kp_search_docs` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write; the second table gives each bookmark the number FTS5 needs, which survives a restored backup |
-| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `render` (a page for the browser), `import` (one row: when the next imported link is read), `delete_object`, `orphan`; `ai` (one bookmark for the model), `ai_backlog` (one row: when the next older bookmark is looked at) |
+| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `render` (a page for the browser), `import` (one row: when the next imported link is read), `delete_object`, `orphan`; `ai` (one bookmark for the model), `ai_backlog` (one row: when the next older bookmark is looked at); `embed` (one row: the next missing vectors), `delete_vector` |
 | `kp_ai_days` | how often the model was asked today (UTC), whether Cloudflare refused more, the last error; no user data |
 | `kp_render_days` | how many pages the browser opened today (UTC), for the daily limit; no user data |
 | `kp_rate` | rowless: rate limits per user and per IP |
@@ -284,7 +285,7 @@ except through a shared list (`access.ts` decides). IDs are random strings (22 b
     tested in COMPAT.md. That server opens addresses users save and only checks their scheme, so it must not reach the
     admin's private network; it also reports crashes to its makers, with the site's name, unless
     `CAMOFOX_CRASH_REPORT_ENABLED=false`. The help text says both.
-- **AI** (phase 4a; `ai.ts`, `model.ts`): tags and summaries for links and notes, from Workers AI. Off until an admin
+- **AI** (`ai.ts`, `model.ts`): tags and summaries from Workers AI. Off until an admin
   turns it on; `clientConfig.inference` follows that setting. A user turns either off in the app; not chosen means on.
   - One model, a constant: `@cf/google/gemma-4-26b-a4b-it`, with thinking off. `model.ts` alone touches the binding, so
     another provider would go there. One call gives tags and summary together, from the first 8000 characters.
@@ -298,14 +299,35 @@ except through a shared list (`access.ts` decides). IDs are random strings (22 b
   - Summaries: automatic for articles from 1000 characters on, when there is none yet. `summarizeBookmark` always makes a
     new one, for the owner only. The language is `inferredTagLang`, else Indonesian.
   - `prompts`: a user's own rules, at most 20 of 500 characters; one that is not enabled is not used. `images` rules are
-    kept for phase 4b.
-  - Limit: calls per UTC day for all users (300 to start; an estimate of 30 neurons a call against the 10 000 free ones).
+    for pictures, `text` rules for everything else.
+  - Limit: calls per UTC day for all users (1000 to start; 16 real calls took 116.5 neurons, about 7 each, and
+    10 000 a day are free).
     Past it, or when Cloudflare says the free neurons are used up, a bookmark has no status and its job runs after
     midnight UTC; `summarizeBookmark` answers `TOO_MANY_REQUESTS`. Other errors are tried three times, then `failure`.
   - Privacy and safety: the private note and what follows `?` in an address are never sent. A page may try to instruct the
     model, so its answer is only read as short tags and a plain text of at most 1000 characters without links.
-- **Images and PDFs** (phase 4b): image description and PDF text (`toMarkdown`) into the search text and the tags.
-- **Semantic search** (phase 4b): Workers AI embeddings into Vectorize (`VECTORS`), `searchMode` `semantic`/`hybrid`.
+- **Images and PDFs** (`ai.ts`): follow the same switch, day's limit, and button for older bookmarks. Files are opened one
+  after the other, outside the write lock.
+  - A picture goes to the model as a data URI; one call gives tags and a description with the words that can be read in it.
+    GIFs and pictures over 8 MB are left alone.
+  - A PDF's text comes from `env.AI.toMarkdown` (no neurons, not counted as a call) and is stored first, at most 200 000
+    characters, so that a retry does not convert it again. Then it is tagged and summarized like an article. A scan
+    without text is left alone.
+- **Semantic search** (`vectors.ts`): one vector per bookmark in Vectorize (`VECTORS`, index `keepit-vectors`: 256
+  dimensions, cosine), from `@cf/google/embeddinggemma-2`. Follows the switch of the AI, not the limit of calls: a
+  bookmark costs far less than one neuron. Vectorize's free plan holds 5 million dimensions per account, about 19 500
+  bookmarks, shared with other apps.
+  - Text: title, tags, description, summary, and the first 4000 characters. Never the private note, so only a search by
+    words finds that. The vector's id is the bookmark's, its namespace the user's.
+  - `indexBookmark` clears `embedding_status`. `afterWrite` and the alarm queue one `embed` job when any is missing, 30
+    seconds later: 20 bookmarks a round, older and imported ones too. Failures are tried again with growing pauses, at
+    most an hour, and shown on the page "AI"; without neurons it goes on tomorrow.
+  - A trigger queues `delete_vector` for a deleted bookmark that may have one (`has_vector`).
+  - Searching: the Worker embeds the question (the last 50 are remembered) and asks Vectorize for 100 hits; those under
+    the score `SCORE_MIN` are dropped. The Durable Object keeps the user's own that pass the filters. `hybrid` fuses them
+    with the first 100 by words (reciprocal rank). When the model or Vectorize fails, `hybrid` answers by words and
+    `semantic` answers `BAD_GATEWAY`. Our own web page searches by words only.
+  - A restored backup says its vectors exist, but another Worker's index is empty: the button "Bangun ulang indeks".
 
 ## Import
 
@@ -379,7 +401,7 @@ admins only, and the dashboard is left out of it.
 | Home | Stays on the branch `usecase/keepit`. |
 | Login | `login: 'email'`; API keys from `apiKeys.exchange` and the "Kunci API" page. |
 | Storage | One `Db` (SQLite in the Durable Object) for all users; bytes in R2. Fine for a person, family, or small team (10 GB DO limit). |
-| Search | FTS5 + our parser of the query language; Vectorize later. |
+| Search | FTS5 + our parser of the query language; by meaning with Vectorize when the AI is on. |
 | Not supported | Video download, full-page archive, PDF of a page, screenshots, subscriptions, RSS/webhooks/rules until asked. |
 | Import | Phase 2: Netscape HTML and Karakeep JSON (2026-12-22, the user). |
 | Rendering | Optional fallback after the plain fetch, off by default: Cloudflare first (2026-12-22, the user), camofox-browser when the user's server is ready. |
@@ -387,6 +409,6 @@ admins only, and the dashboard is left out of it.
 
 ## Open questions
 
-- The model's real answers: only tried with a stand-in. On a deployed Worker, check that `response_format` is accepted, how
-  good the tags are, and how many neurons a call takes (the setting's default assumes 30).
+- Phase 4b on a deployed Worker: whether the model takes a picture as a data URI (Cloudflare's page for it does not say),
+  and whether `SCORE_MIN` (0.3, a guess) separates what fits from what does not.
 - Signups: off by default (`disableSignups: true`, admin creates accounts) unless the user wants public signup.

@@ -15,6 +15,7 @@ import { searchBookmarks } from './search'
 import * as sharing from './sharing'
 import * as tags from './tags'
 import * as users from './users'
+import { queueEmbed, rebuildVectors } from './vectors'
 
 // A bookmark keeper the Karakeep mobile app uses as its server (docs/keepit/SPEC.md).
 const plugin = definePlugin({
@@ -47,11 +48,12 @@ const plugin = definePlugin({
     keepitUpdateBookmarkTags: write(({ sql }: RpcContext, userId: number, input: TagChanges) => tags.updateBookmarkTags(sql, userId, input)),
 
     keepitRecrawlBookmark: write(({ sql }: RpcContext, userId: number, id: string) => bookmarks.recrawlBookmark(sql, userId, id)),
-    keepitSearchBookmarks: read(({ sql }: RpcContext, userId: number, query: SearchQuery) => searchBookmarks(sql, userId, query)),
+    keepitSearchBookmarks: read(({ sql }: RpcContext, userId: number, query: SearchQuery, similar?: string[]) => searchBookmarks(sql, userId, query, similar)),
 
     keepitSummarize: steps((ctx: RpcContext, userId: number, id: string) => ai.summarize(ctx, userId, id)),
     keepitAiStatus: read(({ sql }: RpcContext) => ai.aiStatus(sql)),
     keepitRunBacklog: write(({ sql }: RpcContext, run: boolean) => ai.runBacklog(sql, run)),
+    keepitRebuildVectors: write(({ sql }: RpcContext) => { rebuildVectors(sql); return ai.aiStatus(sql) }),
     keepitPrompts: read(({ sql }: RpcContext, userId: number) => prompts.listPrompts(sql, userId)),
     keepitCreatePrompt: write(({ sql }: RpcContext, userId: number, input: NewPrompt) => prompts.createPrompt(sql, userId, input)),
     keepitUpdatePrompt: write(({ sql }: RpcContext, userId: number, input: PromptUpdate) => prompts.updatePrompt(sql, userId, input)),
@@ -100,6 +102,7 @@ const plugin = definePlugin({
   afterWrite: ({ sql, storage }) => {
     users.forgetStats(sql)
     lists.forgetSizes(sql)
+    queueEmbed(sql)
     scheduleAlarm(storage)
   },
   alarm: runAlarm,

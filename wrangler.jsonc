@@ -10,5 +10,7 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "keepit-files" }],
   "browser": { "binding": "BROWSER" },
   "ai": { "binding": "AI" },
+  // Its shape is in src/project/installer.json: the web installer creates one per installation.
+  "vectorize": [{ "binding": "VECTORS", "index_name": "keepit-vectors" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeepitDb"] }]
 }

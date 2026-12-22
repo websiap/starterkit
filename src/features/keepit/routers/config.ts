@@ -14,7 +14,7 @@ export const config = router({
       turnstile: null,
       inference: { isConfigured: ai, inferredTagLang: LANGUAGE, enableAutoTagging: ai, enableAutoSummarization: ai },
       chat: { enabled: false },
-      search: { semanticSearchEnabled: false, warmOnFocus: false },
+      search: { semanticSearchEnabled: ai, warmOnFocus: false },
       stripe: { isConfigured: false },
       crawler: { videoDownloadOnDemand: false },
       revenueCat: { isConfigured: false, purchasePlatforms: [] },

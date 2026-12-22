@@ -6,7 +6,8 @@ Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of
 SPEC's "Reuse" table and the other branches.
 
 Status: branch made and spec written 2026-12-06. Phases 0 to 3 are done, tried by the user on a phone and on the first
-deployed Worker (0.1.0, 2026-12-23). 4a built and released 2026-12-23 (0.2.0, then 0.2.1), waiting for the user's manual pass.
+deployed Worker (0.1.0, 2026-12-23). 4a released (0.2.1) and tried by the user, 2026-12-23. 4b released 2026-12-23 (0.3.0),
+waiting for its manual pass.
 
 ## Phase 0: project
 
@@ -99,14 +100,15 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
       rules); `attachedBy: 'ai'`; statuses that always end; what is over the day's limit waits for the next day
 - [x] `summarizeBookmark`; `prompts.*`
 - [x] Admin page "AI": today's use, the last error, start and stop the older bookmarks
-- [ ] Manual pass on a deployed Worker: quality of tags and summaries, the summary button, a rule of one's own, neurons per
+- [x] Manual pass on a deployed Worker: quality of tags and summaries, the summary button, a rule of one's own, neurons per
       call in Cloudflare's dashboard
 
-## Phase 4b: images, PDFs, semantic search (after 4a's manual pass)
+## Phase 4b: images, PDFs, semantic search
 
-- [ ] Image description and PDF text (`toMarkdown`) into the search text; tags for both
-- [ ] Vectorize: embeddings job, `searchMode` semantic/hybrid, `installer.json` index shape
-- [ ] Manual pass on a deployed Worker
+- [x] Image description and PDF text (`toMarkdown`) into the search text; tags for both
+- [x] Vectorize: embeddings job, `searchMode` semantic/hybrid, `installer.json` index shape; page "AI": what waits, "Bangun ulang indeks"
+- [ ] Manual pass on a deployed Worker: updating through the installer (its Cloudflare access needs Vectorize), tags for a
+      photo and a screenshot, a PDF, the three ways of searching in the app, the score threshold
 
 ## Phase 5: other clients (only if asked)
 
@@ -163,3 +165,10 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - 2026-12-23: Released 4a for the installer, tag `keepit/v0.2.0`, before its manual pass: the model only answers on Cloudflare.
 - 2026-12-23: One menu for `/app` and `/admin` (`areas: 'combined'`), at the user's request: the settings were a change of sides
   away. Released as `keepit/v0.2.1`; 4a's manual pass is still open.
+- 2026-12-23: The user tried 4a on the deployed Worker: everything normal. 16 calls took at most 116.5 neurons, about 7 each, so
+  the default limit went from 300 to 1000 calls a day.
+- 2026-12-23: 4b built. Measured with 3000 bookmarks: 326 rows read and 78 written to index 20, 2964 read for the page "AI",
+  12 014 read and 6006 written to start the index again; a search reads 283 by words, 26 by meaning (2 hits), 289 with both.
+  Before, every search by words read all of the user's bookmarks once more to show a page (3244): fixed. Worker size: 525 KiB
+  gzip.
+- 2026-12-23: Released 4b for the installer, tag `keepit/v0.3.0`, before its manual pass: the models and Vectorize only answer on Cloudflare.

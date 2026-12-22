@@ -7,6 +7,8 @@
 // - `import`, ref: 'next'. Starts the `crawl` of one imported link, then waits for the next one's turn.
 // - `ai`, ref: bookmark id. Has the model tag and summarize it (ai.ts).
 // - `ai_backlog`, ref: 'next'. Starts the `ai` of one older bookmark, then waits for the next one's turn.
+// - `embed`, ref: 'next'. Stores the vectors that are missing (vectors.ts).
+// - `delete_vector`, ref: bookmark id. Queued by the trigger on `kp_bookmarks`.
 // - `delete_object`, ref: R2 key. Queued by the trigger on `kp_assets`.
 // - `orphan`, ref: asset id. Deletes an upload that no bookmark took within a day.
 import type { RpcContext } from '@/server/plugin'
@@ -14,8 +16,9 @@ import { aiDue, backlogDue } from './ai'
 import { IMPORT_GAP_MS } from './contract'
 import { crawl, giveUp, render, WAITING } from './crawl'
 import { countRender, mayRender } from './render'
+import { embedDue, queueEmbed } from './vectors'
 
-type Kind = 'ai' | 'ai_backlog' | 'crawl' | 'render' | 'import' | 'delete_object' | 'orphan'
+type Kind = 'ai' | 'ai_backlog' | 'crawl' | 'render' | 'import' | 'embed' | 'delete_object' | 'delete_vector' | 'orphan'
 
 /** Adds a job, or starts it over. */
 export function queueJob(sql: SqlStorage, kind: Kind, ref: string, runAt: number) {
@@ -49,21 +52,21 @@ const due = (sql: SqlStorage, kind: Kind, limit: number) =>
 const done = (sql: SqlStorage, kind: Kind, refs: string[]) =>
   sql.exec('DELETE FROM kp_jobs WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))', kind, JSON.stringify(refs))
 
-async function deleteObjects(ctx: RpcContext) {
-  // R2 deletes at most 1000 keys at once.
-  const jobs = due(ctx.sql, 'delete_object', 1000)
+/** Deletes what is kept outside the database for rows that are gone. */
+async function deleteOutside(ctx: RpcContext, kind: 'delete_object' | 'delete_vector', limit: number, remove: (refs: string[]) => Promise<unknown>) {
+  const jobs = due(ctx.sql, kind, limit)
   if (!jobs.length) return
   const keys = jobs.map(job => job.ref)
   try {
-    await ctx.env.FILES.delete(keys)
+    await remove(keys)
   } catch (error) {
-    console.error('Deleting files failed', error)
-    // Never given up: a file nobody can reach any more must go.
+    console.error(`${kind} failed`, error)
+    // Never given up: what nobody can reach any more must go.
     await ctx.write(() => ctx.sql.exec(`UPDATE kp_jobs SET run_at = ? + min(1 << min(attempts, 10), 1440) * ${MINUTE}, attempts = attempts + 1
-      WHERE kind = 'delete_object' AND ref IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(keys)))
+      WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`, Date.now(), kind, JSON.stringify(keys)))
     return
   }
-  await ctx.write(() => done(ctx.sql, 'delete_object', keys))
+  await ctx.write(() => done(ctx.sql, kind, keys))
 }
 
 /** Always takes the lock, also with nothing to drop: as the first step it makes the whole alarm wait for a running backup. */
@@ -132,7 +135,13 @@ export async function runAlarm(ctx: RpcContext) {
     await dropOrphans(ctx)
     await importedDue(ctx)
     await backlogDue(ctx)
-    await Promise.all([deleteObjects(ctx), crawlDue(ctx), renderDue(ctx), aiDue(ctx)])
+    await Promise.all([
+      // R2 deletes at most 1000 keys at once.
+      deleteOutside(ctx, 'delete_object', 1000, keys => ctx.env.FILES.delete(keys)),
+      deleteOutside(ctx, 'delete_vector', 100, ids => ctx.env.VECTORS.deleteByIds(ids)),
+      crawlDue(ctx), renderDue(ctx), aiDue(ctx), embedDue(ctx),
+    ])
+    await ctx.write(() => queueEmbed(ctx.sql))
   } finally {
     scheduleAlarm(ctx.storage)
   }

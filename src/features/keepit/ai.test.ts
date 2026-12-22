@@ -5,7 +5,7 @@ import { putSetting } from '@/features/settings/server'
 import { database } from '@/server/db'
 import { call } from '../../../tests/helpers'
 import type { AiStatus, UserSettings } from './contract'
-import { failure, inDb, jobList, main, runJobs, serve, twoUsers } from './testing'
+import { failure, fakeAi, inDb, jobList as allJobs, main, runJobs, serve, twoUsers } from './testing'
 
 const URL_A = 'https://site.test/a'
 const PARAGRAPHS = Array.from({ length: 12 }, (_, i) => `<p>Kopi tubruk nomor ${i} diseduh dengan air panas, lalu dibiarkan sebentar sampai ampasnya turun ke dasar gelas.</p>`).join('')
@@ -24,9 +24,11 @@ const asked = (index = 0) => {
 beforeEach(async () => {
   model.mockReset()
   answer({ tags: ['kopi tubruk', 'minuman'], summary: 'Cara menyeduh kopi tubruk.' })
-  await runInDurableObject(main(), instance => { Object.defineProperty((instance as unknown as { env: object }).env, 'AI', { value: { run: model }, configurable: true }) })
+  await fakeAi(model)
 })
 
+/** Without the jobs for vectors (semantic.test.ts). */
+const jobList = async () => (await allJobs()).filter(job => !['embed', 'delete_vector'].includes(job.kind))
 const turnOn = (perDay = 300) => inDb(sql => { putSetting(sql, 'keepit.ai', true, null); putSetting(sql, 'keepit.aiPerDay', perDay, null) })
 type Users = Awaited<ReturnType<typeof twoUsers>>
 const get = async ({ app }: Pick<Users, 'app'>, bookmarkId: string) => {
@@ -350,13 +352,13 @@ describe('older bookmarks', () => {
 
   it('are for admins only', async () => {
     const { adminCookie } = await twoUsers()
-    const send = (cookie: string | undefined, run: unknown) => call('/api/admin/keepit/ai', { method: 'POST', cookie, body: { run } })
+    const send = (cookie: string | undefined, action: unknown) => call('/api/admin/keepit/ai', { method: 'POST', cookie, body: { action } })
     expect((await call('/api/admin/keepit/ai')).status).toBe(401)
-    expect((await send(adminCookie, true)).status).toBe(400)
+    expect((await send(adminCookie, 'start')).status).toBe(400)
     await turnOn()
     expect((await send(adminCookie, 'ya')).status).toBe(400)
-    expect(await (await send(adminCookie, true)).json<AiStatus>()).toMatchObject({ enabled: true, running: true })
-    expect(await (await call('/api/admin/keepit/ai', { cookie: adminCookie })).json<AiStatus>()).toMatchObject({ perDay: 300, used: 0 })
+    expect(await (await send(adminCookie, 'start')).json<AiStatus>()).toMatchObject({ enabled: true, running: true })
+    expect(await (await call('/api/admin/keepit/ai', { cookie: adminCookie })).json<AiStatus>()).toMatchObject({ perDay: 300, used: 0, unindexed: 0 })
   })
 })
 
