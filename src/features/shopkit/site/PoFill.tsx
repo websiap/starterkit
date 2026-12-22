@@ -155,25 +155,26 @@ function Want({ api, full, options }: { api: string; full: string; options: { co
 }
 
 function Locked({ list }: { list: PoListView }) {
-  const entries = list.entries.filter((e) => e.qty > 0)
+  const all = list.entries.filter((e) => e.qty > 0), entries = all.filter((e) => e.cancelled === null)
+  const total = entries.reduce((sum, e) => sum + e.qty, 0)
   const paying = list.phase === 'payment' || list.phase === 'finished'
   const paid = entries.reduce((sum, e) => sum + e.paid, 0), left = entries.reduce((sum, e) => sum + Math.max(0, e.qty - e.ordered), 0)
-  const waiting = list.total - paid - left
+  const waiting = entries.filter((e) => e.ordered > e.paid).reduce((sum, e) => sum + e.ordered - e.paid - e.refunded, 0), refunded = entries.reduce((sum, e) => sum + e.refunded, 0)
   return <div className="space-y-5">
-    {paying && list.total > 0 && <section className="space-y-3 rounded-xl border bg-card p-5">
-      <p className="font-semibold">{formatNumber(paid)} dari {formatNumber(list.total)} barang sudah lunas</p>
-      <div className="flex h-2 overflow-hidden rounded-full bg-muted"><div className="bg-primary" style={{ width: `${(paid / list.total) * 100}%` }} /><div className="bg-amber-400" style={{ width: `${(Math.max(0, waiting) / list.total) * 100}%` }} /></div>
-      <p className="text-sm text-muted-foreground">{[waiting > 0 && `${formatNumber(waiting)} menunggu pembayaran`, left > 0 && `${formatNumber(left)} belum checkout`].filter(Boolean).join(', ') || 'Semua komitmenmu sudah dibayar. Terima kasih!'}</p>
+    {paying && total > 0 && <section className="space-y-3 rounded-xl border bg-card p-5">
+      <p className="font-semibold">{formatNumber(paid)} dari {formatNumber(total)} barang sudah lunas</p>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted"><div className="bg-primary" style={{ width: `${(paid / total) * 100}%` }} /><div className="bg-amber-400" style={{ width: `${(Math.max(0, waiting) / total) * 100}%` }} /></div>
+      <p className="text-sm text-muted-foreground">{[waiting > 0 && `${formatNumber(waiting)} menunggu pembayaran`, left > 0 && `${formatNumber(left)} belum checkout`, refunded > 0 && `${formatNumber(refunded)} direfund`].filter(Boolean).join(', ') || 'Semua komitmenmu sudah dibayar. Terima kasih!'}</p>
       {left > 0 && (list.canPay ? <Button asChild size="lg" className="h-12 w-full"><a href={`/akun/po/${list.code}/bayar`}>Bayar {formatNumber(left)} barang</a></Button>
         : list.phase === 'payment' && <p className="text-sm font-medium text-destructive">Masa bayar sudah lewat. Hubungi toko untuk menyelesaikan komitmenmu.</p>)}
     </section>}
     <section className="rounded-xl border bg-card p-5">
       <h2 className="font-semibold">{list.phase === 'scheduled' ? 'Produk di PO ini' : 'List Komitmen'}</h2>
       {list.phase === 'scheduled' ? <ul className="mt-2 divide-y text-sm">{list.products.map((p) => <li key={p.product.code} className="py-2.5">{p.product.name}</li>)}</ul>
-        : entries.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">List Komitmenmu kosong.</p> : <>
-          <ul className="mt-2 divide-y text-sm">{entries.map((e) => <li key={entryKey(e.code, e.combo)} className="flex justify-between gap-3 py-2.5">
-            <span>{e.name}{e.variant && <span className="text-muted-foreground"> · {e.variant}</span>}</span><span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatNumber(e.qty)}{paying && <span className="block text-xs font-normal text-muted-foreground">{e.paid >= e.qty ? 'lunas' : `${formatNumber(e.paid)} lunas`}</span>}</span></li>)}</ul>
-          <p className="flex justify-between border-t pt-3 font-semibold"><span>Total</span><span className="tabular-nums">{formatNumber(list.total)}</span></p>
+        : all.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">List Komitmenmu kosong.</p> : <>
+          <ul className="mt-2 divide-y text-sm">{all.map((e) => <li key={entryKey(e.code, e.combo)} className="flex justify-between gap-3 py-2.5">
+            <span>{e.name}{e.variant && <span className="text-muted-foreground"> · {e.variant}</span>}{e.cancelled !== null && <span className="block text-destructive">Dibatalkan toko: {e.cancelled}</span>}</span><span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatNumber(e.qty)}{paying && e.cancelled === null && <span className="block text-xs font-normal text-muted-foreground">{e.paid >= e.qty ? 'lunas' : `${formatNumber(e.paid)} lunas`}</span>}</span></li>)}</ul>
+          <p className="flex justify-between border-t pt-3 font-semibold"><span>Total</span><span className="tabular-nums">{formatNumber(total)}</span></p>
           {list.estimate && list.phase !== 'cancelled' && !paying && <p className="mt-1 flex justify-between text-sm text-muted-foreground"><span>Perkiraan, belum termasuk ongkir</span><span className="tabular-nums">{rupiah(list.estimate.total)}</span></p>}
         </>}
     </section>
@@ -188,5 +189,5 @@ function Locked({ list }: { list: PoListView }) {
 const History = ({ list }: { list: PoListView }) => <section className="rounded-xl border bg-card p-5">
   <h2 className="font-semibold">Riwayat</h2>
   <ul className="mt-2 space-y-2 text-sm text-muted-foreground">{list.events.map((e, i) => <li key={i}>
-    {poTime(e.at, list.timeZone)} · {e.actor === null ? 'Kamu mengisi' : 'Toko mengubah'} {e.label}: {formatNumber(e.from)} → {formatNumber(e.to)}{e.reason && ` (${e.reason})`}</li>)}</ul>
+    {poTime(e.at, list.timeZone)} · {e.kind === 'qty' ? `${e.actor === null ? 'Kamu mengisi' : 'Toko mengubah'} ${e.label}: ${formatNumber(e.from)} → ${formatNumber(e.to)}` : e.label}{e.reason && ` (${e.reason})`}</li>)}</ul>
 </section>

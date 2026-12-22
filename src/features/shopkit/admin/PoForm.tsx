@@ -159,7 +159,7 @@ function PoForm({ period }: { period?: PoPeriod }) {
           <Field id="graceDays" label="Tenggang sebelum ditindak (hari)" error={errors.graceDays} hint="Setelah batas bayar.">
             <NumberInput id="graceDays" value={form.graceDays} onChange={(v) => set('graceDays', v ?? 0)} /></Field>
         </Side>
-        {allowed('po.manage') && poCancellable(phase) && <Button type="button" variant="outline" className="w-full text-destructive" onClick={() => { setReason(''); setCancelling(true) }}>Batalkan periode</Button>}
+        {allowed('po.manage') && poCancellable(phase) && phase !== 'payment' && <Button type="button" variant="outline" className="w-full text-destructive" onClick={() => { setReason(''); setCancelling(true) }}>Batalkan periode</Button>}
       </div>
     </fieldset>
     <ConfirmDialog open={cancelling} onOpenChange={setCancelling} destructive confirmLabel="Batalkan periode" cancelLabel="Kembali" title={`Batalkan ${saved?.name ?? ''}?`}

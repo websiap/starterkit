@@ -60,13 +60,14 @@ function Page({ title, kind, auto, children }: { title: string; kind: PrintKind;
 }
 
 const when = (ms: number, timeZone: string) => new Intl.DateTimeFormat('id-ID', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(ms)
-const itemLabel = (i: AdminOrder['items'][number]) => <>{i.name}{i.variant && <span class="muted"> · {i.variant}</span>}{i.sku && <span class="muted small"> · SKU {i.sku}</span>}{i.bundle && <span class="muted small"> · Paket {i.bundle}</span>}</>
+const itemLabel = (i: AdminOrder['items'][number]) => <>{i.name}{i.variant && <span class="muted"> · {i.variant}</span>}{i.sku && <span class="muted small"> · SKU {i.sku}</span>}{i.bundle && <span class="muted small"> · Paket {i.bundle}</span>}{i.refund && <strong> (dibatalkan toko)</strong>}</>
 const totalLines = (o: AdminOrder): [string, string][] => [
   ['Subtotal', rupiah(o.subtotal)],
   ...(o.discount ? [['Diskon', `−${rupiah(o.discount)}`] as [string, string]] : []),
   [o.shipping.pickup ? 'Ambil di Toko' : `Ongkir (${o.shipping.name})`, o.shipping.cost === null ? 'Menunggu' : rupiah(o.shipping.cost)],
   ...(o.uniqueCode ? [['Kode unik', rupiah(o.uniqueCode)] as [string, string]] : []),
 ]
+const refundOf = (o: AdminOrder) => o.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
 const StoreLines = ({ store }: { store: PrintData['store'] }) => <>
   {store.address && <p>{store.address}</p>}
   {(store.region || store.postalCode) && <p>{[store.region, store.postalCode].filter(Boolean).join(' ')}</p>}
@@ -93,6 +94,7 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
     <div class="totals">
       {totalLines(o).map(([label, value]) => <div><span class="muted">{label}</span><span>{value}</span></div>)}
       <div class="grand"><span>Total</span><span>{o.total === null ? 'Menunggu ongkir' : rupiah(o.total)}</span></div>
+      {refundOf(o) > 0 && <div><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
     </div>
     <div class="cols" style="margin-top:20px">
       <div><p class="label">Pembayaran</p><p>{PAYMENT_METHOD_LABELS[o.paymentMethod]}</p>
@@ -112,7 +114,7 @@ function Slip({ order: o, data }: { order: AdminOrder; data: PrintData }) {
     <p class="label">Dari</p>
     {o.dropshipper ? <p>{o.dropshipper.name} · {o.dropshipper.phone}</p> : <><p><strong>{data.store.name}</strong></p><div class="small"><StoreLines store={data.store} /></div></>}
     <table><thead><tr><th class="n">Qty</th><th>Barang</th></tr></thead>
-      <tbody>{o.items.map((i) => <tr><td class="n">{i.qty} ×</td><td>{itemLabel(i)}</td></tr>)}</tbody></table>
+      <tbody>{o.items.filter((i) => !i.refund).map((i) => <tr><td class="n">{i.qty} ×</td><td>{itemLabel(i)}</td></tr>)}</tbody></table>
     <p class="small muted">Berat {Math.round(o.shipping.grams / 10) / 100} kg</p>
     {o.note && <p class="small" style="margin-top:6px">Catatan: {o.note}</p>}
   </section>
@@ -123,10 +125,11 @@ function Thermal({ order: o, data }: { order: AdminOrder; data: PrintData }) {
     <p class="c"><strong>{data.store.name}</strong></p>
     {data.store.phone && <p class="c">{data.store.phone}</p>}
     <hr /><p>#{o.number}</p><p>{when(o.createdAt, data.store.timezone)}</p><p>{o.buyer.name} · {o.buyer.phone}</p><hr />
-    {o.items.map((i) => <div><p>{i.name}{i.variant && ` (${i.variant})`}</p><div class="row"><span>{i.qty} × {rupiah(i.price)}</span><span>{rupiah(i.subtotal)}</span></div></div>)}
+    {o.items.map((i) => <div><p>{i.name}{i.variant && ` (${i.variant})`}{i.refund && ' [dibatalkan toko]'}</p><div class="row"><span>{i.qty} × {rupiah(i.price)}</span><span>{rupiah(i.subtotal)}</span></div></div>)}
     <hr />
     {totalLines(o).map(([label, value]) => <div class="row"><span>{label}</span><span>{value}</span></div>)}
     <div class="row"><strong>Total</strong><strong>{o.total === null ? '-' : rupiah(o.total)}</strong></div>
+    {refundOf(o) > 0 && <div class="row"><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
     <hr /><p>{PAYMENT_METHOD_LABELS[o.paymentMethod]} · {ADMIN_PAYMENT_LABELS[o.paymentStatus]}</p>
     <p class="c" style="margin-top:6px">Terima kasih</p>
   </section>

@@ -18,7 +18,7 @@ const SHIPPING_WHERE: Record<ReportQuery['shipping'], string> = {
 
 type OrderRow = {
   id: number; created_at: number; subtotal: number; discount: number; total: number | null; shipping_cost: number | null; name: string; email: string
-  region_label: string; pickup: number; customer_code: string | null; customer_name: string | null; shipping_off: number
+  region_label: string; pickup: number; customer_code: string | null; customer_name: string | null; shipping_off: number; gone: number; given_back: number
 }
 type ItemRow = { order_id: number; product_code: string | null; name: string; variant: string; price: number; cost: number | null; qty: number }
 
@@ -32,10 +32,13 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
   const args = query.label === null ? [start, end] : [start, end, query.label]
   const orders = sql.exec<OrderRow>(`SELECT o.id, o.created_at, o.subtotal, o.discount, o.total, o.shipping_cost, o.name, o.email, o.region_label, o.pickup,
       c.code AS customer_code, trim(c.first_name || ' ' || c.last_name) AS customer_name,
-      (SELECT coalesce(sum(d.amount), 0) FROM shopkit_order_discounts d WHERE d.order_id = o.id AND d.shipping = 1) AS shipping_off
+      (SELECT coalesce(sum(d.amount), 0) FROM shopkit_order_discounts d WHERE d.order_id = o.id AND d.shipping = 1) AS shipping_off,
+      -- Products refunded on their own (a PO List's product the store did not make) are not sales.
+      (SELECT coalesce(sum(g.price * g.qty), 0) FROM shopkit_order_items g WHERE g.order_id = o.id AND g.refund_amount IS NOT NULL) AS gone,
+      (SELECT coalesce(sum(g.refund_amount), 0) FROM shopkit_order_items g WHERE g.order_id = o.id) AS given_back
     FROM shopkit_orders o LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE ${where} ORDER BY o.created_at`, ...args).toArray()
   const items = sql.exec<ItemRow>(`SELECT i.order_id, p.code AS product_code, i.name, i.variant, i.price, i.cost, i.qty FROM shopkit_order_items i
-    JOIN shopkit_orders o ON o.id = i.order_id LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE ${where} ORDER BY i.order_id, i.position`, ...args).toArray()
+    JOIN shopkit_orders o ON o.id = i.order_id LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.refund_amount IS NULL AND ${where} ORDER BY i.order_id, i.position`, ...args).toArray()
   const byOrder = new Map<number, ItemRow[]>()
   for (const item of items) byOrder.set(item.order_id, [...(byOrder.get(item.order_id) ?? []), item])
 
@@ -68,9 +71,9 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
       return { ...i, products, profit: i.cost === null ? 0 : (i.price - i.cost) * i.qty - i.price * i.qty * (1 - share) }
     })
     const sum = (key: 'products' | 'profit') => priced.reduce((s, i) => s + i[key], 0)
-    const products = query.product ? sum('products') : o.subtotal - productOff
+    const products = query.product ? sum('products') : (o.subtotal - o.gone) * share
     const profit = sum('profit')
-    const total = query.product ? products : o.total ?? o.subtotal - o.discount + (o.shipping_cost ?? 0)
+    const total = query.product ? products : (o.total ?? o.subtotal - o.discount + (o.shipping_cost ?? 0)) - o.given_back
     const value = { products, total, profit, orders: 1 }[query.data]
     const qty = lines.reduce((s, i) => s + i.qty, 0)
     totals.value += value; totals.orders++; totals.qty += qty; totals.total += total; totals.products += products; totals.profit += profit
@@ -104,7 +107,8 @@ export function homeFigures(sql: SqlStorage, now = Date.now()): HomeFigures {
   const today = dayIn(now, timeZone)
   // The week starts on Monday, as in Indonesia's calendars.
   const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7
-  const sales = (fromDay: string) => sql.exec<{ total: number; orders: number }>(`SELECT coalesce(sum(coalesce(total, subtotal - discount + coalesce(shipping_cost, 0))), 0) AS total, count(*) AS orders
+  const sales = (fromDay: string) => sql.exec<{ total: number; orders: number }>(`SELECT coalesce(sum(coalesce(total, subtotal - discount + coalesce(shipping_cost, 0))
+      - (SELECT coalesce(sum(refund_amount), 0) FROM shopkit_order_items i WHERE i.order_id = o.id)), 0) AS total, count(*) AS orders
     FROM shopkit_orders o WHERE created_at >= ? AND ${PAYMENT_WHERE.valid}`, dayStart(fromDay, timeZone)).one()
   const count = (where: string) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_orders WHERE ${where}`).one().n
   return {

@@ -103,10 +103,10 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
     const notify = order.origin ? notifyBuyer(order.origin) : null
     const total = order.total === null ? null : order.total - order.unique_code
     if (order.payment_status === 'expired' && !poHasRoom(sql, order.id)) {
-      // A PO List's order that expired gave its quantity back, and another order took it: only a refund is left.
+      // A PO List's order that expired gave its quantity back, and another order took it or the store cancelled the product: only a refund is left.
       sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
-        `Dibayar ${rupiah(result.amount)} secara online setelah expired; jumlah komitmen PO-nya sudah dipakai order lain.`, now, now, order.id)
+        `Dibayar ${rupiah(result.amount)} secara online setelah expired; jumlah komitmen PO-nya sudah dipakai order lain, atau produknya dibatalkan toko.`, now, now, order.id)
       log(sql, order.id, 'online_late', detail)
     } else if (['unpaid', 'confirmable', 'cod', 'expired'].includes(order.payment_status) && total === result.amount) {
       // Staff may have changed the method after the page was opened: what was paid decides.
@@ -116,6 +116,8 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
       const short = oversold(sql, order.id)
       if (short.length) log(sql, order.id, 'online_oversold', short.join(', '))
     } else if (order.payment_status === 'cancelled' || order.payment_status === 'rejected') {
+      // Its quantity went back to the PO List when it was cancelled; this money buys nothing there.
+      sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
         `Dibayar ${rupiah(result.amount)} secara online setelah pesanan dibatalkan.`, now, now, order.id)
       log(sql, order.id, 'online_late', detail)

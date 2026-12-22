@@ -7,6 +7,7 @@ import { SESSION_DAYS } from './customer-auth'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 import type { Notify } from './notifications'
+import { toCsv, toXlsx, type Table } from './table-file'
 
 export const PRODUCT_CODE = /^P-[A-Za-z0-9]{5}$/
 
@@ -25,8 +26,8 @@ export const buyerAnswer = (c: Context<Env>, result: { ok: true } | { status: 40
   'ok' in result ? c.json({ ok: true }) : 'errors' in result ? c.json(result, 422) : c.json({ error: result.error }, result.status)
 
 /** The answer of a PO List call: the record, field errors (422), or a refusal (404 while the feature is off). */
-export const poAnswer = (c: Context<Env>, result: object | { errors: Record<string, string> } | { status: 401 | 404 | 409; error: string }, created: 200 | 201 = 200) =>
-  'errors' in result ? c.json(result, 422) : 'error' in result ? c.json({ error: result.error }, result.status) : c.json(result, created)
+export const poAnswer = (c: Context<Env>, result: object | { errors: Record<string, string> } | { status: 401 | 404 | 409; error: string; orders?: string[] }, created: 200 | 201 = 200) =>
+  'errors' in result ? c.json(result, 422) : 'error' in result ? c.json({ error: result.error, ...(result.orders ? { orders: result.orders } : {}) }, result.status) : c.json(result, created)
 
 // The storefront customer's session cookie, apart from the staff one (`<app>_session`).
 const CUSTOMER_COOKIE = `${APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_customer`
@@ -53,3 +54,12 @@ export const mailDeliverSoon = (c: Context<Env>) => {
 export const staffNotify = (c: Context<Env>, body: unknown): Notify => ({
   origin: new URL(c.req.url).origin, actorId: c.get('user').id, email: (body as { sendEmail?: unknown } | null)?.sendEmail !== false,
 })
+
+/** A table as a download: `?format=xlsx`, else CSV. */
+export function tableDownload(c: Context<Env>, table: Table, name: string, sheet: string) {
+  const format = c.req.query('format') === 'xlsx' ? 'xlsx' : 'csv'
+  const headers = { 'Content-Disposition': `attachment; filename="${name}.${format}"`, 'Cache-Control': 'no-store' }
+  return format === 'xlsx'
+    ? new Response(toXlsx(table, sheet), { headers: { ...headers, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } })
+    : new Response(toCsv(table), { headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8' } })
+}

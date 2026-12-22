@@ -21,6 +21,7 @@ import { cn } from '@/ui/utils'
 import { OrderPaymentActions } from './OrderPayment'
 import { KINDS, PrintMenu } from './OrderPrint'
 import { editable } from './OrderEdit'
+import { OrderItemRefund } from './OrderItemRefund'
 import { OrderShippingBox } from './OrderShipping'
 import { OrderWhatsappButton } from './OrderWhatsapp'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
@@ -157,6 +158,7 @@ function PaymentBox({ order }: { order: AdminOrder }) {
 }
 
 function Items({ order }: { order: AdminOrder }) {
+  const refunds = order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
   const lines: [string, ReactNode][] = [
     ['Subtotal', rupiah(order.subtotal)],
     [order.shipping.pickup ? 'Ambil di Toko' : `Ongkos kirim (${order.shipping.name})`, order.shipping.cost === null ? 'Menunggu ongkir' : rupiah(order.shipping.cost)],
@@ -180,18 +182,20 @@ function Items({ order }: { order: AdminOrder }) {
             <p className="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
             {item.preorder && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(item.preorder)}</p>}
             <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}{item.shipped > 0 && item.shipped < item.qty && ` · ${item.shipped} terkirim`}</p>
+            <OrderItemRefund order={order} item={item} />
           </div>
-          <span className="tabular-nums">{rupiah(item.subtotal)}</span>
+          <span className={cn('tabular-nums', item.refund && 'text-muted-foreground line-through')}>{rupiah(item.subtotal)}</span>
         </li>)}
       </ul>
       <dl className="space-y-1.5 border-t px-4 py-3 text-sm">
         {lines.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="tabular-nums">{value}</dd></div>)}
         <div className="flex justify-between gap-4 border-t pt-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</dd></div>
+        {refunds > 0 && <div className="flex justify-between gap-4 text-destructive"><dt>Refund produk</dt><dd className="tabular-nums">−{rupiah(refunds)}</dd></div>}
       </dl>
     </TabsContent>
     <TabsContent value="profit" className="m-0">
       <ul className="divide-y text-sm">
-        {order.items.map((item, index) => <li key={index} className="flex justify-between gap-4 px-4 py-3">
+        {order.items.filter((item) => !item.refund).map((item, index) => <li key={index} className="flex justify-between gap-4 px-4 py-3">
           <div className="min-w-0"><p className="font-medium">{item.name}{item.variant && <span className="font-normal text-muted-foreground"> · {item.variant}</span>}</p>
             <p className="text-muted-foreground">{item.cost === null ? 'Harga modal belum diisi' : `(${rupiah(item.price)} − ${rupiah(item.cost)}) × ${item.qty}`}</p></div>
           <span className="tabular-nums">{item.cost === null ? '–' : rupiah((item.price - item.cost) * item.qty)}</span>

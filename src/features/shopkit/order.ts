@@ -53,6 +53,10 @@ export type AdminOrderItem = {
   bundle: string | null
   /** Pre Order estimate the item was sold with; null for ready stock. */
   preorder: PreOrder | null
+  /** Paid from a PO List. */
+  po: boolean
+  /** Given back while the rest of the order stands: the store did not make it. It is not shipped. */
+  refund: { amount: number; note: string } | null
 }
 /**
  * A pre-order's expected ready date (YYYY-MM-DD, store time zone): the latest of its items' dates and of payment +
@@ -164,6 +168,7 @@ export type PaymentAction =
   | { action: 'paid' } | { action: 'reject_report' } | { action: 'expire' } | { action: 'reject'; reason: string }
   | { action: 'method'; method: PaymentMethod } | { action: 'total'; total: number } | { action: 'shipping_cost'; cost: number }
   | { action: 'refund'; mode: RefundMode; amount: number | null; reason: string } | { action: 'reject_refund'; reason: string } | { action: 'cancel_refund' }
+  | { action: 'refund_item'; position: number; amount: number; reason: string } | { action: 'cancel_refund_item'; position: number }
 
 /** Refund Order's Nilai: Total, Total Dikurangi Ongkir, or Nilai Khusus (`amount`). */
 export type RefundMode = 'total' | 'minus_shipping' | 'custom'
@@ -267,10 +272,24 @@ export function parsePaymentAction(value: unknown): { value: PaymentAction } | F
       return reason.length < 3 || reason.length > REJECT_REASON_MAX ? { errors: { reason: `Tulis alasan penolakan (3 sampai ${REJECT_REASON_MAX} karakter).` } } : { value: { action: 'reject_refund', reason } }
     }
     case 'cancel_refund': return { value: { action: 'cancel_refund' } }
+    case 'refund_item': {
+      if (!Number.isInteger(v.position) || typeof v.reason !== 'string') return null
+      const errors: Record<string, string> = {}
+      const reason = v.reason.trim()
+      if (reason.length < 3 || reason.length > REJECT_REASON_MAX) errors.reason = `Tulis alasan refund (3 sampai ${REJECT_REASON_MAX} karakter).`
+      if (!Number.isInteger(v.amount) || (v.amount as number) < 0 || (v.amount as number) > 10_000_000_000) errors.amount = 'Isi nilai refund.'
+      return Object.keys(errors).length ? { errors } : { value: { action: 'refund_item', position: v.position as number, amount: v.amount as number, reason } }
+    }
+    case 'cancel_refund_item': return Number.isInteger(v.position) ? { value: { action: 'cancel_refund_item', position: v.position as number } } : null
     default: return null
   }
 }
 
+/** What the buyer paid for one product, after its share of the discounts on products. */
+export const itemPaid = (order: Pick<AdminOrder, 'subtotal' | 'discount' | 'discounts'>, item: Pick<AdminOrderItem, 'subtotal'>) => {
+  const off = order.discount - order.discounts.filter((d) => d.shipping).reduce((sum, d) => sum + d.amount, 0)
+  return order.subtotal > 0 ? Math.round(item.subtotal * (order.subtotal - off) / order.subtotal) : 0
+}
 /** Riwayat lines, by event type. */
 export const ORDER_EVENT_LABELS: Record<string, string> = {
   created: 'Pesanan dibuat', payment_reported: 'Pembeli mengirim konfirmasi pembayaran', cancelled: 'Pesanan dibatalkan',
@@ -279,7 +298,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   packed: 'Telah dipacking', shipped: 'Barang dikirim', resi: 'Nomor resi diubah', shipment_cancelled: 'Pengiriman dibatalkan', delivered: 'Ditandai sampai',
   stock_reduced: 'Stok dikurangi', stock_restored: 'Stok dikembalikan', edited: 'Order diedit',
   return_sent: 'Retur dikirim', return_received: 'Retur diterima',
-  refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan', digital_sent: 'Produk digital dikirim',
+  refunded: 'Order direfund', refund_rejected: 'Permintaan refund ditolak', refund_cancelled: 'Refund dibatalkan', item_refunded: 'Produk dibatalkan toko dan direfund', item_refund_cancelled: 'Refund produk dibatalkan', digital_sent: 'Produk digital dikirim',
   online_failed: 'Halaman pembayaran online gagal dibuka', online_mismatch: 'Pembayaran online tidak sesuai total', online_late: 'Dibayar online setelah order dibatalkan',
   online_extra: 'Pembayaran online diterima lagi: kembalikan ke pembeli',
   online_unchecked: 'Status pembayaran online belum bisa dicek ke Duitku: cek di dashboard Duitku',
@@ -321,7 +340,7 @@ export type OrderDiscount = { name: string; code: string; amount: number; shippi
 
 export type OrderCreated = { number: string; secret: string; url: string }
 
-export type StoreInvoiceItem = { name: string; variant: string; bundle: string | null; image: string | null; slug: string | null; qty: number; price: number; subtotal: number; preorder: PreOrder | null }
+export type StoreInvoiceItem = { name: string; variant: string; bundle: string | null; image: string | null; slug: string | null; qty: number; price: number; subtotal: number; preorder: PreOrder | null; refund: number | null }
 export type StoreInvoice = {
   number: string; createdAt: number; expiresAt: number | null
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus

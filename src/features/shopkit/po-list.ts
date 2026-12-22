@@ -6,7 +6,7 @@ import { priceCart, validCombo, type CartInputLine } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
 import { customerIdOf } from './customer-auth'
 import { priceDiscounts } from './discount-admin'
-import { entryKey, poPhase, poReducible, type PoEstimate, type PoEvent, type PoFillLine, type PoListView, type PoMine, type PoOrder, type PoPartner, type PoRecap, type PoReduceInput, type PoWantInput, type StorePo } from './po'
+import { entryKey, poDeadline, poLate, poPayStatus, poPhase, poReducible, type PoEstimate, type PoEvent, type PoFillLine, type PoListView, type PoMine, type PoOrder, type PoPartner, type PoRecap, type PoReduceInput, type PoStaffAction, type PoStaffOrder, type PoWantInput, type StorePo } from './po'
 import { MISSING, OFF, periodOf, poListOn, rowOf, timed, type PoFailure, type PoRow } from './po-admin'
 import { comboLabel, priceFor } from './pricing'
 import { dayIn } from './report'
@@ -19,31 +19,39 @@ const SIGN_IN: Refusal = { status: 401, error: 'Masuk ke akunmu dulu.' }
 const conflict = (error: string): Refusal => ({ status: 409, error })
 
 type Partner = { id: number; name: string; groupId: number | null; group: string }
-type Member = { id: number; peak: number; reduced: number; group_name: string }
+type Member = { id: number; peak: number; reduced: number; group_name: string; pay_until: string | null }
 type Item = { id: number; code: string; name: string; quota: number | null; max: number | null }
 
 const zone = (sql: SqlStorage) => getSetting(sql, 'shopkit.timezone') as string
 const partnerOf = (sql: SqlStorage, customerId: number): Partner | undefined => sql.exec<Partner>(`SELECT c.id, trim(c.first_name || ' ' || c.last_name) AS name, g.id AS groupId, coalesce(g.name, '') AS "group"
   FROM shopkit_customers c LEFT JOIN shopkit_reseller_groups g ON g.id = c.reseller_group_id WHERE c.id = ?`, customerId).toArray()[0]
 const memberOf = (sql: SqlStorage, periodId: number, customerId: number) =>
-  sql.exec<Member>('SELECT id, peak, reduced, group_name FROM shopkit_po_members WHERE period_id = ? AND customer_id = ?', periodId, customerId).toArray()[0]
+  sql.exec<Member>('SELECT id, peak, reduced, group_name, pay_until FROM shopkit_po_members WHERE period_id = ? AND customer_id = ?', periodId, customerId).toArray()[0]
 const joins = (row: PoRow, partner: Partner) => partner.groupId !== null && (JSON.parse(row.group_ids) as number[]).includes(partner.groupId)
 const itemsOf = (sql: SqlStorage, periodId: number) => sql.exec<Item>(`SELECT i.id, p.code, p.name, i.quota, i.max_per_partner AS max FROM shopkit_po_items i
   JOIN shopkit_products p ON p.id = i.product_id WHERE i.period_id = ? ORDER BY i.position`, periodId).toArray()
 const filledOf = (sql: SqlStorage, itemId: number) => sql.exec<{ n: number }>('SELECT coalesce(sum(qty), 0) AS n FROM shopkit_po_entries WHERE item_id = ?', itemId).one().n
 const totalOf = (sql: SqlStorage, memberId: number) => sql.exec<{ n: number }>('SELECT coalesce(sum(qty), 0) AS n FROM shopkit_po_entries WHERE member_id = ?', memberId).one().n
-const eventsOf = (sql: SqlStorage, memberId: number) => sql.exec<PoEvent>(`SELECT e.label, e.from_qty AS "from", e.to_qty AS "to", e.reason, e.at,
+/** Without `staff`, what the partner may see. */
+const eventsOf = (sql: SqlStorage, memberId: number, staff = false) => sql.exec<PoEvent>(`SELECT e.kind, e.label, e.from_qty AS "from", e.to_qty AS "to", e.reason, e.at,
   CASE WHEN e.actor_id IS NULL THEN NULL ELSE coalesce((SELECT CASE WHEN display_name <> '' THEN display_name ELSE username END FROM users WHERE id = e.actor_id), 'Staf') END AS actor
-  FROM shopkit_po_events e WHERE e.member_id = ? ORDER BY e.id DESC LIMIT 100`, memberId).toArray()
-type EntryRow = { id: number; item_id: number; code: string; name: string; combo: string; variant: string; qty: number; wanted: number }
+  FROM shopkit_po_events e WHERE e.member_id = ? ${staff ? '' : "AND e.kind <> 'staff'"} ORDER BY e.id DESC LIMIT 100`, memberId).toArray()
+type EntryRow = { id: number; item_id: number; code: string; name: string; combo: string; variant: string; qty: number; wanted: number; cancelled: string | null }
 const STANDS = `o.payment_status NOT IN ('failed', 'rejected', 'cancelled', 'expired')`
-/** Per entry of a list: what is in orders that stand, and in paid ones. A refunded order keeps its quantity: it was sold once. */
-const orderedOf = (sql: SqlStorage, memberId: number) => new Map(sql.exec<{ id: number; ordered: number; paid: number }>(`SELECT e.id, sum(i.qty) AS ordered,
-  sum(CASE WHEN o.payment_status IN ('paid', 'refund_requested', 'refund_rejected') THEN i.qty ELSE 0 END) AS paid FROM shopkit_po_entries e
-  JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? AND ${STANDS} GROUP BY e.id`, memberId).toArray().map((r) => [r.id, r]))
-const NONE = { ordered: 0, paid: 0 }
-const payOpen = (row: PoRow, phase: string, now: number, timeZone: string) => phase === 'payment' && row.pay_until !== null && dayIn(now, timeZone) <= row.pay_until
-const entriesOf = (sql: SqlStorage, memberId: number) => sql.exec<EntryRow>(`SELECT e.id, e.item_id, p.code, p.name, e.combo, e.variant, e.qty, e.wanted FROM shopkit_po_entries e
+const REFUNDED = `(o.payment_status = 'refunded' OR i.refund_amount IS NOT NULL)`
+/** Per entry of a list: what is in orders that stand, in paid ones, and refunded. What was refunded keeps its quantity: it was sold once. */
+const orderedOf = (sql: SqlStorage, memberId: number) => new Map(sql.exec<{ id: number; ordered: number; paid: number; refunded: number }>(`SELECT e.id, sum(i.qty) AS ordered,
+  sum(CASE WHEN o.payment_status IN ('paid', 'refund_requested', 'refund_rejected') AND NOT ${REFUNDED} THEN i.qty ELSE 0 END) AS paid,
+  sum(CASE WHEN ${REFUNDED} THEN i.qty ELSE 0 END) AS refunded FROM shopkit_po_entries e
+  JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? AND ${STANDS} GROUP BY e.id`, memberId).toArray().map(({ id, ...counts }) => [id, counts]))
+const NONE = { ordered: 0, paid: 0, refunded: 0 }
+/** Whether this partner may check out: until the period's deadline, or their own later one. */
+function payOpen(row: PoRow, member: Pick<Member, 'pay_until'>, phase: string, now: number, timeZone: string) {
+  const deadline = poDeadline(row.pay_until, member.pay_until)
+  return phase === 'payment' && deadline !== null && dayIn(now, timeZone) <= deadline
+}
+const entriesOf = (sql: SqlStorage, memberId: number) => sql.exec<EntryRow>(`SELECT e.id, e.item_id, p.code, p.name, e.combo, e.variant, e.qty, e.wanted,
+  CASE WHEN i.cancelled_at IS NOT NULL THEN i.cancel_reason END AS cancelled FROM shopkit_po_entries e
   JOIN shopkit_po_items i ON i.id = e.item_id JOIN shopkit_products p ON p.id = i.product_id WHERE e.member_id = ? ORDER BY i.position, e.id`, memberId).toArray()
 
 /** Goods on a list are made for it: the shop's stock, purchase limits, and visibility do not count. */
@@ -67,8 +75,8 @@ function estimate(sql: SqlStorage, find: (code: string) => Product | null, lines
 const money = ({ subtotal, discount, total }: PoEstimate): PoEstimate => ({ subtotal, discount, total })
 const cartLines = (entries: EntryRow[]): CartInputLine[] => entries.filter((e) => e.qty > 0).map((e) => ({ code: e.code, combo: JSON.parse(e.combo) as number[], qty: e.qty }))
 
-const dates = (r: PoRow, now: number, timeZone: string) => ({
-  code: r.code, name: r.name, phase: poPhase(timed(r), now), opensAt: r.opens_at, closesAt: r.closes_at, payFrom: r.pay_from, payUntil: r.pay_until, readyOn: r.ready_on, timeZone,
+const dates = (r: PoRow, now: number, timeZone: string, extended: string | null = null) => ({
+  code: r.code, name: r.name, phase: poPhase(timed(r), now), opensAt: r.opens_at, closesAt: r.closes_at, payFrom: r.pay_from, payUntil: poDeadline(r.pay_until, extended), readyOn: r.ready_on, timeZone,
 })
 
 /** PO Saya: periods the partner's group may fill in, and every one where they have a list. */
@@ -78,12 +86,12 @@ export function myPo(sql: SqlStorage, hash: string | null, now = Date.now()): { 
   if (customerId === null) return SIGN_IN
   const partner = partnerOf(sql, customerId)!
   const timeZone = zone(sql)
-  const rows = sql.exec<PoRow & { total: number | null }>(`SELECT p.*, (SELECT coalesce(sum(e.qty), 0) FROM shopkit_po_members m LEFT JOIN shopkit_po_entries e ON e.member_id = m.id
-    WHERE m.period_id = p.id AND m.customer_id = ? GROUP BY m.id) AS total FROM shopkit_po_periods p WHERE p.status <> 'draft' ORDER BY p.id DESC LIMIT 200`, customerId).toArray()
+  const rows = sql.exec<PoRow & { total: number | null; extended: string | null }>(`SELECT p.*, (SELECT pay_until FROM shopkit_po_members m WHERE m.period_id = p.id AND m.customer_id = ?1) AS extended, (SELECT coalesce(sum(e.qty), 0) FROM shopkit_po_members m LEFT JOIN shopkit_po_entries e ON e.member_id = m.id
+    WHERE m.period_id = p.id AND m.customer_id = ?1 GROUP BY m.id) AS total FROM shopkit_po_periods p WHERE p.status <> 'draft' ORDER BY p.id DESC LIMIT 200`, customerId).toArray()
   const items = rows.filter((r) => {
     const phase = poPhase(timed(r), now)
     return (r.total ?? 0) > 0 || ((phase === 'scheduled' || phase === 'open') && joins(r, partner))
-  }).map((r) => ({ ...dates(r, now, timeZone), total: r.total ?? 0 }))
+  }).map((r) => ({ ...dates(r, now, timeZone, r.extended), total: r.total ?? 0 }))
   return { items, reseller: partner.groupId !== null }
 }
 
@@ -110,14 +118,14 @@ export function myPoList(sql: SqlStorage, hash: string | null, code: string, now
   const lines = cartLines(entries)
   const ordered = member ? orderedOf(sql, member.id) : new Map<number, never>()
   return {
-    ...dates(row, now, zone(sql)), canFill: at.canFill, cancelReason: row.cancel_reason, group: member && !at.canFill ? member.group_name : partner.group,
+    ...dates(row, now, zone(sql), member?.pay_until), canFill: at.canFill, cancelReason: row.cancel_reason, group: member && !at.canFill ? member.group_name : partner.group,
     products: itemsOf(sql, row.id).map((item) => ({
       product: { ...storeBuyable(find(item.code)!, partner.groupId), stock: [] },
       left: item.quota === null ? null : Math.max(0, item.quota - filledOf(sql, item.id)), max: item.max,
     })),
-    entries: entries.map(({ id, code, name, combo, variant, qty, wanted }) => ({ code, name, combo: JSON.parse(combo) as number[], variant, qty, wanted,
-      ordered: (ordered.get(id) ?? NONE).ordered, paid: (ordered.get(id) ?? NONE).paid })),
-    canPay: !!member && payOpen(row, at.phase, now, zone(sql)),
+    entries: entries.map(({ id, code, name, combo, variant, qty, wanted, cancelled }) => ({ code, name, combo: JSON.parse(combo) as number[], variant, qty, wanted, cancelled,
+      ...(ordered.get(id) ?? NONE) })),
+    canPay: !!member && payOpen(row, member, at.phase, now, zone(sql)),
     orders: member ? sql.exec<{ number: string; secret: string; qty: number; status: PoOrder['status']; at: number }>(`SELECT o.number, o.secret, sum(i.qty) AS qty, o.payment_status AS status, o.created_at AS at
       FROM shopkit_po_entries e JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? GROUP BY o.id ORDER BY o.id DESC`, member.id).toArray()
       .map(({ secret, ...o }) => ({ ...o, url: `/invoice/${encodeURIComponent(o.number)}?s=${secret}` })) : [],
@@ -138,7 +146,7 @@ export function previewPo(sql: SqlStorage, hash: string | null, code: string, li
 
 function joinPeriod(sql: SqlStorage, row: PoRow, partner: Partner, now: number): Member {
   return sql.exec<Member>(`INSERT INTO shopkit_po_members (period_id, customer_id, name, group_id, group_name, created_at) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(period_id, customer_id) DO UPDATE SET name = excluded.name, group_id = excluded.group_id, group_name = excluded.group_name RETURNING id, peak, reduced, group_name`,
+    ON CONFLICT(period_id, customer_id) DO UPDATE SET name = excluded.name, group_id = excluded.group_id, group_name = excluded.group_name RETURNING id, peak, reduced, group_name, pay_until`,
   row.id, partner.id, partner.name, partner.groupId, partner.group, now).one()
 }
 
@@ -196,9 +204,9 @@ export function poCheckout(sql: SqlStorage, hash: string | null, code: string, n
   const at = visit(sql, hash, code, now)
   if ('error' in at) return at
   if (!at.member) return MISSING
-  if (!payOpen(at.row, at.phase, now, zone(sql))) return conflict(at.phase === 'payment' ? 'Masa bayar sudah lewat. Hubungi toko.' : 'Pembayaran PO ini tidak sedang dibuka.')
+  if (!payOpen(at.row, at.member, at.phase, now, zone(sql))) return conflict(at.phase === 'payment' ? 'Masa bayar sudah lewat. Hubungi toko.' : 'Pembayaran PO ini tidak sedang dibuka.')
   const ordered = orderedOf(sql, at.member.id)
-  const entries = new Map(entriesOf(sql, at.member.id).map((e) => [entryKey(e.code, JSON.parse(e.combo) as number[]), { ...e, left: e.qty - (ordered.get(e.id) ?? NONE).ordered }]))
+  const entries = new Map(entriesOf(sql, at.member.id).filter((e) => e.cancelled === null).map((e) => [entryKey(e.code, JSON.parse(e.combo) as number[]), { ...e, left: e.qty - (ordered.get(e.id) ?? NONE).ordered }]))
   const entry = (line: Pick<CartInputLine, 'code' | 'combo'>) => entries.get(entryKey(line.code, line.combo))
   return {
     customerId: at.partner.id, find: listProducts(sql),
@@ -217,9 +225,10 @@ export function poCheckout(sql: SqlStorage, hash: string | null, code: string, n
 export const poOfOrder = (sql: SqlStorage, orderId: number) => sql.exec<{ code: string; name: string }>(`SELECT p.code, p.name FROM shopkit_order_items i JOIN shopkit_po_entries e ON e.id = i.po_entry_id
   JOIN shopkit_po_items t ON t.id = e.item_id JOIN shopkit_po_periods p ON p.id = t.period_id WHERE i.order_id = ? LIMIT 1`, orderId).toArray()[0] ?? null
 
-/** Whether an order that no longer stands may stand again: an expired one gave its quantity back, and others may have taken it. */
-export const poHasRoom = (sql: SqlStorage, orderId: number) => sql.exec(`SELECT 1 FROM shopkit_order_items mine JOIN shopkit_po_entries e ON e.id = mine.po_entry_id WHERE mine.order_id = ?1
-  AND mine.qty + (SELECT coalesce(sum(i.qty), 0) FROM shopkit_order_items i JOIN shopkit_orders o ON o.id = i.order_id WHERE i.po_entry_id = e.id AND o.id <> ?1 AND ${STANDS}) > e.qty LIMIT 1`, orderId).toArray().length === 0
+/** Whether an order that no longer stands may stand again: an expired one gave its quantity back, others may have taken it, or the store cancelled the product. */
+export const poHasRoom = (sql: SqlStorage, orderId: number) => sql.exec(`SELECT 1 FROM shopkit_order_items mine JOIN shopkit_po_entries e ON e.id = mine.po_entry_id
+  JOIN shopkit_po_items t ON t.id = e.item_id JOIN shopkit_po_periods p ON p.id = t.period_id WHERE mine.order_id = ?1
+  AND (t.cancelled_at IS NOT NULL OR p.status = 'cancelled' OR mine.qty + (SELECT coalesce(sum(i.qty), 0) FROM shopkit_order_items i JOIN shopkit_orders o ON o.id = i.order_id WHERE i.po_entry_id = e.id AND o.id <> ?1 AND ${STANDS}) > e.qty) LIMIT 1`, orderId).toArray().length === 0
 
 /** "Masih butuh berapa lagi?" once a product's quota or the partner's maximum is reached. Feedback: it changes no list. */
 export function wantPo(storage: Storage, hash: string | null, code: string, input: PoWantInput, now = Date.now()): { ok: true } | Refusal {
@@ -242,20 +251,37 @@ export function wantPo(storage: Storage, hash: string | null, code: string, inpu
 }
 
 /** The staff's view of a period: what is filled in per product, and each partner's list. */
-export function poRecap(sql: SqlStorage, code: string): PoRecap | PoFailure {
+export function poRecap(sql: SqlStorage, code: string, now = Date.now()): PoRecap | PoFailure {
   if (!poListOn(sql)) return OFF
   const row = rowOf(sql, code)
   if (!row) return MISSING
-  const members = sql.exec<Member & { name: string; customer: string | null }>(`SELECT m.id, m.peak, m.reduced, m.group_name, m.name, c.code AS customer FROM shopkit_po_members m
+  const running = row.status === 'payment' || row.status === 'finished', today = dayIn(now, zone(sql))
+  const members = sql.exec<Member & { name: string; customer: string | null; action: PoStaffAction | null; action_note: string; action_at: number | null; actor: string | null }>(`SELECT m.id, m.peak, m.reduced, m.group_name,
+    m.pay_until, m.action, m.action_note, m.action_at, (SELECT CASE WHEN display_name <> '' THEN display_name ELSE username END FROM users WHERE id = m.action_by) AS actor, m.name, c.code AS customer FROM shopkit_po_members m
     LEFT JOIN shopkit_customers c ON c.id = m.customer_id WHERE m.period_id = ?`, row.id).toArray()
   const partners = members.map((m): PoPartner => {
-    const entries = entriesOf(sql, m.id).map(({ id, name, variant, qty, wanted }) => ({ id, name, variant, qty, wanted }))
+    const ordered = orderedOf(sql, m.id)
+    const entries = entriesOf(sql, m.id).map(({ id, name, variant, qty, wanted, cancelled }) => ({ id, name, variant, qty, wanted, cancelled: cancelled !== null, ...(ordered.get(id) ?? NONE) }))
+    const progress = { due: 0, paid: 0, refunded: 0, waiting: 0, left: 0 }
+    for (const e of entries) if (!e.cancelled) {
+      progress.due += e.qty; progress.paid += e.paid; progress.refunded += e.refunded
+      progress.waiting += e.ordered - e.paid - e.refunded; progress.left += Math.max(0, e.qty - e.ordered)
+    }
+    const status = poPayStatus(progress)
+    const late = running && status !== null && status !== 'paid' && poLate(poDeadline(row.pay_until, m.pay_until), row.grace_days, today)
     return {
       id: m.id, customer: m.customer, name: m.name, group: m.group_name, total: entries.reduce((sum, e) => sum + e.qty, 0), peak: m.peak,
-      reducible: poReducible(m.peak, m.reduced, row.reduce_percent), entries, events: eventsOf(sql, m.id),
+      reducible: poReducible(m.peak, m.reduced, row.reduce_percent), entries: entries.map(({ ordered: _o, refunded: _r, ...e }) => e), events: eventsOf(sql, m.id, true),
+      orders: !running ? [] : sql.exec<PoStaffOrder>(`SELECT o.number, sum(i.qty) AS qty, o.payment_status AS status, o.created_at AS at FROM shopkit_po_entries e
+        JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? GROUP BY o.id ORDER BY o.id DESC`, m.id).toArray(),
+      extended: m.pay_until, progress, status, late, overdue: late && m.action === null,
+      action: m.action === null ? null : { kind: m.action, note: m.action_note, actor: m.actor ?? 'Staf', at: m.action_at! },
     }
   }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
-  const products = sql.exec<PoRecap['products'][number]>(`SELECT p.code, p.name, i.quota, coalesce(sum(e.qty), 0) AS filled, coalesce(sum(e.wanted), 0) AS wanted FROM shopkit_po_items i
+  const products = sql.exec<PoRecap['products'][number]>(`SELECT p.code, p.name, i.quota, coalesce(sum(e.qty), 0) AS filled, coalesce(sum(e.wanted), 0) AS wanted,
+    CASE WHEN i.cancelled_at IS NOT NULL THEN i.cancel_reason END AS cancelReason,
+    (SELECT coalesce(sum(oi.qty), 0) FROM shopkit_po_entries pe JOIN shopkit_order_items oi ON oi.po_entry_id = pe.id JOIN shopkit_orders o ON o.id = oi.order_id
+      WHERE pe.item_id = i.id AND oi.refund_amount IS NULL AND o.payment_status IN ('paid', 'refund_requested', 'refund_rejected')) AS paid FROM shopkit_po_items i
     JOIN shopkit_products p ON p.id = i.product_id LEFT JOIN shopkit_po_entries e ON e.item_id = i.id WHERE i.period_id = ? GROUP BY i.id ORDER BY i.position`, row.id).toArray()
   return { period: periodOf(sql, row), products, partners }
 }

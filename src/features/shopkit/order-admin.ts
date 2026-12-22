@@ -111,11 +111,16 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
   if (!row) return null
   const shipments = listShipments(sql, row.id)
   const shippedQty = shippedByPosition(shipments)
-  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number; bundle_name: string | null; preorder_days: number | null; preorder_date: string | null }>(
-    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams, i.bundle_name, i.preorder_days, i.preorder_date
+  const items = sql.exec<{ position: number; product_code: string | null; name: string; variant: string; sku: string; image: string | null; qty: number; price: number; compare_at: number | null; cost: number | null; grams: number; bundle_name: string | null; preorder_days: number | null; preorder_date: string | null; po_entry_id: number | null; refund_amount: number | null; refund_note: string | null }>(
+    `SELECT i.position, p.code AS product_code, i.name, i.variant, i.sku, i.image, i.qty, i.price, i.compare_at, i.cost, i.grams, i.bundle_name, i.preorder_days, i.preorder_date, i.po_entry_id, i.refund_amount, i.refund_note
      FROM shopkit_order_items i LEFT JOIN shopkit_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.position`, row.id).toArray()
-    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty, bundle: i.bundle_name, preorder: preorderOf(i) }))
-  const costed = items.filter((i) => i.cost !== null)
+    .map((i): AdminOrderItem => ({ position: i.position, shipped: shippedQty.get(i.position) ?? 0, productCode: i.product_code, name: i.name, variant: i.variant, sku: i.sku, image: i.image, qty: i.qty, price: i.price, compareAt: i.compare_at, cost: i.cost, grams: i.grams, subtotal: i.price * i.qty, bundle: i.bundle_name, preorder: preorderOf(i),
+      po: i.po_entry_id !== null, refund: i.refund_amount === null ? null : { amount: i.refund_amount, note: i.refund_note ?? '' } }))
+  // A product refunded on its own earned nothing, and its share of the discount went with it.
+  const kept = items.filter((i) => !i.refund), costed = kept.filter((i) => i.cost !== null)
+  const gone = items.reduce((sum, i) => sum + (i.refund ? i.subtotal : 0), 0)
+  const shippingOff = gone ? sql.exec<{ off: number }>('SELECT coalesce(sum(amount), 0) AS off FROM shopkit_order_discounts WHERE order_id = ? AND shipping = 1', row.id).one().off : 0
+  const discount = gone && row.subtotal ? row.discount - Math.round((row.discount - shippingOff) * gone / row.subtotal) : row.discount
   const payments = sql.exec<PaymentReportView & { at: number }>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber,
     from_bank AS fromBank, from_name AS fromName, amount, proof, status, created_at AS at FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC`, row.id).toArray()
   const events = sql.exec<OrderEvent>(`SELECT e.type, e.detail, u.username AS actor, e.at FROM shopkit_order_events e LEFT JOIN users u ON u.id = e.actor_id
@@ -135,7 +140,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     refund: row.refund_amount !== null || row.refund_note !== null ? { amount: row.refund_amount, note: row.refund_note ?? '' } : null,
     items, subtotal: row.subtotal, discount: row.discount, uniqueCode: row.unique_code, total: row.total,
     discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
-    profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? row.discount : 0), missingCost: items.length - costed.length },
+    profit: { total: costed.reduce((sum, i) => sum + (i.price - i.cost!) * i.qty, 0) - (costed.length ? discount : 0), missingCost: kept.length - costed.length },
     payments, shipments, return: getReturn(sql, row.id), events, labels: orderLabels(sql, row.id),
     digital: sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { sentAt: row.digital_sent_at } : null,
     preorder: orderPreorder(sql, row.id, row.paid_at),
@@ -200,6 +205,13 @@ export function markPaid(sql: SqlStorage, row: Row, detail: string, actorId: num
   deliverDigital(sql, { ...row, payment_status: 'paid' }, notify, actorId)
 }
 
+/** What single products of an order were refunded. */
+const itemRefunds = (sql: SqlStorage, orderId: number) => sql.exec<{ n: number }>('SELECT coalesce(sum(refund_amount), 0) AS n FROM shopkit_order_items WHERE order_id = ?', orderId).one().n
+/** An order's items whose product, or whole PO List period, the store cancelled. */
+const cancelledItems = (sql: SqlStorage, orderId: number) => sql.exec<{ position: number; refund_amount: number | null }>(`SELECT i.position, i.refund_amount FROM shopkit_order_items i
+  JOIN shopkit_po_entries e ON e.id = i.po_entry_id JOIN shopkit_po_items t ON t.id = e.item_id JOIN shopkit_po_periods p ON p.id = t.period_id
+  WHERE i.order_id = ? AND (t.cancelled_at IS NOT NULL OR p.status = 'cancelled')`, orderId).toArray()
+
 export type StaffActionResult = { ok: true } | { status: 409; error: string } | { errors: Record<string, string> } | null
 
 const WAITING: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
@@ -231,7 +243,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       case 'paid': {
         if (row.payment_status === 'awaiting_shipping_cost') return conflict('Isi ongkos kirim dulu.')
         if (!['unpaid', 'confirmable', 'cod', 'expired'].includes(row.payment_status)) return conflict('Order ini tidak bisa ditandai terbayar.')
-        if (row.payment_status === 'expired' && !poHasRoom(sql, row.id)) return conflict('Jumlah komitmen PO-nya sudah dipakai order lain dari reseller ini.')
+        if (row.payment_status === 'expired' && !poHasRoom(sql, row.id)) return conflict('Jumlah komitmen PO-nya sudah dipakai order lain, atau produknya dibatalkan toko.')
         markPaid(sql, row, row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar', actorId, notify, now)
         return { ok: true }
       }
@@ -288,8 +300,10 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         // Total Dikurangi Ongkir takes off the shipping the buyer actually paid (after Gratis Ongkir and other shipping discounts).
         const shippingOff = sql.exec<{ off: number }>('SELECT coalesce(sum(amount), 0) AS off FROM shopkit_order_discounts WHERE order_id = ? AND shipping = 1', row.id).one().off
         const shippingPaid = Math.max(0, (row.shipping_cost ?? 0) - shippingOff)
-        const amount = input.mode === 'total' ? row.total : input.mode === 'minus_shipping' ? Math.max(0, row.total - shippingPaid) : input.amount!
-        if (amount > row.total) return { errors: { amount: `Nilai refund maksimal ${rupiah(row.total)}.` } }
+        // Products refunded on their own were given back already.
+        const most = Math.max(0, row.total - itemRefunds(sql, row.id))
+        const amount = input.mode === 'total' ? most : input.mode === 'minus_shipping' ? Math.max(0, most - shippingPaid) : input.amount!
+        if (amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
         // Berdu's rule: a refund leaves stock as it is (a return gives it back).
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = ?, refund_note = ?, updated_at = ? WHERE id = ?`, amount, input.reason, now, row.id)
         log('refunded', `${rupiah(amount)}: ${input.reason}`)
@@ -305,8 +319,40 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       }
       case 'cancel_refund': {
         if (row.payment_status !== 'refunded') return conflict('Order ini belum direfund.')
+        if (cancelledItems(sql, row.id).some((i) => i.refund_amount === null)) return conflict('Produk atau periode PO order ini sudah dibatalkan toko, jadi refundnya tidak bisa dibatalkan.')
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'paid', refund_amount = NULL, refund_note = NULL, updated_at = ? WHERE id = ?`, now, row.id)
         log('refund_cancelled', row.refund_amount === null ? '' : rupiah(row.refund_amount))
+        return { ok: true }
+      }
+      case 'refund_item': {
+        if (!['paid', 'refund_requested', 'refund_rejected'].includes(row.payment_status) || row.total === null) return conflict('Hanya produk di order terbayar yang bisa direfund.')
+        const items = sql.exec<{ position: number; name: string; variant: string; qty: number; price: number; po_entry_id: number | null; refund_amount: number | null }>(
+          'SELECT position, name, variant, qty, price, po_entry_id, refund_amount FROM shopkit_order_items WHERE order_id = ?', row.id).toArray()
+        const item = items.find((i) => i.position === input.position)
+        if (!item) return null
+        if (item.po_entry_id === null) return conflict('Refund per produk hanya untuk order PO List.')
+        if (item.refund_amount !== null) return conflict('Produk ini sudah direfund.')
+        const shipped = shippedByPosition(listShipments(sql, row.id))
+        if (shipped.get(item.position)) return conflict('Produk ini sudah dikirim. Pakai Retur Barang.')
+        if (!items.some((i) => i !== item && i.po_entry_id !== null && i.refund_amount === null)) return conflict('Ini produk terakhir di order ini. Pakai Refund Order.')
+        const most = Math.min(item.price * item.qty, row.total - itemRefunds(sql, row.id))
+        if (input.amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
+        sql.exec('UPDATE shopkit_order_items SET refund_amount = ?, refund_note = ? WHERE order_id = ? AND position = ?', input.amount, input.reason, row.id, item.position)
+        sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)
+        // Everything else may have been sent before.
+        if (row.shipping_status === 'partial' && items.every((i) => i === item || i.refund_amount !== null || (shipped.get(i.position) ?? 0) >= i.qty)) sql.exec(`UPDATE shopkit_orders SET shipping_status = 'shipped' WHERE id = ?`, row.id)
+        log('item_refunded', `${item.qty} × ${item.name}${item.variant ? ` (${item.variant})` : ''}, ${rupiah(input.amount)}: ${input.reason}`)
+        return { ok: true }
+      }
+      case 'cancel_refund_item': {
+        const item = sql.exec<{ name: string; refund_amount: number | null }>('SELECT name, refund_amount FROM shopkit_order_items WHERE order_id = ? AND position = ?', row.id, input.position).toArray()[0]
+        if (!item || item.refund_amount === null) return conflict('Produk ini belum direfund.')
+        if (row.payment_status === 'refunded') return conflict('Seluruh order ini sudah direfund.')
+        if (cancelledItems(sql, row.id).some((i) => i.position === input.position)) return conflict('Produk ini sudah dibatalkan di periode PO-nya.')
+        sql.exec('UPDATE shopkit_order_items SET refund_amount = NULL, refund_note = NULL WHERE order_id = ? AND position = ?', row.id, input.position)
+        sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)
+        if (['shipped', 'delivered'].includes(row.shipping_status)) sql.exec(`UPDATE shopkit_orders SET shipping_status = 'partial' WHERE id = ?`, row.id)
+        log('item_refund_cancelled', `${item.name}, ${rupiah(item.refund_amount)}`)
         return { ok: true }
       }
       case 'shipping_cost': {
@@ -347,7 +393,7 @@ export function shippingAction(storage: Storage, actorId: number, number: string
       }
       case 'ship': {
         if (!payable || !['unshipped', 'packed', 'partial'].includes(row.shipping_status)) return conflict('Order ini belum bisa dikirim atau sudah terkirim semua.')
-        const items = sql.exec<{ position: number; qty: number; name: string }>('SELECT position, qty, name FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
+        const items = sql.exec<{ position: number; qty: number; name: string }>('SELECT position, qty, name FROM shopkit_order_items WHERE order_id = ? AND refund_amount IS NULL ORDER BY position', row.id).toArray()
         const shipped = shippedByPosition(listShipments(sql, row.id))
         const left = new Map(items.map((i) => [i.position, i.qty - (shipped.get(i.position) ?? 0)]))
         const sending = input.items ?? [...left].filter(([, qty]) => qty > 0).map(([position, qty]) => ({ position, qty }))

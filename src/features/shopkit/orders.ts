@@ -209,8 +209,8 @@ function invoiceDigital(sql: SqlStorage, row: OrderRow): StoreInvoice['digital']
 export function storeInvoice(sql: SqlStorage, number: string, secret: string): StoreInvoice | null {
   const row = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
   if (!row || !secret || row.secret !== secret) return null
-  const items = sql.exec<{ name: string; variant: string; bundle_name: string | null; image: string | null; product_id: number | null; qty: number; price: number; preorder_days: number | null; preorder_date: string | null }>(
-    'SELECT name, variant, bundle_name, image, product_id, qty, price, preorder_days, preorder_date FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
+  const items = sql.exec<{ name: string; variant: string; bundle_name: string | null; image: string | null; product_id: number | null; qty: number; price: number; preorder_days: number | null; preorder_date: string | null; refund_amount: number | null }>(
+    'SELECT name, variant, bundle_name, image, product_id, qty, price, preorder_days, preorder_date, refund_amount FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
   const slugs = new Map(sql.exec<{ id: number; slug: string }>(`SELECT id, slug FROM shopkit_products WHERE visibility != 'hidden'
     AND id IN (SELECT product_id FROM shopkit_order_items WHERE order_id = ?)`, row.id).toArray().map((r) => [r.id, r.slug]))
   const transfer = row.payment_method === 'transfer'
@@ -219,7 +219,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     email: row.email, name: row.name, phone: row.phone, address: row.address, regionLabel: row.region_label, postalCode: row.postal_code,
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null, note: row.note,
     shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: row.payment_method,
-    items: items.map((i) => ({ name: i.name, variant: i.variant, bundle: i.bundle_name, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty, preorder: preorderOf(i) })),
+    items: items.map((i) => ({ name: i.name, variant: i.variant, bundle: i.bundle_name, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty, preorder: preorderOf(i), refund: i.refund_amount })),
     preorder: orderPreorder(sql, row.id, row.paid_at),
     subtotal: row.subtotal, discount: row.discount, discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     shippingCost: row.shipping_cost, uniqueCode: row.unique_code, total: row.total, grams: row.grams,

@@ -25,3 +25,13 @@ export function ExportMenu({ files: all }: { files: ExportFile[] }) {
     </DropdownMenuContent>
   </DropdownMenu>
 }
+
+/** One table as Excel or CSV, from its own address. */
+export function DownloadMenu({ href, label = 'Export' }: { href: string; label?: string }) {
+  if (!allowed('data.export')) return null
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild><Button variant="outline"><Download />{label}<ChevronDown /></Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="end">{(['xlsx', 'csv'] as const).map((format) => <DropdownMenuItem key={format} asChild>
+      <a href={`${href}${href.includes('?') ? '&' : '?'}format=${format}`} download>{format === 'xlsx' ? 'Excel (.xlsx)' : 'CSV (.csv)'}</a></DropdownMenuItem>)}</DropdownMenuContent>
+  </DropdownMenu>
+}

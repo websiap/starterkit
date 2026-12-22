@@ -3,6 +3,7 @@
 import type { FieldErrors } from './contract'
 import type { PaymentStatus } from './order'
 import type { StoreProduct } from './picker'
+import { addDays } from './report'
 
 /** What staff set. Whether a published list is waiting, open, or closed follows from the clock (`poPhase`). */
 export type PoStatus = 'draft' | 'published' | 'payment' | 'finished' | 'cancelled'
@@ -15,7 +16,8 @@ export type PoVisibility = 'groups' | 'store'
 export const PO_VISIBILITY_LABELS: Record<PoVisibility, string> = { groups: 'Hanya grup terpilih', store: 'Semua pengunjung toko' }
 
 export type PoItemInput = { productId: number; quota: number | null; maxPerPartner: number | null }
-export type PoItem = PoItemInput & { code: string; name: string; image: string | null }
+/** `cancelReason`: why the store did not make it, or null. */
+export type PoItem = PoItemInput & { code: string; name: string; image: string | null; cancelReason: string | null }
 export type PoInput = {
   name: string; visibility: PoVisibility; groupIds: number[]
   opensAt: number | null; closesAt: number | null
@@ -29,11 +31,16 @@ export type PoInput = {
 }
 export type PoPeriod = Omit<PoInput, 'items'> & {
   code: string; status: PoStatus; items: PoItem[]; cancelReason: string
-  publishedAt: number | null; createdAt: number; updatedAt: number
+  publishedAt: number | null; finishedAt: number | null; createdAt: number; updatedAt: number
 }
 export type PoSummary = Pick<PoPeriod, 'code' | 'name' | 'status' | 'visibility' | 'opensAt' | 'closesAt' | 'payUntil'> & { products: number; filled: number; groups: string[] }
-/** `pay` opens payment with its final deadline, or moves the deadline once it is open. */
-export type PoAction = { action: 'publish' } | { action: 'pay'; payUntil: string } | { action: 'cancel'; reason: string }
+/** `pay` opens payment with its final deadline, or moves the deadline once it is open. `cancel_item`: one product was not made. */
+export type PoAction = { action: 'publish' } | { action: 'pay'; payUntil: string } | { action: 'finish' } | { action: 'cancel'; reason: string } | { action: 'cancel_item'; code: string; reason: string }
+/** What staff do about one partner once payment is open. Only `extend` changes what the partner may do. */
+export type PoFollow = { memberId: number } & (
+  | { action: 'extend'; payUntil: string } | { action: 'warn'; note: string } | { action: 'move'; groupId: number; note: string } | { action: 'remove'; note: string })
+export type PoStaffAction = 'warn' | 'move' | 'remove'
+export const PO_ACTION_LABELS: Record<PoStaffAction, string> = { warn: 'Diberi peringatan', move: 'Dipindah grup', remove: 'Dikeluarkan dari grup' }
 
 export const PO_CODE = /^PO-[A-Za-z0-9]{5}$/
 export const PO_LIMITS = { name: 120, items: 100, groups: 100, qty: 1_000_000, graceDays: 60, reason: 500 } as const
@@ -48,7 +55,9 @@ export function poPhase({ status, opensAt, closesAt }: Timed, now: number): PoPh
 /** Partners are committed or may commit: the feature cannot be turned off meanwhile. */
 export const poRunning = (phase: PoPhase) => phase === 'open' || phase === 'closed' || phase === 'payment'
 export const poEditable = (phase: PoPhase) => phase === 'draft' || phase === 'scheduled' || phase === 'open' || phase === 'closed'
-export const poCancellable = (phase: PoPhase) => phase === 'scheduled' || phase === 'open' || phase === 'closed'
+export const poCancellable = (phase: PoPhase) => phase === 'scheduled' || phase === 'open' || phase === 'closed' || phase === 'payment'
+/** A product may turn out not to be made once its quantities are known. */
+export const poItemCancellable = (phase: PoPhase) => phase === 'closed' || phase === 'payment'
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -108,10 +117,28 @@ export function parsePoAction(value: unknown): { value: PoAction } | FieldErrors
     const payUntil = date(value.payUntil)
     return payUntil ? { value: { action: 'pay', payUntil } } : { errors: { payUntil: 'Isi batas bayar.' } }
   }
-  if (value.action !== 'cancel') return null
+  if (value.action === 'finish') return { value: { action: 'finish' } }
+  if (value.action !== 'cancel' && value.action !== 'cancel_item') return null
+  if (value.action === 'cancel_item' && !isCode(value.code)) return null
   const reason = text(value.reason)
   if (reason.length < 3 || reason.length > PO_LIMITS.reason) return { errors: { reason: `Isi alasan (3 sampai ${PO_LIMITS.reason} karakter).` } }
-  return { value: { action: 'cancel', reason } }
+  return { value: value.action === 'cancel' ? { action: 'cancel', reason } : { action: 'cancel_item', code: value.code as string, reason } }
+}
+
+export function parsePoFollow(value: unknown): { value: PoFollow } | FieldErrors | null {
+  if (!isRecord(value) || !int(value.memberId, 1, Number.MAX_SAFE_INTEGER)) return null
+  const memberId = value.memberId
+  if (value.action === 'extend') {
+    const payUntil = date(value.payUntil)
+    return payUntil ? { value: { memberId, action: 'extend', payUntil } } : { errors: { payUntil: 'Isi batas bayar.' } }
+  }
+  if (value.action !== 'warn' && value.action !== 'move' && value.action !== 'remove') return null
+  const errors: Record<string, string> = {}
+  const note = text(value.note)
+  if (note.length < 3 || note.length > PO_LIMITS.reason) errors.note = `Isi catatan (3 sampai ${PO_LIMITS.reason} karakter).`
+  if (value.action === 'move' && !int(value.groupId, 1, Number.MAX_SAFE_INTEGER)) errors.groupId = 'Pilih grup.'
+  if (Object.keys(errors).length) return { errors }
+  return { value: value.action === 'move' ? { memberId, action: 'move', groupId: value.groupId as number, note } : { memberId, action: value.action, note } }
 }
 
 /** What a period needs before partners may see it, by field. */
@@ -156,17 +183,19 @@ export type PoFillLine = { code: string; combo: number[]; from: number; qty: num
 export type PoReduceInput = { entryId: number; from: number; qty: number; reason: string }
 export type PoWantInput = { code: string; combo: number[]; wanted: number }
 export type PoEstimate = { subtotal: number; discount: number; total: number }
-/** `actor`: the staff member, or null for the partner. */
-export type PoEvent = { label: string; from: number; to: number; reason: string; actor: string | null; at: number }
+/** `actor`: the staff member, or null for the partner. Only `qty` has quantities; partners never see `staff`. */
+export type PoEvent = { kind: 'qty' | 'extend' | 'staff'; label: string; from: number; to: number; reason: string; actor: string | null; at: number }
 type PoDates = Pick<PoPeriod, 'code' | 'name' | 'opensAt' | 'closesAt' | 'payFrom' | 'payUntil' | 'readyOn'> & { phase: PoPhase; timeZone: string }
 /** A period in "PO Saya". */
 export type PoMine = PoDates & { total: number }
 export type PoEntry = { code: string; name: string; combo: number[]; variant: string; qty: number; wanted: number
   /** In orders that stand, and in paid ones. */
-  ordered: number; paid: number }
+  ordered: number; paid: number; refunded: number
+  /** Why the store did not make it, or null. */
+  cancelled: string | null }
 /** One order made from a list. */
 export type PoOrder = { number: string; url: string; qty: number; status: PaymentStatus; at: number }
-/** A partner's own list. `left` and `max` count every variation of a product together; null without a limit. */
+/** A partner's own list, `payUntil` with their own extension. `left` and `max` count every variation of a product together; null without a limit. */
 export type PoListView = PoDates & {
   canFill: boolean; cancelReason: string; group: string
   products: { product: StoreProduct; left: number | null; max: number | null }[]
@@ -182,10 +211,33 @@ export type PoPartner = {
   id: number; customer: string | null; name: string; group: string; total: number; peak: number
   /** How many more staff may take off. */
   reducible: number
-  entries: { id: number; name: string; variant: string; qty: number; wanted: number }[]
+  entries: { id: number; name: string; variant: string; qty: number; wanted: number; paid: number; cancelled: boolean }[]
   events: PoEvent[]
+  orders: PoStaffOrder[]
+  /** Their own later deadline, or null. */
+  extended: string | null
+  progress: PoProgress
+  /** Null when nothing is owed: an empty list, or only products the store cancelled. */
+  status: PoPayStatus | null
+  /** Not paid in full after the grace days; `overdue` while staff did nothing about it yet ("Bisa ditindak"). */
+  late: boolean; overdue: boolean
+  action: { kind: PoStaffAction; note: string; actor: string; at: number } | null
 }
-export type PoRecap = { period: PoPeriod; products: { code: string; name: string; quota: number | null; filled: number; wanted: number }[]; partners: PoPartner[] }
+export type PoStaffOrder = { number: string; qty: number; status: PaymentStatus; at: number }
+/** Pieces of a list without cancelled products: `due` = paid + refunded + waiting (in unpaid orders) + left (in no order). */
+export type PoProgress = { due: number; paid: number; refunded: number; waiting: number; left: number }
+export type PoPayStatus = 'paid' | 'waiting' | 'partial' | 'none'
+export const PO_PAY_LABELS: Record<PoPayStatus, string> = { paid: 'Lunas', waiting: 'Menunggu bayar', partial: 'Sebagian', none: 'Belum checkout' }
+export function poPayStatus({ due, paid, refunded, waiting }: PoProgress): PoPayStatus | null {
+  if (due === 0) return null
+  if (paid + refunded >= due) return 'paid'
+  return paid + refunded > 0 ? 'partial' : waiting > 0 ? 'waiting' : 'none'
+}
+/** The last day a partner may pay: the period's, or their own when that is later. */
+export const poDeadline = (payUntil: string | null, extended: string | null) => extended && (!payUntil || extended > payUntil) ? extended : payUntil
+/** Whether the grace days after the deadline are over. */
+export const poLate = (deadline: string | null, graceDays: number, today: string) => deadline !== null && today > addDays(deadline, graceDays)
+export type PoRecap = { period: PoPeriod; products: { code: string; name: string; quota: number | null; filled: number; wanted: number; paid: number; cancelReason: string | null }[]; partners: PoPartner[] }
 
 export const PO_FILL_MAX_LINES = 500
 export const entryKey = (code: string, combo: number[]) => [code, ...combo].join(':')

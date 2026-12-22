@@ -82,12 +82,13 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
   if (filter.preorder) where.push(hasPreorderSql('o.id'))
   type Row = { id: number; number: string; created_at: number; payment_status: PaymentStatus; shipping_status: string; payment_method: PaymentMethod
     name: string; email: string; phone: string; address: string; region_label: string; postal_code: string; pickup: number; shipping_name: string
-    subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; refund_amount: number | null
+    subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; refund_amount: number | null; items_refund: number | null
     note: string; staff_note: string; dropship_name: string | null; customer: string | null; items: string | null; qty: number | null; resi: string | null; labels: string | null
     paid_at: number | null; preorder_days: number | null; preorder_date: string | null }
   const rows = sql.exec<Row>(`SELECT o.*, c.code AS customer,
-      (SELECT group_concat(i.qty || ' × ' || i.name || CASE WHEN i.variant <> '' THEN ' (' || i.variant || ')' ELSE '' END, '; ') FROM shopkit_order_items i WHERE i.order_id = o.id) AS items,
-      (SELECT sum(i.qty) FROM shopkit_order_items i WHERE i.order_id = o.id) AS qty,
+      (SELECT group_concat(i.qty || ' × ' || i.name || CASE WHEN i.variant <> '' THEN ' (' || i.variant || ')' ELSE '' END || CASE WHEN i.refund_amount IS NOT NULL THEN ' [dibatalkan toko]' ELSE '' END, '; ') FROM shopkit_order_items i WHERE i.order_id = o.id) AS items,
+      (SELECT sum(i.qty) FROM shopkit_order_items i WHERE i.order_id = o.id AND i.refund_amount IS NULL) AS qty,
+      (SELECT sum(i.refund_amount) FROM shopkit_order_items i WHERE i.order_id = o.id) AS items_refund,
       (SELECT max(i.preorder_days) FROM shopkit_order_items i WHERE i.order_id = o.id) AS preorder_days,
       (SELECT max(i.preorder_date) FROM shopkit_order_items i WHERE i.order_id = o.id) AS preorder_date,
       (SELECT group_concat(s.resi, ', ') FROM shopkit_shipments s WHERE s.order_id = o.id AND s.resi <> '') AS resi,
@@ -101,7 +102,7 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
       'Catatan Staf', 'Kode Pelanggan', 'Label'],
     rows: rows.map((o) => [o.number, time.format(new Date(o.created_at)), ADMIN_PAYMENT_LABELS[o.payment_status], SHIPPING_STATUS_LABELS[o.shipping_status as keyof typeof SHIPPING_STATUS_LABELS] ?? o.shipping_status,
       PAYMENT_METHOD_LABELS[o.payment_method], o.name, o.email, o.phone, o.pickup ? '' : o.address, o.pickup ? 'Ambil di Toko' : o.region_label, o.pickup ? '' : o.postal_code,
-      o.shipping_name, o.resi ?? '', o.items ?? '', o.qty ?? 0, preorderCell(readyOf(o.preorder_days, o.preorder_date, o.paid_at, timeZone)), o.subtotal, o.discount, o.shipping_cost, o.unique_code, o.total, o.refund_amount, o.dropship_name ?? '',
+      o.shipping_name, o.resi ?? '', o.items ?? '', o.qty ?? 0, preorderCell(readyOf(o.preorder_days, o.preorder_date, o.paid_at, timeZone)), o.subtotal, o.discount, o.shipping_cost, o.unique_code, o.total, o.refund_amount === null && o.items_refund === null ? null : (o.refund_amount ?? 0) + (o.items_refund ?? 0), o.dropship_name ?? '',
       o.note, o.staff_note, o.customer ?? '', o.labels ?? '']),
   }
 }

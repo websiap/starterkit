@@ -40,7 +40,7 @@ export default function OrderFulfill() {
   if (!canShip(order.paymentStatus, order.shippingStatus)) return <div className="space-y-6"><PageHeader title="Kirim Barang" back={back} />
     <EmptyState title="Order ini tidak bisa dikirim" description="Barang dikirim setelah order terbayar (atau Bayar di Tempat), dan selama masih ada barang yang belum dikirim." /></div>
 
-  const left = order.items.filter((i) => i.qty > i.shipped)
+  const left = order.items.filter((i) => i.qty > i.shipped && !i.refund)
   async function submit() {
     setBusy(true); setErrors({})
     try {

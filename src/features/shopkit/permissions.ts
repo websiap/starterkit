@@ -30,8 +30,8 @@ export const PERMISSION_GROUPS = [
   ] },
   { section: 'Penjualan', label: 'PO List', items: [
     { key: 'po.view', label: 'Lihat PO List' },
-    { key: 'po.manage', label: 'Atur PO List', hint: 'Buat, terbitkan, dan batalkan periode.' },
-    { key: 'po.lists', label: 'Ubah komitmen reseller', hint: 'Mengurangi jumlah di List Komitmen, dengan alasan.' },
+    { key: 'po.manage', label: 'Atur PO List', hint: 'Buat, terbitkan, buka pembayaran, batalkan, dan selesaikan periode.' },
+    { key: 'po.lists', label: 'Ubah komitmen reseller', hint: 'Mengurangi jumlah, memperpanjang batas bayar, dan mencatat tindakan. Memindah grup juga perlu Edit pelanggan.' },
   ] },
   { section: 'Pelanggan', label: 'Pelanggan', items: [
     { key: 'customer.view', label: 'Lihat pelanggan' },
@@ -121,7 +121,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'discounts', ['discount.view']], ['POST', 'discounts', ['discount.edit']],
   ['GET', 'discounts/*', ['discount.view']], ['PUT', 'discounts/*', ['discount.edit']], ['DELETE', 'discounts/*', ['discount.delete']],
   ['GET', 'po', ['po.view']], ['POST', 'po', ['po.manage']], ['GET', 'po/*', ['po.view']], ['PUT DELETE', 'po/*', ['po.manage']], ['POST', 'po/*/action', ['po.manage']],
-  ['GET', 'po/*/lists', ['po.view']], ['POST', 'po/*/lists', ['po.lists']],
+  ['GET', 'po/*/lists', ['po.view']], ['POST', 'po/*/lists', ['po.lists']], ['POST', 'po/*/follow', ['po.lists']], ['GET', 'po/*/export', ['data.export']],
   ['GET', 'reports/sales', ['report.sales']], ['GET', 'stock-history', ['report.stock']],
   ['GET', 'email-log', ['report.email']], ['GET', 'email-log/*', ['report.email']], ['GET', 'export/*', ['data.export']],
   ['GET POST', 'pages', ['design.pages']], ['POST', 'pages/order', ['design.pages']], ['GET PUT DELETE', 'pages/*', ['design.pages']],
@@ -154,7 +154,7 @@ export const routeAllowed = (access: Access, method: string, path: string) => {
 
 /** The one permission a payment action on an order needs (the route itself is open to any of the three). */
 export const paymentPermission = (action: string): Permission =>
-  action === 'reject' || action === 'expire' ? 'order.cancel' : ['refund', 'reject_refund', 'cancel_refund'].includes(action) ? 'order.refund' : 'order.payment'
+  action === 'reject' || action === 'expire' ? 'order.cancel' : ['refund', 'reject_refund', 'cancel_refund', 'refund_item', 'cancel_refund_item'].includes(action) ? 'order.refund' : 'order.payment'
 
 /** An export needs the records' own view; the price file holds cost prices. */
 export const exportPermissions = (kind: string): Permission[] =>

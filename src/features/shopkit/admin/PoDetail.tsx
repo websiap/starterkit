@@ -1,114 +1,78 @@
 /** @jsxImportSource react */
-// PO List > Rekap (`/admin/po/detail/PO-xxxxx`): what is filled in per product, each reseller's list with its history,
-// and taking some off a list while it is open.
+// PO List > Rekap (`/admin/po/detail/PO-xxxxx`): what is filled in per product and by whom, how much of it is paid,
+// and what staff do next: open payment, follow up, cancel what was not made, and finish.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronDown, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { dateLabel, formatNumber } from '@/features/shopkit/format'
-import { PO_LIMITS, poEditable, poPhase, type PoPartner, type PoRecap } from '@/features/shopkit/po'
+import { poCancellable, poEditable, poItemCancellable, poPhase, type PoRecap } from '@/features/shopkit/po'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Input } from '@/ui/components/input'
-import { Textarea } from '@/ui/components/textarea'
-import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { request, RequestError } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { allowed } from '../access-client'
-import { Field } from './fields'
-import { NumberInput } from './NumberInput'
+import { DownloadMenu } from './ExportMenu'
+import { PoActionDialog, type PoDialog } from './PoActions'
 import { PoBadge } from './PoList'
+import { PoPartners } from './PoPartners'
 
 const BACK = { to: '/admin/po/list', label: 'PO List' }
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-type Reduction = { partner: PoPartner; entry: PoPartner['entries'][number] }
 
 export default function PoDetail() {
   const { code } = useParams()
-  const key = `/api/admin/shopkit/po/${code}/lists`
+  const base = `/api/admin/shopkit/po/${code}`, key = `${base}/lists`
   const client = useQueryClient()
   const { data, error } = useQuery<PoRecap>({ queryKey: [key] })
-  const [reducing, setReducing] = useState<Reduction | null>(null)
-  const [paying, setPaying] = useState(false)
+  const [dialog, setDialog] = useState<PoDialog | null>(null)
   if (error) return <div className="space-y-6"><PageHeader title="Rekap PO" back={BACK} /><EmptyState title="Periode tidak ditemukan" description={error.message} /></div>
   if (!data) return <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
   const { period, products, partners } = data
-  const phase = poPhase(period, Date.now())
+  const phase = poPhase(period, Date.now()), manage = allowed('po.manage')
   const total = partners.reduce((sum, p) => sum + p.total, 0), filled = partners.filter((p) => p.total > 0).length
   return <div className="space-y-6">
     <PageHeader title={period.name} back={BACK} description={`${formatNumber(filled)} reseller, ${formatNumber(total)} barang.${period.closesAt === null ? '' : ` Pengisian ${phase === 'open' || phase === 'scheduled' ? 'ditutup' : 'sampai'} ${date.format(period.closesAt)}.`}`}
-      actions={<><PoBadge phase={phase} />{allowed('po.manage') && (phase === 'closed' || phase === 'payment') && <Button variant={phase === 'closed' ? 'default' : 'outline'} onClick={() => setPaying(true)}>{phase === 'closed' ? 'Buka pembayaran' : 'Ubah batas bayar'}</Button>}<Button asChild variant="outline"><Link to={`/admin/po/edit/${period.code}`}>{allowed('po.manage') && poEditable(phase) ? 'Edit periode' : 'Lihat periode'}</Link></Button></>} />
-    {phase === 'payment' && period.payUntil && <Alert><AlertDescription>Pembayaran dibuka. Reseller bisa checkout sampai {dateLabel(period.payUntil)} berakhir.</AlertDescription></Alert>}
+      actions={<><PoBadge phase={phase} />
+        {manage && phase === 'closed' && <Button onClick={() => setDialog({ kind: 'pay' })}>Buka pembayaran</Button>}
+        {manage && phase === 'payment' && <><Button variant="outline" onClick={() => setDialog({ kind: 'pay' })}>Ubah batas bayar</Button><Button onClick={() => setDialog({ kind: 'finish' })}>Selesaikan</Button></>}
+        {partners.length > 0 && <DownloadMenu href={`${base}/export`} />}
+        <Button asChild variant="outline"><Link to={`/admin/po/edit/${period.code}`}>{manage && poEditable(phase) ? 'Edit periode' : 'Lihat periode'}</Link></Button></>} />
     {phase === 'closed' && <Alert><AlertDescription>Pengisian sudah ditutup dan jumlahnya terkunci. Buka pembayaran saat barang hampir siap.</AlertDescription></Alert>}
+    {phase === 'finished' && <Alert><AlertDescription>Periode ini sudah selesai{period.finishedAt && ` ${date.format(period.finishedAt)}`}. Refund setelah ini tetap ikut dihitung.</AlertDescription></Alert>}
     {phase === 'cancelled' && <Alert variant="destructive"><AlertDescription>Dibatalkan: {period.cancelReason}</AlertDescription></Alert>}
+    {(phase === 'payment' || phase === 'finished') && <Progress recap={data} />}
     <section className="space-y-3"><h2 className="font-semibold">Jumlah per produk</h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{products.map((p) => <li key={p.code} className="space-y-1.5 rounded-xl border bg-card p-4">
         <p className="text-sm text-muted-foreground">{p.name}</p>
         <p><span className="text-2xl font-semibold tabular-nums">{formatNumber(p.filled)}</span> <span className="text-sm text-muted-foreground">{p.quota === null ? 'tanpa kuota' : `dari kuota ${formatNumber(p.quota)}`}</span></p>
         {p.quota !== null && <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${Math.min(100, (p.filled / p.quota) * 100)}%` }} /></div>}
+        {p.cancelReason === null && (phase === 'payment' || phase === 'finished') && <p className="text-sm">{formatNumber(p.paid)} lunas</p>}
         {p.wanted > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">Masih dibutuhkan {formatNumber(p.wanted)} lagi</p>}
+        {p.cancelReason !== null ? <p className="text-sm text-destructive">Dibatalkan toko: {p.cancelReason}</p>
+          : manage && poItemCancellable(phase) && products.filter((x) => x.cancelReason === null).length > 1 && <Button size="sm" variant="ghost" className="-ml-3 text-destructive hover:text-destructive" onClick={() => setDialog({ kind: 'cancel_item', code: p.code, name: p.name })}>Batalkan produk</Button>}
       </li>)}</ul></section>
-    <section className="space-y-3"><h2 className="font-semibold">Reseller</h2>
-      {partners.length === 0 && <EmptyState title="Belum ada yang mengisi" description={phase === 'draft' ? 'Terbitkan periode ini supaya reseller bisa mengisi.' : 'Komitmen reseller akan muncul di sini.'} />}
-      <ul className="divide-y rounded-xl border bg-card">{partners.map((p) => <li key={p.id}><details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-3 p-4 hover:bg-muted/50"><span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-sm text-muted-foreground">{p.group}</span></span>
-          <span className="font-semibold tabular-nums">{formatNumber(p.total)}</span><ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" /></summary>
-        <div className="space-y-4 border-t p-4 text-sm">
-          <ul className="divide-y">{p.entries.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 py-2">
-            <span className="min-w-0">{e.name}{e.variant && <span className="text-muted-foreground"> · {e.variant}</span>}{e.wanted > 0 && <span className="block text-amber-700 dark:text-amber-400">Butuh {formatNumber(e.wanted)} lagi</span>}</span>
-            <span className="flex shrink-0 items-center gap-3"><span className="font-medium tabular-nums">{formatNumber(e.qty)}</span>
-              {phase === 'open' && allowed('po.lists') && e.qty > 0 && <Button size="sm" variant="outline" disabled={p.reducible === 0} onClick={() => setReducing({ partner: p, entry: e })}>Kurangi</Button>}</span></li>)}</ul>
-          {phase === 'open' && <p className="text-muted-foreground">Bisa dikurangi {formatNumber(p.reducible)} lagi ({period.reducePercent}% dari total tertinggi {formatNumber(p.peak)}).</p>}
-          {p.events.length > 0 && <div><p className="font-medium">Riwayat</p><ul className="mt-1 space-y-1 text-muted-foreground">{p.events.map((e, i) => <li key={i}>
-            {date.format(e.at)} · {e.actor ?? 'Reseller'}: {e.label}, {formatNumber(e.from)} → {formatNumber(e.to)}{e.reason && ` (${e.reason})`}</li>)}</ul></div>}
-          {p.customer && allowed('customer.view') && <Link className="inline-block text-primary hover:underline" to={`/admin/customer/${p.customer}/detail`}>Buka data pelanggan</Link>}
-        </div></details></li>)}</ul></section>
-    {paying && <PayDialog open={phase === 'payment'} until={period.payUntil ?? ''} onClose={() => setPaying(false)} onSave={async (payUntil) => {
-      await request(`/api/admin/shopkit/po/${code}/action`, 'POST', { action: 'pay', payUntil })
-      await client.invalidateQueries({ queryKey: [key] }); toast.success(phase === 'closed' ? 'Pembayaran dibuka.' : 'Batas bayar diubah.')
-    }} />}
-    {reducing && <ReduceDialog {...reducing} onClose={() => setReducing(null)} onSave={async (body) => {
-      client.setQueryData([key], await request<PoRecap>(key, 'POST', body)); toast.success('Komitmen dikurangi.')
-    }} />}
+    <PoPartners period={period} phase={phase} partners={partners} onSave={async (path, body, message) => {
+      client.setQueryData([key], await request<PoRecap>(`${base}/${path}`, 'POST', body)); toast.success(message)
+    }} />
+    {manage && poCancellable(phase) && <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDialog({ kind: 'cancel' })}>Batalkan periode</Button>}
+    {dialog && <PoActionDialog dialog={dialog} recap={data} onClose={() => setDialog(null)} onDone={async (message) => { await client.invalidateQueries({ queryKey: [key] }); toast.success(message) }} />}
   </div>
 }
 
-const fieldErrors = (failure: unknown) => failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
-
-/** Opens payment with its final deadline, or moves the deadline. */
-function PayDialog({ open, until, onClose, onSave }: { open: boolean; until: string; onClose: () => void; onSave: (payUntil: string) => Promise<void> }) {
-  const [day, setDay] = useState(until)
-  const [error, setError] = useState('')
-  return <ConfirmDialog open onOpenChange={(o) => { if (!o) onClose() }} title={open ? 'Ubah batas bayar' : 'Buka pembayaran'} confirmLabel={open ? 'Simpan' : 'Buka pembayaran'}
-    description={open ? 'Reseller yang belum checkout bisa membayar sampai tanggal ini.' : 'Reseller bisa langsung checkout dari List Komitmennya. Setelah dibuka, pembayaran tidak bisa ditutup lagi selain lewat batas bayarnya.'}
-    onConfirm={async () => {
-      setError('')
-      try { await onSave(day) } catch (failure) { const message = fieldErrors(failure)?.payUntil; if (!message) throw failure; setError(message); throw new Error(message) }
-    }}>
-    <Field id="pay-until" label="Batas bayar" error={error} hint="Berlaku sampai akhir hari itu."><Input id="pay-until" type="date" value={day} aria-invalid={!!error} onChange={(e) => setDay(e.target.value)} /></Field>
-  </ConfirmDialog>
-}
-
-function ReduceDialog({ partner, entry, onClose, onSave }: Reduction & { onClose: () => void; onSave: (body: unknown) => Promise<void> }) {
-  const [qty, setQty] = useState<number | null>(null)
-  const [reason, setReason] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  return <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} title={`Kurangi komitmen ${partner.name}`} confirmLabel="Kurangi komitmen"
-    description={`${entry.name}${entry.variant && `, ${entry.variant}`}: sekarang ${formatNumber(entry.qty)}. Paling banyak dikurangi ${formatNumber(partner.reducible)}.`}
-    onConfirm={async () => {
-      setErrors({})
-      try { await onSave({ entryId: entry.id, from: entry.qty, qty: qty ?? -1, reason }) }
-      catch (failure) {
-        const fields = fieldErrors(failure)
-        if (!fields) throw failure
-        setErrors(fields)
-        throw new Error('Periksa isian yang ditandai.')
-      }
-    }}>
-    <div className="space-y-4">
-      <Field id="reduce-qty" label="Jumlah baru" error={errors.qty}><NumberInput id="reduce-qty" value={qty} aria-invalid={!!errors.qty} onChange={setQty} /></Field>
-      <Field id="reduce-reason" label="Alasan" error={errors.reason} hint="Terlihat oleh reseller di riwayat komitmennya."><Textarea id="reduce-reason" rows={2} maxLength={PO_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-    </div>
-  </ConfirmDialog>
+/** How much of the commitment is paid, in unpaid orders, or not checked out; products the store cancelled left out. */
+function Progress({ recap: { period, partners } }: { recap: PoRecap }) {
+  const sum = (key: 'due' | 'paid' | 'refunded' | 'waiting' | 'left') => partners.reduce((n, p) => n + p.progress[key], 0)
+  const due = sum('due'), refunded = sum('refunded'), overdue = partners.filter((p) => p.overdue).length
+  const parts = [['Lunas', sum('paid'), 'bg-primary'], ['Menunggu pembayaran', sum('waiting'), 'bg-amber-400'], ['Belum checkout', sum('left'), 'bg-muted-foreground/30'],
+    ...(refunded ? [['Direfund', refunded, 'bg-destructive/60']] : [])] as [string, number, string][]
+  return <section className="space-y-3 rounded-xl border bg-card p-5">
+    <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-semibold">Pembayaran</h2>
+      {period.payUntil && <p className="text-sm text-muted-foreground">Batas bayar {dateLabel(period.payUntil)}</p>}</div>
+    {due > 0 && <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>{parts.filter(([, n]) => n > 0).map(([label, n, color]) => <div key={label} className={color} style={{ width: `${(n / due) * 100}%` }} />)}</div>}
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">{parts.map(([label, n, color]) => <div key={label} className="flex items-center gap-2"><span className={`size-2.5 rounded-full ${color}`} aria-hidden />
+      <dt className="text-muted-foreground">{label}</dt><dd className="font-medium tabular-nums">{formatNumber(n)}{due > 0 && ` (${Math.round((n / due) * 100)}%)`}</dd></div>)}</dl>
+    {overdue > 0 && <p className="text-sm font-medium text-destructive">{formatNumber(overdue)} reseller bisa ditindak: lewat {period.graceDays} hari dari batas bayar.</p>}
+  </section>
 }

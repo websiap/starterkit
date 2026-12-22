@@ -10,7 +10,7 @@ import { entryKey, type PoListView } from '../po'
 import { CheckoutPage } from './CheckoutPage'
 
 export function PoPay({ list, turnstileKey }: { list: PoListView; turnstileKey: string }) {
-  const open = list.entries.map((e) => ({ ...e, key: entryKey(e.code, e.combo), left: e.qty - e.ordered })).filter((e) => e.left > 0)
+  const open = list.entries.map((e) => ({ ...e, key: entryKey(e.code, e.combo), left: e.qty - e.ordered })).filter((e) => e.left > 0 && e.cancelled === null)
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(open.map((e) => [e.key, e.left])))
   const [paying, setPaying] = useState(false)
   const lines = open.filter((e) => qty[e.key]! > 0).map((e) => ({ code: e.code, combo: e.combo, qty: qty[e.key]! }))

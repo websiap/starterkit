@@ -4,12 +4,15 @@ import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
-import { poCancellable, poEditable, poLocked, poMissing, poPhase, poRunning, type PoAction, type PoInput, type PoItem, type PoPeriod, type PoStatus, type PoSummary, type PoVisibility } from './po'
+import { poCancellable, poEditable, poItemCancellable, poLocked, poMissing, poPhase, poRunning, type PoAction, type PoInput, type PoItem, type PoPeriod, type PoStatus, type PoSummary, type PoVisibility } from './po'
+import type { Notify } from './notifications'
+import { cancelInPayment, waitingOrders } from './po-follow'
 import { settleClosedPo } from './po-list'
 import { dayIn } from './report'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-export type PoFailure = { status: 404 | 409; error: string }
+/** `orders`: the orders that stand in the way, by number. */
+export type PoFailure = { status: 404 | 409; error: string; orders?: string[] }
 export const OFF: PoFailure = { status: 404, error: 'Fitur PO List sedang mati.' }
 export const MISSING: PoFailure = { status: 404, error: 'Periode PO tidak ditemukan.' }
 
@@ -18,21 +21,21 @@ export const poListOn = (sql: SqlStorage) => getSetting(sql, 'shopkit.poList') =
 export type PoRow = {
   id: number; code: string; name: string; status: PoStatus; visibility: PoVisibility; group_ids: string; opens_at: number | null; closes_at: number | null
   pay_from: string | null; pay_until: string | null; ready_on: string | null; reduce_percent: number; grace_days: number; cancel_reason: string
-  published_at: number | null; created_at: number; updated_at: number; settled_at: number | null
+  published_at: number | null; created_at: number; updated_at: number; settled_at: number | null; finished_at: number | null
 }
 type Row = PoRow
 export const timed = (r: Pick<Row, 'status' | 'opens_at' | 'closes_at'>) => ({ status: r.status, opensAt: r.opens_at, closesAt: r.closes_at })
 export const rowOf = (sql: SqlStorage, code: string) => sql.exec<Row>('SELECT * FROM shopkit_po_periods WHERE code = ?', code).toArray()[0]
 
 export function periodOf(sql: SqlStorage, r: Row): PoPeriod {
-  const items = sql.exec<{ productId: number; quota: number | null; maxPerPartner: number | null; code: string; name: string; image: string | null }>(
-    `SELECT i.product_id AS productId, i.quota, i.max_per_partner AS maxPerPartner, p.code, p.name,
+  const items = sql.exec<{ productId: number; quota: number | null; maxPerPartner: number | null; code: string; name: string; image: string | null; cancelReason: string | null }>(
+    `SELECT i.product_id AS productId, i.quota, i.max_per_partner AS maxPerPartner, p.code, p.name, CASE WHEN i.cancelled_at IS NOT NULL THEN i.cancel_reason END AS cancelReason,
       (SELECT key FROM shopkit_product_images m WHERE m.product_id = p.id ORDER BY position LIMIT 1) AS image
       FROM shopkit_po_items i JOIN shopkit_products p ON p.id = i.product_id WHERE i.period_id = ? ORDER BY i.position`, r.id).toArray() satisfies PoItem[]
   return {
     code: r.code, name: r.name, status: r.status, visibility: r.visibility, groupIds: JSON.parse(r.group_ids) as number[], opensAt: r.opens_at, closesAt: r.closes_at,
     payFrom: r.pay_from, payUntil: r.pay_until, readyOn: r.ready_on, reducePercent: r.reduce_percent, graceDays: r.grace_days, cancelReason: r.cancel_reason,
-    publishedAt: r.published_at, createdAt: r.created_at, updatedAt: r.updated_at, items,
+    publishedAt: r.published_at, finishedAt: r.finished_at, createdAt: r.created_at, updatedAt: r.updated_at, items,
   }
 }
 
@@ -130,8 +133,11 @@ export function savePo(storage: Storage, input: PoInput, code: string | null, no
   })
 }
 
-/** Terbitkan a complete draft, open payment of a closed list (or move its deadline), or Batalkan a published period with a reason. */
-export function actPo(storage: Storage, code: string, action: PoAction, now = Date.now()): PoPeriod | FieldErrors | PoFailure {
+/**
+ * Terbitkan a complete draft, open payment of a closed list (or move its deadline), Batalkan a published period or one
+ * product with a reason, or Selesai. Once payment is open, cancelling rejects unpaid orders and waits for refunds.
+ */
+export function actPo(storage: Storage, actorId: number, code: string, action: PoAction, notify: Notify | null = null, now = Date.now()): PoPeriod | FieldErrors | PoFailure {
   const { sql } = storage
   if (!poListOn(sql)) return OFF
   const row = rowOf(sql, code)
@@ -153,9 +159,28 @@ export function actPo(storage: Storage, code: string, action: PoAction, now = Da
       settleClosedPo(storage, now) // the alarm may not have run yet
       sql.exec(`UPDATE shopkit_po_periods SET status = 'payment', pay_from = ?, pay_until = ?, updated_at = ? WHERE id = ?`, today, action.payUntil, now, row.id)
     }
+  } else if (action.action === 'finish') {
+    if (phase !== 'payment') return { status: 409, error: 'Hanya periode dalam masa bayar yang bisa diselesaikan.' }
+    const orders = waitingOrders(sql, row.id)
+    if (orders.length) return { status: 409, error: 'Masih ada order yang menunggu pembayaran. Konfirmasi atau tolak dulu.', orders }
+    sql.exec(`UPDATE shopkit_po_periods SET status = 'finished', finished_at = ?, updated_at = ? WHERE id = ?`, now, now, row.id)
+  } else if (action.action === 'cancel_item') {
+    if (!poItemCancellable(phase)) return { status: 409, error: 'Produk bisa dibatalkan setelah pengisian ditutup, sebelum periode selesai.' }
+    const items = periodOf(sql, row).items, item = items.find((i) => i.code === action.code)
+    if (!item) return { status: 404, error: 'Produk ini tidak ada di periode ini.' }
+    if (item.cancelReason !== null) return { status: 409, error: 'Produk ini sudah dibatalkan.' }
+    if (items.every((i) => i === item || i.cancelReason !== null)) return { status: 409, error: 'Ini produk terakhir. Batalkan periodenya.' }
+    const refused = cancelInPayment(storage, actorId, row.id, item.productId, `Produk PO dibatalkan toko: ${item.name}. ${action.reason}`, notify, () => {
+      sql.exec('UPDATE shopkit_po_items SET cancelled_at = ?, cancel_reason = ? WHERE period_id = ? AND product_id = ?', now, action.reason, row.id, item.productId)
+      sql.exec('UPDATE shopkit_po_periods SET updated_at = ? WHERE id = ?', now, row.id)
+    })
+    if (refused) return refused
   } else {
     if (!poCancellable(phase)) return { status: 409, error: phase === 'draft' ? 'Draft cukup dihapus.' : 'Periode ini tidak bisa dibatalkan.' }
-    sql.exec(`UPDATE shopkit_po_periods SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ?`, action.reason, now, row.id)
+    const refused = cancelInPayment(storage, actorId, row.id, null, `PO dibatalkan toko: ${action.reason}`, notify, () => {
+      sql.exec(`UPDATE shopkit_po_periods SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ?`, action.reason, now, row.id)
+    })
+    if (refused) return refused
   }
   return periodOf(sql, rowOf(sql, code)!)
 }

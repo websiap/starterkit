@@ -839,4 +839,21 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     sql: `ALTER TABLE shopkit_order_items ADD COLUMN po_entry_id INTEGER;
   CREATE INDEX shopkit_order_items_po_entry ON shopkit_order_items(po_entry_id) WHERE po_entry_id IS NOT NULL;`,
   },
+  {
+    // After payment opens. A partner's own later deadline and what staff did about an unpaid one; a product the store
+    // did not make; and one product's refund inside a paid order, which then leaves it out of shipping and sales.
+    // Event kinds: 'qty', 'extend' (partners see both), and 'staff' (staff only).
+    name: 'shopkit_0036_po_followup',
+    sql: `ALTER TABLE shopkit_po_members ADD COLUMN pay_until TEXT;
+  ALTER TABLE shopkit_po_members ADD COLUMN action TEXT;
+  ALTER TABLE shopkit_po_members ADD COLUMN action_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE shopkit_po_members ADD COLUMN action_by INTEGER;
+  ALTER TABLE shopkit_po_members ADD COLUMN action_at INTEGER;
+  ALTER TABLE shopkit_po_events ADD COLUMN kind TEXT NOT NULL DEFAULT 'qty';
+  ALTER TABLE shopkit_po_items ADD COLUMN cancelled_at INTEGER;
+  ALTER TABLE shopkit_po_items ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT '';
+  ALTER TABLE shopkit_po_periods ADD COLUMN finished_at INTEGER;
+  ALTER TABLE shopkit_order_items ADD COLUMN refund_amount INTEGER;
+  ALTER TABLE shopkit_order_items ADD COLUMN refund_note TEXT;`,
+  },
 ]

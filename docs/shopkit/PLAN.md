@@ -194,7 +194,7 @@ Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills i
       unmet demand; group and estimated price at closing; quotas not below what is filled in; the store's PO box and
       `/po/:code` (`po-list.test.ts`; acceptance 2 to 6, 14, and 11 for `po.lists`).
 - [x] 14c. Staff open payment and confirm the deadline; checkout from the list, several orders, what is left (`po-pay.test.ts`; 7, 8).
-- [ ] 14d. Recap, export, extensions, "Bisa ditindak" and actions, cancelling one product, Selesai (10).
+- [x] 14d. Recap, export, extensions, "Bisa ditindak" and actions, cancelling one product, Selesai (`po-follow.test.ts`; 10).
 - [ ] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (9).
 - [ ] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (11, 12, 13).
 
@@ -579,3 +579,8 @@ payment gateway (Duitku).
   items). List items keep no `stock_rule_id`, so no order action moves the shop's stock; free gifts still come from it. An
   expired order cannot be marked paid once its quantity is taken; paid online then, it becomes Ingin Refund. What a partner
   fills in is called "List Komitmen" (user, 2026-12-22).
+- 2026-12-22: Phase 14 step 14d. `po-follow.ts` (DO): extensions, staff actions, and what blocks cancelling and Selesai (the 409
+  names the orders, `PoFailure.orders`). Migration `shopkit_0036_po_followup`. The recap is split over `PoDetail`, `PoPartners`,
+  and `PoActions`. "Bisa ditindak" is computed from the clock. One product's refund in a paid order is `refund_amount` on its
+  order item (`refund_item` action): shipping, print, `salesReport`, Home, and the order export leave it out. An order paid
+  online after it was cancelled or rejected no longer takes from the list. `po.sample.ts` sets up a period for tests.

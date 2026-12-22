@@ -57,7 +57,6 @@ describe('opening payment', () => {
     // Written down now, before the alarm came.
     expect(await inMain((sql) => sql.exec('SELECT est_subtotal FROM shopkit_po_members').one())).toEqual({ est_subtotal: 2_000_000 })
     expect(await (await openPayment(dayOf(Date.now() + 20 * DAY))).json()).toMatchObject({ payUntil: dayOf(Date.now() + 20 * DAY) })
-    expect((await act({ action: 'cancel', reason: 'Tidak jadi' })).status).toBe(409)
   })
 
   it('closes checkout after the deadline', async () => {

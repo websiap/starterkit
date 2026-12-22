@@ -143,6 +143,8 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
       for (const { method, path } of matching) {
         // Export checks an additional per-kind permission inside its handler; tested separately below.
         if (path === `${API}/export/X1`) continue
+        // A PO List's files also need its own view; tested in po-follow.test.ts and po-report.test.ts.
+        if (/\/po\/.*export$/.test(path)) continue
         // Payment action checks paymentPermission(action) inside its handler; tested separately below.
         if (path === `${API}/orders/X1/payment`) continue
         const got = (await send(method, path, staff)).status

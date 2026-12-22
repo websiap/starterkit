@@ -338,7 +338,10 @@ minimum look at each order). Staff may change such an order's address and prices
 rejected, or expired order gives its quantity back to the list; a refunded one does not. After the deadline checkout is
 closed, except for partners staff give an extension. After `graceDays` (default 5) an unpaid partner is marked "Bisa
 ditindak"; staff choose: note a warning, move or remove them from the group. Nothing is cut automatically. If printing
-fails staff cancel a product or the period; orders already paid are refunded first.
+fails staff cancel a product (not the last one) or the period; its unpaid orders are rejected, and paid ones are refunded
+first. A paid order that also holds other products stays Terbayar (user, 2026-12-22): staff note the refund of that product
+only, it is not shipped, and it leaves the sales reports. Cancelling waits while a payment is being checked. Selesai needs
+every order of the period settled, closes checkout also for extended partners, and cannot be undone.
 
 **Emails.** List dikunci, Pembayaran dibuka, Pengingat bayar (H-3 and H-1, unpaid only), PO dibatalkan.
 

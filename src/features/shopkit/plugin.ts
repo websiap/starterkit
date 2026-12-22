@@ -26,7 +26,8 @@ import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
-import type { PoAction, PoFillLine, PoInput, PoReduceInput, PoWantInput } from './po'
+import type { PoAction, PoFollow, PoFillLine, PoInput, PoReduceInput, PoWantInput } from './po'
+import * as poFollow from './po-follow'
 import * as poList from './po-list'
 import * as po from './po-admin'
 import * as exports from './exports'
@@ -173,7 +174,9 @@ const plugin = definePlugin({
     shopkitListPo: read(({ sql }: RpcContext, search: string) => po.listPo(sql, search)),
     shopkitGetPo: read(({ sql }: RpcContext, code: string) => po.getPo(sql, code)),
     shopkitSavePo: write((ctx: RpcContext, input: PoInput, code: string | null) => expiry.rescheduled(ctx, po.savePo(ctx.storage, input, code))),
-    shopkitActPo: write((ctx: RpcContext, code: string, action: PoAction) => expiry.rescheduled(ctx, po.actPo(ctx.storage, code, action))),
+    shopkitActPo: write((ctx: RpcContext, actorId: number, code: string, action: PoAction, PoFollow, notify: Notify | null = null) => expiry.rescheduled(ctx, po.actPo(ctx.storage, actorId, code, action, notify))),
+    shopkitFollowPo: write((ctx: RpcContext, actorId: number, code: string, input: PoFollow) => expiry.rescheduled(ctx, poFollow.followPo(ctx.storage, actorId, code, input))),
+    shopkitPoTable: read(({ sql }: RpcContext, code: string) => poFollow.poTable(sql, code)),
     shopkitPoRecap: read(({ sql }: RpcContext, code: string) => poList.poRecap(sql, code)),
     shopkitReducePo: write(({ storage }: RpcContext, actorId: number, code: string, input: PoReduceInput) => poList.reducePo(storage, actorId, code, input)),
     shopkitMyPo: read(({ sql }: RpcContext, hash: string | null) => poList.myPo(sql, hash)),

@@ -140,6 +140,7 @@ export const GET: Handler<Env> = async (c) => {
           {item.slug ? <a href={`/produk/${item.slug}`} class="font-medium hover:underline">{item.name}</a> : <p class="font-medium">{item.name}</p>}
           <p class="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, `${item.qty} × ${rupiah(item.price)}`].filter(Boolean).join(' · ')}</p>
           {item.preorder && <p class="text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(item.preorder)}</p>}
+          {item.refund !== null && <p class="text-xs font-medium text-destructive">Dibatalkan toko, direfund {rupiah(item.refund)}</p>}
         </div>
         <p class="tabular-nums">{rupiah(item.subtotal)}</p>
       </li>)}</ul>

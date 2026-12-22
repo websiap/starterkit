@@ -26,8 +26,8 @@ export function renderTemplate(template: string, vars: TemplateVariables, { html
 /** `origin` makes links absolute; `staffName` is the staff member acting, or '' for a message the shop sends itself. */
 export type TemplateContext = { origin: string; timeZone: string; staffName: string }
 
-const line = (item: { qty: number; name: string; variant: string; preorder: PreOrder | null }) =>
-  `${item.qty} x ${item.name}${item.variant ? ` (${item.variant})` : ''}${item.preorder ? ` [Pre Order: ${preorderLabel(item.preorder)}]` : ''}`
+const line = (item: { qty: number; name: string; variant: string; preorder: PreOrder | null; refund?: unknown }) =>
+  `${item.qty} x ${item.name}${item.variant ? ` (${item.variant})` : ''}${item.preorder ? ` [Pre Order: ${preorderLabel(item.preorder)}]` : ''}${item.refund ? ' [dibatalkan toko]' : ''}`
 
 /** Every order variable, as text. */
 export function orderVariables(order: AdminOrder, ctx: TemplateContext): TemplateVariables {

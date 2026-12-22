@@ -164,7 +164,8 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
 export function OrderPaymentActions({ order }: { order: AdminOrder }) {
   const [dialog, setDialog] = useState<PaymentDialog | null>(null)
   const shippingOff = order.discounts.filter((d) => d.shipping).reduce((sum, d) => sum + d.amount, 0)
-  const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod, total: order.total,
+  const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod, 
+    total: order.total === null ? null : order.total - order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0),
     shipping_cost: order.shipping.cost, shipping_paid: order.shipping.cost === null ? null : Math.max(0, order.shipping.cost - shippingOff) }
   const choices = paymentChoices(facts)
   if (!choices.length) return null
