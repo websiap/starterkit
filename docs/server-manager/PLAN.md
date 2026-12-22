@@ -61,6 +61,8 @@ Rules for every step:
 
 ## Log
 
+- 2026-12-23: Released `server-manager/v0.2.0` (phase 6, browser side, and the question before leaving a connected terminal).
+
 - 2026-12-22: Phase 6, browser side. The relay tracks its pages itself instead of asking `getWebSockets`: the runtime drops a closed socket from there before the close event arrives.
 
 - 2026-12-03: Phase 5 done. Bot token as an encrypted starter setting instead of a Worker secret (editable by an admin, as mailbox does). The relay's alarm also reconciles a stale online status. `AGENT_VERSION` lives in a generated `agent-version.ts`: the browser cannot import `agent/VERSION?raw` (in dev `/agent/VERSION` is answered by the static file in `public/agent/`).
