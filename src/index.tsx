@@ -10,11 +10,15 @@ import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { emailHandlerOf, plugins } from '@/server/plugins'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { serverApiCors, serverApiMatcher } from '@/server/cors'
+import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
+import { adminRefusal } from '@/server/admin-access'
 import { PROJECT } from '@/app.config'
 import { mcpHttp } from '@/features/mcp/http'
 import { mcpEndpoint } from '@/features/mcp/transport'
+import { t } from '@/locale'
 export * from '@/durable-objects'
 
 const app = new Hono<Env>()
@@ -23,7 +27,7 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 // Paths other servers call (a plugin's `serverApi`): they sign their requests, so the browser and session checks
 // below skip them and each route checks its own credentials.
 const serverApis = plugins.active.flatMap(plugin => plugin.serverApi ? [plugin.serverApi] : [])
-const serverApiOf = (path: string) => serverApis.find(api => under(path, api.prefix))
+const serverApiOf = serverApiMatcher(serverApis)
 
 // Each enabled plugin's routes/api and routes/public files (src/server/routes.ts), registered below; 404s at the end.
 const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
@@ -34,21 +38,23 @@ const routeOf = routeAt(routes)
 // A route file that exports `upload` takes multipart/form-data writes up to its maxSize; every other write is JSON.
 const uploadOf = (c: Context<Env>) => c.req.method === 'GET' ? null : routeOf(c.req.method, c.req.path)?.upload ?? null
 
+app.use('/api/*', serverApiCors(serverApiOf))
+
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   if (c.req.method !== 'GET' && !serverApiOf(c.req.path)) {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) {
-      return c.json({ error: 'Permintaan harus berasal dari situs ini.' }, 403)
+      return c.json({ error: t('Permintaan harus berasal dari situs ini.') }, 403)
     }
     if (uploadOf(c)) {
-      if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) return c.json({ error: 'Gunakan multipart/form-data.' }, 415)
+      if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) return c.json({ error: t('Gunakan multipart/form-data.') }, 415)
     } else if (c.req.method !== 'DELETE' && !c.req.header('Content-Type')?.startsWith('application/json')) {
-      return c.json({ error: 'Gunakan application/json.' }, 415)
+      return c.json({ error: t('Gunakan application/json.') }, 415)
     }
   }
   await next()
 })
-const tooLarge = (c: Context<Env>) => c.json({ error: 'Konten terlalu besar.' }, 413)
+const tooLarge = (c: Context<Env>) => c.json({ error: t('Konten terlalu besar.') }, 413)
 const jsonLimit = bodyLimit({ maxSize: 512 * 1024, onError: tooLarge })
 const uploadLimits = new Map(routes.flatMap(route => route.upload ? [[route.upload.maxSize, bodyLimit({ maxSize: route.upload.maxSize, onError: tooLarge })] as const] : []))
 app.use('/api/*', (c, next) => {
@@ -57,15 +63,19 @@ app.use('/api/*', (c, next) => {
 })
 
 // Access by path: /api/auth/* is public (each action checks its own session), so is a route file that exports
-// `access = 'public'`; a plugin's serverApi checks its own credentials, /api/admin/** needs role admin, and every
+// `access = 'public'`; a plugin's serverApi checks its own credentials, /api/admin/** needs role admin and every plugin's `adminAccess`, and every
 // other API route needs a logged-in user. A plugin's routes/api/<path> answers at /api/<path>. Ownership of a record
 // is checked in features/<name>/server.ts, not here.
 app.use('/api/*', async (c, next) => {
   if (under(c.req.path, '/api/auth') || serverApiOf(c.req.path) || isPublic(c.req.method, c.req.path)) return next()
   const { user } = await database(c.env).authStatus(sessionToken(c))
-  if (!user) return c.json({ error: 'Silakan login.' }, 401)
-  if (user.must_change_password) return c.json({ error: 'Ganti kata sandi terlebih dahulu.' }, 403)
-  if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: 'Hanya admin.' }, 403)
+  if (!user) return c.json({ error: t('Silakan login.') }, 401)
+  if (user.must_change_password) return c.json({ error: t('Ganti kata sandi terlebih dahulu.') }, 403)
+  if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: t('Hanya admin.') }, 403)
+  if (under(c.req.path, '/api/admin')) {
+    const refusal = await adminRefusal(c.env, user, { method: c.req.method, path: c.req.path })
+    if (refusal) return c.json({ error: refusal }, 403)
+  }
   c.set('user', user)
   await next()
 })
@@ -89,6 +99,11 @@ for (const { method, path, handler } of routes) app.on(method, path, handler)
 
 
 const authScreen = (c: Context<Env>) => spaPage(c, <Script src="/src/ui/auth.tsx" />)
+const safeNext = (value: string | undefined) => value && /^\/(?![/\\])[^\\\s]*$/.test(value) ? value : null
+const safeReturn = (value: string | undefined) => {
+  const path = safeNext(value)
+  return path && !/^\/(login|setup|signup|password|recover)(\/|\?|$)/.test(path) ? path : null
+}
 
 // Account screens. Setup is the only screen until the first admin exists.
 app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
@@ -99,11 +114,11 @@ app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
   if (screen === 'recover') return c.env.ADMIN_RECOVERY_CODE ? authScreen(c) : c.notFound()
   const googleOnly = c.get('publicSettings')?.['auth.loginMode'] === 'google-only'
   if (screen === 'setup' || (screen === 'signup' && (googleOnly || !c.get('publicSettings')?.['auth.publicSignup']))) {
-    const next = c.req.query('next')
-    return c.redirect(next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? `/login?${new URLSearchParams({ next })}` : '/login')
+    const next = safeNext(c.req.query('next'))
+    return c.redirect(next ? `/login?${new URLSearchParams({ next })}` : '/login')
   }
   if (screen === 'password') return !user ? c.redirect('/login') : googleOnly && user.role !== 'admin' ? c.redirect('/app') : authScreen(c)
-  if (user) return c.redirect(user.must_change_password ? '/password' : applyFilter('auth.homeAfterLogin', '/app', user))
+  if (user) return c.redirect(user.must_change_password ? '/password' : safeReturn(c.req.query('next')) ?? applyFilter('auth.homeAfterLogin', '/app', user))
   return authScreen(c)
 })
 
@@ -112,7 +127,10 @@ for (const area of ['app', 'admin'] as const) {
   app.on('GET', [`/${area}`, `/${area}/*`], async (c) => {
     const { setup, user } = await database(c.env).authStatus(sessionToken(c))
     if (setup) return c.redirect('/setup')
-    if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
+    if (!user) {
+      const { pathname, search } = new URL(c.req.url)
+      return c.redirect(`/login?next=${encodeURIComponent(pathname + search)}`)
+    }
     if (user.must_change_password) return c.redirect('/password')
     if (area === 'admin' && user.role !== 'admin') return c.redirect('/app')
     return spaPage(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
@@ -137,14 +155,20 @@ app.onError((error, c) => {
   console.error(error)
   const api = serverApiOf(c.req.path)
   if (api?.error) return api.error(c)
-  return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
+  return c.json({ error: t('Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.') }, 500)
 })
 
 // Mail from Cloudflare Email Routing goes to the one enabled plugin with an `email` hook. Without one, the Worker
 // exports only `fetch`, as before.
 const email = emailHandlerOf(plugins.active)
 
+// A plugin's serverApi `rootPaths`: requests at those top-level paths reach the router under its prefix.
+const rootPaths = rootPathRewriter(
+  plugins.active.flatMap(plugin => plugin.serverApi ? [{ plugin: plugin.name, prefix: plugin.serverApi.prefix, rootPaths: plugin.serverApi.rootPaths ?? [] }] : []),
+  routes,
+)
+
 export default {
-  fetch: app.fetch,
+  fetch: withRootPaths(app.fetch, rootPaths),
   ...(email ? { email } : {}),
 } satisfies ExportedHandler<Cloudflare.Env>

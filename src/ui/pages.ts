@@ -6,6 +6,7 @@ import type { RouteObject } from 'react-router-dom'
 import type { ProjectConfig } from '@/server/plugin'
 import type { AuthUser } from '@/features/auth/contract'
 import Missing from '@/ui/Missing'
+import { t } from '@/locale'
 
 export type AreaName = 'app' | 'admin'
 
@@ -19,8 +20,15 @@ export type NavEntry = {
   /** The label on a button of the phone's bottom bar (`mobileNav`), when `label` is too long there ("Verifikasi" for "Verifikasi transfer"). Dropped when the project renames the entry. */
   shortLabel?: string
   visible?: (user: AuthUser) => boolean
+  /**
+   * The link the entry opens and is highlighted on, worked out for the signed-in user on every render: the page of the
+   * workspace being worked in (`/app/shop/3/orders`). `path` stays the entry's name in the project's `nav` options and
+   * `mobileNav`, and is the link while no user is known.
+   */
+  href?: (user: AuthUser) => string
 }
-export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
+/** `href` is where the entry links (its `href(user)`, else `path`); `path` names it. */
+export type NavItem = { path: string; href: string; label: string; icon: LucideIcon; group?: string; shortLabel?: string }
 /** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
 export type Command = {
   id: string
@@ -60,6 +68,13 @@ export type ClientPlugin = {
   search?: (query: string, area: AreaName) => Promise<SearchResult[]>
   header?: Partial<Record<AreaName, ComponentType>>
   /**
+   * Whether the signed-in user sees the sidebar entry at `path`, any plugin's and the starter's included (an entry's
+   * own `visible` speaks for that entry only): for staff permissions, beside `adminAccess` in plugin.ts. Every client
+   * that has it must agree. It hides the entry from the sidebar, the phone's bar, and the command palette; the page's
+   * API checks access itself. Called on render, after `session`.
+   */
+  navVisible?: (user: AuthUser, path: string) => boolean
+  /**
    * An entry of the account menu, above "Tema" ("Pasang aplikasi", say). `menu`: render a `DropdownMenuItem`; `drawer`
    * (the phone's "Lainnya", `mobileNav`): render a button with `className`. It may render nothing. It unmounts when the
    * menu closes, so it shows what follows a click outside itself (a toast, a page).
@@ -67,10 +82,27 @@ export type ClientPlugin = {
   account?: ComponentType<AccountItemProps>
   links?: NavLink[]
   /**
+   * A note on the admin Backup page, after the download form: what the file leaves out and how to keep it (files in
+   * R2, say). It renders its own block (an `Alert role="note"`); notes show in client order.
+   */
+  backupNote?: ComponentType
+  /**
    * Replaces an area's sidebar layout (a bottom navigation, a full-screen app). One enabled client at most per area.
    * The session check and its redirects still run first; the layout renders `outlet` where the area's pages go.
    */
   layout?: Partial<Record<AreaName, ComponentType<AreaLayoutProps>>>
+  /**
+   * Replaces the top of an area's sidebar (the brand link), for a workspace switcher (the organization or outlet the user
+   * works in). It receives the starter's brand link to keep or wrap. One enabled client at most per area; combined
+   * areas use the `app` one on every page.
+   */
+  sidebarHeader?: Partial<Record<AreaName, ComponentType<SidebarHeaderProps>>>
+  /**
+   * Pages for one task at a time (a cashier's screen), by path: while one is open the sidebar shows folded (the user
+   * may still open it; their own choice comes back on leaving) and the top bar keeps only the `header` slots, without
+   * the breadcrumb and the search button (the palette's shortcut still works). Combined areas use `app`.
+   */
+  focus?: Partial<Record<AreaName, (pathname: string) => boolean>>
   /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
   start?: (area: AreaName) => void
   /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
@@ -133,20 +165,23 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
 
 /**
  * Sidebar entries of one area: enabled plugins' entries, without `nav.hide` and (given `user`) without those whose
- * `visible` refuses the user, labels from `nav.rename`, groups from `nav.group`, ordered by `nav.order` (paths listed there come first, in that
+ * `visible` or a client's `navVisible` refuses the user, labels from `nav.rename`, groups from `nav.group`, ordered by `nav.order` (paths listed there come first, in that
  * order), then by each entry's `order`. Pure, for tests.
  */
 export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig, user?: AuthUser): NavItem[] {
   const { hide = [], rename = {}, group: regroup = {}, order = [] } = project.nav ?? {}
   const rank = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length)
-  return enabledClients(modules, project)
+  const clients = enabledClients(modules, project)
+  return clients
     .flatMap(client => client.nav ?? [])
-    .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
+    .filter(entry => entry.area === area && !hide.includes(entry.path)
+      && (!user || ((entry.visible?.(user) ?? true) && clients.every(client => client.navVisible?.(user, entry.path) ?? true))))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
-    .map(({ path, label, icon, group: own, shortLabel }) => {
+    .map(({ path, href: live, label, icon, group: own, shortLabel }) => {
       const group = regroup[path] ?? own
       const short = rename[path] === undefined ? shortLabel : undefined
-      return { path, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
+      const href = live && user ? live(user) : path
+      return { path, href, label: rename[path] ?? label, icon, ...(group ? { group } : {}), ...(short ? { shortLabel: short } : {}) }
     })
 }
 
@@ -162,6 +197,23 @@ export type AreaLayoutProps = {
   logout: () => Promise<boolean>
   /** The current page of the area. */
   outlet: ReactNode
+}
+
+/** What a client's `sidebarHeader` receives: the signed-in user and the starter's brand link (logo or name, linking home). */
+export type SidebarHeaderProps = { user: AuthUser; brand: ReactNode }
+
+/** The component that replaces the top of an area's sidebar, or null for the brand link. Throws when two enabled clients set one. Pure, for tests. */
+export function sidebarHeader(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType<SidebarHeaderProps> | null {
+  const name: AreaName = project.areas === 'combined' ? 'app' : area
+  const found = enabledClients(modules, project).flatMap(client => client.sidebarHeader?.[name] ?? [])
+  if (found.length > 1) throw new Error(`Two clients replace the sidebar header of /${name}. Disable one of the plugins.`)
+  return found[0] ?? null
+}
+
+/** True when an enabled client marks `pathname` as a focus page (`focus` in its client.ts). Pure, for tests. */
+export function focusPage(area: AreaName, pathname: string, modules: ClientModules, project: ProjectConfig): boolean {
+  const name: AreaName = project.areas === 'combined' ? 'app' : area
+  return enabledClients(modules, project).some(client => client.focus?.[name]?.(pathname) ?? false)
 }
 
 /** The layout that replaces an area's sidebar layout, or null for the default. Throws when two enabled clients set one. Pure, for tests. */
@@ -193,8 +245,8 @@ export function mobileNavSplit(groups: NavGroup[], primary: readonly string[]): 
  */
 export function navGroups(area: AreaName, user: AuthUser, modules: ClientModules, project: ProjectConfig): NavGroup[] {
   const lists: [NavItem[], string][] = project.areas === 'combined'
-    ? [[navItems('app', modules, project, user), 'Menu'], ...(user.role === 'admin' ? [[navItems('admin', modules, project, user), 'Pengelolaan'] as [NavItem[], string]] : [])]
-    : [[navItems(area, modules, project, user), 'Menu']]
+    ? [[navItems('app', modules, project, user), t('Menu')], ...(user.role === 'admin' ? [[navItems('admin', modules, project, user), t('Pengelolaan')] as [NavItem[], string]] : [])]
+    : [[navItems(area, modules, project, user), t('Menu')]]
   const groups = new Map<string, NavItem[]>()
   for (const [items, fallback] of lists) {
     for (const item of items) {
@@ -203,6 +255,14 @@ export function navGroups(area: AreaName, user: AuthUser, modules: ClientModules
     }
   }
   return [...groups].map(([label, items]) => ({ label, items }))
+}
+
+/**
+ * The account menu's link to the other area: none when the areas are combined, or when `nav.hide` names its path (a
+ * project whose admins have nothing to do in /app). Pure, for tests.
+ */
+export function areaLink<T extends { href: string }>(link: T | null | undefined, project: ProjectConfig): T | null {
+  return !link || project.areas === 'combined' || project.nav?.hide?.includes(link.href) ? null : link
 }
 
 /** The components for the right end of an area's top bar. Pure, for tests. */

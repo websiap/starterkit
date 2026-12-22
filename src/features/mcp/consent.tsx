@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx'
-import { APP_NAME } from '@/app.config'
+import { APP_NAME, you } from '@/app.config'
 import type { ConsentLine } from '@/server/tools'
+import { LANG, t } from '@/locale'
 
 // The two pages of /oauth/authorize: the consent and a plain notice. Server-rendered outside the SPA, with no token in
 // the page (the form carries only the one-time nonce of this consent) and no request to another site (system fonts).
@@ -31,11 +32,11 @@ a{color:#296c4e}
 @media (min-width:30rem){form{flex-direction:row;justify-content:flex-end}}
 @media (prefers-color-scheme:dark){body{background:#121513;color:#e7ece4}main{background:#1a1f1c;border-color:#2a322d}.muted,dt{color:#9aa896}li{background:#222a25}li.write{background:#2e261a;border-left-color:#e0a35a}button{background:transparent;color:#5fb988;border-color:#5fb988}button[value=approve]{background:#5fb988;color:#121513}a{color:#5fb988}}`
 
-const script = `document.addEventListener('submit',function(e){var f=e.target;if(f.dataset.sent){e.preventDefault();return}f.dataset.sent='1';f.setAttribute('aria-busy','true');if(e.submitter)e.submitter.textContent='Memproses…'})`
+const script = `document.addEventListener('submit',function(e){var f=e.target;if(f.dataset.sent){e.preventDefault();return}f.dataset.sent='1';f.setAttribute('aria-busy','true');if(e.submitter)e.submitter.textContent=${JSON.stringify(t('Memproses…'))}})`
 
 function Frame({ title, children }: { title: string; children: Child }) {
   return (
-    <html lang="id">
+    <html lang={LANG}>
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -54,19 +55,19 @@ export type ConsentProps = { nonce: string; client: string; redirectOrigin: stri
 
 export function ConsentPage({ nonce, client, redirectOrigin, lines, account }: ConsentProps) {
   return (
-    <Frame title="Izinkan akses">
-      <h1>Izinkan {client} memakai akun Anda?</h1>
+    <Frame title={t('Izinkan akses')}>
+      <h1>{you('Izinkan {client} memakai akun Anda?', 'Izinkan {client} memakai akunmu?', { client })}</h1>
       <dl>
-        <dt>Kembali ke</dt><dd class="origin">{redirectOrigin}</dd>
-        <dt>Akun</dt><dd>{account} di {APP_NAME}</dd>
+        <dt>{t('Kembali ke')}</dt><dd class="origin">{redirectOrigin}</dd>
+        <dt>{t('Akun')}</dt><dd>{t('{account} di {app}', { account, app: APP_NAME })}</dd>
       </dl>
-      <h2>Yang bisa dilakukan aplikasi ini</h2>
+      <h2>{t('Yang bisa dilakukan aplikasi ini')}</h2>
       <ul>{lines.map(line => <li class={line.scope === 'mcp:write' ? 'write' : undefined}>{line.text}</li>)}</ul>
-      <p class="muted">Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di <a href="/app/mcp">Koneksi MCP</a>.</p>
+      <p class="muted">{you('Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di', 'Hak akses akunmu tetap berlaku. Kamu bisa mencabut akses kapan saja di')} <a href="/app/mcp">{t('Koneksi MCP')}</a>.</p>
       <form method="post" action="/oauth/authorize">
         <input type="hidden" name="nonce" value={nonce} />
-        <button type="submit" name="decision" value="deny">Tolak</button>
-        <button type="submit" name="decision" value="approve">Izinkan</button>
+        <button type="submit" name="decision" value="deny">{t('Tolak')}</button>
+        <button type="submit" name="decision" value="approve">{t('Izinkan')}</button>
       </form>
     </Frame>
   )

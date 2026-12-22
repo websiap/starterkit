@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 /**
  * The record a page shows in its drawer, kept in the page URL (`?view=<id>`): a reload, Back, or a shared link opens
@@ -71,27 +72,27 @@ export function DetailDrawer({ open, onOpenChange, title, subtitle, status, acti
     <Skeleton className="h-4 w-3/4" />
   </div> : error ? <div className="flex flex-col items-center gap-3 p-10 text-center text-sm">
     <p className="text-muted-foreground">{error}</p>
-    {onRetry && <Button variant="outline" size="sm" onClick={onRetry}><RotateCw />Coba lagi</Button>}
+    {onRetry && <Button variant="outline" size="sm" onClick={onRetry}><RotateCw />{t('Coba lagi')}</Button>}
   </div> : tabs?.length ? <Tabs value={current} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
     <div className="border-b px-4 pb-2">
       <TabsList className="max-w-full justify-start overflow-x-auto">{tabs.map((item) => <TabsTrigger key={item.id} value={item.id} className="flex-none">{item.label}</TabsTrigger>)}</TabsList>
     </div>
-    {tabs.map((item) => <TabsContent key={item.id} value={item.id} className="min-h-0 overflow-y-auto p-4">{item.content}</TabsContent>)}
-  </Tabs> : <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+    {tabs.map((item) => <TabsContent key={item.id} value={item.id} className="min-h-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{item.content}</TabsContent>)}
+  </Tabs> : <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent onKeyDown={onKeyDown} className={cn('w-full max-w-none gap-0 p-0', wide ? 'sm:max-w-3xl' : 'sm:max-w-2xl')}>
-      <SheetHeader className="gap-2 border-b pr-12">
+      <SheetHeader className="gap-2 border-b pr-14">
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle className="min-w-0 truncate text-lg">{loading ? <Skeleton className="h-6 w-40" /> : title}</SheetTitle>
           {!loading && status}
         </div>
-        {subtitle && !loading ? <SheetDescription>{subtitle}</SheetDescription> : <SheetDescription className="sr-only">Detail</SheetDescription>}
+        {subtitle && !loading ? <SheetDescription>{subtitle}</SheetDescription> : <SheetDescription className="sr-only">{t('Detail')}</SheetDescription>}
         {(actions || onPrevious || onNext) && <div className="flex flex-wrap items-center gap-2 pt-1">
           {!loading && !error && actions}
           {(onPrevious || onNext) && <div className="ml-auto flex gap-1">
-            <Button variant="ghost" size="icon" aria-label="Sebelumnya (K)" disabled={!onPrevious} onClick={onPrevious}><ChevronUp /></Button>
-            <Button variant="ghost" size="icon" aria-label="Berikutnya (J)" disabled={!onNext} onClick={onNext}><ChevronDown /></Button>
+            <Button variant="ghost" size="icon" aria-label={t('Sebelumnya (K)')} disabled={!onPrevious} onClick={onPrevious}><ChevronUp /></Button>
+            <Button variant="ghost" size="icon" aria-label={t('Berikutnya (J)')} disabled={!onNext} onClick={onNext}><ChevronDown /></Button>
           </div>}
         </div>}
       </SheetHeader>

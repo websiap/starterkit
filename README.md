@@ -10,11 +10,11 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 - **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
 - **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
 
-UI text and API error messages are in Indonesian. Code and docs are in English.
+UI text and API error messages are in Indonesian, or in Malay (Malaysia) with `locale: 'ms-MY'` in a project ([Language](#language)). Code and docs are in English.
 
-Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
+Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it). The steps of a project (start it, write its spec, prototype, plan, build a plugin, hand off, sync, release) are agent skills in `.agents/skills/websiap-*/SKILL.md`; see [Agent skills](#agent-skills).
 
-Use-case branches are built on this starter:
+A project lives on a `usecase/*` branch of this repository or in a repository of its own; `bun run new-project` makes either (see [Start a new project](#start-a-new-project) and [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)). Some of the branches:
 
 - `usecase/absensi`: employee attendance (check in and out inside a work location).
 - `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
@@ -52,6 +52,12 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 | `bun run auth:recovery-code` | Store a one-time recovery code as the Worker's `ADMIN_RECOVERY_CODE` and print the `/recover` link (see [Admin recovery](#admin-recovery)). |
+| `bun run new-project --branch <worker-name>` | Start a project on a `usecase/*` branch, in its own worktree (see [Start a new project](#start-a-new-project)). |
+| `bun run new-project <folder> <worker-name>` | Start a project in its own repository (see [Start a new project](#start-a-new-project)). |
+| `bun run init-project <worker-name>` | Name a project's Worker and Durable Object class; `--check` verifies the names and that no starter file is edited. |
+| `bun run sync-upstream` | In a project: merge the starter, then check, typecheck, and test (see [Keep a project up to date](#keep-a-project-up-to-date)). `sync-main` is the same script. |
+| `bun run check-branches` | In the starter: merge the current commit into a copy of every `usecase/*` branch and check each. |
+| `bun run release` | Tag releases of `usecase/*` branches for the web installer (see [Releases for the web installer](#releases-for-the-web-installer)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
 
@@ -88,6 +94,7 @@ src/
     home/                    The public home, /app home, and /admin dashboard; a project may disable it
     notes/                   The example feature; a project may disable it
     brand/                   Logo, icon, and installable app (see Logo and app); a project may disable it
+    mail/                    Outgoing email over the project's SMTP server, with an outbox (see Email (SMTP)); a project may disable it
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
@@ -100,6 +107,7 @@ src/
     app/  admin/             React pages for /app or /admin
     public/                  Hono JSX views for public pages
     *.test.ts                The plugin's tests
+  locale/                    t(): the starter's text in the project's language (ms-MY.ts: the Malay catalog)
   ui/                        Shared React code for both SPAs
     Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
     pages.ts                 SPA pages and sidebar entries collected from the plugins
@@ -115,7 +123,7 @@ src/
     FormPage.tsx             A full-page form with a sticky action bar (Simpan + menu, Simpan draf), Ctrl/⌘+Enter, unsaved guard
     line-editor/             LineEditor: editable rows (journal lines, invoice items) with keyboard moves, paste, cards on a phone
     Combobox.tsx             Searchable picker with async search and "+ Buat «text»"
-    NumberInput.tsx          Integer field shown in Indonesian notation (number.ts: formatNumber, parseNumber on scaled integers)
+    NumberInput.tsx          Integer field shown in the locale's notation, 1.234,5 or 1,234.5 (number.ts: formatNumber, parseNumber on scaled integers)
     PeriodPicker.tsx         Date range with presets that follow a fiscal year (period.ts: presetRange, todayIn, formatRange)
     ReportTable.tsx          Financial statement table: nested groups, totals, clickable amounts (reportCells for copying)
     paste/                   parsePaste/toTsv (cells from Excel or Google Sheets) and PasteImport, an import by pasting
@@ -145,7 +153,7 @@ All three kinds of routes are file-based, inside a plugin: `src/features/<name>/
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
-**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, regroups, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
+**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts` (an entry's `href(user)` links it to the page of the workspace being worked in); a project reorders, renames, regroups, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
 
 **A plugin's own client page** (an onboarding screen, say) is a public route that returns `spaPage(c, <Script src="/src/features/<name>/entry.tsx" />)` from `src/server/spa.tsx`. Write the `<Script>` literally: the build finds client entries by scanning for it.
 
@@ -158,6 +166,7 @@ Enforced in one middleware in `src/index.tsx`:
 | `/api/auth/*` | Public. Each action checks its own session where needed. |
 | A route file exporting `access = 'public'` | Public (not under `/api/admin`). Writes still need the same Origin and a JSON body. |
 | A plugin's `serverApi` prefix (`/api/v1/external`, say) | Called by other servers: no Origin, JSON, or session check. Each route checks its own credentials (a signature). |
+| A plugin's serverApi `rootPaths` (`identity`, `api/sync`: `/identity/...`, `/api/sync`) | Served as `<prefix>/<path>`, with the prefix's rules, for clients that call fixed paths at the root of a server. A path another plugin uses stays with it. |
 | `/api/admin/**` | Logged in, password changed, role `admin`. |
 | Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
 | `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
@@ -216,15 +225,28 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - Bindings that only exist on Cloudflare (Workers AI, Vectorize) are not reached in `dev`, `preview`, or tests: using one fails. `CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev` reaches the real ones (it needs `wrangler login` and spends the account's usage).
 - Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`starter-Db` in the starter). Delete that folder to start over.
 
+## Why Durable Object SQLite (instead of D1)
+
+This starter stores data in one SQLite-backed Durable Object (`Db`) instead of Cloudflare D1, external Postgres, or a VPS:
+
+- **Free-plan account scale:** Cloudflare's Free plan caps **D1 at 10 databases per account** (500 MB max per DB). SQLite-backed **Durable Objects allow up to 100 classes per account** (each with **unlimited** SQLite objects, up to 10 GB per object, within the 5 GB account storage limit) — so one Free Cloudflare account can host dozens of independent apps, or shard one app across unlimited tenants.
+- **Zero-staleness in-memory cache:** Because the singleton `Db` Durable Object holds both the SQLite database and JavaScript memory in the same process, read-mostly data (settings, catalogs, curated lists) can be cached in DO memory (`WeakMap<SqlStorage, ...>`) and invalidated synchronously on every write — cutting SQLite rows read by 95–99% with no Redis/KV and zero stale reads.
+- **Synchronous transactions without race conditions:** `storage.transactionSync(...)` runs single-threaded in-process (<1 ms query latency), so stock checks, ticket holds, unique transfer codes, and order creation cannot race — something D1's non-interactive `batch()` cannot express with JavaScript logic in the middle.
+- **All-in-one runtime:** WebSocket Hibernation (real-time updates) and Durable Alarms (order expiry, mail outbox, daily rollups) live in the same Durable Object with no extra bindings.
+- **One-click, zero-ops deploy:** Deploying an app requires only one Worker — no separate D1 database provisioning or UUIDs in `wrangler.jsonc`, no idle auto-pausing, and consistent single-file backups via `WriteLock`.
+
+**Trade-offs to keep in mind:** a single Durable Object is single-threaded and single-region, Free-plan writes cap at 100k rows written/day (5M rows read/day), and the database is not directly accessible via external SQL clients. This makes it ideal for one-organization-per-Worker apps and Free-plan hosting; write-heavy analytics or global multi-region single-DB workloads should shard per tenant or use another store.
+
 ## Authentication
 
 - **Password accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No public password reset.
+- **PIN for members** (optional): with `memberPin: 6` in `src/project/config.ts`, members sign in with a PIN of exactly that many digits and admins keep a password. `/login` asks for the PIN with a number keyboard and links to `/login?admin=1` for admins. Changing a role asks for a new password or PIN in the same step, so a PIN never opens an admin account.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
 - **Setup code** (optional): when the Worker has a secret `SETUP_CODE`, `/setup` asks for it and a wrong code counts as a failed attempt. The web installer sets it and opens `/setup#setup=<code>`; the page takes the code out of the address bar. Without the secret nothing changes. It is not in `.dev.vars.example`, so dev and tests never ask for it.
-- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
+- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. An admin may also give each account a display name, there or later (**Ubah nama**); its owner can change it on their profile. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
-- **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
+- **Rate limit**: in a 15-minute window, 5 login or registration attempts per client, and 50 failed logins per username from all clients together (so failures from elsewhere cannot lock the owner out); with `memberPin`, 10 per username, since a PIN has few values. A client is its IP address; an IPv6 client is its whole /64 network. A successful login clears the counters. Stored in the database.
 
 ### Google login (optional)
 
@@ -288,6 +310,22 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recove
 ```
 
 A project that signs in by email sets `ADMIN_EMAIL` instead of `ADMIN_USERNAME`. This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
+
+## Language
+
+The starter's own screens, API errors, and emails are in Indonesian. A project for Malaysia gets them in Malay:
+
+```ts
+// src/project/config.ts
+export default { appName: 'Nicostore', locale: 'ms-MY' } satisfies ProjectConfig
+```
+
+- `locale` is fixed at build time (restart `bun run dev` after changing it). It also sets `<html lang>`, the dates, and the number notation (`1,234.50` instead of `1.234,50`, also in `NumberInput`). There is no language switcher. The time zone and the currency do not follow it.
+- In the starter's source, the Indonesian text is the key: `t('Simpan')` from `@/locale`, `t('Hapus {name}?', { name })` with a variable, `rich(...)` (`src/ui/rich.tsx`) with an element inside the sentence. The Malay is in `src/locale/ms-MY.ts`; a build without it does not carry the file.
+- `tests/locale.test.ts` fails when a text has no Malay, when a translation is no longer used, and when common Indonesian words appear outside `t`. Tests always run in Indonesian, also in a project with another locale.
+- A project writes its own text directly in its language, without `t`.
+
+Why it works this way: `docs/decisions/0004-build-time-locale.md`.
 
 ## Settings
 
@@ -377,6 +415,7 @@ Pass `this.env` from the `Db` method into your feature function, as `register` g
 - **Write-only.** No route, listing, or form ever receives the value, only whether it is set. A secret cannot be `public` (a type error).
 - **Encrypted** in the database with AES-256-GCM. The key is the Worker secret `SETTINGS_KEY` (64 hex characters; `bun run dev` and `bun run deploy` create it). If it is lost, the saved secrets become unreadable: enter them again in `/admin/settings`. If it is missing or malformed, saving a secret is refused and `getSecret` throws; other settings keep working.
 - **`env`**: when that environment variable is set, it wins and the form shows the secret as "Diatur lewat environment" and locked.
+- **`clearOn`**: keys of the settings the secret belongs to (`'mail.password'` has `clearOn: ['mail.host', 'mail.username']`). A save that changes one of their values (a reset to the default counts) without setting the secret too deletes the saved secret, so it never goes to a server it was not meant for. The form says so before saving.
 
 ### Project overrides
 
@@ -446,6 +485,30 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`: the class's own by hand, each plugin's from its `read`/`write` wrappers. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
 - Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
 
+## Email (SMTP)
+
+The `mail` plugin sends email through the project's own SMTP server, set by an admin in `/admin/settings` > Email (SMTP): host, port, TLS or STARTTLS, user, password (a [secret](#secrets), deleted when the host or user changes), sender address and name. "Kirim email tes" sends one message with the saved settings and shows the server's answer. Mail is off until it is turned on and the host, sender, and password are saved.
+
+Send mail from a feature through the outbox (`features/mail/server.ts`):
+
+```ts
+import { enqueueMail, mailEnabled } from '@/features/mail/server'
+
+// In server.ts, inside the transaction that writes the data the mail is about:
+if (mailEnabled(sql)) enqueueMail(sql, { to, subject, text, html, ref: `myfeature:invite:${id}` })
+```
+
+```ts
+// In the route, after the write: deliver without making the answer wait.
+c.executionCtx.waitUntil(database(c.env).mailDeliver())
+```
+
+- **Together or not at all.** `enqueueMail` writes a row to `mail_outbox` in the caller's transaction, so the data and its mail are saved together. `mailDeliver` claims due mail under the backup lock, talks to the server outside it, and records the result under the lock again.
+- **Retries.** A temporary failure (4xx, no connection, sign-in refused) is tried again after 1 min, 5 min, 30 min, 2 h, and 6 h, then marked failed; a 5xx refusal of a message fails it at once. Settings that are incomplete or a password that cannot be read leave mail waiting, without counting a try. `mailStatus(sql, ref)` gives the latest status for a UI.
+- **No alarm of its own**: a project has at most one `alarm` hook. Retries happen at the next `mailDeliver`; a project that has an alarm calls `deliverDue(ctx)` from it and schedules itself at `nextMailDue(sql)` too.
+- **Not in backups** (`rowlessTables`): bodies can hold one-time links. A restore drops unsent mail. Sent and failed mail keeps only its metadata, for 30 days.
+- **The server**: Cloudflare blocks port 25, so use 465 (TLS) or 587 (STARTTLS). Connections come from Cloudflare's addresses, which change: the server must accept them with AUTH, not an IP allowlist, and present a valid TLS certificate. SPF, DKIM, and DMARC for the sender's domain are set on the mail server's side.
+
 ## MCP (AI apps)
 
 An admin can let AI apps such as Claude and ChatGPT use accounts of this site through the Model Context Protocol. It is off by default. The user approves each connection on a consent page; the app then acts as that user, with that user's rights, and nothing more. Spec, choices and evidence: [docs/mcp/SPEC.md](docs/mcp/SPEC.md) and [docs/mcp/PLAN.md](docs/mcp/PLAN.md).
@@ -455,7 +518,9 @@ An admin can let AI apps such as Claude and ChatGPT use accounts of this site th
 1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. **Yang boleh memakai MCP** keeps it to admins only (members then see a refusal at consent and no sidebar entry). The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
 2. A user opens the AI app, adds the address as a connector, and approves on the consent page. **Koneksi MCP** in the sidebar (`/app/mcp`) lists their connections and revokes any of them.
 
-Clients: **Claude** and **ChatGPT** (fixed presets, each pinned to its published client ID and exact redirect URI; no client is trusted until an admin selects it), **Gemini** (registers itself: `POST /oauth/register` answers only while an admin has allowed Gemini, stores nothing, and accepts only Google's OAuth relay redirect addresses) and **MCP Inspector** (development only, loopback URL only). The server never fetches a client's metadata. Protocol: revision 2025-11-25 only, plain JSON over `POST /mcp`, stateless; the OAuth server is authorization code with PKCE (`/oauth/*` and two `/.well-known/*` documents). Claude and ChatGPT presets are **not verified against the real clients yet**; see the PLAN log.
+Clients: **Claude** and **ChatGPT** (pinned client identifiers and callbacks), **Gemini** (restricted registration for Google's OAuth relay), **Coding agent** (native OAuth registration and pinned Claude Code/Codex metadata), and **MCP Inspector** (development only). Each must be enabled by an admin. Coding agents can register supported localhost callbacks with changing ports; the server does not fetch external client metadata. Protocol: JSON over `POST /mcp`, stateless, MCP 2025-11-25 with SDK-negotiated older revisions; OAuth authorization code with PKCE. See the PLAN log for actual client verification.
+
+To connect a coding agent, enable **Coding agent** and configure its Streamable HTTP server URL (`<base URL>/mcp`). Complete the browser approval if it supports OAuth. For agents that do not, open **Koneksi MCP**, choose read-only or read and write, and click **Buat token**. Copy the token when it is displayed (only once). Configure the client to send `Authorization: Bearer <token>` with every MCP request. Store the value as a local secret, never in shared project configuration. The token expires after 30 days, cannot be refreshed, and can be revoked from the same page.
 
 To try it locally with the MCP Inspector (2.x): enable the `inspector` preset with the base URL `http://localhost:5173`, then give the Inspector a static client, because it cannot register itself here. Put `{ "mcpServers": { "local": { "type": "streamable-http", "url": "http://localhost:5173/mcp", "oauth": { "clientId": "mcp-inspector-dev", "scopes": "mcp:read mcp:write" } } } }` in a file and run `MCP_INSPECTOR_SECRET_STORE=memory npx @modelcontextprotocol/inspector --web --catalog <file>` (the `memory` setting matters on a machine without an OS keychain, where the Inspector would otherwise lose its tokens). Open the URL it prints in a browser signed in to the app, connect, and approve.
 
@@ -474,7 +539,7 @@ Browser only, never a tool: passwords and sessions, account and role changes, se
 
 ### Limits
 
-Access token 15 minutes, refresh token rotated on each use (reusing an old one ends the grant), a grant idle for 7 days or older than 30 days ends, at most 10 connections per user, 60 calls a minute per user, 30 OAuth requests a minute per IP address, a request body up to 128 KiB, one JSON-RPC message per request (a batch is refused), a result up to 1 MiB (larger is a tool error asking for less data). Calls log one Worker line (tool, user, grant, outcome, time) and never arguments, results or tokens.
+OAuth access token 15 minutes, refresh token rotated on each use (reusing an old one ends the grant), a grant idle for 7 days or older than 30 days ends. Manual tokens expire after 30 days without refresh. At most 10 connections per user, 60 calls a minute per user, 30 OAuth requests a minute per IP address, a request body up to 128 KiB, one JSON-RPC message per request (a batch is refused), a result up to 1 MiB (larger is a tool error asking for less data). Calls log one Worker line (tool, user, grant, outcome, time) and never arguments, results or tokens.
 
 ### Tools for a feature
 
@@ -540,17 +605,44 @@ git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
 
 A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`. A project that binds a Vectorize index describes it there too, since `wrangler.jsonc` cannot: `"vectorize": [{ "binding": "VECTORS", "dimensions": 1024, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }]`. The release refuses a binding without exactly one description, and `release.json` carries them for the installer, which creates one index per installation.
 
+A project in its own repository tags its releases `v<version>` (no installer package: `release.yml` builds only `<usecase>/v<version>` tags of this repository). The `websiap-release` skill covers both.
+
 `GET /api/version` is public and uncached: `{ usecase, version, commit, migrations }`. A dev build reports `0.0.0-dev`. `migrations` are the build's migration names in order; an upgrade must ship every one of them.
 
 ## Start a new project
 
-1. Start a branch from `main` (`git switch -c usecase/my-app main`), so you can merge later starter changes (see [Keep a project up to date](#keep-a-project-up-to-date)). A copy (`bunx degit <owner>/<repo> my-app`) works too, but loses that.
+First pick where it lives; both keep the starter's history, so later starter changes merge (the comparison: [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)):
+
+- **A `usecase/*` branch of this repository**: your own products and apps for the installer catalog. Starter changes are checked and merged into it automatically. Anyone who can read this repository can read it.
+- **A repository of its own**: client projects, and anything private or with its own access list. Starter changes arrive as a weekly pull request; there is no installer package.
+
+**A branch**, from any checkout of the starter:
+
+```bash
+bun run new-project --branch my-app --app-name "My App"
+```
+
+It fetches `origin`, makes `usecase/my-app` from `origin/main` in a new worktree next to the main checkout (`../<main checkout>-my-app`), installs, names the project (`init-project`, step 3 below), copies `templates/project/` into `AGENTS.project.md` and `docs/my-app/` (spec, plan, handoff, phases, prototypes), checks, runs the tests, and makes the first commit. It does not push: `git push -u origin usecase/my-app` does, and from then on GitHub Actions keeps the branch up to date.
+
+**A repository of its own**, from a checkout of the starter:
+
+```bash
+bun run new-project ../my-app my-app --app-name "My App" --origin git@github.com:<owner>/my-app.git
+```
+
+It clones the starter's `main` into `../my-app` (which must not exist) with the starter as the remote `upstream`, then does the same steps and makes the first commit on `main`. With `--origin` it adds the project's own empty repository as `origin` and pushes. `--from` clones another starter (a URL or a path). The new repository syncs from the starter with `bun run sync-upstream` and a weekly workflow (see [Keep a project up to date](#keep-a-project-up-to-date)).
+
+Then, for both, follow steps 2 and 4 to 6.
+
+A copy without history (`bunx degit <owner>/<repo> my-app`) works, but can never merge the starter again.
+
+1. Make the project with `bun run new-project` (above); it also does step 3.
 2. For another starting site title or other defaults, add `src/project/settings.overrides.ts` (see [Settings](#settings)).
 3. Name the project, **before the first deploy**:
    ```bash
    bun run init-project my-app --app-name "My App"
    ```
-   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree and, on a project branch, that no file from `main` is edited (see [Change the starter from a project](#change-the-starter-from-a-project)). Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
+   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on the starter's own `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree and, in a project, that no file from the starter is edited (see [Change the starter from a project](#change-the-starter-from-a-project)). Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
 4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production. Tests give every key a fixed value, so a new secret needs no test setup. Declare its type in `src/project/env.d.ts`:
 
    ```ts
@@ -569,6 +661,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
+| The language of the starter's screens, errors, and emails | `locale: 'ms-MY'` in `src/project/config.ts` ([Language](#language)) |
 | Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
@@ -576,14 +669,19 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
+| A workspace switcher at the top of the sidebar (organization, outlet) | `sidebarHeader` in a plugin's `client.ts` (it receives the brand link to keep) |
+| A note on the Backup page (uploaded files are not in the file) | `backupNote` in a plugin's `client.ts` |
+| A page for one task at a time (a cashier's screen): sidebar folded, no breadcrumb or search button | `focus` in a plugin's `client.ts` (a test on the path) |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
+| What each admin may do (staff permissions) | `adminAccess` in the plugin's `plugin.ts` refuses API requests; `navVisible` in its `client.ts` hides sidebar entries |
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
 | Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
-| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
+| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, a PIN for members (`memberPin`), the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
+| The text of the first account's screen (`/setup`) and the login's "Lupa kata sandi?" line, for an app used by its owner alone | `authScreens` in `src/project/config.ts` |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 
@@ -620,17 +718,25 @@ The loading screen reads `--spa-loading-bg`, `-text`, `-track`, `-accent`, each 
 
 If none of these covers what the project needs, add a filter or slot on `main` first (default: the old behaviour), then `bun run sync-main` on the project branch.
 
-The rule is checked. On a project branch (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from `main` was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with `origin/main`, uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
+The rule is checked. In a project (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from the starter was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with the starter (`upstream/main` in a project repository, `origin/main` on a branch), uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
 
 ## Keep a project up to date
 
-After a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
+**A project in its own repository** merges the starter's `main` from the remote `upstream`. `.github/workflows/sync-upstream.yml` does it every Monday (and from the Actions tab): it runs `bun run sync-upstream`, then opens a pull request from a `sync-upstream/<starter commit>` branch when every check passed, or an issue with the log when the merge conflicts or a check fails. CI does not start by itself on a pull request opened by the workflow's token (the job already ran the same checks); close and reopen it to run CI. A repository variable `STARTER_URL` names another starter than `https://github.com/websiap/starterkit.git`. By hand, on `main` with no uncommitted changes:
+
+```bash
+bun run sync-upstream        # fetches and merges upstream/main
+```
+
+The rest of this section holds for both: the script, its checks, and how to resolve a conflict are the same.
+
+**A `usecase/*` branch of this repository**: after a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
 
 ```bash
 bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
 ```
 
-It merges, installs dependencies, then checks the project names and core edits (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
+`sync-main` and `sync-upstream` are one script: it finds the starter itself (`upstream/main` when the repository has an `upstream` remote, else `origin/main`; `scripts/lib/upstream.ts`). Before it merges, it checks that the ref is the starter (its Worker is named `starter`): a fresh `git clone` of a project has no `upstream` remote, and its `origin/main` is the project itself. Add the remote once per clone: `git remote add upstream https://github.com/websiap/starterkit.git`. `init-project --check` refuses the same ref. It merges, installs dependencies, then checks the project names and core edits (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
 
 Before pushing a change to `main`, see what it does to every project:
 
@@ -642,6 +748,30 @@ bun run check-branches usecase/resto   # some of them
 For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
 
 GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
+
+## Agent skills
+
+The steps of building a project are written once as agent skills, so any coding agent follows the same workflow. Each is a folder `.agents/skills/websiap-<step>/` with a `SKILL.md` (the open Agent Skills format: a `name` and a `description` the agent matches against the request, then the instructions). In a project they arrive with the starter and stay in step through `sync-upstream`.
+
+| Skill | Use it to |
+| --- | --- |
+| `websiap-new-project` | start a project, on a `usecase/*` branch or in its own repository (`bun run new-project`) |
+| `websiap-spec` | write and change `docs/<project>/SPEC.md`, the requirements and acceptance checks |
+| `websiap-prototype` | build clickable HTML screens in `docs/<project>/prototypes/` before the build |
+| `websiap-plan` | turn the spec into `docs/<project>/PLAN.md`, phases with exit criteria |
+| `websiap-add-plugin` | build a feature as a plugin in `src/features/<name>/` |
+| `websiap-handoff` | rewrite `docs/<project>/HANDOFF.md` at the end of a session |
+| `websiap-sync-upstream` | merge the starter and resolve conflicts the project's way |
+| `websiap-release` | tag a release |
+
+The documents they fill start from `templates/project/`, which `new-project` copies. Agents find the skills here:
+
+| Agent | Reads |
+| --- | --- |
+| Codex, Gemini CLI, opencode, omp | `.agents/skills/` |
+| Claude Code | `.claude/skills/`, a symbolic link to `.agents/skills/` |
+
+On Windows the link needs Git's `core.symlinks` (Developer Mode or an administrator shell before cloning); without it Claude Code sees a text file and finds no skills. Instructions that hold for every task stay in `AGENTS.md` (`CLAUDE.md` imports it). `tests/skills.test.ts` checks each skill's frontmatter and length, and that the scripts and paths it names exist; it cannot check that a skill still describes what a script does, so change both together.
 
 ## Gotchas
 

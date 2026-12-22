@@ -13,6 +13,8 @@ import { updatePublicSettings } from '@/ui/site'
 import { SecretField, SettingField } from './SettingField'
 import GoogleGuide from '@/features/auth/admin/GoogleGuide'
 import McpGuide from '@/features/mcp/admin/McpGuide'
+import MailTest from '@/features/mail/admin/MailTest'
+import { t } from '@/locale'
 
 const ENDPOINT = '/api/admin/settings'
 type Listing = { settings: SettingsMap }
@@ -84,19 +86,19 @@ function SectionCard({ section, settings, onStatus }: {
       }
       updatePublicSettings(publicValues)
       setEdits({})
-      toast.success(`${section.title} tersimpan.`)
+      toast.success(t('{title} tersimpan.', { title: section.title }))
     } catch (error) {
       if (error instanceof RequestError && error.status === 422) {
         setServerErrors((error.data as { errors?: Record<string, string> }).errors ?? {})
-        toast.error('Periksa isian yang bertanda.')
-      } else toast.error(error instanceof Error ? error.message : 'Gagal menyimpan pengaturan.')
+        toast.error(t('Periksa isian yang bertanda.'))
+      } else toast.error(error instanceof Error ? error.message : t('Gagal menyimpan pengaturan.'))
     } finally { setBusy(false) }
   }
 
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
-    {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>Dalam mode Google saja, member yang hanya memiliki kata sandi kehilangan akses login dan semua sesi member berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk admin.</AlertDescription></Alert></CardContent>}
-    {section.id === 'auth-google' && !off && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun &amp; Login lalu simpan bagian tersebut.</AlertDescription></Alert>}</CardContent>}
+    {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>{t('Dalam mode Google saja, member yang hanya memiliki kata sandi kehilangan akses login dan semua sesi member berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk admin.')}</AlertDescription></Alert></CardContent>}
+    {section.id === 'auth-google' && !off && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>{t('Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun & Login lalu simpan bagian tersebut.')}</AlertDescription></Alert>}</CardContent>}
     {section.id === 'mcp' && <CardContent className="empty:hidden"><McpGuide settings={settings} off={off} baseUrlEdit={edits['mcp.baseUrl']}
       onUseBaseUrl={(url) => { const state = settings['mcp.baseUrl']; setEdit('mcp.baseUrl', state && !isSecret(state) && same(url, state.value) ? undefined : url) }} /></CardContent>}
     <CardContent className="space-y-6">
@@ -105,7 +107,8 @@ function SectionCard({ section, settings, onStatus }: {
         const state = settings[key]!
         const id = `setting-${key.replace('.', '-')}`
         if (definition.type === 'secret' && isSecret(state)) {
-          return <SecretField key={key} id={id} definition={definition} state={state} edit={edits[key] as string | null | undefined} error={errorOf(key)} onChange={(edit) => setEdit(key, edit)} />
+          const clearedBy = (definition.clearOn ?? []).filter((other) => other in edits).map((other) => registry.settings[other as keyof typeof registry.settings]!.label)
+          return <SecretField key={key} id={id} definition={definition} state={state} edit={edits[key] as string | null | undefined} error={errorOf(key)} clearedBy={clearedBy} onChange={(edit) => setEdit(key, edit)} />
         }
         if (definition.type === 'secret' || isSecret(state)) return null
         const edited = key in edits
@@ -116,10 +119,11 @@ function SectionCard({ section, settings, onStatus }: {
           onChange={(next) => setEdit(key, same(next, state.value) ? undefined : next)}
           onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
       })}
+      {section.id === 'mail' && !off && <MailTest dirty={dirty} />}
     </CardContent>
     <CardFooter className="justify-end gap-2">
-      {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEdits({}); setServerErrors({}) }}>Batalkan</Button>}
-      <Button type="button" disabled={!dirty || busy || invalid} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+      {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEdits({}); setServerErrors({}) }}>{t('Batalkan')}</Button>}
+      <Button type="button" disabled={!dirty || busy || invalid} onClick={save}>{busy ? t('Menyimpan…') : t('Simpan')}</Button>
     </CardFooter>
   </Card>
 }
@@ -133,10 +137,10 @@ export default function Settings() {
 
   const sections = data ? registry.sections.filter((section) => section.keys.some((key) => key in data.settings)) : []
   return <div className="max-w-3xl space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengaturan</h1><p className="text-sm text-muted-foreground">Ubah pengaturan aplikasi. Setiap bagian disimpan sendiri-sendiri.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Pengaturan')}</h1><p className="text-sm text-muted-foreground">{t('Ubah pengaturan aplikasi. Setiap bagian disimpan sendiri-sendiri.')}</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <div className="space-y-4"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>}
     {sections.map((section) => <SectionCard key={section.id} section={section} settings={data!.settings} onStatus={onStatus} />)}
-    {data && !sections.length && <p className="text-sm text-muted-foreground">Belum ada pengaturan.</p>}
+    {data && !sections.length && <p className="text-sm text-muted-foreground">{t('Belum ada pengaturan.')}</p>}
   </div>
 }

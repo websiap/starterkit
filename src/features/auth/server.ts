@@ -2,8 +2,9 @@ import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
-import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
-import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
+import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord } from '@/app.config'
+import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
+import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 // `email` is a project's login identifier; profile_email stores Google's verified contact email separately.
@@ -14,21 +15,29 @@ const encoder = new TextEncoder()
 const SESSION_LIFETIME = 7 * 24 * 60 * 60 * 1000
 const ATTEMPT_WINDOW = 15 * 60 * 1000
 const MAX_ATTEMPTS = 5
+/**
+ * Failed logins one account name takes within `ATTEMPT_WINDOW` from all clients together. Higher than `MAX_ATTEMPTS`
+ * (which already limits each client) so that a few failures from elsewhere cannot lock the owner out; it still caps
+ * guesses spread over many addresses.
+ */
+const MAX_NAME_ATTEMPTS = 50
+/** The same with member PINs (ProjectConfig `memberPin`), which have far fewer values. For every name, so the limit does not tell a member from an admin. */
+const MAX_NAME_ATTEMPTS_PIN = 10
 const GOOGLE_FLOW_LIFETIME = 10 * 60 * 1000
 const BY_EMAIL = LOGIN === 'email'
 /** The column an account signs in with. */
 const NAME = BY_EMAIL ? 'email' : 'username'
 const NAME_LABEL = LOGIN_LABEL
 /** The field named inside a sentence: `email`, `username`, or the project's label. */
-const NAME_WORD = BY_EMAIL ? 'email' : PROJECT.username?.label ? LOGIN_WORD : 'username'
-const PASSWORD_RULE = `${PASSWORD_MIN}–128 karakter`
-const unauthorized: AuthError = { error: 'Silakan login.', status: 401 }
-const invalidCredentials: AuthError = { error: `${NAME_LABEL} atau kata sandi salah.`, status: 401 }
-const registrationClosed: AuthError = { error: 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.', status: 409, code: 'registration_closed' }
-const passwordDisabled: AuthError = { error: 'Pengguna harus masuk dengan Google. Kata sandi hanya untuk admin.', status: 403 }
-const wrongSetupCode: AuthError = { error: 'Kode setup salah.', status: 403 }
+const NAME_WORD = BY_EMAIL ? t('email') : PROJECT.username?.label ? LOGIN_WORD : t('username')
+const PASSWORD_RULE = t('{passwordMin}–128 karakter', { passwordMin: PASSWORD_MIN })
+const unauthorized: AuthError = { error: t('Silakan login.'), status: 401 }
+const invalidCredentials = (): AuthError => ({ error: pinOf('member') ? t('{nameLabel}, PIN, atau kata sandi salah.', { nameLabel: NAME_LABEL }) : t('{nameLabel} atau kata sandi salah.', { nameLabel: NAME_LABEL }), status: 401 })
+const registrationClosed: AuthError = { error: t('Pendaftaran ditutup. Hubungi admin untuk membuat akun.'), status: 409, code: 'registration_closed' }
+const passwordDisabled: AuthError = { error: t('Pengguna harus masuk dengan Google. Kata sandi hanya untuk admin.'), status: 403 }
+const wrongSetupCode: AuthError = { error: t('Kode setup salah.'), status: 403 }
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
-const usernameTaken: AuthError = { error: `${NAME_LABEL} sudah dipakai.`, status: 409 }
+const usernameTaken: AuthError = { error: t('{nameLabel} sudah dipakai.', { nameLabel: NAME_LABEL }), status: 409 }
 
 /** The name an account signs in with: its username, or its email when the project signs in by email. */
 export function accountName(user: { username: string; email?: string | null }): string {
@@ -69,9 +78,23 @@ export function validPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= PASSWORD_MIN && value.length <= 128
 }
 
+/** Whether `value` may be the new password of an account with `role`: a PIN for a member with ProjectConfig `memberPin`, else `validPassword`. Plugins that add accounts may use it. */
+export function validSecret(value: unknown, role: AuthRole): value is string {
+  const pin = pinOf(role)
+  return pin ? typeof value === 'string' && value.length === pin && /^[0-9]+$/.test(value) : validPassword(value)
+}
+
+/** The rule of `validSecret` inside a sentence: "kata sandi 12–128 karakter" or "PIN 6 angka". */
+const secretRule = (role: AuthRole) => pinOf(role) ? t('PIN {digits} angka', { digits: pinOf(role)! }) : t('kata sandi {passwordRule}', { passwordRule: PASSWORD_RULE })
+
+/** A display name, trimmed, or null when it is not text of at most 200 characters without control characters. May be empty. */
+function displayName(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length <= 200 && !/[\x00-\x1f\x7f-\x9f]/.test(value) ? value.trim() : null
+}
+
 /** A password typed to sign in (or as the current one). Projects may accept other lengths (filter `auth.loginPasswordValid`). */
 function plausiblePassword(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 128 && applyFilter('auth.loginPasswordValid', validPassword(value), value)
+  return typeof value === 'string' && value.length <= 128 && applyFilter('auth.loginPasswordValid', validPassword(value) || validSecret(value, 'member'), value)
 }
 
 function validClientKey(value: unknown): value is string {
@@ -161,27 +184,29 @@ export function activeAccount(sql: SqlStorage, id: number): { user: AuthUser; pa
 export function administrator(sql: SqlStorage, hash: string | null): Credentials | AuthError {
   const user = sessionUser(sql, hash)
   if (!user) return unauthorized
-  if (user.must_change_password) return { error: 'Ganti kata sandi terlebih dahulu.', status: 403 }
-  if (user.role !== 'admin') return { error: 'Hanya admin.', status: 403 }
+  if (user.must_change_password) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
+  if (user.role !== 'admin') return { error: t('Hanya admin.'), status: 403 }
   return user
 }
 
 function reserveAttempt(sql: SqlStorage, name: string, clientKey: string): AuthError | null {
-  return reserveAttemptKeys(sql, [`client:${clientKey}`, `${NAME}:${name}`])
+  return reserveAttemptKeys(sql, [`client:${clientKey}`, [`${NAME}:${name}`, pinOf('member') ? MAX_NAME_ATTEMPTS_PIN : MAX_NAME_ATTEMPTS]])
 }
 
 /**
- * Counts one attempt against every key, or answers 429 when any key reached `MAX_ATTEMPTS` within
- * `ATTEMPT_WINDOW`. Call inside `transactionSync`. Also used by the backup password check (`backup:<id>`).
+ * Counts one attempt against every key, or answers 429 when any key reached its limit within `ATTEMPT_WINDOW`: a
+ * `[key, max]` pair sets its own, a bare key allows `MAX_ATTEMPTS`. Call inside `transactionSync`. Also used by the
+ * backup password check (`backup:<id>`).
  */
-export function reserveAttemptKeys(sql: SqlStorage, keys: string[]): AuthError | null {
+export function reserveAttemptKeys(sql: SqlStorage, entries: (string | [key: string, max: number])[]): AuthError | null {
   const now = Date.now()
+  const keys = entries.map((entry) => (typeof entry === 'string' ? [entry, MAX_ATTEMPTS] as const : entry))
   sql.exec('DELETE FROM auth_attempts WHERE reset_at <= ?', now)
-  for (const key of keys) {
+  for (const [key, max] of keys) {
     const attempts = sql.exec<{ attempts: number }>('SELECT attempts FROM auth_attempts WHERE key = ?', key).toArray()[0]?.attempts ?? 0
-    if (attempts >= MAX_ATTEMPTS) return { error: 'Terlalu banyak percobaan. Coba lagi nanti.', status: 429 }
+    if (attempts >= max) return { error: t('Terlalu banyak percobaan. Coba lagi nanti.'), status: 429 }
   }
-  for (const key of keys) {
+  for (const [key] of keys) {
     sql.exec(`INSERT INTO auth_attempts (key, attempts, reset_at) VALUES (?, 1, ?)
       ON CONFLICT(key) DO UPDATE SET attempts = attempts + 1`, key, now + ATTEMPT_WINDOW)
   }
@@ -235,8 +260,11 @@ async function setupCodeMatches(expected: string | undefined, given: unknown): P
  */
 export async function register(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown, setupCode: { expected?: string; given?: unknown } = {}): Promise<AuthSessionResult> {
   const username = loginValue(usernameInput)
-  if (!username || !validPassword(password) || !validClientKey(clientKey)) {
-    return { error: `Gunakan ${BY_EMAIL ? 'email yang valid' : 'nama pengguna 3–40 karakter'} dan kata sandi ${PASSWORD_RULE}.`, status: 400 }
+  const role: AuthRole = hasUsers(storage.sql) ? 'member' : 'admin'
+  // An attempt to become the first admin after someone else did: closed, whatever it typed.
+  if (username && pinOf(role) && validPassword(password) && !getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
+  if (!username || !validSecret(password, role) || !validClientKey(clientKey)) {
+    return { error: t('Gunakan {login} dan {rule}.', { login: BY_EMAIL ? t('email yang valid') : t('nama pengguna 3–40 karakter'), rule: secretRule(role) }), status: 400 }
   }
   const codeMatches = await setupCodeMatches(setupCode.expected, setupCode.given)
   const attempt = storage.transactionSync(() => {
@@ -251,6 +279,8 @@ export async function register(storage: Storage, pepper: string, usernameInput: 
     const first = !hasUsers(storage.sql)
     if (!first && !passwordAllowed(storage.sql, 'member')) return passwordDisabled
     if (!first && !getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
+    // Another request became the first admin meanwhile: this one's password does not fit a member with a PIN.
+    if (!validSecret(password, first ? 'admin' : 'member')) return registrationClosed
     const created = insertUser(storage.sql, username, hash, first ? 'admin' : 'member', false)
     if ('error' in created) return created
     const user = created
@@ -262,7 +292,7 @@ export async function register(storage: Storage, pepper: string, usernameInput: 
 
 export async function login(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = loginValue(usernameInput)
-  if (!username || !plausiblePassword(password) || !validClientKey(clientKey)) return { error: invalidCredentials.error, status: 400 }
+  if (!username || !plausiblePassword(password) || !validClientKey(clientKey)) return { error: invalidCredentials().error, status: 400 }
   const attempt = storage.transactionSync(() => {
     const error = reserveAttempt(storage.sql, username, clientKey)
     if (error) return error
@@ -272,12 +302,12 @@ export async function login(storage: Storage, pepper: string, usernameInput: unk
   const user = attempt.user
   // Unknown and disabled accounts perform the same password derivation as existing accounts.
   const { ok, rehash } = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH, pepper)
-  if (!ok || !user || user.active !== 1 || !passwordAllowed(storage.sql, user.role)) return invalidCredentials
+  if (!ok || !user || user.active !== 1 || !passwordAllowed(storage.sql, user.role)) return invalidCredentials()
   const token = randomHex(32)
   const [tokenHash, upgraded] = await Promise.all([digest(token), rehash ? hashPassword(password, pepper) : null])
   return storage.transactionSync(() => {
     const current = storage.sql.exec<Credentials>('SELECT * FROM users WHERE id = ?', user.id).toArray()[0]
-    if (!current || current.active !== 1 || current.password_hash !== user.password_hash || !passwordAllowed(storage.sql, current.role)) return invalidCredentials
+    if (!current || current.active !== 1 || current.password_hash !== user.password_hash || !passwordAllowed(storage.sql, current.role)) return invalidCredentials()
     if (upgraded) storage.sql.exec('UPDATE users SET password_hash = ? WHERE id = ?', upgraded, current.id)
     addSession(storage.sql, current.id, tokenHash)
     clearAttempts(storage.sql, username, clientKey)
@@ -299,7 +329,7 @@ export async function googleStart(storage: Storage, browser: string, verifier: s
   if (typeof browser !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(browser)
     || typeof verifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)
     || typeof next !== 'string' || next.length > 2048 || !next.startsWith('/') || next.startsWith('//') || /[\\\x00-\x20\x7f]/.test(next)
-    || !validClientKey(clientKey)) return { error: 'Permintaan login Google tidak valid.', status: 400 }
+    || !validClientKey(clientKey)) return { error: t('Permintaan login Google tidak valid.'), status: 400 }
   const state = randomHex(32)
   const [stateHash, browserHash] = await Promise.all([digest(state), digest(browser)])
   return storage.transactionSync(() => {
@@ -314,7 +344,7 @@ export async function googleStart(storage: Storage, browser: string, verifier: s
 
 /** Deletes before returning, including mismatched or expired flows, so a state can never be reused. */
 export async function googleConsume(storage: Storage, state: string, browser: string): Promise<{ verifier: string; next: string } | AuthError> {
-  const invalid: AuthError = { error: 'Sesi login Google tidak valid atau kedaluwarsa. Silakan coba lagi.', status: 400 }
+  const invalid: AuthError = { error: t('Sesi login Google tidak valid atau kedaluwarsa. Silakan coba lagi.'), status: 400 }
   if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)
     || typeof browser !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(browser)) return invalid
   const [stateHash, browserHash] = await Promise.all([digest(state), digest(browser)])
@@ -359,18 +389,18 @@ function googleUsername(sql: SqlStorage, address: string): string {
 export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown): Promise<AuthSessionResult> {
   const address = emailValue(email)
   const displayName = typeof name === 'string' ? name.trim() : ''
-  if (displayName.length > 200 || /[\x00-\x1f\x7f]/.test(displayName)) return { error: 'Nama profil Google tidak valid.', status: 400 }
+  if (displayName.length > 200 || /[\x00-\x1f\x7f]/.test(displayName)) return { error: t('Nama profil Google tidak valid.'), status: 400 }
   let avatar = ''
   if (picture !== undefined && picture !== null && picture !== '') {
-    if (typeof picture !== 'string' || picture.length > 2048) return { error: 'Foto profil Google tidak valid.', status: 400 }
+    if (typeof picture !== 'string' || picture.length > 2048) return { error: t('Foto profil Google tidak valid.'), status: 400 }
     try {
       const url = new URL(picture)
-      if (url.protocol !== 'https:' || url.username || url.password || url.port || !(url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'))) return { error: 'Foto profil Google tidak valid.', status: 400 }
+      if (url.protocol !== 'https:' || url.username || url.password || url.port || !(url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'))) return { error: t('Foto profil Google tidak valid.'), status: 400 }
       avatar = url.href
-    } catch { return { error: 'Foto profil Google tidak valid.', status: 400 } }
+    } catch { return { error: t('Foto profil Google tidak valid.'), status: 400 } }
   }
   if (typeof sub !== 'string' || sub.length > 255 || !sub.trim() || /[\x00-\x20\x7f]/.test(sub) || !address) {
-    return { error: 'Identitas Google tidak valid.', status: 400 }
+    return { error: t('Identitas Google tidak valid.'), status: 400 }
   }
   const token = randomHex(32)
   const tokenHash = await digest(token)
@@ -378,11 +408,11 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
     let user = storage.sql.exec<Credentials>(`SELECT users.* FROM auth_google_identities
       JOIN users ON users.id = auth_google_identities.user_id WHERE auth_google_identities.sub = ?`, sub).toArray()[0]
     if (user) {
-      if (user.active !== 1) return { error: 'Akun dinonaktifkan.', status: 403 }
-      if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: 'Ganti kata sandi terlebih dahulu.', status: 403 }
+      if (user.active !== 1) return { error: t('Akun dinonaktifkan.'), status: 403 }
+      if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
     } else {
       if (!storage.sql.exec("SELECT id FROM users WHERE role = 'admin' LIMIT 1").toArray().length) {
-        return { error: 'Selesaikan setup admin terlebih dahulu.', status: 403 }
+        return { error: t('Selesaikan setup admin terlebih dahulu.'), status: 403 }
       }
       if (!getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
       // Not a password hash: password authentication cannot verify a Google-only account.
@@ -413,10 +443,10 @@ export async function updateProfile(storage: Storage, token: string | null, inpu
   return storage.transactionSync(() => {
     const user = sessionUser(storage.sql, hash)
     if (!user) return unauthorized
-    if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: 'Ganti kata sandi terlebih dahulu.', status: 403 }
+    if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
     const value = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>).display_name : undefined
-    if (typeof value !== 'string' || !value.trim() || value.trim().length > 200 || /[\x00-\x1f\x7f-\x9f]/.test(value)) return { error: 'Nama harus 1–200 karakter tanpa karakter kontrol.', status: 400 }
-    const name = value.trim()
+    const name = displayName(value)
+    if (!name) return { error: t('Nama harus 1–200 karakter tanpa karakter kontrol.'), status: 400 }
     storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', name, user.id)
     return { user: publicUser({ ...user, display_name: name }, passwordAllowed(storage.sql, user.role)) }
   })
@@ -429,18 +459,19 @@ export async function logout(storage: Storage, token: string | null): Promise<Au
 }
 
 export async function changePassword(storage: Storage, pepper: string, token: string | null, currentPassword: unknown, newPassword: unknown): Promise<AuthMutationResult> {
-  if (!plausiblePassword(currentPassword)) return { error: 'Kata sandi saat ini salah.', status: 400 }
-  if (!validPassword(newPassword)) return { error: `Kata sandi baru harus ${PASSWORD_RULE}.`, status: 400 }
-  if (currentPassword === newPassword) return { error: 'Kata sandi baru harus berbeda dari kata sandi saat ini.', status: 400 }
+  if (!plausiblePassword(currentPassword)) return { error: t('Kata sandi saat ini salah.'), status: 400 }
+  if (!validPassword(newPassword) && !validSecret(newPassword, 'member')) return { error: t('Kata sandi baru harus {passwordRule}.', { passwordRule: PASSWORD_RULE }), status: 400 }
+  if (currentPassword === newPassword) return { error: pinOf('member') ? t('PIN atau kata sandi baru harus berbeda dari yang sekarang.') : t('Kata sandi baru harus berbeda dari kata sandi saat ini.'), status: 400 }
   const tokenHash = await sessionHash(token)
   const user = sessionUser(storage.sql, tokenHash)
   if (!user) return unauthorized
   if (!passwordAllowed(storage.sql, user.role)) return passwordDisabled
-  if (!(await verifyPassword(currentPassword, user.password_hash, pepper)).ok) return { error: 'Kata sandi saat ini salah.', status: 400 }
+  if (!validSecret(newPassword, user.role)) return { error: pinOf(user.role) ? t('PIN baru harus {digits} angka.', { digits: pinOf(user.role)! }) : t('Kata sandi baru harus {passwordRule}.', { passwordRule: PASSWORD_RULE }), status: 400 }
+  if (!(await verifyPassword(currentPassword, user.password_hash, pepper)).ok) return { error: t('{label} saat ini salah.', { label: secretLabel(user.role) }), status: 400 }
   const hash = await hashPassword(newPassword, pepper)
   return storage.transactionSync(() => {
     const current = sessionUser(storage.sql, tokenHash)
-    if (!current || current.id !== user.id || current.password_hash !== user.password_hash) return unauthorized
+    if (!current || current.id !== user.id || current.role !== user.role || current.password_hash !== user.password_hash) return unauthorized
     if (!passwordAllowed(storage.sql, current.role)) return passwordDisabled
     storage.sql.exec('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', hash, current.id)
     storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', current.id)
@@ -486,13 +517,15 @@ function createInput(value: unknown): CreateUserInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const input = value as Record<string, unknown>
   const username = loginValue(input.username)
-  if (!username || !validPassword(input.password) || (input.role !== 'admin' && input.role !== 'member')) return null
-  return { username, password: input.password, role: input.role }
+  if (!username || (input.role !== 'admin' && input.role !== 'member') || !validSecret(input.password, input.role)) return null
+  const name = input.display_name === undefined ? '' : displayName(input.display_name)
+  if (name === null) return null
+  return { username, password: input.password, role: input.role, display_name: name }
 }
 
 export async function createUser(storage: Storage, pepper: string, token: string | null, value: unknown): Promise<AuthUserResult> {
   const input = createInput(value)
-  if (!input) return { error: `Isi ${NAME_WORD} yang valid, password ${PASSWORD_RULE}, dan peran admin atau member.`, status: 400 }
+  if (!input) return { error: pinOf('member') ? t('Isi {nameWord} yang valid, password {passwordRule} (admin) atau {memberRule} (member), dan peran admin atau member.', { nameWord: NAME_WORD, passwordRule: PASSWORD_RULE, memberRule: secretRule('member') }) : t('Isi {nameWord} yang valid, password {passwordRule}, dan peran admin atau member.', { nameWord: NAME_WORD, passwordRule: PASSWORD_RULE }), status: 400 }
   const tokenHash = await sessionHash(token)
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
@@ -501,7 +534,10 @@ export async function createUser(storage: Storage, pepper: string, token: string
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
-    return insertAccount(storage.sql, input.username, hash, input.role)
+    const created = insertAccount(storage.sql, input.username, hash, input.role)
+    if ('error' in created || !input.display_name) return created
+    storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', input.display_name, created.user.id)
+    return { user: { ...created.user, display_name: input.display_name } }
   })
 }
 
@@ -529,8 +565,13 @@ function updateInput(value: unknown): UpdateUserInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const input = value as Record<string, unknown>
   const keys = Object.keys(input)
-  if (!keys.length || keys.some(key => key !== 'role' && key !== 'active' && key !== 'password')) return null
+  if (!keys.length || keys.some(key => key !== 'role' && key !== 'active' && key !== 'password' && key !== 'display_name')) return null
   const result: UpdateUserInput = {}
+  if ('display_name' in input) {
+    const name = displayName(input.display_name)
+    if (name === null) return null
+    result.display_name = name
+  }
   if ('role' in input) {
     if (input.role !== 'admin' && input.role !== 'member') return null
     result.role = input.role
@@ -540,7 +581,8 @@ function updateInput(value: unknown): UpdateUserInput | null {
     result.active = input.active
   }
   if ('password' in input) {
-    if (!validPassword(input.password)) return null
+    // Which of the two fits depends on the account's role: updateUser checks that.
+    if (!validPassword(input.password) && !validSecret(input.password, 'member')) return null
     result.password = input.password
   }
   return result
@@ -548,7 +590,7 @@ function updateInput(value: unknown): UpdateUserInput | null {
 
 export async function updateUser(storage: Storage, pepper: string, token: string | null, id: unknown, value: unknown): Promise<AuthMutationResult> {
   const input = updateInput(value)
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !input) return { error: 'ID pengguna atau perubahan tidak valid.', status: 400 }
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !input) return { error: t('ID pengguna atau perubahan tidak valid.'), status: 400 }
   const tokenHash = await sessionHash(token)
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
@@ -557,16 +599,21 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
     const user = storage.sql.exec<Credentials>('SELECT * FROM users WHERE id = ?', id).toArray()[0]
-    if (!user) return { error: 'Pengguna tidak ditemukan.', status: 404 }
+    if (!user) return { error: t('Pengguna tidak ditemukan.'), status: 404 }
     const role = input.role ?? user.role
     if (hash && !passwordAllowed(storage.sql, role)) return passwordDisabled
+    // With member PINs, a role change needs the other kind: a PIN must not open an admin account. An account without a password (Google) has nothing to replace.
+    const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== '!google-oauth-only'
+    if (input.password !== undefined ? !validSecret(input.password, role) : replaces) return { error: replaces ? t('Isi {rule} baru untuk peran ini.', { rule: secretRule(role) }) : t('Isi {rule}.', { rule: secretRule(role) }), status: 400 }
     const active = input.active === undefined ? user.active : Number(input.active)
     if (user.role === 'admin' && user.active === 1 && (role !== 'admin' || active !== 1)) {
       const admins = storage.sql.exec<{ count: number }>("SELECT count(*) AS count FROM users WHERE role = 'admin' AND active = 1").one().count
-      if (admins <= 1) return { error: 'Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.', status: 409 }
+      if (admins <= 1) return { error: t('Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'), status: 409 }
     }
     storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
       role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
+    // An empty name clears it: the username shows again, and a later Google login may set one.
+    if (input.display_name !== undefined) storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = ? WHERE id = ?', input.display_name, input.display_name ? 1 : 0, id)
     if (role !== user.role || active !== 1 || hash) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', id)
     return { success: true }
   })
@@ -577,16 +624,16 @@ export async function updateUser(storage: Storage, pepper: string, token: string
  * at the account without it (history a feature must keep) refuses the delete: 409, nothing deleted. Admins cannot delete themselves.
  */
 export async function deleteUser(storage: Storage, token: string | null, id: unknown): Promise<AuthMutationResult> {
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: 'ID pengguna tidak valid.', status: 400 }
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: t('ID pengguna tidak valid.'), status: 400 }
   const tokenHash = await sessionHash(token)
   return storage.transactionSync(() => {
     const actor = administrator(storage.sql, tokenHash)
     if ('error' in actor) return actor
-    if (actor.id === id) return { error: 'Akun sendiri tidak dapat dihapus.', status: 409 }
+    if (actor.id === id) return { error: t('Akun sendiri tidak dapat dihapus.'), status: 409 }
     try {
-      if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: 'Pengguna tidak ditemukan.', status: 404 }
+      if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: t('Pengguna tidak ditemukan.'), status: 404 }
     } catch (error) {
-      if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return { error: 'Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.', status: 409 }
+      if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.'), status: 409 }
       throw error
     }
     return { success: true }
@@ -595,13 +642,13 @@ export async function deleteUser(storage: Storage, token: string | null, id: unk
 
 export async function recoverAdmin(storage: Storage, pepper: string, usernameInput: unknown, password: unknown): Promise<AuthMutationResult> {
   const username = loginValue(usernameInput)
-  if (!username || !validPassword(password)) return { error: `Isi ${NAME_WORD} admin yang sudah ada dan password ${PASSWORD_RULE}.`, status: 400 }
+  if (!username || !validPassword(password)) return { error: t('Isi {nameWord} admin yang sudah ada dan password {passwordRule}.', { nameWord: NAME_WORD, passwordRule: PASSWORD_RULE }), status: 400 }
   const existing = storage.sql.exec<Credentials>(`SELECT * FROM users WHERE ${NAME} = ? AND role = 'admin'`, username).toArray()[0]
-  if (!existing) return { error: 'Admin tidak ditemukan.', status: 404 }
+  if (!existing) return { error: t('Admin tidak ditemukan.'), status: 404 }
   const hash = await hashPassword(password, pepper)
   return storage.transactionSync(() => {
     const user = storage.sql.exec<Credentials>(`SELECT * FROM users WHERE ${NAME} = ? AND role = 'admin'`, username).toArray()[0]
-    if (!user) return { error: 'Admin tidak ditemukan.', status: 404 }
+    if (!user) return { error: t('Admin tidak ditemukan.'), status: 404 }
     storage.sql.exec('UPDATE users SET password_hash = ?, active = 1, must_change_password = 1 WHERE id = ?', hash, user.id)
     storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', user.id)
     clearAttempts(storage.sql, username, '')
@@ -614,7 +661,7 @@ export async function recoverAdmin(storage: Storage, pepper: string, usernameInp
 const RECOVERY_CODE = /^(\d{10})\.([A-Za-z0-9_-]{32,128})$/
 /** A code may expire at most this far ahead, so a forgotten secret stops working by itself. */
 export const RECOVERY_MAX_LIFETIME = 24 * 60 * 60 * 1000
-const invalidRecovery: AuthError = { error: 'Kode pemulihan salah, sudah dipakai, atau kedaluwarsa.', status: 403 }
+const invalidRecovery: AuthError = { error: t('Kode pemulihan salah, sudah dipakai, atau kedaluwarsa.'), status: 403 }
 const recoveryKeys = (clientKey: string) => [`recovery:client:${clientKey}`]
 export type RecoveryAdmin = { id: number; name: string }
 
@@ -642,7 +689,7 @@ function activeAdmin(sql: SqlStorage, id: number): Credentials | null {
  * as an attempt; a valid code clears them. Without a valid code the answer is the same whether or not admins exist.
  */
 export async function recoveryAdmins(storage: Storage, expected: string | undefined, code: unknown, clientKey: unknown): Promise<{ admins: RecoveryAdmin[] } | AuthError> {
-  if (!validClientKey(clientKey)) return { error: 'Permintaan tidak valid.', status: 400 }
+  if (!validClientKey(clientKey)) return { error: t('Permintaan tidak valid.'), status: 400 }
   const match = await recoveryMatch(expected, code)
   return storage.transactionSync(() => {
     const limited = reserveAttemptKeys(storage.sql, recoveryKeys(clientKey))
@@ -663,7 +710,7 @@ export async function recoverWithCode(storage: Storage, pepper: string, expected
   const { id, password } = fields
   const name = fields.name === undefined || fields.name === '' ? null : loginValue(fields.name)
   if (!validClientKey(clientKey) || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !validPassword(password) || (fields.name !== undefined && fields.name !== '' && !name)) {
-    return { error: `Pilih admin, isi ${NAME_WORD} yang valid, dan kata sandi ${PASSWORD_RULE}.`, status: 400 }
+    return { error: t('Pilih admin, isi {nameWord} yang valid, dan kata sandi {passwordRule}.', { nameWord: NAME_WORD, passwordRule: PASSWORD_RULE }), status: 400 }
   }
   const match = await recoveryMatch(expected, code)
   const checked = storage.transactionSync(() => {

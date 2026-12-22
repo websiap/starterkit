@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, PlusCircle, Search } from 'lucide-react'
 import { PAGE_SIZES } from '@/features/list/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -12,10 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import type { DataTableState } from './use-data-table'
+import { t } from '@/locale'
 
 export type Column<T> = {
   id: string
-  header: string
+  header: ReactNode
   /** The id doubles as the server's sort key. */
   sortable?: boolean
   className?: string
@@ -37,7 +38,7 @@ function FacetFilter({ facet, selected, onChange }: { facet: Facet; selected: st
       <Button variant="outline" size="sm" className="h-9 border-dashed"><PlusCircle />{facet.title}
         {labels.length > 0 && <>
           <span className="mx-1 h-4 w-px bg-border" />
-          {labels.length > 2 ? <Badge variant="secondary">{labels.length} dipilih</Badge> : labels.map((option) => <Badge key={option.value} variant="secondary">{option.label}</Badge>)}
+          {labels.length > 2 ? <Badge variant="secondary">{t('{count} dipilih', { count: labels.length })}</Badge> : labels.map((option) => <Badge key={option.value} variant="secondary">{option.label}</Badge>)}
         </>}
       </Button>
     </PopoverTrigger>
@@ -49,20 +50,32 @@ function FacetFilter({ facet, selected, onChange }: { facet: Facet; selected: st
           <Checkbox id={id} checked={checked} onCheckedChange={() => onChange(checked ? selected.filter((value) => value !== option.value) : [...selected, option.value])} />{option.label}
         </label>
       })}
-      {selected.length > 0 && <Button variant="ghost" size="sm" className="mt-1 w-full justify-center" onClick={() => onChange([])}>Hapus filter</Button>}
+      {selected.length > 0 && <Button variant="ghost" size="sm" className="mt-1 w-full justify-center" onClick={() => onChange([])}>{t('Hapus filter')}</Button>}
     </PopoverContent>
   </Popover>
 }
 
-/** Search box that waits for a pause in typing before it touches the URL. */
+/**
+ * Search box that waits for a pause in typing before it touches the URL. What the person types is never rewritten by the
+ * URL: the trimmed text that comes back as `value` is our own echo (a trailing space or a letter typed since would be lost),
+ * so only a different `value` (Reset, Back) replaces the text.
+ */
 function SearchBox({ value, placeholder, onSearch }: { value: string; placeholder: string; onSearch: (q: string) => void }) {
   const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  const sent = useRef(value)
+  const search = useRef(onSearch)
+  useEffect(() => { search.current = onSearch })
   useEffect(() => {
-    if (text.trim() === value) return
-    const timer = setTimeout(() => onSearch(text.trim()), 300)
+    if (value === sent.current) return
+    sent.current = value
+    setText(value)
+  }, [value])
+  useEffect(() => {
+    const q = text.trim()
+    if (q === sent.current) return
+    const timer = setTimeout(() => { sent.current = q; search.current(q) }, 300)
     return () => clearTimeout(timer)
-  }, [text, value, onSearch])
+  }, [text])
   return <div className="relative w-full sm:w-64">
     <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
     <Input type="search" className="h-9 pl-8" value={text} placeholder={placeholder} aria-label={placeholder} onChange={(event) => setText(event.target.value)} />
@@ -74,13 +87,15 @@ type Props<T> = {
   columns: Column<T>[]
   rowKey: (row: T) => string | number
   facets?: Facet[]
+  /** Extra filter controls rendered beside the search box and facets. */
+  toolbar?: ReactNode
   searchPlaceholder: string
   /** Last cell of each row, e.g. the ⋯ menu. */
   actions?: (row: T) => ReactNode
   empty?: string
 }
 
-export function DataTable<T>({ table, columns, rowKey, facets = [], searchPlaceholder, actions, empty = 'Tidak ada data.' }: Props<T>) {
+export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, searchPlaceholder, actions, empty = t('Tidak ada data.') }: Props<T>) {
   const { state, effectiveSort, data, loading, error, update } = table
   const total = data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / state.size))
@@ -98,7 +113,8 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], searchPlaceh
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox value={state.q} placeholder={searchPlaceholder} onSearch={(q) => update({ q })} />
       {facets.map((facet) => <FacetFilter key={facet.id} facet={facet} selected={state.filters[facet.id] ?? []} onChange={(values) => update({ filters: { ...state.filters, [facet.id]: values } })} />)}
-      {filtered && <Button variant="ghost" size="sm" onClick={() => update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) })}>Atur ulang</Button>}
+      {toolbar}
+      {filtered && <Button variant="ghost" size="sm" onClick={() => update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) })}>{t('Atur ulang')}</Button>}
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className={`rounded-md border transition-opacity ${data && loading ? 'opacity-60' : ''}`} aria-busy={loading}>
@@ -109,7 +125,7 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], searchPlaceh
               ? <SortHeader column={column as Column<unknown>} active={sortKey === column.id} descending={descending} onSort={() => update({ sort: sortKey === column.id && !descending ? `-${column.id}` : column.id })} />
               : column.header}
           </TableHead>)}
-          {actions && <TableHead className="w-10"><span className="sr-only">Aksi</span></TableHead>}
+          {actions && <TableHead className="w-10"><span className="sr-only">{t('Aksi')}</span></TableHead>}
         </TableRow></TableHeader>
         <TableBody>
           {!data && !error && Array.from({ length: 5 }, (_, i) => <TableRow key={i}>{columns.concat(actions ? [{ id: 'actions' } as Column<T>] : []).map((column) => <TableCell key={column.id}><Skeleton className="h-5 w-full max-w-40" /></TableCell>)}</TableRow>)}
@@ -117,23 +133,23 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], searchPlaceh
             {columns.map((column) => <TableCell key={column.id} className={column.className}>{column.cell(row)}</TableCell>)}
             {actions && <TableCell className="text-right">{actions(row)}</TableCell>}
           </TableRow>)}
-          {data && data.items.length === 0 && <TableRow><TableCell colSpan={columns.length + (actions ? 1 : 0)} className="h-24 text-center text-muted-foreground">{filtered ? 'Tidak ada hasil yang cocok.' : empty}</TableCell></TableRow>}
+          {data && data.items.length === 0 && <TableRow><TableCell colSpan={columns.length + (actions ? 1 : 0)} className="h-24 text-center text-muted-foreground">{filtered ? t('Tidak ada hasil yang cocok.') : empty}</TableCell></TableRow>}
         </TableBody>
       </Table>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <div className="flex items-center gap-2">
-        <label htmlFor="page-size">Baris per halaman</label>
+        <label htmlFor="page-size">{t('Baris per halaman')}</label>
         <Select value={String(state.size)} onValueChange={(size) => update({ size: Number(size) })}>
           <SelectTrigger id="page-size" size="sm" className="w-[4.5rem]"><SelectValue /></SelectTrigger>
           <SelectContent>{[...PAGE_SIZES, ...(PAGE_SIZES.includes(state.size as never) ? [] : [state.size])].map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       <div className="flex items-center gap-3">
-        <span aria-live="polite">{from}–{to} dari {total}</span>
+        <span aria-live="polite">{t('{from}–{to} dari {total}', { from, to, total })}</span>
         <div className="flex gap-1">
-          <Button variant="outline" size="icon" className="size-8" aria-label="Halaman sebelumnya" disabled={state.page <= 1} onClick={() => update({ page: state.page - 1 })}><ChevronLeft /></Button>
-          <Button variant="outline" size="icon" className="size-8" aria-label="Halaman berikutnya" disabled={state.page >= pages} onClick={() => update({ page: state.page + 1 })}><ChevronRight /></Button>
+          <Button variant="outline" size="icon" className="size-8" aria-label={t('Halaman sebelumnya')} disabled={state.page <= 1} onClick={() => update({ page: state.page - 1 })}><ChevronLeft /></Button>
+          <Button variant="outline" size="icon" className="size-8" aria-label={t('Halaman berikutnya')} disabled={state.page >= pages} onClick={() => update({ page: state.page + 1 })}><ChevronRight /></Button>
         </div>
       </div>
     </div>

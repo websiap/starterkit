@@ -29,7 +29,9 @@ import { commandList, searchers } from '@/ui/command/commands'
 import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
-import { accountRoleLabel, areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { clientModules, clients } from '@/ui/clients'
+import { accountRoleLabel, areaLayout, areaLink, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { t } from '@/locale'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -41,10 +43,7 @@ type Area = {
   routes: RouteObject[]
 }
 
-const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
-/** The enabled clients' hooks (start, session, offlineUser, logout, roleLabel), in order. */
-const clients = clientHooks(clientModules, PROJECT)
 const accountItems = clients.flatMap(client => client.account ? [client.account] : [])
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
@@ -65,12 +64,15 @@ const inArea = (area: Area, path: string) => path === area.base || path.startsWi
 
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
+const isProfilePath = (pathname: string) => pathname === '/admin/profile' || pathname === '/app/profile'
+
 /** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
 function useCurrentItem(area: Area, user: AuthUser | undefined) {
   const { pathname } = useLocation()
+  if (isProfilePath(pathname)) return undefined
   return (user ? groupsOf(area, user) : []).flatMap(group => group.items)
-    .filter((item) => pathname === item.path || pathname.startsWith(item.path + '/'))
-    .sort((a, b) => b.path.length - a.path.length)[0]
+    .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+    .sort((a, b) => b.href.length - a.href.length)[0]
 }
 
 /** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in. */
@@ -89,7 +91,7 @@ function useLogout(user: AuthUser) {
     try {
       if (!await signOut(user)) setBusy(false)
     }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
+    catch (error) { toast.error(error instanceof Error ? error.message : t('Gagal keluar.')); setBusy(false) }
   }
   return { busy, logout }
 }
@@ -113,14 +115,14 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
         <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleOf(user)}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
-        <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to={profile}><UserRound />{t('Profil saya')}</Link></DropdownMenuItem>
         {accountItems.map((Item, index) => <Item key={index} variant="menu" />)}
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger><SunMoon />{t('Tema')}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={busy} onSelect={(event) => { event.preventDefault(); void logout() }}><LogOut />{busy ? 'Keluar…' : 'Keluar'}</DropdownMenuItem>
+        <DropdownMenuItem disabled={busy} onSelect={(event) => { event.preventDefault(); void logout() }}><LogOut />{busy ? t('Keluar…') : t('Keluar')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   </SidebarMenuItem></SidebarMenu>
@@ -139,52 +141,52 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
   const name = user.display_name || user.username
   const profile = pathname.startsWith('/admin') ? '/admin/profile' : '/app/profile'
   useEffect(() => setOpen(false), [pathname])
-  const tab = 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground'
-  const row = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm hover:bg-accent'
+  const tab = 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground select-none'
+  const row = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm select-none hover:bg-accent'
   // A button of the bar shows the entry's short label, if it has one; the full label stays its accessible name.
   const entry = (item: NavItem, className: string, activeClass: string, short = false) => {
     const label = short ? item.shortLabel ?? item.label : item.label
     const named = label === item.label ? {} : { 'aria-label': item.label }
     const content = <><item.icon className="size-5 shrink-0" /><span className="max-w-full truncate">{label}</span></>
     // A page of the other area is in the other bundle: a full page load.
-    return inArea(area, item.path)
-      ? <NavLink to={item.path} end={item.path === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
-      : <a href={item.path} className={className} {...named}>{content}</a>
+    return inArea(area, item.href)
+      ? <NavLink to={item.href} end={item.href === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
+      : <a href={item.href} className={className} {...named}>{content}</a>
   }
   return <>
-    <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label={t('Navigasi utama')} className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
       <ul className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
         {tabs.map((item) => <li key={item.path}>{entry(item, tab, 'text-primary', true)}</li>)}
         <li>
-          <button type="button" aria-haspopup="dialog" aria-expanded={open} className={cn(tab, open && 'text-primary')} onClick={() => setOpen(true)}><Ellipsis className="size-5" />Lainnya</button>
+          <button type="button" aria-haspopup="dialog" aria-expanded={open} className={cn(tab, open && 'text-primary')} onClick={() => setOpen(true)}><Ellipsis className="size-5" />{t('Lainnya')}</button>
         </li>
       </ul>
     </nav>
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerContent>
-        <DrawerHeader><DrawerTitle>Lainnya</DrawerTitle><DrawerDescription className="sr-only">Menu lain dan akun</DrawerDescription></DrawerHeader>
-        <div className="space-y-4 overflow-y-auto px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <DrawerHeader><DrawerTitle>{t('Lainnya')}</DrawerTitle><DrawerDescription className="sr-only">{t('Menu lain dan akun')}</DrawerDescription></DrawerHeader>
+        <div className="space-y-4 overflow-y-auto overscroll-contain px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {more.map((group) => <section key={group.label}>
             <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.label}</h3>
             <ul>{group.items.map((item) => <li key={item.path}>{entry(item, row, 'bg-accent font-medium')}</li>)}</ul>
           </section>)}
           {links.length > 0 && <section>
-            <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">Bantuan</h3>
-            <ul>{links.map((link) => <li key={link.href}><a className={row} href={link.href} target="_blank" rel="noreferrer"><link.icon className="size-5 shrink-0" /><span className="truncate">{link.label}</span><ExternalLink className="ml-auto size-3.5 opacity-60" aria-label="(tab baru)" /></a></li>)}</ul>
+            <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">{t('Bantuan')}</h3>
+            <ul>{links.map((link) => <li key={link.href}><a className={row} href={link.href} target="_blank" rel="noreferrer"><link.icon className="size-5 shrink-0" /><span className="truncate">{link.label}</span><ExternalLink className="ml-auto size-3.5 opacity-60" aria-label={`(${t('tab baru')})`} /></a></li>)}</ul>
           </section>}
           <section className="border-t pt-3">
             <p className="px-3 pb-2"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleOf(user)}</span></p>
             <ul>
               {cross && <li><a className={row} href={cross.href}><ArrowLeftRight className="size-5 shrink-0" />{cross.label}</a></li>}
-              <li><Link className={row} to={profile}><UserRound className="size-5 shrink-0" />Profil saya</Link></li>
+              <li><Link className={row} to={profile}><UserRound className="size-5 shrink-0" />{t('Profil saya')}</Link></li>
               {accountItems.map((Item, index) => <li key={index}><Item variant="drawer" className={row} /></li>)}
               <li className="flex items-center gap-3 px-3 py-1">
                 <SunMoon className="size-5 shrink-0" aria-hidden="true" />
-                <div role="radiogroup" aria-label="Tema" className="grid flex-1 grid-cols-3 gap-1 rounded-md bg-muted p-1">
+                <div role="radiogroup" aria-label={t('Tema')} className="grid flex-1 grid-cols-3 gap-1 rounded-md bg-muted p-1">
                   {THEME_OPTIONS.map(({ value, label, icon: Icon }) => <button key={value} type="button" role="radio" aria-checked={theme === value} className="flex min-h-9 items-center justify-center gap-1 rounded text-xs aria-checked:bg-background aria-checked:shadow-sm" onClick={() => setTheme(value as Theme)}><Icon className="size-3.5" />{label}</button>)}
                 </div>
               </li>
-              <li><button type="button" className={row} disabled={busy} onClick={() => void logout()}><LogOut className="size-5 shrink-0" />{busy ? 'Keluar…' : 'Keluar'}</button></li>
+              <li><button type="button" className={row} disabled={busy} onClick={() => void logout()}><LogOut className="size-5 shrink-0" />{busy ? t('Keluar…') : t('Keluar')}</button></li>
             </ul>
           </section>
         </div>
@@ -193,55 +195,69 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
   </>
 }
 
-function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutProps> | null }) {
+function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType<AreaLayoutProps> | null; head: ComponentType<SidebarHeaderProps> | null }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
   const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
   const brand = brandOf(usePublicSettings())
+  const { pathname } = useLocation()
+  const focus = focusPage(areaName(area), pathname, clientModules, PROJECT)
+  // The user's sidebar choice (kept in a cookie), and whether they opened it by hand on a focus page.
+  const [chosen, setChosen] = useState(sidebarOpen)
+  const [peek, setPeek] = useState(false)
+  useEffect(() => setPeek(false), [focus])
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate, roleLabel: roleOf(data.user) } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
   if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}{updateBanner}<Toaster /></>
-  const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
+  const cross = areaLink(area.crossLink?.(data.user), PROJECT)
   const links = linksOf(area, data.user)
   const groups = groupsOf(area, data.user)
   const mobileNav = Boolean(PROJECT.mobileNav)
-  return <SidebarProvider defaultOpen={sidebarOpen()}>
+  const brandLink = <SidebarMenu><SidebarMenuItem>
+    <SidebarMenuButton size="lg" asChild>
+      <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
+        {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
+        <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
+        {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
+        {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
+      </Link>
+    </SidebarMenuButton>
+  </SidebarMenuItem></SidebarMenu>
+  const changeOpen = (open: boolean) => {
+    if (!focus) { setChosen(open); return }
+    setPeek(open)
+    // The provider stores every change; a peek on a focus page must not replace the user's choice.
+    queueMicrotask(() => { document.cookie = `sidebar_state=${chosen}; path=/; max-age=${60 * 60 * 24 * 7}` })
+  }
+  return <SidebarProvider open={focus ? peek : chosen} onOpenChange={changeOpen}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton size="lg" asChild>
-            <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
-              {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
-              <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
-              {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
-              {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem></SidebarMenu>
+        {/* A client's `sidebarHeader` (a workspace switcher) replaces the brand link and may keep it. */}
+        {Head ? <Head user={data.user} brand={brandLink} /> : brandLink}
       </SidebarHeader>
       <SidebarContent>
         {groups.map((group) => <SidebarGroup key={group.label}>
           <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-          <SidebarMenu aria-label={`Navigasi ${group.label === 'Menu' ? area.label : group.label}`}>
+          <SidebarMenu aria-label={t('Navigasi {group}', { group: group.label === t('Menu') ? area.label : group.label })}>
             {group.items.map((item) => <SidebarMenuItem key={item.path}>
               <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
                 {/* A page of the other area is in the other bundle: a full page load. */}
-                {inArea(area, item.path)
-                  ? <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
-                  : <a href={item.path}><item.icon />{item.label}</a>}
+                {inArea(area, item.href)
+                  ? <NavLink to={item.href} end={item.href === area.base}><item.icon />{item.label}</NavLink>
+                  : <a href={item.href}><item.icon />{item.label}</a>}
               </SidebarMenuButton>
             </SidebarMenuItem>)}
           </SidebarMenu>
         </SidebarGroup>)}
         {links.length > 0 && <SidebarGroup>
-          <SidebarGroupLabel>Bantuan</SidebarGroupLabel>
-          <SidebarMenu aria-label="Bantuan">
+          <SidebarGroupLabel>{t('Bantuan')}</SidebarGroupLabel>
+          <SidebarMenu aria-label={t('Bantuan')}>
             {links.map((link) => <SidebarMenuItem key={link.href}>
               <SidebarMenuButton asChild tooltip={link.label}>
-                <a href={link.href} target="_blank" rel="noreferrer"><link.icon />{link.label}<ExternalLink className="ml-auto size-3.5 opacity-60" aria-label="(tab baru)" /></a>
+                <a href={link.href} target="_blank" rel="noreferrer"><link.icon />{link.label}<ExternalLink className="ml-auto size-3.5 opacity-60" aria-label={`(${t('tab baru')})`} /></a>
               </SidebarMenuButton>
             </SidebarMenuItem>)}
           </SidebarMenu>
@@ -254,13 +270,13 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
       <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
         <SidebarTrigger className={cn('-ml-1', mobileNav && 'max-md:hidden')} />
         <Separator orientation="vertical" className={cn('mr-2 data-[orientation=vertical]:h-4', mobileNav && 'max-md:hidden')} />
-        <Breadcrumb><BreadcrumbList>
+        {!focus && <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
-          {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
-        </BreadcrumbList></Breadcrumb>
+          {(current?.label ?? (isProfilePath(pathname) ? t('Profil saya') : null)) && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current?.label ?? t('Profil saya')}</BreadcrumbPage></BreadcrumbItem></>}
+        </BreadcrumbList></Breadcrumb>}
         {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
         <div className="ml-auto flex min-w-0 items-center gap-2">
-          <PaletteButton />
+          {!focus && <PaletteButton />}
           {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className="min-w-0"><Slot /></div>)}
         </div>
       </header>
@@ -278,12 +294,12 @@ const sidebarOpen = () => !/(?:^|; )sidebar_state=false/.test(document.cookie)
 
 /** Shown while the first loader runs. Styled by the inline CSS of the server shell (src/index.tsx). */
 function Loading() {
-  return <div className="spa-loading" role="status"><span>Memuat…</span></div>
+  return <div className="spa-loading" role="status"><span>{t('Memuat…')}</span></div>
 }
 
 function LoadError() {
   const error = useRouteError()
-  return <main className="mx-auto max-w-xl px-5 py-20"><Card><CardContent className="space-y-5"><h1 className="text-2xl font-semibold">Halaman belum bisa dimuat.</h1><Alert variant="destructive"><AlertDescription>{error instanceof Error ? error.message : 'Terjadi kesalahan.'}</AlertDescription></Alert><div className="flex flex-wrap gap-3"><Button onClick={() => window.location.reload()}>Coba lagi</Button><Button asChild variant="outline"><a href="/">Kembali ke situs</a></Button></div></CardContent></Card></main>
+  return <main className="mx-auto max-w-xl px-5 py-20"><Card><CardContent className="space-y-5"><h1 className="text-2xl font-semibold">{t('Halaman belum bisa dimuat.')}</h1><Alert variant="destructive"><AlertDescription>{error instanceof Error ? error.message : t('Terjadi kesalahan.')}</AlertDescription></Alert><div className="flex flex-wrap gap-3"><Button onClick={() => window.location.reload()}>{t('Coba lagi')}</Button><Button asChild variant="outline"><a href="/">{t('Kembali ke situs')}</a></Button></div></CardContent></Card></main>
 }
 
 /**
@@ -312,13 +328,14 @@ async function session(area: Area): Promise<{ setup: boolean; user: AuthUser | n
 export function mountArea(area: Area) {
   for (const client of clients) client.start?.(areaName(area))
   const own = areaLayout(areaName(area), clientModules, PROJECT)
+  const head = sidebarHeader(areaName(area), clientModules, PROJECT)
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
-    path: '/', element: <Layout area={area} own={own} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
+    path: '/', element: <Layout area={area} own={own} head={head} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
       const me = await session(area)
       const redirect = me.setup ? '/setup'
-        : !me.user ? `/login?next=${encodeURIComponent(window.location.pathname)}`
+        : !me.user ? `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`
         : me.user.must_change_password ? '/password'
         : area.adminOnly && me.user.role !== 'admin' ? '/app'
         : null

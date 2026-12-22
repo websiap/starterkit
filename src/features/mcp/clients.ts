@@ -2,6 +2,7 @@
 // No client is trusted unless an admin selects its preset. Each URL and redirect comes from the client's own
 // documentation or published metadata document (docs/mcp/PLAN.md, Task 1 log), never from a guess.
 
+import { t } from '@/locale'
 export type ClientPreset = {
   /** What the admin selects (`mcp.allowedClients`) and what is stored. */
   id: string
@@ -24,20 +25,59 @@ export type ClientPreset = {
   development?: boolean
 }
 
+export const CODING_AGENT_ID = 'coding-agent'
+export const CLAUDE_CODE_CLIENT_ID = 'https://claude.ai/oauth/claude-code-client-metadata'
+export const CODEX_CLIENT_ID = 'https://chatgpt.com/oauth/codex/client.json'
+
+export const NATIVE_CLIENT_IDS = [CLAUDE_CODE_CLIENT_ID, CODEX_CLIENT_ID] as const
+export const NATIVE_RELAY_URIS = [
+  'https://vscode.dev/redirect',
+  'https://insiders.vscode.dev/redirect',
+  'https://www.cursor.com/agents/mcp/oauth/callback',
+  'https://cursor.com/agents/mcp/oauth/callback',
+]
+
+const validLoopbackUri = (uri: string, callbackOnly: boolean) => {
+  if (uri.length > 512 || /[\\\s?#]/.test(uri) || /\/\/[^/]*@/.test(uri)) return null
+  const match = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?(\/[^?#]*)?$/.exec(uri)
+  if (!match || (match[2] !== undefined && (Number(match[2]) < 1 || Number(match[2]) > 65535))) return null
+  const path = match[3] ?? '/'
+  if (callbackOnly && (match[1] === '[::1]' || path !== '/callback')) return null
+  try {
+    const url = new URL(uri)
+    return url.pathname === path ? url : null
+  } catch { return null }
+}
+
+/** Normalize loopback ports while retaining only exact approved relay URIs. */
+export function normalizeNativeRedirect(uri: string): string | null {
+  const url = validLoopbackUri(uri, false)
+  if (url) return `http://${url.hostname}${url.pathname}`
+  return NATIVE_RELAY_URIS.includes(uri) ? uri : null
+}
+
+export const isNativeClientId = (clientId: string) => NATIVE_CLIENT_IDS.includes(clientId as typeof NATIVE_CLIENT_IDS[number])
+export const nativeClientName = t('Coding agent')
+
+export function nativeRedirectAllowed(clientId: string, uri: string): boolean {
+  if (isNativeClientId(clientId)) return !!validLoopbackUri(uri, true)
+  return /^mcp_native_[A-Za-z0-9_-]{43}$/.test(clientId) && normalizeNativeRedirect(uri) !== null
+}
+
+export const presetByClientId = (clientId: string) => CLIENT_PRESETS.find(preset => preset.id !== CODING_AGENT_ID && preset.clientId === clientId)
+  ?? (isNativeClientId(clientId) || /^mcp_native_[A-Za-z0-9_-]{43}$/.test(clientId) ? { name: nativeClientName } : undefined)
+
 export const CLIENT_PRESETS: ClientPreset[] = [
-  { id: 'claude', name: 'Claude', label: 'Claude (claude.ai, aplikasi desktop dan seluler)', clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata', redirectUris: ['https://claude.ai/api/mcp/auth_callback'] },
+  { id: 'claude', name: 'Claude', label: t('Claude (claude.ai, aplikasi desktop dan seluler)'), clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata', redirectUris: ['https://claude.ai/api/mcp/auth_callback'] },
   { id: 'chatgpt', name: 'ChatGPT', label: 'ChatGPT', clientId: 'https://chatgpt.com/oauth/client.json', redirectUris: ['https://chatgpt.com/connector_platform_oauth_redirect'] },
-  // Gemini registers itself (DCR) and then uses a per-user path on Google's OAuth relay. The six patterns are the ones
-  // Google documents (the production, sandbox and test relay hosts, `/r/` and `/a/` paths); no query string.
   {
     id: 'gemini', name: 'Gemini', label: 'Gemini (Google)', clientId: 'gemini', redirectUris: [], dynamic: true,
     redirectPatterns: [/^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/[ra]\/[A-Za-z0-9_.~-]+(?:\/[A-Za-z0-9_.~-]+)*$/],
   },
-  // The Inspector has no hosted metadata document: it runs with `--client-id mcp-inspector-dev`, never fetched.
-  { id: 'inspector', name: 'MCP Inspector', label: 'MCP Inspector (khusus pengembangan lokal)', clientId: 'mcp-inspector-dev', redirectUris: ['http://127.0.0.1:6274/oauth/callback', 'http://127.0.0.1:6276/oauth/callback'], development: true },
+  { id: 'inspector', name: 'MCP Inspector', label: t('MCP Inspector (khusus pengembangan lokal)'), clientId: 'mcp-inspector-dev', redirectUris: ['http://127.0.0.1:6274/oauth/callback', 'http://127.0.0.1:6276/oauth/callback'], development: true },
+  { id: CODING_AGENT_ID, name: t('Coding agent'), label: t('Coding agent'), clientId: CODING_AGENT_ID, redirectUris: [...NATIVE_RELAY_URIS] },
 ]
 
 /** Whether `uri` is one of the preset's exact redirect URIs or matches its patterns. */
 export const allowsRedirect = (preset: ClientPreset, uri: string) => preset.redirectUris.includes(uri) || (preset.redirectPatterns?.some(pattern => pattern.test(uri)) ?? false)
 
-export const presetByClientId = (clientId: string) => CLIENT_PRESETS.find(preset => preset.clientId === clientId)

@@ -12,11 +12,12 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request, RequestError, useUnsaved } from '@/ui/shared'
+import { request, send, RequestError, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings, usePublicSettings, useSiteTitle } from '@/ui/site'
 import { brandOf } from '../brand'
 import { ICON_FILES, ICON_MIN_SIZE, ICON_NAMES, LOGO_MAX_BYTES, MASKABLE_SCALE, SVG_LOGO_HEIGHT, type BrandOptions, type IconName, type LogoKind } from '../contract'
 import { BrandLogo } from '../Logo'
+import { t } from '@/locale'
 
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml'
 const MAX_SOURCE = 5 * 1024 * 1024
@@ -37,13 +38,13 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Gambar tidak bisa dibaca. Pilih PNG, JPG, WebP, atau SVG.'))
+    image.onerror = () => reject(new Error(t('Gambar tidak bisa dibaca. Pilih PNG, JPG, WebP, atau SVG.')))
     image.src = url
   }).finally(() => URL.revokeObjectURL(url))
 }
 
 const toPng = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) =>
-  canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Gambar gagal diproses.')), 'image/png'))
+  canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(t('Gambar gagal diproses.'))), 'image/png'))
 
 /** The image centered in a square of `size`, scaled to `scale` of it, on `background` or transparency. */
 function square(image: HTMLImageElement, size: number, background: string | null, scale: number) {
@@ -74,7 +75,7 @@ async function logoBlob(file: File): Promise<Blob> {
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, 0, 0, width, height)
   const blob = await toPng(canvas)
-  if (blob.size > LOGO_MAX_BYTES) throw new Error(`Logo masih lebih besar dari ${LOGO_MAX_BYTES / 1024} KB. Pilih gambar yang lebih sederhana.`)
+  if (blob.size > LOGO_MAX_BYTES) throw new Error(t('Logo masih lebih besar dari {size} KB. Pilih gambar yang lebih sederhana.', { size: LOGO_MAX_BYTES / 1024 }))
   return blob
 }
 
@@ -82,15 +83,15 @@ async function logoBlob(file: File): Promise<Blob> {
 async function iconImage(file: File) {
   const image = await loadImage(file)
   const { naturalWidth: width, naturalHeight: height } = image
-  if (width && height && width !== height) throw new Error('Ikon harus persegi (lebar sama dengan tinggi).')
-  if (!isSvg(file) && width < ICON_MIN_SIZE) throw new Error(`Ikon paling kecil ${ICON_MIN_SIZE}×${ICON_MIN_SIZE} piksel.`)
+  if (width && height && width !== height) throw new Error(t('Ikon harus persegi (lebar sama dengan tinggi).'))
+  if (!isSvg(file) && width < ICON_MIN_SIZE) throw new Error(t('Ikon paling kecil {iconMinSize}×{iconMinSize} piksel.', { iconMinSize: ICON_MIN_SIZE }))
   return image
 }
 
 async function upload(path: string, form: FormData) {
-  const response = await fetch(path, { method: 'POST', body: form })
+  const response = await send(path, { method: 'POST', body: form })
   const data = await response.json().catch(() => ({})) as { version?: number; error?: string }
-  if (!response.ok || !data.version) throw new RequestError(data.error || 'Gagal menyimpan. Coba lagi.', response.status, data)
+  if (!response.ok || !data.version) throw new RequestError(data.error || t('Gagal menyimpan. Coba lagi.'), response.status, data)
   return data.version
 }
 
@@ -126,33 +127,33 @@ function UploadCard({ title, description, current, onSave, onRemove, removeText,
   const [key, setKey] = useState(0)
   useEffect(() => onPending(!!file || busy), [file, busy, onPending])
   function choose(chosen: File | undefined) {
-    if (chosen && chosen.size > MAX_SOURCE) { toast.error('Gambar lebih besar dari 5 MB.'); setKey(value => value + 1); return }
+    if (chosen && chosen.size > MAX_SOURCE) { toast.error(t('Gambar lebih besar dari 5 MB.')); setKey(value => value + 1); return }
     setFile(chosen ?? null)
   }
   async function save() {
     if (!file) return
     setBusy(true)
     try { await onSave(file); setFile(null); setKey(value => value + 1) }
-    catch (error) { const message = error instanceof Error ? error.message : 'Gagal menyimpan.'; toast.error(message, { id: message }) }
+    catch (error) { const message = error instanceof Error ? error.message : t('Gagal menyimpan.'); toast.error(message, { id: message }) }
     finally { setBusy(false) }
   }
   return <Card>
     <CardHeader><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       {children?.(file)}
-      <Input key={key} type="file" accept={ACCEPT} aria-label={`Pilih ${title.toLowerCase()}`} disabled={busy} onChange={event => choose(event.target.files?.[0])} />
+      <Input key={key} type="file" accept={ACCEPT} aria-label={t('Pilih {title}', { title: title.toLowerCase() })} disabled={busy} onChange={event => choose(event.target.files?.[0])} />
     </CardContent>
     <CardFooter className="justify-end gap-2">
-      {current && <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}><Trash2 />Hapus</Button>}
-      <Button type="button" disabled={!file || busy} onClick={save}><ImageUp />{busy ? 'Menyimpan…' : 'Unggah'}</Button>
+      {current && <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}><Trash2 />{t('Hapus')}</Button>}
+      <Button type="button" disabled={!file || busy} onClick={save}><ImageUp />{busy ? t('Menyimpan…') : t('Unggah')}</Button>
     </CardFooter>
-    <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Hapus ${title.toLowerCase()}?`} description={removeText} confirmLabel="Hapus" destructive onConfirm={onRemove} />
+    <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={t('Hapus {title}?', { title: title.toLowerCase() })} description={removeText} confirmLabel={t('Hapus')} destructive onConfirm={onRemove} />
   </Card>
 }
 
 /** The sidebar's header as it will look. */
 function SidebarPreview({ logo, display, title }: { logo: { light: string; dark: string } | null; display: string; title: string }) {
-  return <div className="flex h-12 items-center gap-2 rounded-lg border bg-sidebar px-2 text-sm" aria-label="Pratinjau menu samping">
+  return <div className="flex h-12 items-center gap-2 rounded-lg border bg-sidebar px-2 text-sm" aria-label={t('Pratinjau menu samping')}>
     {logo ? <BrandLogo logo={logo} alt="" className="h-8 w-auto max-w-48 object-contain object-left" />
       : <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground">{title.slice(0, 1)}</div>}
     {!(logo && display === 'logo') && <span className="truncate font-semibold">{title}</span>}
@@ -194,7 +195,7 @@ export default function Brand() {
     form.set('file', await logoBlob(file), 'logo')
     const version = await upload('/api/admin/brand/logo', form)
     updatePublicSettings({ [VERSION_KEY[kind]]: version })
-    toast.success(kind === 'logo' ? 'Logo disimpan.' : 'Logo mode gelap disimpan.')
+    toast.success(kind === 'logo' ? t('Logo disimpan.') : t('Logo mode gelap disimpan.'))
   }
 
   async function saveIcon(file: File) {
@@ -208,7 +209,7 @@ export default function Brand() {
     updatePublicSettings({ 'brand.iconVersion': version })
     // The maskable and Apple icons were drawn on this color: keep it saved with them.
     if (options.maskableColor.toLowerCase() !== saved.maskableColor.toLowerCase()) await saveOptions({ ...saved, maskableColor: options.maskableColor })
-    toast.success('Ikon disimpan. Situs sekarang bisa dipasang sebagai aplikasi.')
+    toast.success(t('Ikon disimpan. Situs sekarang bisa dipasang sebagai aplikasi.'))
   }
 
   async function remove(part: keyof typeof VERSION_KEY, message: string) {
@@ -219,35 +220,35 @@ export default function Brand() {
 
   async function submitOptions() {
     setBusy(true)
-    try { await saveOptions(); toast.success('Pengaturan logo disimpan.') }
-    catch (error) { if (!(error instanceof RequestError && error.status === 422)) toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
+    try { await saveOptions(); toast.success(t('Pengaturan logo disimpan.')) }
+    catch (error) { if (!(error instanceof RequestError && error.status === 422)) toast.error(error instanceof Error ? error.message : t('Gagal menyimpan.')) }
     finally { setBusy(false) }
   }
 
   const shownName = options.shortName.trim() || title
   return <div className="max-w-3xl space-y-6">
     <div className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Logo & aplikasi</h1>
-      <p className="text-sm text-muted-foreground">Logo tampil di menu samping, halaman masuk, dan header situs. Ikon menjadi favicon dan ikon aplikasi saat situs dipasang di HP atau komputer.</p>
+      <h1 className="text-2xl font-semibold tracking-tight">{t('Logo & aplikasi')}</h1>
+      <p className="text-sm text-muted-foreground">{t('Logo tampil di menu samping, halaman masuk, dan header situs. Ikon menjadi favicon dan ikon aplikasi saat situs dipasang di HP atau komputer.')}</p>
     </div>
-    <Alert><Info /><AlertDescription>Nama dan ikon ini menjadi nama dan ikon aplikasi saat situs dipasang. Atur sebelum orang mulai memasangnya: di Android perubahan baru muncul setelah beberapa hari, dan di iPhone/iPad aplikasi yang sudah terpasang tidak ikut berubah (harus dipasang ulang).</AlertDescription></Alert>
+    <Alert><Info /><AlertDescription>{t('Nama dan ikon ini menjadi nama dan ikon aplikasi saat situs dipasang. Atur sebelum orang mulai memasangnya: di Android perubahan baru muncul setelah beberapa hari, dan di iPhone/iPad aplikasi yang sudah terpasang tidak ikut berubah (harus dipasang ulang).')}</AlertDescription></Alert>
 
-    <UploadCard title="Logo" current={!!brand.logo} description="Bentuk bebas. PNG, JPG, WebP, atau SVG; paling besar 256 KB setelah diproses. SVG diubah menjadi PNG."
-      onSave={file => saveLogo('logo', file)} onRemove={() => remove('logo', 'Logo dihapus.')} removeText="Menu samping dan halaman masuk kembali menampilkan nama situs." onPending={pendingOf.logo!}>
+    <UploadCard title={t('Logo')} current={!!brand.logo} description={t('Bentuk bebas. PNG, JPG, WebP, atau SVG; paling besar 256 KB setelah diproses. SVG diubah menjadi PNG.')}
+      onSave={file => saveLogo('logo', file)} onRemove={() => remove('logo', t('Logo dihapus.'))} removeText={t('Menu samping dan halaman masuk kembali menampilkan nama situs.')} onPending={pendingOf.logo!}>
       {file => <PendingLogo file={file} current={brand.logo?.light ?? null} />}
     </UploadCard>
 
-    <UploadCard title="Logo mode gelap" current={settings['brand.logoDarkVersion'] ? true : false} description="Opsional. Dipakai saat tema gelap; tanpa ini logo biasa yang dipakai."
-      onSave={file => saveLogo('logo-dark', file)} onRemove={() => remove('logo-dark', 'Logo mode gelap dihapus.')} removeText="Tema gelap kembali memakai logo biasa." onPending={pendingOf['logo-dark']!}>
+    <UploadCard title={t('Logo mode gelap')} current={settings['brand.logoDarkVersion'] ? true : false} description={t('Opsional. Dipakai saat tema gelap; tanpa ini logo biasa yang dipakai.')}
+      onSave={file => saveLogo('logo-dark', file)} onRemove={() => remove('logo-dark', t('Logo mode gelap dihapus.'))} removeText={t('Tema gelap kembali memakai logo biasa.')} onPending={pendingOf['logo-dark']!}>
       {file => <PendingLogo file={file} current={settings['brand.logoDarkVersion'] ? brand.logo?.dark ?? null : null} dark />}
     </UploadCard>
 
-    <UploadCard title="Ikon" current={!!brand.icon} description={`Persegi, paling kecil ${ICON_MIN_SIZE}×${ICON_MIN_SIZE} piksel (SVG boleh ukuran berapa saja). PNG, JPG, WebP, atau SVG.`}
-      onSave={saveIcon} onRemove={() => remove('icon', 'Ikon dihapus. Situs tidak lagi bisa dipasang sebagai aplikasi.')} removeText="Favicon kembali ke bawaan, dan situs tidak lagi bisa dipasang sebagai aplikasi." onPending={pendingOf.icon!}>
+    <UploadCard title={t('Ikon')} current={!!brand.icon} description={t('Persegi, paling kecil {iconMinSize}×{iconMinSize} piksel (SVG boleh ukuran berapa saja). PNG, JPG, WebP, atau SVG.', { iconMinSize: ICON_MIN_SIZE })}
+      onSave={saveIcon} onRemove={() => remove('icon', t('Ikon dihapus. Situs tidak lagi bisa dipasang sebagai aplikasi.'))} removeText={t('Favicon kembali ke bawaan, dan situs tidak lagi bisa dipasang sebagai aplikasi.')} onPending={pendingOf.icon!}>
       {file => <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="brand-color">Warna latar ikon</Label>
-          <div className="flex items-center gap-2"><Input id="brand-color" type="color" className="h-9 w-16 p-1" value={options.maskableColor} onChange={event => setOptions(value => ({ ...value, maskableColor: event.target.value }))} /><span className="text-sm text-muted-foreground">Untuk HP yang memotong ikon menjadi bulat. Dipakai saat ikon diunggah.</span></div>
+          <Label htmlFor="brand-color">{t('Warna latar ikon')}</Label>
+          <div className="flex items-center gap-2"><Input id="brand-color" type="color" className="h-9 w-16 p-1" value={options.maskableColor} onChange={event => setOptions(value => ({ ...value, maskableColor: event.target.value }))} /><span className="text-sm text-muted-foreground">{t('Untuk HP yang memotong ikon menjadi bulat. Dipakai saat ikon diunggah.')}</span></div>
           {errors.maskableColor && <p className="text-sm text-destructive">{errors.maskableColor}</p>}
         </div>
         <IconPreview file={file} current={brand.icon} color={options.maskableColor} name={shownName} />
@@ -255,26 +256,26 @@ export default function Brand() {
     </UploadCard>
 
     <Card>
-      <CardHeader><CardTitle>Tampilan</CardTitle><CardDescription>Cara logo tampil di menu samping, dan nama di bawah ikon aplikasi.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>{t('Tampilan')}</CardTitle><CardDescription>{t('Cara logo tampil di menu samping, dan nama di bawah ikon aplikasi.')}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="brand-display">Menu samping</Label>
+          <Label htmlFor="brand-display">{t('Menu samping')}</Label>
           <Select value={options.logoDisplay} onValueChange={value => setOptions(current => ({ ...current, logoDisplay: value }))}>
             <SelectTrigger id="brand-display" className="w-full sm:w-64"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="logo-name">Logo dan nama</SelectItem><SelectItem value="logo">Logo saja</SelectItem></SelectContent>
+            <SelectContent><SelectItem value="logo-name">{t('Logo dan nama')}</SelectItem><SelectItem value="logo">{t('Logo saja')}</SelectItem></SelectContent>
           </Select>
           <SidebarPreview logo={brand.logo} display={options.logoDisplay} title={title} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="brand-short">Nama singkat aplikasi</Label>
+          <Label htmlFor="brand-short">{t('Nama singkat aplikasi')}</Label>
           <Input id="brand-short" maxLength={12} placeholder={title.slice(0, 12)} value={options.shortName} aria-invalid={!!errors.shortName} onChange={event => setOptions(value => ({ ...value, shortName: event.target.value }))} className="sm:w-64" />
-          <p className="text-sm text-muted-foreground">Tampil di bawah ikon, paling banyak 12 huruf. Kosongkan untuk memakai nama situs.</p>
+          <p className="text-sm text-muted-foreground">{t('Tampil di bawah ikon, paling banyak 12 huruf. Kosongkan untuk memakai nama situs.')}</p>
           {errors.shortName && <p className="text-sm text-destructive">{errors.shortName}</p>}
         </div>
       </CardContent>
       <CardFooter className="justify-end gap-2">
-        {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setOptions(saved); setErrors({}) }}>Batalkan</Button>}
-        <Button type="button" disabled={!dirty || busy} onClick={submitOptions}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+        {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setOptions(saved); setErrors({}) }}>{t('Batalkan')}</Button>}
+        <Button type="button" disabled={!dirty || busy} onClick={submitOptions}>{busy ? t('Menyimpan…') : t('Simpan')}</Button>
       </CardFooter>
     </Card>
   </div>
@@ -286,7 +287,7 @@ function PendingLogo({ file, current, dark = false }: { file: File | null; curre
   const src = url ?? current
   if (!src) return null
   return <div className={dark ? 'rounded-lg bg-neutral-900 p-4' : 'rounded-lg border bg-white p-4'}>
-    <img src={src} alt={file ? 'Pratinjau logo baru' : 'Logo sekarang'} className="h-12 w-auto max-w-full object-contain" />
+    <img src={src} alt={file ? t('Pratinjau logo baru') : t('Logo sekarang')} className="h-12 w-auto max-w-full object-contain" />
   </div>
 }
 
@@ -301,7 +302,7 @@ function IconPreview({ file, current, color, name }: { file: File | null; curren
         if (!live) return
         setDrawn(null)
         // The same message as "Unggah" gives for this file: one toast (same id), not two.
-        const message = error instanceof Error ? error.message : 'Gambar tidak bisa dibaca.'
+        const message = error instanceof Error ? error.message : t('Gambar tidak bisa dibaca.')
         toast.error(message, { id: message })
       })
     return () => { live = false }
@@ -310,11 +311,11 @@ function IconPreview({ file, current, color, name }: { file: File | null; curren
   const favicon = useObjectUrl(drawn?.favicon ?? null) ?? current?.favicon ?? null
   if (!phone) return null
   return <div className="flex flex-wrap items-start gap-6">
-    <div className="flex w-32 flex-col items-center gap-2 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-900 px-3 py-5" aria-label="Pratinjau di layar HP">
+    <div className="flex w-32 flex-col items-center gap-2 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-900 px-3 py-5" aria-label={t('Pratinjau di layar HP')}>
       <img src={phone} alt="" className="size-14 rounded-[22%] object-cover shadow" />
       <span className="w-full truncate text-center text-xs text-white">{name}</span>
     </div>
-    {favicon && <div className="space-y-2" aria-label="Pratinjau favicon">
+    {favicon && <div className="space-y-2" aria-label={t('Pratinjau favicon')}>
       <div className="flex items-center gap-2 rounded-t-lg border border-b-0 bg-muted px-3 py-2 text-xs"><img src={favicon} alt="" className="size-4" /><span className="max-w-40 truncate">{name}</span></div>
     </div>}
   </div>

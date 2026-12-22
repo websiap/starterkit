@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AuthUser } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { Note, NoteSummary } from '@/features/notes/contract'
-import { resolvePlugins } from '@/server/plugins'
+import { plugins, resolvePlugins } from '@/server/plugins'
 import { definePlugin } from '@/server/plugin'
 import { defineTool } from '@/server/tool'
 import { resolveTools } from '@/server/tools'
 import { accountSession, call, loginName, ORIGIN, pluginEnabled } from '../../../tests/helpers'
 import type { McpScope } from './contract'
 import { createMcpEndpoint, MAX_REQUEST_BYTES, MAX_RESULT_BYTES } from './transport'
-import { BASE_URL, issue, latestUserId, mcpWorld, saveMcp } from './testing'
+import { BASE_URL, inMain, issue, latestUserId, mcpWorld, saveMcp } from './testing'
 
 // The /mcp endpoint through the real Worker, Durable Object and tools (docs/mcp/SPEC.md 6), with real tokens from the
 // real issuance function. Requests carry no Origin unless a test sets one, like a server-side client.
@@ -196,6 +196,23 @@ describe('/mcp tools', () => {
     expect((await (await call('/api/notes', { cookie: alice })).json<ListPage<NoteSummary>>()).total).toBe(0)
   })
 
+  notesIt('enforces manual token scopes at the real MCP endpoint', async () => {
+    const { admin, alice } = await mcpWorld()
+    await saveMcp(admin, { 'mcp.allowedClients': ['coding-agent'] })
+    const create = async (scope: string) => {
+      const response = await call('/api/mcp/connections', { method: 'POST', cookie: alice, body: { scope } })
+      expect(response.status).toBe(201)
+      return (await response.json<{ token: string }>()).token
+    }
+    const read = await create('mcp:read')
+    const both = await create('mcp:read mcp:write')
+    const listed = await (await mcp(read, rpc(1, 'tools/list'))).json<Reply>()
+    expect(listed.result!.tools!.map(item => item.name)).toEqual(['auth.me', 'notes.get', 'notes.list'])
+    expect((await mcp(read, rpc(1, 'tools/call', { name: 'notes.create', arguments: draft }))).status).toBe(403)
+    const note = await data<Note>(both, 'notes.create', draft)
+    expect(await data<Note>(read, 'notes.get', { id: note.id })).toMatchObject({ id: note.id, title: draft.title })
+  })
+
   it('answers an unknown tool, and one the account may not use, as a protocol error', async () => {
     const { aliceId } = await world()
     const { accessToken } = await issue(aliceId, BOTH)
@@ -291,6 +308,21 @@ describe('a project plugin (gate 10)', () => {
 
     expect(await list(['shop'])).toEqual(['base.ping'])
     expect((await call(['shop'])).error?.code).toBe(-32602) // a name that does not exist
+  })
+
+  it('hides the admin tools from an admin a plugin refuses, and keeps the others', async () => {
+    await world()
+    const adminId = await inMain(state => state.storage.sql.exec<{ id: number }>("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").one().id)
+    const { accessToken } = await issue(adminId)
+    const registry = resolveTools(
+      { '/src/features/base/tools.ts': { default: { 'base.ping': ping, 'base.secret': { ...ping, access: 'admin' } } } },
+      resolvePlugins({ '/src/features/base/plugin.ts': { default: definePlugin({ name: 'base' }) } }),
+    )
+    const list = async () => (await (await createMcpEndpoint(registry).fetch(request(accessToken, rpc(1, 'tools/list')), env)).json<Reply>()).result!.tools!.map(item => item.name)
+    expect(await list()).toEqual(['base.ping', 'base.secret'])
+    const probe = definePlugin({ name: 'probe', adminAccess: async (_, user, { path }) => (user.id === adminId && path === '/mcp' ? 'Tidak punya akses.' : null) })
+    plugins.active.push(probe)
+    try { expect(await list()).toEqual(['base.ping']) } finally { plugins.active.splice(plugins.active.indexOf(probe), 1) }
   })
 })
 

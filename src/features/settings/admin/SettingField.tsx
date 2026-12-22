@@ -12,16 +12,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { date } from '@/ui/shared'
+import { t } from '@/locale'
+import { rich } from '@/ui/rich'
 
 const when = (state: { updated_at: string | null; updated_by: string | null }) =>
-  state.updated_at ? `${date.format(new Date(state.updated_at))}${state.updated_by ? ` oleh ${state.updated_by}` : ''}` : null
+  state.updated_at ? `${date.format(new Date(state.updated_at))}${state.updated_by ? ` ${t('oleh {author}', { author: state.updated_by })}` : ''}` : null
 
 type FieldShellProps = {
   id: string
   definition: SettingDefinition
   error?: string
   meta?: string | null
-  /** Shown as "Reset ke default" when set. */
+  /** Shown as "Kembalikan ke bawaan" when set. */
   onReset?: () => void
   /** The control sits to the right of the label (switches). */
   inline?: boolean
@@ -39,8 +41,8 @@ function FieldShell({ id, definition, error, meta, onReset, inline, children }: 
       : <>{text}{children}</>}
     {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-      {meta && <span>Diubah {meta}</span>}
-      {onReset && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onReset}>Reset ke default</Button>}
+      {meta && <span>{t('Diubah {meta}', { meta })}</span>}
+      {onReset && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onReset}>{t('Kembalikan ke bawaan')}</Button>}
     </div>
   </div>
 }
@@ -113,32 +115,39 @@ type SecretFieldProps = {
   /** The new value typed so far, `null` for "delete on save", `undefined` for no change. */
   edit: string | null | undefined
   error?: string
+  /** Labels of the unsaved `clearOn` edits: saving them deletes the stored value unless a new one is typed. */
+  clearedBy?: string[]
   onChange: (edit: string | null | undefined) => void
 }
 
 /** A secret is write-only: the form never receives its value, only whether it is set. */
-export function SecretField({ id, definition, state, edit, error, onChange }: SecretFieldProps) {
+export function SecretField({ id, definition, state, edit, error, clearedBy = [], onChange }: SecretFieldProps) {
   const [replacing, setReplacing] = useState(false)
   let body: React.ReactNode
   if (state.source === 'env') {
-    body = <p className="flex flex-wrap items-center gap-2 text-sm"><Badge variant="secondary">Diatur lewat environment</Badge><span className="text-muted-foreground">Variabel {definition.env}. Ubah di pengaturan deploy.</span></p>
+    body = <p className="flex flex-wrap items-center gap-2 text-sm"><Badge variant="secondary">{t('Diatur lewat environment')}</Badge><span className="text-muted-foreground">{t('Variabel {env}. Ubah di pengaturan deploy.', { env: definition.env! })}</span></p>
   } else if (state.unavailable) {
-    body = <Alert variant="destructive"><AlertDescription>SETTINGS_KEY belum diatur di server, jadi secret tidak bisa disimpan atau dibaca. Isi lewat <code>.dev.vars</code> atau <code>wrangler secret put SETTINGS_KEY</code>.</AlertDescription></Alert>
+    body = <Alert variant="destructive"><AlertDescription>{rich('SETTINGS_KEY belum diatur di server, jadi secret tidak bisa disimpan atau dibaca. Isi lewat {file} atau {command}.', { file: <code>.dev.vars</code>, command: <code>wrangler secret put SETTINGS_KEY</code> })}</AlertDescription></Alert>
   } else if (edit === null) {
-    body = <p className="flex flex-wrap items-center gap-3 text-sm"><span>Akan dihapus saat disimpan.</span><Button type="button" variant="outline" size="sm" onClick={() => onChange(undefined)}>Batal</Button></p>
+    body = <p className="flex flex-wrap items-center gap-3 text-sm"><span>{t('Akan dihapus saat disimpan.')}</span><Button type="button" variant="outline" size="sm" onClick={() => onChange(undefined)}>{t('Batal')}</Button></p>
+  } else if (state.configured && !replacing && edit === undefined && clearedBy.length) {
+    body = <div className="flex flex-wrap items-center gap-3 text-sm">
+      <span>{t('Nilai tersimpan akan dihapus saat disimpan karena {fields} berubah. Isi lagi jika masih dipakai.', { fields: clearedBy.join(` ${t('dan')} `) })}</span>
+      <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>{t('Isi nilai baru')}</Button>
+    </div>
   } else if (state.configured && !replacing) {
     const meta = when(state)
     body = <div className="flex flex-wrap items-center gap-3 text-sm">
-      <span>Tersimpan{meta ? ` · diubah ${meta}` : ''}</span>
-      <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>Ganti</Button>
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange(null)}>Hapus</Button>
+      <span>{meta ? t('Tersimpan · diubah {meta}', { meta }) : t('Tersimpan')}</span>
+      <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>{t('Ganti')}</Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange(null)}>{t('Hapus')}</Button>
     </div>
   } else {
     body = <div className="flex flex-wrap items-center gap-2">
-      <Input id={id} type="password" autoComplete="new-password" className="max-w-sm" placeholder={state.configured ? 'Nilai baru' : 'Belum diatur'} value={edit ?? ''}
+      <Input id={id} type="password" autoComplete="new-password" className="max-w-sm" placeholder={state.configured ? t('Nilai baru') : t('Belum diatur')} value={edit ?? ''}
         aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.target.value === '' ? undefined : event.target.value)} />
-      {state.configured && <Button type="button" variant="outline" size="sm" onClick={() => { setReplacing(false); onChange(undefined) }}>Batal</Button>}
+      {state.configured && <Button type="button" variant="outline" size="sm" onClick={() => { setReplacing(false); onChange(undefined) }}>{t('Batal')}</Button>}
     </div>
   }
   return <FieldShell id={id} definition={definition} error={error}>{body}</FieldShell>

@@ -2,10 +2,12 @@ import { McpServer, WebStandardStreamableHTTPServerTransport, fromJsonSchema, ty
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { APP_NAME } from '@/app.config'
+import { adminRefusal } from '@/server/admin-access'
 import { database } from '@/server/db'
 import { callTool, denial, tools, type ToolCaller, type ToolRegistry } from '@/server/tools'
 import type { Env } from '@/server/types'
 import type { McpScope } from './contract'
+import { t } from '@/locale'
 
 // The MCP endpoint: exact `/mcp`, POST only (docs/mcp/SPEC.md 6). Mounted by src/index.tsx before the page middleware.
 // Each request authenticates its Bearer token (`mcpAuthenticate`), builds a server and a transport for that one
@@ -38,7 +40,7 @@ const toolNameOf = (body: unknown) => {
 }
 
 /** A server for one caller: only the tools that caller's scopes and role allow, so the list and the calls agree. */
-function serverFor(registry: ToolRegistry, db: ReturnType<typeof database>, caller: ToolCaller) {
+function serverFor(registry: ToolRegistry, db: ReturnType<typeof database>, caller: ToolCaller, env: Cloudflare.Env) {
   const server = new McpServer({ name: APP_NAME, version: '1.0.0' })
   for (const tool of registry.values()) {
     if (denial(tool, caller) !== null) continue
@@ -51,11 +53,11 @@ function serverFor(registry: ToolRegistry, db: ReturnType<typeof database>, call
         annotations: { readOnlyHint: tool.kind === 'read', destructiveHint: tool.hints?.destructive ?? false, idempotentHint: tool.hints?.idempotent },
       },
       async (args): Promise<CallToolResult> => {
-        const outcome = await callTool(registry, db, caller, tool.id, args)
+        const outcome = await callTool(registry, db, caller, tool.id, args, env)
         if (!outcome.ok) return { isError: true, content: [{ type: 'text', text: outcome.message }] }
         const text = JSON.stringify(outcome.data)
         if (new TextEncoder().encode(text).byteLength > MAX_RESULT_BYTES) {
-          return { isError: true, content: [{ type: 'text', text: 'Hasil terlalu besar. Minta lebih sedikit data, misalnya dengan limit yang lebih kecil.' }] }
+          return { isError: true, content: [{ type: 'text', text: t('Hasil terlalu besar. Minta lebih sedikit data, misalnya dengan limit yang lebih kecil.') }] }
         }
         return { content: [{ type: 'text', text }], structuredContent: outcome.data as Record<string, unknown> }
       },
@@ -88,7 +90,7 @@ export function createMcpEndpoint(registry: ToolRegistry = tools) {
     ...(c.req.header('Origin') ? { 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, MCP-Protocol-Version', 'Access-Control-Max-Age': '600' } : {}),
   }))
 
-  app.post('/mcp', bodyLimit({ maxSize: MAX_REQUEST_BYTES, onError: c => c.json(jsonrpcError(-32600, 'Permintaan terlalu besar.'), 413, NO_STORE) }), async (c) => {
+  app.post('/mcp', bodyLimit({ maxSize: MAX_REQUEST_BYTES, onError: c => c.json(jsonrpcError(-32600, t('Permintaan terlalu besar.')), 413, NO_STORE) }), async (c) => {
     const { meta, headers } = c.var
     const db = database(c.env)
 
@@ -100,12 +102,13 @@ export function createMcpEndpoint(registry: ToolRegistry = tools) {
       if (auth.reason === 'rate_limited') return c.json({ error: 'rate_limited' }, 429, { ...headers, 'Retry-After': String(Math.max(1, Math.ceil(auth.retryAfter ?? 1))) })
       return c.json({ error: 'invalid_token' }, 401, { ...headers, 'WWW-Authenticate': challenge(meta, { code: 'invalid_token' }) })
     }
-    const caller: ToolCaller = { user: auth.user, grantId: auth.grantId, scopes: auth.scopes }
+    const adminTools = auth.user.role === 'admin' && await adminRefusal(c.env, auth.user, { method: 'POST', path: '/mcp' }) === null
+    const caller: ToolCaller = { user: auth.user, grantId: auth.grantId, scopes: auth.scopes, adminTools }
 
     let body: unknown
     try { body = JSON.parse(await c.req.text()) } catch { return c.json(jsonrpcError(-32700, 'Parse error'), 400, headers) }
     // One message per request: a batch would run many calls on one authentication and one rate-limit hit.
-    if (Array.isArray(body)) return c.json(jsonrpcError(-32600, 'Batch tidak didukung.'), 400, headers)
+    if (Array.isArray(body)) return c.json(jsonrpcError(-32600, t('Batch tidak didukung.')), 400, headers)
 
     // A tool the grant lacks the scope for is an OAuth challenge, not a protocol error: the client may ask for more.
     // (Every other denial leaves the tool unregistered below, so it answers like a name that does not exist.)
@@ -114,7 +117,7 @@ export function createMcpEndpoint(registry: ToolRegistry = tools) {
       return c.json({ error: 'insufficient_scope' }, 403, { ...headers, 'WWW-Authenticate': challenge(meta, { code: 'insufficient_scope', scope: tool.scope }) })
     }
 
-    const server = serverFor(registry, db, caller)
+    const server = serverFor(registry, db, caller, c.env)
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     await server.connect(transport)
     const answer = await transport.handleRequest(c.req.raw, { parsedBody: body })

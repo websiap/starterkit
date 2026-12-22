@@ -1,6 +1,7 @@
 // Build-time constants. A project sets them in src/project/config.ts (see ProjectConfig in src/server/plugin.ts),
 // a file `main` does not have, so this file never changes on a project branch.
 import type { ProjectConfig } from '@/server/plugin'
+import { LOCALE, t } from '@/locale'
 
 const found = import.meta.glob<{ default: ProjectConfig }>('/src/project/config.ts', { eager: true })
 
@@ -20,7 +21,7 @@ export const ADMIN_HOME = COMBINED_AREAS ? '/app' : '/admin'
 export const LOGIN = PROJECT.login ?? 'username'
 
 /** What a username is called (ProjectConfig `username.label`). */
-export const USERNAME_LABEL = PROJECT.username?.label ?? 'Nama pengguna'
+export const USERNAME_LABEL = PROJECT.username?.label ?? t('Nama pengguna')
 
 /** What the login field is called: `USERNAME_LABEL`, or "Email" when accounts sign in by email. */
 export const LOGIN_LABEL = LOGIN === 'email' ? 'Email' : USERNAME_LABEL
@@ -34,8 +35,43 @@ export const NORMALIZE_USERNAME = LOGIN === 'email' ? undefined : PROJECT.userna
 /** The shortest new password (ProjectConfig `passwordMinLength`). */
 export const PASSWORD_MIN = PROJECT.passwordMinLength ?? 12
 
+/** How many digits the PIN of an account with `role` has (ProjectConfig `memberPin`), or undefined: it has a password. A function, so tests can set the option. */
+export const pinOf = (role: 'admin' | 'member' | undefined) => role === 'member' ? PROJECT.memberPin : undefined
+
+/** What an account with `role` signs in with, inside a sentence: "kata sandi", or "PIN" (ProjectConfig `memberPin`). */
+export const secretWord = (role: 'admin' | 'member' | undefined) => pinOf(role) ? 'PIN' : t('kata sandi')
+
+/** `secretWord` at the start of a label: "Kata sandi" or "PIN". */
+export const secretLabel = (role: 'admin' | 'member' | undefined) => pinOf(role) ? 'PIN' : t('Kata sandi')
+
 /** The account menu's name for a role (ProjectConfig `roleLabels`). */
-export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? role
+export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? (role === 'admin' ? t('admin') : t('member'))
 
 /** Where the installed app opens (ProjectConfig `startUrl`). */
 export const START_URL = PROJECT.startUrl ?? '/app'
+
+/** `anda` or `kamu`, by how the project addresses people (ProjectConfig `address`): always `anda` outside Indonesian. Pure, for tests. */
+export const addressed = (address: ProjectConfig['address'], anda: string, kamu: string, locale = LOCALE) => address === 'kamu' && locale === 'id-ID' ? kamu : anda
+
+/**
+ * `t` for a sentence that speaks to the person, in the project's form of address: `you('akun Anda', 'akunmu')`. Give whole
+ * sentences, not endings (`' Anda'`, `'mu'`): a catalog translates the first one only.
+ */
+export const you = (anda: string, kamu: string, vars?: Record<string, string | number>) => t(addressed(PROJECT.address, anda, kamu), vars)
+
+/** Whether login and signup link back to the site (ProjectConfig `siteLink`). */
+export const SITE_LINK = PROJECT.siteLink ?? true
+
+type AuthScreenText = { setup: { title: string; intro: string; submit: string }; forgotPassword: string }
+
+/** The starter's auth screen text with the project's `authScreens` over it. Pure, for tests. */
+export function authScreenText(custom: ProjectConfig['authScreens'], starter: AuthScreenText): AuthScreenText {
+  return {
+    setup: {
+      title: custom?.setup?.title ?? starter.setup.title,
+      intro: custom?.setup?.intro ?? starter.setup.intro,
+      submit: custom?.setup?.submit ?? starter.setup.submit,
+    },
+    forgotPassword: custom?.forgotPassword ?? starter.forgotPassword,
+  }
+}

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { filterCommands, formatShortcut, matchShortcut, type PaletteCommand } from '@/ui/command/commands'
 import type { AreaName, SearchResult } from '@/ui/pages'
 import { cn } from '@/ui/utils'
+import { t } from '@/locale'
 
 type Row = { key: string; label: string; description?: string; group: string; icon?: PaletteCommand['icon']; shortcut?: string; go: () => void }
 
@@ -100,15 +101,15 @@ export function CommandPalette({ area, commands, search, inArea }: {
   return <>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent showCloseButton={false} className="top-[15%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="sr-only"><DialogTitle>Cari dan jalankan perintah</DialogTitle><DialogDescription>Ketik nama halaman, perintah, atau nomor dokumen.</DialogDescription></DialogHeader>
+        <DialogHeader className="sr-only"><DialogTitle>{t('Cari dan jalankan perintah')}</DialogTitle><DialogDescription>{t('Ketik nama halaman, perintah, atau nomor dokumen.')}</DialogDescription></DialogHeader>
         <div className="flex items-center gap-2 border-b px-3">
           <Search className="size-4 shrink-0 text-muted-foreground" />
-          <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} placeholder="Cari halaman, perintah, atau dokumen…"
+          <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} placeholder={t('Cari halaman, perintah, atau dokumen…')}
             role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={rows.length ? `${listId}-${active}` : undefined}
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+            className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm" />
           {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
         </div>
-        <div id={listId} role="listbox" className="max-h-[min(60vh,26rem)] overflow-y-auto p-1">
+        <div id={listId} role="listbox" className="max-h-[min(60vh,26rem)] overflow-y-auto overscroll-contain p-1">
           {rows.map((row, index) => {
             const heading = row.group !== lastGroup ? row.group : null
             lastGroup = row.group
@@ -126,20 +127,20 @@ export function CommandPalette({ area, commands, search, inArea }: {
               </div>
             </div>
           })}
-          {!rows.length && !loading && <div className="px-2 py-8 text-center text-sm text-muted-foreground">Tidak ada yang cocok.</div>}
+          {!rows.length && !loading && <div className="px-2 py-8 text-center text-sm text-muted-foreground">{t('Tidak ada yang cocok.')}</div>}
         </div>
-        <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
-          <span>↑↓ pilih · Enter buka · Esc tutup</span>
-          <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => { setOpen(false); setHelp(true) }}><Keyboard className="size-3.5" />Pintasan</button>
+        <div className="hidden items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground sm:flex">
+          <span>{t('↑↓ pilih · Enter buka · Esc tutup')}</span>
+          <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => { setOpen(false); setHelp(true) }}><Keyboard className="size-3.5" />{t('Pintasan')}</button>
         </div>
       </DialogContent>
     </Dialog>
 
     <Dialog open={help} onOpenChange={setHelp}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>Pintasan papan ketik</DialogTitle><DialogDescription>Berlaku di luar kolom isian.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{t('Pintasan papan ketik')}</DialogTitle><DialogDescription>{t('Berlaku di luar kolom isian.')}</DialogDescription></DialogHeader>
         <dl className="divide-y text-sm">
-          {[{ id: 'palette', label: 'Cari dan jalankan perintah', shortcut: 'mod+k' }, { id: 'help', label: 'Daftar pintasan ini', shortcut: '?' }, ...shortcuts].map((item) =>
+          {[{ id: 'palette', label: t('Cari dan jalankan perintah'), shortcut: 'mod+k' }, { id: 'help', label: t('Daftar pintasan ini'), shortcut: '?' }, ...shortcuts].map((item) =>
             <div key={item.id} className="flex items-center justify-between gap-4 py-2">
               <dt>{item.label}</dt>
               <dd><kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-xs">{formatShortcut(item.shortcut!)}</kbd></dd>
@@ -157,9 +158,9 @@ export const openPalette = () => window.dispatchEvent(new Event(OPEN_EVENT))
 
 /** The search box of the top bar: opens the palette, and shows its shortcut. */
 export function PaletteButton() {
-  return <button type="button" onClick={openPalette} aria-label="Cari (Ctrl/⌘+K)"
+  return <button type="button" onClick={openPalette} aria-label={t('Cari (Ctrl/⌘+K)')}
     className="inline-flex h-8 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-sm text-muted-foreground hover:bg-muted md:w-56">
-    <Search className="size-4" /><span className="hidden md:inline">Cari…</span>
+    <Search className="size-4" /><span className="hidden md:inline">{t('Cari…')}</span>
     <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-sans text-[11px] md:inline">{formatShortcut('mod+k')}</kbd>
   </button>
 }

@@ -1,3 +1,4 @@
+import { t } from '@/locale'
 /**
  * The backup write lock (docs/backup/SPEC.md, "Consistency"). Writes share the lock, a backup holds it
  * alone. A write waits while a backup runs; a backup waits for running writes to finish, because write
@@ -5,7 +6,7 @@
  * restarts, the backup stream breaks and the lock goes with it.
  */
 
-export const BUSY_MESSAGE = 'Sedang membuat backup database. Coba lagi sebentar.'
+export const BUSY_MESSAGE = t('Sedang membuat backup database. Coba lagi sebentar.')
 
 /**
  * Thrown by a write that waited too long. It crosses RPC as a plain Error with this message. Keep the
@@ -35,9 +36,12 @@ export class WriteLock {
   held = false
   readonly limits: LockLimits
   #waiting = new Set<() => void>()
+  #afterWrite: () => void
 
-  constructor(limits: LockLimits = LOCK_LIMITS) {
+  /** `afterWrite` runs after every write, also one that threw (it may have written before throwing). */
+  constructor(limits: LockLimits = LOCK_LIMITS, afterWrite: () => void = () => {}) {
     this.limits = { ...limits }
+    this.#afterWrite = afterWrite
   }
 
   /** Runs `fn` as a write: after any running backup, and counted so a backup waits for it. */
@@ -52,6 +56,7 @@ export class WriteLock {
     try {
       return await fn()
     } finally {
+      this.#afterWrite()
       this.writers--
       this.#wake()
     }
@@ -59,7 +64,7 @@ export class WriteLock {
 
   /** Takes the lock for a backup: 409 if another backup runs, 503 if running writes do not finish in time. */
   async acquire(): Promise<Held | LockError> {
-    if (this.held) return { error: 'Backup lain sedang berjalan.', status: 409 }
+    if (this.held) return { error: t('Backup lain sedang berjalan.'), status: 409 }
     this.held = true
     if (!(await this.#until(() => this.writers === 0, this.limits.startWaitMs))) {
       this.held = false

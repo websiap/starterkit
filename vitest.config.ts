@@ -1,19 +1,17 @@
 import { cloudflareTest } from '@cloudflare/vitest-plugin'
-import { runnerImport } from 'vite'
 import { defineConfig } from 'vitest/config'
 import ssrPlugin from 'vite-ssr-components/plugin'
-import { existsSync, readFileSync } from 'node:fs'
-import type { ProjectConfig } from './src/server/plugin'
+import { readFileSync } from 'node:fs'
 import { parseTemplate, testBindings } from './scripts/lib/dev-vars-template'
 import { buildDefine } from './scripts/lib/build-info'
+import { projectConfig } from './scripts/lib/project-config'
 
 // A disabled plugin's tests are skipped along with the plugin (src/project/config.ts, only in a project).
-const project: ProjectConfig = existsSync('./src/project/config.ts')
-  ? (await runnerImport<{ default: ProjectConfig }>('./src/project/config.ts')).module.default
-  : {}
+const project = await projectConfig()
 
 export default defineConfig({
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
+  // Not the project's locale: the starter's tests assert on Indonesian text, and they run in every project.
   define: buildDefine(),
   plugins: [
     ssrPlugin(),
@@ -30,6 +28,9 @@ export default defineConfig({
     include: ['tests/**/*.test.ts', 'src/features/*/**/*.test.ts'],
     exclude: (project.disabled ?? []).map(name => `src/features/${name}/**`),
     setupFiles: ['./tests/setup.ts'],
+    // Vitest turns CSS it does not include into an empty module, ?raw imports too: tests/templates.test.ts reads the
+    // starter's theme to compare it with the prototype kit's.
+    css: { include: [/src\/ui\/style\.css/] },
     // When a stream returned over RPC errors (the backup time limit in tests/backup-server.test.ts), workerd also
     // rejects a promise of its own on the receiving side. The test catches the error from read(); this second
     // rejection is unreachable from test code (an `unhandledrejection` listener sees it but cannot stop the report).

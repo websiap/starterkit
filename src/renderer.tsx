@@ -4,6 +4,7 @@ import { Link, ViteClient } from 'vite-ssr-components/hono'
 import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
+import { LANG } from '@/locale'
 
 /**
  * The project's additions to <head> (src/project/head.tsx, only in a project): stylesheets, favicon, fonts, and the
@@ -26,10 +27,10 @@ export const renderer = jsxRenderer(({ children }) => {
   // SPA areas, account screens, and other spaPage() pages use the Tailwind theme; public SSR pages use the plain stylesheet.
   const spa = c.get('spa') === true || /^\/(app|admin)(\/|$)/.test(path) || /^\/(login|setup|signup|password)$/.test(path)
   return (
-    <html lang="id">
+    <html lang={LANG}>
       <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
         <title>{siteTitle(c.get('publicSettings'))}</title>
         {spa && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
         <ViteClient />

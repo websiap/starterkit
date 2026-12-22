@@ -90,6 +90,11 @@ export type SecretSetting = Common & Validate<string> & {
   env?: string
   /** Default 4,096. */
   maxLength?: number
+  /**
+   * Settings this secret belongs to (the SMTP host and user of a password). When a save changes the value of one of
+   * them and does not set the secret too, the saved secret is deleted, so it never goes to a server it was not meant for.
+   */
+  clearOn?: SettingKey[]
   public?: never
   default?: never
 }
