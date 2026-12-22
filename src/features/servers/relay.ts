@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { notifyServer } from '@/features/alerts/telegram'
-import { DOWN_AFTER_MS, parseHello, parseMetrics, parseSize, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type SessionEnd, type TerminalEvent } from './contract'
+import { DOWN_AFTER_MS, parseHello, parseMetrics, parseSize, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
 import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } from './frames'
 
 // One relay per server (`RELAY.getByName(String(serverId))`): it holds the agent's socket and the terminals'
@@ -329,6 +329,13 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
 
   private forgetDetached(sessionId: number) {
     if (this.detached.delete(sessionId)) this.ctx.storage.kv.delete(DETACHED + sessionId)
+  }
+
+  /** The running sessions that login session (its hash) may resume, newest first. */
+  resumable(login: string): ResumableSession[] {
+    return this.sessions().filter(session => session.login === login)
+      .map(({ sessionId, startedAt, lastInput }) => ({ id: sessionId, startedAt, lastInput, connected: this.pages.has(sessionId) }))
+      .sort((a, b) => b.id - a.id)
   }
 
   /** Every running session, with or without a page. */

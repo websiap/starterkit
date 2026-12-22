@@ -2,7 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accountSession, bootstrapAdmin, call, cookieOf, ORIGIN, PASSWORD } from '../../../tests/helpers'
-import { RESUME_MS, TERMINAL_CLOSE, type ServerDetail, type TerminalEvent, type TerminalSession } from './contract'
+import { RESUME_MS, TERMINAL_CLOSE, type ResumableSession, type ServerDetail, type TerminalEvent, type TerminalSession } from './contract'
 import { FRAME } from './frames'
 import { dbSql, onlineServer, until } from './test-kit'
 
@@ -267,6 +267,25 @@ describe('resuming a terminal', () => {
     // Still there for the one who opened it.
     const back = await resume(admin.cookie, server.id, page.id)
     await until(() => back.events.length === 1)
+  })
+
+  it('lists the running sessions of this login session only', async () => {
+    const { admin, server } = await adminWithServer()
+    const resumable = (cookie: string) => call(`/api/servers/${server.id}/resumable`, { cookie })
+    const ids = async (cookie: string) => (await (await resumable(cookie)).json<ResumableSession[]>()).map(({ id, connected }) => ({ id, connected }))
+    expect(await ids(admin.cookie)).toEqual([])
+    const away = await terminal(admin.cookie, server.id)
+    const shown = await terminal(admin.cookie, server.id)
+    await drop(away, server.id)
+    expect(await ids(admin.cookie)).toEqual([{ id: shown.id, connected: true }, { id: away.id, connected: false }])
+
+    const username = await dbSql(sql => sql.exec<{ username: string }>("SELECT username FROM users WHERE role = 'admin'").one().username)
+    const elsewhere = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
+    expect(await ids(elsewhere)).toEqual([])
+    expect((await resumable(await accountSession(admin.cookie, 'alice'))).status).toBe(404)
+
+    shown.ws.close(1000)
+    await until(async () => (await ids(admin.cookie)).length === 1)
   })
 
   it('ends a session nobody comes back to, by time, by an admin, or with the agent', async () => {

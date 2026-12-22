@@ -152,6 +152,12 @@ export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: n
  */
 export type TerminalEvent = { t: 'exit'; code: number } | { t: 'resumed'; at: number; replay: number; reset: boolean }
 
+/**
+ * A running session this login session may come back to (times in epoch ms). `connected`: a page still shows it, and
+ * loses it to the one that resumes.
+ */
+export type ResumableSession = { id: number; startedAt: number; lastInput: number; connected: boolean }
+
 /** Close codes a terminal page sees, with what to tell the user. */
 export const TERMINAL_CLOSE = {
   forced: 4003,

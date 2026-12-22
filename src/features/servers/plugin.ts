@@ -106,6 +106,7 @@ const plugin = definePlugin({
     serversReauth: read(({ storage }: RpcContext, token: string | null) => sessions.reauthStatus(storage, token)),
     serversCreateSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number) => sessions.createSession(storage, token, viewer, serverId)),
     serversStartSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.startSession(storage, token, viewer, serverId, sessionId)),
+    serversResumeLogin: read(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number) => sessions.resumeLogin(storage, token, viewer, serverId)),
     serversResumeSession: read(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.resumeSession(storage, token, viewer, serverId, sessionId)),
     serversAccess: read(({ sql }: RpcContext, serverId: number) => access.serverAccess(sql, serverId)),
     serversGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: unknown) => access.grant(sql, { id: actorId }, serverId, userId)),

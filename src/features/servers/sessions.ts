@@ -92,17 +92,23 @@ export async function startSession(storage: DurableObjectStorage, token: string 
   })
 }
 
+/** The login session (its hash) whose terminals on this server the viewer may come back to, or null without access. */
+export async function resumeLogin(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number): Promise<{ login: string } | null> {
+  const hash = await sessionHash(token)
+  if (!hash || sessionUser(storage.sql, hash)?.id !== viewer.id || !getServer(storage.sql, viewer, serverId)) return null
+  return { login: hash }
+}
+
 /**
  * A page that lost its connection comes back to its running session: same user, and still access to the server. No new
  * password confirmation; instead the relay accepts only the login session (`login`) that opened it.
  */
 export async function resumeSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number, sessionId: number): Promise<{ login: string } | null> {
-  const hash = await sessionHash(token)
-  const sql = storage.sql
-  if (!hash || sessionUser(sql, hash)?.id !== viewer.id || !getServer(sql, viewer, serverId)) return null
-  const running = sql.exec(`SELECT 1 FROM srv_sessions WHERE id = ? AND server_id = ? AND user_id = ?
+  const allowed = await resumeLogin(storage, token, viewer, serverId)
+  if (!allowed) return null
+  const running = storage.sql.exec(`SELECT 1 FROM srv_sessions WHERE id = ? AND server_id = ? AND user_id = ?
     AND started_at IS NOT NULL AND ended_at IS NULL`, sessionId, serverId, viewer.id).toArray().length > 0
-  return running ? { login: hash } : null
+  return running ? allowed : null
 }
 
 /** Ends running sessions; one already ended keeps its first reason. */

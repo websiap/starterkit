@@ -6,17 +6,19 @@ import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { RESUME_MS, TERMINAL_CLOSE, type Reauth, type ServerDetail, type TerminalEvent } from '@/features/servers/contract'
+import { RESUME_MS, TERMINAL_CLOSE, type Reauth, type ResumableSession, type ServerDetail, type TerminalEvent } from '@/features/servers/contract'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Button } from '@/ui/components/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Label } from '@/ui/components/label'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { RequestError, request } from '@/ui/shared'
 import { useIsMobile } from '@/ui/use-mobile'
 import { cn } from '@/ui/utils'
+import { formatDateTime } from './format'
 
-type Phase = { name: 'checking' } | { name: 'reauth' } | { name: 'connecting' } | { name: 'open' } | { name: 'resuming' } | { name: 'ended'; message: string }
+type Phase = { name: 'checking' } | { name: 'choosing'; sessions: ResumableSession[] } | { name: 'reauth' } | { name: 'connecting' } | { name: 'open' } | { name: 'resuming' } | { name: 'ended'; message: string }
 
 const PING_MS = 15_000
 /** A connection that does not answer a ping (or open) within this time is dead, even if the browser has not noticed. */
@@ -203,24 +205,43 @@ export default function TerminalPage() {
     attach(false)
   }, [id, attach])
 
-  // Come back to the session this tab had before a reload. Otherwise open one, asking for the password first when this
-  // login session has not confirmed it recently.
-  useEffect(() => {
-    let cancelled = false
-    mounted.current = true
-    const start = () => {
-      request<Reauth>('/api/servers/reauth').then((reauth) => {
-        if (cancelled) return
-        if (reauth.until) void connect()
-        else setPhase({ name: 'reauth' })
-      }).catch((error) => { if (!cancelled) setPhase({ name: 'ended', message: error instanceof Error ? error.message : 'Gagal memuat.' }) })
+  /** Opens a new session, asking for the password first when this login session has not confirmed it recently. */
+  const openNew = useCallback(async () => {
+    setPhase({ name: 'checking' })
+    try {
+      const reauth = await request<Reauth>('/api/servers/reauth')
+      if (!mounted.current) return
+      if (reauth.until) void connect()
+      else setPhase({ name: 'reauth' })
+    } catch (error) {
+      if (mounted.current) setPhase({ name: 'ended', message: error instanceof Error ? error.message : 'Gagal memuat.' })
     }
+  }, [connect])
+
+  /** Offers this login session's running terminals on the server, or opens a new one when there are none. */
+  const start = useCallback(async () => {
+    setPhase({ name: 'checking' })
+    // Without the list a new session is still possible: that step shows its own errors.
+    const sessions = await request<ResumableSession[]>(`/api/servers/${id}/resumable`).catch(() => [])
+    if (!mounted.current) return
+    if (sessions.length) setPhase({ name: 'choosing', sessions })
+    else void openNew()
+  }, [id, openNew])
+
+  /** Comes back to a running session this page shows nothing of yet. */
+  const resume = useCallback((sessionId: number) => {
+    session.current = { id: sessionId, received: null, lostAt: null, retries: 0 }
+    sessionStorage.setItem(storageKey(id), String(sessionId))
+    setPhase({ name: 'resuming' })
+    attach(true, () => void start())
+  }, [id, attach, start])
+
+  // Come back to the session this tab had before a reload; otherwise offer the running ones or open one.
+  useEffect(() => {
+    mounted.current = true
     const previous = Number(sessionStorage.getItem(storageKey(id)))
-    if (previous) {
-      session.current = { id: previous, received: null, lostAt: null, retries: 0 }
-      setPhase({ name: 'resuming' })
-      attach(true, start)
-    } else start()
+    if (previous) resume(previous)
+    else void start()
 
     // Back online or back to this tab: retry at once, or check that the connection survived.
     const wake = () => {
@@ -233,7 +254,6 @@ export default function TerminalPage() {
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', wake)
     return () => {
-      cancelled = true
       mounted.current = false
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', wake)
@@ -246,7 +266,7 @@ export default function TerminalPage() {
       if (ws?.readyState === WebSocket.OPEN) sessionStorage.removeItem(storageKey(id))
       ws?.close(1000)
     }
-  }, [id, attach, connect])
+  }, [id, attach, resume, start])
 
   // Leaving a connected terminal (the link or the browser's Back) stops its shell: ask first. Not for a reload or a
   // closed tab, which the session survives.
@@ -290,6 +310,25 @@ export default function TerminalPage() {
     <ConfirmDialog open={asking} onOpenChange={(open) => { if (!open && !leaving.current) blocker.reset?.() }}
       title="Akhiri sesi terminal?" description="Shell di server dihentikan. Perintah yang sedang berjalan ikut berhenti, kecuali yang berjalan di tmux atau screen."
       confirmLabel="Akhiri sesi" destructive onConfirm={() => { leaving.current = true; blocker.proceed?.() }} />
+    {phase.name === 'choosing' && <Dialog open onOpenChange={(open) => { if (!open) setPhase({ name: 'ended', message: 'Terminal belum dibuka.' }) }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Lanjutkan sesi yang berjalan?</DialogTitle>
+          <DialogDescription>Anda masih punya {phase.sessions.length} sesi terminal yang berjalan di server ini.</DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-[50vh] divide-y overflow-y-auto">
+          {phase.sessions.map((item) => <li key={item.id} className="flex items-center gap-3 py-3">
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-medium">Mulai {formatDateTime(item.startedAt)}</p>
+              <p className="text-muted-foreground">Ketikan terakhir {formatDateTime(item.lastInput)}</p>
+              {item.connected && <p className="text-muted-foreground">Masih terbuka di tab lain, akan dipindahkan ke sini.</p>}
+            </div>
+            <Button size="sm" aria-label={`Lanjutkan sesi yang mulai ${formatDateTime(item.startedAt)}`} onClick={() => resume(item.id)}>Lanjutkan</Button>
+          </li>)}
+        </ul>
+        <DialogFooter><Button variant="outline" onClick={() => void openNew()}>Buka sesi baru</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>}
     {phase.name === 'reauth' && <FormDialog title="Konfirmasi kata sandi" submit="Buka terminal" busyLabel="Memeriksa…"
       description="Terminal memberi akses root ke server. Ketik kata sandi Anda lagi; konfirmasi berlaku 10 menit."
       onClose={() => setPhase({ name: 'ended', message: 'Terminal belum dibuka.' })}

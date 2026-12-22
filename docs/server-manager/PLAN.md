@@ -61,6 +61,8 @@ Rules for every step:
 
 ## Log
 
+- 2026-12-23: Released `server-manager/v0.2.1`: opening a terminal offers to continue this login session's running ones.
+
 - 2026-12-23: Released `server-manager/v0.2.0` (phase 6, browser side, and the question before leaving a connected terminal).
 
 - 2026-12-22: Phase 6, browser side. The relay tracks its pages itself instead of asking `getWebSockets`: the runtime drops a closed socket from there before the close event arrives.
