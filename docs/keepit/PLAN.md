@@ -5,36 +5,38 @@ Checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun ru
 Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of `HANDOFF.md`. Before each item, check
 SPEC's "Reuse" table and the other branches.
 
-Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Nothing built yet.
+Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phase 0 built 2026-12-22;
+phase 1a is next.
 
 ## Phase 0: project
 
 - [x] `bun run init-project keepit --app-name "Keepit"` (worktree `../websiap-starterkit-keepit`)
 - [x] `bun run init-project --check` passes
-- [ ] `src/project/config.ts`: `login: 'email'`, `disabled: ['home', 'notes']`, nav
-- [ ] `src/project/settings.overrides.ts`: public signup off
-- [ ] Dependencies: `@trpc/server@^11`, `superjson@^2`; check the Worker still builds and note the bundle size
-- [ ] Plugin skeleton: `src/features/keepit/` (`plugin.ts`, `contract.ts`, `schema.ts`, `trpc.ts`, `server.ts` split
-      by module as they come); `serverApi` with `rootPaths: ['api/trpc', 'api/assets']` (SPEC "Starter paths")
-- [ ] Migration `keepit_0001_core` (`after: ['auth']`): `users.email` + unique index, `kp_api_keys`, `kp_bookmarks`,
-      `kp_links`, `kp_texts`, `kp_assets`, `kp_tags`, `kp_bookmark_tags`, `kp_lists`, `kp_list_items`,
-      `kp_user_settings`, `kp_prompts`, `kp_search` (FTS5), `kp_jobs`, `kp_rate` (rowless)
-- [ ] R2 binding `FILES` in `wrangler.jsonc`; `src/project/env.d.ts`
-- [ ] tRPC endpoint: `routes/api/keepit-app/api/trpc/[procedures].ts` (GET and POST) through the fetch adapter, context
-      = the user from the Bearer key or null, `authed` middleware (`UNAUTHORIZED`), error formatter that never leaks
-      internals; `GET /api/health`
-- [ ] Test helper: a tRPC batch client in tests (superjson, Bearer) built on `call()` from `tests/helpers.ts`; tests at
-      `/api/trpc` for batching, an unknown procedure (`NOT_FOUND`), a missing key (`UNAUTHORIZED`), a POST without
-      Origin accepted
-- [ ] `scripts/keepit-compat.ts` and `docs/keepit/COMPAT.md` (reference commit, app 1.16.0, procedure table)
+- [x] `src/project/config.ts`: `login: 'email'`, `disabled: ['notes']`; `src/project/testing.ts` (accounts by email).
+      Public signup needs no override: the starter has it off, and an admin may turn it on
+- [x] Dependencies: `@trpc/server@^11`, `superjson@^2` (`@trpc/client` for tests); bundle size in the log
+- [x] Plugin skeleton: `src/features/keepit/` with `serverApi` and `rootPaths: ['api/trpc', 'api/assets']` (SPEC
+      "Starter paths")
+- [x] Migration `keepit_0001_accounts`: `users.email` + unique index, `kp_api_keys`. Every other table comes with its
+      feature, in a migration of its own: an applied migration can never be changed
+- [x] API keys (`keys.ts`): made, checked, dead with their account; tests
+- [x] tRPC endpoint (GET and POST through the fetch adapter), `authed` middleware, errors that never leak internals,
+      `SERVICE_UNAVAILABLE` during a backup; `GET /api/health`
+- [x] `config.clientConfig` and `users.whoami`: one public procedure and one that needs a key, to prove the endpoint
+- [x] Test client (`testing.ts`: `@trpc/client`, superjson, Bearer, no Origin); tests at `/api/trpc` for batching, an
+      unknown procedure, a missing or wrong key, a POST without Origin
+- [x] `scripts/keepit-compat.ts`, `docs/keepit/COMPAT.md`, and the test that compares it with the router
 
 ## Phase 1a: sign in, save, organize
 
-- [ ] `config.clientConfig` (SPEC values); `apiKeys.exchange` (attempt limit, must-change-password refused),
-      `validate`, `revoke` (only itself); key format and hashing; tests (wrong password, rate limit, revoked key, deleted
+Each feature brings its tables in its own migration (`keepit_0002_...`).
+
+- [ ] `apiKeys.exchange` (attempt limit, must-change-password refused),
+      `validate`, `revoke` (only itself); tests (wrong password, rate limit, revoked key, deleted
       account, another key's id refused)
-- [ ] Web "Kunci API" page (list, create with the key shown once, revoke) and the help page for the app
-- [ ] `users.whoami`, `settings`, `updateSettings` (all fields stored, defaults), `stats`; `subscriptions.*` and the
+- [ ] Web "Kunci API" page (list, create with the key shown once, revoke) and the help page for the app; disable `home`
+      and serve `/`, `/app`, and `/admin` from the plugin
+- [ ] `users.settings`, `updateSettings` (all fields stored, defaults), `stats`; `subscriptions.*` and the
       other stubs (SPEC "Stubs"), each tested for its shape
 - [ ] Bookmarks: `createBookmark` (link/text, duplicate link → `alreadyExists`), `getBookmark`, `getBookmarks`
       (filters, cursor, sort), `updateBookmark`, `deleteBookmark`; FTS row kept in step in each write. Until 1b a link has
@@ -48,6 +50,7 @@ Status: branch made and spec written 2026-12-06; starter synced and both documen
 
 ## Phase 1b: files, crawl, search
 
+- [ ] R2 binding `FILES` in `wrangler.jsonc`; `src/project/env.d.ts`
 - [ ] Assets: `POST /api/assets` (image/PDF, 20 MB, order in SPEC "Data"; a failed row write leaves no object),
       `GET /api/assets/:id` (owner only, 404 otherwise); `createBookmark` type asset; orphan cleanup job
 - [ ] `users.deleteAccount` (password checked, admin refused) and `userDeleted`: everything under `<userId>/` in R2 gone
@@ -104,3 +107,6 @@ Status: branch made and spec written 2026-12-06; starter synced and both documen
   Phase 1 split into 1a and 1b so the real app is tried early.
 - 2026-12-22: Compared the plan with Karakeep's own features. Import moved from phase 5 to phase 2; a rendering fallback
   (camofox-browser or Cloudflare Browser Rendering, off by default) added to phase 2.
+- 2026-12-22: Phase 0 built. Changes to the plan: the first migration holds only accounts and keys; R2 moved to 1b and
+  disabling `home` to 1a, when something uses or replaces them; `clientConfig` and `whoami` moved up. Worker size (gzip
+  of `dist/keepit`): 263 KiB before tRPC, 300 KiB after (the limit is 3 MB).

@@ -70,9 +70,10 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 
 | Router | Procedures | Phase |
 |---|---|---|
-| `config` | `clientConfig` | 1 |
+| `config` | `clientConfig` | 0 |
 | `apiKeys` | `exchange`, `validate`, `revoke` | 1 |
-| `users` | `whoami`, `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
+| `users` | `whoami` | 0 |
+| `users` | `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
 | `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags` | 1 |
 | `bookmarks` | `recrawlBookmark`, `getReadingProgress`, `updateReadingProgress` | 2 (`getReadingProgress` stub in 1) |
 | `bookmarks` | `summarizeBookmark` | 4 |
@@ -142,8 +143,9 @@ Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match not
 - `apiKeys.exchange({ keyName, email, password })`: checks the password like the starter's login (same attempt limit:
   `reserveAttemptKeys`/`clearAttemptKeys`, `activeAccount`, `verifyPassword` from `auth/server.ts`), refuses accounts
   that must change their password, then creates a key and returns `{ id, name, key, createdAt, scopes }`.
-- A key is `kp_<keyId>_<secret>`; we store `keyId` and `SHA-256(secret)` with `AUTH_PEPPER`, never the secret. Each
-  call looks the key up by `keyId` and compares in constant time. A key of a deleted or disabled account is dead.
+- A key is `kp_<keyId>_<secret>` (22 and 43 base62 characters); we store `keyId` and an HMAC-SHA-256 of both under
+  `AUTH_PEPPER`, never the secret. Each request looks the key up by `keyId` once and compares in constant time. A key is
+  dead while its account is disabled or must change its password (an admin reset it), and gone with a deleted account.
   `scopes` is stored (`fullaccess` only for now) and returned.
 - `apiKeys.validate({ apiKey })` → `{ success: true }`, or throws `UNAUTHORIZED` for a bad key (never `success: false`);
   limited per IP.
@@ -155,7 +157,8 @@ Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match not
 
 ## Data
 
-One plugin database (the starter's `Db`), tables prefixed `kp_`, migrations `keepit_NNNN_<what>`. Every table that
+One plugin database (the starter's `Db`), tables prefixed `kp_`, migrations `keepit_NNNN_<what>`, each
+table in the migration of the feature that needs it. Every table that
 holds user data has `user_id` (child tables reach it through their parent); a record of another user answers 404,
 except through list collaboration (phase 3). IDs are random strings (22 base62 characters) made in the Worker.
 
@@ -245,9 +248,10 @@ dengan aplikasi Karakeep" help page (`links`); the bookmark page comes in phase 
 
 ## Keeping up
 
-- `docs/keepit/COMPAT.md` (phase 1) records the reference commit and app version we match, and a table of every
+- `docs/keepit/COMPAT.md` records the reference and app version we match, and a table of every
   procedure the app calls with our status. A script `scripts/keepit-compat.ts` (project-only) lists procedure names
-  from a reference checkout's `apps/mobile` and `packages/shared-react/hooks` and diffs them with our router.
+  from a reference checkout's `apps/mobile` and the `packages/shared-react` code it imports, and diffs them with that
+  table; a test compares the table with our router.
 - Before each release: refresh the reference (`opensrc remove karakeep-app/karakeep && opensrc path ...`), run the
   script, read the changed shapes.
 

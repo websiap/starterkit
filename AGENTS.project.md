@@ -7,7 +7,7 @@ Rules for this project branch (`usecase/keepit`). `AGENTS.md` (from `main`) stil
 1. `docs/keepit/HANDOFF.md`: where the work stands and what is next.
 2. `docs/keepit/SPEC.md`: what we build and the decisions behind it.
 3. `docs/keepit/PLAN.md`: checklist, phase by phase.
-4. `docs/keepit/COMPAT.md` (from phase 0): which Karakeep procedures we answer, against which app version.
+4. `docs/keepit/COMPAT.md`: which Karakeep procedures we answer, against which app version.
 
 ## Rules
 
@@ -24,7 +24,7 @@ Rules for this project branch (`usecase/keepit`). `AGENTS.md` (from `main`) stil
 - Input parsers are `contract.ts` functions (no zod). Every date in an answer is a `Date`, `lists.stats` a `Map`
   (superjson carries them). IDs are strings.
 - tRPC error messages are English (the app is English); our web UI and our own REST errors are Indonesian.
-- API key secrets are never stored or logged: only `keyId` and the peppered SHA-256 of the secret.
+- API key secrets are never stored or logged: only `keyId` and an HMAC of the secret under `AUTH_PEPPER`.
 - Asset bytes live in R2 (`FILES`) under `<userId>/<assetId>`: put the object, then write the row, and delete the object
   if the row fails. Never call R2 inside `write(...)`.
 - A status is `pending` only while its job exists, and every job ends in `success` or `failure`: the app polls each
