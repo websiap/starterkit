@@ -87,45 +87,109 @@ function toOffer({ release, packageBytes }: SizedRelease, settings: AppSettings,
   }
 }
 
-// What the catalog read from the bucket, in this isolate's memory: the landing page and GET /api/releases are public, and
-// R2 operations past the free tier are billed. Only bucket reads are kept; the admin's choices come from the database on
-// every visit, so they show at once, and a release uploaded for an app that follows the latest shows within the TTL.
+// What the catalog read from the bucket: the landing page and GET /api/releases are public, and R2 operations past the
+// free tier are billed. Kept in this isolate's memory, with a copy in Cloudflare's cache that a new isolate in the same
+// data center starts from. After CATALOG_TTL_MS a visit still gets what is kept, and the bucket is read in the
+// background for the next one; only what is not kept at all (or is over a day old) makes a visitor wait.
+// Only bucket reads are kept; the admin's choices come from the database on every visit, so they show at once.
 // Installing and upgrading (offerOf, the zip route) always read the bucket. Values only, never a promise: a Worker
 // request may not wait for another request's I/O.
 export const CATALOG_TTL_MS = 5 * 60_000
+const CATALOG_KEEP_MS = 24 * 60 * 60_000
 export const CATALOG_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
-const catalogReleases = new Map<string, { source: string; value: SizedRelease; expiresAt: number }>()
+/** The key of the shared copy; no request reaches it. Raise the number when `CatalogEntry` or `Release` changes shape. */
+const SHARED_KEY = 'https://installer-catalog.invalid/1'
+// The DOM types, loaded for the client code, do not know Cloudflare's `caches.default`.
+const sharedCache = () => (caches as unknown as { default: Cache }).default
+type CatalogEntry = { source: string; value: SizedRelease; readAt: number }
+type WaitUntil = (work: Promise<unknown>) => void
+/** This isolate's memory, by usecase. Exported for tests, which clear it to act as a new isolate. */
+export const catalogMemory = new Map<string, CatalogEntry>()
+/** Until when a refresh this isolate started keeps other visits from starting one too. */
+let refreshingUntil = 0
 
-/** Makes this isolate read the bucket again at the next catalog visit. */
-export const forgetCatalog = () => catalogReleases.clear()
+const sourceOf = (app: AppSettings) => app.follow_latest ? 'latest' : app.offered_version ?? ''
+const kept = (app: AppSettings, now: number) => {
+  const entry = catalogMemory.get(app.usecase)
+  return entry && entry.source === sourceOf(app) && now < entry.readAt + CATALOG_KEEP_MS ? entry : null
+}
 
-/** The effective release of each of `apps`, by usecase. Lists the bucket at most once, however many follow the latest. */
-async function catalogReads(bucket: R2Bucket, apps: AppSettings[]): Promise<Map<string, SizedRelease>> {
-  const now = Date.now()
-  const sourceOf = (app: AppSettings) => app.follow_latest ? 'latest' : app.offered_version ?? ''
+/** Takes the entries of the shared copy that are newer than this isolate's. The cache only saves time: its errors are ignored. */
+async function loadShared() {
+  const entries = await sharedCache().match(SHARED_KEY).then(found => found?.json() as Promise<[string, CatalogEntry][]> | undefined).catch(() => null)
+  for (const [usecase, entry] of entries ?? []) {
+    if (entry.readAt > (catalogMemory.get(usecase)?.readAt ?? 0)) catalogMemory.set(usecase, entry)
+  }
+}
+const saveShared = () => sharedCache().put(SHARED_KEY, Response.json([...catalogMemory], { headers: { 'Cache-Control': `max-age=${CATALOG_KEEP_MS / 1000}` } })).catch(() => undefined)
+
+/** Makes this isolate and the shared copy read the bucket again at the next catalog visit. */
+export async function forgetCatalog() {
+  catalogMemory.clear()
+  refreshingUntil = 0
+  await sharedCache().delete(SHARED_KEY).catch(() => false)
+}
+
+/** Reads the effective release of each of `apps` and keeps the complete ones. Lists the bucket at most once, however many follow the latest. */
+async function readReleases(bucket: R2Bucket, apps: AppSettings[]): Promise<Map<string, SizedRelease>> {
+  const readAt = Date.now()
   const found = new Map<string, SizedRelease>()
-  const missing = apps.filter(app => {
-    const entry = catalogReleases.get(app.usecase)
-    if (!entry || entry.source !== sourceOf(app) || entry.expiresAt <= now) return true
-    found.set(app.usecase, entry.value)
-    return false
-  })
-  const versions = missing.some(app => app.follow_latest) ? await releaseVersions(bucket) : null
-  await Promise.all(missing.map(async app => {
+  const versions = apps.some(app => app.follow_latest) ? await releaseVersions(bucket) : null
+  await Promise.all(apps.map(async app => {
     const release = app.follow_latest ? await latestCompleteRelease(bucket, app.usecase, versions?.get(app.usecase) ?? []) : await offeredRelease(bucket, app)
-    if (!release) return
-    const value = await withSize(bucket, release)
-    found.set(app.usecase, value)
+    const value = release && await withSize(bucket, release)
+    if (value) found.set(app.usecase, value)
     // An incomplete release is read again, so it shows as soon as its upload finishes.
-    if (value.packageBytes !== null) catalogReleases.set(app.usecase, { source: sourceOf(app), value, expiresAt: now + CATALOG_TTL_MS })
+    if (value && value.packageBytes !== null) catalogMemory.set(app.usecase, { source: sourceOf(app), value, readAt })
+    else catalogMemory.delete(app.usecase)
   }))
   return found
 }
 
+/** Reads again what is past its TTL, unless another isolate already did. */
+async function refresh(bucket: R2Bucket, apps: AppSettings[]) {
+  try {
+    await loadShared()
+    const now = Date.now()
+    const expired = apps.filter(app => now >= (kept(app, now)?.readAt ?? 0) + CATALOG_TTL_MS)
+    if (!expired.length) return
+    await readReleases(bucket, expired)
+    await saveShared()
+  } catch (error) {
+    console.error('Refreshing the catalog failed; the kept one stays.', error)
+  } finally {
+    refreshingUntil = 0
+  }
+}
+
+/** The effective release of each of `apps`, by usecase, from what is kept when possible. */
+async function catalogReads(bucket: R2Bucket, apps: AppSettings[], waitUntil: WaitUntil): Promise<Map<string, SizedRelease>> {
+  const now = Date.now()
+  if (apps.some(app => !kept(app, now))) await loadShared()
+  const found = new Map<string, SizedRelease>()
+  const missing: AppSettings[] = []
+  const expired: AppSettings[] = []
+  for (const app of apps) {
+    const entry = kept(app, now)
+    if (!entry) { missing.push(app); continue }
+    found.set(app.usecase, entry.value)
+    if (now >= entry.readAt + CATALOG_TTL_MS) expired.push(app)
+  }
+  if (missing.length) {
+    for (const [usecase, value] of await readReleases(bucket, missing)) found.set(usecase, value)
+    if (missing.some(app => catalogMemory.has(app.usecase))) waitUntil(saveShared())
+  }
+  if (expired.length && now >= refreshingUntil) {
+    refreshingUntil = now + 30_000
+    waitUntil(refresh(bucket, expired))
+  }
+  return found
+}
+
 /** The published apps (visible, with an offered version), featured first, then by the admin's order and title, plus used tags. */
-export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: PublicTag[], notes?: Record<string, Record<string, string>>): Promise<Catalog> {
+export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: PublicTag[], waitUntil: WaitUntil, notes?: Record<string, Record<string, string>>): Promise<Catalog> {
   const listed = apps.filter(app => app.visible)
-  const reads = await catalogReads(bucket, listed)
+  const reads = await catalogReads(bucket, listed, waitUntil)
   const releases = listed
     .flatMap(app => {
       const read = reads.get(app.usecase)
@@ -162,7 +226,7 @@ export async function saveAdminApp(bucket: R2Bucket, db: DbHandle, usecase: stri
   } else if (next.offered_version && !await readRelease(bucket, usecase, next.offered_version)) {
     return { error: `Versi ${next.offered_version} tidak ada.` }
   }
-  forgetCatalog()
+  await forgetCatalog()
   return db.installerSaveApp(usecase, next)
 }
 

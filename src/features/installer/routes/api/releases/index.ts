@@ -9,7 +9,7 @@ export const access = 'public'
 
 export const GET: Handler<Env> = async c => {
   const { apps, tags, notes } = await database(c.env).installerCatalogState(true)
-  const body = await catalog(c.env.RELEASES, apps, tags, notes) satisfies Catalog
+  const body = await catalog(c.env.RELEASES, apps, tags, work => c.executionCtx.waitUntil(work), notes) satisfies Catalog
   c.header('Cache-Control', CATALOG_CACHE_CONTROL)
   return c.json(body)
 }

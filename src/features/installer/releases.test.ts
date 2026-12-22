@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
 import { releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type AppSettings, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
 import { CLOUDFLARE_API } from './relay'
-import { catalog as readCatalog, CATALOG_TTL_MS, forgetCatalog } from './releases'
+import { catalog as readCatalog, catalogMemory, CATALOG_TTL_MS, forgetCatalog } from './releases'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
   format: 1, usecase, version, commit: 'abc', title, description: title && `${title} untuk usaha Anda.`, workerName: usecase,
@@ -32,7 +32,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   vi.restoreAllMocks()
-  forgetCatalog()
+  await forgetCatalog()
   const listed = await env.RELEASES.list()
   if (listed.objects.length) await env.RELEASES.delete(listed.objects.map(object => object.key))
 })
@@ -100,20 +100,22 @@ describe('releases an admin manages', () => {
     expect(offer.packageBytes).toBe(6_500_000)
     expect(releaseSize(offer)).toBe('Worker 0.0 MB terkompresi · paket 6.2 MB')
     await env.RELEASES.delete('resto/1.2.0/resto-1.2.0.zip') // an offered version whose zip went missing
-    forgetCatalog()
+    await forgetCatalog()
     expect((await catalog())[0]!.packageBytes).toBeNull()
     expect(releaseSize({ worker: { gzipBytes: 300_000, freePlan: true }, packageBytes: null })).toBe('Worker 0.3 MB terkompresi')
   })
 
-  it('reads the bucket for the catalog once per TTL, with one list for every app, and shows admin choices at once', async () => {
+  it('keeps what the catalog read from the bucket, refreshes it in the background, and shows admin choices at once', async () => {
     const calls: string[] = []
+    const background: Promise<unknown>[] = []
+    const settled = () => Promise.all(background.splice(0))
     const bucket = new Proxy(env.RELEASES, { get: (target, name) => (...args: unknown[]) => {
       calls.push(String(name))
       return (target as unknown as Record<string, (...args: unknown[]) => unknown>)[String(name)]!(...args)
     } })
     const app = (usecase: string, input: Partial<AppSettings> = {}): AppSettings =>
       ({ ...settings({ follow_latest: true }), usecase, screenshot_key: null, updated_at: '', ...input })
-    const versions = async (...apps: AppSettings[]) => (await readCatalog(bucket, apps, [])).releases.map(entry => `${entry.title} ${entry.version}`)
+    const versions = async (...apps: AppSettings[]) => (await readCatalog(bucket, apps, [], work => { background.push(work) })).releases.map(entry => `${entry.title} ${entry.version}`)
     expect(await versions(app('resto'), app('cms'))).toEqual(['CMS 0.1.0', 'Resto 1.10.0'])
     expect(calls.filter(name => name === 'list')).toHaveLength(1)
 
@@ -128,8 +130,35 @@ describe('releases an admin manages', () => {
     await publish(release('resto', '1.12.0', 'Resto'))
     expect(await versions(app('resto'))).toEqual(['Resto 1.11.0'])
     const later = Date.now() + CATALOG_TTL_MS
+    await settled()
     vi.spyOn(Date, 'now').mockReturnValue(later)
+    calls.length = 0
+    // Past the TTL: visitors still get the kept version, and one of them starts the only refresh.
+    expect(await Promise.all([versions(app('resto')), versions(app('resto'))])).toEqual([['Resto 1.11.0'], ['Resto 1.11.0']])
+    expect(background).toHaveLength(1)
+    await settled()
+    expect(calls.filter(name => name === 'list')).toHaveLength(1)
     expect(await versions(app('resto'))).toEqual(['Resto 1.12.0'])
+
+    // A new isolate starts from the shared copy, and an admin's save makes the next visit read the bucket.
+    calls.length = 0
+    catalogMemory.clear()
+    expect(await versions(app('resto'))).toEqual(['Resto 1.12.0'])
+    expect(calls).toEqual([])
+    expect(background).toEqual([])
+    await forgetCatalog()
+    expect(await versions(app('resto'))).toEqual(['Resto 1.12.0'])
+    expect(calls.filter(name => name === 'list')).toHaveLength(1)
+    await settled()
+
+    // A bucket that fails during a refresh leaves the kept version in place.
+    vi.spyOn(Date, 'now').mockReturnValue(later + CATALOG_TTL_MS)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broken = new Proxy(env.RELEASES, { get: () => async () => { throw new Error('R2 down') } })
+    for (let visit = 0; visit < 2; visit++) {
+      expect((await readCatalog(broken, [app('resto')], [], work => { background.push(work) })).releases[0]!.version).toBe('1.12.0')
+      await settled()
+    }
   })
 
   it('lets browsers keep the public catalog briefly', async () => {
