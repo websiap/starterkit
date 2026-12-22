@@ -10,7 +10,7 @@
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   // Public: the client ID of the self-managed Cloudflare OAuth client (docs/decisions/0002-web-installer.md).
   // Empty: the page offers only the manual API token.
-  "vars": { "CF_OAUTH_CLIENT_ID": "" },
+  "vars": { "CF_OAUTH_CLIENT_ID": "00a1238acd55edd1ab7651fb850c99f9" },
   // Release zips uploaded by .github/workflows/release.yml (<usecase>/<version>/<usecase>-<version>.{zip,zip.sha256,json}).
   "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "installer-releases" }],
   // POST /api/relay and GET /api/probe, per client IP.
@@ -18,6 +18,5 @@
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "InstallerDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["InstallerDb"] }],
-  "vars": { "CF_OAUTH_CLIENT_ID": "00a1238acd55edd1ab7651fb850c99f9" }
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["InstallerDb"] }]
 }

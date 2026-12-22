@@ -10,6 +10,7 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 - **Carried forward from earlier work:** Member UX through the red WebSIAP branding revision (`eda1e2096b`) is on origin; Option B (Navy) for member/auth screens is local only; no deployment.
 
 - **Browser Run binding (2026-12-22):** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only; production needs a deploy of the installer before `keepit/v0.1.0` can be installed.
+- **Catalog cache (2026-12-22):** the landing page and `GET /api/releases` keep what they read from R2 for 5 minutes per isolate (`catalogReads` in `releases.ts`), and browsers keep the API's answer for a minute. Admin choices still show at once; a new release of an app that follows the latest shows within about 5 minutes. Not deployed.
 
 ## Next
 

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env, exports } from 'cloudflare:workers'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
-import { releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
+import { releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type AppSettings, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
 import { CLOUDFLARE_API } from './relay'
+import { catalog as readCatalog, CATALOG_TTL_MS, forgetCatalog } from './releases'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
   format: 1, usecase, version, commit: 'abc', title, description: title && `${title} untuk usaha Anda.`, workerName: usecase,
@@ -31,6 +32,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   vi.restoreAllMocks()
+  forgetCatalog()
   const listed = await env.RELEASES.list()
   if (listed.objects.length) await env.RELEASES.delete(listed.objects.map(object => object.key))
 })
@@ -98,8 +100,40 @@ describe('releases an admin manages', () => {
     expect(offer.packageBytes).toBe(6_500_000)
     expect(releaseSize(offer)).toBe('Worker 0.0 MB terkompresi · paket 6.2 MB')
     await env.RELEASES.delete('resto/1.2.0/resto-1.2.0.zip') // an offered version whose zip went missing
+    forgetCatalog()
     expect((await catalog())[0]!.packageBytes).toBeNull()
     expect(releaseSize({ worker: { gzipBytes: 300_000, freePlan: true }, packageBytes: null })).toBe('Worker 0.3 MB terkompresi')
+  })
+
+  it('reads the bucket for the catalog once per TTL, with one list for every app, and shows admin choices at once', async () => {
+    const calls: string[] = []
+    const bucket = new Proxy(env.RELEASES, { get: (target, name) => (...args: unknown[]) => {
+      calls.push(String(name))
+      return (target as unknown as Record<string, (...args: unknown[]) => unknown>)[String(name)]!(...args)
+    } })
+    const app = (usecase: string, input: Partial<AppSettings> = {}): AppSettings =>
+      ({ ...settings({ follow_latest: true }), usecase, screenshot_key: null, updated_at: '', ...input })
+    const versions = async (...apps: AppSettings[]) => (await readCatalog(bucket, apps, [])).releases.map(entry => `${entry.title} ${entry.version}`)
+    expect(await versions(app('resto'), app('cms'))).toEqual(['CMS 0.1.0', 'Resto 1.10.0'])
+    expect(calls.filter(name => name === 'list')).toHaveLength(1)
+
+    calls.length = 0
+    await publish(release('resto', '1.11.0', 'Resto'))
+    expect(await versions(app('resto', { title: 'Warung' }), app('cms', { visible: false }))).toEqual(['Warung 1.10.0'])
+    expect(calls).toEqual([])
+    expect(await versions(app('resto', { follow_latest: false, offered_version: '1.2.0' }))).toEqual(['Resto 1.2.0'])
+    expect(calls).toEqual(['get', 'head'])
+
+    expect(await versions(app('resto'))).toEqual(['Resto 1.11.0'])
+    await publish(release('resto', '1.12.0', 'Resto'))
+    expect(await versions(app('resto'))).toEqual(['Resto 1.11.0'])
+    const later = Date.now() + CATALOG_TTL_MS
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    expect(await versions(app('resto'))).toEqual(['Resto 1.12.0'])
+  })
+
+  it('lets browsers keep the public catalog briefly', async () => {
+    expect((await call('/api/releases')).headers.get('cache-control')).toBe('public, max-age=60, stale-while-revalidate=300')
   })
 
   it('refuses a visible app without a version, a version the bucket lacks, a bad icon, unknown or too many tags, and a member', async () => {

@@ -63,11 +63,20 @@ export async function offeredRelease(bucket: R2Bucket, settings: AppSettings): P
 /** The effective release, as members see it, with notes for that exact version and the size of its zip. */
 export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: Record<string, string>): Promise<Offer | null> {
   const release = await offeredRelease(bucket, settings)
-  if (!release) return null
+  return release && toOffer(await withSize(bucket, release), settings, notes)
+}
+
+type SizedRelease = { release: Release; packageBytes: number | null }
+
+async function withSize(bucket: R2Bucket, release: Release): Promise<SizedRelease> {
   const zip = await bucket.head(zipKey(release.usecase, release.version))
+  return { release, packageBytes: zip && zip.size > 0 ? zip.size : null }
+}
+
+function toOffer({ release, packageBytes }: SizedRelease, settings: AppSettings, notes?: Record<string, string>): Offer {
   return {
     ...release,
-    packageBytes: zip && zip.size > 0 ? zip.size : null,
+    packageBytes,
     title: settings.title ?? release.title ?? release.usecase,
     description: settings.description ?? release.description,
     tags: settings.tags,
@@ -78,12 +87,50 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: R
   }
 }
 
+// What the catalog read from the bucket, in this isolate's memory: the landing page and GET /api/releases are public, and
+// R2 operations past the free tier are billed. Only bucket reads are kept; the admin's choices come from the database on
+// every visit, so they show at once, and a release uploaded for an app that follows the latest shows within the TTL.
+// Installing and upgrading (offerOf, the zip route) always read the bucket. Values only, never a promise: a Worker
+// request may not wait for another request's I/O.
+export const CATALOG_TTL_MS = 5 * 60_000
+export const CATALOG_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
+const catalogReleases = new Map<string, { source: string; value: SizedRelease; expiresAt: number }>()
+
+/** Makes this isolate read the bucket again at the next catalog visit. */
+export const forgetCatalog = () => catalogReleases.clear()
+
+/** The effective release of each of `apps`, by usecase. Lists the bucket at most once, however many follow the latest. */
+async function catalogReads(bucket: R2Bucket, apps: AppSettings[]): Promise<Map<string, SizedRelease>> {
+  const now = Date.now()
+  const sourceOf = (app: AppSettings) => app.follow_latest ? 'latest' : app.offered_version ?? ''
+  const found = new Map<string, SizedRelease>()
+  const missing = apps.filter(app => {
+    const entry = catalogReleases.get(app.usecase)
+    if (!entry || entry.source !== sourceOf(app) || entry.expiresAt <= now) return true
+    found.set(app.usecase, entry.value)
+    return false
+  })
+  const versions = missing.some(app => app.follow_latest) ? await releaseVersions(bucket) : null
+  await Promise.all(missing.map(async app => {
+    const release = app.follow_latest ? await latestCompleteRelease(bucket, app.usecase, versions?.get(app.usecase) ?? []) : await offeredRelease(bucket, app)
+    if (!release) return
+    const value = await withSize(bucket, release)
+    found.set(app.usecase, value)
+    // An incomplete release is read again, so it shows as soon as its upload finishes.
+    if (value.packageBytes !== null) catalogReleases.set(app.usecase, { source: sourceOf(app), value, expiresAt: now + CATALOG_TTL_MS })
+  }))
+  return found
+}
+
 /** The published apps (visible, with an offered version), featured first, then by the admin's order and title, plus used tags. */
 export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: PublicTag[], notes?: Record<string, Record<string, string>>): Promise<Catalog> {
   const listed = apps.filter(app => app.visible)
-  const offers = await Promise.all(listed.map(async app => ({ sort: app.sort, offer: await offerOf(bucket, app, notes?.[app.usecase]) })))
-  const releases = offers
-    .filter((entry): entry is { sort: number; offer: Offer } => entry.offer !== null)
+  const reads = await catalogReads(bucket, listed)
+  const releases = listed
+    .flatMap(app => {
+      const read = reads.get(app.usecase)
+      return read ? [{ sort: app.sort, offer: toOffer(read, app, notes?.[app.usecase]) }] : []
+    })
     .sort((a, b) => Number(b.offer.featured) - Number(a.offer.featured) || a.sort - b.sort || a.offer.title.localeCompare(b.offer.title, 'id'))
     .map(entry => entry.offer)
   const used = new Set(releases.flatMap(entry => entry.tags))
@@ -115,6 +162,7 @@ export async function saveAdminApp(bucket: R2Bucket, db: DbHandle, usecase: stri
   } else if (next.offered_version && !await readRelease(bucket, usecase, next.offered_version)) {
     return { error: `Versi ${next.offered_version} tidak ada.` }
   }
+  forgetCatalog()
   return db.installerSaveApp(usecase, next)
 }
 
