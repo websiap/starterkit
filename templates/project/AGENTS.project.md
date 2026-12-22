@@ -32,5 +32,5 @@ One name per concept, in code and in the UI.
 
 ## Development
 
-- Starter changes arrive through `bun run sync-upstream` (or the weekly sync pull request); never edit a starter file except those `AGENTS.md` allows.
+- Starter changes arrive through `bun run sync-upstream` (or by themselves: a weekly pull request in the project's own repository, an automatic merge on a pushed `usecase/*` branch); never edit a starter file except those `AGENTS.md` allows.
 - Serve the prototypes with `python3 -m http.server -d docs/{{project}}/prototypes 8080`.
