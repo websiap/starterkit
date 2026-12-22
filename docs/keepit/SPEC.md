@@ -193,12 +193,39 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
   private addresses), read metadata with HTMLRewriter (title, description, `og:image`, favicon, author, publisher,
   dates), store the banner image in R2. Phase 2 adds the reader view (`htmlContent`): Readability-like extraction if the
   bundle stays under the release's 3 MB check, else our own HTMLRewriter extraction; the HTML is sanitized before it is
-  stored. `crawlStatus` pending → success|failure. JavaScript-only pages get metadata only (Browser Rendering is out of
-  scope unless asked).
+  stored. `crawlStatus` pending → success|failure.
+- **Rendering fallback** (phase 2, off by default): some pages need JavaScript or refuse a plain fetch. An admin setting
+  picks who renders them: `off`, `camofox`, or `cloudflare`. The plain fetch always goes first; the renderer runs only
+  when that fails or finds no readable text, once per crawl. It returns the page's HTML, which then takes the same path
+  as a fetched page (metadata, extraction, sanitizing, size limits). When it fails too, the result of the plain fetch
+  stands. Limits: a timeout, one page at a time, and a daily cap the admin sets.
+  - `camofox`: a camofox-browser server the admin runs (github.com/jo-inc/camofox-browser, MIT: a REST API over an
+    anti-detect Firefox). Settings: address (https) and access key (a secret setting; the server's `CAMOFOX_ACCESS_KEY`).
+    It has no "give me the HTML" call, so our adapter opens a tab, waits, evaluates `document.documentElement.outerHTML`,
+    and always closes the tab. Another project of the same name (redf0x1) has a different API: we target one, and note
+    the version tested in COMPAT.md. That server opens addresses users save, so it must not reach the admin's private
+    network; it also reports crashes to its makers, with the site's name, unless `CAMOFOX_CRASH_REPORT_ENABLED=false`.
+    The help text says both.
+  - `cloudflare`: Browser Rendering (now also called Browser Run). No server to run. Limits found 2026-12-22: 10 minutes
+    of browser time a day on the free plan, $0.09 per hour beyond the paid plan's allowance. Check again when building.
 - **AI** (phase 4): Workers AI for tagging (with the user's `prompts`, `tagStyle`, `curatedTagIds`,
   `inferredTagLang`), summaries (`summarizeBookmark`, and automatic when enabled), image description and PDF text
   (`toMarkdown`). `clientConfig.inference.isConfigured` follows the admin setting.
 - **Semantic search** (phase 4): Workers AI embeddings into Vectorize (`VECTORS`), `searchMode` `semantic`/`hybrid`.
+
+## Import
+
+Phase 2, on our web UI: a user uploads a browser bookmark file (Netscape HTML) or a Karakeep export (JSON).
+
+- The browser parses the file and sends batches of at most 100 bookmarks, so no request nears the 512 KB JSON limit. Each
+  batch is one write and answers how many were added, already there, or refused (not http(s), too long).
+- Kept: URL or text, title, note, tags, archived, created date, and lists with their parents (Netscape folders become
+  lists). `source` is `import`. A URL the user already has is not duplicated: tags and lists are added to it, so
+  importing the same file twice changes nothing.
+- A Karakeep export holds no images, PDFs, or highlights; the page says so before the upload.
+- Imported links are crawled at low priority, behind links the user saves by hand, and paced to stay in the free plan's
+  daily limits. Their file title shows meanwhile.
+- Other formats (Pocket, Linkwarden, Omnivore, ...) only when asked.
 
 ## `config.clientConfig`
 
@@ -250,7 +277,9 @@ dengan aplikasi Karakeep" help page (`links`); the bookmark page comes in phase 
 | Login | `login: 'email'`; API keys from `apiKeys.exchange` and the "Kunci API" page. |
 | Storage | One `Db` (SQLite in the Durable Object) for all users; bytes in R2. Fine for a person, family, or small team (10 GB DO limit). |
 | Search | FTS5 + our parser of the query language; Vectorize later. |
-| Not supported | Video download, full-page archive, PDF of a page, screenshots (no Browser Rendering), subscriptions, RSS/webhooks/rules/import until asked. |
+| Not supported | Video download, full-page archive, PDF of a page, screenshots, subscriptions, RSS/webhooks/rules until asked. |
+| Import | Phase 2: Netscape HTML and Karakeep JSON (2026-12-22, the user). |
+| Rendering | Optional fallback after the plain fetch, off by default: camofox-browser first, Cloudflare Browser Rendering second. |
 | Language | tRPC error messages in English (app text); web UI and REST errors of our own pages in Indonesian. |
 
 ## Open questions
@@ -258,4 +287,4 @@ dengan aplikasi Karakeep" help page (`links`); the bookmark page comes in phase 
 - Readability in the bundle (phase 2): measure `linkedom` + a Readability port against the 3 MB release check before
   choosing.
 - Signups: off by default (`disableSignups: true`, admin creates accounts) unless the user wants public signup.
-- Browser Rendering for screenshots and JS pages: only if the user accepts its cost.
+- Rendering: whether the admin's Camofox server is ready when phase 2 starts; if not, build `cloudflare` first.

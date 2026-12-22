@@ -66,7 +66,12 @@ Status: branch made and spec written 2026-12-06; starter synced and both documen
 - [ ] Highlights: `getForBookmark`, `getAll` (cursor), `create`, `update`, `delete`
 - [ ] Smart lists (query stored, bookmarks resolved through the parser; validation: no free text)
 - [ ] Web bookmark page (list, add, search, open)
-- [ ] Manual pass: read an article in the app, highlight, resume reading on another device
+- [ ] Import page (SPEC "Import"): Netscape HTML and Karakeep JSON, batches, lists and tags kept, low-priority crawl;
+      tests (same file twice, nested lists, refused URLs)
+- [ ] Rendering fallback (SPEC "Rendering fallback"): the admin setting, the `camofox` adapter, then `cloudflare`; tests
+      with a stubbed renderer (used only after a poor plain fetch, tab always closed, failure keeps the first result)
+- [ ] Manual pass: read an article in the app, highlight, resume reading on another device, import a real
+      export, save a JavaScript-only page with the renderer on
 
 ## Phase 3: sharing
 
@@ -86,7 +91,7 @@ Status: branch made and spec written 2026-12-06; starter synced and both documen
 ## Phase 5: other clients (only if asked)
 
 - [ ] Karakeep browser extension: `serverApi.cors`, list its calls, fill gaps, manual pass
-- [ ] `/api/v1` REST (add `'api/v1'` to `rootPaths`), CLI, import, RSS feeds, rules
+- [ ] `/api/v1` REST (add `'api/v1'` to `rootPaths`), CLI, RSS feeds, rules
 
 ## Log
 
@@ -97,3 +102,5 @@ Status: branch made and spec written 2026-12-06; starter synced and both documen
   Karakeep 1.16.0's sources: one plugin instead of two, stubs and `users.stats` moved to phase 1, `has:` search
   qualifiers, `validate`/`revoke` behaviour, upload order, statuses that always end, size limits, public lists refused.
   Phase 1 split into 1a and 1b so the real app is tried early.
+- 2026-12-22: Compared the plan with Karakeep's own features. Import moved from phase 5 to phase 2; a rendering fallback
+  (camofox-browser or Cloudflare Browser Rendering, off by default) added to phase 2.

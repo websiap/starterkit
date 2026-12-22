@@ -7,8 +7,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 - Worker `keepit`, class `KeepitDb`. Spec and plan written 2026-12-06. **No code yet.**
 - 2026-12-22: starter synced (merge `5ed2083ad8`; check and tests passed), then SPEC, PLAN, and `AGENTS.project.md`
   revised after a review against the Karakeep sources (PLAN "Log" lists what changed).
-- Committed locally, **not pushed** (the user asks for pushes explicitly). The branch has no upstream: push with
-  `git push -u origin usecase/keepit`.
+- The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for pushes
+  explicitly.
 
 ## Next
 
