@@ -132,6 +132,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 
 ## Log
 
+- 2026-12-23: Released `mizwala/v0.3.0` (commit `ae00e3f684`): the imam's name on the iqomah screen and phase 11. Check, all tests, and the installer package (300 KiB compressed) passed before the tag was pushed alone. No GitHub Release, no deploy; not yet seen on a real TV.
+
 - 2026-12-22: Phase 11 built. The migration writes the settings table, so the plugin now runs after `settings`. `tv/entry.tsx` works out what to show and hands one `View` to `tv/templates.tsx`; sync and pairing moved unchanged to `tv/screen.ts`. The slide rotation lives above the templates (`useSlides`), since a full-screen slide replaces the template and must not restart it. Slides stop (not only hide) in the last 15 minutes and during phases, which also frees the video decoder. A qurban slide shows three animals a page (six when full screen). The admin preview keeps slides playing near a prayer unless "Mendekati adzan" is chosen.
 
 - 2026-12-22: Phase 11 specified from the user's review of the prototype. A look per TV is part of that TV's snapshot rather than a second request, so it switches with the content and works offline.

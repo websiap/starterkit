@@ -2,8 +2,8 @@
 
 ## Status
 
-- Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.2.0`** (commit `dd5125ee9`, phases 1–9); after it only merges of `main` (up to `19f371892`).
-- **On the branch since v0.2.0 (2026-12-22), not in a release:** the imam's name on the iqomah screen (pushed), and **phase 11, display templates: built and checked in a browser**. Only the real-TV check (TC-10) is open. Existing mosques keep their look through migration `mizwala_0008_templates`; new ones start with Mozaik and Pelangi.
+- Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.3.0`** on 2026-12-23 (commit `ae00e3f684`, phases 1–9 and 11).
+- **New in v0.3.0:** the imam's name on the iqomah screen, and phase 11, display templates, checked in a browser only: the real-TV check (TC-10) is open. Existing mosques keep their look through migration `mizwala_0008_templates`; new ones start with Mozaik and Pelangi.
 - Phases 2–9 are done and checked in a browser (PLAN.md), except phase 9's open decision on media export (spec question 3). **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
 - On the Mac, the user sometimes runs `dev` on port 5176 in this worktree: check before starting another server, and never start `preview` at the same time.
 - Local data on the Mac has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
