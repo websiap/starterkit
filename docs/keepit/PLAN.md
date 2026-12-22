@@ -6,7 +6,7 @@ Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of
 SPEC's "Reuse" table and the other branches.
 
 Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0, 1a, and
-1b done 2026-12-22; phase 2 is next.
+1b done 2026-12-22; 2a done 2026-12-22, except its check on a deployed Worker.
 
 ## Phase 0: project
 
@@ -63,20 +63,25 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - [x] Note on the admin Backup page (`backupNote`): files in R2 are not in the backup
 - [x] Manual pass with the app: an image, a PDF, a crawled link with its banner, search, delete a member account
 
-## Phase 2: reading
+## Phase 2a: reading in the app
 
-- [ ] Reader view: choose the extractor (SPEC open question; measure bundle), sanitize, `htmlContent` with
-      `includeContent` (1 MB limit)
-- [ ] `getReadingProgress`, `updateReadingProgress`
-- [ ] Highlights: `getForBookmark`, `getAll` (cursor), `create`, `update`, `delete`
-- [ ] Smart lists (query stored, bookmarks resolved through the parser; validation: no free text)
+- [x] Filters without `LIKE` (a Durable Object refuses patterns over 50 bytes)
+- [x] Reader view: Readability on linkedom, our own rewriting to a list of allowed elements, `kp_articles`, `htmlContent`
+      with `includeContent` (1 MB limit); the article's text in the search index
+- [x] `getReadingProgress`, `updateReadingProgress`
+- [x] Highlights: `getForBookmark`, `getAll` (cursor, colour), `create`, `update`, `delete`; `has:highlights`
+- [x] Smart lists (query stored, bookmarks resolved through the parser; validation: no free text)
+- [x] Manual pass with the app: read an article, highlight, leave and continue reading, the Highlights tab, a smart list
+- [ ] On the first deployed Worker: a long article gets its reader view (SPEC "Open questions", computing time)
+
+## Phase 2b: web and import
+
 - [ ] Web bookmark page (list, add, search, open)
 - [ ] Import page (SPEC "Import"): Netscape HTML and Karakeep JSON, batches, lists and tags kept, low-priority crawl;
       tests (same file twice, nested lists, refused URLs)
 - [ ] Rendering fallback (SPEC "Rendering fallback"): the admin setting, the `camofox` adapter, then `cloudflare`; tests
       with a stubbed renderer (used only after a poor plain fetch, tab always closed, failure keeps the first result)
-- [ ] Manual pass: read an article in the app, highlight, resume reading on another device, import a real
-      export, save a JavaScript-only page with the renderer on
+- [ ] Manual pass: import a real export, save a JavaScript-only page with the renderer on
 
 ## Phase 3: sharing
 
@@ -122,3 +127,8 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
   addresses (articles, a video page, a picture, a PDF, a missing page), search. Changes to the plan: a trigger on
   `kp_assets` queues the deletion of R2 objects, `recrawlBookmark` moved here from phase 2, `is:broken` finds links that
   could not be read. Worker size: 325 KiB gzip.
+- 2026-12-22: Phase 2 split into 2a and 2b; 2a built, not yet tried with the real app. Measured before choosing the
+  extractor (in Node): a 2 MB Wikipedia page 0.7 s, ordinary articles under 0.1 s, the front page of a news
+  site over 1 s, so large pages that do not look like an article are skipped. Worker size: 490 KiB gzip.
+- 2026-12-22: Phase 2a tried by the user with the app on an Android phone: everything worked. Still open: the computing
+  time on a deployed Worker.

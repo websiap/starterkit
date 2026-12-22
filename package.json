@@ -26,11 +26,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
+    "@mozilla/readability": "^0.6.0",
     "@tanstack/react-query": "^5.107.1",
     "@trpc/server": "^11.37.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "hono": "^4.13.13",
+    "linkedom": "^0.18.15",
     "lucide-react": "^1.70.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",

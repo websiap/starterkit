@@ -1,10 +1,12 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as assets from './assets'
 import * as bookmarks from './bookmarks'
-import type { BookmarkQuery, BookmarkUpdate, ListUpdate, NewBookmark, NewList, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
+import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ListUpdate, NewBookmark, NewHighlight, NewList, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
+import * as highlights from './highlights'
 import { runAlarm, scheduleAlarm } from './jobs'
 import * as keys from './keys'
 import * as lists from './lists'
+import * as reading from './reading'
 import { MIGRATIONS } from './schema'
 import { searchBookmarks } from './search'
 import * as tags from './tags'
@@ -34,7 +36,7 @@ const plugin = definePlugin({
     keepitDeleteAccount: write(({ storage, env }: RpcContext, userId: number, password: string, clientKey: string) => users.deleteAccount(storage, env.AUTH_PEPPER, userId, password, clientKey)),
 
     keepitCreateBookmark: write(({ sql }: RpcContext, userId: number, input: NewBookmark) => bookmarks.createBookmark(sql, userId, input)),
-    keepitGetBookmark: read(({ sql }: RpcContext, userId: number, id: string) => bookmarks.getBookmark(sql, userId, id)),
+    keepitGetBookmark: read(({ sql }: RpcContext, userId: number, id: string, includeContent?: boolean) => bookmarks.getBookmark(sql, userId, id, includeContent)),
     keepitGetBookmarks: read(({ sql }: RpcContext, userId: number, query: BookmarkQuery) => bookmarks.getBookmarks(sql, userId, query)),
     keepitUpdateBookmark: write(({ sql }: RpcContext, userId: number, input: BookmarkUpdate) => bookmarks.updateBookmark(sql, userId, input)),
     keepitDeleteBookmark: write(({ sql }: RpcContext, userId: number, id: string) => bookmarks.deleteBookmark(sql, userId, id)),
@@ -61,11 +63,20 @@ const plugin = definePlugin({
     keepitRemoveFromList: write(({ sql }: RpcContext, userId: number, listId: string, bookmarkId: string) => lists.removeFromList(sql, userId, listId, bookmarkId)),
     keepitListsOfBookmark: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => lists.listsOfBookmark(sql, userId, bookmarkId)),
     keepitListSizes: read(({ sql }: RpcContext, userId: number) => lists.listSizes(sql, userId)),
+
+    keepitReadingProgress: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => reading.getProgress(sql, userId, bookmarkId)),
+    keepitSaveReadingProgress: write(({ sql }: RpcContext, userId: number, input: ReadingProgressUpdate) => reading.saveProgress(sql, userId, input)),
+    keepitHighlightsOf: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => highlights.highlightsOf(sql, userId, bookmarkId)),
+    keepitAllHighlights: read(({ sql }: RpcContext, userId: number, query: HighlightQuery) => highlights.allHighlights(sql, userId, query)),
+    keepitCreateHighlight: write(({ sql }: RpcContext, userId: number, input: NewHighlight) => highlights.createHighlight(sql, userId, input)),
+    keepitUpdateHighlight: write(({ sql }: RpcContext, userId: number, input: HighlightUpdate) => highlights.updateHighlight(sql, userId, input)),
+    keepitDeleteHighlight: write(({ sql }: RpcContext, userId: number, id: string) => highlights.deleteHighlight(sql, userId, id)),
   },
   // The alarm is not part of the database: a restored one, or one a migration gave jobs, has none yet.
   init: ({ storage }) => scheduleAlarm(storage),
   afterWrite: ({ sql, storage }) => {
     users.forgetStats(sql)
+    lists.forgetSizes(sql)
     scheduleAlarm(storage)
   },
   alarm: runAlarm,

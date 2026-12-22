@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server'
 import { database } from '@/server/db'
-import { parseBookmarkId, parseBookmarkQuery, parseBookmarkUpdate, parseNewBookmark, parseSearch, parseTagChanges } from '../contract'
+import { parseBookmarkId, parseBookmarkQuery, parseBookmarkRequest, parseBookmarkUpdate, parseNewBookmark, parseReadingProgress, parseSearch, parseTagChanges } from '../contract'
 import { authed, ok, router } from '../trpc'
 
 /** For procedures about a bookmark that do nothing yet: it must exist and be the caller's all the same. */
@@ -12,7 +12,7 @@ const unsupported = (): void => { throw new TRPCError({ code: 'BAD_REQUEST', mes
 
 export const bookmarks = router({
   createBookmark: authed.input(parseNewBookmark).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitCreateBookmark(ctx.user.id, input))),
-  getBookmark: authed.input(parseBookmarkId).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitGetBookmark(ctx.user.id, input.bookmarkId))),
+  getBookmark: authed.input(parseBookmarkRequest).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitGetBookmark(ctx.user.id, input.bookmarkId, input.includeContent))),
   getBookmarks: authed.input(parseBookmarkQuery).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitGetBookmarks(ctx.user.id, input))),
   updateBookmark: authed.input(parseBookmarkUpdate).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitUpdateBookmark(ctx.user.id, input))),
   deleteBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitDeleteBookmark(ctx.user.id, input.bookmarkId)) }),
@@ -22,8 +22,9 @@ export const bookmarks = router({
   // The app may also ask for an archive or a PDF of the page; this server makes neither.
   recrawlBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitRecrawlBookmark(ctx.user.id, input.bookmarkId)) }),
 
-  // Phase 2.
-  getReadingProgress: ownBookmark.query(() => ({ readingProgressOffset: null, readingProgressAnchor: null, readingProgressPercent: null })),
+  getReadingProgress: authed.input(parseBookmarkId).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitReadingProgress(ctx.user.id, input.bookmarkId))),
+  updateReadingProgress: authed.input(parseReadingProgress).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitSaveReadingProgress(ctx.user.id, input)) }),
+
   // Never (SPEC "Decisions").
   preserveOfflineCopy: ownBookmark.mutation(unsupported),
   preserveVideo: ownBookmark.mutation(unsupported),

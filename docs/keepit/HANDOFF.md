@@ -4,16 +4,19 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0, 1a, and 1b are done** (2026-12-22), tried by the user
+- Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0, 1a, 1b, and 2a are done** (2026-12-22), tried by the user
   with the Karakeep app 1.17.0 on an Android phone, no errors. iPhone not tried.
-- New in 1b: images and PDFs in R2, title and picture of links read in the background, search,
-  account deletion from the app, a note on the admin Backup page. All tests pass.
+- Phase 2a: reader view, reading position, highlights, smart lists, search in the text of articles. One box stays open:
+  the check on the first deployed Worker.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits and
   pushes explicitly.
 
 ## Next
 
-PLAN "Phase 2: reading". First step: choose the extractor for the reader view (SPEC "Open questions").
+1. PLAN "Phase 2b": the web bookmark page, import, rendering fallback. Ask whether the user's Camofox server is ready;
+   if not, build `cloudflare` first.
+2. Open until a Worker is deployed: whether the free plan leaves enough computing time for the reader view (SPEC "Open
+   questions").
 
 ## Good to know
 
@@ -21,8 +24,9 @@ PLAN "Phase 2: reading". First step: choose the extractor for the reader view (S
   `plugin.ts`, and its row in `COMPAT.md` is marked `done` (`compat.test.ts` fails otherwise). Server modules return data
   or a `Failure` (`failure.ts`); `ok()` in `trpc.ts` turns it into a `TRPCError`.
 - `users.stats` is cached in the Durable Object's memory per user and dropped in `afterWrite`.
-- Background work is in `jobs.ts` (the alarm), page reading in `crawl.ts` and `page.ts`, the search index in
-  `search-index.ts`: every write that changes a bookmark's text or tags calls `indexBookmark`.
+- Background work is in `jobs.ts` (the alarm), page reading in `crawl.ts` and `page.ts`.
+  `article.ts` finds and rewrites the article. `filters.ts` holds the SQL of filters, for searches and smart lists. The
+  search index is in `search-index.ts`: every write that changes a bookmark's text or tags calls `indexBookmark`.
 - In tests the alarm does not ring by itself and the web is fake: `serve(...)`, `runJobs()` in `testing.ts`.
 - The first step of `runAlarm` must take the write lock even with nothing to do (`tests/backup-lock.test.ts`).
 - Some sites refuse automatic readers or need JavaScript; their title stays the URL until phase 2's renderer.

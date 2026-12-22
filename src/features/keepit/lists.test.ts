@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { failure, twoUsers } from './testing'
+import { failure, inDb, twoUsers } from './testing'
 
 const icon = '📌'
 
@@ -14,13 +14,14 @@ describe('lists', () => {
     expect((await app.lists.list.query()).lists.map(list => list.name).sort()).toEqual(['Parent', 'Renamed'])
   })
 
-  it('refuses smart and public lists, bad names, and a parent below the list', async () => {
+  it('refuses public lists, bad names, and a parent below the list', async () => {
     const { app, other } = await twoUsers()
     const top = await app.lists.create.mutate({ name: 'Top', icon })
     const middle = await app.lists.create.mutate({ name: 'Middle', icon, parentId: top.id })
     const low = await app.lists.create.mutate({ name: 'Low', icon, parentId: middle.id })
     for (const attempt of [
-      () => app.lists.create.mutate({ name: 'S', icon, type: 'smart', query: 'is:fav' }), () => app.lists.create.mutate({ name: '', icon }), () => app.lists.create.mutate({ name: 'x'.repeat(101), icon }),
+      () => app.lists.create.mutate({ name: 'S', icon, query: 'is:fav' }), () => app.lists.edit.mutate({ listId: top.id, query: 'is:fav' }),
+      () => app.lists.create.mutate({ name: '', icon }), () => app.lists.create.mutate({ name: 'x'.repeat(101), icon }),
       () => app.lists.edit.mutate({ listId: top.id, public: true }), () => app.lists.edit.mutate({ listId: top.id, parentId: low.id }), () => app.lists.edit.mutate({ listId: top.id, parentId: top.id }),
       () => other.lists.create.mutate({ name: 'S', icon, parentId: top.id }),
     ]) expect(await failure(attempt())).toMatchObject({ code: 'BAD_REQUEST' })
@@ -68,5 +69,80 @@ describe('lists', () => {
     expect((await other.lists.list.query()).lists).toEqual([])
     expect((await other.lists.stats.query()).stats).toEqual(new Map())
     expect((await app.lists.get.query({ listId })).name).toBe('Mine')
+  })
+})
+
+describe('smart lists', () => {
+  const smart = { icon, type: 'smart' }
+
+  it('takes filters only', async () => {
+    const { app } = await twoUsers()
+    const list = await app.lists.create.mutate({ ...smart, name: 'Favourites', query: ' is:fav ' })
+    expect(list).toMatchObject({ type: 'smart', query: 'is:fav' })
+    for (const query of [undefined, '', '  ', 'kopi', 'is:fav kopi', 'is:nothing', '()', '#a '.repeat(31)]) {
+      expect(await failure(app.lists.create.mutate({ ...smart, name: 'S', query })), String(query)).toMatchObject({ code: 'BAD_REQUEST' })
+      if (query !== undefined) expect(await failure(app.lists.edit.mutate({ listId: list.id, query })), query).toMatchObject({ code: 'BAD_REQUEST' })
+    }
+    expect((await failure(app.lists.create.mutate({ ...smart, name: 'S', query: 'is:fav kopi' }))).message).toContain('kopi')
+    expect(await app.lists.edit.mutate({ listId: list.id, query: 'is:archived' })).toEqual({ ...list, query: 'is:archived' })
+    expect(await app.lists.edit.mutate({ listId: list.id, name: 'Old' })).toEqual({ ...list, query: 'is:archived', name: 'Old' })
+  })
+
+  it('holds what its query finds, in pages, and only the user\'s own', async () => {
+    const { app, other } = await twoUsers()
+    const save = async (title: string, input: object = {}) => (await app.bookmarks.createBookmark.mutate({ type: 'text', text: 'a', title, ...input })).id
+    await save('1', { favourited: true })
+    const second = await save('2', { favourited: true, archived: true })
+    await save('3', { favourited: true })
+    await save('4')
+    await other.bookmarks.createBookmark.mutate({ type: 'text', text: 'a', favourited: true })
+    const { id: listId } = await app.lists.create.mutate({ ...smart, name: 'Favourites', query: 'is:fav is:text' })
+    const titles = async (query: object = {}) => {
+      const page = await app.bookmarks.getBookmarks.query({ listId, ...query })
+      return [page.bookmarks.map(bookmark => bookmark.title).join(''), page.nextCursor] as const
+    }
+    expect(await titles()).toEqual(['321', null])
+    expect(await titles({ sortOrder: 'asc', archived: false })).toEqual(['13', null])
+    const [first, cursor] = await titles({ limit: 2 })
+    expect([first, (await titles({ limit: 2, cursor }))[0]]).toEqual(['32', '1'])
+    const size = async () => (await app.lists.stats.query()).stats.get(listId)
+    expect(await size()).toBe(3)
+    await app.bookmarks.updateBookmark.mutate({ bookmarkId: second, favourited: false })
+    expect(await size()).toBe(2)
+    expect((await titles())[0]).toBe('31')
+    expect(await failure(other.bookmarks.getBookmarks.query({ listId }))).toMatchObject({ code: 'NOT_FOUND' })
+    // It fills itself.
+    for (const call of [app.lists.addToList, app.lists.removeFromList]) expect(await failure(call.mutate({ listId, bookmarkId: second }))).toMatchObject({ code: 'BAD_REQUEST' })
+    expect((await app.lists.getListsOfBookmark.query({ bookmarkId: second })).lists).toEqual([])
+  })
+
+  it('reads its query when it is opened', async () => {
+    const { app } = await twoUsers()
+    const { id: listId } = await app.lists.create.mutate({ ...smart, name: 'New', query: 'age:<7d' })
+    await app.bookmarks.createBookmark.mutate({ type: 'text', text: 'a' })
+    const count = async () => (await app.bookmarks.getBookmarks.query({ listId })).bookmarks.length
+    expect(await count()).toBe(1)
+    await inDb(sql => sql.exec("UPDATE kp_bookmarks SET created_at = '2020-01-01T00:00:00.000Z'"))
+    expect(await count()).toBe(0)
+  })
+
+  it('may name other lists, itself included', async () => {
+    const { app } = await twoUsers()
+    const make = async (name: string, query: string) => (await app.lists.create.mutate({ ...smart, name, query })).id
+    const save = async (title: string, input: object) => (await app.bookmarks.createBookmark.mutate({ type: 'text', text: 'a', title, ...input })).id
+    await save('f', { favourited: true })
+    await save('a', { archived: true })
+    const loose = await save('m', {})
+    const manual = await app.lists.create.mutate({ name: 'Hand', icon })
+    await app.lists.addToList.mutate({ listId: manual.id, bookmarkId: loose })
+    await make('Fav', 'is:fav')
+    const both = await make('Both', 'list:Fav or list:Hand')
+    const rest = await make('Rest', '-list:Both')
+    const [one, two, self] = [await make('One', 'list:Two or is:fav'), await make('Two', 'list:One or is:archived'), await make('Self', 'list:Self')]
+    const titles = async (listId: string) => (await app.bookmarks.getBookmarks.query({ listId })).bookmarks.map(bookmark => bookmark.title).join('')
+    expect([await titles(both), await titles(rest), await titles(one), await titles(two), await titles(self)]).toEqual(['mf', 'a', 'af', 'af', ''])
+    expect((await app.bookmarks.searchBookmarks.query({ text: 'list:Both', sortOrder: 'asc' })).bookmarks.map(bookmark => bookmark.title)).toEqual(['f', 'm'])
+    // The most filters a query may have, each of the kind with the most values.
+    expect(await titles(await make('Many', Array(30).fill('list:Both').join(' or ')))).toBe('mf')
   })
 })

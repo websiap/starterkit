@@ -225,8 +225,23 @@ export type BookmarkList = {
   hasCollaborators: boolean
   userRole: 'owner' | 'editor' | 'viewer' | 'public'
 }
-export type NewList = { name: string; description: string | null; icon: string; parentId: string | null }
-export type ListUpdate = { listId: string } & Partial<NewList>
+export type NewList = { name: string; description: string | null; icon: string; parentId: string | null; query: string | null }
+export type ListUpdate = { listId: string } & Partial<Omit<NewList, 'query'> & { query: string }>
+
+// ---- Reading
+
+export type ReadingProgress = { readingProgressOffset: number | null; readingProgressAnchor: string | null; readingProgressPercent: number | null }
+export type ReadingProgressUpdate = { bookmarkId: string; offset: number; anchor: string | null; percent: number | null }
+
+const COLORS = ['yellow', 'red', 'green', 'blue'] as const
+export type NewHighlight = {
+  bookmarkId: string; startOffset: number; endOffset: number; color: (typeof COLORS)[number]
+  text: string | null; prefix: string | null; suffix: string | null; note: string | null
+}
+export type Highlight = NewHighlight & { id: string; userId: string; createdAt: Date }
+export type HighlightUpdate = { highlightId: string; color?: Highlight['color']; note?: string | null }
+export type HighlightQuery = { color?: Highlight['color']; limit: number; cursor: { createdAt: Date; id: string } | null }
+export type HighlightPage = { highlights: (Highlight & { bookmark: { title: string | null; url: string | null } })[]; nextCursor: HighlightQuery['cursor'] }
 
 // ---- Parsers
 
@@ -289,6 +304,8 @@ function url(value: unknown): string {
 }
 
 export const parseBookmarkId = (input: unknown) => ({ bookmarkId: id(fields(input).bookmarkId, 'bookmarkId') })
+export const parseBookmarkRequest = (input: unknown) => ({ ...parseBookmarkId(input), includeContent: flag(fields(input).includeContent ?? false, 'includeContent') })
+export const parseHighlightId = (input: unknown) => ({ highlightId: id(fields(input).highlightId, 'highlightId') })
 export const parseTagId = (input: unknown) => ({ tagId: id(fields(input).tagId, 'tagId') })
 export const parseListId = (input: unknown) => ({ listId: id(fields(input).listId, 'listId') })
 export const parseId = (input: unknown) => ({ id: id(fields(input).id, 'id') })
@@ -343,6 +360,12 @@ export function parseBookmarkUpdate(value: unknown): BookmarkUpdate {
   })
 }
 
+/** Where a page of things sorted by time begins. */
+const timeCursor = (value: unknown) => nullable(value ?? null, given => {
+  const cursor = fields(given)
+  return { createdAt: date(cursor.createdAt, 'cursor'), id: id(cursor.id, 'cursor') }
+})
+
 export function parseBookmarkQuery(value: unknown): BookmarkQuery {
   const input = fields(value)
   if (input.tagId !== undefined && input.listId !== undefined) throw new Error('Filter by a list or by a tag, not both.')
@@ -352,10 +375,7 @@ export function parseBookmarkQuery(value: unknown): BookmarkQuery {
     tagId: optional(input.tagId, given => id(given, 'tagId')),
     listId: optional(input.listId, given => id(given, 'listId')),
     limit: number(input.limit ?? 20, 'limit', 1, 100),
-    cursor: nullable(input.cursor ?? null, given => {
-      const cursor = fields(given)
-      return { createdAt: date(cursor.createdAt, 'cursor'), id: id(cursor.id, 'cursor') }
-    }),
+    cursor: timeCursor(input.cursor),
     sortOrder: oneOf(input.sortOrder ?? 'desc', 'sortOrder', ['asc', 'desc']),
   })
 }
@@ -420,21 +440,30 @@ export function parseTagQuery(value: unknown): TagQuery {
 const listName = (value: unknown) => text(value, 'List name', LIST_NAME_MAX, 1)
 const listDescription = (value: unknown) => nullable(value, given => text(given, 'Description', LIST_DESCRIPTION_MAX))
 const listIcon = (value: unknown) => text(value, 'icon', 100)
+/** What a smart list holds: filters only, since words are ranked, not matched. */
+function listQuery(value: unknown): string {
+  const query = text(value, 'query', 1000).trim()
+  const { text: words, condition } = parseQuery(query)
+  if (words) throw new Error(`Smart lists take filters only, such as is:fav or #tag. Not a filter: ${words.slice(0, 100)}`)
+  if (!condition) throw new Error('Smart lists must have a query.')
+  if (countFilters(condition) > FILTERS_MAX) throw new Error(`A smart list has at most ${FILTERS_MAX} filters.`)
+  return query
+}
 const listParent = (value: unknown) => nullable(value, given => id(given, 'parentId'))
 
 export function parseNewList(value: unknown): NewList {
   const input = fields(value)
-  if (oneOf(input.type ?? 'manual', 'type', ['manual', 'smart']) === 'smart') throw new Error('Smart lists are not supported on this server yet.')
-  if (input.query !== undefined) throw new Error('Manual lists cannot have a query.')
-  return { name: listName(input.name), description: listDescription(input.description ?? null), icon: listIcon(input.icon), parentId: listParent(input.parentId ?? null) }
+  const smart = oneOf(input.type ?? 'manual', 'type', ['manual', 'smart']) === 'smart'
+  if (!smart && input.query !== undefined) throw new Error('Manual lists cannot have a query.')
+  return { query: smart ? listQuery(input.query ?? '') : null, name: listName(input.name), description: listDescription(input.description ?? null), icon: listIcon(input.icon), parentId: listParent(input.parentId ?? null) }
 }
 
 export function parseListUpdate(value: unknown): ListUpdate {
   const input = fields(value)
   // The app would share a public page we do not have (SPEC "Decisions").
   if (optional(input.public, given => flag(given, 'public'))) throw new Error('Public lists are not supported on this server.')
-  if (input.query !== undefined) throw new Error('Manual lists cannot have a query.')
   return defined({
+    query: optional(input.query, listQuery),
     listId: id(input.listId, 'listId'),
     name: optional(input.name, listName),
     description: optional(input.description, listDescription),
@@ -474,3 +503,37 @@ export function parseSettings(value: unknown): Partial<UserSettings> {
   return Object.fromEntries(Object.entries(SETTING_PARSERS).filter(([name]) => input[name] !== undefined).map(([name, parse]) => [name, parse(input[name], name)]))
 }
 
+/** Longer than the app cuts it (50). */
+const ANCHOR_MAX = 200
+
+export function parseReadingProgress(value: unknown): ReadingProgressUpdate {
+  const input = fields(value)
+  return {
+    bookmarkId: id(input.bookmarkId, 'bookmarkId'),
+    offset: number(input.readingProgressOffset, 'readingProgressOffset', 0, 1e9),
+    anchor: nullable(input.readingProgressAnchor ?? null, given => text(given, 'readingProgressAnchor', ANCHOR_MAX)),
+    percent: nullable(input.readingProgressPercent ?? null, given => number(given, 'readingProgressPercent', 0, 100)),
+  }
+}
+
+const color = (value: unknown) => oneOf(value, 'color', COLORS)
+
+export function parseNewHighlight(value: unknown): NewHighlight {
+  const input = fields(value)
+  const words = (name: 'text' | 'prefix' | 'suffix' | 'note', max: number) => nullable(input[name] ?? null, given => text(given, name, max))
+  const startOffset = number(input.startOffset, 'startOffset', 0, 1e9)
+  return {
+    bookmarkId: id(input.bookmarkId, 'bookmarkId'), startOffset, endOffset: number(input.endOffset, 'endOffset', startOffset, 1e9), color: color(input.color ?? 'yellow'),
+    text: words('text', TEXT_MAX), prefix: words('prefix', 1000), suffix: words('suffix', 1000), note: words('note', NOTE_MAX),
+  }
+}
+
+export function parseHighlightUpdate(value: unknown): HighlightUpdate {
+  const input = fields(value)
+  return defined({ ...parseHighlightId(input), color: optional(input.color, color), note: optional(input.note, given => nullable(given, note => text(note, 'note', NOTE_MAX))) })
+}
+
+export function parseHighlightQuery(value: unknown): HighlightQuery {
+  const input = fields(value ?? {})
+  return defined({ color: optional(input.color, color), limit: number(input.limit ?? 20, 'limit', 1, 100), cursor: timeCursor(input.cursor) })
+}

@@ -5,7 +5,8 @@ import { notFound, type Failure } from './failure'
 import { attachAsset, freeAsset } from './assets'
 import { queueCrawl } from './crawl'
 import { newId } from './ids'
-import { ownsList } from './lists'
+import { FILTERED, smartSql } from './filters'
+import { findList } from './lists'
 import { indexBookmark } from './search-index'
 
 type Row = {
@@ -77,9 +78,15 @@ function present(sql: SqlStorage, rows: Row[]): Bookmark[] {
 export const ownsBookmark = (sql: SqlStorage, userId: number, id: string) =>
   sql.exec('SELECT 1 FROM kp_bookmarks WHERE id = ? AND user_id = ?', id, userId).toArray().length !== 0
 
-export function getBookmark(sql: SqlStorage, userId: number, id: string): Bookmark | Failure {
+/** `includeContent`: with the article of a link, which can be long. */
+export function getBookmark(sql: SqlStorage, userId: number, id: string, includeContent = false): Bookmark | Failure {
   const rows = sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.id = ? AND b.user_id = ?`, id, userId).toArray()
-  return present(sql, rows)[0] ?? notFound('Bookmark')
+  const bookmark = present(sql, rows)[0]
+  if (!bookmark) return notFound('Bookmark')
+  if (includeContent && bookmark.content.type === 'link') {
+    bookmark.content.htmlContent = sql.exec<{ html: string }>('SELECT html FROM kp_articles WHERE bookmark_id = ?', id).toArray()[0]?.html ?? null
+  }
+  return bookmark
 }
 
 /** The user's bookmarks among `ids`, in no order. */
@@ -87,14 +94,19 @@ export const presentBookmarks = (sql: SqlStorage, userId: number, ids: string[])
   present(sql, sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`, userId, JSON.stringify(ids)).toArray())
 
 export function getBookmarks(sql: SqlStorage, userId: number, query: BookmarkQuery): BookmarkPage | Failure {
-  if (query.listId !== undefined && !ownsList(sql, userId, query.listId)) return notFound('List')
+  const list = query.listId === undefined ? undefined : findList(sql, userId, query.listId)
+  if (list === null) return notFound('List')
   let from = 'kp_bookmarks b'
+  let content = CONTENT
   const where = ['b.user_id = ?']
   const params: (string | number)[] = [userId]
-  if (query.listId !== undefined) {
+  if (list?.query) {
+    content = FILTERED
+    where.push(smartSql(sql, userId, { id: list.id, query: list.query }, params))
+  } else if (list) {
     from = 'kp_list_items i JOIN kp_bookmarks b ON b.id = i.bookmark_id'
     where.push('i.list_id = ?')
-    params.push(query.listId)
+    params.push(list.id)
   } else if (query.tagId !== undefined) {
     from = 'kp_bookmark_tags i JOIN kp_bookmarks b ON b.id = i.bookmark_id'
     where.push('i.tag_id = ?')
@@ -108,7 +120,7 @@ export function getBookmarks(sql: SqlStorage, userId: number, query: BookmarkQue
     where.push(`(b.created_at, b.id) ${after} (?, ?)`)
     params.push(query.cursor.createdAt.toISOString(), query.cursor.id)
   }
-  const rows = sql.exec<Row>(`${SELECT} FROM ${from} ${CONTENT} WHERE ${where.join(' AND ')}
+  const rows = sql.exec<Row>(`${SELECT} FROM ${from} ${content} WHERE ${where.join(' AND ')}
     ORDER BY b.created_at ${order}, b.id ${order} LIMIT ?`, ...params, query.limit + 1).toArray()
   const more = rows.length > query.limit
   const bookmarks = present(sql, rows.slice(0, query.limit))
@@ -184,6 +196,9 @@ export function updateBookmark(sql: SqlStorage, userId: number, { bookmarkId, co
         publisher: link.publisher ?? null, date_published: link.datePublished ?? null, date_modified: link.dateModified ?? null,
       })
       sql.exec("DELETE FROM kp_assets WHERE bookmark_id = ? AND type = 'bannerImage'", bookmarkId)
+      // Highlights stay: they are the user's words.
+      sql.exec('DELETE FROM kp_articles WHERE bookmark_id = ?', bookmarkId)
+      sql.exec('DELETE FROM kp_reading_progress WHERE bookmark_id = ?', bookmarkId)
       queueCrawl(sql, bookmarkId)
     }
     if (text !== undefined) sql.exec('UPDATE kp_texts SET text = ? WHERE bookmark_id = ?', text, bookmarkId)

@@ -80,7 +80,7 @@ function countStats(sql: SqlStorage, userId: number): UserStats {
     numBookmarks: total, numFavorites: favourites, numArchived: archived,
     numTags: count('SELECT count(*) AS n FROM kp_tags WHERE user_id = ?'),
     numLists: count('SELECT count(*) AS n FROM kp_lists WHERE user_id = ?'),
-    numHighlights: 0,
+    numHighlights: count('SELECT count(*) AS n FROM kp_highlights WHERE user_id = ?'),
     bookmarksByType: byType,
     topDomains: top(domains, 10).map(([domain, count]) => ({ domain, count })),
     totalAssetSize: files.reduce((sum, file) => sum + file.totalSize, 0), assetsByType: files,

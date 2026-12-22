@@ -77,21 +77,20 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 | `users` | `whoami` | 0 |
 | `users` | `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
 | `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags`, `recrawlBookmark` | 1 |
-| `bookmarks` | `getReadingProgress`, `updateReadingProgress` | 2 (`getReadingProgress` stub in 1) |
+| `bookmarks` | `getReadingProgress`, `updateReadingProgress` | 2a |
 | `bookmarks` | `summarizeBookmark` | 4 |
 | `bookmarks` | `preserveOfflineCopy`, `preserveVideo` | answer `BAD_REQUEST` ("not supported on this server"); the app hides video through `clientConfig` |
 | `tags` | `list`, `get`, `create`, `update`, `delete` | 1 |
-| `lists` | `list`, `get`, `create`, `edit`, `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` | 1 (smart lists 2) |
+| `lists` | `list`, `get`, `create`, `edit`, `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` | 1 (smart lists 2a) |
 | `lists` | `getCollaborators`, `addCollaborator`, `removeCollaborator`, `updateCollaboratorRole`, `getPendingInvitations`, `acceptInvitation`, `declineInvitation`, `revokeInvitation`, `leaveList` | 3 (`getPendingInvitations`, `getCollaborators` stubs in 1) |
-| `highlights` | `getForBookmark`, `getAll`, `create`, `update`, `delete` | 2 (`getForBookmark`, `getAll` stubs in 1) |
+| `highlights` | `getForBookmark`, `getAll`, `create`, `update`, `delete` | 2a |
 | `prompts` | `list`, `create`, `update`, `delete` | 4 (`list` returns `[]` from phase 1) |
 | `subscriptions` | `getSubscriptionStatus`, `getQuotaUsage`, `syncWithRevenueCat` | 1, as stubs: no tier, no quota; `syncWithRevenueCat` answers `PRECONDITION_FAILED` |
 
 **Stubs.** Screens used in phase 1 already call procedures whose feature comes later. They answer an empty result of the
 right shape (after the usual key and ownership checks), never `NOT_FOUND`: `getPendingInvitations` → `[]`;
-`getCollaborators` → `{ collaborators: [], owner }`; `getForBookmark` → `{ highlights: [] }`; `getAll` →
-`{ highlights: [], nextCursor: null }`; `getReadingProgress` → its three fields (`readingProgressOffset`, `...Anchor`,
-`...Percent`) `null`; `prompts.list` → `[]`.
+`getCollaborators` → `{ collaborators: [], owner }`;
+`prompts.list` → `[]`.
 
 Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 
@@ -121,8 +120,9 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 - **Tag list**: `nameContains, ids, attachedBy, sortBy name|usage|relevance, cursor {page}, limit` →
   `{ tags[{id,name,numBookmarks,numBookmarksByAttachedType}], nextCursor }`.
 - **List**: `id, name, description, icon (emoji), parentId, type manual|smart, query, public, hasCollaborators,
-  userRole owner|editor|viewer|public`. Smart lists hold a search query with no free text; until phase 2 `create` with
-  `type: 'smart'` answers `BAD_REQUEST`. `edit` with `public: true` answers `BAD_REQUEST` ("Public lists are not
+  userRole owner|editor|viewer|public`. Smart lists hold a search query with no free text
+  (`BAD_REQUEST` otherwise) and fill themselves: adding or removing a bookmark answers `BAD_REQUEST`. The query is
+  read each time the list is opened. A list keeps its type. `edit` with `public: true` answers `BAD_REQUEST` ("Public lists are not
   supported on this server"): the app would share `/public/lists/:id`, a page we do not have. `public` is always false.
 - **Highlight**: `id, bookmarkId, userId, createdAt, startOffset, endOffset, color yellow|red|green|blue, text, prefix,
   suffix, note`; `getAll` adds `bookmark {title,url}` and pages by `{createdAt,id}`.
@@ -147,7 +147,9 @@ Free text goes to FTS5; qualifiers become SQL.
   joined whatever stands between them: `and`/`or` combine qualifiers only, left to right, without precedence.
 - Relevance weighs title, tags, address, and the rest (note, summary, text, description, author, publisher) 10, 5, 2, 1.
 - `is:broken` finds links whose page could not be read; `-is:broken` those that were read. `-url:` finds only bookmarks
-  that have another address. `feed:` and `has:highlights` match nothing yet.
+  that have another address. `feed:` matches nothing.
+- `list:` also takes smart lists. Lists that name each other in a circle end as empty.
+- Our SQL uses no `LIKE` with a user's text: a Durable Object refuses patterns over 50 bytes.
 - `-list:` with a name the user has no list for matches everything (the reference matches nothing).
 
 ## Accounts and API keys
@@ -186,9 +188,10 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 | `kp_texts` | per text bookmark: text, source url |
 | `kp_assets` | id, user, bookmark (nullable until attached), type (`bookmarkAsset`, `bannerImage`, `screenshot`, ...), R2 key, content type, size, file name |
 | `kp_tags`, `kp_bookmark_tags` | tag per user (unique name), link with `attached_by` |
-| `kp_lists`, `kp_list_items` | lists (manual/smart, parent, icon, public), items |
+| `kp_lists`, `kp_list_items` | lists (parent, icon; a `query` makes it a smart one), items of manual lists |
+| `kp_articles` | per link: the article as HTML and as text (at most 200 000 characters, for the search index), apart from `kp_links` so that lists of bookmarks never read it |
 | `kp_list_members`, `kp_list_invites` | phase 3 |
-| `kp_highlights`, `kp_reading_progress` | phase 2 |
+| `kp_highlights`, `kp_reading_progress` | marked passages; per user and link, where reading stopped |
 | `kp_prompts`, `kp_user_settings` | per user |
 | `kp_search`, `kp_search_docs` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write; the second table gives each bookmark the number FTS5 needs, which survives a restored backup |
 | `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `delete_object`, `orphan`; later tag, summarize, embed |
@@ -213,15 +216,22 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
   repeated until it works, at most a day apart.
 - **Crawl** (phase 1 basic, phase 2 reader): for a new link, a changed URL, and `recrawlBookmark`. Fetch the URL (redirect limit, size limit, timeout, http(s) only, refuse
   private addresses), read metadata with HTMLRewriter (title, description, `og:image`, favicon, author, publisher,
-  dates), store the banner image in R2. Phase 2 adds the reader view (`htmlContent`): Readability-like extraction if the
-  bundle stays under the release's 3 MB check, else our own HTMLRewriter extraction; the HTML is sanitized before it is
-  stored. `crawlStatus` pending → success|failure.
+  dates), store the banner image in R2. Then the reader view (`htmlContent`):
+  Mozilla's Readability on linkedom's DOM. `crawlStatus` pending → success|failure.
   - Limits: 10 seconds in all, 5 redirects (the address is checked at each), HTML 2 MB, image 5 MB, three links at once
     (the free plan allows 50 subrequests per invocation).
   - Network trouble, 408, 429, and 5xx are tried again after 10 and 60 seconds; other 4xx fail at once. The waits are
     short because the app keeps asking while a link is pending.
   - A link to a picture uses it as its preview; a link to a PDF gets its file name as title. When the preview cannot be
     stored, its address is used. A title of the user's own is never replaced.
+  - The article is looked for after the link is stored as `success`, while its job still exists: this takes computing
+    time, and if Cloudflare stops the object there, only the reader view is missing. Pages of over 3000 elements that do
+    not look like an article (front pages) are skipped; under 100 characters of text there is no article.
+  - The article is written again from a list of allowed elements and attributes (`article.ts`), since the app puts it in
+    a page as it is: no scripts, styles, frames, drawings, or event handlers; links are public http(s) or `mailto:`,
+    pictures public http(s) (also from the attributes of lazy loading).
+  - A later read that finds no article keeps the earlier one. A changed URL drops the article and the reading position;
+    highlights stay.
   - A result is dropped when the bookmark is gone or has another URL by then.
 - **Rendering fallback** (phase 2, off by default): some pages need JavaScript or refuse a plain fetch. An admin setting
   picks who renders them: `off`, `camofox`, or `cloudflare`. The plain fetch always goes first; the renderer runs only
@@ -316,7 +326,7 @@ phase 2. `notes` is disabled. `home` stays for its admin dashboard; `replace` in
 
 ## Open questions
 
-- Readability in the bundle (phase 2): measure `linkedom` + a Readability port against the 3 MB release check before
-  choosing.
+- Computing time of the reader view on the free plan: Cloudflare's pages do not say whether an alarm gets 10 ms or 30 s
+  there (read 2026-12-22). Local runs do not enforce it: check on the first deployed Worker.
 - Signups: off by default (`disableSignups: true`, admin creates accounts) unless the user wants public signup.
 - Rendering: whether the admin's Camofox server is ready when phase 2 starts; if not, build `cloudflare` first.

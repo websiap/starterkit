@@ -172,7 +172,8 @@ export async function readMetadata(html: string, pageUrl: string): Promise<Metad
 // ---- A link
 
 type Image = { bytes: Uint8Array; type: FileType }
-export type Page = { ok: true; metadata: Metadata; image: Image | null } | { ok: false; retry: boolean }
+/** `html`: the page itself, to find its article in (article.ts); null for a file. `url`: where the redirects ended. */
+export type Page = { ok: true; url: string; html: string | null; metadata: Metadata; image: Image | null } | { ok: false; retry: boolean }
 
 const image = (fetched: Fetched): Image | null => {
   if (!fetched.ok || !fetched.complete) return null
@@ -193,8 +194,9 @@ export async function readPage(url: string): Promise<Page> {
     let title = name
     try { title = decodeURIComponent(name) } catch { /* not encoded: as it is */ }
     const picture = isImage(fetched.contentType)
-    return { ok: true, metadata: { ...NOTHING, title: title.slice(0, 1000) || null, imageUrl: picture ? fetched.url : null }, image: picture ? image(fetched) : null }
+    return { ok: true, url: fetched.url, html: null, metadata: { ...NOTHING, title: title.slice(0, 1000) || null, imageUrl: picture ? fetched.url : null }, image: picture ? image(fetched) : null }
   }
-  const metadata = await readMetadata(decodePage(fetched.bytes, fetched.contentType), fetched.url)
-  return { ok: true, metadata, image: metadata.imageUrl ? image(await get(metadata.imageUrl, 'image/*', () => IMAGE_MAX)) : null }
+  const html = decodePage(fetched.bytes, fetched.contentType)
+  const metadata = await readMetadata(html, fetched.url)
+  return { ok: true, url: fetched.url, html, metadata, image: metadata.imageUrl ? image(await get(metadata.imageUrl, 'image/*', () => IMAGE_MAX)) : null }
 }

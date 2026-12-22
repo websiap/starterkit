@@ -117,7 +117,8 @@ describe('bookmarks', () => {
     for (const attempt of [
       () => other.bookmarks.getBookmark.query({ bookmarkId }), () => other.bookmarks.updateBookmark.mutate({ bookmarkId, title: 'x' }),
       () => other.bookmarks.deleteBookmark.mutate({ bookmarkId }), () => other.bookmarks.updateTags.mutate({ bookmarkId, attach: [{ tagName: 'x' }], detach: [] }),
-      () => other.bookmarks.getReadingProgress.query({ bookmarkId }), () => other.bookmarks.preserveVideo.mutate({ bookmarkId }), () => other.bookmarks.recrawlBookmark.mutate({ bookmarkId }), () => other.bookmarks.preserveOfflineCopy.mutate({ bookmarkId }),
+      () => other.bookmarks.getReadingProgress.query({ bookmarkId }), () => other.bookmarks.updateReadingProgress.mutate({ bookmarkId, readingProgressOffset: 1 }),
+      () => other.highlights.create.mutate({ bookmarkId, startOffset: 0, endOffset: 1, text: 'a', note: null }), () => other.bookmarks.preserveVideo.mutate({ bookmarkId }), () => other.bookmarks.recrawlBookmark.mutate({ bookmarkId }), () => other.bookmarks.preserveOfflineCopy.mutate({ bookmarkId }),
       () => other.highlights.getForBookmark.query({ bookmarkId }), () => other.lists.getListsOfBookmark.query({ bookmarkId }), () => other.lists.addToList.mutate({ listId: list.id, bookmarkId }),
     ]) expect(await failure(attempt())).toEqual(NOT_FOUND)
     expect((await other.bookmarks.getBookmarks.query({})).bookmarks).toEqual([])
@@ -135,6 +136,9 @@ describe('bookmarks', () => {
     const list = await other.lists.create.mutate({ name: 'L', icon: '📌' })
     await other.lists.create.mutate({ name: 'Child', icon: '📌', parentId: list.id })
     await other.lists.addToList.mutate({ listId: list.id, bookmarkId })
+    await other.highlights.create.mutate({ bookmarkId, startOffset: 0, endOffset: 1, text: 'a', note: null })
+    await other.bookmarks.updateReadingProgress.mutate({ bookmarkId, readingProgressOffset: 5 })
+    await inDb(sql => sql.exec("INSERT INTO kp_articles VALUES (?, 'a', 'a')", bookmarkId))
     await other.users.updateSettings.mutate({ timezone: 'Asia/Jakarta' })
     const { assetId } = await uploadFile(otherKey, PNG)
     await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })

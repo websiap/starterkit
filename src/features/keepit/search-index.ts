@@ -8,9 +8,10 @@ export function indexBookmark(sql: SqlStorage, id: string) {
     SELECT d.id, concat_ws(' ', b.title, l.title),
       (SELECT group_concat(t.name, ' ') FROM kp_bookmark_tags bt JOIN kp_tags t ON t.id = bt.tag_id WHERE bt.bookmark_id = b.id),
       coalesce(l.url, x.source_url, a.source_url),
-      concat_ws(' ', b.note, b.summary, x.text, l.description, l.author, l.publisher, a.file_name)
+      concat_ws(' ', b.note, b.summary, x.text, l.description, l.author, l.publisher, a.file_name, r.text)
     FROM kp_search_docs d JOIN kp_bookmarks b ON b.id = d.bookmark_id
       LEFT JOIN kp_links l ON l.bookmark_id = b.id LEFT JOIN kp_texts x ON x.bookmark_id = b.id
       LEFT JOIN kp_assets a ON a.bookmark_id = b.id AND a.type = 'bookmarkAsset'
+      LEFT JOIN kp_articles r ON r.bookmark_id = b.id
     WHERE d.bookmark_id = ?`, id)
 }

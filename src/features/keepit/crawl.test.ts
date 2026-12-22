@@ -173,12 +173,13 @@ describe('reading a link', () => {
     const jobs = await runInDurableObject(main(), (_, { storage }) => {
       const later = MIGRATIONS.findIndex(migration => migration.name === 'keepit_0006_jobs')
       storage.sql.exec('PRAGMA defer_foreign_keys = ON')
-      for (const name of ['kp_search', 'kp_search_docs', 'kp_assets', 'kp_jobs', 'kp_links', 'kp_texts', 'kp_bookmark_tags', 'kp_list_items', 'kp_bookmarks']) storage.sql.exec(`DROP TABLE ${name}`)
+      for (const name of ['kp_articles', 'kp_reading_progress', 'kp_highlights', 'kp_search', 'kp_search_docs', 'kp_assets', 'kp_jobs', 'kp_links', 'kp_texts', 'kp_bookmark_tags', 'kp_list_items', 'kp_bookmarks']) storage.sql.exec(`DROP TABLE ${name}`)
       storage.sql.exec(MIGRATIONS.find(migration => migration.name === 'keepit_0002_bookmarks')!.sql)
       storage.sql.exec(`CREATE TABLE kp_bookmark_tags (bookmark_id TEXT, tag_id TEXT, attached_by TEXT);
         INSERT INTO users (id, username, email, password_hash, role, active, must_change_password, created_at) VALUES (1, 'admin', 'a@example.test', 'x', 'admin', 1, 0, '2026-01-01');
         INSERT INTO kp_bookmarks (id, user_id, type, title, created_at) VALUES ('one', 1, 'link', 'Resep', '2026-01-01T00:00:00.000Z');
-        INSERT INTO kp_links (bookmark_id, user_id, url, url_key, crawl_status) VALUES ('one', 1, 'https://a.test', 'https://a.test/', 'success')`)
+        INSERT INTO kp_links (bookmark_id, user_id, url, url_key, crawl_status) VALUES ('one', 1, 'https://a.test', 'https://a.test/', 'success');
+        ALTER TABLE kp_lists DROP COLUMN query`)
       for (const migration of MIGRATIONS.slice(later)) storage.sql.exec(migration.sql)
       return {
         jobs: storage.sql.exec('SELECT kind, ref FROM kp_jobs').toArray(), status: storage.sql.exec('SELECT crawl_status FROM kp_links').one(),

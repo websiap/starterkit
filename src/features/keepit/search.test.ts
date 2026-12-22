@@ -115,6 +115,7 @@ describe('searchBookmarks', () => {
     await app.bookmarks.updateTags.mutate({ bookmarkId: link, attach: [{ tagName: 'Resep' }], detach: [] })
     const list = await app.lists.create.mutate({ name: 'To read', icon: '📌' })
     await app.lists.addToList.mutate({ listId: list.id, bookmarkId: note })
+    await app.highlights.create.mutate({ bookmarkId: link, startOffset: 0, endOffset: 1, text: 'H', note: null })
     // The same names of someone else change nothing.
     const { id: foreign } = await other.bookmarks.createBookmark.mutate({ type: 'text', text: 'a' })
     await other.bookmarks.updateTags.mutate({ bookmarkId: foreign, attach: [{ tagName: 'Resep' }], detach: [] })
@@ -124,7 +125,7 @@ describe('searchBookmarks', () => {
     const complement = (found: string[]) => all.map(id => names.get(id)!).filter(name => !found.includes(name))
     for (const [query, found, opposite] of [
       ['is:fav', ['note']], ['is:archived', ['gone']], ['is:tagged', ['link']], ['is:inlist', ['note']], ['is:link', ['link', 'gone']], ['is:text', ['note']], ['is:media', ['file']],
-      ['has:notes', ['note']], ['has:highlights', []], ['feed:x', []], ['#resep', ['link']], ['tag:none', []], ['list:"To read"', ['note']], ['list:none', []],
+      ['has:notes', ['note']], ['has:highlights', ['link']], ['feed:x', []], ['#resep', ['link']], ['tag:none', []], ['list:"To read"', ['note']], ['list:none', []],
       ['title:HALAMAN', ['link']], ['title:catat', ['note']], ['source:mobile', ['link']], ['after:2026-01-02', ['gone', 'note', 'file']], ['before:2026-01-02', ['link', 'gone']], ['age:<1d', ['file']],
       // Only links are broken or whole; only what has an address can lack a part of it.
       ['is:broken', ['gone'], ['link']], ['url:resep_100%', ['link'], ['gone', 'file']], ['url:resepX', [], ['link', 'gone', 'file']], ['url:file.test', ['file'], ['link', 'gone']],
@@ -132,6 +133,8 @@ describe('searchBookmarks', () => {
       expect(await ids(query), query).toEqual(found)
       expect(await ids(`-${query}`), `-${query}`).toEqual(opposite ?? complement(found))
     }
+    // Longer than LIKE takes in a Durable Object.
+    for (const query of ['url:', 'title:']) expect(await ids(query + 'x'.repeat(200))).toEqual([])
     expect(await ids('(is:fav or is:archived) -is:link')).toEqual(['note'])
     expect(await ids('halaman is:link')).toEqual(['link'])
     expect(await ids('')).toEqual(['link', 'gone', 'note', 'file'])

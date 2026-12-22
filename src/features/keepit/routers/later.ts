@@ -1,16 +1,7 @@
 // Routers of later phases that the app already asks: an empty answer of the right shape (docs/keepit/SPEC.md, "Stubs").
 import { TRPCError } from '@trpc/server'
 import { database } from '@/server/db'
-import { parseBookmarkId } from '../contract'
-import { authed, ok, router } from '../trpc'
-
-export const highlights = router({
-  getForBookmark: authed.input(parseBookmarkId).query(async ({ ctx, input }) => {
-    ok(await database(ctx.env).keepitGetBookmark(ctx.user.id, input.bookmarkId))
-    return { highlights: [] as never[] }
-  }),
-  getAll: authed.query(() => ({ highlights: [] as never[], nextCursor: null })),
-})
+import { authed, router } from '../trpc'
 
 export const prompts = router({ list: authed.query((): never[] => []) })
 

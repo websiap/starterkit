@@ -170,4 +170,51 @@ export const MIGRATIONS: Migration[] = [
     FROM kp_search_docs d JOIN kp_bookmarks b ON b.id = d.bookmark_id
       LEFT JOIN kp_links l ON l.bookmark_id = b.id LEFT JOIN kp_texts x ON x.bookmark_id = b.id;`,
   },
+  {
+    // What the reader view shows, apart from `kp_links`: a list of bookmarks never reads these long rows. `text` is for
+    // the search index. Links read before there was a reader view are read again; they keep their status meanwhile.
+    name: 'keepit_0009_articles',
+    sql: `CREATE TABLE kp_articles (
+    bookmark_id TEXT PRIMARY KEY REFERENCES kp_bookmarks(id) ON DELETE CASCADE,
+    html TEXT NOT NULL,
+    text TEXT NOT NULL
+  );
+  INSERT OR IGNORE INTO kp_jobs (kind, ref, run_at) SELECT 'crawl', bookmark_id, 0 FROM kp_links;`,
+  },
+  {
+    name: 'keepit_0010_reading_progress',
+    sql: `CREATE TABLE kp_reading_progress (
+    bookmark_id TEXT NOT NULL REFERENCES kp_bookmarks(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK(position >= 0),
+    anchor TEXT,
+    percent INTEGER CHECK(percent BETWEEN 0 AND 100),
+    modified_at TEXT NOT NULL,
+    PRIMARY KEY (bookmark_id, user_id)
+  );`,
+  },
+  {
+    // Offsets count characters of the article's text; `prefix` and `suffix` find the place again when that changes.
+    name: 'keepit_0011_highlights',
+    sql: `CREATE TABLE kp_highlights (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bookmark_id TEXT NOT NULL REFERENCES kp_bookmarks(id) ON DELETE CASCADE,
+    start_offset INTEGER NOT NULL,
+    end_offset INTEGER NOT NULL,
+    color TEXT NOT NULL CHECK(color IN ('yellow', 'red', 'green', 'blue')),
+    text TEXT,
+    prefix TEXT,
+    suffix TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX kp_highlights_user ON kp_highlights(user_id, created_at, id);
+  CREATE INDEX kp_highlights_bookmark ON kp_highlights(bookmark_id);`,
+  },
+  {
+    // A list with a query is a smart one: it holds what the query finds, and has no rows in `kp_list_items`.
+    name: 'keepit_0012_smart_lists',
+    sql: 'ALTER TABLE kp_lists ADD COLUMN query TEXT;',
+  },
 ]
