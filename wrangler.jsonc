@@ -9,5 +9,6 @@
   },
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "keepit-files" }],
   "browser": { "binding": "BROWSER" },
+  "ai": { "binding": "AI" },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeepitDb"] }]
 }

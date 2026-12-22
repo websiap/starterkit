@@ -28,11 +28,11 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `bookmarks.getBookmark` | 1a | done |  |
 | `bookmarks.getBookmarks` | 1a | done |  |
 | `bookmarks.updateTags` | 1a | done |  |
-| `bookmarks.searchBookmarks` | 1b | done | `fts` only until phase 4 |
+| `bookmarks.searchBookmarks` | 1b | done | `fts` only until phase 4b |
 | `bookmarks.recrawlBookmark` | 1b | done |  |
 | `bookmarks.updateReadingProgress` | 2a | done |  |
 | `bookmarks.getReadingProgress` | 2a | done |  |
-| `bookmarks.summarizeBookmark` | 4 | planned |  |
+| `bookmarks.summarizeBookmark` | 4a | done |  |
 | `bookmarks.preserveOfflineCopy` | 1a | done | always refused (`BAD_REQUEST`) |
 | `bookmarks.preserveVideo` | 1a | done | always refused (`BAD_REQUEST`) |
 | `tags.list` | 1a | done |  |
@@ -63,10 +63,10 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `highlights.create` | 2a | done |  |
 | `highlights.update` | 2a | done |  |
 | `highlights.delete` | 2a | done |  |
-| `prompts.list` | 4 | done | stub |
-| `prompts.create` | 4 | planned |  |
-| `prompts.update` | 4 | planned |  |
-| `prompts.delete` | 4 | planned |  |
+| `prompts.list` | 4a | done |  |
+| `prompts.create` | 4a | done |  |
+| `prompts.update` | 4a | done |  |
+| `prompts.delete` | 4a | done |  |
 | `subscriptions.getSubscriptionStatus` | 1a | done | stub only |
 | `subscriptions.getQuotaUsage` | 1a | done | stub only |
 | `subscriptions.syncWithRevenueCat` | 1a | done | stub only |

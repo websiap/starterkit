@@ -261,4 +261,27 @@ export const MIGRATIONS: Migration[] = [
   );
   CREATE INDEX kp_list_invites_user ON kp_list_invites(user_id);`,
   },
+  {
+    // Tags and summaries by a model (ai.ts). `kp_ai_days`: calls per day (UTC) for the admin's limit, whether Cloudflare
+    // refused more, and the last error. The index finds bookmarks the model has not seen.
+    name: 'keepit_0016_ai',
+    sql: `CREATE TABLE kp_prompts (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    applies_to TEXT NOT NULL CHECK(applies_to IN ('all_tagging', 'text', 'images', 'summary')),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1))
+  );
+  CREATE INDEX kp_prompts_user ON kp_prompts(user_id);
+  CREATE TABLE kp_ai_days (
+    day TEXT PRIMARY KEY,
+    used INTEGER NOT NULL,
+    exhausted INTEGER NOT NULL DEFAULT 0 CHECK(exhausted IN (0, 1)),
+    error TEXT
+  );
+  CREATE INDEX kp_bookmarks_untagged ON kp_bookmarks(created_at) WHERE tagging_status IS NULL AND type <> 'asset';
+  CREATE TRIGGER kp_bookmarks_deleted AFTER DELETE ON kp_bookmarks BEGIN
+    DELETE FROM kp_jobs WHERE kind = 'ai' AND ref = OLD.id;
+  END;`,
+  },
 ]

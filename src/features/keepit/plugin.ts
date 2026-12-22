@@ -1,12 +1,14 @@
-import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import * as ai from './ai'
 import * as assets from './assets'
 import * as bookmarks from './bookmarks'
-import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ImportedBookmark, ImportedList, ImportProblem, ListUpdate, MemberChange, NewBookmark, NewCollaborator, NewHighlight, NewList, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
+import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ImportedBookmark, ImportedList, ImportProblem, ListUpdate, MemberChange, NewBookmark, NewCollaborator, NewHighlight, NewList, NewPrompt, PromptUpdate, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
 import * as highlights from './highlights'
 import { importBookmarks, importLists } from './import'
 import { runAlarm, scheduleAlarm } from './jobs'
 import * as keys from './keys'
 import * as lists from './lists'
+import * as prompts from './prompts'
 import * as reading from './reading'
 import { MIGRATIONS } from './schema'
 import { searchBookmarks } from './search'
@@ -46,6 +48,14 @@ const plugin = definePlugin({
 
     keepitRecrawlBookmark: write(({ sql }: RpcContext, userId: number, id: string) => bookmarks.recrawlBookmark(sql, userId, id)),
     keepitSearchBookmarks: read(({ sql }: RpcContext, userId: number, query: SearchQuery) => searchBookmarks(sql, userId, query)),
+
+    keepitSummarize: steps((ctx: RpcContext, userId: number, id: string) => ai.summarize(ctx, userId, id)),
+    keepitAiStatus: read(({ sql }: RpcContext) => ai.aiStatus(sql)),
+    keepitRunBacklog: write(({ sql }: RpcContext, run: boolean) => ai.runBacklog(sql, run)),
+    keepitPrompts: read(({ sql }: RpcContext, userId: number) => prompts.listPrompts(sql, userId)),
+    keepitCreatePrompt: write(({ sql }: RpcContext, userId: number, input: NewPrompt) => prompts.createPrompt(sql, userId, input)),
+    keepitUpdatePrompt: write(({ sql }: RpcContext, userId: number, input: PromptUpdate) => prompts.updatePrompt(sql, userId, input)),
+    keepitDeletePrompt: write(({ sql }: RpcContext, userId: number, id: string) => prompts.deletePrompt(sql, userId, id)),
 
     keepitCreateAsset: write(({ sql }: RpcContext, userId: number, file: StoredFile & { id: string }) => assets.createAsset(sql, userId, file)),
     keepitGetAsset: read(({ sql }: RpcContext, userId: number, id: string) => assets.getAsset(sql, userId, id)),

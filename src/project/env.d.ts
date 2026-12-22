@@ -5,5 +5,7 @@ declare namespace Cloudflare {
     FILES: R2Bucket
     /** Cloudflare Browser Run, for pages a plain request cannot read (src/features/keepit/render.ts). */
     BROWSER: BrowserRun
+    /** Workers AI, for tags and summaries (src/features/keepit/model.ts). */
+    AI: Ai
   }
 }

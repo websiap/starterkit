@@ -5,9 +5,8 @@ Checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun ru
 Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of `HANDOFF.md`. Before each item, check
 SPEC's "Reuse" table and the other branches.
 
-Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0, 1a, and
-1b done 2026-12-22; 2a done 2026-12-22, except its check on a deployed Worker. 2b and 3 built 2026-12-22, waiting for the
-user's manual passes.
+Status: branch made and spec written 2026-12-06. Phases 0 to 3 are done, tried by the user on a phone and on the first
+deployed Worker (0.1.0, 2026-12-23). 4a built and released 2026-12-23 (0.2.0), waiting for the user's manual pass.
 
 ## Phase 0: project
 
@@ -73,7 +72,7 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - [x] Highlights: `getForBookmark`, `getAll` (cursor, colour), `create`, `update`, `delete`; `has:highlights`
 - [x] Smart lists (query stored, bookmarks resolved through the parser; validation: no free text)
 - [x] Manual pass with the app: read an article, highlight, leave and continue reading, the Highlights tab, a smart list
-- [ ] On the first deployed Worker: a long article gets its reader view (SPEC "Open questions", computing time)
+- [x] On the first deployed Worker: a long article gets its reader view (SPEC "Open questions", computing time)
 
 ## Phase 2b: web and import
 
@@ -82,8 +81,8 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
       tests (same file twice, nested lists, refused URLs)
 - [x] Rendering fallback (SPEC "Rendering fallback") with Cloudflare: the admin settings, the daily limit; tests with a
       stubbed browser (used only after a poor plain fetch, failure keeps the first result)
-- [ ] Manual pass: import a real export, look at the result on the web and in the app, open a PDF from the web page
-- [ ] On the first deployed Worker: a JavaScript-only page with the renderer on (Wrangler's local browser binding has no
+- [x] Manual pass: import a real export, look at the result on the web and in the app, open a PDF from the web page
+- [x] On the first deployed Worker: a JavaScript-only page with the renderer on (Wrangler's local browser binding has no
       `quickAction`, so this cannot be tried locally)
 - [ ] The `camofox` renderer, when the user's server is ready (SPEC "Rendering fallback" has its API)
 
@@ -91,16 +90,23 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 
 - [x] List collaboration: invite by email, accept/decline/revoke, roles viewer/editor, leave, `userRole` on lists;
       collaborators read (and editors add) bookmarks in the list, nothing else of the owner
-- [ ] Manual pass with two accounts on two phones
+- [x] Manual pass with two accounts
 
-## Phase 4: AI
+## Phase 4a: tags and summaries
 
-- [ ] Admin setting to turn Workers AI on; `clientConfig.inference` follows it
-- [ ] Auto-tagging job (prompts, tag style, curated tags, language), `attachedBy: 'ai'`, `taggingStatus`
-- [ ] `summarizeBookmark` and auto summary; `prompts.*`
-- [ ] Image description and PDF text (`toMarkdown`) into the search text
+- [x] Admin settings (on or off, calls per day), the `AI` binding; `clientConfig.inference` follows
+- [x] Tags and summary in one call, after a page is read or a note is made (tag style, curated tags, language, the user's
+      rules); `attachedBy: 'ai'`; statuses that always end; what is over the day's limit waits for the next day
+- [x] `summarizeBookmark`; `prompts.*`
+- [x] Admin page "AI": today's use, the last error, start and stop the older bookmarks
+- [ ] Manual pass on a deployed Worker: quality of tags and summaries, the summary button, a rule of one's own, neurons per
+      call in Cloudflare's dashboard
+
+## Phase 4b: images, PDFs, semantic search (after 4a's manual pass)
+
+- [ ] Image description and PDF text (`toMarkdown`) into the search text; tags for both
 - [ ] Vectorize: embeddings job, `searchMode` semantic/hybrid, `installer.json` index shape
-- [ ] Manual pass on a deployed Worker with real bindings
+- [ ] Manual pass on a deployed Worker
 
 ## Phase 5: other clients (only if asked)
 
@@ -148,3 +154,10 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - 2026-12-22: First release for the installer, tag `keepit/v0.1.0` (`src/project/installer.json`), before the manual passes
   of 2b and 3. The installer had to learn the `browser` binding (`usecase/installer`); it must be deployed with that
   before it can install Keepit. Package: 502 KiB gzip.
+- 2026-12-23: 0.1.0 installed by the user through the web installer. The user went through the list of checks for 2b, 3, the
+  reader view, and the browser on the deployed Worker, and reported everything normal.
+- 2026-12-23: Phase 4 split into 4a and 4b, because the model cannot run in local tests; 4a built. The user chose Workers AI as
+  the only provider for now, and older bookmarks only when an admin starts them. Measured with 3000 bookmarks: 44 rows read
+  and 32 written to tag one with three new tags, 2001 read to count 1000 older ones (the admin page), 5004 read to start
+  them. Worker size: 521 KiB gzip.
+- 2026-12-23: Released 4a for the installer, tag `keepit/v0.2.0`, before its manual pass: the model only answers on Cloudflare.

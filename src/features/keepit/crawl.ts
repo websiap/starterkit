@@ -3,6 +3,7 @@
 // article comes last, after the link already counts as read: finding it takes computing time, and if Cloudflare stops the
 // object there, the bookmark only lacks its reader view. Runs inside the Durable Object.
 import type { RpcContext } from '@/server/plugin'
+import { dropAi, queueAi } from './ai'
 import { readArticle, type Article } from './article'
 import { objectKey } from './assets'
 import { newId } from './ids'
@@ -14,6 +15,8 @@ import { indexBookmark } from './search-index'
 /** Has a link read again (or for the first time). `pending` until the job ends: the app asks again meanwhile. */
 export function queueCrawl(sql: SqlStorage, bookmarkId: string) {
   endJobs(sql, bookmarkId)
+  // The model reads what comes now, not what was there.
+  dropAi(sql, bookmarkId)
   sql.exec("UPDATE kp_links SET crawl_status = 'pending' WHERE bookmark_id = ?", bookmarkId)
   queueJob(sql, 'crawl', bookmarkId, Date.now())
 }
@@ -73,9 +76,9 @@ function storeArticle(sql: SqlStorage, bookmarkId: string, article: Article | nu
 /**
  * Stores a page that was read: first what it says about itself, then its article. `current` tells whether the bookmark
  * still wants it: it may be gone meanwhile, or have another address with a job of its own. `next` runs when the page had
- * no article.
+ * no article. `imported`: its turn came, nobody asked for it.
  */
-async function finish(ctx: RpcContext, bookmarkId: string, userId: number, page: ReadPage, current: () => boolean, next: () => void = () => {}) {
+async function finish(ctx: RpcContext, bookmarkId: string, userId: number, page: ReadPage, current: () => boolean, { imported = false, next = () => {} }: { imported?: boolean; next?: () => void } = {}) {
   const { sql } = ctx
   let banner: Banner | null = null
   if (page.image) {
@@ -85,7 +88,11 @@ async function finish(ctx: RpcContext, bookmarkId: string, userId: number, page:
     banner = await ctx.env.FILES.put(objectKey(userId, id), bytes, { httpMetadata: { contentType: type } }).then(() => ({ id, type, size: bytes.length }), () => null)
   }
   await ctx.write(() => ctx.storage.transactionSync(() => {
-    if (current()) store(sql, bookmarkId, userId, page, banner)
+    if (current()) {
+      store(sql, bookmarkId, userId, page, banner)
+      // Its job runs after this one, so with the article. An imported link waits for an admin (ai.ts, `ai_backlog`).
+      if (!imported) queueAi(sql, bookmarkId)
+    }
     else if (banner) queueJob(sql, 'delete_object', objectKey(userId, banner.id), 0)
   }))
   if (!current()) return
@@ -104,7 +111,7 @@ export async function crawl(ctx: RpcContext, bookmarkId: string, retryMs: number
   const imported = isWaiting(sql, bookmarkId)
   const page = await readPage(link.url)
   const current = () => linkOf(sql, bookmarkId)?.url === link.url
-  if (page.ok) return finish(ctx, bookmarkId, link.user_id, page, current, () => { if (page.empty && !imported && mayRender(sql)) queueRender(sql, bookmarkId) })
+  if (page.ok) return finish(ctx, bookmarkId, link.user_id, page, current, { imported, next: () => { if (page.empty && !imported && mayRender(sql)) queueRender(sql, bookmarkId) } })
   await ctx.write(() => ctx.storage.transactionSync(() => {
     if (!current()) return
     if (page.retry && retryMs !== null) sql.exec("UPDATE kp_jobs SET run_at = ? WHERE kind = 'crawl' AND ref = ?", Date.now() + retryMs, bookmarkId)

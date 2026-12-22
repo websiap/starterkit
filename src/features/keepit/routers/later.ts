@@ -1,9 +1,7 @@
-// Routers of later phases that the app already asks: an empty answer of the right shape (docs/keepit/SPEC.md, "Stubs").
+// Routers the app asks about things this server does not have: a fixed answer of the right shape (docs/keepit/SPEC.md, "Stubs").
 import { TRPCError } from '@trpc/server'
 import { database } from '@/server/db'
 import { authed, router } from '../trpc'
-
-export const prompts = router({ list: authed.query((): never[] => []) })
 
 /** Nothing is sold here: no tier, no limits. */
 export const subscriptions = router({

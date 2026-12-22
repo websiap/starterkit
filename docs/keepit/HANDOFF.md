@@ -4,28 +4,21 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0, 1a, 1b, and 2a are done** (2026-12-22), tried by the user
-  with the Karakeep app 1.17.0 on an Android phone, no errors. iPhone not tried.
-- **Phase 2b is built** (2026-12-22): the web bookmark page, import, rendering through Cloudflare. Tests pass, and the
-  pages were tried in a local browser with a made-up file of 1000 bookmarks. Not yet done: the user's manual pass with a
-  real export.
-- **Phase 3 is built** (2026-12-22): shared lists, for the app only. Tests pass; not yet tried with the app and two
-  accounts.
-- **Released as `keepit/v0.1.0`** (2026-12-22) for the web installer. An admin of the installer still has to deploy its
-  branch (it refuses the `browser` binding before that) and offer the version in `/admin`. Offer it to other people only
-  after the manual passes.
-- Open until a Worker is deployed: the reader view's computing time on the free plan, and rendering with the real browser.
-- The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits and
-  pushes explicitly.
+- Worker `keepit`, class `KeepitDb`. **0.1.0 is installed** (tag `keepit/v0.1.0`) through the web installer, and the user
+  tried phases 0 to 3 there: everything normal (2026-12-23). iPhone not tried. Never change the class name or an applied
+  migration.
+- **Phase 4a is built** (2026-12-23): tags and summaries by Workers AI, off by default. Tests pass with a stand-in for the
+  model; the admin page was tried in a local browser. The real model has not answered yet: Workers AI cannot be reached
+  locally.
+- The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits,
+  pushes, and releases explicitly.
 
 ## Next
 
-1. The manual pass of phase 2b: import a real export file, look at it on the web and in the app, open a PDF from the web
-   page. Fix what breaks.
-2. The manual pass of phase 3, with two accounts: invite, accept, add a bookmark as editor, open a picture and an article
-   of the other person, leave. An admin makes the second account under "Pengguna"; it signs in on the web first, to
-   change its password.
-3. Then PLAN "Phase 4" (AI), after a first installation (through the installer) closed the two open checks.
+1. The user updates the installed Worker to `keepit/v0.2.0` (released 2026-12-23) and does the manual pass in PLAN "Phase 4a".
+   The page "AI" shows the last error; if the model refuses `response_format`, fix `model.ts`.
+2. Set the default of `keepit.aiPerDay` by the neurons a call really takes.
+3. PLAN "Phase 4b" (images, PDFs, semantic search).
 4. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
 
 ## Good to know
@@ -43,6 +36,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 - The first step of `runAlarm` must take the write lock even with nothing to do (`tests/backup-lock.test.ts`).
 - `import-file.ts` runs in the browser and is pure; `import.ts` runs in the Durable Object. An imported link that waits is
   `success` without `crawled_at` (`WAITING` in `crawl.ts`); a test that makes a link by hand sets both.
+- `ai.ts` decides when the model is asked and what is kept, `model.ts` asks. `crawl.ts` and `ai.ts` import each other: use
+  the other's exports only inside functions. Tests replace `env.AI` (`ai.test.ts`); locally each call fails with "Binding
+  AI needs to be run remotely", which the admin page shows.
 - Rendering never works locally: Wrangler's `BROWSER` binding has no `quickAction`. The log says so and the first result
   stays. Tests stub it (`render.test.ts`).
 - Trying it on a phone that shares a Tailscale network with this machine: `bun run build`, then `bunx vite preview --host

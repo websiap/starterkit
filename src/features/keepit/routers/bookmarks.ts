@@ -22,6 +22,8 @@ export const bookmarks = router({
   // The app may also ask for an archive or a PDF of the page; this server makes neither.
   recrawlBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitRecrawlBookmark(ctx.user.id, input.bookmarkId)) }),
 
+  summarizeBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitSummarize(ctx.user.id, input.bookmarkId))),
+
   getReadingProgress: authed.input(parseBookmarkId).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitReadingProgress(ctx.user.id, input.bookmarkId))),
   updateReadingProgress: authed.input(parseReadingProgress).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitSaveReadingProgress(ctx.user.id, input)) }),
 

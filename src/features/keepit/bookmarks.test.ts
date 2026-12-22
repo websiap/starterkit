@@ -129,8 +129,8 @@ describe('bookmarks', () => {
 
   it('leaves nothing behind when the account is deleted', async () => {
     const { other, userId, otherId, otherKey, adminCookie } = await twoUsers()
-    // The index's own, and a count for the whole server.
-    const others = [...['config', 'content', 'data', 'docsize', 'idx'].map(name => `kp_search_${name}`), 'kp_render_days']
+    // The index's own, and counts for the whole server.
+    const others = [...['config', 'content', 'data', 'docsize', 'idx'].map(name => `kp_search_${name}`), 'kp_render_days', 'kp_ai_days']
     const { id: bookmarkId } = await other.bookmarks.createBookmark.mutate({ type: 'link', url: 'https://example.com' })
     await other.bookmarks.createBookmark.mutate({ type: 'text', text: 'a' })
     await other.bookmarks.updateTags.mutate({ bookmarkId, attach: [{ tagName: 'x' }], detach: [] })
@@ -145,6 +145,7 @@ describe('bookmarks', () => {
     await other.bookmarks.updateReadingProgress.mutate({ bookmarkId, readingProgressOffset: 5 })
     await inDb(sql => sql.exec("INSERT INTO kp_articles VALUES (?, 'a', 'a')", bookmarkId))
     await other.users.updateSettings.mutate({ timezone: 'Asia/Jakarta' })
+    await other.prompts.create.mutate({ text: 'a', appliesTo: 'summary' })
     const { assetId } = await uploadFile(otherKey, PNG)
     await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })
     const counts = () => inDb(sql => {

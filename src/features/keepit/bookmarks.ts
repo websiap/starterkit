@@ -4,6 +4,7 @@
 import type { AttachedBy, Bookmark, BookmarkPage, BookmarkQuery, BookmarkSource, BookmarkUpdate, NewBookmark, Status } from './contract'
 import { ownerError, seesBookmark } from './access'
 import { notFound, type Failure } from './failure'
+import { queueAi, textChanged } from './ai'
 import { attachAsset, freeAsset } from './assets'
 import { isWaiting, queueCrawl } from './crawl'
 import { newId } from './ids'
@@ -183,6 +184,7 @@ export function createBookmark(sql: SqlStorage, userId: number, input: NewBookma
   } else {
     id = insertBookmark(sql, userId, input)
     if (input.type === 'link') queueCrawl(sql, id)
+    else if (input.type === 'text') queueAi(sql, id)
     indexBookmark(sql, id)
   }
   const bookmark = getBookmark(sql, userId, id)
@@ -214,7 +216,10 @@ export function updateBookmark(sql: SqlStorage, userId: number, { bookmarkId, co
       sql.exec('DELETE FROM kp_reading_progress WHERE bookmark_id = ?', bookmarkId)
       queueCrawl(sql, bookmarkId)
     }
-    if (text !== undefined) sql.exec('UPDATE kp_texts SET text = ? WHERE bookmark_id = ?', text, bookmarkId)
+    if (text !== undefined) {
+      sql.exec('UPDATE kp_texts SET text = ? WHERE bookmark_id = ?', text, bookmarkId)
+      textChanged(sql, bookmarkId)
+    }
     const { createdAt, ...rest } = common
     setColumns(sql, 'kp_bookmarks', 'id', bookmarkId, { ...rest, created_at: createdAt, modified_at: new Date() })
     if (linkChanged || text !== undefined || hasWords(common)) indexBookmark(sql, bookmarkId)

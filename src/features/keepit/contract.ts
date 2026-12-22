@@ -35,7 +35,7 @@ export type ClientConfig = {
 
 const TAG_STYLES = ['lowercase-hyphens', 'lowercase-spaces', 'lowercase-underscores', 'titlecase-spaces', 'titlecase-hyphens', 'camelCase', 'as-generated'] as const
 
-/** Everything is stored and returned; the backup and AI fields do nothing here yet. `null`: the app's own default. */
+/** Everything is stored and returned; the backup fields do nothing here yet. `null`: the app's own default. */
 export type UserSettings = {
   bookmarkClickAction: 'open_original_link' | 'expand_bookmark_preview'
   archiveDisplayBehaviour: 'show' | 'hide'
@@ -59,6 +59,16 @@ export const DEFAULT_SETTINGS: UserSettings = {
   readerFontSize: null, readerLineHeight: null, readerFontFamily: null,
   autoTaggingEnabled: null, autoSummarizationEnabled: null, tagStyle: 'titlecase-spaces', curatedTagIds: null, inferredTagLang: null,
 }
+
+/** What a user's own rule for the model is about (`images`: from phase 4b). */
+const PROMPT_USES = ['all_tagging', 'text', 'images', 'summary'] as const
+export type PromptUse = (typeof PROMPT_USES)[number]
+export type Prompt = { id: string; text: string; enabled: boolean; appliesTo: PromptUse }
+export type NewPrompt = Pick<Prompt, 'text' | 'appliesTo'>
+export type PromptUpdate = { promptId: string } & Partial<Omit<Prompt, 'id'>>
+
+/** For the admin's page about the AI. `left`: older bookmarks the model has not seen; `running`: it is going through them. */
+export type AiStatus = { enabled: boolean; used: number; perDay: number; exhausted: boolean; error: string | null; left: number; running: boolean }
 
 export type UserStats = {
   numBookmarks: number
@@ -522,6 +532,23 @@ const SETTING_PARSERS: { [K in keyof UserSettings]: (value: unknown, name: strin
 export function parseSettings(value: unknown): Partial<UserSettings> {
   const input = fields(value)
   return Object.fromEntries(Object.entries(SETTING_PARSERS).filter(([name]) => input[name] !== undefined).map(([name, parse]) => [name, parse(input[name], name)]))
+}
+
+const promptText = (value: unknown) => text(value, 'text', 500, 1)
+const promptUse = (value: unknown) => oneOf(value, 'appliesTo', PROMPT_USES)
+export const parsePromptId = (input: unknown) => ({ promptId: id(fields(input).promptId, 'promptId') })
+
+export function parseNewPrompt(value: unknown): NewPrompt {
+  const input = fields(value)
+  return { text: promptText(input.text), appliesTo: promptUse(input.appliesTo) }
+}
+
+export function parsePromptUpdate(value: unknown): PromptUpdate {
+  const input = fields(value)
+  return defined({
+    ...parsePromptId(value), text: optional(input.text, promptText), appliesTo: optional(input.appliesTo, promptUse),
+    enabled: optional(input.enabled, given => flag(given, 'enabled')),
+  })
 }
 
 /** Longer than the app cuts it (50). */

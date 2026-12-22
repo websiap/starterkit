@@ -80,17 +80,17 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 | `users` | `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
 | `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags`, `recrawlBookmark` | 1 |
 | `bookmarks` | `getReadingProgress`, `updateReadingProgress` | 2a |
-| `bookmarks` | `summarizeBookmark` | 4 |
+| `bookmarks` | `summarizeBookmark` | 4a |
 | `bookmarks` | `preserveOfflineCopy`, `preserveVideo` | answer `BAD_REQUEST` ("not supported on this server"); the app hides video through `clientConfig` |
 | `tags` | `list`, `get`, `create`, `update`, `delete` | 1 |
 | `lists` | `list`, `get`, `create`, `edit`, `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` | 1 (smart lists 2a) |
 | `lists` | `getCollaborators`, `addCollaborator`, `removeCollaborator`, `updateCollaboratorRole`, `getPendingInvitations`, `acceptInvitation`, `declineInvitation`, `revokeInvitation`, `leaveList` | 3 |
 | `highlights` | `getForBookmark`, `getAll`, `create`, `update`, `delete` | 2a |
-| `prompts` | `list`, `create`, `update`, `delete` | 4 (`list` returns `[]` from phase 1) |
+| `prompts` | `list`, `create`, `update`, `delete` | 4a |
 | `subscriptions` | `getSubscriptionStatus`, `getQuotaUsage`, `syncWithRevenueCat` | 1, as stubs: no tier, no quota; `syncWithRevenueCat` answers `PRECONDITION_FAILED` |
 
-**Stubs.** Screens used in phase 1 already call procedures whose feature comes later. They answer an empty result of the
-right shape (after the usual key and ownership checks), never `NOT_FOUND`: `prompts.list` → `[]`.
+**Stubs.** A screen in use may call a procedure whose feature comes later. It answers an empty result of the right shape
+(after the usual key and ownership checks), never `NOT_FOUND`. Only `subscriptions` is left.
 
 Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 
@@ -103,7 +103,8 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
   the app never asks for it there, and a page of 100 articles would be too large.
 - **Statuses**: the app polls a bookmark every second while `taggingStatus`, `summarizationStatus`, or `crawlStatus` is
   `pending`. So a status is `pending` only while a job for it exists, and every job ends in `success` or `failure` (a
-  crawl that runs out of retries is `failure`). The three AI statuses are `null` until phase 4 and while AI is off.
+  crawl that runs out of retries is `failure`). `embeddingStatus` is `null` until phase 4b; the other two AI
+  statuses follow "AI" below.
 - **createBookmark** input: `type` link/text/asset plus optional `title, archived, favourited, note, summary,
   createdAt, source`. Output: the bookmark plus `alreadyExists`. URLs: http(s) only. Saving a link the user already has
   makes no second bookmark: the first one moves to the top, leaves the archive, and takes only the fields that were sent.
@@ -113,7 +114,7 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 - **getBookmarks**: filters `archived, favourited, tagId, listId, limit (≤100, default 20), cursor {createdAt, id},
   sortOrder asc|desc, includeContent` → `{ bookmarks, nextCursor }`.
 - **searchBookmarks**: `text, limit, cursor {ver:1, offset}, sortOrder (relevance default), searchMode` →
-  `{ bookmarks, nextCursor }`. Only `fts` until phase 4 (`semantic`/`hybrid` answer `BAD_REQUEST` while
+  `{ bookmarks, nextCursor }`. Only `fts` until phase 4b (`semantic`/`hybrid` answer `BAD_REQUEST` while
   `search.semanticSearchEnabled` is false).
 - **updateTags**: `attach`/`detach` of `{tagId?|tagName?, attachedBy}` → `{ attached: ids, detached: ids }`. Tag names
   are trimmed and lose leading `#`; unique per user.
@@ -217,7 +218,8 @@ except through a shared list (`access.ts` decides). IDs are random strings (22 b
 | `kp_highlights`, `kp_reading_progress` | marked passages; per user and link, where reading stopped |
 | `kp_prompts`, `kp_user_settings` | per user |
 | `kp_search`, `kp_search_docs` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write; the second table gives each bookmark the number FTS5 needs, which survives a restored backup |
-| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `render` (a page for the browser), `import` (one row: when the next imported link is read), `delete_object`, `orphan`; later tag, summarize, embed |
+| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `render` (a page for the browser), `import` (one row: when the next imported link is read), `delete_object`, `orphan`; `ai` (one bookmark for the model), `ai_backlog` (one row: when the next older bookmark is looked at) |
+| `kp_ai_days` | how often the model was asked today (UTC), whether Cloudflare refused more, the last error; no user data |
 | `kp_render_days` | how many pages the browser opened today (UTC), for the daily limit; no user data |
 | `kp_rate` | rowless: rate limits per user and per IP |
 
@@ -282,10 +284,28 @@ except through a shared list (`access.ts` decides). IDs are random strings (22 b
     tested in COMPAT.md. That server opens addresses users save and only checks their scheme, so it must not reach the
     admin's private network; it also reports crashes to its makers, with the site's name, unless
     `CAMOFOX_CRASH_REPORT_ENABLED=false`. The help text says both.
-- **AI** (phase 4): Workers AI for tagging (with the user's `prompts`, `tagStyle`, `curatedTagIds`,
-  `inferredTagLang`), summaries (`summarizeBookmark`, and automatic when enabled), image description and PDF text
-  (`toMarkdown`). `clientConfig.inference.isConfigured` follows the admin setting.
-- **Semantic search** (phase 4): Workers AI embeddings into Vectorize (`VECTORS`), `searchMode` `semantic`/`hybrid`.
+- **AI** (phase 4a; `ai.ts`, `model.ts`): tags and summaries for links and notes, from Workers AI. Off until an admin
+  turns it on; `clientConfig.inference` follows that setting. A user turns either off in the app; not chosen means on.
+  - One model, a constant: `@cf/google/gemma-4-26b-a4b-it`, with thinking off. `model.ts` alone touches the binding, so
+    another provider would go there. One call gives tags and summary together, from the first 8000 characters.
+  - When: after a page was read (a refresh too), and when a note is made. While the page waits for the browser, so does
+    the model. Pages with neither an article nor a description are not asked about. Imported links and bookmarks from
+    before the AI was on wait until an admin starts them on the page "AI" (`/admin/keepit/ai`): one at a time, the
+    newest first, at most 80% of the day's limit; whoever turned tagging off is left out.
+  - Tags: at most 5, 50 characters each. A tag that differs only in case, spaces, `-` or `_` is used again; a new one gets
+    the user's `tagStyle`. The model's own earlier tags are replaced, tags attached by hand never. With `curatedTagIds`,
+    nothing else is accepted.
+  - Summaries: automatic for articles from 1000 characters on, when there is none yet. `summarizeBookmark` always makes a
+    new one, for the owner only. The language is `inferredTagLang`, else Indonesian.
+  - `prompts`: a user's own rules, at most 20 of 500 characters; one that is not enabled is not used. `images` rules are
+    kept for phase 4b.
+  - Limit: calls per UTC day for all users (300 to start; an estimate of 30 neurons a call against the 10 000 free ones).
+    Past it, or when Cloudflare says the free neurons are used up, a bookmark has no status and its job runs after
+    midnight UTC; `summarizeBookmark` answers `TOO_MANY_REQUESTS`. Other errors are tried three times, then `failure`.
+  - Privacy and safety: the private note and what follows `?` in an address are never sent. A page may try to instruct the
+    model, so its answer is only read as short tags and a plain text of at most 1000 characters without links.
+- **Images and PDFs** (phase 4b): image description and PDF text (`toMarkdown`) into the search text and the tags.
+- **Semantic search** (phase 4b): Workers AI embeddings into Vectorize (`VECTORS`), `searchMode` `semantic`/`hybrid`.
 
 ## Import
 
@@ -366,7 +386,6 @@ in the app. `notes` is disabled. `home` stays for its admin dashboard; `replace`
 
 ## Open questions
 
-- Computing time of the reader view on the free plan: Cloudflare's pages do not say whether an alarm gets 10 ms or 30 s
-  there (read 2026-12-22). Local runs do not enforce it: check on the first deployed Worker.
+- The model's real answers: only tried with a stand-in. On a deployed Worker, check that `response_format` is accepted, how
+  good the tags are, and how many neurons a call takes (the setting's default assumes 30).
 - Signups: off by default (`disableSignups: true`, admin creates accounts) unless the user wants public signup.
-- Rendering with the real Cloudflare: only tried with a stub; check on the first deployed Worker.

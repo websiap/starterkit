@@ -5,14 +5,17 @@
 // - `crawl`, ref: bookmark id. Reads a link's page (crawl.ts).
 // - `render`, ref: bookmark id. Opens it in a browser when `crawl` could not read it (render.ts).
 // - `import`, ref: 'next'. Starts the `crawl` of one imported link, then waits for the next one's turn.
+// - `ai`, ref: bookmark id. Has the model tag and summarize it (ai.ts).
+// - `ai_backlog`, ref: 'next'. Starts the `ai` of one older bookmark, then waits for the next one's turn.
 // - `delete_object`, ref: R2 key. Queued by the trigger on `kp_assets`.
 // - `orphan`, ref: asset id. Deletes an upload that no bookmark took within a day.
 import type { RpcContext } from '@/server/plugin'
+import { aiDue, backlogDue } from './ai'
 import { IMPORT_GAP_MS } from './contract'
 import { crawl, giveUp, render, WAITING } from './crawl'
 import { countRender, mayRender } from './render'
 
-type Kind = 'crawl' | 'render' | 'import' | 'delete_object' | 'orphan'
+type Kind = 'ai' | 'ai_backlog' | 'crawl' | 'render' | 'import' | 'delete_object' | 'orphan'
 
 /** Adds a job, or starts it over. */
 export function queueJob(sql: SqlStorage, kind: Kind, ref: string, runAt: number) {
@@ -128,7 +131,8 @@ export async function runAlarm(ctx: RpcContext) {
   try {
     await dropOrphans(ctx)
     await importedDue(ctx)
-    await Promise.all([deleteObjects(ctx), crawlDue(ctx), renderDue(ctx)])
+    await backlogDue(ctx)
+    await Promise.all([deleteObjects(ctx), crawlDue(ctx), renderDue(ctx), aiDue(ctx)])
   } finally {
     scheduleAlarm(ctx.storage)
   }
