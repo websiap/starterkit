@@ -4,15 +4,17 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- 2026-12-06: branch `usecase/keepit` made from `main` (80f0d703) with `bun run init-project keepit --app-name
-  "Keepit"` (Worker `keepit`, class `KeepitDb`). Spec and plan written. **No code yet.**
+- Worker `keepit`, class `KeepitDb`. Spec and plan written 2026-12-06. **No code yet.**
+- 2026-12-22: starter synced (merge `5ed2083ad8`; check and tests passed), then SPEC, PLAN, and `AGENTS.project.md`
+  revised after a review against the Karakeep sources (PLAN "Log" lists what changed).
 - Committed locally, **not pushed** (the user asks for pushes explicitly). The branch has no upstream: push with
   `git push -u origin usecase/keepit`.
 
 ## Next
 
 PLAN "Phase 0": `init-project --check`, project config (`login: 'email'`), dependencies (`@trpc/server`, `superjson`),
-the two plugin skeletons, migration `keepit_0001_core`, the tRPC endpoint and its test helper.
+the plugin skeleton, migration `keepit_0001_core`, the tRPC endpoint and its test helper. Then phase 1a, which ends with a
+pass on a real phone before 1b starts.
 
 ## Good to know
 

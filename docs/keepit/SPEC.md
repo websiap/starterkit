@@ -39,7 +39,8 @@ address into the Karakeep app (iOS/Android) and uses it as their server. Later t
 - superjson must carry `Date` for every date field and a `Map` for `lists.stats` (`stats: Map<listId, count>`).
 - **Auth**: `Authorization: Bearer <apiKey>` on every call; no cookies. Public procedures: `config.clientConfig`,
   `apiKeys.exchange`, `apiKeys.validate`.
-- Errors are `TRPCError` codes the app reacts to: `UNAUTHORIZED` (bad/no key: app signs out), `NOT_FOUND` (also for
+- Errors are `TRPCError` codes the app reacts to: `UNAUTHORIZED` (bad/no key; the message must be exactly
+  `UNAUTHORIZED`, tRPC's default, because the app compares the text too), `NOT_FOUND` (also for
   records the user may not see), `BAD_REQUEST`, `FORBIDDEN`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`. Messages are
   in English inside the tRPC layer (the app shows them; it is an English app). Our own web UI stays Indonesian.
 - REST endpoints the app calls besides tRPC:
@@ -54,13 +55,13 @@ address into the Karakeep app (iOS/Android) and uses it as their server. Later t
 - The starter refuses writes outside a `serverApi` prefix without a same-site `Origin` (`src/index.tsx`), and wants a
   session on every other `/api/**`. The app sends neither. So `/api/trpc` and `/api/assets` are `serverApi` prefixes,
   where our routes check the Bearer key themselves.
-- A plugin has one `serverApi` prefix. Decision: **two project plugins**, `keepit` (prefix `/api/trpc`: the tRPC
-  router and all data) and `keepitassets` (prefix `/api/assets`: upload and download, calling `keepit`'s RPC methods).
-  No change to `main`. If `/api/v1` comes (phase 5), we then propose `serverApi.prefix: string | string[]` on `main`
-  instead of a third plugin.
-- Route files: `keepit/routes/api/trpc/[procedures].ts` (one segment holds the comma-joined names; the starter has no
-  API catch-all and needs none), `keepitassets/routes/api/assets/index.ts` (POST, `upload = { maxSize }`) and
-  `[id].ts` (GET). `/api/health` is `keepit/routes/api/health.ts` with `access = 'public'`.
+- One plugin, `keepit`: `serverApi: { prefix: '/api/keepit-app', rootPaths: ['api/trpc', 'api/assets'] }`. The starter
+  serves `/api/trpc/x` as `/api/keepit-app/api/trpc/x` and `/api/assets/x` as `/api/keepit-app/api/assets/x`. The tRPC
+  adapter's `endpoint` is therefore the rewritten path. `cors` stays off until the browser extension (phase 5).
+- Route files, under `keepit/routes/api/`: `keepit-app/api/trpc/[procedures].ts` (one segment holds the comma-joined
+  names), `keepit-app/api/assets/index.ts` (POST, `upload = { maxSize }`), `keepit-app/api/assets/[id].ts` (GET), and
+  `health.ts` with `access = 'public'`.
+- Our own web UI's routes sit under `/api/keepit/...`, outside the prefix, so the starter checks their session.
 
 ## Procedures
 
@@ -71,17 +72,23 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 |---|---|---|
 | `config` | `clientConfig` | 1 |
 | `apiKeys` | `exchange`, `validate`, `revoke` | 1 |
-| `users` | `whoami`, `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (`stats` 3) |
+| `users` | `whoami`, `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
 | `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags` | 1 |
-| `bookmarks` | `recrawlBookmark`, `getReadingProgress`, `updateReadingProgress` | 2 |
+| `bookmarks` | `recrawlBookmark`, `getReadingProgress`, `updateReadingProgress` | 2 (`getReadingProgress` stub in 1) |
 | `bookmarks` | `summarizeBookmark` | 4 |
 | `bookmarks` | `preserveOfflineCopy`, `preserveVideo` | answer `BAD_REQUEST` ("not supported on this server"); the app hides video through `clientConfig` |
 | `tags` | `list`, `get`, `create`, `update`, `delete` | 1 |
 | `lists` | `list`, `get`, `create`, `edit`, `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` | 1 (smart lists 2) |
-| `lists` | `getCollaborators`, `addCollaborator`, `removeCollaborator`, `updateCollaboratorRole`, `getPendingInvitations`, `acceptInvitation`, `declineInvitation`, `revokeInvitation`, `leaveList` | 3 |
-| `highlights` | `getForBookmark`, `getAll`, `create`, `update`, `delete` | 2 |
+| `lists` | `getCollaborators`, `addCollaborator`, `removeCollaborator`, `updateCollaboratorRole`, `getPendingInvitations`, `acceptInvitation`, `declineInvitation`, `revokeInvitation`, `leaveList` | 3 (`getPendingInvitations`, `getCollaborators` stubs in 1) |
+| `highlights` | `getForBookmark`, `getAll`, `create`, `update`, `delete` | 2 (`getForBookmark`, `getAll` stubs in 1) |
 | `prompts` | `list`, `create`, `update`, `delete` | 4 (`list` returns `[]` from phase 1) |
-| `subscriptions` | `getSubscriptionStatus`, `getQuotaUsage`, `syncWithRevenueCat` | 1, as stubs: no tier, no quota, `revenueCat.isConfigured: false` |
+| `subscriptions` | `getSubscriptionStatus`, `getQuotaUsage`, `syncWithRevenueCat` | 1, as stubs: no tier, no quota; `syncWithRevenueCat` answers `PRECONDITION_FAILED` |
+
+**Stubs.** Screens used in phase 1 already call procedures whose feature comes later. They answer an empty result of the
+right shape (after the usual key and ownership checks), never `NOT_FOUND`: `getPendingInvitations` → `[]`;
+`getCollaborators` → `{ collaborators: [], owner }`; `getForBookmark` → `{ highlights: [] }`; `getAll` →
+`{ highlights: [], nextCursor: null }`; `getReadingProgress` → its three fields (`readingProgressOffset`, `...Anchor`,
+`...Percent`) `null`; `prompts.list` → `[]`.
 
 Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 
@@ -90,7 +97,11 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
   fileName,size}], content`. `content` is one of `link` (`url, title, description, imageUrl, imageAssetId,
   screenshotAssetId, favicon, htmlContent, crawledAt, crawlStatus, author, publisher, datePublished, ...`), `text`
   (`text, sourceUrl`), `asset` (`assetType:'image'|'pdf', assetId, fileName, sourceUrl, size, content`).
-  `htmlContent` is only filled when `includeContent` is true.
+  `htmlContent` is only filled by `getBookmark` with `includeContent: true`. Lists and searches always answer it `null`:
+  the app never asks for it there, and a page of 100 articles would be too large.
+- **Statuses**: the app polls a bookmark every second while `taggingStatus`, `summarizationStatus`, or `crawlStatus` is
+  `pending`. So a status is `pending` only while a job for it exists, and every job ends in `success` or `failure` (a
+  crawl that runs out of retries is `failure`). The three AI statuses are `null` until phase 4 and while AI is off.
 - **createBookmark** input: `type` link/text/asset plus optional `title, archived, favourited, note, summary,
   createdAt, source`. Output: the bookmark plus `alreadyExists` (a link the user already saved returns that bookmark).
   URLs: http(s) only.
@@ -104,7 +115,9 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 - **Tag list**: `nameContains, ids, attachedBy, sortBy name|usage|relevance, cursor {page}, limit` →
   `{ tags[{id,name,numBookmarks,numBookmarksByAttachedType}], nextCursor }`.
 - **List**: `id, name, description, icon (emoji), parentId, type manual|smart, query, public, hasCollaborators,
-  userRole owner|editor|viewer|public`. Smart lists hold a search query with no free text.
+  userRole owner|editor|viewer|public`. Smart lists hold a search query with no free text; until phase 2 `create` with
+  `type: 'smart'` answers `BAD_REQUEST`. `edit` with `public: true` answers `BAD_REQUEST` ("Public lists are not
+  supported on this server"): the app would share `/public/lists/:id`, a page we do not have. `public` is always false.
 - **Highlight**: `id, bookmarkId, userId, createdAt, startOffset, endOffset, color yellow|red|green|blue, text, prefix,
   suffix, note`; `getAll` adds `bookmark {title,url}` and pages by `{createdAt,id}`.
 - **User settings**: `bookmarkClickAction, archiveDisplayBehaviour, timezone, backupsEnabled, backupsFrequency,
@@ -116,8 +129,9 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 ## Search language
 
 `searchBookmarks` and smart lists take Karakeep's query language: free text plus qualifiers `is:fav|archived|tagged|
-inlist|link|text|media|broken|highlights|notes`, `#tag`/`tag:`, `list:`, `url:`, `title:`, `source:`, `after:`,
-`before:`, `age:`, `feed:`, negation with `-`, `and`/`or` and parentheses. We write our own parser to the same
+inlist|link|text|media|broken`, `has:notes|highlights`, `#tag`/`tag:`, `list:`, `url:`, `title:`, `source:`, `after:`,
+`before:`, `age:`, `feed:`, negation with `-` or `!`, `and`/`or` and parentheses. An unknown qualifier value is plain
+text. We write our own parser to the same
 behaviour; `searchQueryParser.test.ts` in the reference lists the cases to match (we write our own tests from them).
 Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match nothing until feeds and link checks exist.
 
@@ -131,7 +145,12 @@ Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match not
 - A key is `kp_<keyId>_<secret>`; we store `keyId` and `SHA-256(secret)` with `AUTH_PEPPER`, never the secret. Each
   call looks the key up by `keyId` and compares in constant time. A key of a deleted or disabled account is dead.
   `scopes` is stored (`fullaccess` only for now) and returned.
-- `apiKeys.validate({ apiKey })` → `{ success }`; `apiKeys.revoke({ id })` for the user's own key.
+- `apiKeys.validate({ apiKey })` → `{ success: true }`, or throws `UNAUTHORIZED` for a bad key (never `success: false`);
+  limited per IP.
+- `apiKeys.revoke({ id })` over tRPC revokes only the key that makes the call (the app does this on sign-out); any other
+  id answers `FORBIDDEN`. The "Kunci API" page, with a session, revokes any key of the user.
+- `users.deleteAccount({ password })` checks the password (same attempt limit as login), deletes the account, then its R2
+  objects. An admin is refused with `FORBIDDEN`, like the starter, which does not let admins delete themselves.
 - Our web UI gets a page "Kunci API" (list, create, revoke) so a user can also paste a key in the app.
 
 ## Data
@@ -156,10 +175,15 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 | `kp_jobs` | background work: crawl, tag, summarize, embed, delete R2 objects |
 | `kp_rate` | rowless: rate limits per user and per IP |
 
-- Asset bytes live in **R2** (binding `FILES`); the row is written in the same `write(...)` that accepts the upload; an
-  asset not attached to a bookmark within 24 hours is deleted by a job. Deleting a bookmark or an account queues the
-  deletion of its R2 objects (`userDeleted` hook for accounts).
-- Limits: upload 50 MB (images and PDFs only in phase 1), text 100 000 chars, note 50 000, title 1 000.
+- Asset bytes live in **R2** (binding `FILES`), under `<userId>/<assetId>`. Upload order, in the Worker: check the key,
+  type, and size; put the object; write the row through an RPC method; if that write fails, delete the object. R2 is
+  never called inside `write(...)`. An asset not attached to a bookmark within 24 hours is deleted by a job. Deleting a
+  bookmark queues the deletion of its R2 objects. Deleting an account deletes everything under `<userId>/` (its rows are
+  gone by then): the `userDeleted` hook when an admin does it, the same function when the user does.
+- Limits: upload 20 MB (images and PDFs only in phase 1), text 100 000 chars, note 50 000, title 1 000. Parsing a
+  multipart body holds it in the Worker's 128 MB of memory; raise the upload limit only after measuring.
+- `htmlContent` is stored up to 1 MB (UTF-8, after sanitizing), because a SQLite row in a Durable Object holds 2 MB at
+  most. A longer article keeps its metadata and has no reader view.
 
 ## Background work
 
@@ -178,12 +202,13 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 
 ## `config.clientConfig`
 
-Fixed answer, built from settings: `publicUrl` (request origin), `demoMode: false`, `auth { disableSignups,
-disablePasswordAuth: false, oauthAutoRedirect: false }`, `turnstile: null`, `inference { isConfigured, inferredTagLang,
-enableAutoTagging, enableAutoSummarization }`, `chat { enabled: false }`, `search { semanticSearchEnabled, warmOnFocus:
-false }`, `stripe { isConfigured: false }`, `crawler { videoDownloadOnDemand: false }`, `revenueCat { isConfigured:
-false, purchasePlatforms: [] }`, plus any other field the reference's `zClientConfigSchema` requires at the time, with
-the "off" value.
+Fixed answer, built from settings: `publicUrl` and `publicApiUrl` (`<origin>` and `<origin>/api`), no `demoMode` (it is
+an object or absent, never `false`), `auth { disableSignups, disablePasswordAuth: false, oauthAutoRedirect: false }`,
+`turnstile: null`, `inference { isConfigured, inferredTagLang, enableAutoTagging, enableAutoSummarization }`, `chat {
+enabled: false }`, `search { semanticSearchEnabled, warmOnFocus: false }`, `stripe { isConfigured: false }`, `crawler {
+videoDownloadOnDemand: false }`, `revenueCat { isConfigured: false, purchasePlatforms: [] }`, `legal: {}`,
+`problemReports { enabled: false }`, `disableNewReleaseCheck: true`, plus any other field the reference's
+`zClientConfigSchema` requires at the time, with the "off" value.
 
 ## Web UI (starter SPA)
 
@@ -218,7 +243,10 @@ dengan aplikasi Karakeep" help page (`links`); the bookmark page comes in phase 
 |---|---|
 | Licence | Own implementation of the protocol; no Karakeep code, text, or assets; name "Keepit". |
 | Server library | `@trpc/server` v11 + `superjson`, no zod; parsers are our `contract.ts` functions. |
-| Paths | Two plugins for two `serverApi` prefixes (`/api/trpc`, `/api/assets`); no `main` change for now. |
+| Paths | One plugin; `serverApi.rootPaths` claims `/api/trpc` and `/api/assets`. |
+| Public lists | Refused until asked (the app would share a page we do not have). |
+| Upload limit | 20 MB to start (2026-12-22, the user). |
+| Home | Stays on the branch `usecase/keepit`. |
 | Login | `login: 'email'`; API keys from `apiKeys.exchange` and the "Kunci API" page. |
 | Storage | One `Db` (SQLite in the Durable Object) for all users; bytes in R2. Fine for a person, family, or small team (10 GB DO limit). |
 | Search | FTS5 + our parser of the query language; Vectorize later. |
