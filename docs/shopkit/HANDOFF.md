@@ -13,6 +13,11 @@ Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up 
   `Cache-Control` as the home page, so a browser may show a list up to a minute old, or older once while it refreshes.
   Tests: `storefront-cache.test.ts`.
 
+- **The storefront's mobile layout is checked** in Chromium at 320 and 360 px, from the product list to a placed order
+  (bundle pages and a real iPhone are not). Fixed: the bottom bars covered the footer's links, the buy bar was wider
+  than a 320 px screen, cart prices were not aligned right, and fields had text under 16px, which makes iOS zoom. The
+  rules are in `site/site.css` (`.buy-bar`, `.cart-bar`).
+
 Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
 step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
 `src/project/installer.json` (needed for the installer catalog).
@@ -21,13 +26,12 @@ step built and where. Phase 11 (Import from Berdu) is put off by the user. There
 
 ## Next
 
-1. Check the storefront's mobile layout in a browser (sticky buy bar, cart summary bar, search row): never done.
-2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
+1. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
    with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
    enter them again in Pengaturan aplikasi after a deploy.
-3. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
-4. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+2. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
+3. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
    invoices and packing slips, DP, or a list/campaign PO; research in `research/berdu-notes.md`, "Pre Order"), or
    another item from "Later" in PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form,
    a generic Indonesian `docs` plugin, and an Indonesian `scripts/seed.ts`.
@@ -92,5 +96,5 @@ copy, and orders store full region names so code changes cannot break them.
 - Tailwind in dev does not see classes from files created while the server runs: restart the dev server.
 - `bun run test` logs about 14 "uncaught exception" stacks from shopkit RPCs: `tests/backup-lock.test.ts` calls every
   method without arguments on purpose. Under load, a few starter tests can time out at 5 s; rerun those files.
-- ego-browser cannot resize the viewport; the storefront's mobile layout (sticky buy bar, cart summary bar, search row) is unchecked in a browser.
+- ego-browser cannot resize the viewport; for mobile checks use Playwright's Chromium, installed outside the repository.
 - zsh: in `git show "${B}:path"` keep the braces; `$B:s...` is read as a zsh modifier.

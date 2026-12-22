@@ -84,9 +84,9 @@ export function ProductBuy({ product }: { product: StoreProduct }) {
       </p>
     </div>
 
-    <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0">
-      <Button type="button" size="lg" variant="outline" className="h-12 flex-1" disabled={soldOut} onClick={() => buy(false)}><ShoppingCart />Tambah ke Keranjang</Button>
-      <Button type="button" size="lg" className="h-12 flex-1" disabled={soldOut} onClick={() => buy(true)}>Beli Sekarang</Button>
+    <div className="buy-bar fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0">
+      <Button type="button" size="lg" variant="outline" className="h-12 flex-1 px-2 has-[>svg]:px-2 sm:has-[>svg]:px-4" disabled={soldOut} onClick={() => buy(false)}><ShoppingCart />Tambah ke Keranjang</Button>
+      <Button type="button" size="lg" className="h-12 flex-1 px-2 sm:px-6" disabled={soldOut} onClick={() => buy(true)}>Beli Sekarang</Button>
     </div>
   </div>
 }

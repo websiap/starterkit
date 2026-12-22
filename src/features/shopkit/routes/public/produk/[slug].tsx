@@ -20,7 +20,7 @@ export const GET: Handler<Env> = async (c) => {
   return storePage(c, {
     title: page.seo.title, description: page.seo.description || plainText(page.description), path: `/produk/${product.slug}`, noindex: page.seo.noindex, image: main,
     cacheControl: hash ? 'private, no-store' : PUBLIC_STORE_CACHE_CONTROL,
-  }, <div class="space-y-8 pb-24 md:pb-0">
+  }, <div class="space-y-8">
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
       <a href="/" class="hover:text-foreground">Beranda</a><span>/</span>
       {category ? <a href={`/kategori/${category.slug}`} class="hover:text-foreground">{category.name}</a> : <a href="/produk" class="hover:text-foreground">Produk</a>}

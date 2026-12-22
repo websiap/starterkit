@@ -4,6 +4,12 @@
 @source "./";
 @source "../routes/public";
 
+/* The bars fixed to the bottom of a phone's screen: room below the footer, so they never cover its links. */
+@media (width < 48rem) { body:has(.buy-bar) { padding-bottom: 4.75rem; } }
+@media (width < 64rem) { body:has(.cart-bar) { padding-bottom: 10rem; } }
+/* iOS zooms the page when a field with smaller text gets the focus. */
+@media (width < 48rem) { input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 1rem; } }
+
 .prose-store { line-height: 1.7; }
 .prose-store > * + * { margin-top: 0.75em; }
 .prose-store h1, .prose-store h2, .prose-store h3 { font-weight: 600; line-height: 1.3; margin-top: 1.25em; }

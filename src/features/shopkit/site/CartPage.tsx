@@ -89,7 +89,7 @@ export function CartPage() {
   const priced = (line: CartLine) => cart.lines.find((l) => same(l, line))
   const blocked = cart.lines.some((l) => l.problem === 'gone' || l.problem === 'sold_out')
 
-  return <div className="grid gap-6 pb-28 lg:grid-cols-[minmax(0,1fr)_340px] lg:pb-0">
+  return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
     <div className="space-y-3">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <ul className="divide-y rounded-xl border bg-card">{lines.map((line, i) => {
@@ -107,7 +107,7 @@ export function CartPage() {
     </div>
 
     <aside className="lg:sticky lg:top-24 lg:self-start">
-      <div className="fixed inset-x-0 bottom-0 z-20 space-y-3 border-t bg-background/95 p-4 backdrop-blur lg:static lg:rounded-xl lg:border lg:bg-card lg:p-5">
+      <div className="cart-bar fixed inset-x-0 bottom-0 z-20 space-y-3 border-t bg-background/95 p-4 backdrop-blur lg:static lg:rounded-xl lg:border lg:bg-card lg:p-5">
         <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
         <dl className="space-y-1 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal ({cart.count} item)</dt><dd className="font-semibold tabular-nums">{rupiah(cart.subtotal)}</dd></div>
@@ -142,7 +142,7 @@ function Line({ line, onQty, onRemove }: { line: PricedLine; onQty: (qty: number
       {line.message && <p className={cn('text-xs', dead ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')}>{line.message}</p>}
       {!dead && <div className="mt-auto flex flex-wrap items-end justify-between gap-2">
         <Stepper qty={line.qty} min={line.minQty} max={line.maxQty} onQty={onQty} />
-        <div className="text-right">
+        <div className="ml-auto text-right">
           <p className="text-xs text-muted-foreground">{rupiah(line.price)} / item{line.compareAt && line.compareAt > line.price && <span className="ml-1 line-through">{rupiah(line.compareAt)}</span>}</p>
           <p className="font-semibold tabular-nums">{rupiah(line.subtotal)}</p>
         </div>
@@ -181,7 +181,7 @@ function Bundle({ picks, onQty, onRemove }: { picks: PricedLine[]; onQty: (qty: 
     </li>)}</ul>
     {!dead && <div className="flex flex-wrap items-end justify-between gap-2">
       <Stepper qty={qty} min={Math.max(...picks.map((p) => p.minQty))} max={limits.length ? Math.min(...limits) : null} onQty={onQty} />
-      <div className="text-right">
+      <div className="ml-auto text-right">
         <p className="text-xs text-muted-foreground">{rupiah(price)} / paket{before > price && <span className="ml-1 line-through">{rupiah(before)}</span>}</p>
         <p className="font-semibold tabular-nums">{rupiah(price * qty)}</p>
       </div>
