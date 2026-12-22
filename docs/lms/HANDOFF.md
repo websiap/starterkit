@@ -1,10 +1,10 @@
 # Handoff: LMS (`usecase/lms`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-22 (after `lms/v0.3.1`).
+Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-22 (after `lms/v0.3.2`).
 
 ## Where things stand
 
-- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), pushed to origin. Latest release `lms/v0.2.3` (the brand's logo in the
+- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), pushed to origin. Latest release `lms/v0.3.2`. `lms/v0.2.3` (the brand's logo in the
   header of LMS's public pages; `lms/v0.2.2` added the brand's icon tags there; `lms/v0.2.1` put "Logo & aplikasi" under "Sistem" in the admin sidebar): the starter's `brand` plugin (logo, icon, installable app; `docs/brand/`) merged from `main`. No GitHub Release, no
   deploy by us. The deleted tag `lms/v0.1.0` may still have a build in the
   installer's R2 bucket `installer-releases` under `lms/0.1.0/` (remove it only on the user's request).
@@ -15,14 +15,17 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - LMS's own public pages (`site/Document.tsx`) render `BrandHead` (favicon, manifest, theme colors) since `lms/v0.2.2`,
   and their header shows the uploaded logo (light one; these pages have no dark theme) instead of the site name:
   released in `lms/v0.2.3` (not checked in a browser yet: logo height 36px, max 60vw). Brand task 7 (`docs/brand/PLAN.md`) is done on this branch.
-- `lms/v0.3.1` (latest release) is a merge of the starter on top of `lms/v0.3.0`.
+- `lms/v0.3.1` is a merge of the starter on top of `lms/v0.3.0`.
 - `lms/v0.3.0` (not deployed by us): auto-next on the lesson page: watching to the end marks the lesson complete for an
   enrolled member; the switch "Putar otomatis pelajaran berikutnya" (per device, off by default) counts down 5 s and
   opens the next lesson, which starts playing. Code: `site/AutoNext.tsx`, `youtube.ts` (moved from `admin/`). Checked in
   headless Chromium with autoplay allowed by flag; a normal browser may block the next video's sound/start.
-- Not released: course and lesson addresses with a trailing slash answered 404 on production; they now redirect (301) to
-  the address without it (`routes/public/[...path].tsx`). Needs a release and an update of `member.zaduna.id`.
-- **Next** (each needs the user's request): check the header logo on desktop and phone after the update; the user updates to `lms/v0.2.3` through the installer and fills the
+- `lms/v0.3.2` (latest release, tag on `0aafa0ab4e`, installer build passed; not deployed by us): course and lesson
+  addresses with a trailing slash answered 404 on production; they now redirect (301) to the address without it
+  (`routes/public/[...path].tsx`). It also carries the starter's changes since `lms/v0.3.1` (mail plugin, MCP access,
+  login lockout, UI).
+- **Next** (each needs the user's request): the user backs up and updates `member.zaduna.id` to `lms/v0.3.2` through the
+  installer, then check there that `/courses/tajwid-santri/` redirects, and login, admin, and the player; check the header logo on desktop and phone after the update; the user fills the
   durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in
   /admin/settings turn on "Pendaftaran publik", set the site name "Zaduna Member", "URL situs"
   (`https://member.zaduna.id`), and under "Akses MCP" set "Yang boleh memakai MCP" to "Hanya admin"; check pages and
