@@ -58,6 +58,16 @@ describe('public pages', () => {
     expect((await page('/courses/nope')).status).toBe(404)
   })
 
+  it('sends an address with a trailing slash to the one without it, keeping the query', async () => {
+    const cookie = await admin()
+    await sampleCourse(cookie, 'tajwid')
+    for (const path of ['/courses/tajwid', '/courses/tajwid/lessons', '/courses/tajwid/lessons/a1']) {
+      expect(await page(`${path}/`)).toMatchObject({ status: 301, location: path })
+    }
+    expect((await page('/courses/tajwid/?utm_source=wa&x=1')).location).toBe('/courses/tajwid?utm_source=wa&x=1')
+    expect((await page('/lainnya/')).status).toBe(404)
+  })
+
   it('answers 404 for a draft, except to an admin (marked noindex)', async () => {
     const cookie = await admin()
     await sampleCourse(cookie, 'draf', 'draft')

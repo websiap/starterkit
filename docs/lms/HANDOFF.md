@@ -1,6 +1,6 @@
 # Handoff: LMS (`usecase/lms`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-01 (after `lms/v0.3.0`).
+Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-22 (after `lms/v0.3.1`).
 
 ## Where things stand
 
@@ -15,10 +15,13 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - LMS's own public pages (`site/Document.tsx`) render `BrandHead` (favicon, manifest, theme colors) since `lms/v0.2.2`,
   and their header shows the uploaded logo (light one; these pages have no dark theme) instead of the site name:
   released in `lms/v0.2.3` (not checked in a browser yet: logo height 36px, max 60vw). Brand task 7 (`docs/brand/PLAN.md`) is done on this branch.
-- `lms/v0.3.0` (latest release, not deployed by us): auto-next on the lesson page: watching to the end marks the lesson complete for an
+- `lms/v0.3.1` (latest release) is a merge of the starter on top of `lms/v0.3.0`.
+- `lms/v0.3.0` (not deployed by us): auto-next on the lesson page: watching to the end marks the lesson complete for an
   enrolled member; the switch "Putar otomatis pelajaran berikutnya" (per device, off by default) counts down 5 s and
   opens the next lesson, which starts playing. Code: `site/AutoNext.tsx`, `youtube.ts` (moved from `admin/`). Checked in
   headless Chromium with autoplay allowed by flag; a normal browser may block the next video's sound/start.
+- Not released: course and lesson addresses with a trailing slash answered 404 on production; they now redirect (301) to
+  the address without it (`routes/public/[...path].tsx`). Needs a release and an update of `member.zaduna.id`.
 - **Next** (each needs the user's request): check the header logo on desktop and phone after the update; the user updates to `lms/v0.2.3` through the installer and fills the
   durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in
   /admin/settings turn on "Pendaftaran publik", set the site name "Zaduna Member", "URL situs"
