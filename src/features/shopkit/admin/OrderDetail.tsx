@@ -309,6 +309,10 @@ function StockRow({ order }: { order: AdminOrder }) {
   const reduced = order.stockStatus === 'reduced'
   const failed = ['failed', 'rejected', 'cancelled', 'expired', 'refunded'].includes(order.paymentStatus)
   const canAct = (reduced || !failed) && allowed('order.edit')
+  if (order.po) return <Row label="PO List">
+    {allowed('po.view') ? <Link className="text-primary hover:underline" to={`/admin/po/detail/${order.po.code}`}>{order.po.name}</Link> : order.po.name}
+    <span className="block text-xs text-muted-foreground">Barang dari produksi PO; stok toko tidak berubah.</span>
+  </Row>
   return <Row label="Stok">
     <div className="flex items-center justify-between gap-2">
       <span>{reduced ? 'Telah Dikurangi' : 'Belum Dikurangi'}</span>

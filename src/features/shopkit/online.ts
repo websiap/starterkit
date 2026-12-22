@@ -1,6 +1,7 @@
 // Pembayaran Online (Durable Object only): a buyer's Duitku transactions and what a payment does to its order. Duitku is
 // called between writes (`steps`), never while holding the write lock. A callback, the buyer's return, and the alarm
 // all lead to the same question to Duitku; only its answer marks an order paid.
+import { poHasRoom } from './po-list'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import type { RpcContext } from '@/server/plugin'
 import { callbackSignatureValid, checkTransaction, createInvoice, DUITKU_MAX_MINUTES, duitkuConfig, onlineReady, testCredentials, type TransactionState } from './duitku'
@@ -101,7 +102,13 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
     const detail = `${rupiah(result.amount)} lewat Duitku (${result.reference || payment.reference})`
     const notify = order.origin ? notifyBuyer(order.origin) : null
     const total = order.total === null ? null : order.total - order.unique_code
-    if (['unpaid', 'confirmable', 'cod', 'expired'].includes(order.payment_status) && total === result.amount) {
+    if (order.payment_status === 'expired' && !poHasRoom(sql, order.id)) {
+      // A PO List's order that expired gave its quantity back, and another order took it: only a refund is left.
+      sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
+      sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
+        `Dibayar ${rupiah(result.amount)} secara online setelah expired; jumlah komitmen PO-nya sudah dipakai order lain.`, now, now, order.id)
+      log(sql, order.id, 'online_late', detail)
+    } else if (['unpaid', 'confirmable', 'cod', 'expired'].includes(order.payment_status) && total === result.amount) {
       // Staff may have changed the method after the page was opened: what was paid decides.
       sql.exec(`UPDATE shopkit_orders SET payment_method = 'online', unique_code = 0, total = ? WHERE id = ?`, total, order.id)
       markPaid(sql, order, detail, null, notify, now)

@@ -61,6 +61,8 @@ export type AdminOrderItem = {
 export type OrderPreOrder = { ready: string | null; days: number | null }
 /** The staff order detail. */
 export type AdminOrder = {
+  /** The PO List period it was made from: its goods are not the shop's stock. */
+  po: { code: string; name: string } | null
   number: string; invoiceUrl: string; createdAt: number; expiresAt: number | null; paidAt: number | null
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus; stockStatus: 'reduced' | 'not_reduced'; paymentMethod: PaymentMethod
   buyer: { name: string; email: string; phone: string; newsletter: boolean }
@@ -297,9 +299,11 @@ export type Buyer = {
 /** `shipping`: `courier:<id>` or `pickup`. `expectedTotal`: subtotal minus discounts plus shipping the buyer saw, before kode unik. */
 export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number; coupon: string
   /** The browser's Checkout Tertinggal token: ordering removes that record. */
-  abandoned?: string }
+  abandoned?: string
+  /** Paying from this PO List period instead of the cart. */
+  po?: string }
 /** The checkout's choices so far, for the preview's discounts. */
-export type CheckoutChoice = { shipping: string | null; payment: PaymentMethod | null; coupon: string; email: string }
+export type CheckoutChoice = { shipping: string | null; payment: PaymentMethod | null; coupon: string; email: string; po?: string }
 
 export type CheckoutPreview = {
   cart: PricedCart
@@ -409,5 +413,6 @@ export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldE
   const coupon = text(value.coupon).slice(0, 40)
   if (Object.keys(errors).length) return { errors }
   return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number, coupon,
-    abandoned: typeof value.abandoned === 'string' && /^[0-9a-f]{32}$/.test(value.abandoned) ? value.abandoned : undefined } }
+    abandoned: typeof value.abandoned === 'string' && /^[0-9a-f]{32}$/.test(value.abandoned) ? value.abandoned : undefined,
+    po: typeof value.po === 'string' ? value.po.slice(0, 20) : undefined } }
 }

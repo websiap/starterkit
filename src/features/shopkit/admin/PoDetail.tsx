@@ -6,10 +6,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatNumber } from '@/features/shopkit/format'
+import { dateLabel, formatNumber } from '@/features/shopkit/format'
 import { PO_LIMITS, poEditable, poPhase, type PoPartner, type PoRecap } from '@/features/shopkit/po'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
+import { Input } from '@/ui/components/input'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -29,6 +30,7 @@ export default function PoDetail() {
   const client = useQueryClient()
   const { data, error } = useQuery<PoRecap>({ queryKey: [key] })
   const [reducing, setReducing] = useState<Reduction | null>(null)
+  const [paying, setPaying] = useState(false)
   if (error) return <div className="space-y-6"><PageHeader title="Rekap PO" back={BACK} /><EmptyState title="Periode tidak ditemukan" description={error.message} /></div>
   if (!data) return <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
   const { period, products, partners } = data
@@ -36,7 +38,9 @@ export default function PoDetail() {
   const total = partners.reduce((sum, p) => sum + p.total, 0), filled = partners.filter((p) => p.total > 0).length
   return <div className="space-y-6">
     <PageHeader title={period.name} back={BACK} description={`${formatNumber(filled)} reseller, ${formatNumber(total)} barang.${period.closesAt === null ? '' : ` Pengisian ${phase === 'open' || phase === 'scheduled' ? 'ditutup' : 'sampai'} ${date.format(period.closesAt)}.`}`}
-      actions={<><PoBadge phase={phase} /><Button asChild variant="outline"><Link to={`/admin/po/edit/${period.code}`}>{allowed('po.manage') && poEditable(phase) ? 'Edit periode' : 'Lihat periode'}</Link></Button></>} />
+      actions={<><PoBadge phase={phase} />{allowed('po.manage') && (phase === 'closed' || phase === 'payment') && <Button variant={phase === 'closed' ? 'default' : 'outline'} onClick={() => setPaying(true)}>{phase === 'closed' ? 'Buka pembayaran' : 'Ubah batas bayar'}</Button>}<Button asChild variant="outline"><Link to={`/admin/po/edit/${period.code}`}>{allowed('po.manage') && poEditable(phase) ? 'Edit periode' : 'Lihat periode'}</Link></Button></>} />
+    {phase === 'payment' && period.payUntil && <Alert><AlertDescription>Pembayaran dibuka. Reseller bisa checkout sampai {dateLabel(period.payUntil)} berakhir.</AlertDescription></Alert>}
+    {phase === 'closed' && <Alert><AlertDescription>Pengisian sudah ditutup dan jumlahnya terkunci. Buka pembayaran saat barang hampir siap.</AlertDescription></Alert>}
     {phase === 'cancelled' && <Alert variant="destructive"><AlertDescription>Dibatalkan: {period.cancelReason}</AlertDescription></Alert>}
     <section className="space-y-3"><h2 className="font-semibold">Jumlah per produk</h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{products.map((p) => <li key={p.code} className="space-y-1.5 rounded-xl border bg-card p-4">
@@ -60,10 +64,30 @@ export default function PoDetail() {
             {date.format(e.at)} · {e.actor ?? 'Reseller'}: {e.label}, {formatNumber(e.from)} → {formatNumber(e.to)}{e.reason && ` (${e.reason})`}</li>)}</ul></div>}
           {p.customer && allowed('customer.view') && <Link className="inline-block text-primary hover:underline" to={`/admin/customer/${p.customer}/detail`}>Buka data pelanggan</Link>}
         </div></details></li>)}</ul></section>
+    {paying && <PayDialog open={phase === 'payment'} until={period.payUntil ?? ''} onClose={() => setPaying(false)} onSave={async (payUntil) => {
+      await request(`/api/admin/shopkit/po/${code}/action`, 'POST', { action: 'pay', payUntil })
+      await client.invalidateQueries({ queryKey: [key] }); toast.success(phase === 'closed' ? 'Pembayaran dibuka.' : 'Batas bayar diubah.')
+    }} />}
     {reducing && <ReduceDialog {...reducing} onClose={() => setReducing(null)} onSave={async (body) => {
       client.setQueryData([key], await request<PoRecap>(key, 'POST', body)); toast.success('Komitmen dikurangi.')
     }} />}
   </div>
+}
+
+const fieldErrors = (failure: unknown) => failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
+
+/** Opens payment with its final deadline, or moves the deadline. */
+function PayDialog({ open, until, onClose, onSave }: { open: boolean; until: string; onClose: () => void; onSave: (payUntil: string) => Promise<void> }) {
+  const [day, setDay] = useState(until)
+  const [error, setError] = useState('')
+  return <ConfirmDialog open onOpenChange={(o) => { if (!o) onClose() }} title={open ? 'Ubah batas bayar' : 'Buka pembayaran'} confirmLabel={open ? 'Simpan' : 'Buka pembayaran'}
+    description={open ? 'Reseller yang belum checkout bisa membayar sampai tanggal ini.' : 'Reseller bisa langsung checkout dari List Komitmennya. Setelah dibuka, pembayaran tidak bisa ditutup lagi selain lewat batas bayarnya.'}
+    onConfirm={async () => {
+      setError('')
+      try { await onSave(day) } catch (failure) { const message = fieldErrors(failure)?.payUntil; if (!message) throw failure; setError(message); throw new Error(message) }
+    }}>
+    <Field id="pay-until" label="Batas bayar" error={error} hint="Berlaku sampai akhir hari itu."><Input id="pay-until" type="date" value={day} aria-invalid={!!error} onChange={(e) => setDay(e.target.value)} /></Field>
+  </ConfirmDialog>
 }
 
 function ReduceDialog({ partner, entry, onClose, onSave }: Reduction & { onClose: () => void; onSave: (body: unknown) => Promise<void> }) {
@@ -76,7 +100,7 @@ function ReduceDialog({ partner, entry, onClose, onSave }: Reduction & { onClose
       setErrors({})
       try { await onSave({ entryId: entry.id, from: entry.qty, qty: qty ?? -1, reason }) }
       catch (failure) {
-        const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
+        const fields = fieldErrors(failure)
         if (!fields) throw failure
         setErrors(fields)
         throw new Error('Periksa isian yang ditandai.')

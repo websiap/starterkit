@@ -15,6 +15,7 @@ import { CheckoutLink, CheckoutPage, RecoverCart } from './CheckoutPage'
 import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
 import type { PoListView } from '../po'
 import { PoFill } from './PoFill'
+import { PoPay } from './PoPay'
 import { ProductBuy } from './ProductBuy'
 import { ResellerSignup, type ResellerIsland } from './ResellerSignup'
 
@@ -60,6 +61,7 @@ if (root) {
     forgot: () => <ForgotForm />,
     reset: () => <ResetForm />,
     account: () => <AccountPage account={data.account!} />,
+    'po-pay': () => <PoPay list={data.po!} turnstileKey={data.turnstile ?? ''} />,
     po: () => <PoFill list={data.po!} />,
     reseller: () => <ResellerSignup data={data.reseller!} />,
   }

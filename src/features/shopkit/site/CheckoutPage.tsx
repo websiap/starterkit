@@ -84,9 +84,12 @@ export function CheckoutLink() {
   </div>
 }
 
-export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
+/** Paying from a PO List: the chosen lines instead of the cart, and the way back to them. */
+export type PoCheckoutChoice = { code: string; lines: CartLine[]; onEdit: () => void }
+
+export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string; po?: PoCheckoutChoice }) {
   const captcha = useTurnstile(turnstileKey)
-  const [lines] = useState(() => readCart())
+  const [lines] = useState(() => po?.lines ?? readCart())
   const [form, setForm] = useState<Form>(savedBuyer)
   const [preview, setPreview] = useState<CheckoutPreview | null>(null)
   const [step, setStep] = useState<1 | 2 | 3>(1)
@@ -111,12 +114,13 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
 
   // Kode kupon: `coupon` is the one applied (sent with the order), `couponText` what is typed.
   // A checkout link's coupon (`d`) arrives once, from the page that filled the cart.
-  const [linked] = useState(() => { const code = sessionStorage.getItem(LINK_COUPON) ?? ''; sessionStorage.removeItem(LINK_COUPON); return code })
+  const [linked] = useState(() => { if (po) return ''; const code = sessionStorage.getItem(LINK_COUPON) ?? ''; sessionStorage.removeItem(LINK_COUPON); return code })
   const [coupon, setCoupon] = useState(linked)
   const [couponText, setCouponText] = useState(linked)
   const load = useCallback(async (district: string | null, choice: { shipping: string; payment: string; coupon: string; email: string } = { shipping: '', payment: '', coupon: '', email: '' }) => {
     try {
-      const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district, ...choice }) })
+      const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district, ...choice, po: po?.code }) })
+      if (response.status === 409) { setLoadError((await response.json() as { error: string }).error); return }
       if (!response.ok) throw new Error()
       const next = await response.json() as CheckoutPreview
       setPreview(next)
@@ -124,7 +128,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
       setShipping((current) => (next.options.some((o) => optionKey(o) === current) ? current : next.options.length === 1 ? optionKey(next.options[0]!) : ''))
       setPayment((current) => (current && next.payments[current] ? current : PAYMENT_METHODS.filter((m) => next.payments[m]).length === 1 ? PAYMENT_METHODS.find((m) => next.payments[m])! : current))
     } catch { setLoadError('Gagal memuat checkout. Periksa koneksi, lalu muat ulang halaman.') }
-  }, [lines])
+  }, [lines, po?.code])
   const reload = () => load(form.district?.code ?? null, { shipping, payment, coupon, email: form.email })
   useEffect(() => { void reload() }, [form.district?.code, shipping, payment, coupon, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -135,9 +139,9 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
   if (!preview) return loadError ? <p role="alert" className="py-10 text-center text-destructive">{loadError}</p>
     : <p role="status" className="flex items-center justify-center gap-2 py-16 text-muted-foreground"><Loader2 className="size-4 animate-spin" />Memuat checkout…</p>
   if (!preview.cart.ready) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
-    <p className="text-lg font-medium">Ada produk di keranjang yang perlu diperiksa</p>
-    <p className="text-sm text-muted-foreground">Stok atau harganya berubah. Periksa keranjang, lalu lanjutkan checkout.</p>
-    <Button asChild><a href="/keranjang">Buka keranjang</a></Button>
+    <p className="text-lg font-medium">Ada produk yang perlu diperiksa</p>
+    <p className="text-sm text-muted-foreground">{po ? 'Produk atau variasinya tidak lagi tersedia. Hubungi toko.' : 'Stok atau harganya berubah. Periksa keranjang, lalu lanjutkan checkout.'}</p>
+    {po ? <Button onClick={po.onEdit}>Kembali ke jumlah</Button> : <Button asChild><a href="/keranjang">Buka keranjang</a></Button>}
   </div>
 
   const option = preview.options.find((o) => optionKey(o) === shipping)
@@ -171,10 +175,10 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
         ...buyer, district: digitalOnly ? '' : form.district!.code, address: digitalOnly ? '' : buyer.address, note, newsletter,
         dropshipper: dropship && !digitalOnly ? { name: dropName, phone: dropPhone } : null,
         lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon, ...(captcha.enabled ? { turnstile: captcha.token } : {}),
-        abandoned: localStorage.getItem(ABANDONED_KEY) ?? undefined,
+        ...(po ? { po: po.code } : { abandoned: localStorage.getItem(ABANDONED_KEY) ?? undefined }),
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
-      if (response.status === 201 && body.url) { writeCart([]); localStorage.removeItem(ABANDONED_KEY)
+      if (response.status === 201 && body.url) { if (!po) { writeCart([]); localStorage.removeItem(ABANDONED_KEY) }
         // Straight on to Duitku; when that fails, the invoice has Bayar Sekarang.
         const pay = payment === 'online' && option.cost !== null ? await openPayment(body.number!, body.secret!).catch(() => null) : null
         window.location.href = pay ?? body.url
@@ -212,7 +216,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
       })}
     </div>}
   </div>
-  const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} coupon={couponBox}
+  const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} coupon={couponBox} onEdit={po?.onEdit}
     uniqueCode={(payment === 'transfer' || (!payment && preview.payments.transfer)) && preview.payments.uniqueCode !== 'off'} />
   return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
     <details className="rounded-xl border bg-card lg:hidden">
@@ -267,7 +271,7 @@ export function CheckoutPage({ turnstileKey = '' }: { turnstileKey?: string }) {
           </F>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.newsletter} onCheckedChange={(on) => set('newsletter', on === true)} />Kabari saya promo dan produk baru lewat email</label>
         </div>
-        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) { recordAbandoned(form, lines); setStep(digitalOnly ? 3 : 2) } }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
+        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) { if (!po) recordAbandoned(form, lines); setStep(digitalOnly ? 3 : 2) } }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
       </Step>
 
       {!digitalOnly && <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>
@@ -332,8 +336,8 @@ function Choice({ checked, onSelect, title, note, right, image }: { checked: boo
   </button>
 }
 
-function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: {
-  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; uniqueCode: boolean; coupon: ReactNode
+function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon, onEdit }: {
+  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; uniqueCode: boolean; coupon: ReactNode; onEdit?: () => void
 }) {
   return <div className="space-y-4">
     <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
@@ -351,7 +355,7 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon }: 
       <span className="font-medium text-primary">Gratis</span>
     </li>)}</ul>
     {cart.preorder && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Pesanan ini berisi produk pre-order: dibayar penuh sekarang, dan {cart.lines.some((l) => !l.preorder) ? 'semua produk dikirim bersamaan' : 'dikirim'} setelah produk pre-order siap.</p>}
-    <a href="/keranjang" className="inline-block text-xs text-primary hover:underline">Ubah keranjang</a>
+    {onEdit ? <button type="button" onClick={onEdit} className="text-xs text-primary hover:underline">Ubah jumlah</button> : <a href="/keranjang" className="inline-block text-xs text-primary hover:underline">Ubah keranjang</a>}
     {coupon}
     <dl className="space-y-1.5 border-t pt-3 text-sm">
       <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal ({cart.count} item)</dt><dd className="tabular-nums">{rupiah(cart.subtotal)}</dd></div>

@@ -1,6 +1,7 @@
 // PO List (pure): a period in which reseller groups fill in quantities first and pay when the goods are nearly ready.
 // Here: its input, phases, what may change in each, and what publishing needs. Storage is in po-admin.ts.
 import type { FieldErrors } from './contract'
+import type { PaymentStatus } from './order'
 import type { StoreProduct } from './picker'
 
 /** What staff set. Whether a published list is waiting, open, or closed follows from the clock (`poPhase`). */
@@ -31,7 +32,8 @@ export type PoPeriod = Omit<PoInput, 'items'> & {
   publishedAt: number | null; createdAt: number; updatedAt: number
 }
 export type PoSummary = Pick<PoPeriod, 'code' | 'name' | 'status' | 'visibility' | 'opensAt' | 'closesAt' | 'payUntil'> & { products: number; filled: number; groups: string[] }
-export type PoAction = { action: 'publish' } | { action: 'cancel'; reason: string }
+/** `pay` opens payment with its final deadline, or moves the deadline once it is open. */
+export type PoAction = { action: 'publish' } | { action: 'pay'; payUntil: string } | { action: 'cancel'; reason: string }
 
 export const PO_CODE = /^PO-[A-Za-z0-9]{5}$/
 export const PO_LIMITS = { name: 120, items: 100, groups: 100, qty: 1_000_000, graceDays: 60, reason: 500 } as const
@@ -102,6 +104,10 @@ export function parsePo(value: unknown): { value: PoInput } | FieldErrors | null
 export function parsePoAction(value: unknown): { value: PoAction } | FieldErrors | null {
   if (!isRecord(value)) return null
   if (value.action === 'publish') return { value: { action: 'publish' } }
+  if (value.action === 'pay') {
+    const payUntil = date(value.payUntil)
+    return payUntil ? { value: { action: 'pay', payUntil } } : { errors: { payUntil: 'Isi batas bayar.' } }
+  }
   if (value.action !== 'cancel') return null
   const reason = text(value.reason)
   if (reason.length < 3 || reason.length > PO_LIMITS.reason) return { errors: { reason: `Isi alasan (3 sampai ${PO_LIMITS.reason} karakter).` } }
@@ -155,11 +161,17 @@ export type PoEvent = { label: string; from: number; to: number; reason: string;
 type PoDates = Pick<PoPeriod, 'code' | 'name' | 'opensAt' | 'closesAt' | 'payFrom' | 'payUntil' | 'readyOn'> & { phase: PoPhase; timeZone: string }
 /** A period in "PO Saya". */
 export type PoMine = PoDates & { total: number }
-export type PoEntry = { code: string; name: string; combo: number[]; variant: string; qty: number; wanted: number }
+export type PoEntry = { code: string; name: string; combo: number[]; variant: string; qty: number; wanted: number
+  /** In orders that stand, and in paid ones. */
+  ordered: number; paid: number }
+/** One order made from a list. */
+export type PoOrder = { number: string; url: string; qty: number; status: PaymentStatus; at: number }
 /** A partner's own list. `left` and `max` count every variation of a product together; null without a limit. */
 export type PoListView = PoDates & {
   canFill: boolean; cancelReason: string; group: string
   products: { product: StoreProduct; left: number | null; max: number | null }[]
+  /** Payment is open and its deadline has not passed. */
+  canPay: boolean; orders: PoOrder[]
   entries: PoEntry[]; total: number; estimate: PoEstimate | null; events: PoEvent[]
 }
 /** What every visitor may see of a period shown in the store: no group prices, quotas, or quantities. */

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { dateLabel, formatNumber, poTime, rupiah } from '../format'
+import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS } from '../order'
 import type { StoreProduct } from '../picker'
 import { entryKey, type PoEstimate, type PoFillLine, type PoListView } from '../po'
 import { buyerPrice, combinations, comboLabel } from '../pricing'
@@ -155,17 +156,31 @@ function Want({ api, full, options }: { api: string; full: string; options: { co
 
 function Locked({ list }: { list: PoListView }) {
   const entries = list.entries.filter((e) => e.qty > 0)
+  const paying = list.phase === 'payment' || list.phase === 'finished'
+  const paid = entries.reduce((sum, e) => sum + e.paid, 0), left = entries.reduce((sum, e) => sum + Math.max(0, e.qty - e.ordered), 0)
+  const waiting = list.total - paid - left
   return <div className="space-y-5">
+    {paying && list.total > 0 && <section className="space-y-3 rounded-xl border bg-card p-5">
+      <p className="font-semibold">{formatNumber(paid)} dari {formatNumber(list.total)} barang sudah lunas</p>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted"><div className="bg-primary" style={{ width: `${(paid / list.total) * 100}%` }} /><div className="bg-amber-400" style={{ width: `${(Math.max(0, waiting) / list.total) * 100}%` }} /></div>
+      <p className="text-sm text-muted-foreground">{[waiting > 0 && `${formatNumber(waiting)} menunggu pembayaran`, left > 0 && `${formatNumber(left)} belum checkout`].filter(Boolean).join(', ') || 'Semua komitmenmu sudah dibayar. Terima kasih!'}</p>
+      {left > 0 && (list.canPay ? <Button asChild size="lg" className="h-12 w-full"><a href={`/akun/po/${list.code}/bayar`}>Bayar {formatNumber(left)} barang</a></Button>
+        : list.phase === 'payment' && <p className="text-sm font-medium text-destructive">Masa bayar sudah lewat. Hubungi toko untuk menyelesaikan komitmenmu.</p>)}
+    </section>}
     <section className="rounded-xl border bg-card p-5">
       <h2 className="font-semibold">{list.phase === 'scheduled' ? 'Produk di PO ini' : 'List Komitmen'}</h2>
       {list.phase === 'scheduled' ? <ul className="mt-2 divide-y text-sm">{list.products.map((p) => <li key={p.product.code} className="py-2.5">{p.product.name}</li>)}</ul>
         : entries.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">List Komitmenmu kosong.</p> : <>
           <ul className="mt-2 divide-y text-sm">{entries.map((e) => <li key={entryKey(e.code, e.combo)} className="flex justify-between gap-3 py-2.5">
-            <span>{e.name}{e.variant && <span className="text-muted-foreground"> · {e.variant}</span>}</span><span className="font-medium tabular-nums">{formatNumber(e.qty)}</span></li>)}</ul>
+            <span>{e.name}{e.variant && <span className="text-muted-foreground"> · {e.variant}</span>}</span><span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatNumber(e.qty)}{paying && <span className="block text-xs font-normal text-muted-foreground">{e.paid >= e.qty ? 'lunas' : `${formatNumber(e.paid)} lunas`}</span>}</span></li>)}</ul>
           <p className="flex justify-between border-t pt-3 font-semibold"><span>Total</span><span className="tabular-nums">{formatNumber(list.total)}</span></p>
-          {list.estimate && list.phase !== 'cancelled' && <p className="mt-1 flex justify-between text-sm text-muted-foreground"><span>Perkiraan, belum termasuk ongkir</span><span className="tabular-nums">{rupiah(list.estimate.total)}</span></p>}
+          {list.estimate && list.phase !== 'cancelled' && !paying && <p className="mt-1 flex justify-between text-sm text-muted-foreground"><span>Perkiraan, belum termasuk ongkir</span><span className="tabular-nums">{rupiah(list.estimate.total)}</span></p>}
         </>}
     </section>
+    {list.orders.length > 0 && <section className="rounded-xl border bg-card p-5"><h2 className="font-semibold">Pesanan dari PO ini</h2>
+      <ul className="mt-2 divide-y text-sm">{list.orders.map((o) => <li key={o.number}><a href={o.url} className="flex items-center justify-between gap-3 py-3 hover:text-primary">
+        <span><span className="block font-medium">{o.number}</span><span className="text-muted-foreground">{formatNumber(o.qty)} barang · {poTime(o.at, list.timeZone)}</span></span>
+        <span className="shrink-0">{BUYER_PAYMENT_LABELS[o.status] ?? PAYMENT_STATUS_LABELS[o.status]} ›</span></a></li>)}</ul></section>}
     {list.events.length > 0 && <History list={list} />}
   </div>
 }

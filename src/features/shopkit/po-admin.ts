@@ -5,6 +5,7 @@ import { getSetting } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
 import { poCancellable, poEditable, poLocked, poMissing, poPhase, poRunning, type PoAction, type PoInput, type PoItem, type PoPeriod, type PoStatus, type PoSummary, type PoVisibility } from './po'
+import { settleClosedPo } from './po-list'
 import { dayIn } from './report'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -129,8 +130,9 @@ export function savePo(storage: Storage, input: PoInput, code: string | null, no
   })
 }
 
-/** Terbitkan a complete draft, or Batalkan a published period with a reason. */
-export function actPo(sql: SqlStorage, code: string, action: PoAction, now = Date.now()): PoPeriod | FieldErrors | PoFailure {
+/** Terbitkan a complete draft, open payment of a closed list (or move its deadline), or Batalkan a published period with a reason. */
+export function actPo(storage: Storage, code: string, action: PoAction, now = Date.now()): PoPeriod | FieldErrors | PoFailure {
+  const { sql } = storage
   if (!poListOn(sql)) return OFF
   const row = rowOf(sql, code)
   if (!row) return MISSING
@@ -142,6 +144,15 @@ export function actPo(sql: SqlStorage, code: string, action: PoAction, now = Dat
     if (!errors.closesAt && period.closesAt! <= now) errors.closesAt = 'Waktu tutup sudah lewat.'
     if (Object.keys(errors).length) return { errors }
     sql.exec(`UPDATE shopkit_po_periods SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?`, now, now, row.id)
+  } else if (action.action === 'pay') {
+    if (phase !== 'closed' && phase !== 'payment') return { status: 409, error: 'Pembayaran dibuka setelah pengisian ditutup.' }
+    const today = dayIn(now, getSetting(sql, 'shopkit.timezone') as string)
+    if (action.payUntil < today) return { errors: { payUntil: 'Batas bayar tidak boleh sebelum hari ini.' } }
+    if (phase === 'payment') sql.exec('UPDATE shopkit_po_periods SET pay_until = ?, updated_at = ? WHERE id = ?', action.payUntil, now, row.id)
+    else {
+      settleClosedPo(storage, now) // the alarm may not have run yet
+      sql.exec(`UPDATE shopkit_po_periods SET status = 'payment', pay_from = ?, pay_until = ?, updated_at = ? WHERE id = ?`, today, action.payUntil, now, row.id)
+    }
   } else {
     if (!poCancellable(phase)) return { status: 409, error: phase === 'draft' ? 'Draft cukup dihapus.' : 'Periode ini tidak bisa dibatalkan.' }
     sql.exec(`UPDATE shopkit_po_periods SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ?`, action.reason, now, row.id)

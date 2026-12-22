@@ -333,7 +333,8 @@ the home page and `/po/:code` while the list is open: products, normal prices, s
 `/daftar-reseller` (hidden while signup is closed). It never shows group prices, quotas, or quantities.
 
 **Paying.** From the list at `/akun/po/:code/bayar`, in one or several orders (each its own address), with the price and
-discounts of that moment. Not mixed with the cart; no Bayar di Tempat; the shop's stock does not move. A cancelled,
+discounts of that moment (wholesale prices go by the whole commitment, not by one order's quantity; discounts with a
+minimum look at each order). Staff may change such an order's address and prices, not its goods. Not mixed with the cart; no Bayar di Tempat; the shop's stock does not move. A cancelled,
 rejected, or expired order gives its quantity back to the list; a refunded one does not. After the deadline checkout is
 closed, except for partners staff give an extension. After `graceDays` (default 5) an unpaid partner is marked "Bisa
 ditindak"; staff choose: note a warning, move or remove them from the group. Nothing is cut automatically. If printing

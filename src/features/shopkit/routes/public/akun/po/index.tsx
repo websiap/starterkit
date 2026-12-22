@@ -8,7 +8,7 @@ import { PoTag } from '@/features/shopkit/site/parts'
 import { database } from '@/server/db'
 
 const when = (p: PoMine) => p.phase === 'scheduled' ? `Dibuka ${poTime(p.opensAt!, p.timeZone)}` : p.phase === 'open' ? `Isi sampai ${poTime(p.closesAt!, p.timeZone)}`
-  : p.phase === 'closed' ? `Pembayaran direncanakan mulai ${dateLabel(p.payFrom!)}` : p.phase === 'payment' ? `Bayar sebelum ${dateLabel(p.payUntil!)}` : ''
+  : p.phase === 'closed' ? `Pembayaran direncanakan mulai ${dateLabel(p.payFrom!)}` : p.phase === 'payment' ? `Bayar paling lambat ${dateLabel(p.payUntil!)}` : ''
 
 /** PO Saya: the periods this partner may fill in, and those where they have a list. */
 export const GET: Handler<Env> = async (c) => {

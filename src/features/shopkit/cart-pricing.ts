@@ -62,12 +62,12 @@ export const validCombo = (product: Product, combo: number[]) =>
  */
 export const memberRules = (product: Pick<Product, 'resellerRules'>, group: number | null) => group === null ? [] : product.resellerRules.filter((r) => r.groupId === group)
 
-export function priceCart(find: (code: string) => Product | null, input: CartInputLine[], resellerGroup: number | null = null, findBundle: (code: string) => BundleRule | null = () => null): PricedCart {
-  let lines = priceLines(find, input, resellerGroup)
+export function priceCart(find: (code: string) => Product | null, input: CartInputLine[], resellerGroup: number | null = null, findBundle: (code: string) => BundleRule | null = () => null, tierQty: TierQty = (line) => line.qty): PricedCart {
+  let lines = priceLines(find, input, resellerGroup, tierQty)
   const even = evenBundles(input, lines, findBundle)
   if (even) {
     // Priced again, not just relabelled: the quantity decides wholesale prices, weight, and the stock other lines get.
-    lines = priceLines(find, even, resellerGroup).map((line, i) => (line.qty === input[i]!.qty || line.problem ? line
+    lines = priceLines(find, even, resellerGroup, tierQty).map((line, i) => (line.qty === input[i]!.qty || line.problem ? line
       : { ...line, problem: 'qty', message: `Jumlah paket disesuaikan menjadi ${line.qty}.` }))
   }
   priceBundles(lines, findBundle)
@@ -83,7 +83,10 @@ export function priceCart(find: (code: string) => Product | null, input: CartInp
   }
 }
 
-function priceLines(find: (code: string) => Product | null, input: CartInputLine[], resellerGroup: number | null): PricedLine[] {
+/** The quantity a line's wholesale price goes by: its own, or a PO commitment's when it is paid in several orders. */
+type TierQty = (line: CartInputLine) => number
+
+function priceLines(find: (code: string) => Product | null, input: CartInputLine[], resellerGroup: number | null, tierQty: TierQty): PricedLine[] {
   const used = new Map<string, number>()
   return input.map((line): PricedLine => {
     const product = find(line.code)
@@ -108,7 +111,7 @@ function priceLines(find: (code: string) => Product | null, input: CartInputLine
       message = `Minimal pembelian ${product.minQty}.`
     }
     if (limited) used.set(key, (used.get(key) ?? 0) + qty)
-    const rule = buyerPrice(product.priceRules, memberRules(product, resellerGroup), line.combo, qty)!
+    const rule = buyerPrice(product.priceRules, memberRules(product, resellerGroup), line.combo, Math.max(qty, tierQty(line)))!
     return {
       ...base, variant, qty, price: rule.price, compareAt: rule.compareAt, subtotal: rule.price * qty,
       grams: product.digital ? 0 : lineGrams(weightFor(product.weightRules, line.combo) ?? 0, product, qty),

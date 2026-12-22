@@ -110,6 +110,7 @@ export function renderOrderlessTemplate(sql: SqlStorage, key: EmailKey, vars: Te
 function sampleOrder(): AdminOrder {
   const now = Date.now()
   return {
+    po: null,
     number: 'CONTOH-0001', invoiceUrl: '/invoice/CONTOH-0001?s=contoh', createdAt: now, expiresAt: null, paidAt: null,
     paymentStatus: 'unpaid', shippingStatus: 'unshipped', stockStatus: 'reduced', paymentMethod: 'transfer',
     buyer: { name: 'Budi Santoso', email: 'budi@example.com', phone: '0812 3456 7890', newsletter: false }, customer: null, dropshipper: null,

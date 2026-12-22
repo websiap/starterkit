@@ -2,24 +2,24 @@
 
 ## Status (2026-12-22)
 
-Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to `349dfd2` (step 14a) is on
-`origin/usecase/shopkit`; step 14b comes in the same commit as this file.
+Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to `a815e77` (step 14b) is on
+`origin/usecase/shopkit`; step 14c comes in the same commit as this file.
 
-**PO List (Phase 14)** is approved by the user (SPEC.md, "PO List (optional)"; steps in PLAN.md 14). 14a and 14b are built and
-checked in the browser: periods, partners filling in lists, quotas, staff reductions, unmet demand, the store's PO page, and
-the recap. Partners cannot pay yet: that is 14c. **Do not release before 14c.** The recap page has no payment status,
-export, or partner actions until 14d.
+**PO List (Phase 14)** is approved by the user (SPEC.md, "PO List (optional)"; steps in PLAN.md 14). 14a to 14c are built and
+checked in the browser: a period from draft to payment, List Komitmen, and checkout from it in several orders. Not there yet
+(14d): payment status in the recap, extensions, partner actions, cancelling once payment is open, and Selesai. Until 14d a
+period in payment cannot be finished, so the feature cannot be turned off.
 
 Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
 step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
 `src/project/installer.json` (needed for the installer catalog). Bundle pages and a real iPhone are not in the mobile check.
 
-`check` and `init-project --check` are green; full test run (two shards): 956 passed, 8 skipped.
+`check` and `init-project --check` are green; full test run (two shards): 964 passed, 8 skipped.
 
 ## Next
 
-1. PO List step 14c (PLAN.md): staff open payment, checkout from the list (`listProducts` in `po-list.ts` prices it
-   without stock or limits), several orders, what is left.
+1. PO List step 14d (PLAN.md): who paid in the recap (`orderedOf` in `po-list.ts` counts it), export, extensions,
+   "Bisa ditindak", cancelling one product, Selesai.
 2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
    with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
@@ -52,8 +52,8 @@ copy, and orders store full region names so code changes cannot break them.
 
 ## Good to know
 
-- PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, open periods "Seri Kisah Nabi,
-  cetakan 3" (shown in the store) and "Uji variasi dan kuota kecil" (quota used up), reseller Toko Buku Al Hikmah
+- PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, periods "Seri Kisah Nabi,
+  cetakan 3" (shown in the store) (open) and "Uji variasi dan kuota kecil" (payment open, order 261222000004 for 5 of 12 unpaid), reseller Toko Buku Al Hikmah
   (alhikmah@example.com / Agen-Rahasia-1).
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
 - Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.

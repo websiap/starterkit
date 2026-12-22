@@ -21,6 +21,7 @@ import { onlineReady } from './duitku'
 import { applyUniqueCode, ONLINE_MIN, pickUniqueCode, type UniqueCodeMode } from './payment'
 import { rupiah } from './format'
 import { listBankAccounts } from './payments'
+import { poCheckout } from './po-list'
 import { matches, priceFor } from './pricing'
 import { getProduct, preorderOf, refreshStockTotal, writeHistory } from './products'
 import type { ShippingOption } from './shipping'
@@ -29,6 +30,8 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 /** Orders per visitor (IP) in the attempts window (15 minutes). */
 export const CHECKOUT_LIMIT = 10
+/** From a PO List, per partner: one order per address, and never more than their commitment. */
+const PO_CHECKOUT_LIMIT = 40
 /** Statuses whose kode unik is still waiting to be matched with a transfer. */
 const HOLDS_CODE: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
 
@@ -73,16 +76,18 @@ function giftLines(find: (code: string) => Product | null, lines: CartInputLine[
     .map((l) => ({ ...l, compareAt: l.price, price: 0, subtotal: 0, problem: null, message: null }))
 }
 
-export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice: CheckoutChoice = NO_CHOICE): CheckoutPreview {
-  const find = productFinder(sql)
+export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], district: string | null, customerHash: string | null = null, choice: CheckoutChoice = NO_CHOICE): CheckoutPreview | { error: string } {
+  const po = choice.po === undefined ? null : poCheckout(sql, customerHash, choice.po)
+  if (po && 'status' in po) return { error: po.error }
+  const find = po?.find ?? productFinder(sql)
   const group = resellerGroupOf(sql, customerHash)
-  const cart = priceCart(find, lines, group, (code) => bundleRule(sql, code))
+  const cart = priceCart(find, lines, group, (code) => bundleRule(sql, code), po?.tierQty)
   const options = cart.digitalOnly ? [DIGITAL_OPTION] : district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
   const option = optionFor(options, choice.shipping)
   const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
   const payments = paymentsOffered(sql)
   // Bayar di Tempat needs a courier at the door: not for an order with nothing to deliver. A pre-order is paid up front.
-  return { cart, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder }, discounts: result, gifts: giftLines(find, lines, result.free, group), coupons: choices }
+  return { cart, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder && !po }, discounts: result, gifts: po ? giftLines(productFinder(sql), [], result.free, group) : giftLines(find, lines, result.free, group), coupons: choices }
 }
 
 export type CheckoutResult =
@@ -96,9 +101,13 @@ export const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))
 export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, customerHash: string | null = null, notify: Notify | null = null, now = Date.now()): CheckoutResult {
   const { sql } = storage
   return storage.transactionSync((): CheckoutResult => {
-    const find = productFinder(sql)
+    const po = input.po === undefined ? null : poCheckout(sql, customerHash, input.po, now)
     const group = resellerGroupOf(sql, customerHash)
-    const cart = priceCart(find, input.lines, group, (code) => bundleRule(sql, code))
+    if (po && 'status' in po) return { conflict: { error: po.error, cart: priceCart(() => null, [], group) } }
+    const find = po?.find ?? productFinder(sql)
+    const cart = priceCart(find, input.lines, group, (code) => bundleRule(sql, code), po?.tierQty)
+    const taken = po?.error(input.lines)
+    if (taken) return { conflict: { error: taken, cart } }
     const errors: Record<string, string> = {}
     const digitalOnly = cart.digitalOnly
     const district = digitalOnly || isDistrict(sql, input.district)
@@ -107,7 +116,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       errors.postalCode = 'Pilih kode pos dari daftar.'
     }
     const payments = paymentsOffered(sql)
-    if (!payments[input.payment] || (input.payment === 'cod' && (digitalOnly || cart.preorder))) errors.payment = 'Pilih metode pembayaran yang tersedia.'
+    if (!payments[input.payment] || (input.payment === 'cod' && (digitalOnly || cart.preorder || po))) errors.payment = 'Pilih metode pembayaran yang tersedia.'
     const options = digitalOnly ? [DIGITAL_OPTION] : district ? quoteShipping(sql, input.district, cart.grams) : []
     const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
@@ -124,7 +133,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       return { conflict: { error: 'Harga atau ongkos kirim berubah. Periksa lagi sebelum membuat pesanan.', cart, options } }
     }
     if (input.payment === 'online' && option!.cost !== null && input.expectedTotal < ONLINE_MIN) return { errors: { payment: `Pembayaran Online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain.` } }
-    const limited = reserveAttemptKeys(sql, [[`shopkit-checkout:${clientKey}`, CHECKOUT_LIMIT]])
+    const limited = reserveAttemptKeys(sql, [po ? [`shopkit-po-checkout:${po.customerId}`, PO_CHECKOUT_LIMIT] : [`shopkit-checkout:${clientKey}`, CHECKOUT_LIMIT]])
     if (limited) return { limited: 'Terlalu banyak pesanan dari perangkat ini. Coba lagi nanti.' }
 
     const number = nextInvoiceNumber(sql, now)
@@ -134,7 +143,9 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const mode = getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode
     const code = input.payment === 'transfer' ? takeUniqueCode(sql) : null
     const applied = applyUniqueCode(cart.subtotal - discount + (cost ?? 0), code, mode)
-    const gifts = giftLines(find, input.lines, discounts!.free, group)
+    // A gift comes from the shop's shelves, also when the goods come from a PO List.
+    const shop = po ? productFinder(sql) : find
+    const gifts = giftLines(shop, po ? [] : input.lines, discounts!.free, group)
     const expireAfter = getSetting(sql, 'shopkit.expireAfter')
     const expiresAt = status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
     const reduce = getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
@@ -153,17 +164,19 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     discounts!.applied.forEach((d, position) => sql.exec(`INSERT INTO shopkit_order_discounts (order_id, position, discount_id, name, code, type, amount, shipping)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, d.id, d.name, d.code, d.type, d.amount, d.shipping ? 1 : 0))
     ;[...cart.lines, ...gifts].forEach((line, position) => {
-      const product = find(line.code)!
+      const entry = po && position < cart.lines.length ? po.entryOf(line) : null
+      const product = (entry === null ? shop : find)(line.code)!
       const ruleIndex = product.stockRules.findIndex((rule) => matches(rule.opts, line.combo))
       const rule = ruleIndex < 0 ? null : product.stockRules[ruleIndex]!
       const price = priceFor(product.priceRules, line.combo, line.qty) // the cost stays the normal rule's
       sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, digital,
-        bundle_name, bundle_key, preorder_days, preorder_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
-      rule?.sku ?? '', rule?.id ?? null, line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital,
-      line.bundle?.name ?? null, line.bundle ? `${line.bundle.code}:${line.bundle.key}` : null, line.preorder?.days ?? null, line.preorder?.date ?? null)
+        bundle_name, bundle_key, preorder_days, preorder_date, po_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, product.id, product.code, product.name, line.variant, JSON.stringify(line.combo),
+      rule?.sku ?? '', entry === null ? rule?.id ?? null : null, // without a stock rule no order action moves the shop's stock
+      line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital,
+      line.bundle?.name ?? null, line.bundle ? `${line.bundle.code}:${line.bundle.key}` : null, line.preorder?.days ?? null, line.preorder?.date ?? null, entry)
     })
     if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
-    clearAbandoned(sql, input.abandoned, input.email)
+    if (!po) clearAbandoned(sql, input.abandoned, input.email)
     const customerId = checkoutCustomer(sql, input, option!.pickup || digitalOnly ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)

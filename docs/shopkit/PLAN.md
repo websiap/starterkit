@@ -193,7 +193,7 @@ Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills i
 - [x] 14b. Partner screens `/akun/po` and `/akun/po/:code`; entries, events, members; quota and maximum; staff reductions;
       unmet demand; group and estimated price at closing; quotas not below what is filled in; the store's PO box and
       `/po/:code` (`po-list.test.ts`; acceptance 2 to 6, 14, and 11 for `po.lists`).
-- [ ] 14c. Staff open payment and confirm the deadline; checkout from the list, several orders, what is left (7, 8).
+- [x] 14c. Staff open payment and confirm the deadline; checkout from the list, several orders, what is left (`po-pay.test.ts`; 7, 8).
 - [ ] 14d. Recap, export, extensions, "Bisa ditindak" and actions, cancelling one product, Selesai (10).
 - [ ] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (9).
 - [ ] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (11, 12, 13).
@@ -573,3 +573,9 @@ payment gateway (Duitku).
   `/akun/po/:code` (island `site/PoFill.tsx`), `/po/:code`, `/admin/po/detail/:code`; permission `po.lists`. A line is saved
   with the quantity the page showed, so an old page cannot undo a reduction. Members keep their own id and name: a customer
   with a running list cannot be deleted, later their list stays. Checked in the browser on desktop and phone.
+- 2026-12-22: Phase 14 step 14c. Staff open payment on the recap (`pay` action; also moves the deadline). Checkout takes `po`:
+  `poCheckout` in `po-list.ts` checks the partner, deadline, and what is left inside `createOrder`; `/akun/po/:code/bayar`
+  (`site/PoPay.tsx`) picks quantities and reuses `CheckoutPage`. Migration `shopkit_0035_po_orders` (`po_entry_id` on order
+  items). List items keep no `stock_rule_id`, so no order action moves the shop's stock; free gifts still come from it. An
+  expired order cannot be marked paid once its quantity is taken; paid online then, it becomes Ingin Refund. What a partner
+  fills in is called "List Komitmen" (user, 2026-12-22).

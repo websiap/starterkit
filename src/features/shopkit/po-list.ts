@@ -6,9 +6,10 @@ import { priceCart, validCombo, type CartInputLine } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
 import { customerIdOf } from './customer-auth'
 import { priceDiscounts } from './discount-admin'
-import { entryKey, poPhase, poReducible, type PoEstimate, type PoEvent, type PoFillLine, type PoListView, type PoMine, type PoPartner, type PoRecap, type PoReduceInput, type PoWantInput, type StorePo } from './po'
+import { entryKey, poPhase, poReducible, type PoEstimate, type PoEvent, type PoFillLine, type PoListView, type PoMine, type PoOrder, type PoPartner, type PoRecap, type PoReduceInput, type PoWantInput, type StorePo } from './po'
 import { MISSING, OFF, periodOf, poListOn, rowOf, timed, type PoFailure, type PoRow } from './po-admin'
 import { comboLabel, priceFor } from './pricing'
+import { dayIn } from './report'
 import { getProduct } from './products'
 import { storeBuyable } from './storefront'
 
@@ -35,6 +36,13 @@ const eventsOf = (sql: SqlStorage, memberId: number) => sql.exec<PoEvent>(`SELEC
   CASE WHEN e.actor_id IS NULL THEN NULL ELSE coalesce((SELECT CASE WHEN display_name <> '' THEN display_name ELSE username END FROM users WHERE id = e.actor_id), 'Staf') END AS actor
   FROM shopkit_po_events e WHERE e.member_id = ? ORDER BY e.id DESC LIMIT 100`, memberId).toArray()
 type EntryRow = { id: number; item_id: number; code: string; name: string; combo: string; variant: string; qty: number; wanted: number }
+const STANDS = `o.payment_status NOT IN ('failed', 'rejected', 'cancelled', 'expired')`
+/** Per entry of a list: what is in orders that stand, and in paid ones. A refunded order keeps its quantity: it was sold once. */
+const orderedOf = (sql: SqlStorage, memberId: number) => new Map(sql.exec<{ id: number; ordered: number; paid: number }>(`SELECT e.id, sum(i.qty) AS ordered,
+  sum(CASE WHEN o.payment_status IN ('paid', 'refund_requested', 'refund_rejected') THEN i.qty ELSE 0 END) AS paid FROM shopkit_po_entries e
+  JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? AND ${STANDS} GROUP BY e.id`, memberId).toArray().map((r) => [r.id, r]))
+const NONE = { ordered: 0, paid: 0 }
+const payOpen = (row: PoRow, phase: string, now: number, timeZone: string) => phase === 'payment' && row.pay_until !== null && dayIn(now, timeZone) <= row.pay_until
 const entriesOf = (sql: SqlStorage, memberId: number) => sql.exec<EntryRow>(`SELECT e.id, e.item_id, p.code, p.name, e.combo, e.variant, e.qty, e.wanted FROM shopkit_po_entries e
   JOIN shopkit_po_items i ON i.id = e.item_id JOIN shopkit_products p ON p.id = i.product_id WHERE e.member_id = ? ORDER BY i.position, e.id`, memberId).toArray()
 
@@ -100,13 +108,19 @@ export function myPoList(sql: SqlStorage, hash: string | null, code: string, now
   const find = listProducts(sql)
   const entries = member ? entriesOf(sql, member.id) : []
   const lines = cartLines(entries)
+  const ordered = member ? orderedOf(sql, member.id) : new Map<number, never>()
   return {
     ...dates(row, now, zone(sql)), canFill: at.canFill, cancelReason: row.cancel_reason, group: member && !at.canFill ? member.group_name : partner.group,
     products: itemsOf(sql, row.id).map((item) => ({
       product: { ...storeBuyable(find(item.code)!, partner.groupId), stock: [] },
       left: item.quota === null ? null : Math.max(0, item.quota - filledOf(sql, item.id)), max: item.max,
     })),
-    entries: entries.map(({ code, name, combo, variant, qty, wanted }) => ({ code, name, combo: JSON.parse(combo) as number[], variant, qty, wanted })),
+    entries: entries.map(({ id, code, name, combo, variant, qty, wanted }) => ({ code, name, combo: JSON.parse(combo) as number[], variant, qty, wanted,
+      ordered: (ordered.get(id) ?? NONE).ordered, paid: (ordered.get(id) ?? NONE).paid })),
+    canPay: !!member && payOpen(row, at.phase, now, zone(sql)),
+    orders: member ? sql.exec<{ number: string; secret: string; qty: number; status: PoOrder['status']; at: number }>(`SELECT o.number, o.secret, sum(i.qty) AS qty, o.payment_status AS status, o.created_at AS at
+      FROM shopkit_po_entries e JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? GROUP BY o.id ORDER BY o.id DESC`, member.id).toArray()
+      .map(({ secret, ...o }) => ({ ...o, url: `/invoice/${encodeURIComponent(o.number)}?s=${secret}` })) : [],
     total: entries.reduce((sum, e) => sum + e.qty, 0),
     estimate: lines.length ? money(estimate(sql, find, lines, partner)) : null,
     events: member ? eventsOf(sql, member.id) : [],
@@ -175,6 +189,37 @@ export function fillPo(storage: Storage, hash: string | null, code: string, line
   })
   return myPoList(sql, hash, code, now)
 }
+
+/** Paying from a list: how checkout finds and prices its products, and what each line may still take. */
+export type PoCheckout = { customerId: number; find: (code: string) => Product | null; tierQty: (line: CartInputLine) => number; entryOf: (line: Pick<CartInputLine, 'code' | 'combo'>) => number | null; error: (lines: CartInputLine[]) => string | null }
+export function poCheckout(sql: SqlStorage, hash: string | null, code: string, now = Date.now()): PoCheckout | Refusal {
+  const at = visit(sql, hash, code, now)
+  if ('error' in at) return at
+  if (!at.member) return MISSING
+  if (!payOpen(at.row, at.phase, now, zone(sql))) return conflict(at.phase === 'payment' ? 'Masa bayar sudah lewat. Hubungi toko.' : 'Pembayaran PO ini tidak sedang dibuka.')
+  const ordered = orderedOf(sql, at.member.id)
+  const entries = new Map(entriesOf(sql, at.member.id).map((e) => [entryKey(e.code, JSON.parse(e.combo) as number[]), { ...e, left: e.qty - (ordered.get(e.id) ?? NONE).ordered }]))
+  const entry = (line: Pick<CartInputLine, 'code' | 'combo'>) => entries.get(entryKey(line.code, line.combo))
+  return {
+    customerId: at.partner.id, find: listProducts(sql),
+    // Wholesale prices go by the whole commitment, also when it is paid in several orders.
+    tierQty: (line) => entry(line)?.qty ?? line.qty,
+    entryOf: (line) => entry(line)?.id ?? null,
+    error: (lines) => {
+      if (new Set(lines.map((l) => entryKey(l.code, l.combo))).size !== lines.length || lines.some((l) => l.bundle || !entry(l))) return 'Ada barang yang tidak ada di List Komitmenmu.'
+      const over = lines.find((l) => l.qty > entry(l)!.left)
+      return over ? `Sisa komitmen ${[entry(over)!.name, entry(over)!.variant].filter(Boolean).join(', ')} tinggal ${Math.max(0, entry(over)!.left)}.` : null
+    },
+  }
+}
+
+/** The period an order was made from, or null. */
+export const poOfOrder = (sql: SqlStorage, orderId: number) => sql.exec<{ code: string; name: string }>(`SELECT p.code, p.name FROM shopkit_order_items i JOIN shopkit_po_entries e ON e.id = i.po_entry_id
+  JOIN shopkit_po_items t ON t.id = e.item_id JOIN shopkit_po_periods p ON p.id = t.period_id WHERE i.order_id = ? LIMIT 1`, orderId).toArray()[0] ?? null
+
+/** Whether an order that no longer stands may stand again: an expired one gave its quantity back, and others may have taken it. */
+export const poHasRoom = (sql: SqlStorage, orderId: number) => sql.exec(`SELECT 1 FROM shopkit_order_items mine JOIN shopkit_po_entries e ON e.id = mine.po_entry_id WHERE mine.order_id = ?1
+  AND mine.qty + (SELECT coalesce(sum(i.qty), 0) FROM shopkit_order_items i JOIN shopkit_orders o ON o.id = i.order_id WHERE i.po_entry_id = e.id AND o.id <> ?1 AND ${STANDS}) > e.qty LIMIT 1`, orderId).toArray().length === 0
 
 /** "Masih butuh berapa lagi?" once a product's quota or the partner's maximum is reached. Feedback: it changes no list. */
 export function wantPo(storage: Storage, hash: string | null, code: string, input: PoWantInput, now = Date.now()): { ok: true } | Refusal {

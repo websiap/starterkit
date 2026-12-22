@@ -833,4 +833,10 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   );
   CREATE INDEX shopkit_po_events_member ON shopkit_po_events(member_id);`,
   },
+  {
+    // Paying from a list: which entry an order item takes its quantity from. What is left is computed from standing orders.
+    name: 'shopkit_0035_po_orders',
+    sql: `ALTER TABLE shopkit_order_items ADD COLUMN po_entry_id INTEGER;
+  CREATE INDEX shopkit_order_items_po_entry ON shopkit_order_items(po_entry_id) WHERE po_entry_id IS NOT NULL;`,
+  },
 ]

@@ -17,6 +17,7 @@ import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
 import { getProduct, preorderOf } from './products'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
+import { poHasRoom, poOfOrder } from './po-list'
 import { queueOrderMail, type Notify } from './notifications'
 import { orderLabels, orderLabelsSql } from './labels'
 
@@ -120,6 +121,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
   const events = sql.exec<OrderEvent>(`SELECT e.type, e.detail, u.username AS actor, e.at FROM shopkit_order_events e LEFT JOIN users u ON u.id = e.actor_id
     WHERE e.order_id = ? ORDER BY e.at, e.id`, row.id).toArray()
   return {
+    po: poOfOrder(sql, row.id),
     number: row.number, invoiceUrl: `/invoice/${encodeURIComponent(row.number)}?s=${row.secret}`, createdAt: row.created_at, expiresAt: row.expires_at, paidAt: row.paid_at,
     paymentStatus: row.payment_status, shippingStatus: row.shipping_status, stockStatus: row.stock_status, paymentMethod: row.payment_method,
     buyer: { name: row.name, email: row.email, phone: row.phone, newsletter: !!row.newsletter },
@@ -229,6 +231,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       case 'paid': {
         if (row.payment_status === 'awaiting_shipping_cost') return conflict('Isi ongkos kirim dulu.')
         if (!['unpaid', 'confirmable', 'cod', 'expired'].includes(row.payment_status)) return conflict('Order ini tidak bisa ditandai terbayar.')
+        if (row.payment_status === 'expired' && !poHasRoom(sql, row.id)) return conflict('Jumlah komitmen PO-nya sudah dipakai order lain dari reseller ini.')
         markPaid(sql, row, row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar', actorId, notify, now)
         return { ok: true }
       }
@@ -262,6 +265,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (!['unpaid', 'cod'].includes(row.payment_status) || !NOT_SENT.includes(row.shipping_status) || row.shipping_cost === null) return conflict('Metode pembayaran order ini tidak bisa diubah.')
         if (row.payment_method === input.method) return conflict('Order ini sudah memakai metode itu.')
         if (input.method === 'online' && !onlineReady(sql)) return conflict('Pembayaran Online belum aktif di Pengaturan > Pembayaran.')
+        if (input.method === 'cod' && poOfOrder(sql, row.id)) return conflict('Order dari PO List tidak bisa Bayar di Tempat.')
         if (input.method === 'cod') {
           sql.exec(`UPDATE shopkit_orders SET payment_method = 'cod', payment_status = 'cod', unique_code = 0, total = ?, expires_at = NULL, updated_at = ? WHERE id = ?`, base(row.shipping_cost), now, row.id)
         } else {
@@ -481,6 +485,8 @@ export type ItemRow = {
   position: number; product_id: number | null; product_code: string; name: string; variant: string; combo: string; sku: string; stock_rule_id: number | null
   image: string | null; price: number; compare_at: number | null; cost: number | null; grams: number; qty: number
   bundle_name: string | null; bundle_key: string | null
+  /** Only on items paid from a PO List. */
+  po_entry_id?: number | null
 }
 
 export type NewItem = Omit<ItemRow, 'position'>
@@ -546,6 +552,10 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     const built = orderItems(sql, input.items, old)
     if ('errors' in built) return built
     const items = built.items
+    // Its quantities belong to the partner's commitment. Prices, address, and shipping may change.
+    if (old.some((o) => o.po_entry_id != null) && (items.length !== old.length || input.items.some((i) => !('position' in i) || old.find((o) => o.position === i.position)?.qty !== i.qty))) {
+      return { errors: { items: 'Barang dan jumlah order PO List tidak bisa diubah. Tolak order ini supaya reseller bisa checkout lagi.' } }
+    }
 
     const reduced = row.stock_status === 'reduced'
     if (reduced) {
@@ -554,8 +564,8 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
       moveOrderStock(sql, row.id, row.number, 1, 'restore', actorId)
     }
     sql.exec('DELETE FROM shopkit_order_items WHERE order_id = ?', row.id)
-    items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, bundle_name, bundle_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty, i.bundle_name, i.bundle_key))
+    items.forEach((i, position) => sql.exec(`INSERT INTO shopkit_order_items (order_id, position, product_id, product_code, name, variant, combo, sku, stock_rule_id, image, price, compare_at, cost, grams, qty, bundle_name, bundle_key, po_entry_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, position, i.product_id, i.product_code, i.name, i.variant, i.combo, i.sku, i.stock_rule_id, i.image, i.price, i.compare_at, i.cost, i.grams, i.qty, i.bundle_name, i.bundle_key, i.po_entry_id ?? null))
     markDigitalItems(sql, row.id)
     markPreorderItems(sql, row.id, old)
     if (reduced) moveOrderStock(sql, row.id, row.number, -1, 'order_edit', actorId)
