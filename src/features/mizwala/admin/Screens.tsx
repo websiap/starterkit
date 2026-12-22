@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // Layar: approve a TV by the code it shows (the TV's QR opens this page with the code filled in), then rename,
-// revoke, or remove screens. A revoked TV keeps showing its content and shows a new code.
+// give a TV its own look, revoke, or remove screens. A revoked TV keeps showing its content and shows a new code.
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -12,8 +12,10 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
 import { SCREEN_NAME_MAX, type Screen } from '../contract'
+import { PALETTES, TEMPLATES } from '../lib/look'
 
 const SCREENS = '/api/admin/mizwala/screens'
+const selectClass = 'h-8 rounded-md border border-input bg-background px-2 text-xs'
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Gagal menyimpan.')
 const ONLINE_MS = 6 * 60_000 // a paired TV asks at least every 5 minutes
 
@@ -23,6 +25,14 @@ function seen(screen: Screen, now: number) {
   return minutes < 1 ? 'Sinkron barusan' : minutes < 60 ? `Sinkron ${minutes} menit lalu` : minutes < 48 * 60 ? `Sinkron ${Math.round(minutes / 60)} jam lalu` : `Sinkron ${Math.round(minutes / 1440)} hari lalu`
 }
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB kosong`
+
+/** One half of a TV's own look; "" follows the general setting. */
+function LookSelect({ id, label, value, options, disabled, onChange }: { id: string; label: string; value: string | null; options: readonly { value: string; label: string }[]; disabled: boolean; onChange: (value: string | null) => void }) {
+  return <div className="flex items-center gap-2"><Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+    <select id={id} className={selectClass} value={value ?? ''} disabled={disabled} onChange={event => onChange(event.target.value || null)}>
+      <option value="">Ikuti pengaturan umum</option>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select></div>
+}
 
 export default function ScreensPage() {
   const [params] = useSearchParams()
@@ -46,6 +56,9 @@ export default function ScreensPage() {
     if (renaming && await run(() => request(`${SCREENS}/${renaming.id}`, 'PATCH', { name: renaming.name }), 'Nama layar diubah.')) setRenaming(null)
   }
 
+  const setLook = (screen: Screen, change: { template?: string | null; palette?: string | null }) =>
+    void run(() => request(`${SCREENS}/${screen.id}`, 'PATCH', { look: { ...screen.look, ...change } }), `Tampilan "${screen.name}" diubah.`)
+
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Layar</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Buka <code>/tv</code> di TV masjid. TV menampilkan kode 6 angka dan kode QR; pindai QR dengan HP ini atau ketik kodenya di bawah.</p></div>
@@ -64,7 +77,7 @@ export default function ScreensPage() {
     </Card>
 
     <Card>
-      <CardHeader><CardTitle>Daftar layar</CardTitle><CardDescription>Layar yang dicabut tetap menampilkan konten terakhirnya, lalu menampilkan kode baru untuk dipasangkan lagi.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Daftar layar</CardTitle><CardDescription>Semua TV mengikuti <Link className="underline" to="/admin/mizwala/tampilan">Tampilan layar</Link>, kecuali yang template atau warnanya dipilih sendiri di sini. Layar yang dicabut tetap menampilkan konten terakhirnya, lalu menampilkan kode baru untuk dipasangkan lagi.</CardDescription></CardHeader>
       <CardContent>
         {error ? <p role="alert" className="text-sm text-destructive">{message(error)}</p> : !data ? <p role="status" className="text-sm text-muted-foreground">Memuat…</p> :
           <ul className="divide-y rounded-md border">{data.screens.length ? data.screens.map(screen => {
@@ -79,6 +92,10 @@ export default function ScreensPage() {
                       {screen.revoked ? <Badge variant="outline">Dicabut</Badge> : live ? <Badge>Online</Badge> : <Badge variant="secondary">Offline</Badge>}
                       {!screen.revoked && screen.lastSeenAt && <Badge variant="outline">{screen.upToDate ? 'Konten terbaru' : 'Konten lama'}</Badge>}</div>
                     <p className="text-xs text-muted-foreground">{[seen(screen, now), screen.storageFree !== null ? gigabytes(screen.storageFree) : null, screen.appVersion].filter(Boolean).join(' · ')}</p>
+                    {!screen.revoked && <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
+                      <LookSelect id={`template-${screen.id}`} label="Template" value={screen.look.template} options={TEMPLATES} disabled={busy} onChange={template => setLook(screen, { template })} />
+                      <LookSelect id={`palette-${screen.id}`} label="Warna" value={screen.look.palette} options={PALETTES} disabled={busy} onChange={palette => setLook(screen, { palette })} />
+                    </div>}
                   </div>}
               {renaming?.id !== screen.id && <div className="flex gap-1">{screen.revoked
                 ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => request(`${SCREENS}/${screen.id}`, 'DELETE'), 'Layar dihapus dari daftar.')}>Hapus</Button>

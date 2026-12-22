@@ -1,6 +1,7 @@
 // Mizwala's settings (docs/mizwala/SPEC.md). All public: the TV page reads them embedded in the page, and a mosque's
 // location and prayer settings are no secret. Pure: no React, Hono, database, or astronomy imports.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { DEFAULT_PALETTE, DEFAULT_TEMPLATE, PALETTES, TEMPLATES } from './lib/look'
 import { METHODS } from './lib/methods'
 
 const correction = (name: string) => ({
@@ -14,7 +15,7 @@ const count = (section: string, label: string, fallback: number, min: number, ma
 const declaration = defineSettings({
   sections: [
     { id: 'sholat', title: 'Waktu sholat', description: 'Lokasi masjid dan cara menghitung jadwal. Dihitung di TV, jadi tetap jalan tanpa internet.', order: 20 },
-    { id: 'tampilan', title: 'Tampilan TV', description: 'Tata letak, warna, dan ukuran huruf layar TV.', order: 21 },
+    { id: 'tampilan', title: 'Tampilan TV', description: 'Template, warna, dan ukuran huruf layar TV. Berlaku untuk semua TV; tampilan satu TV bisa dibedakan di halaman Layar.', order: 21 },
     { id: 'media', title: 'Media', description: 'Gambar, video, dan audio untuk slide.', order: 23 },
     { id: 'fase', title: 'Fase ibadah', description: 'Layar berganti sendiri menjelang adzan, saat adzan, menjelang iqomah, dan saat sholat.', order: 22, toggle: 'mizwala.phasesOn' },
     { id: 'tidur', title: 'Jadwal tidur layar', description: 'Pada jam tertentu layar menjadi gelap dengan jam kecil, supaya panel TV awet. Layar bangun sendiri menjelang tiap waktu sholat. TV tidak dimatikan.', order: 24, toggle: 'mizwala.sleepOn' },
@@ -23,6 +24,9 @@ const declaration = defineSettings({
   settings: {
     'mizwala.address': {
       section: 'site', type: 'text', label: 'Alamat masjid', description: 'Tampil di bawah nama masjid pada layar TV.', default: '', maxLength: 120, public: true,
+    },
+    'mizwala.shortName': {
+      section: 'site', type: 'text', label: 'Nama singkat untuk TV', description: 'Boleh kosong. Kalau diisi, layar TV memakai nama ini. Nama yang panjang bergeser perlahan di TV.', default: '', maxLength: 40, public: true,
     },
     'mizwala.latitude': {
       section: 'sholat', type: 'number', label: 'Lintang (latitude)', description: 'Contoh Jakarta: -6.1754. Isi lewat halaman Waktu sholat (tombol GPS).', default: -6.1754, min: -90, max: 90, public: true,
@@ -50,15 +54,15 @@ const declaration = defineSettings({
     'mizwala.hijriCorrection': {
       section: 'sholat', type: 'number', label: 'Koreksi tanggal Hijriah (hari)', description: 'Geser semua tanggal Hijriah. Awal bulan hasil sidang isbat diatur di halaman Waktu sholat.', default: 0, min: -2, max: 2, integer: true, public: true,
     },
-    'mizwala.layout': {
-      section: 'tampilan', type: 'select', label: 'Tata letak', default: 'sidebar', public: true,
-      options: [{ value: 'sidebar', label: 'Mendatar, jadwal di samping' }, { value: 'bottom', label: 'Mendatar, jadwal di bawah' }, { value: 'portrait', label: 'Tegak (TV diputar)' }],
+    'mizwala.template': {
+      section: 'tampilan', type: 'select', label: 'Template', description: 'Bentuk mendatar atau tegak mengikuti posisi TV.', default: DEFAULT_TEMPLATE, public: true,
+      options: TEMPLATES.map(({ value, label }) => ({ value, label })),
     },
     'mizwala.palette': {
-      section: 'tampilan', type: 'select', label: 'Warna', default: 'zaitun', public: true,
-      options: [{ value: 'zaitun', label: 'Hijau zaitun dan emas' }, { value: 'malam', label: 'Biru malam' }, { value: 'pasir', label: 'Terang (pasir)' }],
+      section: 'tampilan', type: 'select', label: 'Warna', default: DEFAULT_PALETTE, public: true,
+      options: PALETTES.map(({ value, label }) => ({ value, label })),
     },
-    'mizwala.textScale': count('tampilan', 'Ukuran huruf (%)', 100, 80, 140, 'Perbesar kalau tulisan kurang terbaca dari shaf belakang.'),
+    'mizwala.textScale': count('tampilan', 'Ukuran huruf slide dan teks berjalan (%)', 100, 80, 140, 'Jam, hitung mundur, dan jadwal sholat sudah memenuhi layar, jadi tidak ikut berubah.'),
     'mizwala.showLogo': { section: 'tampilan', type: 'boolean', label: 'Tampilkan logo', description: 'Logo diunggah di halaman Logo & aplikasi.', default: true, public: true },
     'mizwala.fridaySlide': { section: 'tampilan', type: 'boolean', label: 'Slide petugas Jumat otomatis', description: 'Dari Maghrib hari Kamis sampai Dzuhur hari Jumat, bila petugas Jumat sudah diisi.', default: true, public: true },
     'mizwala.tickerSpeed': {

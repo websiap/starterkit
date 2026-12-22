@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Tampilan: layout, palette, text scale, logo (settings section `tampilan`), and the running text rows.
+// Tampilan: template, palette, text scale, logo (settings section `tampilan`), and the running text rows.
 import { useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -12,7 +12,9 @@ import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
 import { TICKER_LABEL_MAX, TICKER_TEXT_MAX, type TickerRow } from '../contract'
 import { SHORTCODES } from '../lib/ticker'
-import SectionForm from './SectionForm'
+import type { ScreenSlide } from '../lib/slides'
+import SectionForm, { type CustomField } from './SectionForm'
+import { PaletteField, TemplateField } from './LookFields'
 import TvPreview from './TvPreview'
 
 const TICKER = '/api/admin/mizwala/ticker'
@@ -71,13 +73,19 @@ function TickerCard() {
 export default function DisplayPage() {
   const [values, setValues] = useState<Record<string, unknown> | null>(null)
   const rows = useQuery<{ rows: TickerRow[] }>({ queryKey: [TICKER] }).data?.rows
+  const saved = useQuery<{ slides: (ScreenSlide & { enabled: boolean })[] }>({ queryKey: ['/api/admin/mizwala/slides'] }).data?.slides
+  const slides = useMemo(() => (saved ?? []).filter(slide => slide.enabled), [saved])
   const ticker = useMemo(() => (rows ?? []).filter(row => row.enabled).map(({ label, text }) => ({ label, text })), [rows])
+  const fields: Record<string, CustomField> = {
+    'mizwala.template': field => <TemplateField {...field} settings={values} ticker={ticker} slides={slides} />,
+    'mizwala.palette': field => <PaletteField {...field} />,
+  }
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Tampilan layar</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Atur tampilan layar TV. Nama dan alamat masjid ada di <Link className="underline" to="/admin/settings">Pengaturan umum</Link>, logo di <Link className="underline" to="/admin/brand">Logo &amp; aplikasi</Link>.</p></div>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Tampilan umum semua TV. Untuk membedakan satu TV, pilih template atau warnanya di <Link className="underline" to="/admin/mizwala/layar">Layar</Link>. Nama dan alamat masjid ada di <Link className="underline" to="/admin/settings">Pengaturan umum</Link>, logo di <Link className="underline" to="/admin/brand">Logo &amp; aplikasi</Link>.</p></div>
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,42%)]">
-      <div className="space-y-6"><SectionForm sectionId="tampilan" onValues={setValues} /><TickerCard /><SectionForm sectionId="tidur" /></div>
-      <TvPreview settings={values} ticker={ticker} />
+      <div className="space-y-6"><SectionForm sectionId="tampilan" fields={fields} onValues={setValues} /><TickerCard /><SectionForm sectionId="tidur" /></div>
+      <TvPreview settings={values} ticker={ticker} slides={slides} />
     </div>
   </div>
 }

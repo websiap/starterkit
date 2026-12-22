@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PHASES, phaseAt, type PhaseSettings } from './lib/phases'
+import { DEFAULT_PHASES, iqomahMinute, nearPrayer, phaseAt, type PhaseSettings } from './lib/phases'
 import type { DayTimes } from './lib/prayer'
 
 // Jakarta, 12 December 2026 (KEMENAG, ihtiyat 2): see prayer.test.ts.
@@ -38,5 +38,28 @@ describe('worship phases', () => {
     expect([phase('04:08', false, settings), phase('04:13', false, settings), phase('04:22', false, settings), phase('04:23', false, settings)])
       .toEqual(['normal', 'sholat:subuh', 'sholat:subuh', 'normal'])
     expect(phase('18:03', false, { ...DEFAULT_PHASES, on: false })).toBe('normal')
+  })
+})
+
+describe('iqomah time (TC-06)', () => {
+  const settings = (changes: Partial<PhaseSettings> = {}) => ({ ...DEFAULT_PHASES, ...changes })
+
+  it('is the adzan plus the wait, rounded up to a whole minute', () => {
+    expect(iqomahMinute(TIMES, 'maghrib', false, settings())).toBe(TIMES.maghrib + 4 + 5)
+    expect(iqomahMinute(TIMES, 'maghrib', false, settings({ adzanSec: { maghrib: 190 } }))).toBe(TIMES.maghrib + 4 + 5)
+    expect(iqomahMinute(TIMES, 'dzuhur', false, settings())).toBe(TIMES.dzuhur + 4 + 8)
+  })
+
+  it('is absent without phases, without a wait, and on Friday Dzuhur', () => {
+    expect(iqomahMinute(TIMES, 'maghrib', false, settings({ on: false }))).toBeNull()
+    expect(iqomahMinute(TIMES, 'maghrib', false, settings({ iqomahMin: { ...DEFAULT_PHASES.iqomahMin, maghrib: 0 } }))).toBeNull()
+    expect(iqomahMinute(TIMES, 'dzuhur', true, settings())).toBeNull()
+    expect(iqomahMinute(TIMES, 'ashar', true, settings())).toBe(TIMES.ashar + 4 + 8)
+  })
+})
+
+describe('the last minutes before a prayer (TC-07)', () => {
+  it('starts 15 minutes before it', () => {
+    expect([16 * 60, 15 * 60 + 1, 15 * 60, 60].map(nearPrayer)).toEqual([false, false, true, true])
   })
 })

@@ -9,6 +9,7 @@ import { screenSlides } from './media'
 import { screenInfo } from './info'
 import { screenAudio } from './audio'
 import { audioMediaIds } from './lib/audio'
+import type { Look } from './lib/look'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { error: string; status: 400 | 401 | 404 | 429 }
@@ -56,7 +57,8 @@ export function requestPairing(storage: Storage, tokenHash: string, clientKey: s
   })
 }
 
-type ScreenRow = { id: number; name: string; created_at: string; last_seen_at: string | null; revoked_at: string | null; applied_version: string | null; storage_free: number | null; app_version: string | null }
+type ScreenRow = { id: number; name: string; created_at: string; last_seen_at: string | null; revoked_at: string | null; applied_version: string | null; storage_free: number | null; app_version: string | null; template: Look['template']; palette: Look['palette'] }
+const lookOf = ({ template, palette }: ScreenRow): Look => ({ template, palette })
 
 export const activeScreen = (sql: SqlStorage, tokenHash: string) => HASH.test(tokenHash)
   ? sql.exec<ScreenRow>('SELECT * FROM mizwala_screens WHERE token_hash = ? AND revoked_at IS NULL', tokenHash).toArray()[0]
@@ -85,6 +87,11 @@ export function renameScreen(sql: SqlStorage, id: number, name: string): { id: n
   return sql.exec<{ id: number }>('UPDATE mizwala_screens SET name = ? WHERE id = ? RETURNING id', name, id).toArray()[0] ?? null
 }
 
+/** A TV's own template and palette (null: the general ones). It is part of that TV's snapshot. */
+export function setScreenLook(sql: SqlStorage, id: number, look: Look): { id: number } | null {
+  return sql.exec<{ id: number }>('UPDATE mizwala_screens SET template = ?, palette = ? WHERE id = ? RETURNING id', look.template, look.palette, id).toArray()[0] ?? null
+}
+
 /** Revokes a screen (its socket is closed by `notify`). Revoking twice keeps the first time. */
 export function revokeScreen(sql: SqlStorage, id: number): { id: number } | null {
   return sql.exec<{ id: number }>('UPDATE mizwala_screens SET revoked_at = coalesce(revoked_at, ?) WHERE id = ? RETURNING id', now(), id).toArray()[0] ?? null
@@ -95,8 +102,8 @@ export function deleteScreen(sql: SqlStorage, id: number): { id: number } | null
   return sql.exec<{ id: number }>('DELETE FROM mizwala_screens WHERE id = ? AND revoked_at IS NOT NULL RETURNING id', id).toArray()[0] ?? null
 }
 
-/** The content every screen shows. Pure reads; the order of every list is fixed so equal content hashes equally. */
-export function snapshot(sql: SqlStorage): Snapshot {
+/** The content every screen shows, before its own look. Pure reads; the order of every list is fixed so equal content hashes equally. */
+export function snapshot(sql: SqlStorage): Omit<Snapshot, 'look'> {
   const { monthStarts, agenda } = calendar(sql)
   const info = screenInfo(sql)
   const audio = screenAudio(sql)
@@ -109,18 +116,23 @@ export function snapshot(sql: SqlStorage): Snapshot {
   }
 }
 
-export async function snapshotVersion(sql: SqlStorage): Promise<{ body: string; etag: string }> {
-  const body = JSON.stringify(snapshot(sql))
+async function versionOf(content: Omit<Snapshot, 'look'>, look: Look): Promise<{ body: string; etag: string }> {
+  const body = JSON.stringify({ ...content, look } satisfies Snapshot)
   return { body, etag: `"${await sha256Hex(body)}"` }
 }
 
 export async function listScreens(sql: SqlStorage): Promise<{ screens: Screen[] }> {
   const rows = sql.exec<ScreenRow>('SELECT * FROM mizwala_screens ORDER BY revoked_at IS NOT NULL, name COLLATE NOCASE, id').toArray()
-  const { etag } = await snapshotVersion(sql)
+  const content = snapshot(sql)
+  const etags = new Map<string, string>() // one version per look in use
+  for (const row of rows) {
+    const key = JSON.stringify(lookOf(row))
+    if (!etags.has(key)) etags.set(key, (await versionOf(content, lookOf(row))).etag)
+  }
   return {
     screens: rows.map(row => ({
       id: row.id, name: row.name, createdAt: row.created_at, lastSeenAt: row.last_seen_at, revoked: row.revoked_at !== null,
-      upToDate: row.applied_version === etag, storageFree: row.storage_free, appVersion: row.app_version,
+      upToDate: row.applied_version === etags.get(JSON.stringify(lookOf(row))), storageFree: row.storage_free, appVersion: row.app_version, look: lookOf(row),
     })),
   }
 }
@@ -137,7 +149,7 @@ export async function screenSnapshot(sql: SqlStorage, tokenHash: string, report:
     sql.exec('UPDATE mizwala_screens SET last_seen_at = ?, applied_version = ?, storage_free = ?, app_version = ? WHERE id = ?',
       now(), report.applied, report.storageFree, report.appVersion, screen.id)
   }
-  return snapshotVersion(sql)
+  return versionOf(snapshot(sql), lookOf(screen))
 }
 
 // Sockets: a paired TV holds one to hear "changed". The runtime answers "ping" with "pong" itself (set in `init`).

@@ -1,6 +1,7 @@
 // Shapes shared by the admin page and the server, and the input parsers. Pure: no React, Hono, or database imports.
 import { OBLIGATORY, parseIsoDate, type Obligatory } from './lib/prayer'
 import type { MonthStart } from './lib/hijri'
+import type { Look } from './lib/look'
 import type { ScheduleRow } from './lib/schedule-csv'
 import { canonicalMime, MEDIA_NAME_MAX, MEDIA_TYPES, type MediaKind } from './lib/media'
 import { OFFICER_PRAYERS, type BookSummary, type DailyOfficer, type FridayOfficers, type Kajian, type Quote, type ScreenInfo } from './lib/info'
@@ -49,6 +50,7 @@ export type Screen = {
   upToDate: boolean
   storageFree: number | null
   appVersion: string | null
+  look: Look
 }
 /** What the TV learns from `GET /api/tv/state`. A revoked or unknown screen is `new`. */
 export type ScreenState = { status: 'new' } | { status: 'pending'; code: string; expiresAt: string } | { status: 'paired'; name: string }
@@ -66,6 +68,8 @@ export type Snapshot = {
   info: ScreenInfo
   /** Adzan files and playlists (phase 7). Missing in snapshots stored by older builds. */
   audio: ScreenAudio
+  /** This TV's own template and palette. Missing in snapshots stored by older builds. */
+  look?: Look
 }
 /** `durationS`: an audio or video file's length, measured in the admin's browser at upload; null when unknown. */
 export type ManifestItem = { id: string; kind: MediaKind; mime: string; size: number; durationS: number | null }

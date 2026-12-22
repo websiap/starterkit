@@ -31,9 +31,9 @@ describe('running text shortcodes', () => {
 
 describe('display settings', () => {
   it('falls back to the defaults for missing or out-of-range values', () => {
-    expect(displayConfig({})).toMatchObject({ layout: 'sidebar', palette: 'zaitun', textScale: 100, showLogo: true, tickerSeconds: 10, phases: DEFAULT_PHASES, sholatScreen: 'clock', beep: false })
-    const custom = displayConfig({ 'mizwala.layout': 'portrait', 'mizwala.textScale': 300, 'mizwala.iqomahMaghrib': 3, 'mizwala.phasesOn': false, 'mizwala.tickerSpeed': 'fast' })
-    expect(custom).toMatchObject({ layout: 'portrait', textScale: 100, tickerSeconds: 7, phases: { on: false, iqomahMin: { maghrib: 3, subuh: 10 } } })
+    expect(displayConfig({})).toMatchObject({ template: 'mozaik', palette: 'pelangi', textScale: 100, showLogo: true, tickerSeconds: 10, phases: DEFAULT_PHASES, sholatScreen: 'clock', beep: false })
+    const custom = displayConfig({ 'mizwala.template': 'panggung', 'mizwala.textScale': 300, 'mizwala.iqomahMaghrib': 3, 'mizwala.phasesOn': false, 'mizwala.tickerSpeed': 'fast' })
+    expect(custom).toMatchObject({ template: 'panggung', textScale: 100, tickerSeconds: 7, phases: { on: false, iqomahMin: { maghrib: 3, subuh: 10 } } })
   })
 
   it('saves through the settings API with range checks', async () => {
@@ -42,7 +42,7 @@ describe('display settings', () => {
     const refused = await save('fase', { 'mizwala.adzanMin': 0, 'mizwala.iqomahIsya': 31 })
     expect(refused.status).toBe(422)
     expect(Object.keys((await refused.json<{ errors: Record<string, string> }>()).errors).sort()).toEqual(['mizwala.adzanMin', 'mizwala.iqomahIsya'])
-    expect((await save('tampilan', { 'mizwala.layout': 'bottom', 'mizwala.palette': 'malam', 'mizwala.textScale': 120 })).status).toBe(200)
+    expect((await save('tampilan', { 'mizwala.template': 'fokus', 'mizwala.palette': 'malam', 'mizwala.textScale': 120 })).status).toBe(200)
     expect((await save('fase', { 'mizwala.iqomahMaghrib': 7, 'mizwala.sholatScreen': 'black' })).status).toBe(200)
   })
 })

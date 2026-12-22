@@ -3,20 +3,22 @@
 ## Status
 
 - Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.2.0`** (commit `dd5125ee9`, phases 1–9); after it only merges of `main` (up to `19f371892`).
-- **On the branch since v0.2.0 (2026-12-22):** the imam's name on the iqomah screen (`tv/entry.tsx`, `tv/style.ts`), and SPEC, PLAN, and this file brought in line with the code. Not in a release.
+- **On the branch since v0.2.0 (2026-12-22), not in a release:** the imam's name on the iqomah screen (pushed), and **phase 11, display templates: built and checked in a browser**. Only the real-TV check (TC-10) is open. Existing mosques keep their look through migration `mizwala_0008_templates`; new ones start with Mozaik and Pelangi.
 - Phases 2–9 are done and checked in a browser (PLAN.md), except phase 9's open decision on media export (spec question 3). **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
 - On the Mac, the user sometimes runs `dev` on port 5176 in this worktree: check before starting another server, and never start `preview` at the same time.
 - Local data on the Mac has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
 
 ## Next
 
-0. Display templates (PLAN phase 11): SPEC and steps are written, prototype in `prototypes/`; no app code yet. Ask about SPEC decisions 5 to 7 and open question 5, then start with the pure rules.
+0. Phase 11: look at the four templates on the real TV from 5 to 10 m.
 0. Ask the user about media export alongside the SQL backup in v1 (spec question 3; the agent suggests leaving it out), and which parts marked **not built** in SPEC they want. Then the real-TV test, and phase 10 (APK) if the kiosk browser falls short. Commits, pushes, and tags only on request.
 1. Real TV: get it to the app over HTTPS (service workers need a secure origin): a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's account (`bun run deploy` creates the R2 bucket). Never without asking.
 2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline; sleep for the current hour then waking before a prayer; Uji di TV → Tarawih.
 3. Record the results in PLAN.md's Log and answer spec questions 1 and 2.
 
 ## Good to know
+
+- TV code since phase 11: `tv/entry.tsx` (what to show), `tv/screen.ts` (clock, sync, pairing, preview messages), `tv/templates.tsx`, `tv/slides.tsx` (rotation, slide types, fit to size), `tv/style.ts`, `tv/palettes.ts`. Template and palette lists: `lib/look.ts`. To see a moment in the preview tab, post `{ type: 'mizwala-preview', settings, slides, ticker, info, phase, near }`.
 
 - Through ngrok: `bun run build && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ngrok-free.app bunx vite preview --port 4317 --strictPort`, then `ngrok http 4317`. Desktop Chrome passed this way (PLAN.md Log).
 - The guide is at `/panduan` (public). Its kiosk steps use generic names: fill in the real menu names after the real-TV test.

@@ -8,6 +8,7 @@ import * as seasonal from './seasonal'
 import type { AudioScheduleInput, BookInput, KajianInput, LineInput, QuoteInput, QurbanInput, SlideInput } from './contract'
 import type { RamadhanNames } from './lib/seasonal'
 import type { DailyOfficer, FridayOfficers } from './lib/info'
+import type { Look } from './lib/look'
 import type { AdzanAudio } from './lib/audio'
 import type { MediaKind } from './lib/media'
 import type { ScreenReport } from './contract'
@@ -20,7 +21,7 @@ const changesScreens = (method: string) => (method.startsWith('mizwala') && !QUI
 // Mizwala, the mosque TV display (docs/mizwala/SPEC.md).
 const plugin = definePlugin({
   name: 'mizwala',
-  after: ['auth'],
+  after: ['auth', 'settings'], // mizwala_0008 writes the settings table
   migrations: [
     {
       name: 'mizwala_0001_calendar',
@@ -244,6 +245,20 @@ const plugin = definePlugin({
   ALTER TABLE mizwala_slides_new RENAME TO mizwala_slides;
   CREATE INDEX mizwala_slides_media ON mizwala_slides(media_id);`,
     },
+    {
+      // Templates replace the layouts. A TV may have its own look (null: the general one). A mosque that already has a
+      // screen keeps what it looks like today; the others get the new defaults.
+      name: 'mizwala_0008_templates',
+      sql: `ALTER TABLE mizwala_screens ADD COLUMN template TEXT;
+  ALTER TABLE mizwala_screens ADD COLUMN palette TEXT;
+  INSERT INTO settings (key, value, updated_at)
+    SELECT 'mizwala.template', CASE WHEN EXISTS (SELECT 1 FROM settings WHERE key = 'mizwala.layout' AND value = '"bottom"') THEN '"panggung"' ELSE '"klasik"' END, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE EXISTS (SELECT 1 FROM mizwala_screens);
+  INSERT INTO settings (key, value, updated_at)
+    SELECT 'mizwala.palette', '"zaitun"', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE EXISTS (SELECT 1 FROM mizwala_screens) AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'mizwala.palette');
+  DELETE FROM settings WHERE key = 'mizwala.layout';`,
+    },
   ],
   rowlessTables: ['mizwala_pairings'],
   rpc: {
@@ -260,6 +275,7 @@ const plugin = definePlugin({
     mizwalaScreens: read(({ sql }: RpcContext) => screens.listScreens(sql)),
     mizwalaApproveScreen: write(({ sql }: RpcContext, input: { code: string; name: string }) => screens.approveScreen(sql, input)),
     mizwalaRenameScreen: write(({ sql }: RpcContext, id: number, name: string) => screens.renameScreen(sql, id, name)),
+    mizwalaSetScreenLook: write(({ sql }: RpcContext, id: number, look: Look) => screens.setScreenLook(sql, id, look)),
     mizwalaRevokeScreen: write(({ sql }: RpcContext, id: number) => screens.revokeScreen(sql, id)),
     mizwalaDeleteScreen: write(({ sql }: RpcContext, id: number) => screens.deleteScreen(sql, id)),
     mizwalaTicker: read(({ sql }: RpcContext) => mizwala.ticker(sql)),

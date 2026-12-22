@@ -84,3 +84,21 @@ export function monthStartProblem(start: MonthStart, globalCorrectionDays = 0): 
 
 export const hijriLabel = (date: HijriDate) => `${date.day} ${HIJRI_MONTHS[date.month - 1]} ${date.year} H`
 export const holidayOn = (date: HijriDate) => HOLIDAYS.find(holiday => holiday.month === date.month && holiday.day === date.day)?.name ?? null
+
+const BIG_DAYS = [{ month: 9, day: 1, name: 'Ramadhan' }, { month: 10, day: 1, name: 'Idul Fitri' }, { month: 12, day: 10, name: 'Idul Adha' }]
+const BIG_DAY_WITHIN = 60
+
+/**
+ * The next big day within 60 days, not today, by the same calendar as `hijriDate`. It is the first date that reaches
+ * the day, since after a declared month the calculation may skip a day number.
+ */
+export function nextBigDay(date: MosqueDate, globalCorrectionDays = 0, starts: MonthStart[] = []): { name: string; days: number } | null {
+  const reached = (at: HijriDate) => BIG_DAYS.find(big => at.month === big.month && at.day >= big.day)
+  let before = reached(hijriDate(date, globalCorrectionDays, starts))
+  for (let days = 1; days <= BIG_DAY_WITHIN; days++) {
+    const now = reached(hijriDate(addDays(date, days), globalCorrectionDays, starts))
+    if (now && now !== before) return { name: now.name, days }
+    before = now
+  }
+  return null
+}

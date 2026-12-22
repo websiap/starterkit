@@ -33,7 +33,7 @@ export function Guide({ origin }: { origin: string }) {
           <li>Alamat layar: <code>{tv}</code>. Harus <b>https</b>: tanpa itu TV tidak bisa menyimpan isi untuk dipakai tanpa internet.</li>
           <li>Ruang kosong: semua gambar, video, dan audio diunduh ke tiap TV. Lihat ruang kosong tiap TV di menu <b>Layar</b>, lalu sesuaikan <b>Batas ruang media</b> di Pengaturan umum → Media dengan TV yang paling kecil.</li>
           <li>Video: MP4 (H.264). Ukuran yang lebih kecil lebih cepat sampai ke semua TV.</li>
-          <li>Layar boleh dipasang tegak: pilih tata letak "Tegak" di <b>Tampilan layar</b>.</li>
+          <li>Layar boleh dipasang tegak: susunannya mengikuti posisi TV. Template dan warna dipilih di <b>Tampilan layar</b>, dan bisa dibedakan per TV di <b>Layar</b>.</li>
         </ul>
       </Section>
 

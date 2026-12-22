@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hijriDate, hijriLabel, holidayOn, monthStartProblem, tabularStart } from './lib/hijri'
+import { hijriDate, hijriLabel, holidayOn, monthStartProblem, nextBigDay, tabularStart } from './lib/hijri'
 
 const d = (year: number, month: number, day: number) => ({ year, month, day })
 
@@ -51,5 +51,29 @@ describe('Hijri date', () => {
   it('names the holidays', () => {
     expect(holidayOn({ year: 1448, month: 10, day: 1 })).toBe('Idul Fitri')
     expect(holidayOn({ year: 1448, month: 10, day: 2 })).toBeNull()
+  })
+})
+
+describe('the next big day (TC-08)', () => {
+  it('counts the days to Ramadhan, Idul Fitri, and Idul Adha, at most 60', () => {
+    expect(nextBigDay(d(2026, 12, 22))).toEqual({ name: 'Ramadhan', days: 48 }) // 2027-02-08 in the table
+    expect(nextBigDay(d(2026, 12, 9))).toBeNull() // 61 days
+    expect(nextBigDay(d(2026, 12, 10))).toEqual({ name: 'Ramadhan', days: 60 })
+    expect(nextBigDay(d(2027, 2, 8))).toEqual({ name: 'Idul Fitri', days: 30 })
+    expect(nextBigDay(d(2027, 5, 10))?.name).toBe('Idul Adha')
+  })
+
+  it('follows a declared month start, also one that leaves the calculation a day behind', () => {
+    const starts = [{ year: 1448, month: 9, start: '2027-02-09' }]
+    expect(nextBigDay(d(2026, 12, 22), 0, starts)).toEqual({ name: 'Ramadhan', days: 49 })
+    expect(nextBigDay(d(2027, 2, 9), 0, starts)).toEqual({ name: 'Idul Fitri', days: 30 })
+    expect(nextBigDay(d(2026, 12, 22), 1)).toEqual({ name: 'Ramadhan', days: 47 })
+  })
+
+  it('does not count a day that has begun, and starts again in the next Hijri year', () => {
+    expect(nextBigDay(d(2027, 5, 16))).toEqual({ name: 'Idul Adha', days: 1 })
+    expect(nextBigDay(d(2027, 5, 17))).toBeNull() // 10 Zulhijah 1448
+    expect(nextBigDay(d(2027, 6, 10))).toBeNull() // 1449 has begun, Ramadhan is months away
+    expect(nextBigDay(d(2028, 1, 20))?.name).toBe('Ramadhan')
   })
 })

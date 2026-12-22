@@ -120,15 +120,19 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] Look at similar products (jamsholat.tv, ittaqo.com, masaj.id, Masjidbox, MAWAQIT). Their prayer times are about twice as tall as ours; most share one frame (photo, prayer bar, running text) with a small countdown.
 - [x] Prototype: `prototypes/index.html` (picker, distance simulator) and `prototypes/tv.html` (full screen, driven by a TV remote). Four templates, seven palettes (three colourful ones, where each prayer has its own colour and the screen follows the next prayer), both orientations, every phase; iqomah time under each prayer, days to Ramadhan, a larger countdown in the last 15 minutes, a small shift every minute against burn-in. A long mosque name keeps its size and glides to its end and back, with rests (user's request).
 - [x] The user keeps the three colourful palettes: Pelangi, Ceria, Langit.
-- [x] The user's choices are in SPEC; decisions 5 to 7 there are proposals.
-- [ ] Pure rules first, with tests: iqomah times, the 15-minute rule, the next big day, template and palette lists (TC-06 to TC-08).
-- [ ] Settings `mizwala.template` and the wider `mizwala.palette`; migration `mizwala_0008_templates`: `template` and `palette` on `mizwala_screens`, and the old look kept where a screen exists (TC-04). `mizwala.layout` goes away.
-- [ ] Look per TV: `screens.ts` puts it in that screen's snapshot. The version is then per look, so `listScreens` compares each TV with its own (TC-01, TC-02, TC-03, TC-05).
-- [ ] TV: `tv/entry.tsx` split into data and one component per template; styles per template; every slide type, the syuruq banner, tarawih, sleep, pairing badge, and test badge in each.
-- [ ] Admin: template cards with live previews and palettes on Tampilan (landscape or portrait preview); the look per TV on Layar; a note for Fokus on Slide; the guide.
-- [ ] Browser check of every combination (TC-09), then the real TV (TC-10).
+- [x] The user's choices are in SPEC, all approved (decisions 1 to 9).
+- [x] Pure rules first, with tests: iqomah times, the 15-minute rule, the next big day, template and palette lists (TC-06 to TC-08).
+- [x] Settings `mizwala.template` and the wider `mizwala.palette`; migration `mizwala_0008_templates`: `template` and `palette` on `mizwala_screens`, and the old look kept where a screen exists (TC-04). `mizwala.layout` goes away.
+- [x] Look per TV: `screens.ts` puts it in that screen's snapshot. The version is then per look, so `listScreens` compares each TV with its own (TC-01, TC-02, TC-03, TC-05).
+- [x] TV: `tv/entry.tsx` split into data and one component per template; styles per template; every slide type, the syuruq banner, tarawih, sleep, pairing badge, and test badge in each.
+- [x] Admin: template cards with live previews and palettes on Tampilan (landscape or portrait preview); the look per TV on Layar; a note for Fokus on Slide; the guide.
+- [x] Browser check (TC-09), automated in headless Chromium on `/tv?preview`: 510 combinations of template, palette, orientation, time, phase, slide type (full cash book, qurban, kajian, long text), text scale, and long names, plus 120 with images, a poster, and a logo. No clipped or overlapping text, prayer times at least 4u, contrast at least 4.5:1.
+- [x] Real flow on a build (`vite preview`): two TVs paired; a look chosen on Layar reached its TV in 0.1 s; the general look changed only the other TV; both "Konten terbaru"; with the server stopped both reloaded into their own look with "Offline · konten tersimpan". Test screens and settings removed.
+- [ ] The real TV from 5 to 10 m (TC-10).
 
 ## Log
+
+- 2026-12-22: Phase 11 built. The migration writes the settings table, so the plugin now runs after `settings`. `tv/entry.tsx` works out what to show and hands one `View` to `tv/templates.tsx`; sync and pairing moved unchanged to `tv/screen.ts`. The slide rotation lives above the templates (`useSlides`), since a full-screen slide replaces the template and must not restart it. Slides stop (not only hide) in the last 15 minutes and during phases, which also frees the video decoder. A qurban slide shows three animals a page (six when full screen). The admin preview keeps slides playing near a prayer unless "Mendekati adzan" is chosen.
 
 - 2026-12-22: Phase 11 specified from the user's review of the prototype. A look per TV is part of that TV's snapshot rather than a second request, so it switches with the content and works offline.
 

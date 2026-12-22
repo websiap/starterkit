@@ -19,8 +19,11 @@ type Key = keyof typeof registry.settings
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isSecret = (state: SettingsMap[string]): state is SecretState => 'secret' in state
 
-/** `onValues` gets every non-secret setting as it would be after saving (unsaved edits included), for a live preview. */
-export default function SectionForm({ sectionId, footer, onValues }: { sectionId: string; footer?: React.ReactNode; onValues?: (values: Record<string, unknown>) => void }) {
+/** A setting drawn by the page itself instead of the starter's field. */
+export type CustomField = (field: { value: unknown; error?: string; onChange: (value: unknown) => void }) => React.ReactNode
+
+/** `fields`: settings with a control of their own, by key. `onValues` gets every non-secret setting as it would be after saving (unsaved edits included), for a live preview. */
+export default function SectionForm({ sectionId, footer, fields, onValues }: { sectionId: string; footer?: React.ReactNode; fields?: Record<string, CustomField>; onValues?: (values: Record<string, unknown>) => void }) {
   const { data, error } = useQuery<Listing>({ queryKey: [ENDPOINT] })
   const section = registry.sections.find(item => item.id === sectionId)!
   const [edits, setEdits] = useState<Record<string, unknown>>({})
@@ -93,8 +96,11 @@ export default function SectionForm({ sectionId, footer, onValues }: { sectionId
         const pendingReset = edits[key] === null
         const value = pendingReset ? definition.default : edited ? edits[key] : state.value
         const isDefault = edited ? pendingReset || same(edits[key], definition.default) : state.isDefault
+        const onChange = (next: unknown) => setEdit(key, same(next, state.value) ? undefined : next)
+        const custom = fields?.[key]
+        if (custom) return <div key={key} className="md:col-span-2">{custom({ value, error: errorOf(key), onChange })}</div>
         return <SettingField key={key} id={`setting-${key.replace('.', '-')}`} definition={definition} state={state as SettingState} value={value} isDefault={isDefault} edited={edited} error={errorOf(key)}
-          onChange={next => setEdit(key, same(next, state.value) ? undefined : next)}
+          onChange={onChange}
           onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
       })}
     </CardContent>

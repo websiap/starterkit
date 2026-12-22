@@ -1,5 +1,8 @@
 // Reads the prayer settings (src/features/mizwala/settings.ts) from a plain key → value map: the TV's embedded public
 // settings, or the admin form's values for its preview. Pure; anything missing or malformed falls back to the default.
+import { siteTitle } from '@/features/site/title'
+import type { PublicSettings } from '@/features/settings/contract'
+import { DEFAULT_PALETTE, DEFAULT_TEMPLATE, isPalette, isTemplate, type Look, type Palette, type Template } from './look'
 import { METHODS, type MethodId } from './methods'
 import { DEFAULT_PHASES, type PhaseSettings } from './phases'
 import { DEFAULT_OPTIONS, parseHhmm, type Obligatory, type Place, type TimesOptions } from './prayer'
@@ -40,10 +43,8 @@ export function prayerConfig(values: Record<string, unknown> | undefined): Praye
 
 // Display and phase settings (sections `tampilan` and `fase`).
 
-export type Layout = 'sidebar' | 'bottom' | 'portrait'
-export type Palette = 'zaitun' | 'malam' | 'pasir'
 export type DisplayConfig = {
-  layout: Layout
+  template: Template
   palette: Palette
   textScale: number
   showLogo: boolean
@@ -61,12 +62,13 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback:
 const int = (value: unknown, fallback: number, min: number, max: number) => Math.round(num(value, fallback, min, max))
 const minutes = (value: unknown, fallback: number) => (typeof value === 'string' ? parseHhmm(value) : null) ?? fallback
 
-export function displayConfig(values: Record<string, unknown> | undefined): DisplayConfig {
+/** `look`: the TV's own template and palette, which win over the general settings. */
+export function displayConfig(values: Record<string, unknown> | undefined, look?: Look): DisplayConfig {
   const v = values ?? {}
   const d = DEFAULT_PHASES
   return {
-    layout: pick(v['mizwala.layout'], ['sidebar', 'bottom', 'portrait'], 'sidebar'),
-    palette: pick(v['mizwala.palette'], ['zaitun', 'malam', 'pasir'], 'zaitun'),
+    template: [look?.template, v['mizwala.template']].find(isTemplate) ?? DEFAULT_TEMPLATE,
+    palette: [look?.palette, v['mizwala.palette']].find(isPalette) ?? DEFAULT_PALETTE,
     textScale: int(v['mizwala.textScale'], 100, 80, 140),
     showLogo: v['mizwala.showLogo'] !== false,
     tickerSeconds: { slow: 14, normal: 10, fast: 7 }[pick(v['mizwala.tickerSpeed'], ['slow', 'normal', 'fast'], 'normal')],
@@ -96,4 +98,10 @@ export function displayConfig(values: Record<string, unknown> | undefined): Disp
     },
     qurbanContact: typeof v['mizwala.qurbanContact'] === 'string' ? v['mizwala.qurbanContact'] : '',
   }
+}
+
+/** The name on the TV: the short name when one is set, else the mosque's name. */
+export function tvName(values: Record<string, unknown>): string {
+  const short = values['mizwala.shortName']
+  return (typeof short === 'string' && short.trim()) || siteTitle(values as PublicSettings)
 }

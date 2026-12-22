@@ -16,6 +16,7 @@ import { request } from '@/ui/shared'
 import type { Books, MediaList, SlideInput, SlideRow, TickerRow } from '../contract'
 import { ALWAYS, DEFAULT_DURATION_S, SLIDE_TYPES, type SlideType } from '../lib/slides'
 import { MediaThumb } from './MediaLibrary'
+import { displayConfig } from '../lib/config'
 import TvPreview from './TvPreview'
 
 const SLIDES = '/api/admin/mizwala/slides'
@@ -107,7 +108,7 @@ function SlideForm({ initial, editingId, media, books, onDone }: { initial: Slid
 
     <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
       <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={event => set({ enabled: event.target.checked })} /> Aktif</label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={form.fullscreen} onChange={event => set({ fullscreen: event.target.checked })} /> Layar penuh (jadwal sholat disembunyikan, jam dan teks berjalan tetap)</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={form.fullscreen} onChange={event => set({ fullscreen: event.target.checked })} /> Layar penuh (jadwal sholat disembunyikan; jam, hitung mundur, dan teks berjalan tetap)</label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={form.exclusive} onChange={event => set({ exclusive: event.target.checked })} /> Eksklusif (saat jadwalnya tiba, hanya slide eksklusif yang tampil)</label>
     </div>
     <div className="flex gap-2"><Button type="submit">{editingId ? 'Simpan slide' : 'Tambah slide'}</Button>{editingId && <Button type="button" variant="ghost" onClick={onDone}>Batal</Button>}</div>
@@ -139,7 +140,8 @@ export default function SlidesPage() {
 
   return <div className="space-y-6">
     <div><p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">MIZWALA</p><h1 className="text-3xl font-semibold tracking-tight">Slide</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Isi area utama layar TV, tampil bergantian sesuai urutan. Tanpa slide, TV menampilkan gambar bawaan dan agenda hari ini.</p></div>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Isi area utama layar TV, tampil bergantian sesuai urutan. Slide berhenti 15 menit sebelum waktu sholat dan diganti hitung mundur besar.</p>
+      {displayConfig(settings).template === 'fokus' && <p role="status" className="mt-3 max-w-2xl rounded-md border bg-muted px-3 py-2 text-sm">Template Fokus tidak menampilkan slide. Slide di sini hanya tampil di TV yang memakai template lain; ganti di <Link className="underline" to="/admin/mizwala/tampilan">Tampilan layar</Link> atau per TV di <Link className="underline" to="/admin/mizwala/layar">Layar</Link>.</p>}</div>
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,42%)]">
       <div className="space-y-6">
         <Card><CardHeader><CardTitle>{editing.id ? 'Ubah slide' : 'Tambah slide'}</CardTitle></CardHeader>

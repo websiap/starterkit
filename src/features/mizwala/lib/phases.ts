@@ -48,6 +48,15 @@ export function prayerPhases(times: DayTimes, prayer: Obligatory, friday: boolea
   return phases
 }
 
+/** The minute of the day the iqomah is called, for the prayer list; null when there is none to announce. */
+export function iqomahMinute(times: DayTimes, prayer: Obligatory, friday: boolean, s: PhaseSettings): number | null {
+  const wait = s.on ? prayerPhases(times, prayer, friday, s).find(([id]) => id === 'iqomah') : undefined
+  return wait ? Math.ceil(wait[2] / 60) : null
+}
+
+/** From 15 minutes before a prayer the slides give way to a large countdown. */
+export const nearPrayer = (inSeconds: number) => inSeconds <= 15 * 60
+
 /** `tarawih`: whether this evening has tarawih (lib/seasonal.ts). */
 export function phaseAt(times: DayTimes, seconds: number, friday: boolean, s: PhaseSettings, tarawih = false): PhaseState {
   if (!s.on) return NORMAL
