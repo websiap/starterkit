@@ -245,11 +245,11 @@ function beep() {
 const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 /** The full-screen phase views. Normal and syuruq return null (syuruq is a banner on the normal screen). */
-function PhaseScreen({ phase, label, clock, display }: { phase: PhaseState; label: string; clock: string; display: DisplayConfig }) {
+function PhaseScreen({ phase, label, imam, clock, display }: { phase: PhaseState; label: string; imam?: string; clock: string; display: DisplayConfig }) {
   switch (phase.id) {
     case 'menjelang': return <div className="tv-phase"><small>Menjelang adzan</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div><div className="clock">{clock}</div></div>
     case 'adzan': return <div className="tv-phase"><small>Waktunya adzan</small><h1>{label}</h1><p>Mari hentikan aktivitas dan jawab panggilan adzan.</p><div className="clock">{clock}</div></div>
-    case 'iqomah': return <div className="tv-phase"><small>Menjelang iqomah</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div>{display.iqomahMessage && <p>{display.iqomahMessage}</p>}</div>
+    case 'iqomah': return <div className="tv-phase"><small>Menjelang iqomah</small><h1>{label}</h1><div className="count">{countdown(phase.endsIn)}</div>{imam && <div className="imam">Imam: {imam}</div>}{display.iqomahMessage && <p>{display.iqomahMessage}</p>}</div>
     case 'tarawih': return <div className="tv-phase dark"><h1>Sholat tarawih</h1><div className="clock">{clock}</div></div>
     case 'khutbah': return <div className="tv-phase dark"><h1>Khutbah Jumat sedang berlangsung</h1><p>Mohon tidak berbicara dan matikan nada dering.</p><div className="clock">{clock}</div></div>
     case 'sholat':
@@ -443,11 +443,12 @@ function App() {
   const weekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay()
   const minute = Math.floor(seconds / 60)
   const asleep = !PREVIEW && !test && sleeping(display.sleep, minute, times, phase.id)
-  // The officers shown by {imam} and {muadzin}: of the prayer under way, else of the coming one today.
+  // The officers shown by {imam} and {muadzin}, and the imam on the iqomah screen: of the prayer under way, else of the coming one today.
   const inPrayer = phase.id !== 'normal' && phase.id !== 'syuruq' && OFFICER_PRAYERS.includes(phase.prayer as OfficerPrayer)
   const officerPrayer = inPrayer ? phase.prayer as OfficerPrayer : OFFICER_PRAYERS.find(key => times[key] * 60 > seconds) ?? null
-  const tickerItems = useMemo(() => fillTicker(content?.ticker ?? [], tickerValues(info, { date: todayIso, weekday, next: officerPrayer, dayNumber: Math.floor(Date.UTC(today.year, today.month - 1, today.day) / 86_400_000) })),
-    [content, todayIso, officerPrayer]) // eslint-disable-line react-hooks/exhaustive-deps
+  const values = useMemo(() => tickerValues(info, { date: todayIso, weekday, next: officerPrayer, dayNumber: Math.floor(Date.UTC(today.year, today.month - 1, today.day) / 86_400_000) }),
+    [info, todayIso, officerPrayer]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tickerItems = useMemo(() => fillTicker(content?.ticker ?? [], values), [content, values])
   const slides = useMemo(() => {
     const due = activeSlides(content?.slides ?? [], { date: todayIso, weekday, minute, online }).filter(slide => slideHasContent(slide, info, todayIso, weekday))
     const autoFriday = display.fridaySlide && fridaySlideDue(weekday, minute, times.maghrib, times.dzuhur) && upcomingFriday(info.friday, todayIso) && !due.some(slide => slide.exclusive || slide.type === 'friday')
@@ -548,7 +549,7 @@ function App() {
       </main>
       <Ticker items={slides.length && agenda.length ? [{ label: 'Agenda hari ini', text: agenda.join(' · ') }, ...tickerItems] : tickerItems} fallback={address || name} secondsPer100={display.tickerSeconds} />
     </div>
-    <PhaseScreen phase={phase} label={label(phase.prayer)} clock={clockText} display={display} />
+    <PhaseScreen phase={phase} label={label(phase.prayer)} imam={values.imam} clock={clockText} display={display} />
     {sound.blocked && <div className="tv-sound" role="status">Suara diblokir browser TV · tekan tombol remote atau sentuh layar sekali, atau izinkan suara otomatis di aplikasi kiosk</div>}
     {test && !PREVIEW && <div className="tv-test">Uji tampilan · {TEST_SECONDS - Math.min(TEST_SECONDS, Math.floor((deviceMs - test.startedMs) / 1000))} detik</div>}
     {paired === 'no' && pending && <div className="tv-pair-badge">

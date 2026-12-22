@@ -85,6 +85,7 @@ ${palettes}
 .tv-phase h1{font-size:${u(5.4)};margin:0;line-height:1.1}
 .tv-phase .count{font-size:${u(13)};font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--accent)}
 .tv-phase p{font-size:${u(2.2)};margin:0;color:var(--soft);max-width:80%}
+.tv-phase .imam{font-size:${u(3)};font-weight:600;max-width:90%;overflow-wrap:anywhere}
 .tv-phase .clock{font-size:${u(2.6)};color:var(--muted);font-variant-numeric:tabular-nums}
 .tv-phase.dark{background:#000;color:#555}.tv-phase.dark .clock{color:#3a3a3a;font-size:${u(3)}}
 .tv-phase.dark h1{color:#4a4a4a;font-size:${u(3.4)}}

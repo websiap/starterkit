@@ -1,6 +1,6 @@
 # Mizwala Spec
 
-Status: draft 2026-12-12, waiting for the user's review. Progress lives in [PLAN.md](./PLAN.md).
+Status: built through phase 9 and released as `mizwala/v0.2.0` (written 2026-12-12, compared with the code 2026-12-22; parts marked **not built** are not in the code). The user has not formally reviewed it. Progress lives in [PLAN.md](./PLAN.md).
 
 Mizwala is a mosque TV display: clock, prayer times, worship phases (adzan, iqomah, sholat), slides, running text, and mosque information, managed by the mosque's administrators from a phone. Branch `usecase/mizwala` builds it on this starter. The name comes from *mizwalah*, the sundial once used to find prayer times.
 
@@ -59,7 +59,7 @@ The TV can only be as right as its clock. Many Android STBs have no battery RTC:
 ## Prayer times
 
 - Computed in the browser with the `adhan` package (MIT). Methods: KEMENAG RI (Subuh 20°, Isya 18°), Muhammadiyah, MABIMS, Umm al-Qura, MWL, ISNA, Egypt, Karachi. Ihtiyat (default 2 minutes) and a per-prayer minute correction.
-- Inputs: latitude, longitude, time zone (WIB/WITA/WIT or an explicit offset), method. Imsak (10 minutes before Subuh), Terbit, Dhuha shown optionally.
+- Inputs: latitude, longitude, time zone (WIB, WITA, or WIT; an explicit offset is **not built**), method. Imsak (10 minutes before Subuh) and Terbit shown optionally; a Dhuha time is **not built**.
 - **Manual schedule (CSV)**: an uploaded table of dates and times overrides the computed times on the dates it lists; other dates use the method.
 - **Hijri date**: tabular calculation on the TV with a global correction (−2…+2 days), and **declared month starts** for the government's isbat decision ("1 Ramadhan 1448 = 2027-02-09", within 3 days of the estimate): a declared start wins for 30 days or until the next one, and the days before it stay in the previous month. Islamic holidays built in; custom agenda days from a list.
 - Tests compare the computed times with a fixed table for a few cities and dates.
@@ -73,19 +73,19 @@ A state machine on the TV, from the prayer times and phase settings, recomputed 
 | Normal | otherwise | theme with slides, next prayer and countdown |
 | Menjelang adzan | N minutes before (setting) | large countdown, optional beep |
 | Adzan | at the time, for N minutes (or the length of the adzan audio) | prayer name, optional adzan audio |
-| Menjelang iqomah | per-prayer wait (0 = none) | large countdown, imam name, "luruskan shaf" message |
+| Menjelang iqomah | per-prayer wait (0 = none) | large countdown, the imam's name (from the officers; left out when empty), "luruskan shaf" message |
 | Sholat | N minutes | black screen with a small clock (option) or calm screen |
 | Khutbah Jumat | Friday Dzuhur, N minutes | calm screen |
-| Syuruq / Dhuha | after sunrise, N minutes | forbidden-time notice, optional sound |
+| Syuruq / Dhuha | after sunrise, N minutes | forbidden-time notice (optional sound **not built**) |
 
 Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Maghrib 5 / Isya 8, sholat 10, khutbah 30, syuruq 15. On Friday Dzuhur is labelled Jumat and goes adzan → khutbah → sholat. Syuruq is a banner on the normal screen, not a full screen. A master switch turns the phases off. Each phase has a "test on TV" button that sends a command over the WebSocket to the connected screens for 30 seconds (online only).
 
 ## Content
 
-- **Theme**: 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); 3 palettes, logo on/off, text scale; background image with media (phase 5). More layouts later.
-- **Slides**: image, video (MP4 H.264), quote, finance report, finance details, kajian, announcement, agenda, daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours, or relative to a prayer); exclusive slides; full-screen mode with chosen overlays (clock, next prayer, running text).
+- **Theme**: 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); 3 palettes, logo on/off, text scale. No background image: a full-screen image slide covers it (phase 5). More layouts later.
+- **Slides**: image, video (MP4 H.264), quote, finance (totals and the latest lines), kajian, announcement (a text slide), daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours; relative to a prayer is **not built**); exclusive slides; full-screen mode, which always keeps the clock, next prayer, and running text (choosing them is **not built**). Today's agenda shows in the caption or the running text; an agenda slide is **not built**.
 - **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
-- **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, announcements, agenda; quote groups. CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
+- **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, agenda; quotes (one list, no groups). CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
 - **Audio**: an adzan file for Subuh and one for the other prayers (Friday's Dzuhur included); the Adzan phase lasts as long as the file plus 10 s. Playlists (murottal, tarhim) scheduled relative to a prayer (end N minutes before adzan, start N minutes after sholat ends) or at a fixed time, on chosen weekdays; catch-up (join at the right second) when the TV starts in the middle, else skip that run; a stop command (online). Playlists are silent during adzan, iqomah, khutbah, and sholat; when two overlap, the upper one plays. The beep stays synthesized (Web Audio, no file). A file's length is read in the admin's browser at upload and stored; a playlist whose lengths are unknown cannot be saved. When the kiosk browser refuses autoplay, the TV says so and one remote key press or touch allows it.
 - **Ramadhan**: imam, bilal, kultum, takjil per night (30-day generator and CSV), Ramadhan infaq book, dark screen during tarawih.
 - **Qurban**: cattle groups of 7, single cattle, goats, paid flag; empty places shown as "slot tersedia" with the committee's contact.
@@ -149,4 +149,5 @@ Until then, Fully Kiosk Browser (or any kiosk browser with autostart and autopla
 1. Does the user's STB keep its clock across a power cut without network? (Phase 1 answers it.)
 2. Which kiosk browser runs on the user's device with working service workers and autoplay? (Phase 1.)
 3. Media export alongside the SQL backup: needed in v1?
-4. Portrait screens: needed in v1?
+
+Answered: portrait screens are in v1 (the layout "Tegak", phase 4).

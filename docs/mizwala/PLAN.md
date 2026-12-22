@@ -21,7 +21,7 @@ Rules for every step:
 ### 0. Preparation
 - [x] Branch `usecase/mizwala` from `main` in `../websiap-starterkit-mizwala`; `init-project mizwala --app-name Mizwala`.
 - [x] SPEC.md, PLAN.md, HANDOFF.md, AGENTS.project.md.
-- [ ] User reviews the spec and answers its open questions 3 and 4.
+- [ ] User reviews the spec and answers its open question 3 (question 4, portrait, was answered by building it in phase 4).
 
 ### 1. Feasibility on the real TV (gate)
 Goal: prove the offline display on the user's device before building the rest. Throwaway-light, but kept if it holds.
@@ -117,6 +117,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
 ## Log
+
+- 2026-12-22: Compared SPEC with the code. The iqomah screen was missing the imam's name and now shows it, by the same rule as `{imam}`. SPEC marks the other parts that were never built.
 
 - 2026-12-13: The user approved a note slot on `main`'s Backup page: `backupNote` in a client (PR #16, merged after all project branches passed). Mizwala's note links to the Media page. Media export with the backup (spec question 3) stays open.
 - 2026-12-13: Phase 8. A night's date is the evening of its tarawih (night 1 = the evening before 1 Ramadhan), so the TV can tell a tarawih evening from the table alone; the Hijri calendar covers a year whose table was not made. Regenerating keys names by night number, since an isbat moves every date by a day but not who serves which night. Sleep keeps the screen awake from N minutes before each prayer to 30 minutes after (or the end of the phases), rather than only during phases, so a mosque with phases off still sees the prayer time. The qurban paid flag is shown on the TV as ✓.

@@ -2,14 +2,15 @@
 
 ## Status
 
-- Worktree: `/Users/fadlee/Projects/websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.1.0`** (commit `5a86e697a`, in the installer catalog). Phases 7 (audio), 8 (Ramadhan, qurban, sleep), and 9 (guide, backup note, fresh check) are committed locally on top, **not pushed**. `main` up to `f877acd1a` (PR #16, the `backupNote` slot) is merged in; Mizwala fills it with `admin/BackupNote.tsx`.
+- Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.2.0`** (commit `dd5125ee9`, phases 1–9); after it only merges of `main` (up to `19f371892`).
+- **On the branch since v0.2.0 (2026-12-22):** the imam's name on the iqomah screen (`tv/entry.tsx`, `tv/style.ts`), and SPEC, PLAN, and this file brought in line with the code. Not in a release.
 - Phases 2–9 are done and checked in a browser (PLAN.md), except phase 9's open decision on media export (spec question 3). **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
-- The user sometimes runs `dev` on port 5176 in this worktree; in the phase 8 session and on 2026-12-13 it was not running and the agent started and stopped its own (5176, then 5186) (never start `preview` here at the same time).
-- Local data has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
+- On the Mac, the user sometimes runs `dev` on port 5176 in this worktree: check before starting another server, and never start `preview` at the same time.
+- Local data on the Mac has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
 
 ## Next
 
-0. Ask the user about media export alongside the SQL backup in v1 (spec question 3; the agent suggests leaving it out). Then the real-TV test, phase 10 (APK), or a release of phases 7–9 (`mizwala/v0.2.0`, the push and the tag only on request).
+0. Ask the user about media export alongside the SQL backup in v1 (spec question 3; the agent suggests leaving it out), and which parts marked **not built** in SPEC they want. Then the real-TV test, and phase 10 (APK) if the kiosk browser falls short. Commits, pushes, and tags only on request.
 1. Real TV: get it to the app over HTTPS (service workers need a secure origin): a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's account (`bun run deploy` creates the R2 bucket). Never without asking.
 2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline; sleep for the current hour then waking before a prayer; Uji di TV → Tarawih.
 3. Record the results in PLAN.md's Log and answer spec questions 1 and 2.
