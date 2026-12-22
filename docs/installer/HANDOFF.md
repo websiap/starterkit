@@ -9,6 +9,8 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 - **Last checks:** `bun run check`, `bun run init-project --check`, `bun run test` (`66` files, `655 passed | 1 skipped`), and `bun run build` passed. Desktop checks via `ego-browser` passed for `/admin/tag`, `/admin/rilis` (`bun run dev -- --port 5199`), `/` (`/?tag=keuangan#aplikasi`), and `/app/pasang` (`bun run demo`).
 - **Carried forward from earlier work:** Member UX through the red WebSIAP branding revision (`eda1e2096b`) is on origin; Option B (Navy) for member/auth screens is local only; no deployment.
 
+- **Browser Run binding (2026-12-22):** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only; production needs a deploy of the installer before `keepit/v0.1.0` can be installed.
+
 ## Next
 
 - Optionally verify `/admin/rilis` tag assignment with a populated release in R2 and check 360px mobile layout in a browser.

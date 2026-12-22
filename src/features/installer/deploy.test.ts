@@ -283,9 +283,18 @@ describe('script metadata', () => {
   it('names the bindings the installer cannot create', () => {
     expect(unsupportedBindings(WRANGLER)).toEqual([])
     expect(unsupportedBindings(VECTOR_WRANGLER)).toEqual([])
-    expect(unsupportedBindings({ ...WRANGLER, kv_namespaces: [{ binding: 'KV', id: 'x' }], browser: { binding: 'B' }, queues: { producers: [{}] } }))
-      .toEqual(['kv_namespaces', 'browser', 'queues'])
+    expect(unsupportedBindings({ ...WRANGLER, kv_namespaces: [{ binding: 'KV', id: 'x' }], images: { binding: 'I' }, queues: { producers: [{}] } }))
+      .toEqual(['kv_namespaces', 'images', 'queues'])
     expect(unsupportedBindings({ ...WRANGLER, ai: { remote: true } })).toEqual(['ai']) // an ai entry without a binding name
+    expect(unsupportedBindings({ ...WRANGLER, browser: { remote: true } })).toEqual(['browser'])
+  })
+
+  it('binds Cloudflare\'s browser, which needs nothing created', () => {
+    // As a build writes an unused and a used one.
+    expect(unsupportedBindings({ ...WRANGLER, browser: {} })).toEqual([])
+    const wrangler = { ...WRANGLER, browser: { binding: 'BROWSER' } }
+    expect(unsupportedBindings(wrangler)).toEqual([])
+    expect(scriptMetadata(readBundle(releaseZip(wrangler)), { workerName: 'warung', secrets: {} }).bindings).toContainEqual({ type: 'browser', name: 'BROWSER' })
   })
 
   it('sends the _headers and _redirects rules with the assets, next to the routing options', () => {

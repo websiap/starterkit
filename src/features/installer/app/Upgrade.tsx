@@ -13,7 +13,7 @@ import { relayClient } from '../deploy/cloudflare'
 import { activeToken, connectionFor } from '../deploy/connections'
 import { inspectInstalled, install, STEPS, type Installed, type StepId } from '../deploy/install'
 import { saveKit } from '../deploy/kit'
-import { aiBinding, r2Buckets, unsupportedBindings, vectorizeIndexes } from '../deploy/script'
+import { aiBinding, browserBinding, r2Buckets, unsupportedBindings, vectorizeIndexes } from '../deploy/script'
 import { kitData, makeSecrets, secretProblem, typedSecrets } from '../deploy/secrets'
 import { NeedsToken } from './Accounts'
 import { BackupButton } from './Tabs'
@@ -45,6 +45,7 @@ export function resourcesNote(bundle: Bundle, workerName: string) {
   if (indexes.length) notes.push(`Indeks Vectorize: ${indexes.join(', ')} (dibuat bila belum ada).`)
   if (aiBinding(bundle.wrangler)) notes.push('Memakai Workers AI.')
   if (indexes.length || aiBinding(bundle.wrangler)) notes.push('Workers AI dan Vectorize punya jatah gratis di paket Workers Free.')
+  if (browserBinding(bundle.wrangler)) notes.push('Bisa memakai browser Cloudflare (Browser Run), dengan jatah gratis 10 menit per hari di paket Workers Free.')
   return notes.join(' ')
 }
 

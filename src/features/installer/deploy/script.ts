@@ -65,17 +65,21 @@ export function vectorizeIndexes(bundle: Bundle, workerName: string): VectorizeP
   return plans
 }
 
-/** The Workers AI binding's name, when the release uses Workers AI. Needs nothing created: the binding is enough. */
-export const aiBinding = (wrangler: WranglerJson): string | null => {
-  const ai = wrangler.ai as { binding?: unknown } | undefined
-  return typeof ai?.binding === 'string' && ai.binding ? ai.binding : null
+// Bindings that need nothing created: the binding is enough. Each at most once in wrangler.json, as `{ binding }`.
+const nameOf = (entry: unknown): string | null => {
+  const binding = (entry as { binding?: unknown } | undefined)?.binding
+  return typeof binding === 'string' && binding ? binding : null
 }
+/** The Workers AI binding's name, when the release uses Workers AI. */
+export const aiBinding = (wrangler: WranglerJson) => nameOf(wrangler.ai)
+/** The Browser Run binding's name (Cloudflare's hosted browser), when the release uses it. */
+export const browserBinding = (wrangler: WranglerJson) => nameOf(wrangler.browser)
 
 // Binding kinds a generated wrangler.json may list that the installer cannot create yet.
 const UNSUPPORTED_LISTS = ['kv_namespaces', 'd1_databases', 'services', 'analytics_engine_datasets', 'dispatch_namespaces', 'mtls_certificates',
   'pipelines', 'hyperdrive', 'send_email', 'workflows', 'secrets_store_secrets', 'worker_loaders', 'ai_search_namespaces',
   'ai_search', 'agent_memory', 'k2', 'artifacts', 'flagship', 'vpc_services', 'vpc_networks', 'containers', 'tail_consumers']
-const UNSUPPORTED_OBJECTS = ['browser', 'images', 'version_metadata', 'media']
+const UNSUPPORTED_OBJECTS = ['images', 'version_metadata', 'media']
 
 type RateLimit = { name: string; namespace_id: string; simple: { limit: number; period: 10 | 60 } }
 
@@ -103,6 +107,7 @@ export function unsupportedBindings(wrangler: WranglerJson): string[] {
   if (queues?.producers?.length || queues?.consumers?.length) found.push('queues')
   if (wrangler.durable_objects?.bindings?.some(binding => binding.script_name)) found.push('durable_objects (script_name)')
   if (wrangler.ai && typeof wrangler.ai === 'object' && Object.keys(wrangler.ai).length && !aiBinding(wrangler)) found.push('ai')
+  if (wrangler.browser && typeof wrangler.browser === 'object' && Object.keys(wrangler.browser).length && !browserBinding(wrangler)) found.push('browser')
   return found
 }
 
@@ -144,6 +149,7 @@ export function scriptMetadata(bundle: Bundle, options: ScriptOptions) {
     ...r2Buckets(bundle, options.workerName).map(bucket => ({ type: 'r2_bucket', name: bucket.binding, bucket_name: bucket.name })),
     ...vectorizeIndexes(bundle, options.workerName).map(index => ({ type: 'vectorize', name: index.binding, index_name: index.name })),
     ...(aiBinding(wrangler) ? [{ type: 'ai', name: aiBinding(wrangler) }] : []),
+    ...(browserBinding(wrangler) ? [{ type: 'browser', name: browserBinding(wrangler) }] : []),
     ...rateLimits(wrangler).map(limit => ({ type: 'ratelimit', ...limit })),
     ...Object.entries(wrangler.vars ?? {}).map(([name, value]) =>
       typeof value === 'string' ? { type: 'plain_text', name, text: value } : { type: 'json', name, json: value }),
