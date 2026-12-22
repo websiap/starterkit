@@ -1,5 +1,5 @@
 import { database } from '@/server/db'
-import { parseBookmarkId, parseListDelete, parseListId, parseListItem, parseListUpdate, parseNewList } from '../contract'
+import { parseBookmarkId, parseInvitationId, parseListDelete, parseListId, parseListItem, parseListUpdate, parseMember, parseMemberRole, parseNewCollaborator, parseNewList } from '../contract'
 import { authed, ok, router } from '../trpc'
 
 export const lists = router({
@@ -13,10 +13,14 @@ export const lists = router({
   getListsOfBookmark: authed.input(parseBookmarkId).query(async ({ ctx, input }) => ({ lists: ok(await database(ctx.env).keepitListsOfBookmark(ctx.user.id, input.bookmarkId)) })),
   stats: authed.query(async ({ ctx }) => ({ stats: await database(ctx.env).keepitListSizes(ctx.user.id) })),
 
-  // Phase 3: nobody shares a list yet, so its only member is its owner.
-  getPendingInvitations: authed.query((): never[] => []),
-  getCollaborators: authed.input(parseListId).query(async ({ ctx: { env, user }, input }) => {
-    ok(await database(env).keepitGetList(user.id, input.listId))
-    return { collaborators: [] as never[], owner: { id: String(user.id), name: user.display_name ?? user.username, email: user.username, image: user.avatar_url ?? null } }
-  }),
+  // Sharing
+  getCollaborators: authed.input(parseListId).query(async ({ ctx, input }) => ok(await database(ctx.env).keepitCollaborators(ctx.user.id, input.listId))),
+  addCollaborator: authed.input(parseNewCollaborator).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitInvite(ctx.user.id, input))),
+  updateCollaboratorRole: authed.input(parseMemberRole).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitChangeMember(ctx.user.id, input)) }),
+  removeCollaborator: authed.input(parseMember).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitChangeMember(ctx.user.id, input)) }),
+  revokeInvitation: authed.input(parseInvitationId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitRevokeInvitation(ctx.user.id, input.invitationId)) }),
+  getPendingInvitations: authed.query(({ ctx }) => database(ctx.env).keepitPendingInvitations(ctx.user.id)),
+  acceptInvitation: authed.input(parseInvitationId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitAnswerInvitation(ctx.user.id, input.invitationId, true)) }),
+  declineInvitation: authed.input(parseInvitationId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitAnswerInvitation(ctx.user.id, input.invitationId, false)) }),
+  leaveList: authed.input(parseListId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitLeaveList(ctx.user.id, input.listId)) }),
 })

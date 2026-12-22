@@ -84,15 +84,13 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 | `bookmarks` | `preserveOfflineCopy`, `preserveVideo` | answer `BAD_REQUEST` ("not supported on this server"); the app hides video through `clientConfig` |
 | `tags` | `list`, `get`, `create`, `update`, `delete` | 1 |
 | `lists` | `list`, `get`, `create`, `edit`, `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` | 1 (smart lists 2a) |
-| `lists` | `getCollaborators`, `addCollaborator`, `removeCollaborator`, `updateCollaboratorRole`, `getPendingInvitations`, `acceptInvitation`, `declineInvitation`, `revokeInvitation`, `leaveList` | 3 (`getPendingInvitations`, `getCollaborators` stubs in 1) |
+| `lists` | `getCollaborators`, `addCollaborator`, `removeCollaborator`, `updateCollaboratorRole`, `getPendingInvitations`, `acceptInvitation`, `declineInvitation`, `revokeInvitation`, `leaveList` | 3 |
 | `highlights` | `getForBookmark`, `getAll`, `create`, `update`, `delete` | 2a |
 | `prompts` | `list`, `create`, `update`, `delete` | 4 (`list` returns `[]` from phase 1) |
 | `subscriptions` | `getSubscriptionStatus`, `getQuotaUsage`, `syncWithRevenueCat` | 1, as stubs: no tier, no quota; `syncWithRevenueCat` answers `PRECONDITION_FAILED` |
 
 **Stubs.** Screens used in phase 1 already call procedures whose feature comes later. They answer an empty result of the
-right shape (after the usual key and ownership checks), never `NOT_FOUND`: `getPendingInvitations` → `[]`;
-`getCollaborators` → `{ collaborators: [], owner }`;
-`prompts.list` → `[]`.
+right shape (after the usual key and ownership checks), never `NOT_FOUND`: `prompts.list` → `[]`.
 
 Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 
@@ -133,6 +131,29 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
   autoSummarizationEnabled, tagStyle, curatedTagIds, inferredTagLang`. We store and return them all; backups fields
   are stored but do nothing (the starter's admin backup covers the server).
 - **whoami**: `{ id, name, email, image, localUser: true }`. IDs are strings everywhere (our integer user id as text).
+
+## Shared lists
+
+A list is shared by inviting an account of this server by email. The app has the screens; our web UI has none.
+
+| | Owner | Editor | Viewer |
+|---|---|---|---|
+| See the list, its bookmarks, their files and articles | yes | yes | yes |
+| Add a bookmark of their own; take out anybody's | yes | yes | `FORBIDDEN` |
+| Change or delete the list, invite, change roles, take a member out | yes | `FORBIDDEN` | `FORBIDDEN` |
+| Leave | `BAD_REQUEST` | yes | yes |
+
+- Manual lists only. Lists inside a shared list are not shared; a member sees `parentId: null`. To anybody else the list
+  answers `NOT_FOUND`, also while an invitation is open or declined.
+- A bookmark stays its owner's. Others see it without the note, `archived`, and `favourited` (false for them, and the
+  filters go by that value); tags and summary show. Highlights show without their note. The reading position is each
+  reader's own. Everything that changes a bookmark, and making a highlight, is the owner's: `FORBIDDEN` to who sees it.
+- Search, tags, stats, smart lists, and `list:` only know the user's own bookmarks and lists.
+- A member who leaves, is taken out, or whose account goes takes their bookmarks out of the list (a trigger).
+- Emails are for the list's owner, and the inviter's for the invited person. An account without a name shows the part of
+  its email before the @. The name of somebody who has not accepted is "Invited".
+- **No email is sent** (the app says "sent"): the invitation is in the invited person's Lists tab. A declined one may be
+  sent again. At most 20 invitations per person in 15 minutes, since the answer tells whether an email has an account.
 
 ## Search language
 
@@ -180,7 +201,7 @@ Free text goes to FTS5; qualifiers become SQL.
 One plugin database (the starter's `Db`), tables prefixed `kp_`, migrations `keepit_NNNN_<what>`, each
 table in the migration of the feature that needs it. Every table that
 holds user data has `user_id` (child tables reach it through their parent); a record of another user answers 404,
-except through list collaboration (phase 3). IDs are random strings (22 base62 characters) made in the Worker.
+except through a shared list (`access.ts` decides). IDs are random strings (22 base62 characters) made in the Worker.
 
 | Table | Holds |
 |---|---|
@@ -192,7 +213,7 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 | `kp_tags`, `kp_bookmark_tags` | tag per user (unique name), link with `attached_by` |
 | `kp_lists`, `kp_list_items` | lists (parent, icon; a `query` makes it a smart one), items of manual lists |
 | `kp_articles` | per link: the article as HTML and as text (at most 200 000 characters, for the search index), apart from `kp_links` so that lists of bookmarks never read it |
-| `kp_list_members`, `kp_list_invites` | phase 3 |
+| `kp_list_members`, `kp_list_invites` | who a list is shared with and their role (a row is access); invitations, open or declined (never access) |
 | `kp_highlights`, `kp_reading_progress` | marked passages; per user and link, where reading stopped |
 | `kp_prompts`, `kp_user_settings` | per user |
 | `kp_search`, `kp_search_docs` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write; the second table gives each bookmark the number FTS5 needs, which survives a restored backup |

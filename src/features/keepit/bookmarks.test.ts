@@ -128,7 +128,7 @@ describe('bookmarks', () => {
   })
 
   it('leaves nothing behind when the account is deleted', async () => {
-    const { other, otherId, otherKey, adminCookie } = await twoUsers()
+    const { other, userId, otherId, otherKey, adminCookie } = await twoUsers()
     // The index's own, and a count for the whole server.
     const others = [...['config', 'content', 'data', 'docsize', 'idx'].map(name => `kp_search_${name}`), 'kp_render_days']
     const { id: bookmarkId } = await other.bookmarks.createBookmark.mutate({ type: 'link', url: 'https://example.com' })
@@ -137,6 +137,10 @@ describe('bookmarks', () => {
     const list = await other.lists.create.mutate({ name: 'L', icon: '📌' })
     await other.lists.create.mutate({ name: 'Child', icon: '📌', parentId: list.id })
     await other.lists.addToList.mutate({ listId: list.id, bookmarkId })
+    await inDb(sql => {
+      sql.exec("INSERT INTO kp_list_members VALUES (?, ?, 'viewer', 'now')", list.id, userId)
+      sql.exec("INSERT INTO kp_list_invites VALUES ('i', ?, ?, 'viewer', 'declined', 'now')", list.id, userId)
+    })
     await other.highlights.create.mutate({ bookmarkId, startOffset: 0, endOffset: 1, text: 'a', note: null })
     await other.bookmarks.updateReadingProgress.mutate({ bookmarkId, readingProgressOffset: 5 })
     await inDb(sql => sql.exec("INSERT INTO kp_articles VALUES (?, 'a', 'a')", bookmarkId))

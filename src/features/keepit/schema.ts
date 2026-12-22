@@ -235,4 +235,30 @@ export const MIGRATIONS: Migration[] = [
     DELETE FROM kp_jobs WHERE kind IN ('crawl', 'render') AND ref = OLD.bookmark_id;
   END;`,
   },
+  {
+    // A row in `kp_list_members` is access to the list; an invitation is not, so it is a table of its own. A member can
+    // only have added bookmarks of their own, so those leave the list with them.
+    name: 'keepit_0015_sharing',
+    sql: `CREATE TABLE kp_list_members (
+    list_id TEXT NOT NULL REFERENCES kp_lists(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK(role IN ('viewer', 'editor')),
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (list_id, user_id)
+  );
+  CREATE INDEX kp_list_members_user ON kp_list_members(user_id);
+  CREATE TRIGGER kp_list_members_deleted AFTER DELETE ON kp_list_members BEGIN
+    DELETE FROM kp_list_items WHERE list_id = OLD.list_id AND (SELECT user_id FROM kp_bookmarks WHERE id = bookmark_id) = OLD.user_id;
+  END;
+  CREATE TABLE kp_list_invites (
+    id TEXT PRIMARY KEY,
+    list_id TEXT NOT NULL REFERENCES kp_lists(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK(role IN ('viewer', 'editor')),
+    status TEXT NOT NULL CHECK(status IN ('pending', 'declined')),
+    invited_at TEXT NOT NULL,
+    UNIQUE (list_id, user_id)
+  );
+  CREATE INDEX kp_list_invites_user ON kp_list_invites(user_id);`,
+  },
 ]

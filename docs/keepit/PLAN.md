@@ -6,8 +6,8 @@ Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of
 SPEC's "Reuse" table and the other branches.
 
 Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0, 1a, and
-1b done 2026-12-22; 2a done 2026-12-22, except its check on a deployed Worker. 2b built 2026-12-22, waiting for the user's
-manual pass.
+1b done 2026-12-22; 2a done 2026-12-22, except its check on a deployed Worker. 2b and 3 built 2026-12-22, waiting for the
+user's manual passes.
 
 ## Phase 0: project
 
@@ -89,7 +89,7 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 
 ## Phase 3: sharing
 
-- [ ] List collaboration: invite by email, accept/decline/revoke, roles viewer/editor, leave, `userRole` on lists;
+- [x] List collaboration: invite by email, accept/decline/revoke, roles viewer/editor, leave, `userRole` on lists;
       collaborators read (and editors add) bookmarks in the list, nothing else of the owner
 - [ ] Manual pass with two accounts on two phones
 
@@ -142,3 +142,6 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
   read every 45 seconds instead of the 30 first planned. Tried locally in a browser, at 1280 and 360 px: a file of 1000
   bookmarks in 1.9 s, and the same file again added nothing. With the renderer on, a JavaScript-only page reached the call
   to the browser, which failed locally, and kept its first result. Worker size: 496 KiB gzip.
+- 2026-12-22: Phase 3 built, not yet tried with the app. Measured rows read: 86 for a user's lists (20 own, one shared), 363
+  for their sizes, 984 to open a shared list of 300 bookmarks (three per bookmark in it, for each page). Worker size:
+  499 KiB gzip.

@@ -1,6 +1,6 @@
 // Tags, unique by name per user. Runs inside the Durable Object.
 import type { Tag, TagChanges, TagPage, TagQuery, TagRef, TagWithCounts } from './contract'
-import { ownsBookmark } from './bookmarks'
+import { ownerError } from './access'
 import { notFound, type Failure } from './failure'
 import { newId } from './ids'
 import { indexBookmark } from './search-index'
@@ -67,7 +67,8 @@ export function deleteTag(sql: SqlStorage, userId: number, id: string): null | F
  * hold one that was deleted meanwhile.
  */
 export function updateBookmarkTags(sql: SqlStorage, userId: number, { bookmarkId, attach, detach }: TagChanges): { attached: string[]; detached: string[] } | Failure {
-  if (!ownsBookmark(sql, userId, bookmarkId)) return notFound('Bookmark')
+  const error = ownerError(sql, userId, bookmarkId)
+  if (error) return error
   const find = ({ tagId, tagName }: TagRef) => tagId === undefined
     ? byName(sql, userId, tagName!)?.id
     : sql.exec<Tag>('SELECT id, name FROM kp_tags WHERE id = ? AND user_id = ?', tagId, userId).toArray()[0]?.id

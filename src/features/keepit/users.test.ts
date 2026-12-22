@@ -76,7 +76,7 @@ describe('procedures of later phases', () => {
     const { id: listId } = await app.lists.create.mutate({ name: 'L', icon: '📌' })
     expect(await app.lists.getPendingInvitations.query()).toEqual([])
     const email = loginName('owner')
-    expect(await app.lists.getCollaborators.query({ listId })).toEqual({ collaborators: [], owner: { id: String(userId), name: email, email, image: null } })
+    expect(await app.lists.getCollaborators.query({ listId })).toEqual({ collaborators: [], owner: { id: String(userId), name: 'owner', email, image: null } })
     expect(await app.highlights.getForBookmark.query({ bookmarkId })).toEqual({ highlights: [] })
     expect(await app.highlights.getAll.query()).toEqual({ highlights: [], nextCursor: null })
     expect(await app.bookmarks.getReadingProgress.query({ bookmarkId })).toEqual({ readingProgressOffset: null, readingProgressAnchor: null, readingProgressPercent: null })

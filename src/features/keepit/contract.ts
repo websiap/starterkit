@@ -225,6 +225,21 @@ export type BookmarkList = {
   hasCollaborators: boolean
   userRole: 'owner' | 'editor' | 'viewer' | 'public'
 }
+/** What a member of somebody else's list may do: see it, or also add their own bookmarks and take any out. */
+export type ListRole = 'viewer' | 'editor'
+export type Person = { id: string; name: string; email: string | null; image: string | null }
+export type Collaborators = {
+  /** `id`: of the invitation, while it is not accepted. */
+  collaborators: { id: string; userId: string; role: ListRole; status: 'accepted' | 'pending' | 'declined'; addedAt: Date; invitedAt: Date; user: Person }[]
+  owner: Person
+}
+export type Invitation = {
+  id: string; listId: string; role: ListRole; invitedAt: Date
+  list: { id: string; name: string; icon: string; description: string | null; owner: { id: string; name: string; email: string } }
+}
+export type NewCollaborator = { listId: string; email: string; role: ListRole }
+/** `role` null: out of the list. */
+export type MemberChange = { listId: string; memberId: number; role: ListRole | null }
 export type NewList = { name: string; description: string | null; icon: string; parentId: string | null; query: string | null }
 export type ListUpdate = { listId: string } & Partial<Omit<NewList, 'query'> & { query: string }>
 
@@ -473,6 +488,12 @@ export function parseListUpdate(value: unknown): ListUpdate {
 }
 
 export const parseListDelete = (input: unknown) => ({ ...parseListId(input), deleteChildren: flag(fields(input).deleteChildren ?? false, 'deleteChildren') })
+const listRole = (value: unknown) => oneOf(value, 'role', ['viewer', 'editor'])
+export const parseNewCollaborator = (input: unknown): NewCollaborator => ({ ...parseListId(input), email: text(fields(input).email, 'email', 254, 1), role: listRole(fields(input).role) })
+/** The user's id is text in the protocol, a number here; one that is not a number is nobody's. */
+export const parseMember = (input: unknown): MemberChange => ({ ...parseListId(input), memberId: Number(id(fields(input).userId, 'userId')) || 0, role: null })
+export const parseMemberRole = (input: unknown): MemberChange => ({ ...parseMember(input), role: listRole(fields(input).role) })
+export const parseInvitationId = (input: unknown) => ({ invitationId: id(fields(input).invitationId, 'invitationId') })
 export const parseListItem = (input: unknown) => ({ ...parseListId(input), ...parseBookmarkId(input) })
 
 function timezone(value: unknown): string {

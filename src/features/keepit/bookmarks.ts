@@ -1,6 +1,8 @@
 // Bookmarks (docs/keepit/SPEC.md, "Procedures"). Runs inside the Durable Object. Every query filters by owner, so a
-// bookmark of someone else answers like a missing one.
+// bookmark of someone else answers like a missing one. The exceptions are `getBookmark` and the bookmarks of one list,
+// which may be shared: there `present` hides what is private to the owner.
 import type { AttachedBy, Bookmark, BookmarkPage, BookmarkQuery, BookmarkSource, BookmarkUpdate, NewBookmark, Status } from './contract'
+import { ownerError, seesBookmark } from './access'
 import { notFound, type Failure } from './failure'
 import { attachAsset, freeAsset } from './assets'
 import { isWaiting, queueCrawl } from './crawl'
@@ -50,8 +52,8 @@ function contentOf(row: Row, assets: AssetRow[]): Bookmark['content'] {
   }
 }
 
-/** The rows as the app expects them, with their tags and files (one query each for all). */
-function present(sql: SqlStorage, rows: Row[]): Bookmark[] {
+/** The rows as the app expects them, with their tags and files (one query each for all). The owner's note, archive, and favourites are nobody else's. */
+function present(sql: SqlStorage, viewerId: number, rows: Row[]): Bookmark[] {
   const tags = new Map<string, Bookmark['tags']>()
   if (rows.length) {
     for (const tag of sql.exec<{ bookmark_id: string; id: string; name: string; attached_by: AttachedBy }>(
@@ -67,21 +69,18 @@ function present(sql: SqlStorage, rows: Row[]): Bookmark[] {
     WHERE bookmark_id IN (SELECT value FROM json_each(?))`, ids), asset => asset.bookmark_id) : new Map<string, AssetRow[]>()
   return rows.map(row => ({
     id: row.id, createdAt: new Date(row.created_at), modifiedAt: toDate(row.modified_at), title: row.title,
-    archived: row.archived === 1, favourited: row.favourited === 1,
+    archived: row.archived === 1 && row.user_id === viewerId, favourited: row.favourited === 1 && row.user_id === viewerId,
     taggingStatus: row.tagging_status, summarizationStatus: row.summarization_status, embeddingStatus: row.embedding_status,
-    note: row.note, summary: row.summary, source: row.source, userId: String(row.user_id), tags: tags.get(row.id) ?? [],
+    note: row.user_id === viewerId ? row.note : null, summary: row.summary, source: row.source, userId: String(row.user_id), tags: tags.get(row.id) ?? [],
     assets: (assets.get(row.id) ?? []).map(asset => ({ id: asset.id, assetType: asset.type, fileName: asset.file_name, size: asset.size })),
     content: contentOf(row, assets.get(row.id) ?? []),
   }))
 }
 
-export const ownsBookmark = (sql: SqlStorage, userId: number, id: string) =>
-  sql.exec('SELECT 1 FROM kp_bookmarks WHERE id = ? AND user_id = ?', id, userId).toArray().length !== 0
-
 /** `includeContent`: with the article of a link, which can be long. */
 export function getBookmark(sql: SqlStorage, userId: number, id: string, includeContent = false): Bookmark | Failure {
-  const rows = sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.id = ? AND b.user_id = ?`, id, userId).toArray()
-  const bookmark = present(sql, rows)[0]
+  if (!seesBookmark(sql, userId, id)) return notFound('Bookmark')
+  const bookmark = present(sql, userId, sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.id = ?`, id).toArray())[0]
   if (!bookmark) return notFound('Bookmark')
   if (includeContent && bookmark.content.type === 'link') {
     bookmark.content.htmlContent = sql.exec<{ html: string }>('SELECT html FROM kp_articles WHERE bookmark_id = ?', id).toArray()[0]?.html ?? null
@@ -91,30 +90,33 @@ export function getBookmark(sql: SqlStorage, userId: number, id: string, include
 
 /** The user's bookmarks among `ids`, in no order. */
 export const presentBookmarks = (sql: SqlStorage, userId: number, ids: string[]) =>
-  present(sql, sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`, userId, JSON.stringify(ids)).toArray())
+  present(sql, userId, sql.exec<Row>(`${SELECT} FROM kp_bookmarks b ${CONTENT} WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`, userId, JSON.stringify(ids)).toArray())
 
 export function getBookmarks(sql: SqlStorage, userId: number, query: BookmarkQuery): BookmarkPage | Failure {
   const list = query.listId === undefined ? undefined : findList(sql, userId, query.listId)
   if (list === null) return notFound('List')
   let from = 'kp_bookmarks b'
   let content = CONTENT
-  const where = ['b.user_id = ?']
-  const params: (string | number)[] = [userId]
+  let where = ['b.user_id = ?']
+  let params: (string | number)[] = [userId]
+  // Written out, not bound: SQLite then uses the partial indexes.
+  let has = (column: 'archived' | 'favourited', value: boolean) => `b.${column} = ${Number(value)}`
   if (list?.query) {
     content = FILTERED
     where.push(smartSql(sql, userId, { id: list.id, query: list.query }, params))
   } else if (list) {
     from = 'kp_list_items i JOIN kp_bookmarks b ON b.id = i.bookmark_id'
-    where.push('i.list_id = ?')
-    params.push(list.id)
+    // Everybody's bookmarks in it. `userId` is a number of ours.
+    where = ['i.list_id = ?']
+    params = [list.id]
+    has = (column, value) => (value ? `(b.user_id = ${userId} AND b.${column} = 1)` : `(b.user_id <> ${userId} OR b.${column} = 0)`)
   } else if (query.tagId !== undefined) {
     from = 'kp_bookmark_tags i JOIN kp_bookmarks b ON b.id = i.bookmark_id'
     where.push('i.tag_id = ?')
     params.push(query.tagId)
   }
-  // Written out, not bound: SQLite then uses the partial indexes.
-  if (query.archived !== undefined) where.push(`b.archived = ${Number(query.archived)}`)
-  if (query.favourited !== undefined) where.push(`b.favourited = ${Number(query.favourited)}`)
+  if (query.archived !== undefined) where.push(has('archived', query.archived))
+  if (query.favourited !== undefined) where.push(has('favourited', query.favourited))
   const [after, order] = query.sortOrder === 'asc' ? ['>', 'ASC'] : ['<', 'DESC']
   if (query.cursor) {
     where.push(`(b.created_at, b.id) ${after} (?, ?)`)
@@ -123,7 +125,7 @@ export function getBookmarks(sql: SqlStorage, userId: number, query: BookmarkQue
   const rows = sql.exec<Row>(`${SELECT} FROM ${from} ${content} WHERE ${where.join(' AND ')}
     ORDER BY b.created_at ${order}, b.id ${order} LIMIT ?`, ...params, query.limit + 1).toArray()
   const more = rows.length > query.limit
-  const bookmarks = present(sql, rows.slice(0, query.limit))
+  const bookmarks = present(sql, userId, rows.slice(0, query.limit))
   const last = bookmarks.at(-1)
   return { bookmarks, nextCursor: more && last ? { createdAt: last.createdAt, id: last.id } : null }
 }
@@ -188,8 +190,9 @@ export function createBookmark(sql: SqlStorage, userId: number, input: NewBookma
 }
 
 export function updateBookmark(sql: SqlStorage, userId: number, { bookmarkId, common, link, text }: BookmarkUpdate): Bookmark | Failure {
-  const type = sql.exec<{ type: string }>('SELECT type FROM kp_bookmarks WHERE id = ? AND user_id = ?', bookmarkId, userId).toArray()[0]?.type
-  if (!type) return notFound('Bookmark')
+  const error = ownerError(sql, userId, bookmarkId)
+  if (error) return error
+  const { type } = sql.exec<{ type: string }>('SELECT type FROM kp_bookmarks WHERE id = ?', bookmarkId).one()
   const linkChanged = Object.keys(link).length > 0
   if (linkChanged && type !== 'link') return { error: 'BAD_REQUEST', message: 'This bookmark is not a link.' }
   if (text !== undefined && type !== 'text') return { error: 'BAD_REQUEST', message: 'This bookmark is not a note.' }
@@ -220,13 +223,16 @@ export function updateBookmark(sql: SqlStorage, userId: number, { bookmarkId, co
 }
 
 export function deleteBookmark(sql: SqlStorage, userId: number, id: string): null | Failure {
-  return sql.exec('DELETE FROM kp_bookmarks WHERE id = ? AND user_id = ? RETURNING id', id, userId).toArray().length ? null : notFound('Bookmark')
+  const error = ownerError(sql, userId, id)
+  if (!error) sql.exec('DELETE FROM kp_bookmarks WHERE id = ?', id)
+  return error
 }
 
 /** "Refresh" in the app. The change of `modified_at` makes the app ask again until the page is read. */
 export function recrawlBookmark(sql: SqlStorage, userId: number, id: string): null | Failure {
-  const type = sql.exec<{ type: string }>('SELECT type FROM kp_bookmarks WHERE id = ? AND user_id = ?', id, userId).toArray()[0]?.type
-  if (!type) return notFound('Bookmark')
+  const error = ownerError(sql, userId, id)
+  if (error) return error
+  const { type } = sql.exec<{ type: string }>('SELECT type FROM kp_bookmarks WHERE id = ?', id).one()
   if (type !== 'link') return { error: 'BAD_REQUEST', message: 'This bookmark is not a link.' }
   queueCrawl(sql, id)
   sql.exec('UPDATE kp_bookmarks SET modified_at = ? WHERE id = ?', new Date().toISOString(), id)

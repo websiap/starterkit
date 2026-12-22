@@ -49,15 +49,15 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `lists.delete` | 1a | done |  |
 | `lists.create` | 1a | done | smart lists since 2a |
 | `lists.edit` | 1a | done | smart lists since 2a |
-| `lists.getCollaborators` | 3 | done | stub |
-| `lists.getPendingInvitations` | 3 | done | stub |
-| `lists.addCollaborator` | 3 | planned |  |
-| `lists.removeCollaborator` | 3 | planned |  |
-| `lists.updateCollaboratorRole` | 3 | planned |  |
-| `lists.acceptInvitation` | 3 | planned |  |
-| `lists.declineInvitation` | 3 | planned |  |
-| `lists.revokeInvitation` | 3 | planned |  |
-| `lists.leaveList` | 3 | planned |  |
+| `lists.getCollaborators` | 3 | done | |
+| `lists.getPendingInvitations` | 3 | done | |
+| `lists.addCollaborator` | 3 | done |  |
+| `lists.removeCollaborator` | 3 | done |  |
+| `lists.updateCollaboratorRole` | 3 | done |  |
+| `lists.acceptInvitation` | 3 | done |  |
+| `lists.declineInvitation` | 3 | done |  |
+| `lists.revokeInvitation` | 3 | done |  |
+| `lists.leaveList` | 3 | done |  |
 | `highlights.getForBookmark` | 2a | done |  |
 | `highlights.getAll` | 2a | done |  |
 | `highlights.create` | 2a | done |  |

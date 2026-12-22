@@ -1,5 +1,5 @@
 // Passages a user marked in an article. Runs inside the Durable Object.
-import { ownsBookmark } from './bookmarks'
+import { ownerError, seesBookmark } from './access'
 import type { Highlight, HighlightPage, HighlightQuery, HighlightUpdate, NewHighlight } from './contract'
 import { notFound, type Failure } from './failure'
 import { newId } from './ids'
@@ -13,9 +13,11 @@ const present = (row: Row): Highlight => ({
   text: row.text, prefix: row.prefix, suffix: row.suffix, note: row.note, createdAt: new Date(row.created_at),
 })
 
+/** Everybody's who marked something in it. A note is only for who wrote it. */
 export function highlightsOf(sql: SqlStorage, userId: number, bookmarkId: string): Highlight[] | Failure {
-  if (!ownsBookmark(sql, userId, bookmarkId)) return notFound('Bookmark')
-  return sql.exec<Row>('SELECT * FROM kp_highlights WHERE bookmark_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC', bookmarkId, userId).toArray().map(present)
+  if (!seesBookmark(sql, userId, bookmarkId)) return notFound('Bookmark')
+  return sql.exec<Row>('SELECT * FROM kp_highlights WHERE bookmark_id = ? ORDER BY created_at DESC, id DESC', bookmarkId).toArray()
+    .map(row => present(row.user_id === userId ? row : { ...row, note: null }))
 }
 
 /** All of a user's highlights, the newest first, each with the bookmark it is in. */
@@ -35,7 +37,8 @@ export function allHighlights(sql: SqlStorage, userId: number, { cursor, limit, 
 }
 
 export function createHighlight(sql: SqlStorage, userId: number, input: NewHighlight): Highlight | Failure {
-  if (!ownsBookmark(sql, userId, input.bookmarkId)) return notFound('Bookmark')
+  const error = ownerError(sql, userId, input.bookmarkId)
+  if (error) return error
   return present(sql.exec<Row>(`INSERT INTO kp_highlights (id, user_id, bookmark_id, start_offset, end_offset, color, text, prefix, suffix, note, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, newId(), userId, input.bookmarkId, input.startOffset, input.endOffset, input.color,
     input.text, input.prefix, input.suffix, input.note, new Date().toISOString()).one())

@@ -1,5 +1,6 @@
 // Files: their rows (the bytes are in R2, routes and jobs.ts move them). Runs inside the Durable Object, except
 // `objectKey` and `deleteUserFiles`, which run in the Worker too.
+import { seesBookmark } from './access'
 import type { StoredFile } from './contract'
 import { queueJob } from './jobs'
 
@@ -15,9 +16,11 @@ export function createAsset(sql: SqlStorage, userId: number, file: StoredFile & 
   return null
 }
 
-export function getAsset(sql: SqlStorage, userId: number, id: string): StoredFile | null {
-  const row = sql.exec<{ content_type: string; size: number; file_name: string | null }>('SELECT content_type, size, file_name FROM kp_assets WHERE id = ? AND user_id = ?', id, userId).toArray()[0]
-  return row ? { contentType: row.content_type, size: row.size, fileName: row.file_name } : null
+/** A file of the user, or of a bookmark they may see. `ownerId` is whose it is: its bytes are kept under that id. */
+export function getAsset(sql: SqlStorage, userId: number, id: string): (StoredFile & { ownerId: number }) | null {
+  const row = sql.exec<{ user_id: number; bookmark_id: string | null; content_type: string; size: number; file_name: string | null }>('SELECT user_id, bookmark_id, content_type, size, file_name FROM kp_assets WHERE id = ?', id).toArray()[0]
+  if (!row || (row.user_id !== userId && !(row.bookmark_id && seesBookmark(sql, userId, row.bookmark_id)))) return null
+  return { ownerId: row.user_id, contentType: row.content_type, size: row.size, fileName: row.file_name }
 }
 
 /** An upload of the user that no bookmark has taken. */

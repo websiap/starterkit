@@ -1,7 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as assets from './assets'
 import * as bookmarks from './bookmarks'
-import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ImportedBookmark, ImportedList, ImportProblem, ListUpdate, NewBookmark, NewHighlight, NewList, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
+import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ImportedBookmark, ImportedList, ImportProblem, ListUpdate, MemberChange, NewBookmark, NewCollaborator, NewHighlight, NewList, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
 import * as highlights from './highlights'
 import { importBookmarks, importLists } from './import'
 import { runAlarm, scheduleAlarm } from './jobs'
@@ -10,6 +10,7 @@ import * as lists from './lists'
 import * as reading from './reading'
 import { MIGRATIONS } from './schema'
 import { searchBookmarks } from './search'
+import * as sharing from './sharing'
 import * as tags from './tags'
 import * as users from './users'
 
@@ -64,6 +65,13 @@ const plugin = definePlugin({
     keepitRemoveFromList: write(({ sql }: RpcContext, userId: number, listId: string, bookmarkId: string) => lists.removeFromList(sql, userId, listId, bookmarkId)),
     keepitListsOfBookmark: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => lists.listsOfBookmark(sql, userId, bookmarkId)),
     keepitListSizes: read(({ sql }: RpcContext, userId: number) => lists.listSizes(sql, userId)),
+    keepitCollaborators: read(({ sql }: RpcContext, userId: number, listId: string) => sharing.collaboratorsOf(sql, userId, listId)),
+    keepitInvite: write(({ storage }: RpcContext, userId: number, input: NewCollaborator) => sharing.invite(storage, userId, input)),
+    keepitChangeMember: write(({ sql }: RpcContext, userId: number, input: MemberChange) => sharing.changeMember(sql, userId, input)),
+    keepitRevokeInvitation: write(({ sql }: RpcContext, userId: number, id: string) => sharing.revokeInvitation(sql, userId, id)),
+    keepitPendingInvitations: read(({ sql }: RpcContext, userId: number) => sharing.pendingInvitations(sql, userId)),
+    keepitAnswerInvitation: write(({ sql }: RpcContext, userId: number, id: string, accept: boolean) => sharing.answerInvitation(sql, userId, id, accept)),
+    keepitLeaveList: write(({ sql }: RpcContext, userId: number, listId: string) => sharing.leaveList(sql, userId, listId)),
 
     // Whole or not at all: a file is imported again when something went wrong halfway.
     keepitImportLists: write(({ sql, storage }: RpcContext, userId: number, items: ImportedList[]) => storage.transactionSync(() => importLists(sql, userId, items))),

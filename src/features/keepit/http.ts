@@ -23,14 +23,14 @@ function rangeOf(header: string | undefined, size: number): { offset: number; le
   return offset > end ? false : { offset, length: end - offset + 1 }
 }
 
-/** A user's file (`:id`), whole or the part asked for; null when the user has no such file. */
+/** A file the user may see (`:id`), whole or the part asked for; null when there is none. */
 export async function sendAsset(c: Context<Env>, userId: number) {
   const id = c.req.param('id')!
   const file = await database(c.env).keepitGetAsset(userId, id)
   if (!file) return null
   const range = rangeOf(c.req.header('Range'), file.size)
   if (range === false) return c.body(null, 416, { 'Content-Range': `bytes */${file.size}` })
-  const object = await c.env.FILES.get(objectKey(userId, id), range ? { range } : {})
+  const object = await c.env.FILES.get(objectKey(file.ownerId, id), range ? { range } : {})
   if (!object) return null
   return c.body(object.body, range ? 206 : 200, {
     'Content-Type': file.contentType,
