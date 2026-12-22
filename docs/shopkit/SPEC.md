@@ -36,6 +36,7 @@ Some return as later options (PLAN.md, "Later").
 | Products, variations (up to 3 groups), price/stock/weight rules, harga coret, harga modal, grosir, SKU, stock tracking, visibility, SEO | Yes | Core. Same "first matching rule wins" model. |
 | Digital products (delivery after payment) | Later | Physical products only in the core (decided 2026-12-12); the type field exists, Digital is hidden. |
 | Categories, catalogs (manual or by condition), tags | Yes | |
+| PO List (reseller groups list quantities first, pay later) | Yes, optional | See "PO List"; approved 2026-12-22, built in Phase 14. |
 | Bundle, Pre Order (DP) | Later | Fits the rule model; after the core. |
 | Multi Gudang | Later | Stock rows get a warehouse column from the start (one default warehouse). |
 | Kelola Stok, Riwayat Stok | Yes | Every stock change writes a history row with a reason. |
@@ -92,6 +93,7 @@ Sidebar, in Berdu's order, with Berdu's labels (sub-items indented):
 | · Produk, Kelola Stok, Kategori, Katalog, Impor | `/admin/product/list`, `/admin/inventory`, `/admin/product/category/list`, `/admin/product/catalog/list`, `/admin/product/import` |
 | Order | `/admin/order/list` |
 | · Order, Draft | `/admin/order/list?tab=active`, `/admin/order/draft/list` |
+| PO List (only when the feature is on) | `/admin/po/list` |
 | Diskon | `/admin/discount/list` |
 | Pelanggan | `/admin/customers` |
 | · Pelanggan, Reseller | `/admin/customers`, `/admin/reseller/list` |
@@ -298,6 +300,76 @@ ongkir, kode unik, total. **Buat Pesanan** re-checks stock, prices, discounts, a
 **Konfirmasi Pembayaran** (form: tanggal, rekening tujuan, bank asal, nama pemilik rekening, jumlah, bukti transfer
 optional image), **Batalkan Pesanan** while unpaid, **Minta Refund** after payment (alasan), tracking number with a
 courier tracking link once shipped, WhatsApp button to the store.
+
+## PO List (optional)
+
+Approved by the user on 2026-12-22. The illustrated version (diagrams, screens, report mockups) is the user's private
+page https://claude.ai/artifact/VGrP44eKkbSPq3L4ptwctx; this section is what the build follows. Modelled on a
+publisher's partner guide: reseller groups fill in quantities, the store prints, and partners pay when the goods are
+nearly ready. It sits beside Pre Order (paid in full up front); neither needs the other.
+
+**Optional.** Setting `shopkit.poList`, default off, a Fitur box on Pengaturan > General. Off: no menu, `/akun/po` and
+`/po` answer 404, the API refuses, data stays. It cannot be turned off while a period is open, closed, or in payment.
+Orders already made from a list stay normal orders.
+
+**Phases.** Draft → (Terjadwal) → List dibuka → List ditutup → Masa bayar → Selesai, or Dibatalkan with a reason before
+payment opens. Open and closed follow from the times, checked at every request, so closing needs no job. Staff open
+payment by hand (printing may slip) and confirm the deadline then. A draft may be incomplete and can be deleted;
+publishing needs groups, products, times, and planned payment dates.
+
+**What may change.** Open: products and groups only join, quotas and the closing time may move, the opening and the
+reduction limit stay. Closed: only the name, planned dates, visibility, and grace days.
+
+**Filling in.** Only signed-in customers in a chosen group. Partners only add; quota and the maximum per partner hold,
+in one write. Staff reduce, with a reason, up to `reducePercent` (default 20%, rounded down) of the partner's highest
+total. Every change is recorded: who, when, from, to. Nobody changes a closed list. A partner moved to another group
+keeps their list. When the quota or maximum is reached, a partner may say how many more they need: feedback only.
+
+**Visible to.** Per period: only the chosen groups (default), or every visitor of the store. The second adds a box on
+the home page and `/po/:code` while the list is open: products, normal prices, schedule, and an invitation to
+`/daftar-reseller` (hidden while signup is closed). It never shows group prices, quotas, or quantities.
+
+**Paying.** From the list at `/akun/po/:code/bayar`, in one or several orders (each its own address), with the price and
+discounts of that moment. Not mixed with the cart; no Bayar di Tempat; the shop's stock does not move. A cancelled,
+rejected, or expired order gives its quantity back to the list; a refunded one does not. After the deadline checkout is
+closed, except for partners staff give an extension. After `graceDays` (default 5) an unpaid partner is marked "Bisa
+ditindak"; staff choose: note a warning, move or remove them from the group. Nothing is cut automatically. If printing
+fails staff cancel a product or the period; orders already paid are refunded first.
+
+**Emails.** List dikunci, Pembayaran dibuka, Pengingat bayar (H-3 and H-1, unpaid only), PO dibatalkan.
+
+**Reports.** `/admin/po/report` compares finished periods (paid share, revenue, partners; filters period, group,
+product); `/admin/po/report/:code` is one period (products, groups, when it filled and was paid, what needs attention by
+fixed rules, no predictions). Paid share = pieces in paid, not refunded orders over the quantity when the list closed;
+products the store cancelled do not count. Paid through an extension is late. Profit only with `product.cost`, and
+"belum lengkap" when a cost is missing. Results are stored when a period finishes and updated by a later refund.
+Therefore from the first period on: the partner's group and estimated price at closing, and unmet demand, are recorded.
+
+**Permissions.** `po.view`, `po.manage` (create, publish, open payment, cancel), then with their steps: changing a
+partner's list, and Lihat laporan PO. Moving a customer to a group still needs `customer.edit`; export `data.export`.
+
+**Data.** `shopkit_po_periods`, `_po_items` (product, quota, maximum), `_po_entries` (partner, product, combination,
+quantity), `_po_events`, `_po_members` (highest total, group at closing, extension, action), `_po_results`, and
+`shopkit_order_items.po_entry_id`. What is left of a list is computed from orders that stand, never stored.
+
+**Not included:** automatic tiers, points, DP, automatic discount cuts, retail price (HET) checks, deactivation after six
+months without orders.
+
+**Acceptance.**
+1. Off: no menu, page, or API of PO List works, and the store behaves as before.
+2. Guests and customers outside the groups cannot fill in a period, nor see it unless it is shown in the store.
+3. The store's PO page never holds group prices, quotas, or quantities, and is gone once the list closes.
+4. Two partners take the same last quota: one succeeds.
+5. A list of 50 can be reduced by 10; the 11th is refused.
+6. Filling in one second after closing is refused, even from an open page.
+7. A list of 50 is paid in two orders to two addresses, and never beyond 50.
+8. An expired order from a list gives its quantity back; the shop's stock never moves.
+9. A reminder goes once each, only to partners who have not paid in full.
+10. An unpaid partner is marked after the grace days; their discount stays until staff act.
+11. Staff without a permission are refused by the server; profit is absent from their page, export, and API.
+12. A backup restored brings back periods, lists, history, and results.
+13. A period's report equals its paid orders and changes after a refund; a partner moved after closing counts in the old group.
+14. Unmet demand changes no list, quota, or bill.
 
 ## Notifications
 

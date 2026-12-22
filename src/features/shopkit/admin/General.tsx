@@ -65,7 +65,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
     try {
       const saved = await request<GeneralSettings>(API, 'PUT', form)
       setForm(saved); setBaseline(saved)
-      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder, 'shopkit.variations': saved.variations })
+      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder, 'shopkit.poList': saved.poList, 'shopkit.variations': saved.variations })
       toast.success('Pengaturan tersimpan.')
     } catch (error) {
       const fields = error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined
@@ -133,6 +133,14 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
             <div className="space-y-1">
               <Label htmlFor="preorder" className="font-normal leading-snug">Pre Order</Label>
               <p className="text-xs text-muted-foreground">Jual produk yang belum ready stock, dibayar penuh di depan. Dimatikan: semua produk tampil sebagai ready stock; estimasi di produk tetap tersimpan.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <Checkbox id="poList" checked={form.poList} aria-invalid={!!errors.poList} aria-describedby={errors.poList ? 'poList-error' : undefined} onCheckedChange={(checked) => set('poList')(checked === true)} />
+            <div className="space-y-1">
+              <Label htmlFor="poList" className="font-normal leading-snug">PO List</Label>
+              <p className="text-xs text-muted-foreground">Reseller mengisi jumlah dulu dan membayar menjelang barang siap. Perlu minimal satu grup reseller. Dimatikan: menu PO List hilang; datanya tetap tersimpan.</p>
+              {errors.poList && <p id="poList-error" className="text-xs text-destructive">{errors.poList}</p>}
             </div>
           </div>
         </Side>

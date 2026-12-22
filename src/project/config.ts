@@ -13,6 +13,7 @@ export default {
     group: {
       '/admin/order': 'Penjualan',
       '/admin/product': 'Penjualan',
+      '/admin/po': 'Penjualan',
       '/admin/discount': 'Penjualan',
       '/admin/customer': 'Pelanggan',
       '/admin/reseller': 'Pelanggan',
@@ -30,6 +31,7 @@ export default {
       '/admin',
       '/admin/order',
       '/admin/product',
+      '/admin/po',
       '/admin/discount',
       '/admin/customer',
       '/admin/reseller',

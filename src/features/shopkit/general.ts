@@ -4,6 +4,7 @@ import { registry } from '@/features/settings/registry'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { GENERAL_KEYS, type FieldErrors, type GeneralSettings } from './contract'
 import { invalidateStorefrontCache, storefrontCacheOf } from './cache'
+import { runningPo } from './po-admin'
 import { formatInvoice, localDate, periodKey, type InvoiceFormat } from './invoice'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -36,6 +37,10 @@ export function saveGeneral(storage: Storage, actorId: number, input: unknown): 
   if (!errors.storeDistrict && values.storeDistrict
     && !storage.sql.exec('SELECT 1 FROM shopkit_regions WHERE code = ? AND level = 3', values.storeDistrict).toArray().length) {
     errors.storeDistrict = 'Pilih kecamatan dari daftar.'
+  }
+  if (values.poList === false && getSetting(storage.sql, 'shopkit.poList')) {
+    const running = runningPo(storage.sql)
+    if (running) errors.poList = `Periode "${running}" masih berjalan. Selesaikan atau batalkan dulu.`
   }
   if (Object.keys(errors).length) return { errors }
   storage.transactionSync(() => {

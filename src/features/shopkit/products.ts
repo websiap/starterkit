@@ -222,14 +222,14 @@ export function duplicateProduct(storage: Storage, actorId: number, code: string
 
 /**
  * Deletes a product; its stock history stays, with the name it had. Answers the images nothing uses any more.
- * A product some order names is archived instead: hidden, out of the lists, and restorable, so orders, reports, and
+ * A product some order or PO List period names is archived instead: hidden, out of the lists, and restorable, so orders, reports, and
  * Duplikat still find it.
  */
 export function deleteProduct(storage: Storage, code: string): { archived: boolean; unusedImages: string[] } | null {
   const { sql } = storage
   const row = sql.exec<{ id: number }>('SELECT id FROM shopkit_products WHERE code = ?', code).toArray()[0]
   if (!row) return null
-  if (sql.exec('SELECT 1 FROM shopkit_order_items WHERE product_id = ? LIMIT 1', row.id).toArray().length) {
+  if (sql.exec('SELECT 1 FROM shopkit_order_items WHERE product_id = ?1 UNION ALL SELECT 1 FROM shopkit_po_items WHERE product_id = ?1 LIMIT 1', row.id).toArray().length) {
     sql.exec(`UPDATE shopkit_products SET archived_at = coalesce(archived_at, ?), visibility = 'hidden' WHERE id = ?`, Date.now(), row.id)
     return { archived: true, unusedImages: [] }
   }

@@ -28,6 +28,10 @@ export const PERMISSION_GROUPS = [
     { key: 'discount.edit', label: 'Tambah dan edit diskon' },
     { key: 'discount.delete', label: 'Hapus diskon' },
   ] },
+  { section: 'Penjualan', label: 'PO List', items: [
+    { key: 'po.view', label: 'Lihat PO List' },
+    { key: 'po.manage', label: 'Atur PO List', hint: 'Buat, terbitkan, dan batalkan periode.' },
+  ] },
   { section: 'Pelanggan', label: 'Pelanggan', items: [
     { key: 'customer.view', label: 'Lihat pelanggan' },
     { key: 'customer.edit', label: 'Tambah dan edit pelanggan' },
@@ -62,7 +66,7 @@ export type StaffMember = { id: number; username: string; name: string; active: 
 
 export const can = (access: Access, ...any: Permission[]) => access.full || any.some((p) => access.permissions.includes(p))
 
-const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view' }
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view' }
 
 /** Known permissions once each, in list order, with the `view` that any other permission of the same records needs. */
 export function withViews(keys: readonly unknown[]): Permission[] {
@@ -97,7 +101,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'abandoned', ['order.view']], ['PUT', 'abandoned', ['order.settings']], ['DELETE', 'abandoned/*', ['order.edit']],
   ['GET', 'order-labels', 'staff'], ['POST', 'order-labels', ['order.settings']], ['PUT DELETE', 'order-labels/*', ['order.settings']],
   // Order, discount, and bundle forms pick products and customers too.
-  ['GET', 'products', ['product.view', 'order.create', 'order.edit', 'discount.edit', 'product.bundle']], ['POST', 'products', ['product.create']],
+  ['GET', 'products', ['product.view', 'order.create', 'order.edit', 'discount.edit', 'product.bundle', 'po.manage']], ['POST', 'products', ['product.create']],
   ['GET', 'products/*', ['product.view', 'order.create', 'order.edit', 'discount.edit', 'product.bundle']],
   ['PUT', 'products/*', ['product.edit']], ['DELETE', 'products/*', ['product.delete']],
   ['POST', 'products/*/duplicate', ['product.create']], ['POST', 'products/*/restore', ['product.edit']],
@@ -115,6 +119,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'reseller-applications', ['reseller.manage']], ['POST', 'reseller-applications/*', ['reseller.manage']], ['GET PUT', 'reseller-form', ['reseller.manage']],
   ['GET', 'discounts', ['discount.view']], ['POST', 'discounts', ['discount.edit']],
   ['GET', 'discounts/*', ['discount.view']], ['PUT', 'discounts/*', ['discount.edit']], ['DELETE', 'discounts/*', ['discount.delete']],
+  ['GET', 'po', ['po.view']], ['POST', 'po', ['po.manage']], ['GET', 'po/*', ['po.view']], ['PUT DELETE', 'po/*', ['po.manage']], ['POST', 'po/*/action', ['po.manage']],
   ['GET', 'reports/sales', ['report.sales']], ['GET', 'stock-history', ['report.stock']],
   ['GET', 'email-log', ['report.email']], ['GET', 'email-log/*', ['report.email']], ['GET', 'export/*', ['data.export']],
   ['GET POST', 'pages', ['design.pages']], ['POST', 'pages/order', ['design.pages']], ['GET PUT DELETE', 'pages/*', ['design.pages']],
@@ -162,6 +167,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/customer': ['customer.view'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
+  '/admin/po/list': ['po.view'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
@@ -171,6 +177,7 @@ const PAGES: Record<string, RouteAccess> = {
 const MENUS: Record<string, string[]> = {
   '/admin/order': ['/admin/order/list'],
   '/admin/product': ['/admin/product/list'],
+  '/admin/po': ['/admin/po/list'],
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
   '/admin/design': ['/admin/design/page'],

@@ -62,8 +62,8 @@ const inputOf = ({ customers, products, freeName: _, ...f }: Form): DiscountInpu
   value: NO_VALUE.includes(f.type) ? 0 : f.value, maxAmount: WITH_MAX.includes(f.type) ? f.maxAmount : null, freeProduct: f.type === 'free_product' ? f.freeProduct : null,
 })
 // datetime-local works in the browser's time zone.
-const toLocal = (ms: number | null) => (ms === null ? '' : new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16))
-const fromLocal = (value: string) => (value ? new Date(value).getTime() : null)
+export const toLocal = (ms: number | null) => (ms === null ? '' : new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16))
+export const fromLocal = (value: string) => (value ? new Date(value).getTime() : null)
 
 export default function DiscountFormPage() {
   const { id } = useParams()

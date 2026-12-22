@@ -1,5 +1,6 @@
-import { BadgePercent, ChartColumn, Home, KeyRound, Package, Palette, Plug, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
+import { BadgePercent, ChartColumn, ClipboardList, Home, KeyRound, Package, Palette, Plug, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { getPublicSettings } from '@/ui/site'
 import { currentAccess, loadAccess } from './access-client'
 import { StorefrontLink } from './admin/StorefrontLink'
 import { menuTarget } from './permissions'
@@ -16,6 +17,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/customer', label: 'Pelanggan', icon: Users, order: 30 },
     { area: 'admin', path: '/admin/reseller', label: 'Reseller', icon: BadgePercent, order: 31 },
     { area: 'admin', path: '/admin/product', label: 'Produk', icon: Package, order: 20 },
+    { area: 'admin', path: '/admin/po', label: 'PO List', icon: ClipboardList, order: 35 },
     { area: 'admin', path: '/admin/discount', label: 'Diskon', icon: Tag, order: 40 },
     { area: 'admin', path: '/admin/report', label: 'Laporan', icon: ChartColumn, order: 50, href: href('/admin/report') },
     { area: 'admin', path: '/admin/design', label: 'Tampilan', icon: Palette, order: 60, href: href('/admin/design') },
@@ -26,5 +28,6 @@ export default defineClient({
   ],
   header: { admin: StorefrontLink },
   session: async (user, area) => { if (area === 'admin' && user?.role === 'admin') await loadAccess() },
-  navVisible: (_user, path) => !path.startsWith('/admin') || menuTarget(currentAccess(), path) !== null,
+  navVisible: (_user, path) => !path.startsWith('/admin')
+    || (menuTarget(currentAccess(), path) !== null && (path !== '/admin/po' || getPublicSettings()['shopkit.poList'] === true)),
 })

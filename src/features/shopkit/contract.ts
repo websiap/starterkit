@@ -66,6 +66,8 @@ export type GeneralSettings = {
   unpaidReminder: string
   /** Fitur Pre Order. */
   preorder: boolean
+  /** Fitur PO List (po.ts). */
+  poList: boolean
   /** Fitur Variasi produk. */
   variations: boolean
 }
@@ -88,6 +90,7 @@ export const GENERAL_KEYS = {
   invoiceStart: 'shopkit.invoiceStart',
   unpaidReminder: 'shopkit.unpaidReminder',
   preorder: 'shopkit.preorder',
+  poList: 'shopkit.poList',
   variations: 'shopkit.variations',
 } as const satisfies Record<keyof GeneralSettings, string>
 

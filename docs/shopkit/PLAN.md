@@ -185,9 +185,22 @@ paid in full; DP and list/campaign PO come later on the same data.
   - [x] 13e. Browser check of the whole flow (settings, product form, store, checkout, order detail, list, invoice),
         2026-12-14 on the local dev server: all as designed.
 
+### 14. PO List (approved by the user 2026-12-22)
+Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills it.
+
+- [x] 14a. Setting and Fitur box (refuses to turn off while a list runs), periods and products (migration 0033), `po.view`
+      and `po.manage`, period list and form, publish, cancel, delete a draft (`po.test.ts`; acceptance 1, 11 for these).
+- [ ] 14b. Partner screens `/akun/po` and `/akun/po/:code`; entries, events, members; quota and maximum; staff reductions;
+      unmet demand; group and estimated price at closing; quotas not below what is filled in; the store's PO box and
+      `/po/:code` (acceptance 2 to 6, 14).
+- [ ] 14c. Staff open payment and confirm the deadline; checkout from the list, several orders, what is left (7, 8).
+- [ ] 14d. Recap, export, extensions, "Bisa ditindak" and actions, cancelling one product, Selesai (10).
+- [ ] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (9).
+- [ ] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (11, 12, 13).
+
 ### Later (pick after the core, with the user)
 Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
-auto-matching, Pre Order with DP and list/campaign PO (after step 13), Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
+auto-matching, Pre Order with DP, Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
 Newsletter, Blog, page-view counter, Berdu API import, Formulir Data (a general form builder; reseller signup got its
 own page instead).
 
@@ -550,3 +563,8 @@ payment gateway (Duitku).
   cancelled order Ingin Refund, a second payment an event. Keys on Pengaturan aplikasi, on/off and Uji Koneksi on
   Pengaturan > Pembayaran. Tested with a mocked Duitku; the real sandbox was only asked with a fake merchant code
   ("Merchant not found").
+- 2026-12-22: Phase 14 opened (PO List, spec approved by the user with one change: a period may also be shown to every
+  store visitor with an invitation to become a reseller). Step 14a: `po.ts` (pure: input, phases, what is locked in each),
+  `po-admin.ts` (DO), migration `shopkit_0033_po_periods` (`shopkit_po_periods`, `shopkit_po_items`), admin pages
+  `/admin/po/list`, `/new`, `/edit/:code`. Only draft, published, payment, finished, and cancelled are stored; Terjadwal,
+  List dibuka, and List ditutup follow from the clock. A product named by a period is archived instead of deleted.

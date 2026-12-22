@@ -2,37 +2,31 @@
 
 ## Status (2026-12-22)
 
-Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to the merge `567c7f2` is on
-`origin/usecase/shopkit`, including the admin UX ported from `websiap-nicostore` and the product variations toggle
-(on by default). The change below comes in the same commit as this file.
+Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to `f8bb2c6` is on
+`origin/usecase/shopkit`.
 
-- **Product lists are cached.** `/produk`, `/kategori/:slug`, and `/katalog/:slug` scanned every product on each visit
-  (about 2,500 rows for `/produk` with 500 products, so about 2,000 visits a day would use up the Free Plan's 5M rows).
-  `storefront.ts` now keeps them in Durable Object memory (`cache.ts`): lists by category, sort, and page; a catalog's
-  cards whole, shared with the home page. Searches (`?q=`) are not cached, on purpose. These pages also send the same
-  `Cache-Control` as the home page, so a browser may show a list up to a minute old, or older once while it refreshes.
-  Tests: `storefront-cache.test.ts`.
-
-- **The storefront's mobile layout is checked** in Chromium at 320 and 360 px, from the product list to a placed order
-  (bundle pages and a real iPhone are not). Fixed: the bottom bars covered the footer's links, the buy bar was wider
-  than a 320 px screen, cart prices were not aligned right, and fields had text under 16px, which makes iOS zoom. The
-  rules are in `site/site.css` (`.buy-bar`, `.cart-bar`).
+**PO List (Phase 14) has started.** The user approved the spec on 2026-12-22 (SPEC.md, "PO List (optional)"; steps in
+PLAN.md 14). Step 14a is built and checked in the browser: the Fitur box (default off), the PO List menu, period list and
+form, publish, cancel. It comes in the same commit as this file. Partners see nothing yet: `/akun/po`, `/po/:code`, and the
+home box are 14b, although the form already offers "Semua pengunjung toko". **Do not release between 14a and 14c**: a store
+could publish a period nobody can fill in or pay.
 
 Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
 step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
-`src/project/installer.json` (needed for the installer catalog).
+`src/project/installer.json` (needed for the installer catalog). Bundle pages and a real iPhone are not in the mobile check.
 
-`check`, `init-project --check`, and `test` are green (118 files, 934 passed, 8 skipped).
+`check` and `init-project --check` are green; full test run: Test Files 119 passed (119); Tests 943 passed | 8 skipped (951).
 
 ## Next
 
-1. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
+1. PO List step 14b (PLAN.md): partner screens, entries with quotas, staff reductions, the store's PO page.
+2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
    with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
    enter them again in Pengaturan aplikasi after a deploy.
-2. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
-3. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
-   invoices and packing slips, DP, or a list/campaign PO; research in `research/berdu-notes.md`, "Pre Order"), or
+3. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
+4. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+   invoices and packing slips, or DP; research in `research/berdu-notes.md`, "Pre Order"), or
    another item from "Later" in PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form,
    a generic Indonesian `docs` plugin, and an Indonesian `scripts/seed.ts`.
 
@@ -59,6 +53,7 @@ copy, and orders store full region names so code changes cannot break them.
 ## Good to know
 
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
+- Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.
 - A new write that changes orders or stock outside a `write(...)` method (the alarm, `steps`) must call
   `invalidateStorefrontCache` itself: `afterWrite` does not run for it.
 - The "local data" notes below describe the computer they were made on (macOS); another computer starts with its own.

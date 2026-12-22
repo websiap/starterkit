@@ -752,4 +752,39 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   ALTER TABLE shopkit_order_items ADD COLUMN preorder_days INTEGER;
   ALTER TABLE shopkit_order_items ADD COLUMN preorder_date TEXT;`,
   },
+  {
+    // PO List: periods in which reseller groups fill in quantities first and pay when the goods are nearly ready.
+    // Open and closed follow from the times; pay_* and ready_on are planned store dates. Partners' lists come later.
+    name: 'shopkit_0033_po_periods',
+    sql: `CREATE TABLE shopkit_po_periods (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('draft', 'published', 'payment', 'finished', 'cancelled')),
+    visibility TEXT NOT NULL CHECK(visibility IN ('groups', 'store')),
+    group_ids TEXT NOT NULL,
+    opens_at INTEGER,
+    closes_at INTEGER,
+    pay_from TEXT,
+    pay_until TEXT,
+    ready_on TEXT,
+    reduce_percent INTEGER NOT NULL,
+    grace_days INTEGER NOT NULL,
+    cancel_reason TEXT NOT NULL DEFAULT '',
+    published_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_po_periods_status ON shopkit_po_periods(status);
+  CREATE TABLE shopkit_po_items (
+    id INTEGER PRIMARY KEY,
+    period_id INTEGER NOT NULL REFERENCES shopkit_po_periods(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES shopkit_products(id),
+    position INTEGER NOT NULL,
+    quota INTEGER,
+    max_per_partner INTEGER,
+    UNIQUE (period_id, product_id)
+  );
+  CREATE INDEX shopkit_po_items_product ON shopkit_po_items(product_id);`,
+  },
 ]

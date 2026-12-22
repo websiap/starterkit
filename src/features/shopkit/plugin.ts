@@ -26,6 +26,8 @@ import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
+import type { PoAction, PoInput } from './po'
+import * as po from './po-admin'
 import * as exports from './exports'
 import * as labels from './labels'
 import * as specs from './specs'
@@ -167,6 +169,11 @@ const plugin = definePlugin({
     shopkitGetDiscount: read(({ sql }: RpcContext, publicId: string) => discountAdmin.getDiscount(sql, publicId)),
     shopkitSaveDiscount: write(({ sql }: RpcContext, input: DiscountInput, publicId: string | null) => discountAdmin.saveDiscount(sql, input, publicId)),
     shopkitDeleteDiscount: write(({ sql }: RpcContext, publicId: string) => discountAdmin.deleteDiscount(sql, publicId)),
+    shopkitListPo: read(({ sql }: RpcContext, search: string) => po.listPo(sql, search)),
+    shopkitGetPo: read(({ sql }: RpcContext, code: string) => po.getPo(sql, code)),
+    shopkitSavePo: write(({ storage }: RpcContext, input: PoInput, code: string | null) => po.savePo(storage, input, code)),
+    shopkitActPo: write(({ sql }: RpcContext, code: string, action: PoAction) => po.actPo(sql, code, action)),
+    shopkitDeletePo: write(({ sql }: RpcContext, code: string) => po.deletePo(sql, code)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string, notify: Notify | null = null) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey, notify))),
     shopkitScheduleAlarm: write(({ storage }: RpcContext) => expiry.scheduleAlarm(storage)),

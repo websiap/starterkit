@@ -24,6 +24,10 @@ export const invalidRequest = (c: Context<Env>) => c.json({ error: 'Permintaan t
 export const buyerAnswer = (c: Context<Env>, result: { ok: true } | { status: 404 | 409 | 429; error: string } | { errors: Record<string, string> }) =>
   'ok' in result ? c.json({ ok: true }) : 'errors' in result ? c.json(result, 422) : c.json({ error: result.error }, result.status)
 
+/** The answer of a PO List call: the record, field errors (422), or a refusal (404 while the feature is off). */
+export const poAnswer = (c: Context<Env>, result: object | { errors: Record<string, string> } | { status: 404 | 409; error: string }, created: 200 | 201 = 200) =>
+  'errors' in result ? c.json(result, 422) : 'error' in result ? c.json({ error: result.error }, result.status) : c.json(result, created)
+
 // The storefront customer's session cookie, apart from the staff one (`<app>_session`).
 const CUSTOMER_COOKIE = `${APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_customer`
 /** The SHA-256 of the customer's session token, as stored; null when there is none. */
