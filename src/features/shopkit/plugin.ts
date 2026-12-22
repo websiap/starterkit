@@ -29,6 +29,8 @@ import * as drafts from './drafts'
 import type { PoAction, PoFollow, PoFillLine, PoInput, PoReduceInput, PoWantInput } from './po'
 import * as poFollow from './po-follow'
 import * as poList from './po-list'
+import type { PoReportQuery } from './po-report'
+import * as poResults from './po-results'
 import * as po from './po-admin'
 import * as exports from './exports'
 import * as labels from './labels'
@@ -177,6 +179,9 @@ const plugin = definePlugin({
     shopkitActPo: write((ctx: RpcContext, actorId: number, code: string, action: PoAction, notify: Notify | null = null) => expiry.rescheduled(ctx, po.actPo(ctx.storage, actorId, code, action, notify))),
     shopkitFollowPo: write((ctx: RpcContext, actorId: number, code: string, input: PoFollow) => expiry.rescheduled(ctx, poFollow.followPo(ctx.storage, actorId, code, input))),
     shopkitPoTable: read(({ sql }: RpcContext, code: string) => poFollow.poTable(sql, code)),
+    shopkitPoReport: read(({ sql }: RpcContext, query: PoReportQuery, costs: boolean) => poResults.poReport(sql, query, costs)),
+    shopkitPoPeriodReport: read(({ sql }: RpcContext, code: string, costs: boolean) => poResults.poPeriodReport(sql, code, costs)),
+    shopkitPoReportTable: read(({ sql }: RpcContext, source: string | PoReportQuery, costs: boolean) => poResults.poReportTable(sql, source, costs)),
     shopkitPoRecap: read(({ sql }: RpcContext, code: string) => poList.poRecap(sql, code)),
     shopkitReducePo: write(({ storage }: RpcContext, actorId: number, code: string, input: PoReduceInput) => poList.reducePo(storage, actorId, code, input)),
     shopkitMyPo: read(({ sql }: RpcContext, hash: string | null) => poList.myPo(sql, hash)),

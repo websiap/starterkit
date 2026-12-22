@@ -15,6 +15,7 @@ import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { allowed } from '../access-client'
+import { PO_LINKS, SectionNav } from './SectionNav'
 
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const VARIANTS: Partial<Record<PoPhase, 'default' | 'secondary'>> = { open: 'default', payment: 'default', scheduled: 'secondary', closed: 'secondary' }
@@ -39,6 +40,7 @@ export default function PoList() {
   return <div className="space-y-6">
     <PageHeader title="PO List" description="Reseller mengisi jumlah dulu, lalu membayar menjelang barang siap."
       actions={allowed('po.manage') && <Button asChild><Link to="/admin/po/new"><Plus />Buat Periode</Link></Button>} />
+    <SectionNav links={PO_LINKS} label="PO List" />
     <DataTable table={table} columns={columns} rowKey={(p) => p.code} searchPlaceholder="Cari nama periode…" empty="Belum ada periode PO."
       actions={(p) => <RowActions label={`Aksi untuk ${p.name}`} actions={[{ label: 'Rekap', icon: ClipboardList, to: `/admin/po/detail/${p.code}`, hidden: p.status === 'draft' }, { label: allowed('po.manage') ? 'Edit' : 'Lihat', icon: Pencil, to: `/admin/po/edit/${p.code}` }]}
         danger={[{ label: 'Hapus', icon: Trash2, hidden: p.status !== 'draft' || !allowed('po.manage'), onSelect: () => setDeleting(p) }]} />} />

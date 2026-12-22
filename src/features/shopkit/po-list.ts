@@ -328,7 +328,8 @@ export function settleClosedPo(storage: Storage, now: number) {
         if (partner?.groupId) sql.exec('UPDATE shopkit_po_members SET group_id = ?, group_name = ? WHERE id = ?', partner.groupId, partner.group, m.id)
         const entries = entriesOf(sql, m.id).filter((e) => e.qty > 0)
         const priced = estimate(sql, find, cartLines(entries), { id: m.customer_id ?? 0, groupId: partner?.groupId ?? m.group_id })
-        entries.forEach((e, i) => sql.exec('UPDATE shopkit_po_entries SET est_price = ? WHERE id = ?', priced.prices[i]!, e.id))
+        const normal = priceCart(find, cartLines(entries), null).lines
+        entries.forEach((e, i) => sql.exec('UPDATE shopkit_po_entries SET est_price = ?, normal_price = ? WHERE id = ?', priced.prices[i]!, normal[i]!.price, e.id))
         sql.exec('UPDATE shopkit_po_members SET est_subtotal = ?, est_discount = ? WHERE id = ?', priced.subtotal, priced.discount, m.id)
       }
       sql.exec('UPDATE shopkit_po_periods SET settled_at = ? WHERE id = ?', now, period.id)

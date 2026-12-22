@@ -55,6 +55,12 @@ export const RESELLER_LINKS: SectionLink[] = [
   { to: '/admin/reseller/form', label: 'Formulir' },
 ]
 
+/** PO List's pages. */
+export const PO_LINKS: SectionLink[] = [
+  { to: '/admin/po/list', label: 'Periode' },
+  { to: '/admin/po/report', label: 'Laporan PO' },
+]
+
 /** Laporan's pages. */
 export const REPORT_LINKS: SectionLink[] = [
   { to: '/admin/report/sales', label: 'Penjualan' },

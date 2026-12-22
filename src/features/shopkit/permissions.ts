@@ -32,6 +32,7 @@ export const PERMISSION_GROUPS = [
     { key: 'po.view', label: 'Lihat PO List' },
     { key: 'po.manage', label: 'Atur PO List', hint: 'Buat, terbitkan, buka pembayaran, batalkan, dan selesaikan periode.' },
     { key: 'po.lists', label: 'Ubah komitmen reseller', hint: 'Mengurangi jumlah, memperpanjang batas bayar, dan mencatat tindakan. Memindah grup juga perlu Edit pelanggan.' },
+    { key: 'po.report', label: 'Lihat laporan PO', hint: 'Laba hanya tampil dengan Lihat harga modal dan laba.' },
   ] },
   { section: 'Pelanggan', label: 'Pelanggan', items: [
     { key: 'customer.view', label: 'Lihat pelanggan' },
@@ -122,6 +123,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'discounts/*', ['discount.view']], ['PUT', 'discounts/*', ['discount.edit']], ['DELETE', 'discounts/*', ['discount.delete']],
   ['GET', 'po', ['po.view']], ['POST', 'po', ['po.manage']], ['GET', 'po/*', ['po.view']], ['PUT DELETE', 'po/*', ['po.manage']], ['POST', 'po/*/action', ['po.manage']],
   ['GET', 'po/*/lists', ['po.view']], ['POST', 'po/*/lists', ['po.lists']], ['POST', 'po/*/follow', ['po.lists']], ['GET', 'po/*/export', ['data.export']],
+  ['GET', 'po-report', ['po.report']], ['GET', 'po-report/*', ['po.report']],
   ['GET', 'reports/sales', ['report.sales']], ['GET', 'stock-history', ['report.stock']],
   ['GET', 'email-log', ['report.email']], ['GET', 'email-log/*', ['report.email']], ['GET', 'export/*', ['data.export']],
   ['GET POST', 'pages', ['design.pages']], ['POST', 'pages/order', ['design.pages']], ['GET PUT DELETE', 'pages/*', ['design.pages']],
@@ -169,7 +171,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/customer': ['customer.view'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
-  '/admin/po/list': ['po.view'],
+  '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
@@ -179,7 +181,7 @@ const PAGES: Record<string, RouteAccess> = {
 const MENUS: Record<string, string[]> = {
   '/admin/order': ['/admin/order/list'],
   '/admin/product': ['/admin/product/list'],
-  '/admin/po': ['/admin/po/list'],
+  '/admin/po': ['/admin/po/list', '/admin/po/report'],
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
   '/admin/design': ['/admin/design/page'],

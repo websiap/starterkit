@@ -18,6 +18,7 @@ import { getProduct, preorderOf } from './products'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
 import { poHasRoom, poOfOrder } from './po-list'
+import { refreshPoResults } from './po-results'
 import { queueOrderMail, type Notify } from './notifications'
 import { orderLabels, orderLabelsSql } from './labels'
 
@@ -203,6 +204,7 @@ export function markPaid(sql: SqlStorage, row: Row, detail: string, actorId: num
   sql.exec(`INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, 'paid', ?, ?, ?)`, row.id, detail, actorId, now)
   queueOrderMail(sql, 'order_paid', row.number, notify)
   deliverDigital(sql, { ...row, payment_status: 'paid' }, notify, actorId)
+  refreshPoResults(sql, row.id)
 }
 
 /** What single products of an order were refunded. */
@@ -306,6 +308,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
         // Berdu's rule: a refund leaves stock as it is (a return gives it back).
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = ?, refund_note = ?, updated_at = ? WHERE id = ?`, amount, input.reason, now, row.id)
+        refreshPoResults(sql, row.id)
         log('refunded', `${rupiah(amount)}: ${input.reason}`)
         queueOrderMail(sql, 'order_refunded', row.number, notify)
         return { ok: true }
@@ -321,6 +324,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (row.payment_status !== 'refunded') return conflict('Order ini belum direfund.')
         if (cancelledItems(sql, row.id).some((i) => i.refund_amount === null)) return conflict('Produk atau periode PO order ini sudah dibatalkan toko, jadi refundnya tidak bisa dibatalkan.')
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'paid', refund_amount = NULL, refund_note = NULL, updated_at = ? WHERE id = ?`, now, row.id)
+        refreshPoResults(sql, row.id)
         log('refund_cancelled', row.refund_amount === null ? '' : rupiah(row.refund_amount))
         return { ok: true }
       }
@@ -341,6 +345,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)
         // Everything else may have been sent before.
         if (row.shipping_status === 'partial' && items.every((i) => i === item || i.refund_amount !== null || (shipped.get(i.position) ?? 0) >= i.qty)) sql.exec(`UPDATE shopkit_orders SET shipping_status = 'shipped' WHERE id = ?`, row.id)
+        refreshPoResults(sql, row.id)
         log('item_refunded', `${item.qty} × ${item.name}${item.variant ? ` (${item.variant})` : ''}, ${rupiah(input.amount)}: ${input.reason}`)
         return { ok: true }
       }
@@ -352,6 +357,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         sql.exec('UPDATE shopkit_order_items SET refund_amount = NULL, refund_note = NULL WHERE order_id = ? AND position = ?', row.id, input.position)
         sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)
         if (['shipped', 'delivered'].includes(row.shipping_status)) sql.exec(`UPDATE shopkit_orders SET shipping_status = 'partial' WHERE id = ?`, row.id)
+        refreshPoResults(sql, row.id)
         log('item_refund_cancelled', `${item.name}, ${rupiah(item.refund_amount)}`)
         return { ok: true }
       }

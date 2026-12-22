@@ -865,4 +865,24 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   ALTER TABLE shopkit_po_members ADD COLUMN reminded_3_for TEXT;
   ALTER TABLE shopkit_po_members ADD COLUMN reminded_1_for TEXT;`,
   },
+  {
+    // PO List reports. What a period came to per partner and product, stored at Selesai and again after a later refund
+    // (`cost` null: a paid piece has none). `normal_price`: what a buyer without a group paid when the list closed.
+    name: 'shopkit_0038_po_results',
+    sql: `ALTER TABLE shopkit_po_entries ADD COLUMN normal_price INTEGER;
+  CREATE TABLE shopkit_po_results (
+    member_id INTEGER NOT NULL REFERENCES shopkit_po_members(id) ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES shopkit_po_items(id) ON DELETE CASCADE,
+    period_id INTEGER NOT NULL REFERENCES shopkit_po_periods(id) ON DELETE CASCADE,
+    qty INTEGER NOT NULL,
+    paid INTEGER NOT NULL,
+    refunded INTEGER NOT NULL,
+    on_time INTEGER NOT NULL,
+    revenue INTEGER NOT NULL,
+    discount INTEGER NOT NULL,
+    cost INTEGER,
+    PRIMARY KEY (member_id, item_id)
+  );
+  CREATE INDEX shopkit_po_results_period ON shopkit_po_results(period_id);`,
+  },
 ]

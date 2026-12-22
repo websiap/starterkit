@@ -353,10 +353,13 @@ product); `/admin/po/report/:code` is one period (products, groups, when it fill
 fixed rules, no predictions). Paid share = pieces in paid, not refunded orders over the quantity when the list closed;
 products the store cancelled do not count. Paid through an extension is late. Profit only with `product.cost`, and
 "belum lengkap" when a cost is missing. Results are stored when a period finishes and updated by a later refund.
-Therefore from the first period on: the partner's group and estimated price at closing, and unmet demand, are recorded.
+A period is dated by the day its list closed. "Diskon" is measured from the normal price at closing. The period report also
+shows a running period, marked "Sementara"; comparisons leave it out, and note when fewer than three periods are finished.
+"Perlu diperhatikan": demand held back by the maximum while quota remains, a partner who left pieces unpaid in more than one
+period, and pieces nobody paid for. Therefore from the first period on: the partner's group and estimated price at closing, and unmet demand, are recorded.
 
-**Permissions.** `po.view`, `po.manage` (create, publish, open payment, cancel), then with their steps: changing a
-partner's list, and Lihat laporan PO. Moving a customer to a group still needs `customer.edit`; export `data.export`.
+**Permissions.** `po.view`, `po.manage` (create, publish, open payment, cancel), `po.lists` (a
+partner's list, extensions, and actions), and `po.report` (Lihat laporan PO; the file also needs `data.export`). Moving a customer to a group still needs `customer.edit`; export `data.export`.
 
 **Data.** `shopkit_po_periods`, `_po_items` (product, quota, maximum), `_po_entries` (partner, product, combination,
 quantity), `_po_events`, `_po_members` (highest total, group at closing, extension, action), `_po_results`, and

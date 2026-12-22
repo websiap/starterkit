@@ -196,7 +196,7 @@ Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills i
 - [x] 14c. Staff open payment and confirm the deadline; checkout from the list, several orders, what is left (`po-pay.test.ts`; 7, 8).
 - [x] 14d. Recap, export, extensions, "Bisa ditindak" and actions, cancelling one product, Selesai (`po-follow.test.ts`; 10).
 - [x] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (`po-mail.test.ts`; 9).
-- [ ] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (11, 12, 13).
+- [x] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (`po-report.test.ts`; 11, 12, 13).
 
 ### Later (pick after the core, with the user)
 Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
@@ -588,3 +588,8 @@ payment gateway (Duitku).
   period, `reminded_*_for` on each partner). Migration `shopkit_0037_po_mail`. The period keeps the store's `origin` for links;
   a period published before this step gets it at the next staff action. Fixed from 14d: `shopkitActPo` dropped its `notify`, so
   orders rejected by a cancellation were never mailed; the PO Dibatalkan email now covers them.
+- 2026-12-22: Phase 14 step 14f; the phase is complete. `po-results.ts` (DO) computes a period per partner and product from its paid
+  orders; Selesai stores it in `shopkit_po_results` (migration `shopkit_0038_po_results`), which comparing periods reads, and
+  `refreshPoResults` stores it again after a refund, its undoing, or a late payment. One period's report is always computed live.
+  Closing also records the normal price (`normal_price` on entries) to tell the discount. Screens `PoReport` and `PoPeriodReport`,
+  API `po-report` and `po-report/:code` (`?format=csv|xlsx` for the file); profit is left out on the server without `product.cost`.

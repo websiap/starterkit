@@ -9,6 +9,7 @@ import type { Notify } from './notifications'
 import { cancelInPayment, waitingOrders } from './po-follow'
 import { settleClosedPo } from './po-list'
 import { mailPartners, planReminders, poOwing } from './po-mail'
+import { storePoResults } from './po-results'
 import { dayIn } from './report'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -169,6 +170,7 @@ export function actPo(storage: Storage, actorId: number, code: string, action: P
     const orders = waitingOrders(sql, row.id)
     if (orders.length) return { status: 409, error: 'Masih ada order yang menunggu pembayaran. Konfirmasi atau tolak dulu.', orders }
     sql.exec(`UPDATE shopkit_po_periods SET status = 'finished', finished_at = ?, updated_at = ? WHERE id = ?`, now, now, row.id)
+    storePoResults(sql, row)
   } else if (action.action === 'cancel_item') {
     if (!poItemCancellable(phase)) return { status: 409, error: 'Produk bisa dibatalkan setelah pengisian ditutup, sebelum periode selesai.' }
     const items = periodOf(sql, row).items, item = items.find((i) => i.code === action.code)
