@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mizwala · prototipe template layar</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#F6F5F1;--card:#fff;--fg:#1B2420;--soft:#5B655F;--line:#DAD8CF;--accent:#14613F}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:24px 16px 56px}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:36px 0 4px}p{margin:0 0 14px;color:var(--soft);max-width:70ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;position:relative;text-align:left;font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}.card[aria-pressed=true]{border-color:var(--accent)}
+.card b{display:block;margin:10px 0 2px}.card span{display:block;font-size:14px;color:var(--soft);line-height:1.4}.card[aria-pressed=true] b::after{content:'Dipilih';font-size:12px;font-weight:600;color:#fff;background:var(--accent);border-radius:99px;padding:2px 9px;margin-left:8px}
+.fr{position:relative;overflow:hidden;background:#000;border-radius:7px}.fr iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:12px 16px;margin:18px 0 14px;align-items:end}.bar label{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+select{font:inherit;color:var(--fg);height:42px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);max-width:100%}
+.bar label.ck{display:flex;align-items:center;gap:8px;height:42px;font-size:15px;color:var(--fg)}.ck input{width:18px;height:18px;accent-color:var(--accent)}
+a.open{display:inline-flex;align-items:center;height:42px;padding:0 16px;border-radius:8px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+#big{margin:0 auto}.pair{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;background:#CFCDC4;border-radius:12px;padding:24px}.pair figure{margin:0;max-width:100%}.pair figcaption{font-size:14px;margin-top:8px}
+:focus-visible{outline:3px solid #E0A020;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Pilih template layar</h1>
+<p>Prototipe dengan data contoh. Pilih kartu, lalu coba warna, arah layar, dan waktu yang berbeda.</p>
+<div class="cards" id="cards"></div>
+<div class="bar">
+  <label>Warna<select id="p"></select></label>
+  <label>Arah layar<select id="o"><option value="ls">Mendatar</option><option value="pt">Tegak</option></select></label>
+  <label>Waktu<select id="s"></select></label>
+  <label>Sholat<select id="n"></select></label>
+  <label class="ck"><input type="checkbox" id="long"> Nama masjid panjang</label>
+  <label class="ck"><input type="checkbox" id="bare"> Tanpa slide</label>
+  <a class="open" id="open" target="_blank">Buka layar penuh</a>
+</div>
+<div class="fr" id="big"></div>
+<h2>Seberapa terbaca dari jauh?</h2>
+<p>Ukuran di bawah kira-kira sebesar TV itu terlihat dari jarak yang dipilih, bila Anda duduk sekitar 60 cm dari monitor. Ini perkiraan; penilaian akhir tetap di TV asli.</p>
+<div class="bar">
+  <label>Ukuran TV<select id="inch"><option>32</option><option selected>43</option><option>55</option><option>65</option></select></label>
+  <label>Jarak<select id="dist"><option value="3">3 meter</option><option value="5" selected>5 meter</option><option value="7">7 meter</option><option value="10">10 meter</option><option value="15">15 meter</option></select></label>
+</div>
+<div class="pair"><figure><div class="fr" id="far"></div><figcaption id="farName"></figcaption></figure><figure><div class="fr" id="old"></div><figcaption>Tampilan aplikasi sekarang</figcaption></figure></div>
+</main>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id), S = { t: 'mozaik', p: 'pelangi', s: 'biasa', long: false, bare: false, n: 2 }
+const opts = list => list.map(x => `<option value="${x[0]}">${x[1]}</option>`).join('')
+$('p').innerHTML = `<optgroup label="Penuh warna">${opts(D.palettes.filter(x => x[2]))}</optgroup><optgroup label="Satu warna">${opts(D.palettes.filter(x => !x[2]))}</optgroup>`; $('p').value = S.p
+$('n').innerHTML = opts(D.prayers.map((x, i) => [i, x[0]])); $('n').value = S.n; $('n').onchange = () => { S.n = Number($('n').value); update() }
+$('s').innerHTML = D.scenes.map(x => `<option value="${x[0]}">${x[1]}</option>`).join(''); $('s').value = S.s
+const frames = []
+/** A TV of 1280×720 (or 720×1280) drawn `width` CSS pixels wide. `fixed`: always this template. */
+function tv(host, width, fixed) {
+  const f = { host, width, fixed, el: document.createElement('iframe') }
+  f.el.title = 'Layar TV'; f.el.tabIndex = -1
+  f.el.src = 'tv.html?embed&t=' + (fixed || S.t); f.el.onload = () => send(f)
+  host.appendChild(f.el); frames.push(f); return f
+}
+const send = f => f.el.contentWindow.postMessage({ mizwala: { ...S, t: f.fixed || S.t } }, '*')
+function size(f, landscapeOnly) {
+  const pt = !landscapeOnly && $('o').value === 'pt', w = pt ? 720 : 1280, h = pt ? 1280 : 720, width = f.width(pt)
+  f.el.width = w; f.el.height = h; f.el.style.transform = `scale(${width / w})`
+  f.host.style.width = width + 'px'; f.host.style.height = width * h / w + 'px'
+}
+const room = () => document.querySelector('main').clientWidth - 32
+$('cards').innerHTML = D.templates.map(x => `<button class="card" type="button" data-t="${x[0]}"><div class="fr"></div><b>${x[1]}</b><span>${x[2]}</span></button>`).join('')
+const cards = [...document.querySelectorAll('.card')].map(c => { c.onclick = () => { S.t = c.dataset.t; update() }; return tv(c.querySelector('.fr'), () => c.clientWidth - 20, c.dataset.t) })
+const big = tv($('big'), pt => Math.min(room(), pt ? 430 : 1128))
+const far = pt => { const long = $('inch').value * 2.54 * 0.8716, cm = long * 0.6 / $('dist').value; return Math.min(room() - 48, cm / 2.54 * 96 * (pt ? 9 / 16 : 1)) }
+const pair = [tv($('far'), far), tv($('old'), far, 'kini')]
+function layout() { cards.forEach(f => size(f, true)); size(big); pair.forEach(f => size(f)) }
+function update() {
+  document.querySelectorAll('.card').forEach(c => c.setAttribute('aria-pressed', c.dataset.t === S.t))
+  $('farName').textContent = 'Template ' + D.templates.find(x => x[0] === S.t)[1]
+  $('open').href = `tv.html?t=${S.t}&p=${S.p}&s=${S.s}&n=${S.n}${S.long ? '&long' : ''}${S.bare ? '&bare' : ''}`
+  layout(); frames.forEach(send)
+}
+for (const id of ['p', 's']) $(id).onchange = () => { S[id] = $(id).value; update() }
+for (const id of ['long', 'bare']) $(id).onchange = () => { S[id] = $(id).checked; update() }
+for (const id of ['o', 'inch', 'dist']) $(id).onchange = layout
+addEventListener('resize', layout); update()
+</script>
+</body>
+</html>

@@ -116,7 +116,21 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] Back button and remote don't leave the display without a long press; reload on crash.
 - [ ] Build a debug APK; user signs a release build. Check on the real TV: boot, offline reboot, autoplay.
 
+### 11. Display templates (SPEC "Display templates")
+- [x] Look at similar products (jamsholat.tv, ittaqo.com, masaj.id, Masjidbox, MAWAQIT). Their prayer times are about twice as tall as ours; most share one frame (photo, prayer bar, running text) with a small countdown.
+- [x] Prototype: `prototypes/index.html` (picker, distance simulator) and `prototypes/tv.html` (full screen, driven by a TV remote). Four templates, seven palettes (three colourful ones, where each prayer has its own colour and the screen follows the next prayer), both orientations, every phase; iqomah time under each prayer, days to Ramadhan, a larger countdown in the last 15 minutes, a small shift every minute against burn-in. A long mosque name keeps its size and glides to its end and back, with rests (user's request).
+- [x] The user keeps the three colourful palettes: Pelangi, Ceria, Langit.
+- [x] The user's choices are in SPEC; decisions 5 to 7 there are proposals.
+- [ ] Pure rules first, with tests: iqomah times, the 15-minute rule, the next big day, template and palette lists (TC-06 to TC-08).
+- [ ] Settings `mizwala.template` and the wider `mizwala.palette`; migration `mizwala_0008_templates`: `template` and `palette` on `mizwala_screens`, and the old look kept where a screen exists (TC-04). `mizwala.layout` goes away.
+- [ ] Look per TV: `screens.ts` puts it in that screen's snapshot. The version is then per look, so `listScreens` compares each TV with its own (TC-01, TC-02, TC-03, TC-05).
+- [ ] TV: `tv/entry.tsx` split into data and one component per template; styles per template; every slide type, the syuruq banner, tarawih, sleep, pairing badge, and test badge in each.
+- [ ] Admin: template cards with live previews and palettes on Tampilan (landscape or portrait preview); the look per TV on Layar; a note for Fokus on Slide; the guide.
+- [ ] Browser check of every combination (TC-09), then the real TV (TC-10).
+
 ## Log
+
+- 2026-12-22: Phase 11 specified from the user's review of the prototype. A look per TV is part of that TV's snapshot rather than a second request, so it switches with the content and works offline.
 
 - 2026-12-22: Compared SPEC with the code. The iqomah screen was missing the imam's name and now shows it, by the same rule as `{imam}`. SPEC marks the other parts that were never built.
 

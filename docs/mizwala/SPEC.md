@@ -82,7 +82,7 @@ Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Magh
 
 ## Content
 
-- **Theme**: 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); 3 palettes, logo on/off, text scale. No background image: a full-screen image slide covers it (phase 5). More layouts later.
+- **Theme**: 3 layouts (landscape with sidebar, landscape with bottom bar, portrait); 3 palettes, logo on/off, text scale. No background image: a full-screen image slide covers it (phase 5). Phase 11 replaces the layouts with templates: see "Display templates".
 - **Slides**: image, video (MP4 H.264), quote, finance (totals and the latest lines), kajian, announcement (a text slide), daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours; relative to a prayer is **not built**); exclusive slides; full-screen mode, which always keeps the clock, next prayer, and running text (choosing them is **not built**). Today's agenda shows in the caption or the running text; an agenda slide is **not built**.
 - **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
 - **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, agenda; quotes (one list, no groups). CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
@@ -90,6 +90,59 @@ Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Magh
 - **Ramadhan**: imam, bilal, kultum, takjil per night (30-day generator and CSV), Ramadhan infaq book, dark screen during tarawih.
 - **Qurban**: cattle groups of 7, single cattle, goats, paid flag; empty places shown as "slot tersedia" with the committee's contact.
 - **Sleep schedule**: dark screen with a small clock at set hours (anti burn-in), woken N minutes before each prayer. Never a real power off.
+
+## Display templates (phase 11, not built)
+
+Drawn in [prototypes/](./prototypes/index.html). When the prototype and this section disagree, this section wins.
+
+**Templates.** Every template has a landscape and a portrait form, chosen by the shape of the screen, not by a setting.
+
+| Key | Name | For |
+|---|---|---|
+| `mozaik` | Mozaik | tiles (bento): clock, countdown, slide, one tile per prayer |
+| `panggung` | Panggung | the slide fills the screen; clock and prayers on solid panels |
+| `fokus` | Fokus | giant clock and countdown for a large hall; shows no slides (the Slide page says so) |
+| `klasik` | Klasik | prayer list at the side, slide beside it: today's layout with larger numbers |
+
+**Palettes.** One colour: `zaitun`, `malam`, `pasir`, `kontras`. Colourful: `pelangi`, `ceria`, `langit`, where each prayer has its own colour and the accent (countdown, titles, full-screen phases) follows the prayer under way, else the next one. Text on a filled colour has a contrast of at least 4.5:1.
+
+**Same or different per TV.** The page Tampilan sets the template and palette for every TV. On **Layar**, a TV may have its own template, its own palette, or both; "Ikuti pengaturan umum" (the default) follows Tampilan, also when that changes later. Values not in the lists are refused: "Template tidak dikenal.", "Warna tidak dikenal." A change reaches that TV like any content change, and a revoked TV keeps what it had.
+
+**Rules on every template**
+- Prayer times are at least 4u high in font size (u = 1% of the screen's longer side), and the countdown is larger than they are. Nothing important sits in the outer 3% of the screen.
+- Under each prayer: "Iqomah HH:MM", from the length of the adzan plus the wait. Left out when the phases are off, the wait is 0, or it is Friday's Dzuhur (khutbah).
+- From 15 minutes before a prayer until its phases start, slides (exclusive and full-screen ones too) disappear and the countdown grows. A longer "Menjelang adzan" simply takes over earlier.
+- A tile without content disappears and the others fill its place.
+- The mosque's name keeps one size and one line. A longer name rests, glides to its end, rests, and glides back; one that fits never moves.
+- The picture shifts by at most 0.35u every minute, against burn-in.
+- Days to the next big day ("48 hari menuju Ramadhan"), from the Hijri calendar with its corrections.
+- CSS stays within what old kiosk browsers know: no blur, `color-mix()`, or container queries. Fonts are the system's.
+
+**Existing mosques.** A mosque that already has a screen keeps its look: `sidebar` and `portrait` become `klasik`, `bottom` becomes `panggung`, with the same palette. A new mosque starts with `mozaik` and `pelangi`.
+
+**Decisions**
+1. **Four templates and seven palettes** (user, 2026-12-22, after the prototype).
+2. **Slides hide 15 minutes before a prayer** (user, 2026-12-22). Fixed, not a setting.
+3. **One look for all TVs, with an optional look per TV** (user, 2026-12-22).
+4. **A long name glides at a fixed size** instead of shrinking (user, 2026-12-22).
+5. **Defaults for new mosques: `mozaik` and `pelangi`** (proposed, not confirmed).
+6. **"Ukuran huruf" applies only to slides and running text**, since the templates already fill the screen (proposed, not confirmed).
+7. **Big days counted: Ramadhan, Idul Fitri, Idul Adha, within 60 days** (proposed, not confirmed).
+
+**Acceptance** (Vitest unless marked)
+
+| Id | Behaviour |
+|---|---|
+| TC-01 | Two TVs, one with its own template: their snapshots carry different looks and versions, and Layar shows both "Konten terbaru" after each has synced |
+| TC-02 | "Ikuti pengaturan umum" follows a later change on Tampilan; a TV with its own look does not |
+| TC-03 | An unknown template or palette is refused with its message; only an administrator may set one |
+| TC-04 | The upgrade maps each old layout as above when a screen exists; a new database gets the new defaults |
+| TC-05 | A snapshot stored by an older build still shows (general look) |
+| TC-06 | Iqomah time: adzan length plus wait; absent for phases off, wait 0, and Friday's Dzuhur |
+| TC-07 | Slides are hidden from 15 minutes before a prayer, not at 16 |
+| TC-08 | Days to the next big day, across a Hijri year and with a declared month start |
+| TC-09 | Browser check: every template, palette, orientation, and phase without clipped or overlapping text, with a long name and without slides |
+| TC-10 | Browser check on the real TV from 5 to 10 m |
 
 ## Media storage
 
@@ -104,7 +157,7 @@ Plugin `mizwala`, migrations `mizwala_0001_*`, RPC methods `mizwala*`.
 
 | Table | Notes |
 |---|---|
-| `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version` (orientation comes with the display phase) |
+| `mizwala_screens` | `id`, `name`, `token_hash` (unique), `created_at`, `revoked_at`, `last_seen_at`, `applied_version`, `storage_free`, `app_version`; phase 11 adds `template` and `palette` (null: as set on Tampilan) |
 | `mizwala_pairings` | short-lived: `code` (6 digits, primary key), `token_hash`, `expires_at` (rowless) |
 | `mizwala_media` | `id` (random, public), `kind` (image, video, audio), `name`, `mime`, `size`, `r2_key` (random, never shown), `upload_id` while unfinished, `ready`, `created_at`, `duration_s` (audio and video, measured at upload) |
 | `mizwala_slides` | `id`, `position`, `type` (image, video, text, youtube, web; quote, finance, kajian, officers, friday; ramadhan, qurban), `media_id`, `title`, `body`, `url`, `duration_s` (null: video to its end), `exclusive`, `fullscreen`, `enabled`, `schedule` (JSON: dates, weekdays, time window), `ref` (the book of a finance slide, or the optional infaq book of a Ramadhan slide) |
@@ -149,5 +202,7 @@ Until then, Fully Kiosk Browser (or any kiosk browser with autostart and autopla
 1. Does the user's STB keep its clock across a power cut without network? (Phase 1 answers it.)
 2. Which kiosk browser runs on the user's device with working service workers and autoplay? (Phase 1.)
 3. Media export alongside the SQL backup: needed in v1?
+4. Display templates: decisions 5 to 7 above are proposals.
+5. A short name for the TV ("Nama singkat untuk TV") beside the full name: wanted?
 
 Answered: portrait screens are in v1 (the layout "Tegak", phase 4).

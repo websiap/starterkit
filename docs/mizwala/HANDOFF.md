@@ -10,6 +10,7 @@
 
 ## Next
 
+0. Display templates (PLAN phase 11): SPEC and steps are written, prototype in `prototypes/`; no app code yet. Ask about SPEC decisions 5 to 7 and open question 5, then start with the pure rules.
 0. Ask the user about media export alongside the SQL backup in v1 (spec question 3; the agent suggests leaving it out), and which parts marked **not built** in SPEC they want. Then the real-TV test, and phase 10 (APK) if the kiosk browser falls short. Commits, pushes, and tags only on request.
 1. Real TV: get it to the app over HTTPS (service workers need a secure origin): a Cloudflare quick tunnel to `vite preview`, or a deploy to the user's account (`bun run deploy` creates the R2 bucket). Never without asking.
 2. On the TV: load `/tv` online; WiFi off and reload; power cut with WiFi off (the clock question); autostart; autoplay in the kiosk app (set an adzan file and use Fase ibadah → Uji di TV → Adzan); a playlist ending at adzan, offline; sleep for the current hour then waking before a prayer; Uji di TV → Tarawih.
