@@ -1,10 +1,11 @@
 // Per-DO-instance in-memory cache for Shopkit's read-mostly storefront data (general settings, footer pages,
-// home sections, bundles, static pages, product detail pages). Keyed by SqlStorage so fresh test DBs never leak.
+// home sections, product lists, catalogs, bundles, static pages, product detail pages). Keyed by SqlStorage so fresh test DBs never leak.
 // Invalidated synchronously via plugin.afterWrite (and from alarm/steps writes that mutate orders/stock).
 import type { GeneralSettings } from './contract'
 import type { StoreBundleCard } from './bundle'
 import type { PageLink, StaticPage } from './page'
-import type { StoreHome, StoreProductPage } from './storefront'
+import type { StoreCard } from './picker'
+import type { StoreHome, StoreList, StoreProductPage } from './storefront'
 
 export const PUBLIC_STORE_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 
@@ -15,6 +16,10 @@ export type StorefrontCache = {
   footerPages?: PageLink[]
   home?: StoreHome
   bundles?: StoreBundleCard[]
+  /** Product lists without a search, by category, sort, and page. */
+  lists: Map<string, StoreList>
+  /** Every card of a catalog, in its order, by slug. */
+  catalogs: Map<string, StoreCard[]>
   pages: Map<string, StaticPage | null>
   products: Map<string, StoreProductPage | null>
 }
@@ -24,7 +29,7 @@ const caches = new WeakMap<SqlStorage, StorefrontCache>()
 export function storefrontCacheOf(sql: SqlStorage): StorefrontCache {
   let entry = caches.get(sql)
   if (!entry) {
-    entry = { pages: new Map(), products: new Map() }
+    entry = { lists: new Map(), catalogs: new Map(), pages: new Map(), products: new Map() }
     caches.set(sql, entry)
   }
   return entry

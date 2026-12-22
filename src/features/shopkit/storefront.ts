@@ -17,6 +17,7 @@ import { setBounded, storefrontCacheOf } from './cache'
 export const STORE_PAGE_SIZE = 24
 export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
 export type StorePage = { items: StoreCard[]; total: number; page: number; pages: number }
+export type StoreList = StorePage & { category: { name: string; slug: string } | null }
 export type StoreHome = { categories: { name: string; slug: string; products: number }[]; catalogs: { name: string; slug: string; items: StoreCard[] }[]; newest: StoreCard[]; bundles: StoreBundleCard[] }
 
 const SOLD_OUT = 'p.track_stock = 1 AND p.allow_backorder = 0 AND p.stock_total <= 0'
@@ -37,7 +38,22 @@ const cardOf = (sql: SqlStorage) => {
 }
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
-export function storeList(sql: SqlStorage, options: { q?: string; category?: string; sort?: StoreSort; page?: number }): (StorePage & { category: { name: string; slug: string } | null }) | null {
+/**
+ * One page of the product list; null for an unknown category. Kept in memory until the next write, except searches:
+ * their words are the visitor's, so they would push the lists everyone opens out of the cache.
+ */
+export function storeList(sql: SqlStorage, options: { q?: string; category?: string; sort?: StoreSort; page?: number }): StoreList | null {
+  if (options.q?.trim()) return readList(sql, options)
+  const { lists } = storefrontCacheOf(sql)
+  const key = JSON.stringify([options.category ?? null, options.sort ?? 'terbaru', options.page ?? 1])
+  const cached = lists.get(key)
+  if (cached) return cached
+  const result = readList(sql, options)
+  if (result) setBounded(lists, key, result)
+  return result
+}
+
+function readList(sql: SqlStorage, options: { q?: string; category?: string; sort?: StoreSort; page?: number }): StoreList | null {
   const category = options.category ? sql.exec<{ id: number; name: string; slug: string }>('SELECT id, name, slug FROM shopkit_categories WHERE slug = ?', options.category).toArray()[0] : undefined
   if (options.category && !category) return null
   const where = [listable(sql)]
@@ -64,10 +80,20 @@ function cards(sql: SqlStorage, ids: number[]): StoreCard[] {
 type CatalogRow = { id: number; name: string; slug: string; kind: 'manual' | 'auto'; match: 'all' | 'any'; conditions: string }
 const catalogIds = (sql: SqlStorage, row: CatalogRow) => catalogProductIds(sql, { id: row.id, kind: row.kind, match: row.match, conditions: JSON.parse(row.conditions) as CatalogCondition[] })
 
+/** Every card of a catalog, kept in memory until the next write: its pages and the home section share them. */
+function catalogCards(sql: SqlStorage, row: CatalogRow): StoreCard[] {
+  const { catalogs } = storefrontCacheOf(sql)
+  const cached = catalogs.get(row.slug)
+  if (cached) return cached
+  const result = cards(sql, catalogIds(sql, row))
+  setBounded(catalogs, row.slug, result)
+  return result
+}
+
 export function storeCatalog(sql: SqlStorage, slug: string, page = 1): (StorePage & { name: string; slug: string }) | null {
   const row = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs WHERE slug = ?', slug).toArray()[0]
   if (!row) return null
-  const all = cards(sql, catalogIds(sql, row))
+  const all = catalogCards(sql, row)
   const pages = Math.max(1, Math.ceil(all.length / STORE_PAGE_SIZE))
   const current = Math.min(Math.max(1, page), pages)
   return { name: row.name, slug: row.slug, items: all.slice((current - 1) * STORE_PAGE_SIZE, current * STORE_PAGE_SIZE), total: all.length, page: current, pages }
@@ -78,7 +104,7 @@ export function storeHome(sql: SqlStorage): StoreHome {
   const cache = storefrontCacheOf(sql)
   if (cache.home) return cache.home
   const catalogs = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs ORDER BY created_at, id').toArray()
-    .map((row) => ({ name: row.name, slug: row.slug, items: cards(sql, catalogIds(sql, row)).slice(0, 8) })).filter((c) => c.items.length > 0)
+    .map((row) => ({ name: row.name, slug: row.slug, items: catalogCards(sql, row).slice(0, 8) })).filter((c) => c.items.length > 0)
   const categories = sql.exec<{ name: string; slug: string; products: number }>(`SELECT c.name, c.slug, count(p.id) AS products FROM shopkit_categories c
     JOIN shopkit_products p ON p.category_id = c.id AND ${listable(sql)} GROUP BY c.id ORDER BY c.position, c.name`).toArray()
   const newest = sql.exec<CardRow>(`SELECT ${CARD} FROM shopkit_products p WHERE ${listable(sql)} ORDER BY ${ORDER.terbaru} LIMIT 8`).toArray().map(cardOf(sql))

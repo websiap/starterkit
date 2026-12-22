@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { PUBLIC_STORE_CACHE_CONTROL } from '../cache'
 import type { StoreSort } from '../storefront'
 import { storeNotFound, storePage } from './Document'
 import { Chips, Empty, Pager, ProductGrid } from './parts'
@@ -27,7 +28,7 @@ export async function productList(c: Context<Env>, categorySlug?: string) {
     return text ? `${base}?${text}` : base
   }
   const title = result.category?.name ?? (q ? `Hasil pencarian “${q}”` : 'Semua Produk')
-  return storePage(c, { title, path: base, noindex: !!q || result.page > 1 }, <div class="space-y-5">
+  return storePage(c, { title, path: base, noindex: !!q || result.page > 1, cacheControl: PUBLIC_STORE_CACHE_CONTROL }, <div class="space-y-5">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold tracking-tight">{title}</h1>
       <p class="text-sm text-muted-foreground">{result.total} produk</p>
@@ -47,7 +48,7 @@ export async function productList(c: Context<Env>, categorySlug?: string) {
 export async function catalogPage(c: Context<Env>, slug: string) {
   const result = await database(c.env).shopkitStoreCatalog(slug, pageOf(c.req.query('hal')))
   if (!result) return storeNotFound(c, `/katalog/${slug}`, 'Katalog tidak ditemukan', 'Katalog ini tidak ada atau sudah dihapus.')
-  return storePage(c, { title: result.name, path: `/katalog/${slug}`, noindex: result.page > 1 }, <div class="space-y-5">
+  return storePage(c, { title: result.name, path: `/katalog/${slug}`, noindex: result.page > 1, cacheControl: PUBLIC_STORE_CACHE_CONTROL }, <div class="space-y-5">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold tracking-tight">{result.name}</h1>
       <p class="text-sm text-muted-foreground">{result.total} produk</p>

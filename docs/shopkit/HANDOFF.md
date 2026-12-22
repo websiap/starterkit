@@ -1,61 +1,42 @@
 # Shopkit handoff
 
-## Status
+## Status (2026-12-22)
 
-Worktree `/Users/fadlee/Projects/websiap-starterkit-shopkit` on `usecase/shopkit` (synced with `origin/main` at `263e614`).
-Everything up to step 13 (Pre Order) is pushed to `origin/usecase/shopkit`. Local commits (not pushed yet) port the
-admin UX, navigation, access, and test improvements from `websiap-nicostore` (2026-12-20): sticky sidebars, `Lihat Toko`
-topbar and product storefront links, `removeGroup` `vary*` reset fix, workflow-grouped sidebar (`Penjualan`,
-`Pelanggan`, `Toko`, `Sistem`), store settings moved to `/admin/store/*` (with `/admin/settings` renamed to
-`Integrasi & Sistem`, `Template Email`/`Template WhatsApp` moved under Pengaturan, `/admin/product/inventory`,
-`/admin/report/stock` with `Laporan` `SectionNav`, and redirects from all legacy URLs), `Categories` add dialog,
-`StaffAccess` grouped by sidebar section, compact `OrderList` (`Tanggal` popover, header check-all, status dropdown,
-`OrderSheet` quick-view with Prev/Next & J/K/arrow keys), `CourierSheet` wide side sheet (`?courier=new|<id>`), and
-full staff access matrix tests. Verified in browser on `http://localhost:5175` (2026-12-20).
+Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to the merge `567c7f2` is on
+`origin/usecase/shopkit`, including the admin UX ported from `websiap-nicostore` and the product variations toggle
+(on by default). The change below comes in the same commit as this file.
 
-Phases 0 and 1 of [PLAN.md](PLAN.md) are done, and Phase 2: products with variation groups and ordered
-price/stock/weight rules (`pricing.ts`, `product-form.ts`, `products.ts`, migration `shopkit_0002_products`), admin
-pages `/admin/product/list`, `/admin/product/new`, `/admin/product/edit/:code`, `/admin/product/category/list`,
-`/admin/inventory` (Kelola Stok), `/admin/product/stock/all/all` (Riwayat Stok), Katalog at
-`/admin/product/catalog/list` (manual or by conditions, `catalog.ts`, `catalogs.ts`, migration `shopkit_0003_catalogs`); images nothing uses are deleted from
-R2 on save and delete. Region data: region data synced from the wilayah app on
-Pengaturan > Pengiriman (`/admin/settings/shipping`, `regions.ts`, `region-data.ts`, migration `shopkit_0004_regions`)
-and the store address picks a kecamatan (`admin/DistrictPicker.tsx`). Phase 3 is done: custom couriers with rates
-per region, weight rounding, Ambil di Toko, and a "Cek ongkir" tool on the same page (`couriers.ts`, `shipping.ts`,
-`admin/CourierForm.tsx` at `/admin/settings/shipping/courier/new|edit/:id`). Phase 4 step 1 is done: the storefront
-(`/`, `/produk`, `/kategori/:slug`, `/katalog/:slug`, `/produk/:slug`) with the variation picker island
-(`site/`, `storefront.ts`, `picker.ts`), and step 2: the cart page `/keranjang` priced by `POST /api/shopkit/cart`
-(`cart-pricing.ts`), and step 3: Pengaturan > Pembayaran at `/admin/settings/payment` (`payment.ts`, `payments.ts`).
-Step 4: checkout `/checkout` creating orders in one write (`order.ts`, `orders.ts`, migration `shopkit_0007_orders`)
-and the invoice page, now with Konfirmasi Pembayaran, Batalkan Pesanan, Minta Refund, and `/konfirmasi` (step 5).
-Phase 5 steps 1-4 added the staff order list and detail with Catatan staf, payment, shipping, and stock actions,
-order expiry in the alarm, print pages, and Edit Order: Phase 5 is done. Phase 7 is done: discounts (seven types, conditions, coupons and automatic discounts, limits) in admin, checkout, invoice, and order detail. Phase 10 is done (Laporan Penjualan, per-product report, Home figures, CSV/XLSX export); products that orders name are archived instead of deleted. Phase 9 is done (Refund Order, Tolak Refund, Batalkan Refund; Retur Barang and Retur Diterima; draft orders at `/admin/order/draft/list`; Duplikat; Berdu checkout links at `/checkout/new`). Phase 8 is done (scheduled reminders and mail retries in the alarm; Riwayat Email at `/admin/report/email`; Template WhatsApp at `/admin/design/whatsapp` and Kirim WhatsApp on the order detail): template rendering (`templates.ts`) and Template Email sent through the `mail` outbox (`notifications.ts`, `/admin/design/email`). Local mail is off (no SMTP set), so the dev server sends nothing. Phase 6 is done: customers admin, Tamu customers from checkout, storefront accounts at `/akun`, Login Sebagai Pelanggan and staff Ubah Password, reseller groups and prices.
-Step 13 (Pre Order, paid in full) is done: a toggle `shopkit.preorder` (off by default) on Pengaturan > General, a per-product estimate (days after payment, or a ready date; `preorder_days`/`preorder_date`, migration `shopkit_0032_preorder`), badges and notes in the store, cart, checkout, invoice and emails, no Bayar di Tempat with a pre-order line, the estimate kept on order items, and for staff the expected ready date, a list badge and filter, and an export column (`preorder.ts`, `preorder.test.ts`). Checked in a browser 2026-12-14.
-`check`, `init-project --check`, and `test` are green (117 files, 932 passed, 8 skipped).
+- **Product lists are cached.** `/produk`, `/kategori/:slug`, and `/katalog/:slug` scanned every product on each visit
+  (about 2,500 rows for `/produk` with 500 products, so about 2,000 visits a day would use up the Free Plan's 5M rows).
+  `storefront.ts` now keeps them in Durable Object memory (`cache.ts`): lists by category, sort, and page; a catalog's
+  cards whole, shared with the home page. Searches (`?q=`) are not cached, on purpose. These pages also send the same
+  `Cache-Control` as the home page, so a browser may show a list up to a minute old, or older once while it refreshes.
+  Tests: `storefront-cache.test.ts`.
+
+Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
+step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
+`src/project/installer.json` (needed for the installer catalog).
+
+`check`, `init-project --check`, and `test` are green (118 files, 934 passed, 8 skipped).
 
 ## Next
 
-Phase 12 steps 7 (Bundle), 8 (Hak Akses staf), 9 (Halaman Tambahan), and 10 (Pembayaran Online, Duitku) are done. Step 8's starter hooks
-(`adminAccess`, `navVisible`) are on `main` (pull request #17, merged). Duitku still needs
-one real sandbox payment with the user's own merchant code and API key (Pengaturan aplikasi); the callback only reaches a
-deployed Worker, locally the buyer's return or Cek Status settles the order. Local order TB-261213000009 is an unpaid online
-one (made with a fake key, since removed). After a review (2026-12-14), the alarm never gives up on a transaction
-Duitku does not answer (it asks again up to hourly and notes `online_unchecked` on the order after 6 tries), and a
-payment that revives an expired order notes `online_oversold` when its stock went below zero. Known, left as is: two
-simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
-pending report accepted.
+1. Check the storefront's mobile layout in a browser (sticky buy bar, cart summary bar, search row): never done.
+2. One real Duitku sandbox payment with the user's own merchant code and API key (Pengaturan aplikasi). The callback
+   only reaches a deployed Worker; locally the buyer's return or Cek Status settles the order.
+3. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
+4. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+   invoices and packing slips, DP, or a list/campaign PO; research in `research/berdu-notes.md`, "Pre Order"), or
+   another item from "Later" in PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form,
+   a generic Indonesian `docs` plugin, and an Indonesian `scripts/seed.ts`.
 
-Next: push `usecase/shopkit` when ready, and decide separately on the deferred `websiap-nicostore` items: global
-`shopkit.variations` toggle (recommend default `true`), single-page adaptive product form, generic Indonesian `docs`
-plugin, and Indonesian `scripts/seed.ts`.
+Known, left as is:
 
-Pre Order follow-ups the user may pick: the estimate on printed invoices and packing slips (not shown yet), then
-DP (down payment, Berdu's model) or a list/campaign PO (a publisher's partner model), both on step 13's data; research in
-`research/berdu-notes.md` ("Pre Order") and PLAN.md step 13. Otherwise let the user pick from "Later" in PLAN.md.
-A new `/api/admin/shopkit` route needs a rule in `permissions.ts`. Local staff account `kasir` is a limited one for checks.
-Phase 11 (Import from Berdu) is put
-off by the user. Local data now holds three pages (Tentang Kami, Cara Order, Khusus Agen), the bundle Paket Outfit Santai, the digital product Ebook Resep Nusantara (paid order TB-261213000008) and customer
-Dewi Lestari (dewi.reseller@example.com / Dewi-Reseller-2026), approved into group Agen; reseller signup is open; one Checkout Tertinggal record (Rina Wati, the ebook).
+- Every order clears the storefront cache (stock may have changed), so a busy store rebuilds it often. With 500 products
+  and 5,000 orders: home 6,000 rows when not cached, the staff order list 5,000 to 10,000 rows per view, a 30-day sales
+  report 35,000.
+- Two simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
+  pending report accepted.
 
 ## Decisions from the user (2026-12-12)
 
@@ -71,6 +52,14 @@ copy, and orders store full region names so code changes cannot break them.
 
 ## Good to know
 
+- A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
+- A new write that changes orders or stock outside a `write(...)` method (the alarm, `steps`) must call
+  `invalidateStorefrontCache` itself: `afterWrite` does not run for it.
+- The "local data" notes below describe the computer they were made on (macOS); another computer starts with its own.
+- That local data also holds: staff account `kasir` (limited), pages Tentang Kami, Cara Order, and Khusus Agen, bundle
+  Paket Outfit Santai, digital product Ebook Resep Nusantara (paid order TB-261213000008), customer Dewi Lestari
+  (dewi.reseller@example.com / Dewi-Reseller-2026, group Agen), open reseller signup, one Checkout Tertinggal (Rina
+  Wati), and TB-261213000009, an unpaid online order made with a fake Duitku key. Mail is off (no SMTP), so nothing is sent.
 - Dev server for this worktree: usually `bun run dev --port 5175 --strictPort`; on 2026-12-14 the user ran it on 5173.
   Other worktrees use the same ports: check which one listens (`lsof -nP -iTCP:<port> -sTCP:LISTEN`, then the
   process's cwd) before a browser check.
