@@ -19,7 +19,7 @@ A release is a lightweight Git tag on a pushed commit. Which tag depends on wher
 
 ## A project in its own repository
 
-The usual case (made with `websiap-new-project`; `git remote` lists `upstream`, and `bun scripts/starter.ts ref` prints `upstream/main`).
+How to tell: `git remote` lists `upstream`, and `bun scripts/starter.ts ref` prints `upstream/main`.
 
 ```sh
 git tag v0.1.0 <commit>
