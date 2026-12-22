@@ -10,8 +10,8 @@ several orders, following up unpaid partners, emails, and reports. All 14 accept
 desktop and phone, except: emails (tests only, mail is off locally), "Catat tindakan", and paying a PO order online.
 
 Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
-step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
-`src/project/installer.json` (needed for the installer catalog). Bundle pages and a real iPhone are not in the mobile check.
+step built and where. Phase 11 (Import from Berdu) is put off by the user. The first release is
+`shopkit/v0.1.0` (catalog text in `src/project/installer.json`). Bundle pages and a real iPhone are not in the mobile check.
 
 `check` and `init-project --check` are green; full test run (three shards): 986 passed, 8 skipped.
 
@@ -21,8 +21,7 @@ step built and where. Phase 11 (Import from Berdu) is put off by the user. There
    (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
    with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
    enter them again in Pengaturan aplikasi after a deploy.
-2. First release, `shopkit/v0.1.0`, when the user asks (skill `websiap-release`).
-3. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+2. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
    invoices and packing slips, or DP; research in `research/berdu-notes.md`, "Pre Order"), or
    another item from "Later" in PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form,
    a generic Indonesian `docs` plugin, and an Indonesian `scripts/seed.ts`.
