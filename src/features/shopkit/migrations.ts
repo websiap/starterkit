@@ -787,4 +787,50 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   );
   CREATE INDEX shopkit_po_items_product ON shopkit_po_items(product_id);`,
   },
+  {
+    // Partners' lists. A member is one partner in one period (its customer may be deleted later; the name stays). `peak`
+    // is the highest total, `reduced` what staff took off. When the list closes, `settled_at` marks that groups and
+    // estimated prices were written down for the reports. `wanted`: how many more a partner needed than there were.
+    name: 'shopkit_0034_po_entries',
+    sql: `ALTER TABLE shopkit_po_periods ADD COLUMN settled_at INTEGER;
+  CREATE TABLE shopkit_po_members (
+    id INTEGER PRIMARY KEY,
+    period_id INTEGER NOT NULL REFERENCES shopkit_po_periods(id) ON DELETE CASCADE,
+    customer_id INTEGER,
+    name TEXT NOT NULL,
+    group_id INTEGER,
+    group_name TEXT NOT NULL,
+    peak INTEGER NOT NULL DEFAULT 0,
+    reduced INTEGER NOT NULL DEFAULT 0,
+    est_subtotal INTEGER,
+    est_discount INTEGER,
+    created_at INTEGER NOT NULL,
+    UNIQUE (period_id, customer_id)
+  );
+  CREATE INDEX shopkit_po_members_customer ON shopkit_po_members(customer_id);
+  CREATE TABLE shopkit_po_entries (
+    id INTEGER PRIMARY KEY,
+    member_id INTEGER NOT NULL REFERENCES shopkit_po_members(id) ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES shopkit_po_items(id) ON DELETE CASCADE,
+    combo TEXT NOT NULL,
+    variant TEXT NOT NULL,
+    qty INTEGER NOT NULL CHECK(qty >= 0),
+    wanted INTEGER NOT NULL DEFAULT 0,
+    est_price INTEGER,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (member_id, item_id, combo)
+  );
+  CREATE INDEX shopkit_po_entries_item ON shopkit_po_entries(item_id);
+  CREATE TABLE shopkit_po_events (
+    id INTEGER PRIMARY KEY,
+    member_id INTEGER NOT NULL REFERENCES shopkit_po_members(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    from_qty INTEGER NOT NULL,
+    to_qty INTEGER NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_po_events_member ON shopkit_po_events(member_id);`,
+  },
 ]

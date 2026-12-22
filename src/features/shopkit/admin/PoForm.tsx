@@ -107,8 +107,8 @@ function PoForm({ period }: { period?: PoPeriod }) {
     actions={!canSave ? [] : phase === 'draft' ? [{ id: 'publish', label: 'Terbitkan', primary: true }, { id: 'save', label: 'Simpan draft', secondary: true }] : [{ id: 'save', label: 'Simpan', primary: true }]}
     onAction={(action, leave) => void run(action, leave)}>
     {saved?.status === 'cancelled' && <Alert variant="destructive"><AlertDescription>Dibatalkan: {saved.cancelReason}</AlertDescription></Alert>}
-    {opened && canSave && <Alert><AlertDescription>{closed ? 'List sudah ditutup. Yang masih bisa diubah: nama, rencana bayar, perkiraan siap, dan tenggang.'
-      : 'List sedang dibuka. Produk dan grup hanya bisa ditambah; waktu buka dan batas pengurangan tidak berubah lagi.'}</AlertDescription></Alert>}
+    {opened && canSave && <Alert><AlertDescription>{closed ? 'Pengisian sudah ditutup. Yang masih bisa diubah: nama, rencana bayar, perkiraan siap, dan tenggang.'
+      : 'Pengisian sedang dibuka. Produk dan grup hanya bisa ditambah; waktu buka dan batas pengurangan tidak berubah lagi.'}</AlertDescription></Alert>}
     <fieldset disabled={!canSave || busy} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-4">
         <Section title="Informasi">
@@ -116,9 +116,9 @@ function PoForm({ period }: { period?: PoPeriod }) {
             <Input id="name" maxLength={PO_LIMITS.name} value={form.name} aria-invalid={!!errors.name} placeholder="Contoh: Seri Kisah Nabi, cetakan 3" onChange={(e) => set('name', e.target.value)} />
           </Field>
         </Section>
-        <Section title="Jadwal" description="List ditutup otomatis di waktunya. Masa bayar dibuka oleh staf, jadi tanggalnya masih rencana.">
+        <Section title="Jadwal" description="Pengisian ditutup otomatis di waktunya. Masa bayar dibuka oleh staf, jadi tanggalnya masih rencana.">
           <div className="grid gap-4 sm:grid-cols-2">
-            {when('opensAt', 'List dibuka', opened)}{when('closesAt', 'List ditutup', closed)}
+            {when('opensAt', 'Pengisian dibuka', opened)}{when('closesAt', 'Pengisian ditutup', closed)}
             {day('payFrom', 'Rencana mulai bayar')}{day('payUntil', 'Rencana batas bayar')}
             {day('readyOn', 'Perkiraan barang siap', 'Boleh dikosongkan.')}
           </div>
@@ -150,7 +150,7 @@ function PoForm({ period }: { period?: PoPeriod }) {
         <Side title="Tampil untuk">
           <Select id="visibility" value={form.visibility} onChange={(v) => set('visibility', v as PoVisibility)}
             options={(Object.keys(PO_VISIBILITY_LABELS) as PoVisibility[]).map((value) => ({ value, label: PO_VISIBILITY_LABELS[value] }))} />
-          <p className="text-xs text-muted-foreground">{form.visibility === 'store' ? 'Pengunjung melihat produk dan jadwalnya, lalu diajak mendaftar reseller. Yang bisa mengisi list tetap hanya grup terpilih.' : 'Pengunjung lain tidak tahu periode ini ada.'}</p>
+          <p className="text-xs text-muted-foreground">{form.visibility === 'store' ? 'Pengunjung melihat produk dan jadwalnya, lalu diajak mendaftar reseller. Yang bisa mengisi komitmen tetap hanya grup terpilih.' : 'Pengunjung lain tidak tahu periode ini ada.'}</p>
           {form.visibility === 'store' && !signupOpen && <p className="text-xs text-amber-700 dark:text-amber-400">Pendaftaran Reseller sedang ditutup, jadi tombol daftarnya tidak akan tampil. Buka di Reseller › Formulir.</p>}
         </Side>
         <Side title="Aturan">

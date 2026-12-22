@@ -31,6 +31,7 @@ export const PERMISSION_GROUPS = [
   { section: 'Penjualan', label: 'PO List', items: [
     { key: 'po.view', label: 'Lihat PO List' },
     { key: 'po.manage', label: 'Atur PO List', hint: 'Buat, terbitkan, dan batalkan periode.' },
+    { key: 'po.lists', label: 'Ubah komitmen reseller', hint: 'Mengurangi jumlah di List Komitmen, dengan alasan.' },
   ] },
   { section: 'Pelanggan', label: 'Pelanggan', items: [
     { key: 'customer.view', label: 'Lihat pelanggan' },
@@ -120,6 +121,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'discounts', ['discount.view']], ['POST', 'discounts', ['discount.edit']],
   ['GET', 'discounts/*', ['discount.view']], ['PUT', 'discounts/*', ['discount.edit']], ['DELETE', 'discounts/*', ['discount.delete']],
   ['GET', 'po', ['po.view']], ['POST', 'po', ['po.manage']], ['GET', 'po/*', ['po.view']], ['PUT DELETE', 'po/*', ['po.manage']], ['POST', 'po/*/action', ['po.manage']],
+  ['GET', 'po/*/lists', ['po.view']], ['POST', 'po/*/lists', ['po.lists']],
   ['GET', 'reports/sales', ['report.sales']], ['GET', 'stock-history', ['report.stock']],
   ['GET', 'email-log', ['report.email']], ['GET', 'email-log/*', ['report.email']], ['GET', 'export/*', ['data.export']],
   ['GET POST', 'pages', ['design.pages']], ['POST', 'pages/order', ['design.pages']], ['GET PUT DELETE', 'pages/*', ['design.pages']],

@@ -1,12 +1,13 @@
 // PO List (pure): a period in which reseller groups fill in quantities first and pay when the goods are nearly ready.
 // Here: its input, phases, what may change in each, and what publishing needs. Storage is in po-admin.ts.
 import type { FieldErrors } from './contract'
+import type { StoreProduct } from './picker'
 
 /** What staff set. Whether a published list is waiting, open, or closed follows from the clock (`poPhase`). */
 export type PoStatus = 'draft' | 'published' | 'payment' | 'finished' | 'cancelled'
 export type PoPhase = 'draft' | 'scheduled' | 'open' | 'closed' | 'payment' | 'finished' | 'cancelled'
 export const PO_PHASE_LABELS: Record<PoPhase, string> = {
-  draft: 'Draft', scheduled: 'Terjadwal', open: 'List dibuka', closed: 'List ditutup', payment: 'Masa bayar', finished: 'Selesai', cancelled: 'Dibatalkan',
+  draft: 'Draft', scheduled: 'Terjadwal', open: 'Pengisian dibuka', closed: 'Pengisian ditutup', payment: 'Masa bayar', finished: 'Selesai', cancelled: 'Dibatalkan',
 }
 /** Who sees an open period: only its groups, or every visitor of the store (with an invitation to become a reseller). */
 export type PoVisibility = 'groups' | 'store'
@@ -29,7 +30,7 @@ export type PoPeriod = Omit<PoInput, 'items'> & {
   code: string; status: PoStatus; items: PoItem[]; cancelReason: string
   publishedAt: number | null; createdAt: number; updatedAt: number
 }
-export type PoSummary = Pick<PoPeriod, 'code' | 'name' | 'status' | 'visibility' | 'opensAt' | 'closesAt' | 'payUntil'> & { products: number; groups: string[] }
+export type PoSummary = Pick<PoPeriod, 'code' | 'name' | 'status' | 'visibility' | 'opensAt' | 'closesAt' | 'payUntil'> & { products: number; filled: number; groups: string[] }
 export type PoAction = { action: 'publish' } | { action: 'cancel'; reason: string }
 
 export const PO_CODE = /^PO-[A-Za-z0-9]{5}$/
@@ -112,8 +113,8 @@ export function poMissing(p: Pick<PoInput, 'groupIds' | 'items' | 'opensAt' | 'c
   const errors: Record<string, string> = {}
   if (!p.groupIds.length) errors.groupIds = 'Pilih minimal satu grup reseller.'
   if (!p.items.length) errors.items = 'Pilih minimal satu produk.'
-  if (p.opensAt === null) errors.opensAt = 'Isi waktu list dibuka.'
-  if (p.closesAt === null) errors.closesAt = 'Isi waktu list ditutup.'
+  if (p.opensAt === null) errors.opensAt = 'Isi waktu pengisian dibuka.'
+  if (p.closesAt === null) errors.closesAt = 'Isi waktu pengisian ditutup.'
   if (p.payFrom === null) errors.payFrom = 'Isi rencana mulai masa bayar.'
   if (p.payUntil === null) errors.payUntil = 'Isi rencana batas bayar.'
   return errors
@@ -129,16 +130,81 @@ export function poLocked(phase: PoPhase, before: PoInput, after: PoInput): Recor
   const closed = phase === 'closed'
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   const sorted = (ids: number[]) => [...ids].sort((a, b) => a - b)
-  if (before.opensAt !== after.opensAt) errors.opensAt = 'List sudah dibuka.'
-  if (before.reducePercent !== after.reducePercent) errors.reducePercent = 'Tidak bisa diubah setelah list dibuka.'
+  if (before.opensAt !== after.opensAt) errors.opensAt = 'Pengisian sudah dibuka.'
+  if (before.reducePercent !== after.reducePercent) errors.reducePercent = 'Tidak bisa diubah setelah pengisian dibuka.'
   if (closed) {
-    if (before.closesAt !== after.closesAt) errors.closesAt = 'List sudah ditutup.'
-    if (!same(sorted(before.groupIds), sorted(after.groupIds))) errors.groupIds = 'Tidak bisa diubah setelah list ditutup.'
+    if (before.closesAt !== after.closesAt) errors.closesAt = 'Pengisian sudah ditutup.'
+    if (!same(sorted(before.groupIds), sorted(after.groupIds))) errors.groupIds = 'Tidak bisa diubah setelah pengisian ditutup.'
     const byProduct = (items: PoItemInput[]) => items.map((i) => [i.productId, i.quota, i.maxPerPartner]).sort((a, b) => a[0]! - b[0]!)
-    if (!same(byProduct(before.items), byProduct(after.items))) errors.items = 'Tidak bisa diubah setelah list ditutup.'
+    if (!same(byProduct(before.items), byProduct(after.items))) errors.items = 'Tidak bisa diubah setelah pengisian ditutup.'
   } else {
     if (before.groupIds.some((id) => !after.groupIds.includes(id))) errors.groupIds = 'Grup yang sudah ikut tidak bisa dikeluarkan.'
     if (before.items.some((i) => !after.items.some((j) => j.productId === i.productId))) errors.items = 'Produk yang sudah dibuka tidak bisa dikeluarkan.'
   }
   return errors
+}
+
+// Partners' lists.
+
+export type PoFillLine = { code: string; combo: number[]; from: number; qty: number }
+export type PoReduceInput = { entryId: number; from: number; qty: number; reason: string }
+export type PoWantInput = { code: string; combo: number[]; wanted: number }
+export type PoEstimate = { subtotal: number; discount: number; total: number }
+/** `actor`: the staff member, or null for the partner. */
+export type PoEvent = { label: string; from: number; to: number; reason: string; actor: string | null; at: number }
+type PoDates = Pick<PoPeriod, 'code' | 'name' | 'opensAt' | 'closesAt' | 'payFrom' | 'payUntil' | 'readyOn'> & { phase: PoPhase; timeZone: string }
+/** A period in "PO Saya". */
+export type PoMine = PoDates & { total: number }
+export type PoEntry = { code: string; name: string; combo: number[]; variant: string; qty: number; wanted: number }
+/** A partner's own list. `left` and `max` count every variation of a product together; null without a limit. */
+export type PoListView = PoDates & {
+  canFill: boolean; cancelReason: string; group: string
+  products: { product: StoreProduct; left: number | null; max: number | null }[]
+  entries: PoEntry[]; total: number; estimate: PoEstimate | null; events: PoEvent[]
+}
+/** What every visitor may see of a period shown in the store: no group prices, quotas, or quantities. */
+export type StorePo = Pick<PoPeriod, 'code' | 'name' | 'closesAt' | 'readyOn'> & {
+  timeZone: string; products: { name: string; slug: string | null; image: string | null; priceMin: number | null; priceMax: number | null }[]
+}
+export type PoPartner = {
+  id: number; customer: string | null; name: string; group: string; total: number; peak: number
+  /** How many more staff may take off. */
+  reducible: number
+  entries: { id: number; name: string; variant: string; qty: number; wanted: number }[]
+  events: PoEvent[]
+}
+export type PoRecap = { period: PoPeriod; products: { code: string; name: string; quota: number | null; filled: number; wanted: number }[]; partners: PoPartner[] }
+
+export const PO_FILL_MAX_LINES = 500
+export const entryKey = (code: string, combo: number[]) => [code, ...combo].join(':')
+/** What staff may still take off a list: a share of its highest total, rounded down, less what they took before. */
+export const poReducible = (peak: number, reduced: number, percent: number) => Math.max(0, Math.floor((peak * percent) / 100) - reduced)
+
+const isCombo = (v: unknown): v is number[] => Array.isArray(v) && v.length <= 3 && v.every((ref) => Number.isInteger(ref))
+const isCode = (v: unknown): v is string => typeof v === 'string' && v.length <= 40
+
+/** A partner's additions: each line's quantity as the page showed it (`from`) and as it should become. */
+export function parsePoFill(value: unknown): PoFillLine[] | null {
+  if (!isRecord(value) || !Array.isArray(value.lines) || !value.lines.length || value.lines.length > PO_FILL_MAX_LINES) return null
+  const seen = new Set<string>()
+  const lines: PoFillLine[] = []
+  for (const l of value.lines) {
+    if (!isRecord(l) || !isCode(l.code) || !isCombo(l.combo) || !int(l.from, 0, PO_LIMITS.qty) || !int(l.qty, 1, PO_LIMITS.qty)) return null
+    const key = entryKey(l.code, l.combo)
+    if (seen.has(key)) return null
+    seen.add(key)
+    lines.push({ code: l.code, combo: l.combo, from: l.from, qty: l.qty })
+  }
+  return lines
+}
+export function parsePoWant(value: unknown): PoWantInput | null {
+  return isRecord(value) && isCode(value.code) && isCombo(value.combo) && int(value.wanted, 0, PO_LIMITS.qty) ? { code: value.code, combo: value.combo, wanted: value.wanted } : null
+}
+export function parsePoReduce(value: unknown): { value: PoReduceInput } | FieldErrors | null {
+  if (!isRecord(value) || !int(value.entryId, 1, Number.MAX_SAFE_INTEGER) || !int(value.from, 1, PO_LIMITS.qty)) return null
+  const errors: Record<string, string> = {}
+  if (!int(value.qty, 0, value.from - 1)) errors.qty = `Isi jumlah baru, 0 sampai ${value.from - 1}.`
+  const reason = text(value.reason)
+  if (reason.length < 3 || reason.length > PO_LIMITS.reason) errors.reason = `Isi alasan (3 sampai ${PO_LIMITS.reason} karakter).`
+  return Object.keys(errors).length ? { errors } : { value: { entryId: value.entryId, from: value.from, qty: value.qty as number, reason } }
 }

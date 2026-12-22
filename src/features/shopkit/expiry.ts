@@ -2,13 +2,15 @@
 // orders the buyer has reported a transfer for (Bisa Dikonfirmasi) never expire by themselves: staff check them. The
 // alarm also sends Order Akan Expired (Peringatan Expired before the deadline) and Peringatan Belum Dibayar (Kirim
 // Pengingat after the order), once each, and delivers mail that is due again after a failed attempt. It wakes at the
-// earliest of these; writes that change an order's expiry point it again. Checkout Tertinggal's one reminder rides along.
+// earliest of these; writes that change an order's expiry point it again. Checkout Tertinggal's one reminder rides
+// along, and so does writing down groups and prices when a PO List closes (closing itself follows the clock).
 import { deliverDue, nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import { abandonedDue, sendAbandonedReminders } from './abandoned'
 import { queueOrderMail } from './notifications'
 import { checkDue, onlineDue } from './online'
+import { poDue, settleClosedPo } from './po-list'
 import { moveOrderStock } from './orders'
 import { invalidateStorefrontCache } from './cache'
 
@@ -60,7 +62,7 @@ export function sendReminders(storage: Storage, now: number) {
 /** Points the alarm at the next expiry, reminder, or mail due, or clears it when nothing is. Shopkit owns the object's alarm. */
 export async function scheduleAlarm(storage: Storage) {
   const expiry = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM shopkit_orders WHERE payment_status IN ${EXPIRING} AND expires_at IS NOT NULL`).one().at
-  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), onlineDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
+  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), onlineDue(storage.sql), poDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
   const next = due.length ? Math.min(...due) : null
   const current = await storage.getAlarm()
   if (next === null) { if (current !== null) await storage.deleteAlarm(); return }
@@ -91,6 +93,7 @@ export async function runAlarm(ctx: RpcContext) {
     const now = Date.now()
     expireDue(ctx.storage, now)
     sendReminders(ctx.storage, now)
+    settleClosedPo(ctx.storage, now)
   })
   const due = nextMailDue(ctx.storage.sql)
   if (due !== null && due <= Date.now()) await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)

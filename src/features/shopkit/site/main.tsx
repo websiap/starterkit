@@ -13,6 +13,8 @@ import { BundleBuy } from './BundleBuy'
 import { CartPage } from './CartPage'
 import { CheckoutLink, CheckoutPage, RecoverCart } from './CheckoutPage'
 import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions'
+import type { PoListView } from '../po'
+import { PoFill } from './PoFill'
 import { ProductBuy } from './ProductBuy'
 import { ResellerSignup, type ResellerIsland } from './ResellerSignup'
 
@@ -43,7 +45,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
 
 const root = document.getElementById('shopkit-root')
 if (root) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; recover?: Parameters<typeof RecoverCart>[0]['data'] }
+  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     bundle: () => <BundleBuy bundle={data.bundle!} />,
@@ -58,6 +60,7 @@ if (root) {
     forgot: () => <ForgotForm />,
     reset: () => <ResetForm />,
     account: () => <AccountPage account={data.account!} />,
+    po: () => <PoFill list={data.po!} />,
     reseller: () => <ResellerSignup data={data.reseller!} />,
   }
   createRoot(root).render(<>

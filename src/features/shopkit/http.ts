@@ -25,7 +25,7 @@ export const buyerAnswer = (c: Context<Env>, result: { ok: true } | { status: 40
   'ok' in result ? c.json({ ok: true }) : 'errors' in result ? c.json(result, 422) : c.json({ error: result.error }, result.status)
 
 /** The answer of a PO List call: the record, field errors (422), or a refusal (404 while the feature is off). */
-export const poAnswer = (c: Context<Env>, result: object | { errors: Record<string, string> } | { status: 404 | 409; error: string }, created: 200 | 201 = 200) =>
+export const poAnswer = (c: Context<Env>, result: object | { errors: Record<string, string> } | { status: 401 | 404 | 409; error: string }, created: 200 | 201 = 200) =>
   'errors' in result ? c.json(result, 422) : 'error' in result ? c.json({ error: result.error }, result.status) : c.json(result, created)
 
 // The storefront customer's session cookie, apart from the staff one (`<app>_session`).

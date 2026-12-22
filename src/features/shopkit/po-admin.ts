@@ -9,20 +9,21 @@ import { dayIn } from './report'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 export type PoFailure = { status: 404 | 409; error: string }
-const OFF: PoFailure = { status: 404, error: 'Fitur PO List sedang mati.' }
-const MISSING: PoFailure = { status: 404, error: 'Periode PO tidak ditemukan.' }
+export const OFF: PoFailure = { status: 404, error: 'Fitur PO List sedang mati.' }
+export const MISSING: PoFailure = { status: 404, error: 'Periode PO tidak ditemukan.' }
 
 export const poListOn = (sql: SqlStorage) => getSetting(sql, 'shopkit.poList') === true
 
-type Row = {
+export type PoRow = {
   id: number; code: string; name: string; status: PoStatus; visibility: PoVisibility; group_ids: string; opens_at: number | null; closes_at: number | null
   pay_from: string | null; pay_until: string | null; ready_on: string | null; reduce_percent: number; grace_days: number; cancel_reason: string
-  published_at: number | null; created_at: number; updated_at: number
+  published_at: number | null; created_at: number; updated_at: number; settled_at: number | null
 }
-const timed = (r: Pick<Row, 'status' | 'opens_at' | 'closes_at'>) => ({ status: r.status, opensAt: r.opens_at, closesAt: r.closes_at })
-const rowOf = (sql: SqlStorage, code: string) => sql.exec<Row>('SELECT * FROM shopkit_po_periods WHERE code = ?', code).toArray()[0]
+type Row = PoRow
+export const timed = (r: Pick<Row, 'status' | 'opens_at' | 'closes_at'>) => ({ status: r.status, opensAt: r.opens_at, closesAt: r.closes_at })
+export const rowOf = (sql: SqlStorage, code: string) => sql.exec<Row>('SELECT * FROM shopkit_po_periods WHERE code = ?', code).toArray()[0]
 
-function periodOf(sql: SqlStorage, r: Row): PoPeriod {
+export function periodOf(sql: SqlStorage, r: Row): PoPeriod {
   const items = sql.exec<{ productId: number; quota: number | null; maxPerPartner: number | null; code: string; name: string; image: string | null }>(
     `SELECT i.product_id AS productId, i.quota, i.max_per_partner AS maxPerPartner, p.code, p.name,
       (SELECT key FROM shopkit_product_images m WHERE m.product_id = p.id ORDER BY position LIMIT 1) AS image
@@ -38,12 +39,13 @@ const LIST: ListSpec = { search: 'name', sort: { created_at: 'id', name: 'name C
 
 export function listPo(sql: SqlStorage, search: string): ListPage<PoSummary> | PoFailure {
   if (!poListOn(sql)) return OFF
-  const page = listPage<Row & { products: number; group_names: string }>(sql, `(SELECT p.*, (SELECT count(*) FROM shopkit_po_items i WHERE i.period_id = p.id) AS products,
+  const page = listPage<Row & { products: number; filled: number; group_names: string }>(sql, `(SELECT p.*, (SELECT count(*) FROM shopkit_po_items i WHERE i.period_id = p.id) AS products,
+    (SELECT coalesce(sum(e.qty), 0) FROM shopkit_po_items i JOIN shopkit_po_entries e ON e.item_id = i.id WHERE i.period_id = p.id) AS filled,
     (SELECT json_group_array(g.name) FROM shopkit_reseller_groups g WHERE g.id IN (SELECT value FROM json_each(p.group_ids))) AS group_names
     FROM shopkit_po_periods p)`, '*', LIST, parseListQuery(new URLSearchParams(search), LIST))
   return { total: page.total, items: page.items.map((r) => ({
     code: r.code, name: r.name, status: r.status, visibility: r.visibility, opensAt: r.opens_at, closesAt: r.closes_at, payUntil: r.pay_until,
-    products: r.products, groups: JSON.parse(r.group_names) as string[],
+    products: r.products, filled: r.filled, groups: JSON.parse(r.group_names) as string[],
   })) }
 }
 
@@ -63,7 +65,20 @@ function storedErrors(sql: SqlStorage, input: PoInput): Record<string, string> {
   if (products.length !== input.items.length || products.some((p) => p.archived_at !== null)) errors.items = 'Ada produk yang sudah dihapus. Keluarkan dulu dari daftar.'
   else if (products.some((p) => p.digital)) errors.items = 'Produk digital tidak bisa masuk PO List.'
   if (input.closesAt !== null && input.payFrom !== null && input.payFrom < dayIn(input.closesAt, getSetting(sql, 'shopkit.timezone') as string)) {
-    errors.payFrom = 'Masa bayar tidak boleh dimulai sebelum list ditutup.'
+    errors.payFrom = 'Masa bayar tidak boleh dimulai sebelum pengisian ditutup.'
+  }
+  return errors
+}
+
+/** Quotas and maximums may not go below what partners already put on their lists. */
+function filledErrors(sql: SqlStorage, periodId: number, input: PoInput): Record<string, string> {
+  const errors: Record<string, string> = {}
+  for (const r of sql.exec<{ product_id: number; filled: number; most: number }>(`SELECT product_id, sum(qty) AS filled, max(qty) AS most FROM (
+      SELECT i.product_id, sum(e.qty) AS qty FROM shopkit_po_items i JOIN shopkit_po_entries e ON e.item_id = i.id WHERE i.period_id = ? GROUP BY i.product_id, e.member_id)
+      GROUP BY product_id`, periodId).toArray()) {
+    const item = input.items.find((i) => i.productId === r.product_id)
+    if (item?.quota && item.quota < r.filled) errors[`quota:${r.product_id}`] = `Sudah terisi ${r.filled}.`
+    if (item?.maxPerPartner && item.maxPerPartner < r.most) errors[`max:${r.product_id}`] = `Ada reseller yang sudah mengisi ${r.most}.`
   }
   return errors
 }
@@ -89,6 +104,7 @@ export function savePo(storage: Storage, input: PoInput, code: string | null, no
       if (phase !== 'draft') {
         const errors = { ...poMissing(input), ...poLocked(phase, periodOf(sql, row), input) }
         if (phase !== 'closed' && !errors.closesAt && input.closesAt! <= now) errors.closesAt = 'Waktu tutup sudah lewat.'
+        if (phase === 'open') Object.assign(errors, filledErrors(sql, row.id, input))
         if (Object.keys(errors).length) return { errors }
       }
       // A closed list keeps products and groups that were removed from the store since.

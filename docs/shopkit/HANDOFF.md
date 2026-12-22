@@ -2,24 +2,24 @@
 
 ## Status (2026-12-22)
 
-Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to `f8bb2c6` is on
-`origin/usecase/shopkit`.
+Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. Everything up to `349dfd2` (step 14a) is on
+`origin/usecase/shopkit`; step 14b comes in the same commit as this file.
 
-**PO List (Phase 14) has started.** The user approved the spec on 2026-12-22 (SPEC.md, "PO List (optional)"; steps in
-PLAN.md 14). Step 14a is built and checked in the browser: the Fitur box (default off), the PO List menu, period list and
-form, publish, cancel. It comes in the same commit as this file. Partners see nothing yet: `/akun/po`, `/po/:code`, and the
-home box are 14b, although the form already offers "Semua pengunjung toko". **Do not release between 14a and 14c**: a store
-could publish a period nobody can fill in or pay.
+**PO List (Phase 14)** is approved by the user (SPEC.md, "PO List (optional)"; steps in PLAN.md 14). 14a and 14b are built and
+checked in the browser: periods, partners filling in lists, quotas, staff reductions, unmet demand, the store's PO page, and
+the recap. Partners cannot pay yet: that is 14c. **Do not release before 14c.** The recap page has no payment status,
+export, or partner actions until 14d.
 
 Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
 step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
 `src/project/installer.json` (needed for the installer catalog). Bundle pages and a real iPhone are not in the mobile check.
 
-`check` and `init-project --check` are green; full test run: Test Files 119 passed (119); Tests 943 passed | 8 skipped (951).
+`check` and `init-project --check` are green; full test run (two shards): 956 passed, 8 skipped.
 
 ## Next
 
-1. PO List step 14b (PLAN.md): partner screens, entries with quotas, staff reductions, the store's PO page.
+1. PO List step 14c (PLAN.md): staff open payment, checkout from the list (`listProducts` in `po-list.ts` prices it
+   without stock or limits), several orders, what is left.
 2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
    with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
@@ -52,6 +52,9 @@ copy, and orders store full region names so code changes cannot break them.
 
 ## Good to know
 
+- PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, open periods "Seri Kisah Nabi,
+  cetakan 3" (shown in the store) and "Uji variasi dan kuota kecil" (quota used up), reseller Toko Buku Al Hikmah
+  (alhikmah@example.com / Agen-Rahasia-1).
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
 - Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.
 - A new write that changes orders or stock outside a `write(...)` method (the alarm, `steps`) must call

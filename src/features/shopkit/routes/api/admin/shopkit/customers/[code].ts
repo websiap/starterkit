@@ -28,5 +28,6 @@ export const PUT: Handler<Env> = async (c) => {
 export const DELETE: Handler<Env> = async (c) => {
   const code = codeOf(c.req.param('code'))
   const result = code ? await database(c.env).shopkitDeleteCustomer(code) : null
-  return result ? c.json(result) : notFound(c, 'Pelanggan')
+  if (!result) return notFound(c, 'Pelanggan')
+  return 'error' in result ? c.json({ error: result.error }, result.status) : c.json(result)
 }

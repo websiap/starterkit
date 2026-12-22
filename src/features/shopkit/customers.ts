@@ -103,8 +103,11 @@ export const unknownDistrict = (sql: SqlStorage, addresses: CustomerAddressInput
 
 export const newCustomerCode = newCode
 
-/** Deletes a customer and its addresses; its orders stay, without a customer. */
-export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | null {
+/** Deletes a customer and its addresses; its orders and PO lists stay, without a customer. Refused while one of its lists runs. */
+export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { status: 409; error: string } | null {
+  const running = sql.exec<{ name: string }>(`SELECT p.name FROM shopkit_customers c JOIN shopkit_po_members m ON m.customer_id = c.id JOIN shopkit_po_periods p ON p.id = m.period_id
+    WHERE c.code = ? AND p.status IN ('published', 'payment') LIMIT 1`, code).toArray()[0]
+  if (running) return { status: 409, error: `Pelanggan ini punya komitmen di periode PO "${running.name}" yang masih berjalan.` }
   const row = sql.exec<{ id: number }>('DELETE FROM shopkit_customers WHERE code = ? RETURNING id', code).toArray()[0]
   if (!row) return null
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)
@@ -112,6 +115,7 @@ export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | nu
   sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_events WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_orders SET customer_id = NULL WHERE customer_id = ?', row.id)
+  sql.exec('UPDATE shopkit_po_members SET customer_id = NULL WHERE customer_id = ?', row.id)
   return { ok: true }
 }
 

@@ -26,7 +26,8 @@ import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
 import * as discountAdmin from './discount-admin'
 import * as drafts from './drafts'
-import type { PoAction, PoInput } from './po'
+import type { PoAction, PoFillLine, PoInput, PoReduceInput, PoWantInput } from './po'
+import * as poList from './po-list'
 import * as po from './po-admin'
 import * as exports from './exports'
 import * as labels from './labels'
@@ -171,8 +172,16 @@ const plugin = definePlugin({
     shopkitDeleteDiscount: write(({ sql }: RpcContext, publicId: string) => discountAdmin.deleteDiscount(sql, publicId)),
     shopkitListPo: read(({ sql }: RpcContext, search: string) => po.listPo(sql, search)),
     shopkitGetPo: read(({ sql }: RpcContext, code: string) => po.getPo(sql, code)),
-    shopkitSavePo: write(({ storage }: RpcContext, input: PoInput, code: string | null) => po.savePo(storage, input, code)),
-    shopkitActPo: write(({ sql }: RpcContext, code: string, action: PoAction) => po.actPo(sql, code, action)),
+    shopkitSavePo: write((ctx: RpcContext, input: PoInput, code: string | null) => expiry.rescheduled(ctx, po.savePo(ctx.storage, input, code))),
+    shopkitActPo: write((ctx: RpcContext, code: string, action: PoAction) => expiry.rescheduled(ctx, po.actPo(ctx.sql, code, action))),
+    shopkitPoRecap: read(({ sql }: RpcContext, code: string) => poList.poRecap(sql, code)),
+    shopkitReducePo: write(({ storage }: RpcContext, actorId: number, code: string, input: PoReduceInput) => poList.reducePo(storage, actorId, code, input)),
+    shopkitMyPo: read(({ sql }: RpcContext, hash: string | null) => poList.myPo(sql, hash)),
+    shopkitMyPoList: read(({ sql }: RpcContext, hash: string | null, code: string) => poList.myPoList(sql, hash, code)),
+    shopkitFillPo: write(({ storage }: RpcContext, hash: string | null, code: string, lines: PoFillLine[]) => poList.fillPo(storage, hash, code, lines)),
+    shopkitWantPo: write(({ storage }: RpcContext, hash: string | null, code: string, input: PoWantInput) => poList.wantPo(storage, hash, code, input)),
+    shopkitPoEstimate: read(({ sql }: RpcContext, hash: string | null, code: string, lines: PoFillLine[]) => poList.previewPo(sql, hash, code, lines)),
+    shopkitStorePo: read(({ sql }: RpcContext, code: string) => poList.storePo(sql, code)),
     shopkitDeletePo: write(({ sql }: RpcContext, code: string) => po.deletePo(sql, code)),
     shopkitCanReportPayment: read(({ sql }: RpcContext, number: string, secret: string) => orders.canReportPayment(sql, number, secret)),
     shopkitReportPayment: write((ctx: RpcContext, number: string, secret: string, input: PaymentReport, proof: string | null, clientKey: string, notify: Notify | null = null) => expiry.rescheduled(ctx, orders.reportPayment(ctx.storage, number, secret, input, proof, clientKey, notify))),

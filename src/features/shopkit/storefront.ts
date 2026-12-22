@@ -12,13 +12,15 @@ import { specOf } from './specs'
 import { bundleRule, storeBundles } from './bundles'
 import { forSale, preorderOn } from './preorder'
 import type { StoreBundleCard } from './bundle'
+import type { StorePo } from './po'
+import { openStorePo } from './po-list'
 import { setBounded, storefrontCacheOf } from './cache'
 
 export const STORE_PAGE_SIZE = 24
 export type StoreSort = 'terbaru' | 'termurah' | 'termahal'
 export type StorePage = { items: StoreCard[]; total: number; page: number; pages: number }
 export type StoreList = StorePage & { category: { name: string; slug: string } | null }
-export type StoreHome = { categories: { name: string; slug: string; products: number }[]; catalogs: { name: string; slug: string; items: StoreCard[] }[]; newest: StoreCard[]; bundles: StoreBundleCard[] }
+export type StoreHome = { categories: { name: string; slug: string; products: number }[]; catalogs: { name: string; slug: string; items: StoreCard[] }[]; newest: StoreCard[]; bundles: StoreBundleCard[]; po: Pick<StorePo, 'code' | 'name' | 'closesAt' | 'timeZone'>[] }
 
 const SOLD_OUT = 'p.track_stock = 1 AND p.allow_backorder = 0 AND p.stock_total <= 0'
 const CARD = `p.slug, p.name, p.price_min AS priceMin, p.price_max AS priceMax, (${SOLD_OUT}) AS soldOut,
@@ -101,6 +103,11 @@ export function storeCatalog(sql: SqlStorage, slug: string, page = 1): (StorePag
 
 /** The home sections until Tampilan makes them configurable: catalogs, categories, newest products. */
 export function storeHome(sql: SqlStorage): StoreHome {
+  // By the clock, so not part of what is cached.
+  return { ...homeSections(sql), po: openStorePo(sql).map(({ code, name, closesAt, timeZone }) => ({ code, name, closesAt, timeZone })) }
+}
+
+function homeSections(sql: SqlStorage): Omit<StoreHome, 'po'> {
   const cache = storefrontCacheOf(sql)
   if (cache.home) return cache.home
   const catalogs = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs ORDER BY created_at, id').toArray()
@@ -108,7 +115,7 @@ export function storeHome(sql: SqlStorage): StoreHome {
   const categories = sql.exec<{ name: string; slug: string; products: number }>(`SELECT c.name, c.slug, count(p.id) AS products FROM shopkit_categories c
     JOIN shopkit_products p ON p.category_id = c.id AND ${listable(sql)} GROUP BY c.id ORDER BY c.position, c.name`).toArray()
   const newest = sql.exec<CardRow>(`SELECT ${CARD} FROM shopkit_products p WHERE ${listable(sql)} ORDER BY ${ORDER.terbaru} LIMIT 8`).toArray().map(cardOf(sql))
-  const result: StoreHome = { catalogs, categories, newest, bundles: storeBundles(sql).slice(0, 4) }
+  const result: Omit<StoreHome, 'po'> = { catalogs, categories, newest, bundles: storeBundles(sql).slice(0, 4) }
   cache.home = result
   return result
 }

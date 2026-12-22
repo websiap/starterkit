@@ -190,9 +190,9 @@ Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills i
 
 - [x] 14a. Setting and Fitur box (refuses to turn off while a list runs), periods and products (migration 0033), `po.view`
       and `po.manage`, period list and form, publish, cancel, delete a draft (`po.test.ts`; acceptance 1, 11 for these).
-- [ ] 14b. Partner screens `/akun/po` and `/akun/po/:code`; entries, events, members; quota and maximum; staff reductions;
+- [x] 14b. Partner screens `/akun/po` and `/akun/po/:code`; entries, events, members; quota and maximum; staff reductions;
       unmet demand; group and estimated price at closing; quotas not below what is filled in; the store's PO box and
-      `/po/:code` (acceptance 2 to 6, 14).
+      `/po/:code` (`po-list.test.ts`; acceptance 2 to 6, 14, and 11 for `po.lists`).
 - [ ] 14c. Staff open payment and confirm the deadline; checkout from the list, several orders, what is left (7, 8).
 - [ ] 14d. Recap, export, extensions, "Bisa ditindak" and actions, cancelling one product, Selesai (10).
 - [ ] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (9).
@@ -568,3 +568,8 @@ payment gateway (Duitku).
   `po-admin.ts` (DO), migration `shopkit_0033_po_periods` (`shopkit_po_periods`, `shopkit_po_items`), admin pages
   `/admin/po/list`, `/new`, `/edit/:code`. Only draft, published, payment, finished, and cancelled are stored; Terjadwal,
   List dibuka, and List ditutup follow from the clock. A product named by a period is archived instead of deleted.
+- 2026-12-22: Phase 14 step 14b. `po-list.ts` (DO): a partner's list, quota and maximum, staff reductions, unmet demand,
+  the note at closing (alarm; `settled_at`), and the store's PO. Migration `shopkit_0034_po_entries`. Pages `/akun/po`,
+  `/akun/po/:code` (island `site/PoFill.tsx`), `/po/:code`, `/admin/po/detail/:code`; permission `po.lists`. A line is saved
+  with the quantity the page showed, so an old page cannot undo a reduction. Members keep their own id and name: a customer
+  with a running list cannot be deleted, later their list stays. Checked in the browser on desktop and phone.

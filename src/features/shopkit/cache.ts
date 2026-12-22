@@ -5,6 +5,7 @@ import type { GeneralSettings } from './contract'
 import type { StoreBundleCard } from './bundle'
 import type { PageLink, StaticPage } from './page'
 import type { StoreCard } from './picker'
+import type { StorePo } from './po'
 import type { StoreHome, StoreList, StoreProductPage } from './storefront'
 
 export const PUBLIC_STORE_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
@@ -14,8 +15,10 @@ const MAX_MAP_ENTRIES = 200
 export type StorefrontCache = {
   general?: GeneralSettings
   footerPages?: PageLink[]
-  home?: StoreHome
+  home?: Omit<StoreHome, 'po'>
   bundles?: StoreBundleCard[]
+  /** Published PO List periods shown in the store, with their times: readers leave out those not open now. */
+  po?: (StorePo & { opensAt: number })[]
   /** Product lists without a search, by category, sort, and page. */
   lists: Map<string, StoreList>
   /** Every card of a catalog, in its order, by slug. */
@@ -86,6 +89,9 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitSaveLabelSet',
   'shopkitDeleteLabelSet',
   'shopkitResendDigital',
+  'shopkitFillPo',
+  'shopkitWantPo',
+  'shopkitReducePo',
 ])
 
 export function invalidatesStorefront(method: string): boolean {

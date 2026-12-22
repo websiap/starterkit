@@ -150,7 +150,7 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
       }
     }
     expect(grantedFailures).toEqual([])
-  })
+  }, 20_000) // every route times four accounts: grows with the routes
 
   it('enforces per-action payment permissions, per-kind exports, home figures, and print page access', async () => {
     const member = await accountSession(owner, 'biasa', 'member')

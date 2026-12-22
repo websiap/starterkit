@@ -1,5 +1,6 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
+import { poTime } from '@/features/shopkit/format'
 import { siteTitle } from '@/features/site/title'
 import { database } from '@/server/db'
 import { storePage } from '@/features/shopkit/site/Document'
@@ -23,6 +24,12 @@ export const GET: Handler<Env> = async (c) => {
       <p class="mt-2 max-w-xl text-muted-foreground">Pilih produk, masukkan ke keranjang, dan bayar dengan transfer bank.</p>
       <a href="/produk" class="mt-6 inline-block rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90">Belanja sekarang</a>
     </section>
+    {home.po.map((p) => <a href={`/po/${p.code}`} class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 hover:border-primary sm:px-8">
+      <span class="min-w-0"><span class="block text-xs font-semibold text-primary">PO khusus reseller</span>
+        <span class="block text-lg font-semibold">{p.name}</span>
+        <span class="block text-sm text-muted-foreground">Pengisian dibuka sampai {poTime(p.closesAt!, p.timeZone)}</span></span>
+      <span class="text-sm font-medium text-primary">Lihat PO ›</span>
+    </a>)}
     {home.categories.length > 0 && <section class="space-y-3">
       <h2 class="text-xl font-semibold tracking-tight">Kategori</h2>
       <Chips items={home.categories.map((cat) => ({ label: cat.name, href: `/kategori/${cat.slug}`, active: false }))} />

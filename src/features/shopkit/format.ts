@@ -34,5 +34,8 @@ export function preorderLabel(preorder: PreOrder): string {
 export const orderReadyLabel = (preorder: OrderPreOrder) =>
   preorder.ready !== null ? `Perkiraan siap ${dateLabel(preorder.ready)}` : `Siap ${preorder.days} hari setelah dibayar`
 
+/** "19 Jan 2027, 23.59" in the store's time zone. */
+export const poTime = (ms: number, timeZone: string) => new Intl.DateTimeFormat('id-ID', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms)
+
 /** "31 Jan 2027" for a YYYY-MM-DD date. */
 export const dateLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })

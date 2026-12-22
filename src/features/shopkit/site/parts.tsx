@@ -1,4 +1,5 @@
 // Server-rendered pieces of the storefront pages (Hono JSX).
+import { PO_PHASE_LABELS, type PoPhase } from '../po'
 import type { StoreBundleCard } from '../bundle'
 import type { StoreCard } from '../picker'
 import { priceRange, rupiah } from '../format'
@@ -56,3 +57,7 @@ export function Chips({ items }: { items: { label: string; href: string; active:
 export const Empty = ({ title, text }: { title: string; text: string }) => <div class="rounded-xl border border-dashed py-16 text-center">
   <p class="font-medium">{title}</p><p class="mt-1 text-sm text-muted-foreground">{text}</p>
 </div>
+
+/** A PO List period's phase, in the partner's pages. */
+export const PoTag = ({ phase }: { phase: PoPhase }) => <span class={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+  phase === 'open' || phase === 'payment' ? 'bg-primary/10 text-primary' : phase === 'cancelled' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>{PO_PHASE_LABELS[phase]}</span>

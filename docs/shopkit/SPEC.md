@@ -312,13 +312,16 @@ nearly ready. It sits beside Pre Order (paid in full up front); neither needs th
 `/po` answer 404, the API refuses, data stays. It cannot be turned off while a period is open, closed, or in payment.
 Orders already made from a list stay normal orders.
 
-**Phases.** Draft → (Terjadwal) → List dibuka → List ditutup → Masa bayar → Selesai, or Dibatalkan with a reason before
+**Phases.** Draft → (Terjadwal) → Pengisian dibuka → Pengisian ditutup → Masa bayar → Selesai, or Dibatalkan with a reason before
 payment opens. Open and closed follow from the times, checked at every request, so closing needs no job. Staff open
 payment by hand (printing may slip) and confirm the deadline then. A draft may be incomplete and can be deleted;
 publishing needs groups, products, times, and planned payment dates.
 
 **What may change.** Open: products and groups only join, quotas and the closing time may move, the opening and the
 reduction limit stay. Closed: only the name, planned dates, visibility, and grace days.
+
+**Wording (user, 2026-12-22).** What a partner fills in is a "List Komitmen": a commitment to buy. The page says so above the
+products and again before saving. The feature and menu keep the name PO List; "order" is only what checkout makes.
 
 **Filling in.** Only signed-in customers in a chosen group. Partners only add; quota and the maximum per partner hold,
 in one write. Staff reduce, with a reason, up to `reducePercent` (default 20%, rounded down) of the partner's highest
