@@ -1,8 +1,8 @@
-import { runDurableObjectAlarm } from 'cloudflare:test'
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { accountSession, bootstrapAdmin, call, ORIGIN, PASSWORD } from '../../../tests/helpers'
-import { TERMINAL_CLOSE, type ServerDetail, type TerminalEvent, type TerminalSession } from './contract'
+import { accountSession, bootstrapAdmin, call, cookieOf, ORIGIN, PASSWORD } from '../../../tests/helpers'
+import { RESUME_MS, TERMINAL_CLOSE, type ServerDetail, type TerminalEvent, type TerminalSession } from './contract'
 import { FRAME } from './frames'
 import { dbSql, onlineServer, until } from './test-kit'
 
@@ -31,6 +31,30 @@ async function terminal(cookie: string, serverId: number) {
   })
   ws.addEventListener('close', event => { closed = event.code })
   return { id, ws, events, output: () => output, closed: () => closed }
+}
+
+/** Comes back to a session, as a page does after a lost connection (`received`: output bytes it has) or a reload. */
+async function resume(cookie: string, serverId: number, sessionId: number, received?: number) {
+  const query = received === undefined ? '' : `&received=${received}`
+  const response = await call(`/api/servers/${serverId}/terminal?session=${sessionId}&cols=100&rows=30&resume=1${query}`, { cookie, headers: { Upgrade: 'websocket', Origin: ORIGIN } })
+  expect(response.status).toBe(101)
+  const ws = response.webSocket!
+  let output = ''
+  const events: TerminalEvent[] = []
+  let closed: number | null = null
+  ws.addEventListener('message', event => {
+    if (typeof event.data === 'string') events.push(JSON.parse(event.data))
+    else output += new TextDecoder().decode(event.data as ArrayBuffer)
+  })
+  ws.addEventListener('close', event => { closed = event.code })
+  ws.accept()
+  return { ws, events, output: () => output, closed: () => closed }
+}
+
+/** The page's connection breaks: anything but a close with 1000. */
+async function drop(page: { id: number; ws: WebSocket }, serverId: number) {
+  page.ws.close(4000)
+  await until(() => runInDurableObject(env.RELAY.getByName(String(serverId)), (_, state) => state.storage.kv.get(`detached:${page.id}`) !== undefined))
 }
 
 const sessionRow = (id: number) => dbSql(sql => sql.exec<TerminalSession>('SELECT * FROM srv_sessions WHERE id = ?', id).toArray()[0])
@@ -158,5 +182,125 @@ describe('terminal', () => {
     await runDurableObjectAlarm(relay)
     await until(() => busy.closed() === TERMINAL_CLOSE.max)
     expect((await sessionRow(busy.id)).end_reason).toBe('max')
+  })
+})
+
+describe('resuming a terminal', () => {
+  it('keeps the shell while the page is away and sends it only the output it missed', async () => {
+    const { admin, server, agent } = await adminWithServer()
+    const page = await terminal(admin.cookie, server.id)
+    agent.send(FRAME.data, page.id, 'before ')
+    await until(() => page.output() === 'before ')
+    await drop(page, server.id)
+    agent.send(FRAME.data, page.id, 'missed ')
+    await dbSql(sql => sql.exec('DELETE FROM srv_reauth')) // no new password confirmation needed
+
+    const back = await resume(admin.cookie, server.id, page.id, 'before '.length)
+    await until(() => back.output() === 'missed ')
+    expect(back.events).toEqual([{ t: 'resumed', at: 7, replay: 7, reset: false }])
+    expect(agent.received(FRAME.close, page.id)).toEqual([])
+    expect(agent.received(FRAME.open, page.id)).toHaveLength(1)
+    await until(() => agent.received(FRAME.resize, page.id).length === 1)
+    back.ws.send(new TextEncoder().encode('ls\r'))
+    await until(() => agent.received(FRAME.data, page.id).join('') === 'ls\r')
+    agent.send(FRAME.data, page.id, 'after')
+    await until(() => back.output() === 'missed after')
+    expect((await sessionRow(page.id)).ended_at).toBeNull()
+  })
+
+  it('replays everything kept after a reload, from a line start when the beginning is gone', async () => {
+    const { admin, server, agent } = await adminWithServer()
+    const page = await terminal(admin.cookie, server.id)
+    agent.send(FRAME.data, page.id, 'short')
+    await until(() => page.output() === 'short')
+    await drop(page, server.id)
+    const back = await resume(admin.cookie, server.id, page.id)
+    await until(() => back.output() === 'short')
+    expect(back.events).toEqual([{ t: 'resumed', at: 0, replay: 5, reset: true }])
+
+    const line = 'x'.repeat(999) + '\n'
+    for (let i = 0; i < 40; i++) agent.send(FRAME.data, page.id, line.repeat(10))
+    await until(() => back.output().length === 5 + 400_000)
+    // Its first bytes are no longer kept, so a page that has only those starts over.
+    const late = await resume(admin.cookie, server.id, page.id, 5)
+    await until(() => late.output().length > 0)
+    expect(late.events[0]).toMatchObject({ t: 'resumed', reset: true })
+    expect(late.output().length).toBeGreaterThan(250_000)
+    expect(late.output().length % 1000).toBe(0)
+    expect(late.output().startsWith('x'.repeat(999) + '\n')).toBe(true)
+  })
+
+  it('takes over from a connection that died unnoticed', async () => {
+    const { admin, server, agent } = await adminWithServer()
+    const page = await terminal(admin.cookie, server.id)
+    const back = await resume(admin.cookie, server.id, page.id, 0)
+    await until(() => page.closed() === TERMINAL_CLOSE.takenOver)
+    agent.send(FRAME.data, page.id, 'hi')
+    await until(() => back.output() === 'hi')
+    expect(page.output()).toBe('')
+    expect((await sessionRow(page.id)).ended_at).toBeNull()
+  })
+
+  it('refuses another user, another login session, and lost access', async () => {
+    const { admin, server } = await adminWithServer()
+    const member = await accountSession(admin.cookie, 'alice')
+    const { id: aliceId } = await dbSql(sql => sql.exec<{ id: number }>("SELECT id FROM users WHERE username = 'alice'").one())
+    await dbSql(sql => sql.exec('INSERT INTO srv_grants (server_id, user_id, created_at) VALUES (?, ?, ?)', server.id, aliceId, new Date().toISOString()))
+    const page = await terminal(admin.cookie, server.id)
+    await drop(page, server.id)
+    const other = await resume(member, server.id, page.id)
+    await until(() => other.closed() === TERMINAL_CLOSE.gone)
+
+    // The same admin signed in elsewhere: another login session.
+    const username = await dbSql(sql => sql.exec<{ username: string }>("SELECT username FROM users WHERE role = 'admin'").one().username)
+    const login = await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } })
+    expect(login.status).toBe(200)
+    const elsewhere = await resume(cookieOf(login), server.id, page.id)
+    await until(() => elsewhere.closed() === TERMINAL_CLOSE.gone)
+
+    expect((await reauth(member, 'Permanent-member-123!')).status).toBe(200)
+    const theirs = await terminal(member, server.id)
+    await drop(theirs, server.id)
+    await dbSql(sql => sql.exec('DELETE FROM srv_grants'))
+    const revoked = await resume(member, server.id, theirs.id)
+    await until(() => revoked.closed() === TERMINAL_CLOSE.gone)
+    // Still there for the one who opened it.
+    const back = await resume(admin.cookie, server.id, page.id)
+    await until(() => back.events.length === 1)
+  })
+
+  it('ends a session nobody comes back to, by time, by an admin, or with the agent', async () => {
+    const { admin, server, agent } = await adminWithServer()
+    const forced = await terminal(admin.cookie, server.id)
+    await drop(forced, server.id)
+    expect((await call(`/api/admin/servers/${server.id}/sessions/${forced.id}/close`, { method: 'POST', cookie: admin.cookie })).status).toBe(200)
+    await until(() => agent.received(FRAME.close, forced.id).length === 1)
+    expect((await sessionRow(forced.id)).end_reason).toBe('forced')
+
+    const abandoned = await terminal(admin.cookie, server.id)
+    agent.send(FRAME.data, abandoned.id, 'x')
+    await until(() => abandoned.output() === 'x')
+    await drop(abandoned, server.id)
+    const relay = env.RELAY.getByName(String(server.id))
+    const start = Date.now()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(start + RESUME_MS - 5000)
+    await runDurableObjectAlarm(relay)
+    expect(agent.received(FRAME.close, abandoned.id)).toEqual([])
+    vi.setSystemTime(start + RESUME_MS + 1000)
+    await runDurableObjectAlarm(relay)
+    await until(() => agent.received(FRAME.close, abandoned.id).length === 1)
+    expect((await sessionRow(abandoned.id)).end_reason).toBe('closed')
+    vi.useRealTimers()
+    const gone = await resume(admin.cookie, server.id, abandoned.id)
+    await until(() => gone.closed() === TERMINAL_CLOSE.gone)
+
+    expect((await reauth(admin.cookie)).status).toBe(200)
+    const last = await terminal(admin.cookie, server.id)
+    await drop(last, server.id)
+    agent.ws.close(1000)
+    await until(async () => (await sessionRow(last.id)).end_reason === 'agent_lost')
+    const left = await runInDurableObject(relay, (_, state) => [...state.storage.kv.list()].map(([key]) => key).filter(key => key !== 'watch'))
+    expect(left).toEqual([])
   })
 })

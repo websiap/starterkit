@@ -6,7 +6,7 @@ import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { TERMINAL_CLOSE, type Reauth, type ServerDetail, type TerminalEvent } from '@/features/servers/contract'
+import { RESUME_MS, TERMINAL_CLOSE, type Reauth, type ServerDetail, type TerminalEvent } from '@/features/servers/contract'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
@@ -15,18 +15,26 @@ import { RequestError, request } from '@/ui/shared'
 import { useIsMobile } from '@/ui/use-mobile'
 import { cn } from '@/ui/utils'
 
-type Phase = { name: 'checking' } | { name: 'reauth' } | { name: 'connecting' } | { name: 'open' } | { name: 'ended'; message: string }
+type Phase = { name: 'checking' } | { name: 'reauth' } | { name: 'connecting' } | { name: 'open' } | { name: 'resuming' } | { name: 'ended'; message: string }
 
-const PING_MS = 25_000
+const PING_MS = 15_000
+/** A connection that does not answer a ping (or open) within this time is dead, even if the browser has not noticed. */
+const ANSWER_MS = 10_000
+const MAX_RETRY_MS = 10_000
+
+/** The running session of this tab, so a reload comes back to it. */
+const storageKey = (serverId: string | undefined) => `terminal:${serverId}`
 
 /** Why the relay closed the terminal, for the user. */
-function endMessage(code: number, exit: TerminalEvent | null): string {
-  if (exit) return exit.code === 0 ? 'Sesi selesai.' : `Shell berhenti dengan kode ${exit.code}.`
+function endMessage(code: number, exit: number | null): string {
+  if (exit !== null) return exit === 0 ? 'Sesi selesai.' : `Shell berhenti dengan kode ${exit}.`
   switch (code) {
     case TERMINAL_CLOSE.forced: return 'Sesi ditutup oleh admin.'
     case TERMINAL_CLOSE.idle: return 'Sesi ditutup karena tidak ada ketikan terlalu lama.'
     case TERMINAL_CLOSE.max: return 'Sesi ditutup karena mencapai batas lama sesi.'
     case TERMINAL_CLOSE.agentLost: return 'Koneksi ke agent di server terputus.'
+    case TERMINAL_CLOSE.takenOver: return 'Sesi dilanjutkan di tab lain.'
+    case TERMINAL_CLOSE.gone: return 'Sesi sudah berakhir di server.'
     default: return 'Koneksi terminal terputus.'
   }
 }
@@ -49,12 +57,20 @@ export default function TerminalPage() {
   const term = useRef<Terminal | null>(null)
   const fit = useRef<FitAddon | null>(null)
   const socket = useRef<WebSocket | null>(null)
+  /** The running session: `received` output bytes shown so far (null: unknown, after a reload), `lostAt` while disconnected. */
+  const session = useRef<{ id: number; received: number | null; lostAt: number | null; retries: number } | null>(null)
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** Checks now whether the open connection still answers. */
+  const probe = useRef<() => void>(() => {})
+  /** While missed output is replayed: xterm answers queries found in it, which must not reach the shell again. */
+  const muted = useRef(false)
+  const mounted = useRef(false)
   const modifier = useRef<'ctrl' | 'alt' | null>(null)
   const [activeModifier, setActiveModifier] = useState<'ctrl' | 'alt' | null>(null)
   const [phase, setPhase] = useState<Phase>({ name: 'checking' })
 
   const send = useCallback((data: string) => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (muted.current || socket.current?.readyState !== WebSocket.OPEN) return
     let input = data
     if (modifier.current === 'ctrl') input = withCtrl(data)
     else if (modifier.current === 'alt') input = '\x1b' + data
@@ -78,11 +94,100 @@ export default function TerminalPage() {
       if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ t: 'resize', cols: terminal.cols, rows: terminal.rows }))
     })
     observer.observe(holder.current!)
-    return () => { observer.disconnect(); socket.current?.close(1000); terminal.dispose() }
+    return () => { observer.disconnect(); terminal.dispose() }
   }, [send])
 
-  const connect = useCallback(async () => {
+  const finish = useCallback((message: string) => {
+    session.current = null
+    sessionStorage.removeItem(storageKey(id))
+    setPhase({ name: 'ended', message })
+  }, [id])
+
+  /** Opens the socket of `session`: a new one, or (`resume`) the running one after a lost connection or a reload. */
+  const attach = useCallback((resume: boolean, onGone?: () => void) => {
     const terminal = term.current!
+    const current = session.current!
+    fit.current!.fit()
+    const url = new URL(`/api/servers/${id}/terminal`, location.href)
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const params = new URLSearchParams({ session: String(current.id), cols: String(terminal.cols), rows: String(terminal.rows) })
+    if (resume) params.set('resume', '1')
+    if (resume && current.received !== null) params.set('received', String(current.received))
+    url.search = params.toString()
+    const ws = new WebSocket(url)
+    ws.binaryType = 'arraybuffer'
+    socket.current = ws
+    muted.current = resume
+    let exit: number | null = null
+    let opened = false
+    let replaying = false
+    let answer: ReturnType<typeof setTimeout> | undefined
+    const answered = () => { clearTimeout(answer); answer = undefined }
+    const expectAnswer = () => { answer ??= setTimeout(() => lost(), ANSWER_MS) }
+    const ping = () => { if (ws.readyState === WebSocket.OPEN) { ws.send('ping'); expectAnswer() } }
+    const pinger = setInterval(ping, PING_MS)
+    const release = () => { clearInterval(pinger); answered(); if (socket.current === ws) socket.current = null }
+
+    /** The connection is gone but the session is not: come back to it, until the relay would have given up on us. */
+    const lost = () => {
+      if (socket.current !== ws) return
+      release()
+      ws.close(4000)
+      if (!opened && !resume) return finish('Tidak bisa membuka terminal. Pastikan server online, lalu coba lagi.')
+      current.lostAt ??= Date.now()
+      if (Date.now() - current.lostAt > RESUME_MS) return finish('Koneksi terputus terlalu lama. Sesi sudah berakhir.')
+      setPhase({ name: 'resuming' })
+      retry.current = setTimeout(() => { retry.current = undefined; attach(true, onGone) }, Math.min(1000 * 2 ** current.retries++, MAX_RETRY_MS))
+    }
+    const connected = () => {
+      current.lostAt = null
+      current.retries = 0
+      terminal.focus()
+      setPhase({ name: 'open' })
+    }
+
+    expectAnswer()
+    probe.current = ping
+    ws.onopen = () => {
+      answered()
+      opened = true
+      if (!resume) { terminal.reset(); connected() }
+    }
+    ws.onmessage = (event) => {
+      if (socket.current !== ws) return
+      answered()
+      if (typeof event.data !== 'string') {
+        const bytes = new Uint8Array(event.data as ArrayBuffer)
+        current.received = (current.received ?? 0) + bytes.length
+        if (!replaying) return terminal.write(bytes)
+        replaying = false
+        return terminal.write(bytes, () => { if (socket.current === ws) muted.current = false })
+      }
+      if (event.data === 'pong') return
+      let message: TerminalEvent
+      try { message = JSON.parse(event.data) as TerminalEvent } catch { return }
+      if (message.t === 'exit') exit = message.code
+      else if (message.t === 'resumed') {
+        if (message.reset) terminal.reset()
+        current.received = message.at
+        replaying = message.replay > 0
+        muted.current = replaying
+        connected()
+      }
+    }
+    ws.onclose = (event) => {
+      clearInterval(pinger)
+      answered()
+      if (socket.current !== ws) return
+      const final = exit !== null || event.code === 1000 || (Object.values(TERMINAL_CLOSE) as number[]).includes(event.code)
+      if (!final) return lost()
+      release()
+      if (event.code === TERMINAL_CLOSE.gone && onGone) { session.current = null; sessionStorage.removeItem(storageKey(id)); return onGone() }
+      finish(endMessage(event.code, exit))
+    }
+  }, [id, finish])
+
+  const connect = useCallback(async () => {
     setPhase({ name: 'connecting' })
     let sessionId: number
     try {
@@ -91,41 +196,58 @@ export default function TerminalPage() {
       if (error instanceof RequestError && (error.data as { code?: string } | null)?.code === 'reauth') return setPhase({ name: 'reauth' })
       return setPhase({ name: 'ended', message: error instanceof Error ? error.message : 'Gagal membuka terminal.' })
     }
-    fit.current!.fit()
-    const url = new URL(`/api/servers/${id}/terminal`, location.href)
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    url.search = new URLSearchParams({ session: String(sessionId), cols: String(terminal.cols), rows: String(terminal.rows) }).toString()
-    const ws = new WebSocket(url)
-    ws.binaryType = 'arraybuffer'
-    socket.current = ws
-    let exit: TerminalEvent | null = null
-    let opened = false
-    const ping = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send('ping') }, PING_MS)
-    ws.onopen = () => { opened = true; terminal.reset(); terminal.focus(); setPhase({ name: 'open' }) }
-    ws.onmessage = (event) => {
-      if (typeof event.data !== 'string') return terminal.write(new Uint8Array(event.data as ArrayBuffer))
-      if (event.data === 'pong') return
-      try { exit = JSON.parse(event.data) as TerminalEvent } catch { /* unknown control message */ }
-    }
-    ws.onclose = (event) => {
-      clearInterval(ping)
-      if (socket.current === ws) socket.current = null
-      setPhase({ name: 'ended', message: opened ? endMessage(event.code, exit) : 'Tidak bisa membuka terminal. Pastikan server online, lalu coba lagi.' })
-    }
-  }, [id])
+    if (!mounted.current) return
+    session.current = { id: sessionId, received: 0, lostAt: null, retries: 0 }
+    sessionStorage.setItem(storageKey(id), String(sessionId))
+    attach(false)
+  }, [id, attach])
 
-  // Ask for the password first when this login session has not confirmed it recently.
+  // Come back to the session this tab had before a reload. Otherwise open one, asking for the password first when this
+  // login session has not confirmed it recently.
   useEffect(() => {
     let cancelled = false
-    request<Reauth>('/api/servers/reauth').then((reauth) => {
-      if (cancelled) return
-      if (reauth.until) void connect()
-      else setPhase({ name: 'reauth' })
-    }).catch((error) => { if (!cancelled) setPhase({ name: 'ended', message: error instanceof Error ? error.message : 'Gagal memuat.' }) })
-    return () => { cancelled = true }
-  }, [connect])
+    mounted.current = true
+    const start = () => {
+      request<Reauth>('/api/servers/reauth').then((reauth) => {
+        if (cancelled) return
+        if (reauth.until) void connect()
+        else setPhase({ name: 'reauth' })
+      }).catch((error) => { if (!cancelled) setPhase({ name: 'ended', message: error instanceof Error ? error.message : 'Gagal memuat.' }) })
+    }
+    const previous = Number(sessionStorage.getItem(storageKey(id)))
+    if (previous) {
+      session.current = { id: previous, received: null, lostAt: null, retries: 0 }
+      setPhase({ name: 'resuming' })
+      attach(true, start)
+    } else start()
 
-  const status = phase.name === 'open' ? 'Tersambung' : phase.name === 'connecting' ? 'Menyambung…' : phase.name === 'ended' ? 'Terputus' : ''
+    // Back online or back to this tab: retry at once, or check that the connection survived.
+    const wake = () => {
+      if (document.visibilityState === 'hidden') return
+      if (retry.current === undefined) return probe.current()
+      clearTimeout(retry.current)
+      retry.current = undefined
+      attach(true)
+    }
+    window.addEventListener('online', wake)
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      cancelled = true
+      mounted.current = false
+      window.removeEventListener('online', wake)
+      document.removeEventListener('visibilitychange', wake)
+      clearTimeout(retry.current)
+      retry.current = undefined
+      const ws = socket.current
+      socket.current = null
+      probe.current = () => {}
+      // Leaving the page ends the session (1000). While disconnected that cannot be told: keep it, to resume on return.
+      if (ws?.readyState === WebSocket.OPEN) sessionStorage.removeItem(storageKey(id))
+      ws?.close(1000)
+    }
+  }, [id, attach, connect])
+
+  const status = phase.name === 'open' ? 'Tersambung' : phase.name === 'connecting' ? 'Menyambung…' : phase.name === 'resuming' ? 'Menyambung ulang…' : phase.name === 'ended' ? 'Terputus' : ''
 
   return <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] text-zinc-100">
     <div className="flex items-center gap-2 border-b border-zinc-800 px-2 py-1.5">
@@ -137,6 +259,9 @@ export default function TerminalPage() {
     </div>
     <div className="relative min-h-0 flex-1 p-1">
       <div ref={holder} className="h-full w-full" />
+      {phase.name === 'resuming' && <div className="absolute inset-x-0 bottom-0 bg-zinc-900/95 p-3 text-center text-sm">
+        Menyambung ulang ke sesi Anda… Ketikan tidak dikirim sampai tersambung lagi.
+      </div>}
       {phase.name === 'ended' && <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 bg-zinc-900/95 p-3 text-sm">
         <span>{phase.message}</span>
         <Button size="sm" onClick={() => void connect()}><RotateCcw />Buka sesi baru</Button>

@@ -84,12 +84,25 @@ export async function startSession(storage: DurableObjectStorage, token: string 
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const sql = storage.sql
-    if (!reauthUntil(sql, hash) || !getServer(sql, viewer, serverId)) return null
+    if (!hash || !reauthUntil(sql, hash) || !getServer(sql, viewer, serverId)) return null
     const claimed = sql.exec(`UPDATE srv_sessions SET started_at = ? WHERE id = ? AND server_id = ? AND user_id = ?
       AND started_at IS NULL AND created_at > ?`, new Date().toISOString(), sessionId, serverId, viewer.id, Date.now() - SESSION_CONNECT_MS).rowsWritten
     if (!claimed) return null
-    return { idleMs: getSetting(sql, 'servers.idleMinutes') * 60_000, maxMs: getSetting(sql, 'servers.maxHours') * 3_600_000 }
+    return { idleMs: getSetting(sql, 'servers.idleMinutes') * 60_000, maxMs: getSetting(sql, 'servers.maxHours') * 3_600_000, login: hash }
   })
+}
+
+/**
+ * A page that lost its connection comes back to its running session: same user, and still access to the server. No new
+ * password confirmation; instead the relay accepts only the login session (`login`) that opened it.
+ */
+export async function resumeSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number, sessionId: number): Promise<{ login: string } | null> {
+  const hash = await sessionHash(token)
+  const sql = storage.sql
+  if (!hash || sessionUser(sql, hash)?.id !== viewer.id || !getServer(sql, viewer, serverId)) return null
+  const running = sql.exec(`SELECT 1 FROM srv_sessions WHERE id = ? AND server_id = ? AND user_id = ?
+    AND started_at IS NOT NULL AND ended_at IS NULL`, sessionId, serverId, viewer.id).toArray().length > 0
+  return running ? { login: hash } : null
 }
 
 /** Ends running sessions; one already ended keeps its first reason. */

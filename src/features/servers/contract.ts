@@ -133,8 +133,11 @@ export const REAUTH_MS = 10 * 60 * 1000
 /** How long a session created by POST /api/servers/:id/sessions waits for its WebSocket. */
 export const SESSION_CONNECT_MS = 60 * 1000
 
-/** Limits a session runs with, from the settings at the time it starts. */
-export type SessionLimits = { idleMs: number; maxMs: number }
+/** How long a session whose page lost its connection keeps running, waiting for the page to come back. */
+export const RESUME_MS = 10 * 60 * 1000
+
+/** Limits a session runs with, from the settings at the time it starts; `login`: hash of the login session it belongs to. */
+export type SessionLimits = { idleMs: number; maxMs: number; login: string }
 
 /** Terminal size from untrusted input: whole numbers from 1 to 1000. */
 export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: number } | null {
@@ -142,8 +145,12 @@ export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: n
   return Number.isInteger(c) && Number.isInteger(r) && c >= 1 && c <= 1000 && r >= 1 && r <= 1000 ? { cols: c, rows: r } : null
 }
 
-/** Messages the relay sends a terminal page as text (bytes from the shell come as binary messages). */
-export type TerminalEvent = { t: 'exit'; code: number }
+/**
+ * Messages the relay sends a terminal page as text (bytes from the shell come as binary messages). `resumed` answers a
+ * page that came back: the next binary message holds the `replay` bytes it missed (none when 0), which start at byte
+ * `at` of the session's output; `reset`: they are not a continuation of what the page shows, so clear it first.
+ */
+export type TerminalEvent = { t: 'exit'; code: number } | { t: 'resumed'; at: number; replay: number; reset: boolean }
 
 /** Close codes a terminal page sees, with what to tell the user. */
 export const TERMINAL_CLOSE = {
@@ -151,6 +158,10 @@ export const TERMINAL_CLOSE = {
   idle: 4004,
   max: 4005,
   agentLost: 4006,
+  /** The session was resumed by another connection (a duplicated tab). */
+  takenOver: 4007,
+  /** Nothing to resume: the session ended, or is not this login session's. */
+  gone: 4008,
 } as const
 
 /** A member's root access to a server. */
@@ -173,7 +184,7 @@ export const recordingPrefix = (sessionId: number) => `rec/${sessionId}/`
 /** Why a session ended, for people. */
 export const END_LABELS: Record<SessionEnd, string> = {
   exit: 'Shell selesai',
-  closed: 'Ditutup pengguna',
+  closed: 'Ditutup atau terputus',
   idle: 'Tidak aktif',
   max: 'Batas lama sesi',
   forced: 'Ditutup admin',
