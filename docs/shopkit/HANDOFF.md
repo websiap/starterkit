@@ -2,22 +2,22 @@
 
 ## Status (2026-12-22)
 
-Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. All of it is on `origin/usecase/shopkit`; step 14d comes in the
+Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. All of it is on `origin/usecase/shopkit`; step 14e comes in the
 same commit as this file.
 
-**PO List (Phase 14)** is approved by the user (SPEC.md, "PO List (optional)"; steps in PLAN.md 14). 14a to 14d are built and
+**PO List (Phase 14)** is approved by the user (SPEC.md, "PO List (optional)"; steps in PLAN.md 14). 14a to 14e are built and
 checked in the browser: a period from draft to Selesai, List Komitmen, checkout from it in several orders, and following up
-unpaid partners. Not there yet: emails (14e) and reports (14f).
+unpaid partners, and the emails (tests only: mail is off locally). Not there yet: reports (14f).
 
 Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
 step built and where. Phase 11 (Import from Berdu) is put off by the user. There is no release tag yet, and no
 `src/project/installer.json` (needed for the installer catalog). Bundle pages and a real iPhone are not in the mobile check.
 
-`check` and `init-project --check` are green; full test run (two shards): 971 passed, 8 skipped.
+`check` and `init-project --check` are green; full test run (two shards): 979 passed, 8 skipped.
 
 ## Next
 
-1. PO List step 14e (PLAN.md): four email templates and the reminders; then 14f, the reports.
+1. PO List step 14f (PLAN.md): the reports.
 2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
    with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
@@ -51,7 +51,7 @@ copy, and orders store full region names so code changes cannot break them.
 ## Good to know
 
 - PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, periods "Seri Kisah Nabi,
-  cetakan 3" (shown in the store), "Uji tindak lanjut" (three from the browser check), and "Uji variasi dan kuota kecil" (payment open, order 261222000004 for 5 of 12 unpaid), reseller Toko Buku Al Hikmah
+  cetakan 3" (shown in the store), "Uji tindak lanjut" and "Uji email" (from browser checks), and "Uji variasi dan kuota kecil" (payment open, order 261222000004 for 5 of 12 unpaid), reseller Toko Buku Al Hikmah
   (alhikmah@example.com / Agen-Rahasia-1).
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
 - Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.

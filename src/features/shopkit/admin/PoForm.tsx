@@ -25,7 +25,7 @@ import { request, RequestError } from '@/ui/shared'
 import { usePublicSettings } from '@/ui/site'
 import { allowed } from '../access-client'
 import { Chooser, fromLocal, Section, toLocal } from './DiscountForm'
-import { Field, Select, Side } from './fields'
+import { Field, Select, SendEmailTick, Side } from './fields'
 import { NumberInput } from './NumberInput'
 import { PoBadge } from './PoList'
 
@@ -61,6 +61,7 @@ function PoForm({ period }: { period?: PoPeriod }) {
   const [busy, setBusy] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
+  const [sendEmail, setSendEmail] = useState(true)
   const navigate = useNavigate()
   const signupOpen = usePublicSettings()['shopkit.resellerSignup'] === true
   const { data: groups } = useQuery<ResellerGroup[]>({ queryKey: ['/api/admin/shopkit/resellers'] })
@@ -165,11 +166,12 @@ function PoForm({ period }: { period?: PoPeriod }) {
     <ConfirmDialog open={cancelling} onOpenChange={setCancelling} destructive confirmLabel="Batalkan periode" cancelLabel="Kembali" title={`Batalkan ${saved?.name ?? ''}?`}
       description="Periode yang dibatalkan tidak bisa dibuka lagi. Perubahan yang belum disimpan akan hilang."
       onConfirm={async () => {
-        try { show(await request<PoPeriod>(`${API}/${saved!.code}/action`, 'POST', { action: 'cancel', reason })) }
+        try { show(await request<PoPeriod>(`${API}/${saved!.code}/action`, 'POST', { action: 'cancel', reason, sendEmail })) }
         catch (failure) { throw new Error(fieldsOf(failure)?.reason ?? (failure as Error).message) }
         toast.success('Periode dibatalkan.')
       }}>
       <Field id="cancel-reason" label="Alasan"><Textarea id="cancel-reason" rows={3} maxLength={PO_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <SendEmailTick checked={sendEmail} onChange={setSendEmail} label="Kirim email ke reseller yang sudah mengisi" />
     </ConfirmDialog>
   </FormPage>
 }

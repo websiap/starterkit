@@ -8,6 +8,7 @@ import { poCancellable, poEditable, poItemCancellable, poLocked, poMissing, poPh
 import type { Notify } from './notifications'
 import { cancelInPayment, waitingOrders } from './po-follow'
 import { settleClosedPo } from './po-list'
+import { mailPartners, planReminders, poOwing } from './po-mail'
 import { dayIn } from './report'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -143,6 +144,8 @@ export function actPo(storage: Storage, actorId: number, code: string, action: P
   const row = rowOf(sql, code)
   if (!row) return MISSING
   const phase = poPhase(timed(row), now)
+  // Links in mail the alarm sends later need the store's address.
+  if (notify) sql.exec('UPDATE shopkit_po_periods SET origin = ? WHERE id = ?', notify.origin, row.id)
   if (action.action === 'publish') {
     if (phase !== 'draft') return { status: 409, error: 'Periode ini sudah diterbitkan.' }
     const period = periodOf(sql, row)
@@ -158,7 +161,9 @@ export function actPo(storage: Storage, actorId: number, code: string, action: P
     else {
       settleClosedPo(storage, now) // the alarm may not have run yet
       sql.exec(`UPDATE shopkit_po_periods SET status = 'payment', pay_from = ?, pay_until = ?, updated_at = ? WHERE id = ?`, today, action.payUntil, now, row.id)
+      if (notify?.email) mailPartners(sql, row, 'po_payment', (p) => poOwing(p) > 0, {}, now)
     }
+    planReminders(sql, { id: row.id, pay_until: action.payUntil }, now)
   } else if (action.action === 'finish') {
     if (phase !== 'payment') return { status: 409, error: 'Hanya periode dalam masa bayar yang bisa diselesaikan.' }
     const orders = waitingOrders(sql, row.id)
@@ -170,15 +175,17 @@ export function actPo(storage: Storage, actorId: number, code: string, action: P
     if (!item) return { status: 404, error: 'Produk ini tidak ada di periode ini.' }
     if (item.cancelReason !== null) return { status: 409, error: 'Produk ini sudah dibatalkan.' }
     if (items.every((i) => i === item || i.cancelReason !== null)) return { status: 409, error: 'Ini produk terakhir. Batalkan periodenya.' }
-    const refused = cancelInPayment(storage, actorId, row.id, item.productId, `Produk PO dibatalkan toko: ${item.name}. ${action.reason}`, notify, () => {
+    const refused = cancelInPayment(storage, actorId, row.id, item.productId, `Produk PO dibatalkan toko: ${item.name}. ${action.reason}`, () => {
       sql.exec('UPDATE shopkit_po_items SET cancelled_at = ?, cancel_reason = ? WHERE period_id = ? AND product_id = ?', now, action.reason, row.id, item.productId)
       sql.exec('UPDATE shopkit_po_periods SET updated_at = ? WHERE id = ?', now, row.id)
+      if (notify?.email) mailPartners(sql, row, 'po_cancelled', (p) => p.entries.some((e) => e.itemCode === item.code && e.qty > 0), { cancel_reason: action.reason, cancelled_products: item.name }, now)
     })
     if (refused) return refused
   } else {
     if (!poCancellable(phase)) return { status: 409, error: phase === 'draft' ? 'Draft cukup dihapus.' : 'Periode ini tidak bisa dibatalkan.' }
-    const refused = cancelInPayment(storage, actorId, row.id, null, `PO dibatalkan toko: ${action.reason}`, notify, () => {
+    const refused = cancelInPayment(storage, actorId, row.id, null, `PO dibatalkan toko: ${action.reason}`, () => {
       sql.exec(`UPDATE shopkit_po_periods SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ?`, action.reason, now, row.id)
+      if (notify?.email) mailPartners(sql, row, 'po_cancelled', (p) => p.total > 0, { cancel_reason: action.reason, cancelled_products: 'Seluruh PO' }, now)
     })
     if (refused) return refused
   }

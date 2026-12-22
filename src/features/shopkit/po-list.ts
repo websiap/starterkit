@@ -7,6 +7,7 @@ import type { FieldErrors, Product } from './contract'
 import { customerIdOf } from './customer-auth'
 import { priceDiscounts } from './discount-admin'
 import { entryKey, poDeadline, poLate, poPayStatus, poPhase, poReducible, type PoEstimate, type PoEvent, type PoFillLine, type PoListView, type PoMine, type PoOrder, type PoPartner, type PoRecap, type PoReduceInput, type PoStaffAction, type PoStaffOrder, type PoWantInput, type StorePo } from './po'
+import { mailPartners } from './po-mail'
 import { MISSING, OFF, periodOf, poListOn, rowOf, timed, type PoFailure, type PoRow } from './po-admin'
 import { comboLabel, priceFor } from './pricing'
 import { dayIn } from './report'
@@ -261,7 +262,7 @@ export function poRecap(sql: SqlStorage, code: string, now = Date.now()): PoReca
     LEFT JOIN shopkit_customers c ON c.id = m.customer_id WHERE m.period_id = ?`, row.id).toArray()
   const partners = members.map((m): PoPartner => {
     const ordered = orderedOf(sql, m.id)
-    const entries = entriesOf(sql, m.id).map(({ id, name, variant, qty, wanted, cancelled }) => ({ id, name, variant, qty, wanted, cancelled: cancelled !== null, ...(ordered.get(id) ?? NONE) }))
+    const entries = entriesOf(sql, m.id).map(({ id, code, name, variant, qty, wanted, cancelled }) => ({ id, itemCode: code, name, variant, qty, wanted, cancelled: cancelled !== null, ...(ordered.get(id) ?? NONE) }))
     const progress = { due: 0, paid: 0, refunded: 0, waiting: 0, left: 0 }
     for (const e of entries) if (!e.cancelled) {
       progress.due += e.qty; progress.paid += e.paid; progress.refunded += e.refunded
@@ -271,7 +272,7 @@ export function poRecap(sql: SqlStorage, code: string, now = Date.now()): PoReca
     const late = running && status !== null && status !== 'paid' && poLate(poDeadline(row.pay_until, m.pay_until), row.grace_days, today)
     return {
       id: m.id, customer: m.customer, name: m.name, group: m.group_name, total: entries.reduce((sum, e) => sum + e.qty, 0), peak: m.peak,
-      reducible: poReducible(m.peak, m.reduced, row.reduce_percent), entries: entries.map(({ ordered: _o, refunded: _r, ...e }) => e), events: eventsOf(sql, m.id, true),
+      reducible: poReducible(m.peak, m.reduced, row.reduce_percent), entries: entries.map(({ ordered: _, ...e }) => e), events: eventsOf(sql, m.id, true),
       orders: !running ? [] : sql.exec<PoStaffOrder>(`SELECT o.number, sum(i.qty) AS qty, o.payment_status AS status, o.created_at AS at FROM shopkit_po_entries e
         JOIN shopkit_order_items i ON i.po_entry_id = e.id JOIN shopkit_orders o ON o.id = i.order_id WHERE e.member_id = ? GROUP BY o.id ORDER BY o.id DESC`, m.id).toArray(),
       extended: m.pay_until, progress, status, late, overdue: late && m.action === null,
@@ -309,9 +310,10 @@ export function reducePo(storage: Storage, actorId: number, code: string, input:
   return poRecap(sql, code)
 }
 
-/** When the next published list closes and must be written down, or null. */
+/** When the next published list closes and must be written down, or the next payment reminder is due, or null. */
 export function poDue(sql: SqlStorage): number | null {
-  return sql.exec<{ at: number | null }>(`SELECT min(closes_at) AS at FROM shopkit_po_periods WHERE status = 'published' AND settled_at IS NULL`).one().at
+  return sql.exec<{ at: number | null }>(`SELECT min(CASE WHEN status = 'payment' THEN remind_at WHEN settled_at IS NULL THEN closes_at END) AS at
+    FROM shopkit_po_periods WHERE status IN ('published', 'payment')`).one().at
 }
 
 /** At closing: each partner's group and estimated prices of that moment, for the reports. Once per period. */
@@ -319,7 +321,7 @@ export function settleClosedPo(storage: Storage, now: number) {
   const { sql } = storage
   storage.transactionSync(() => {
     const find = listProducts(sql)
-    for (const period of sql.exec<{ id: number }>(`SELECT id FROM shopkit_po_periods WHERE status = 'published' AND settled_at IS NULL AND closes_at <= ?`, now).toArray()) {
+    for (const period of sql.exec<{ id: number; code: string }>(`SELECT id, code FROM shopkit_po_periods WHERE status = 'published' AND settled_at IS NULL AND closes_at <= ?`, now).toArray()) {
       for (const m of sql.exec<{ id: number; customer_id: number | null; group_id: number | null }>('SELECT id, customer_id, group_id FROM shopkit_po_members WHERE period_id = ?', period.id).toArray()) {
         const partner = m.customer_id === null ? undefined : partnerOf(sql, m.customer_id)
         // Someone taken out of every group keeps the group they filled in as.
@@ -330,6 +332,7 @@ export function settleClosedPo(storage: Storage, now: number) {
         sql.exec('UPDATE shopkit_po_members SET est_subtotal = ?, est_discount = ? WHERE id = ?', priced.subtotal, priced.discount, m.id)
       }
       sql.exec('UPDATE shopkit_po_periods SET settled_at = ? WHERE id = ?', now, period.id)
+      mailPartners(sql, period, 'po_locked', (p) => p.total > 0, {}, now)
     }
   })
 }

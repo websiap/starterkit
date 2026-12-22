@@ -211,7 +211,7 @@ export type PoPartner = {
   id: number; customer: string | null; name: string; group: string; total: number; peak: number
   /** How many more staff may take off. */
   reducible: number
-  entries: { id: number; name: string; variant: string; qty: number; wanted: number; paid: number; cancelled: boolean }[]
+  entries: { id: number; itemCode: string; name: string; variant: string; qty: number; wanted: number; paid: number; refunded: number; cancelled: boolean }[]
   events: PoEvent[]
   orders: PoStaffOrder[]
   /** Their own later deadline, or null. */

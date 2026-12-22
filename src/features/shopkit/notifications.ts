@@ -25,7 +25,7 @@ function view(def: EmailDefinition, row: Row | undefined): EmailTemplateView {
 
 export function listEmailTemplates(sql: SqlStorage): { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] } {
   const rows = new Map(sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates').toArray().map((r) => [r.key, r]))
-  return { templates: EMAIL_TEMPLATES.map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
+  return { templates: EMAIL_TEMPLATES.filter((def) => def.group !== 'PO List' || getSetting(sql, 'shopkit.poList')).map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
 }
 
 function template(sql: SqlStorage, key: EmailKey): EmailTemplateView {
@@ -139,6 +139,8 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
     customer_name: 'Budi Santoso', customer_email: 'budi@example.com', account_link: `${notify.origin}/akun`,
     reset_password_link: `${notify.origin}/akun/reset?token=contoh`, store_name: storeName(sql),
     products: '2 × Kaos Polos (M, Hitam)', products_total: 'Rp170.000', recover_link: `${notify.origin}/checkout/pulihkan/contoh`,
+    po_name: 'Cetakan ke-3', po_link: `${notify.origin}/akun/po`, po_items: '30 x Buku A\n20 x Buku B', po_total: '50', po_left: '20', po_left_items: '20 x Buku B', pay_until: '31 Des 2026', ready_on: '5 Jan 2027',
+    cancelled_products: 'Buku B', cancel_reason: 'Mesin cetak rusak',
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')

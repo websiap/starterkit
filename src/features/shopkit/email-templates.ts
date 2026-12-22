@@ -5,11 +5,12 @@ import type { FieldErrors } from './contract'
 export type EmailKey =
   | 'customer_welcome' | 'customer_reset' | 'customer_reseller_approved' | 'customer_reseller_rejected'
   | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital' | 'cart_abandoned'
+  | 'po_locked' | 'po_payment' | 'po_reminder' | 'po_cancelled'
   | 'staff_new_order' | 'staff_payment_report' | 'staff_online_paid' | 'staff_reseller_application'
-export type EmailGroup = 'Pelanggan' | 'Order' | 'Staf'
-/** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's; the others an order's. */
+export type EmailGroup = 'Pelanggan' | 'Order' | 'PO List' | 'Staf'
+/** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's, `po` ones a partner's list; the others an order's. */
 export type EmailDefinition = {
-  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer' | 'cart'
+  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer' | 'cart' | 'po'
   subject: string; body: string
   /** Sent even when turned off: Reset Password is how a buyer gets back in. */
   required?: boolean
@@ -69,6 +70,18 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'cart_abandoned', group: 'Order', label: 'Checkout Tertinggal', description: 'Sekali, setelah pembeli mengisi checkout tetapi tidak jadi memesan (atur waktunya di Order > Tertinggal).', to: 'buyer', vars: 'cart',
     subject: 'Pesananmu belum selesai di {{ store_name }}',
     body: `Halo {{ customer_name }},\n\nKamu belum menyelesaikan pesanan ini:\n{{ products }}\n\nSubtotal: {{ products_total }}\n\nLanjutkan checkout dari keranjangmu yang tersimpan:\n{{ recover_link }}\n\nAbaikan email ini bila sudah tidak berminat.${sign}` },
+  { key: 'po_locked', group: 'PO List', label: 'List Dikunci', description: 'Saat pengisian ditutup, ke setiap reseller yang mengisi.', to: 'buyer', vars: 'po',
+    subject: 'List Komitmenmu untuk {{ po_name }} sudah dikunci',
+    body: `Halo {{ customer_name }},\n\nPengisian {{ po_name }} sudah ditutup. List Komitmenmu ({{ po_total }} barang):\n{{ po_items }}\n\nToko mulai menyiapkan barangnya. Kami kabari lagi saat pembayaran dibuka.\n\nLihat daftarnya di:\n{{ po_link }}${sign}` },
+  { key: 'po_payment', group: 'PO List', label: 'Pembayaran Dibuka', description: 'Saat staf membuka pembayaran, ke reseller yang komitmennya belum dibayar.', to: 'buyer', vars: 'po',
+    subject: 'Pembayaran {{ po_name }} sudah dibuka',
+    body: `Halo {{ customer_name }},\n\nBarang {{ po_name }} hampir siap. Bayar List Komitmenmu paling lambat {{ pay_until }}:\n{{ po_left_items }}\n\nKamu bisa membayar sekaligus atau dalam beberapa pesanan ke alamat berbeda:\n{{ po_link }}${sign}` },
+  { key: 'po_reminder', group: 'PO List', label: 'Pengingat Bayar', description: 'Tiga hari dan satu hari sebelum batas bayar, ke reseller yang belum lunas.', to: 'buyer', vars: 'po',
+    subject: 'Pengingat: bayar {{ po_name }} paling lambat {{ pay_until }}',
+    body: `Halo {{ customer_name }},\n\nMasih ada {{ po_left }} barang dari List Komitmenmu di {{ po_name }} yang belum dibayar:\n{{ po_left_items }}\n\nBayar paling lambat {{ pay_until }} di:\n{{ po_link }}\n\nAbaikan email ini bila kamu baru saja membayar.${sign}` },
+  { key: 'po_cancelled', group: 'PO List', label: 'PO Dibatalkan', description: 'Saat staf membatalkan satu produk atau seluruh periode, ke reseller yang mengisinya.', to: 'buyer', vars: 'po',
+    subject: '{{ po_name }}: {{ cancelled_products }} dibatalkan',
+    body: `Halo {{ customer_name }},\n\nMohon maaf, toko membatalkan ini dari {{ po_name }}: {{ cancelled_products }}.\nAlasan: {{ cancel_reason }}\n\nKamu tidak perlu membayarnya, dan yang sudah kamu bayar dikembalikan. Pesanan yang belum dibayar dan berisi barang ini ikut dibatalkan. Lihat komitmenmu sekarang di:\n{{ po_link }}${sign}` },
   { key: 'staff_new_order', group: 'Staf', label: 'Order Baru', description: 'Ke staf setiap ada pesanan baru.', to: 'staff', vars: 'order',
     subject: 'Order baru #{{ order_id }} dari {{ customer_name }}',
     body: `Order baru #{{ order_id }} ({{ order_date }} {{ order_time }}).\n\nPembeli: {{ customer_name }} · {{ phone }} · {{ customer_email }}\nPembayaran: {{ payment_method }}\n\n${summary}\n\nCatatan: {{ customer_notes }}` },
@@ -93,6 +106,7 @@ export const ORDER_VARIABLES = [
   'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'digital_products', 'store_name',
 ] as const
 export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'products_total', 'recover_link', 'store_name'] as const
+export const PO_VARIABLES = ['customer_name', 'customer_email', 'po_name', 'po_link', 'po_items', 'po_total', 'po_left', 'po_left_items', 'pay_until', 'ready_on', 'cancelled_products', 'cancel_reason', 'account_link', 'store_name'] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null

@@ -3,7 +3,7 @@
 // alarm also sends Order Akan Expired (Peringatan Expired before the deadline) and Peringatan Belum Dibayar (Kirim
 // Pengingat after the order), once each, and delivers mail that is due again after a failed attempt. It wakes at the
 // earliest of these; writes that change an order's expiry point it again. Checkout Tertinggal's one reminder rides
-// along, and so does writing down groups and prices when a PO List closes (closing itself follows the clock).
+// along, and so do writing down groups and prices when a PO List closes (closing itself follows the clock) and its reminders.
 import { deliverDue, nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
@@ -11,6 +11,7 @@ import { abandonedDue, sendAbandonedReminders } from './abandoned'
 import { queueOrderMail } from './notifications'
 import { checkDue, onlineDue } from './online'
 import { poDue, settleClosedPo } from './po-list'
+import { sendPoReminders } from './po-mail'
 import { moveOrderStock } from './orders'
 import { invalidateStorefrontCache } from './cache'
 
@@ -94,6 +95,7 @@ export async function runAlarm(ctx: RpcContext) {
     expireDue(ctx.storage, now)
     sendReminders(ctx.storage, now)
     settleClosedPo(ctx.storage, now)
+    ctx.storage.transactionSync(() => sendPoReminders(ctx.storage.sql, now))
   })
   const due = nextMailDue(ctx.storage.sql)
   if (due !== null && due <= Date.now()) await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)

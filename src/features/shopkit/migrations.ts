@@ -856,4 +856,13 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   ALTER TABLE shopkit_order_items ADD COLUMN refund_amount INTEGER;
   ALTER TABLE shopkit_order_items ADD COLUMN refund_note TEXT;`,
   },
+  {
+    // PO List emails: the store's address for links in mail the alarm sends, when the next reminder is due, and the
+    // deadline each reminder went out for (another deadline gets its own).
+    name: 'shopkit_0037_po_mail',
+    sql: `ALTER TABLE shopkit_po_periods ADD COLUMN origin TEXT;
+  ALTER TABLE shopkit_po_periods ADD COLUMN remind_at INTEGER;
+  ALTER TABLE shopkit_po_members ADD COLUMN reminded_3_for TEXT;
+  ALTER TABLE shopkit_po_members ADD COLUMN reminded_1_for TEXT;`,
+  },
 ]

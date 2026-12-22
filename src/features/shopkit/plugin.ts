@@ -174,7 +174,7 @@ const plugin = definePlugin({
     shopkitListPo: read(({ sql }: RpcContext, search: string) => po.listPo(sql, search)),
     shopkitGetPo: read(({ sql }: RpcContext, code: string) => po.getPo(sql, code)),
     shopkitSavePo: write((ctx: RpcContext, input: PoInput, code: string | null) => expiry.rescheduled(ctx, po.savePo(ctx.storage, input, code))),
-    shopkitActPo: write((ctx: RpcContext, actorId: number, code: string, action: PoAction, PoFollow, notify: Notify | null = null) => expiry.rescheduled(ctx, po.actPo(ctx.storage, actorId, code, action, notify))),
+    shopkitActPo: write((ctx: RpcContext, actorId: number, code: string, action: PoAction, notify: Notify | null = null) => expiry.rescheduled(ctx, po.actPo(ctx.storage, actorId, code, action, notify))),
     shopkitFollowPo: write((ctx: RpcContext, actorId: number, code: string, input: PoFollow) => expiry.rescheduled(ctx, poFollow.followPo(ctx.storage, actorId, code, input))),
     shopkitPoTable: read(({ sql }: RpcContext, code: string) => poFollow.poTable(sql, code)),
     shopkitPoRecap: read(({ sql }: RpcContext, code: string) => poList.poRecap(sql, code)),

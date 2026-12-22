@@ -343,7 +343,10 @@ first. A paid order that also holds other products stays Terbayar (user, 2026-12
 only, it is not shipped, and it leaves the sales reports. Cancelling waits while a payment is being checked. Selesai needs
 every order of the period settled, closes checkout also for extended partners, and cannot be undone.
 
-**Emails.** List dikunci, Pembayaran dibuka, Pengingat bayar (H-3 and H-1, unpaid only), PO dibatalkan.
+**Emails.** List Dikunci (everyone with a list, when it closes), Pembayaran Dibuka (who owes something; not again when the
+deadline moves), Pengingat Bayar (3 days and 1 day before, 08.00 store time, unpaid only), PO Dibatalkan (a product or the
+period, who filled it in). A partner with an extension is reminded for their own deadline, a moved deadline gets its own
+reminders, and one whose time is already past is left out. Opening a period is not mailed.
 
 **Reports.** `/admin/po/report` compares finished periods (paid share, revenue, partners; filters period, group,
 product); `/admin/po/report/:code` is one period (products, groups, when it filled and was paid, what needs attention by

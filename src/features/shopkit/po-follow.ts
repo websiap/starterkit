@@ -3,11 +3,11 @@
 import { getSetting } from '@/features/settings/server'
 import type { FieldErrors } from './contract'
 import { dateLabel } from './format'
-import type { Notify } from './notifications'
 import { paymentAction } from './order-admin'
 import { PO_ACTION_LABELS, PO_PAY_LABELS, poDeadline, poPhase, type PoFollow, type PoRecap } from './po'
 import { MISSING, OFF, poListOn, rowOf, timed, type PoFailure } from './po-admin'
 import { poRecap } from './po-list'
+import { planReminders } from './po-mail'
 import { dayIn } from './report'
 import type { Table } from './table-file'
 
@@ -22,9 +22,9 @@ export const waitingOrders = (sql: SqlStorage, periodId: number) => sql.exec<{ n
 
 /**
  * Cancels a product (`productId`) or the whole period (null): rejects its unpaid orders, so what else they held goes
- * back to the partners' lists, then runs `cancel`, all in one write. Refused while money is on its way or not given back.
+ * back to the partners' lists, then runs `cancel`, all in one write (its email also covers the rejected orders). Refused while money is on its way or not given back.
  */
-export function cancelInPayment(storage: Storage, actorId: number, periodId: number, productId: number | null, reason: string, notify: Notify | null, cancel: () => void): PoFailure | null {
+export function cancelInPayment(storage: Storage, actorId: number, periodId: number, productId: number | null, reason: string, cancel: () => void): PoFailure | null {
   const { sql } = storage
   const orders = sql.exec<{ number: string; payment_status: string; owed: number; paying: number }>(`SELECT o.number, o.payment_status, sum(i.refund_amount IS NULL) AS owed,
       EXISTS (SELECT 1 FROM shopkit_online_payments p WHERE p.order_id = o.id AND p.status = 'pending' AND p.payment_url <> '') AS paying
@@ -37,7 +37,7 @@ export function cancelInPayment(storage: Storage, actorId: number, periodId: num
   if (paid.length) return conflict(productId === null ? 'Ada order lunas yang belum direfund. Refund dulu.' : 'Ada order lunas dengan produk ini yang belum direfund. Refund produknya dulu di halaman order.', paid.map((o) => o.number))
   storage.transactionSync(() => {
     for (const o of unpaid) {
-      const result = paymentAction(storage, actorId, o.number, { action: 'reject', reason: reason.slice(0, 500) }, notify)
+      const result = paymentAction(storage, actorId, o.number, { action: 'reject', reason: reason.slice(0, 500) })
       if (!result || !('ok' in result)) throw new Error(`Order ${o.number} could not be rejected`)
     }
     cancel()
@@ -66,6 +66,7 @@ export function followPo(storage: Storage, actorId: number, code: string, input:
     if (input.payUntil < today || input.payUntil <= current) return { errors: { payUntil: `Pilih tanggal setelah ${dateLabel(input.payUntil < today && today > current ? today : current)}.` } }
     storage.transactionSync(() => {
       sql.exec(`UPDATE shopkit_po_members SET pay_until = ?, action = NULL, action_note = '', action_by = NULL, action_at = NULL WHERE id = ?`, input.payUntil, input.memberId)
+      planReminders(sql, row, now)
       note('extend', `Batas bayar diperpanjang sampai ${dateLabel(input.payUntil)}`, '')
     })
     return poRecap(sql, code, now)
