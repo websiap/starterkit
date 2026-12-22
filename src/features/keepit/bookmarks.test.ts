@@ -129,7 +129,8 @@ describe('bookmarks', () => {
 
   it('leaves nothing behind when the account is deleted', async () => {
     const { other, otherId, otherKey, adminCookie } = await twoUsers()
-    const searchTables = ['config', 'content', 'data', 'docsize', 'idx'].map(name => `kp_search_${name}`)
+    // The index's own, and a count for the whole server.
+    const others = [...['config', 'content', 'data', 'docsize', 'idx'].map(name => `kp_search_${name}`), 'kp_render_days']
     const { id: bookmarkId } = await other.bookmarks.createBookmark.mutate({ type: 'link', url: 'https://example.com' })
     await other.bookmarks.createBookmark.mutate({ type: 'text', text: 'a' })
     await other.bookmarks.updateTags.mutate({ bookmarkId, attach: [{ tagName: 'x' }], detach: [] })
@@ -143,7 +144,7 @@ describe('bookmarks', () => {
     const { assetId } = await uploadFile(otherKey, PNG)
     await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })
     const counts = () => inDb(sql => {
-      const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'kp\\_%' ESCAPE '\\'").toArray().filter(({ name }) => !searchTables.includes(name))
+      const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'kp\\_%' ESCAPE '\\'").toArray().filter(({ name }) => !others.includes(name))
       return Object.fromEntries(tables.map(({ name }) => [name, sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${name}`).one().n]))
     })
     const before = await counts()

@@ -3,12 +3,16 @@
 // is called between locked steps, never inside one. Runs inside the Durable Object.
 //
 // - `crawl`, ref: bookmark id. Reads a link's page (crawl.ts).
+// - `render`, ref: bookmark id. Opens it in a browser when `crawl` could not read it (render.ts).
+// - `import`, ref: 'next'. Starts the `crawl` of one imported link, then waits for the next one's turn.
 // - `delete_object`, ref: R2 key. Queued by the trigger on `kp_assets`.
 // - `orphan`, ref: asset id. Deletes an upload that no bookmark took within a day.
 import type { RpcContext } from '@/server/plugin'
-import { crawl, giveUp } from './crawl'
+import { IMPORT_GAP_MS } from './contract'
+import { crawl, giveUp, render, WAITING } from './crawl'
+import { countRender, mayRender } from './render'
 
-type Kind = 'crawl' | 'delete_object' | 'orphan'
+type Kind = 'crawl' | 'render' | 'import' | 'delete_object' | 'orphan'
 
 /** Adds a job, or starts it over. */
 export function queueJob(sql: SqlStorage, kind: Kind, ref: string, runAt: number) {
@@ -69,6 +73,40 @@ async function dropOrphans(ctx: RpcContext) {
   })
 }
 
+/** Has imported links read, if there are any and nothing does so yet. */
+export function startImported(sql: SqlStorage) {
+  sql.exec("INSERT INTO kp_jobs (kind, ref, run_at) VALUES ('import', 'next', ?) ON CONFLICT DO NOTHING", Date.now())
+}
+
+async function importedDue(ctx: RpcContext) {
+  if (!due(ctx.sql, 'import', 1).length) return
+  await ctx.write(() => {
+    const next = ctx.sql.exec<{ id: string }>(`SELECT bookmark_id AS id FROM kp_links WHERE ${WAITING}
+      AND NOT EXISTS (SELECT 1 FROM kp_jobs WHERE kind = 'crawl' AND ref = bookmark_id) LIMIT 1`).toArray()[0]
+    if (next) queueJob(ctx.sql, 'crawl', next.id, Date.now())
+    if (next) queueJob(ctx.sql, 'import', 'next', Date.now() + IMPORT_GAP_MS)
+    else done(ctx.sql, 'import', ['next'])
+  })
+}
+
+/** One page at a time. */
+async function renderDue(ctx: RpcContext) {
+  if (!due(ctx.sql, 'render', 1).length) return
+  const job = await ctx.write(() => {
+    const [next] = due(ctx.sql, 'render', 1)
+    if (!next) return null
+    // Started before, and it took the object with it; or turned off or used up since.
+    if (next.attempts > 0 || !mayRender(ctx.sql)) {
+      giveUp(ctx.sql, next.ref)
+      return null
+    }
+    countRender(ctx.sql)
+    ctx.sql.exec("UPDATE kp_jobs SET attempts = 1, run_at = ? WHERE kind = 'render' AND ref = ?", Date.now() + LEASE_MS, next.ref)
+    return next
+  })
+  if (job) await render(ctx, job.ref).catch(error => console.error('Reading a page in the browser failed', error))
+}
+
 async function crawlDue(ctx: RpcContext) {
   if (!due(ctx.sql, 'crawl', 1).length) return
   // Counted before the page is read, so one that kills the object is not tried forever.
@@ -89,7 +127,8 @@ export async function runAlarm(ctx: RpcContext) {
   alarms.delete(ctx.storage)
   try {
     await dropOrphans(ctx)
-    await Promise.all([deleteObjects(ctx), crawlDue(ctx)])
+    await importedDue(ctx)
+    await Promise.all([deleteObjects(ctx), crawlDue(ctx), renderDue(ctx)])
   } finally {
     scheduleAlarm(ctx.storage)
   }

@@ -63,7 +63,9 @@ address into the Karakeep app (iOS/Android) and uses it as their server. Later t
 - Route files, under `keepit/routes/api/`: `keepit-app/api/trpc/[procedures].ts` (one segment holds the comma-joined
   names), `keepit-app/api/assets/index.ts` (POST, `upload = { maxSize }`), `keepit-app/api/assets/[id].ts` (GET), and
   `health.ts` with `access = 'public'`.
-- Our own web UI's routes sit under `/api/keepit/...`, outside the prefix, so the starter checks their session.
+- Our own web UI's routes sit under `/api/keepit/...`, outside the prefix, so the starter checks their session. Files have
+  a second address there, `/api/keepit/assets/:id`, with the same headers, except that a PDF has no `sandbox` CSP: a
+  browser does not open a sandboxed PDF.
 
 ## Procedures
 
@@ -194,7 +196,8 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 | `kp_highlights`, `kp_reading_progress` | marked passages; per user and link, where reading stopped |
 | `kp_prompts`, `kp_user_settings` | per user |
 | `kp_search`, `kp_search_docs` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write; the second table gives each bookmark the number FTS5 needs, which survives a restored backup |
-| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `delete_object`, `orphan`; later tag, summarize, embed |
+| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `render` (a page for the browser), `import` (one row: when the next imported link is read), `delete_object`, `orphan`; later tag, summarize, embed |
+| `kp_render_days` | how many pages the browser opened today (UTC), for the daily limit; no user data |
 | `kp_rate` | rowless: rate limits per user and per IP |
 
 - Asset bytes live in **R2** (binding `FILES`), under `<userId>/<assetId>`. Upload order, in the Worker: check the key,
@@ -233,20 +236,31 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
   - A later read that finds no article keeps the earlier one. A changed URL drops the article and the reading position;
     highlights stay.
   - A result is dropped when the bookmark is gone or has another URL by then.
-- **Rendering fallback** (phase 2, off by default): some pages need JavaScript or refuse a plain fetch. An admin setting
-  picks who renders them: `off`, `camofox`, or `cloudflare`. The plain fetch always goes first; the renderer runs only
-  when that fails or finds no readable text, once per crawl. It returns the page's HTML, which then takes the same path
-  as a fetched page (metadata, extraction, sanitizing, size limits). When it fails too, the result of the plain fetch
-  stands. Limits: a timeout, one page at a time, and a daily cap the admin sets.
-  - `camofox`: a camofox-browser server the admin runs (github.com/jo-inc/camofox-browser, MIT: a REST API over an
-    anti-detect Firefox). Settings: address (https) and access key (a secret setting; the server's `CAMOFOX_ACCESS_KEY`).
-    It has no "give me the HTML" call, so our adapter opens a tab, waits, evaluates `document.documentElement.outerHTML`,
-    and always closes the tab. Another project of the same name (redf0x1) has a different API: we target one, and note
-    the version tested in COMPAT.md. That server opens addresses users save, so it must not reach the admin's private
-    network; it also reports crashes to its makers, with the site's name, unless `CAMOFOX_CRASH_REPORT_ENABLED=false`.
-    The help text says both.
-  - `cloudflare`: Browser Rendering (now also called Browser Run). No server to run. Limits found 2026-12-22: 10 minutes
-    of browser time a day on the free plan, $0.09 per hour beyond the paid plan's allowance. Check again when building.
+- **Rendering fallback** (`render.ts`, off by default): some pages need JavaScript or refuse a plain fetch. Admin settings
+  pick who renders them (`off` or `cloudflare`; `camofox` later) and how many pages a day (50 to start, all users
+  together, per UTC day).
+  - The plain fetch always goes first. The browser is used once per crawl, when the site refuses (401, 403, 406, 429),
+    when the retries are used up, or when the page shows under 200 letters. Never for 404 or 410, for files, or for links
+    that wait from an import; "refresh" in the app does use it for those.
+  - It returns the page's HTML (at most 2 MB), which takes the same path as a fetched page. When it fails, or the daily
+    limit is reached, the result of the plain fetch stands. A link that could not be read stays `pending` until then.
+  - One page at a time, at least 10 seconds apart, 30 seconds each. A page is counted before the browser is called: one
+    that is stopped halfway has cost its time too.
+  - `cloudflare`: Browser Run through the `BROWSER` binding, `quickAction('content', ...)`; no server, token, or
+    Puppeteer. It needs a `compatibility_date` of 2026-03-24 or later. Free plan (read 2026-12-22): 10 minutes of
+    browser time a day, one quick action every 10 seconds, 429 beyond. The paid plan bills what goes beyond its allowance.
+    Wrangler's local binding has no `quickAction`: locally every rendering fails and the first result stands.
+  - `camofox` (not built): a camofox-browser server the admin runs (github.com/jo-inc/camofox-browser, MIT: a REST API
+    over an anti-detect Firefox). Settings: address (https) and access key (a secret setting; the server's
+    `CAMOFOX_ACCESS_KEY`, sent as `Authorization: Bearer`). Its API, read from the source of v1.19.0:
+    `POST /tabs` `{userId, sessionKey, url}` → `{tabId, url, httpStatus, navigationOk}` (answers after navigating);
+    `POST /tabs/:id/wait` `{userId, timeout, waitForNetwork}` → `{ok, ready}`; `POST /tabs/:id/evaluate`
+    `{userId, expression, timeoutMs}` → `{ok, result}` (we ask for `document.documentElement.outerHTML`);
+    `DELETE /sessions/:userId` closes everything. A new random `userId` per page keeps cookies apart, and the session is
+    always closed. Another project of the same name (redf0x1) has a different API: we target one, and note the version
+    tested in COMPAT.md. That server opens addresses users save and only checks their scheme, so it must not reach the
+    admin's private network; it also reports crashes to its makers, with the site's name, unless
+    `CAMOFOX_CRASH_REPORT_ENABLED=false`. The help text says both.
 - **AI** (phase 4): Workers AI for tagging (with the user's `prompts`, `tagStyle`, `curatedTagIds`,
   `inferredTagLang`), summaries (`summarizeBookmark`, and automatic when enabled), image description and PDF text
   (`toMarkdown`). `clientConfig.inference.isConfigured` follows the admin setting.
@@ -254,16 +268,20 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 
 ## Import
 
-Phase 2, on our web UI: a user uploads a browser bookmark file (Netscape HTML) or a Karakeep export (JSON).
+On our web UI (`/app/import`), a user uploads a browser bookmark file (Netscape HTML) or a Karakeep export (JSON).
 
-- The browser parses the file and sends batches of at most 100 bookmarks, so no request nears the 512 KB JSON limit. Each
-  batch is one write and answers how many were added, already there, or refused (not http(s), too long).
+- The browser parses the file (`import-file.ts`) and sends the lists first, then batches of at most 100 bookmarks and
+  400 KB, since JSON requests end at 512 KB. An address that is in the file twice is sent once, with the tags and lists of
+  both. A list with the same name and parent is used again; a smart list with a query we refuse is reported. Each batch is one write and answers how many were added, already there, or refused (not http(s), too long).
 - Kept: URL or text, title, note, tags, archived, created date, and lists with their parents (Netscape folders become
   lists). `source` is `import`. A URL the user already has is not duplicated: tags and lists are added to it, so
-  importing the same file twice changes nothing.
+  importing the same file twice changes nothing. A text is the same when its date and content are. An import that was cut
+  off is repeated with the same file.
 - A Karakeep export holds no images, PDFs, or highlights; the page says so before the upload.
-- Imported links are crawled at low priority, behind links the user saves by hand, and paced to stay in the free plan's
-  daily limits. Their file title shows meanwhile.
+- Imported links are read one every 45 seconds, 1920 a day; links saved by hand are read at once. Storing or reading one
+  bookmark writes about 17 rows, and the free plan has 100 000 a day: the page warns above 3000 bookmarks in one file.
+- A link that waits has `crawl_status` `success` and no `crawled_at`: with `pending`, or with both empty, the app would
+  keep asking for it. Its title from the file shows meanwhile.
 - Other formats (Pocket, Linkwarden, Omnivore, ...) only when asked.
 
 ## `config.clientConfig`
@@ -280,8 +298,9 @@ videoDownloadOnDemand: false }`, `revenueCat { isConfigured: false, purchasePlat
 
 Indonesian, small: starter admin pages (users, settings, backup), "Kunci API", and a plain bookmark page (list,
 add a link, search, open) so the server is usable without the app. Phase 1 has a short landing page (`/`), `/app` with the
-server address and the steps to connect the app (no separate help page), and "Kunci API"; the bookmark page comes in
-phase 2. `notes` is disabled. `home` stays for its admin dashboard; `replace` in `src/project/config.ts` gives `/` and
+server address and the steps to connect the app (no separate help page), and "Kunci API". Phase 2 adds "Bookmark" (the search
+language of the app; a link opens its site, a note a drawer, a file itself) and "Impor". Reading, editing, and lists stay
+in the app. `notes` is disabled. `home` stays for its admin dashboard; `replace` in `src/project/config.ts` gives `/` and
 `/app` to our plugin.
 
 ## Keeping up
@@ -321,7 +340,7 @@ phase 2. `notes` is disabled. `home` stays for its admin dashboard; `replace` in
 | Search | FTS5 + our parser of the query language; Vectorize later. |
 | Not supported | Video download, full-page archive, PDF of a page, screenshots, subscriptions, RSS/webhooks/rules until asked. |
 | Import | Phase 2: Netscape HTML and Karakeep JSON (2026-12-22, the user). |
-| Rendering | Optional fallback after the plain fetch, off by default: camofox-browser first, Cloudflare Browser Rendering second. |
+| Rendering | Optional fallback after the plain fetch, off by default: Cloudflare first (2026-12-22, the user), camofox-browser when the user's server is ready. |
 | Language | tRPC error messages in English (app text); web UI and REST errors of our own pages in Indonesian. |
 
 ## Open questions
@@ -329,4 +348,4 @@ phase 2. `notes` is disabled. `home` stays for its admin dashboard; `replace` in
 - Computing time of the reader view on the free plan: Cloudflare's pages do not say whether an alarm gets 10 ms or 30 s
   there (read 2026-12-22). Local runs do not enforce it: check on the first deployed Worker.
 - Signups: off by default (`disableSignups: true`, admin creates accounts) unless the user wants public signup.
-- Rendering: whether the admin's Camofox server is ready when phase 2 starts; if not, build `cloudflare` first.
+- Rendering with the real Cloudflare: only tried with a stub; check on the first deployed Worker.

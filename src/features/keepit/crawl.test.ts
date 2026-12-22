@@ -173,7 +173,7 @@ describe('reading a link', () => {
     const jobs = await runInDurableObject(main(), (_, { storage }) => {
       const later = MIGRATIONS.findIndex(migration => migration.name === 'keepit_0006_jobs')
       storage.sql.exec('PRAGMA defer_foreign_keys = ON')
-      for (const name of ['kp_articles', 'kp_reading_progress', 'kp_highlights', 'kp_search', 'kp_search_docs', 'kp_assets', 'kp_jobs', 'kp_links', 'kp_texts', 'kp_bookmark_tags', 'kp_list_items', 'kp_bookmarks']) storage.sql.exec(`DROP TABLE ${name}`)
+      for (const name of ['kp_render_days', 'kp_articles', 'kp_reading_progress', 'kp_highlights', 'kp_search', 'kp_search_docs', 'kp_assets', 'kp_jobs', 'kp_links', 'kp_texts', 'kp_bookmark_tags', 'kp_list_items', 'kp_bookmarks']) storage.sql.exec(`DROP TABLE ${name}`)
       storage.sql.exec(MIGRATIONS.find(migration => migration.name === 'keepit_0002_bookmarks')!.sql)
       storage.sql.exec(`CREATE TABLE kp_bookmark_tags (bookmark_id TEXT, tag_id TEXT, attached_by TEXT);
         INSERT INTO users (id, username, email, password_hash, role, active, must_change_password, created_at) VALUES (1, 'admin', 'a@example.test', 'x', 'admin', 1, 0, '2026-01-01');
@@ -212,7 +212,7 @@ describe('reading a page', () => {
       <meta property="article:author" content="https://facebook.com/ani"><meta property="article:published_time" content="yesterday"><meta property="og:description" content="">
       <meta name="description" content="D"><link rel="stylesheet" href="s.css"><link rel="apple-touch-icon" href="data:,x">`, 'https://site.test/')
     expect(found).toEqual({
-      title: 'A – B ☕ &unknown;', description: 'D', imageUrl: 'https://cdn.test/x/y.png?a=1&b=2', favicon: null, author: null, publisher: null, datePublished: null, dateModified: null,
+      letters: 0, title: 'A – B ☕ &unknown;', description: 'D', imageUrl: 'https://cdn.test/x/y.png?a=1&b=2', favicon: null, author: null, publisher: null, datePublished: null, dateModified: null,
     })
     expect((await readMetadata(`<title>${'x'.repeat(5000)}</title>`, 'https://site.test/')).title).toHaveLength(1000)
   })

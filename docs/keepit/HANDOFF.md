@@ -6,17 +6,19 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 - Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0, 1a, 1b, and 2a are done** (2026-12-22), tried by the user
   with the Karakeep app 1.17.0 on an Android phone, no errors. iPhone not tried.
-- Phase 2a: reader view, reading position, highlights, smart lists, search in the text of articles. One box stays open:
-  the check on the first deployed Worker.
+- **Phase 2b is built** (2026-12-22): the web bookmark page, import, rendering through Cloudflare. Tests pass, and the
+  pages were tried in a local browser with a made-up file of 1000 bookmarks. Not yet done: the user's manual pass with a
+  real export.
+- Open until a Worker is deployed: the reader view's computing time on the free plan, and rendering with the real browser.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits and
   pushes explicitly.
 
 ## Next
 
-1. PLAN "Phase 2b": the web bookmark page, import, rendering fallback. Ask whether the user's Camofox server is ready;
-   if not, build `cloudflare` first.
-2. Open until a Worker is deployed: whether the free plan leaves enough computing time for the reader view (SPEC "Open
-   questions").
+1. The manual pass of phase 2b: import a real export file, look at it on the web and in the app, open a PDF from the web
+   page. Fix what breaks.
+2. Then PLAN "Phase 3" (sharing lists), or a first deployment to close the two open checks: the user picks.
+3. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
 
 ## Good to know
 
@@ -29,7 +31,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
   search index is in `search-index.ts`: every write that changes a bookmark's text or tags calls `indexBookmark`.
 - In tests the alarm does not ring by itself and the web is fake: `serve(...)`, `runJobs()` in `testing.ts`.
 - The first step of `runAlarm` must take the write lock even with nothing to do (`tests/backup-lock.test.ts`).
-- Some sites refuse automatic readers or need JavaScript; their title stays the URL until phase 2's renderer.
+- `import-file.ts` runs in the browser and is pure; `import.ts` runs in the Durable Object. An imported link that waits is
+  `success` without `crawled_at` (`WAITING` in `crawl.ts`); a test that makes a link by hand sets both.
+- Rendering never works locally: Wrangler's `BROWSER` binding has no `quickAction`. The log says so and the first result
+  stays. Tests stub it (`render.test.ts`).
 - Trying it on a phone that shares a Tailscale network with this machine: `bun run build`, then `bunx vite preview --host
   "$(tailscale ip -4)" --port 5197`, and that http address in the app (it accepts http). Not `bun run dev`: the dev
   server also serves source files.

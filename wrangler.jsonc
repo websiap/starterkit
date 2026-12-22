@@ -1,12 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "keepit",
-  "compatibility_date": "2025-08-03",
+  "compatibility_date": "2026-03-24",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "KeepitDb" }]
   },
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "keepit-files" }],
+  "browser": { "binding": "BROWSER" },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeepitDb"] }]
 }

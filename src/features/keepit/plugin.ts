@@ -1,8 +1,9 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as assets from './assets'
 import * as bookmarks from './bookmarks'
-import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ListUpdate, NewBookmark, NewHighlight, NewList, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
+import type { BookmarkQuery, BookmarkUpdate, HighlightQuery, HighlightUpdate, ImportedBookmark, ImportedList, ImportProblem, ListUpdate, NewBookmark, NewHighlight, NewList, ReadingProgressUpdate, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
 import * as highlights from './highlights'
+import { importBookmarks, importLists } from './import'
 import { runAlarm, scheduleAlarm } from './jobs'
 import * as keys from './keys'
 import * as lists from './lists'
@@ -63,6 +64,10 @@ const plugin = definePlugin({
     keepitRemoveFromList: write(({ sql }: RpcContext, userId: number, listId: string, bookmarkId: string) => lists.removeFromList(sql, userId, listId, bookmarkId)),
     keepitListsOfBookmark: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => lists.listsOfBookmark(sql, userId, bookmarkId)),
     keepitListSizes: read(({ sql }: RpcContext, userId: number) => lists.listSizes(sql, userId)),
+
+    // Whole or not at all: a file is imported again when something went wrong halfway.
+    keepitImportLists: write(({ sql, storage }: RpcContext, userId: number, items: ImportedList[]) => storage.transactionSync(() => importLists(sql, userId, items))),
+    keepitImportBookmarks: write(({ sql, storage }: RpcContext, userId: number, items: (ImportedBookmark | ImportProblem)[]) => storage.transactionSync(() => importBookmarks(sql, userId, items))),
 
     keepitReadingProgress: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => reading.getProgress(sql, userId, bookmarkId)),
     keepitSaveReadingProgress: write(({ sql }: RpcContext, userId: number, input: ReadingProgressUpdate) => reading.saveProgress(sql, userId, input)),

@@ -537,3 +537,93 @@ export function parseHighlightQuery(value: unknown): HighlightQuery {
   const input = fields(value ?? {})
   return defined({ color: optional(input.color, color), limit: number(input.limit ?? 20, 'limit', 1, 100), cursor: timeCursor(input.cursor) })
 }
+
+// ---- Our own web pages (JSON, so dates are text)
+
+export const PAGE_SIZE = 30
+/** A bookmark in the list of the web page. `text`: the beginning of a note, or what a link says about itself. */
+export type BookmarkSummary = {
+  id: string; type: Bookmark['content']['type']; title: string; text: string; url: string | null; assetId: string | null; pdf: boolean
+  tags: string[]; archived: boolean; favourited: boolean; createdAt: string; status: Status | null
+}
+export type BookmarkSummaries = { bookmarks: BookmarkSummary[]; next: string | null }
+/** One bookmark, with all of its text. */
+export type BookmarkDetail = BookmarkSummary & { note: string | null }
+
+const EXCERPT_MAX = 300
+
+export function summaryOf({ content, ...bookmark }: Bookmark): BookmarkSummary {
+  const shared = {
+    id: bookmark.id, type: content.type, tags: bookmark.tags.map(tag => tag.name), archived: bookmark.archived, favourited: bookmark.favourited,
+    createdAt: bookmark.createdAt.toISOString(), assetId: null, pdf: false, status: null,
+  }
+  const excerpt = (value: string | null) => (value ?? '').slice(0, EXCERPT_MAX)
+  if (content.type === 'link') return { ...shared, title: bookmark.title || content.title || content.url, text: excerpt(content.description), url: content.url, status: content.crawlStatus }
+  if (content.type === 'text') return { ...shared, title: bookmark.title ?? '', text: excerpt(content.text), url: content.sourceUrl }
+  return { ...shared, title: bookmark.title || content.fileName || '', text: excerpt(bookmark.note), url: content.sourceUrl, assetId: content.assetId, pdf: content.assetType === 'pdf' }
+}
+export const detailOf = (bookmark: Bookmark): BookmarkDetail =>
+  ({ ...summaryOf(bookmark), text: bookmark.content.type === 'text' ? bookmark.content.text : '', note: bookmark.note })
+
+// ---- Import (import-file.ts reads the file in the browser; import.ts stores it)
+
+export const IMPORT_BATCH = 100
+/** Under the server's 512 KB for a request. */
+export const IMPORT_BATCH_BYTES = 400 * 1024
+export const IMPORT_LISTS_MAX = 1000
+/**
+ * Imported links are read one by one, this far apart (jobs.ts): 1920 a day. Storing one and reading one each write about
+ * 20 rows (import.test.ts), and the free plan writes 100 000 a day, for everything.
+ */
+export const IMPORT_GAP_MS = 45_000
+/** A larger file may use up that day's rows on its own. */
+export const IMPORT_FREE_DAY = 3000
+
+/** `ref` and `parentRef` are the numbers of the file's lists, as text. `list`: null when it cannot be stored. */
+export type ImportedList = { ref: string; parentRef: string | null; name: string; list: Omit<NewList, 'parentId'> | null }
+/** `ids`: our list for each of the file's. `skipped`: names of lists that could not be stored. */
+export type ImportedLists = { ids: Record<string, string>; skipped: string[] }
+
+export type ImportedBookmark = { bookmark: Exclude<NewBookmark, { type: 'asset' }>; tags: string[]; listIds: string[] }
+export type ImportProblem = 'address' | 'content'
+export type ImportResult = { added: number; existing: number; refused: { index: number; problem: ImportProblem }[] }
+
+const listRef = (value: unknown) => {
+  if (typeof value !== 'string' || !/^\d{1,4}$/.test(value)) throw new Error('ref must be a number as text.')
+  return value
+}
+
+export function parseImportedLists(value: unknown): ImportedList[] {
+  return list(fields(value).lists, 'lists', IMPORT_LISTS_MAX, item => {
+    const input = fields(item)
+    const name = typeof input.name === 'string' ? input.name.trim().slice(0, LIST_NAME_MAX) : ''
+    const attempt = (): ImportedList['list'] => {
+      try {
+        return {
+          name: listName(name), icon: listIcon(input.icon || '📁'), query: nullable(input.query ?? null, listQuery),
+          description: nullable(input.description ?? null, given => text(given, 'Description', 100_000).slice(0, LIST_DESCRIPTION_MAX)),
+        }
+      } catch { return null }
+    }
+    return { ref: listRef(input.ref), parentRef: nullable(input.parentRef ?? null, listRef), name, list: attempt() }
+  })
+}
+
+/** What is wrong with one bookmark does not stop the others. A title or a tag that is too long is cut. */
+export function parseImportedBookmarks(value: unknown): (ImportedBookmark | ImportProblem)[] {
+  return list(fields(value).bookmarks, 'bookmarks', IMPORT_BATCH, item => {
+    const input = fields(item)
+    let address: string | null = null
+    if (input.type === 'link') try { address = url(input.url) } catch { return 'address' }
+    try {
+      const title = nullable(input.title ?? null, given => text(given, 'title', 100_000).trim().slice(0, TITLE_MAX) || null)
+      const shared = { ...common({ note: input.note, archived: input.archived, createdAt: input.createdAt }), title, source: 'import' as const }
+      const tags = list(input.tags ?? [], 'tags', 500, tag => tagName(text(tag, 'tag', 100_000)).slice(0, TAG_MAX)).filter(tag => tag !== '')
+      const listIds = list(input.listIds ?? [], 'listIds', IMPORT_LISTS_MAX, given => id(given, 'listId'))
+      return {
+        bookmark: address === null ? { ...shared, type: 'text', text: text(input.text, 'text', TEXT_MAX, 1), sourceUrl: null } : { ...shared, type: 'link', url: address },
+        tags: [...new Set(tags)], listIds: [...new Set(listIds)],
+      }
+    } catch { return 'content' }
+  })
+}

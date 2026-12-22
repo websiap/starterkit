@@ -3,7 +3,7 @@
 import type { AttachedBy, Bookmark, BookmarkPage, BookmarkQuery, BookmarkSource, BookmarkUpdate, NewBookmark, Status } from './contract'
 import { notFound, type Failure } from './failure'
 import { attachAsset, freeAsset } from './assets'
-import { queueCrawl } from './crawl'
+import { isWaiting, queueCrawl } from './crawl'
 import { newId } from './ids'
 import { FILTERED, smartSql } from './filters'
 import { findList } from './lists'
@@ -138,6 +138,23 @@ function setColumns(sql: SqlStorage, table: 'kp_bookmarks' | 'kp_links', key: 'i
 /** Whether a change touches words the search index holds. */
 const hasWords = (input: object) => ['title', 'note', 'summary'].some(name => name in input)
 
+/** The user's bookmark of an address, if there is one. */
+export const findLink = (sql: SqlStorage, userId: number, url: string) =>
+  sql.exec<{ bookmark_id: string }>('SELECT bookmark_id FROM kp_links WHERE user_id = ? AND url_key = ? LIMIT 1', userId, urlKey(url)).toArray()[0]?.bookmark_id
+
+/** Adds a bookmark's rows. The caller has it indexed and, for a link, read. */
+export function insertBookmark(sql: SqlStorage, userId: number, input: NewBookmark, crawlStatus: Status = 'pending'): string {
+  const id = newId()
+  const now = new Date()
+  sql.exec(`INSERT INTO kp_bookmarks (id, user_id, type, title, note, summary, archived, favourited, source, created_at, modified_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, userId, input.type, input.title ?? null, input.note ?? null, input.summary ?? null,
+    Number(input.archived ?? false), Number(input.favourited ?? false), input.source ?? null, (input.createdAt ?? now).toISOString(), now.toISOString())
+  if (input.type === 'link') sql.exec('INSERT INTO kp_links (bookmark_id, user_id, url, url_key, crawl_status) VALUES (?, ?, ?, ?, ?)', id, userId, input.url, urlKey(input.url), crawlStatus)
+  else if (input.type === 'asset') attachAsset(sql, input.assetId, id, input)
+  else sql.exec('INSERT INTO kp_texts (bookmark_id, text, source_url) VALUES (?, ?, ?)', id, input.text, input.sourceUrl)
+  return id
+}
+
 /**
  * Saves a bookmark. A link the user already has is saved again, as the app expects: it goes back to the top and out of
  * the archive, and only what was sent replaces what it had. An import or a feed changes nothing on it.
@@ -149,9 +166,7 @@ export function createBookmark(sql: SqlStorage, userId: number, input: NewBookma
     if ((file.content_type === 'application/pdf') !== (input.assetType === 'pdf')) return { error: 'BAD_REQUEST', message: 'The file is not of this assetType.' }
   }
   const now = new Date()
-  let id = input.type === 'link'
-    ? sql.exec<{ bookmark_id: string }>('SELECT bookmark_id FROM kp_links WHERE user_id = ? AND url_key = ? LIMIT 1', userId, urlKey(input.url)).toArray()[0]?.bookmark_id
-    : undefined
+  let id = input.type === 'link' ? findLink(sql, userId, input.url) : undefined
   const alreadyExists = id !== undefined
   if (id !== undefined) {
     if (input.source !== 'import' && input.source !== 'rss') {
@@ -160,17 +175,12 @@ export function createBookmark(sql: SqlStorage, userId: number, input: NewBookma
         title: input.title, favourited: input.favourited, note: input.note, summary: input.summary,
       })
       if (hasWords(input)) indexBookmark(sql, id)
+      // From an import, and not read yet: it need not wait for its turn.
+      if (isWaiting(sql, id)) queueCrawl(sql, id)
     }
   } else {
-    id = newId()
-    sql.exec(`INSERT INTO kp_bookmarks (id, user_id, type, title, note, summary, archived, favourited, source, created_at, modified_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, userId, input.type, input.title ?? null, input.note ?? null, input.summary ?? null,
-      Number(input.archived ?? false), Number(input.favourited ?? false), input.source ?? null, (input.createdAt ?? now).toISOString(), now.toISOString())
-    if (input.type === 'link') {
-      sql.exec('INSERT INTO kp_links (bookmark_id, user_id, url, url_key) VALUES (?, ?, ?, ?)', id, userId, input.url, urlKey(input.url))
-      queueCrawl(sql, id)
-    } else if (input.type === 'asset') attachAsset(sql, input.assetId, id, input)
-    else sql.exec('INSERT INTO kp_texts (bookmark_id, text, source_url) VALUES (?, ?, ?)', id, input.text, input.sourceUrl)
+    id = insertBookmark(sql, userId, input)
+    if (input.type === 'link') queueCrawl(sql, id)
     indexBookmark(sql, id)
   }
   const bookmark = getBookmark(sql, userId, id)

@@ -96,7 +96,7 @@ describe('the reader view of a link', () => {
     serve({ [URL_A]: ARTICLE })
     const { read, bookmarkId } = await link()
     await inDb(sql => {
-      sql.exec("UPDATE kp_links SET crawl_status = 'success'")
+      sql.exec("UPDATE kp_links SET crawl_status = 'success', crawled_at = '2026-01-01T00:00:00.000Z'")
       sql.exec('UPDATE kp_jobs SET attempts = 3 WHERE ref = ?', bookmarkId)
     })
     await runJobs()

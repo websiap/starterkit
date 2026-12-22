@@ -6,7 +6,8 @@ Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of
 SPEC's "Reuse" table and the other branches.
 
 Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0, 1a, and
-1b done 2026-12-22; 2a done 2026-12-22, except its check on a deployed Worker.
+1b done 2026-12-22; 2a done 2026-12-22, except its check on a deployed Worker. 2b built 2026-12-22, waiting for the user's
+manual pass.
 
 ## Phase 0: project
 
@@ -76,12 +77,15 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 
 ## Phase 2b: web and import
 
-- [ ] Web bookmark page (list, add, search, open)
-- [ ] Import page (SPEC "Import"): Netscape HTML and Karakeep JSON, batches, lists and tags kept, low-priority crawl;
+- [x] Web bookmark page (list, add, search, open, delete), with files opened through the session
+- [x] Import page (SPEC "Import"): Netscape HTML and Karakeep JSON, batches, lists and tags kept, low-priority crawl;
       tests (same file twice, nested lists, refused URLs)
-- [ ] Rendering fallback (SPEC "Rendering fallback"): the admin setting, the `camofox` adapter, then `cloudflare`; tests
-      with a stubbed renderer (used only after a poor plain fetch, tab always closed, failure keeps the first result)
-- [ ] Manual pass: import a real export, save a JavaScript-only page with the renderer on
+- [x] Rendering fallback (SPEC "Rendering fallback") with Cloudflare: the admin settings, the daily limit; tests with a
+      stubbed browser (used only after a poor plain fetch, failure keeps the first result)
+- [ ] Manual pass: import a real export, look at the result on the web and in the app, open a PDF from the web page
+- [ ] On the first deployed Worker: a JavaScript-only page with the renderer on (Wrangler's local browser binding has no
+      `quickAction`, so this cannot be tried locally)
+- [ ] The `camofox` renderer, when the user's server is ready (SPEC "Rendering fallback" has its API)
 
 ## Phase 3: sharing
 
@@ -132,3 +136,9 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
   site over 1 s, so large pages that do not look like an article are skipped. Worker size: 490 KiB gzip.
 - 2026-12-22: Phase 2a tried by the user with the app on an Android phone: everything worked. Still open: the computing
   time on a deployed Worker.
+- 2026-12-22: Phase 2b built, not yet tried with a real export. The user chose Cloudflare as the first renderer; Camofox
+  waits for the server. `compatibility_date` moved to 2026-03-24, which `quickAction` needs; all tests passed on that
+  change alone. Measured rows written: 17.2 to store an imported bookmark with two tags, 17 to read its page. So one page is
+  read every 45 seconds instead of the 30 first planned. Tried locally in a browser, at 1280 and 360 px: a file of 1000
+  bookmarks in 1.9 s, and the same file again added nothing. With the renderer on, a JavaScript-only page reached the call
+  to the browser, which failed locally, and kept its first result. Worker size: 496 KiB gzip.

@@ -1,11 +1,12 @@
 // Reading a web page for its preview (docs/keepit/SPEC.md, "Background work"): fetching within limits, and the page's
 // own description of itself. No SQL: crawl.ts calls this between its locked steps.
+import { decodeEntities } from './entities'
 import { fileType, IMAGE_TYPES, type FileType } from './files'
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; Keepit/1.0; link preview)'
 const TIMEOUT_MS = 10_000
 const REDIRECTS = 5
-const HTML_MAX = 2 * 1024 * 1024
+export const HTML_MAX = 2 * 1024 * 1024
 const IMAGE_MAX = 5 * 1024 * 1024
 const URL_MAX = 8000
 
@@ -36,7 +37,9 @@ export function publicUrl(href: string, base?: string): string | null {
 
 // ---- Fetching
 
-type Fetched = { ok: true; url: string; contentType: string; bytes: Uint8Array; complete: boolean } | { ok: false; retry: boolean }
+type Fetched = { ok: true; url: string; contentType: string; bytes: Uint8Array; complete: boolean } | Failed
+/** `retry`: another time may work. `refused`: the site is there, but not for a program like this one. */
+type Failed = { ok: false; retry: boolean; refused: boolean }
 
 /** Reads a body up to `max` bytes. */
 async function readLimited(response: Response, max: number): Promise<{ bytes: Uint8Array; complete: boolean }> {
@@ -61,7 +64,7 @@ async function readLimited(response: Response, max: number): Promise<{ bytes: Ui
   return { bytes, complete: ended && size <= max }
 }
 
-/** GETs a public address. `maxOf` says how much of an answer of that type to read. `retry`: another time may work. */
+/** GETs a public address. `maxOf` says how much of an answer of that type to read. */
 async function get(start: string, accept: string, maxOf: (contentType: string) => number): Promise<Fetched> {
   // One limit for the whole way, redirects and body included.
   const signal = AbortSignal.timeout(TIMEOUT_MS)
@@ -76,15 +79,15 @@ async function get(start: string, accept: string, maxOf: (contentType: string) =
       }
       if (!response.ok) {
         await response.body?.cancel()
-        return { ok: false, retry: response.status === 408 || response.status === 429 || response.status >= 500 }
+        return { ok: false, retry: response.status === 408 || response.status === 429 || response.status >= 500, refused: [401, 403, 406, 429].includes(response.status) }
       }
       const contentType = (response.headers.get('Content-Type') ?? '').toLowerCase()
       return { ok: true, url, contentType, ...await readLimited(response, maxOf(contentType)) }
     }
   } catch {
-    return { ok: false, retry: true }
+    return { ok: false, retry: true, refused: false }
   }
-  return { ok: false, retry: false }
+  return { ok: false, retry: false, refused: false }
 }
 
 // ---- What a page says about itself
@@ -100,16 +103,6 @@ export type Metadata = {
   dateModified: string | null
 }
 const NOTHING: Metadata = { title: null, description: null, imageUrl: null, favicon: null, author: null, publisher: null, datePublished: null, dateModified: null }
-
-const ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', copy: '©', reg: '®',
-  trade: '™', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', bull: '•',
-}
-const decodeEntities = (text: string) => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));/gi, (whole, hex?: string, decimal?: string, name?: string) => {
-  if (name) return ENTITIES[name.toLowerCase()] ?? whole
-  const code = hex ? parseInt(hex, 16) : Number(decimal)
-  return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code < 0xe000) ? String.fromCodePoint(code) : ''
-})
 
 /** Text for people: decoded, on one line, at most `max` characters; null when nothing is left. */
 const line = (text: string | undefined, max: number) => decodeEntities(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max) || null
@@ -128,7 +121,11 @@ export function decodePage(bytes: Uint8Array, contentType: string): string {
   try { return new TextDecoder(label).decode(bytes) } catch { return new TextDecoder().decode(bytes) }
 }
 
-export async function readMetadata(html: string, pageUrl: string): Promise<Metadata> {
+/** Text nobody sees, or only without JavaScript. */
+const UNSEEN = ['script', 'style', 'noscript', 'template', 'title']
+
+/** `letters`: about how much text the page shows as it is, spaces aside. */
+export async function readMetadata(html: string, pageUrl: string): Promise<Metadata & { letters: number }> {
   // The first of each counts.
   const meta = new Map<string, string>()
   const icons = new Map<string, string>()
@@ -136,6 +133,8 @@ export async function readMetadata(html: string, pageUrl: string): Promise<Metad
   let title = ''
   let titles = 0
   let inTitle = false
+  let letters = 0
+  const lettersOf = (chunk: { text: string }) => chunk.text.replace(/\s+/g, '').length
   const rewriter = new HTMLRewriter()
     .on('base[href]', { element: element => { base = publicUrl(element.getAttribute('href')!, pageUrl) ?? base } })
     .on('title', {
@@ -151,6 +150,8 @@ export async function readMetadata(html: string, pageUrl: string): Promise<Metad
     .on('link[rel][href]', { element: element => {
       for (const rel of element.getAttribute('rel')!.toLowerCase().split(/\s+/)) if (!icons.has(rel)) icons.set(rel, element.getAttribute('href')!)
     } })
+    .onDocument({ text: chunk => { letters += lettersOf(chunk) } })
+  for (const name of UNSEEN) rewriter.on(name, { text: chunk => { letters -= lettersOf(chunk) } })
   await rewriter.transform(new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })).arrayBuffer()
 
   const first = (...names: string[]) => names.map(name => meta.get(name)).find(value => value !== undefined)
@@ -158,6 +159,7 @@ export async function readMetadata(html: string, pageUrl: string): Promise<Metad
   // `article:author` is often the address of a profile.
   const author = [meta.get('author'), meta.get('article:author')].find(value => value && !/^https?:/i.test(value.trim()))
   return {
+    letters,
     title: line(first('og:title', 'twitter:title'), 1000) ?? line(title, 1000),
     description: line(first('og:description', 'twitter:description', 'description'), 5000),
     imageUrl: address(first('og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src')),
@@ -172,8 +174,15 @@ export async function readMetadata(html: string, pageUrl: string): Promise<Metad
 // ---- A link
 
 type Image = { bytes: Uint8Array; type: FileType }
-/** `html`: the page itself, to find its article in (article.ts); null for a file. `url`: where the redirects ended. */
-export type Page = { ok: true; url: string; html: string | null; metadata: Metadata; image: Image | null } | { ok: false; retry: boolean }
+/**
+ * `html`: the page itself, to find its article in (article.ts); null for a file. `url`: where the redirects ended.
+ * `empty`: the page shows next to no text as it is, so it is probably built by its JavaScript.
+ */
+export type ReadPage = { ok: true; url: string; html: string | null; empty: boolean; metadata: Metadata; image: Image | null }
+export type Page = ReadPage | Failed
+
+/** Fewer letters than this is "Loading…" or "Enable JavaScript". */
+const LETTERS_MIN = 200
 
 const image = (fetched: Fetched): Image | null => {
   if (!fetched.ok || !fetched.complete) return null
@@ -194,9 +203,16 @@ export async function readPage(url: string): Promise<Page> {
     let title = name
     try { title = decodeURIComponent(name) } catch { /* not encoded: as it is */ }
     const picture = isImage(fetched.contentType)
-    return { ok: true, url: fetched.url, html: null, metadata: { ...NOTHING, title: title.slice(0, 1000) || null, imageUrl: picture ? fetched.url : null }, image: picture ? image(fetched) : null }
+    return { ok: true, url: fetched.url, html: null, empty: false, metadata: { ...NOTHING, title: title.slice(0, 1000) || null, imageUrl: picture ? fetched.url : null }, image: picture ? image(fetched) : null }
   }
-  const html = decodePage(fetched.bytes, fetched.contentType)
-  const metadata = await readMetadata(html, fetched.url)
-  return { ok: true, url: fetched.url, html, metadata, image: metadata.imageUrl ? image(await get(metadata.imageUrl, 'image/*', () => IMAGE_MAX)) : null }
+  return readHtml(decodePage(fetched.bytes, fetched.contentType), fetched.url)
+}
+
+/** What a page that is already here says about itself, with its picture. */
+export async function readHtml(html: string, url: string): Promise<ReadPage> {
+  const { letters, ...metadata } = await readMetadata(html, url)
+  return {
+    ok: true, url, html, empty: letters < LETTERS_MIN, metadata,
+    image: metadata.imageUrl ? image(await get(metadata.imageUrl, 'image/*', () => IMAGE_MAX)) : null,
+  }
 }

@@ -217,4 +217,22 @@ export const MIGRATIONS: Migration[] = [
     name: 'keepit_0012_smart_lists',
     sql: 'ALTER TABLE kp_lists ADD COLUMN query TEXT;',
   },
+  {
+    // Imported links wait to be read (jobs.ts, `import`): they count as read, so that the app does not keep asking, but
+    // have no `crawled_at`.
+    name: 'keepit_0013_import',
+    sql: "CREATE INDEX kp_links_waiting ON kp_links(bookmark_id) WHERE crawl_status = 'success' AND crawled_at IS NULL;",
+  },
+  {
+    // Pages opened in a browser (render.ts): how many each day (UTC), for the admin's limit.
+    name: 'keepit_0014_render',
+    sql: `CREATE TABLE kp_render_days (
+    day TEXT PRIMARY KEY,
+    used INTEGER NOT NULL
+  );
+  DROP TRIGGER kp_links_deleted;
+  CREATE TRIGGER kp_links_deleted AFTER DELETE ON kp_links BEGIN
+    DELETE FROM kp_jobs WHERE kind IN ('crawl', 'render') AND ref = OLD.bookmark_id;
+  END;`,
+  },
 ]
