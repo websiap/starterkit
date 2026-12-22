@@ -28,6 +28,8 @@ One name per concept, in code and in the UI.
 | `payment` | Pembayaran | Money received from a house, split over months |
 | `entry` | Catatan kas | One income or expense in the cash book |
 | arrears | Tunggakan | Unpaid dues up to the current month |
+| `opening_arrears` | Tunggakan awal | What a house owed before the app was used |
+| `billed_from` | Mulai ditagih | The first month a house is charged |
 | `void` | Batalkan | Cancel a payment or entry with a reason; nothing is deleted |
 | `closing` | Tutup bulan | Lock a month's entries and payments |
 | `proof` | Bukti transfer | A resident's photo waiting for the bendahara |

@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 0, step 4 (2026-12-23). The plan waits for the user's approval. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 0, step 4 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -14,14 +14,14 @@ Status: phase 0, step 4 (2026-12-23). The plan waits for the user's approval. Re
 
 ## Phases
 
-The app is usable for real dues after phase 4. Phases 5 to 7 can change order.
+The app is usable for real dues after phase 4. Phase 6 can move; phase 7 comes after phase 5, because a letter's signature image uses its file storage.
 
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-23).
 - [x] Screens reviewed as mockups in `spec-interactive.html`; no separate prototypes for now.
-- [ ] Create the plugin with empty pages for `/`, `/app`, and `/admin`; in `src/project/config.ts` disable `notes` and `home`, set `areas: 'combined'`, and turn public sign-up off in `src/project/settings.overrides.ts`.
+- [ ] Create the plugin with empty pages for `/`, `/app`, and `/admin`; in `src/project/config.ts` disable `notes` and `home`, set `areas: 'combined'`, and hide public sign-up (already off by default) in `src/project/settings.overrides.ts`.
 
 Exit: the app opens on BukuWarga's own pages, with no starter notes or home page.
 
@@ -29,45 +29,47 @@ Exit: the app opens on BukuWarga's own pages, with no starter notes or home page
 
 - [ ] Roles: `staff` table, `actorOf` and a rights table in `access.ts` (from `school-payment`: `access.ts`, `staff.ts`), role names in the account menu (`roleLabel` hook), the page where the admin gives roles.
 - [ ] An access test driven by one table of `Db` methods and roles, which fails when a method is missing from it. Every later phase adds its rows.
-- [ ] `audit` table and helper (from `school-payment` `audit.ts`), used by every later phase.
-- [ ] Houses and residents: migration, methods, phone normalization, unique codes, list with filters, form, archive, house page.
+- [ ] `audit` table with an `area` and helper (from `school-payment` `audit.ts`), used by every later phase. Each phase adds its actions to the TC-22 test.
+- [ ] Houses and residents: migration with `billed_from` and `house_statuses`, methods, phone normalization, unique codes seen only by the admin and the bendahara, list with filters, form, archive, house page.
 - [ ] Paste import with the starter's `PasteImport`; the whole list is saved in one write.
-- [ ] `.xlsx` import, read in the browser into the same preview. No branch has a reader: use `fflate` (as `installer` does) and read the first sheet only.
+- [ ] `.xlsx` import, read only in the browser into the same preview; nothing is uploaded. No branch has a reader: unzip with `fflate` (as `installer` does), loaded only when a file is picked, and read the first sheet with `DOMParser`. The optional columns for opening arrears come in phase 2.
 
-Exit: the admin gives roles, and a list of houses comes in from a spreadsheet. Tests: TC-01, TC-02, TC-03.
+Exit: the admin gives roles, and a list of houses comes in from a spreadsheet. Tests: TC-01, TC-02, TC-03, TC-29, the first rows of TC-22.
 
 ### 2. Dues and payments
 
-- [ ] Kinds of dues, rates, and exemptions: migration, methods, settings page.
-- [ ] `costOf(house, type, month)` as a pure function with its own tests, then arrears and month states read in bulk for 500 houses without one query per house.
+- [ ] Kinds of dues, rates, exemptions, and opening arrears (also in the import): migration, methods, settings page.
+- [ ] `costOf(house, type, month)` as a pure function with its own tests, then arrears and month states read in bulk for 500 houses without one query per house, kept in the Durable Object's memory by date and cleared on write.
+- [ ] A test fixture of 500 houses with 36 months of payments; measure the rows read by arrears, the grid, and one payment, and write the numbers in the log before building the screens.
 - [ ] Cash tables (`categories`, `entries`), because each payment makes an entry; the `counters` table and payment numbers (from `school-payment` `numbers.ts`).
-- [ ] Recording and voiding a payment in one `write(...)`, oldest months first, surplus ahead.
+- [ ] Recording and voiding a payment in one `write(...)`, opening arrears and oldest months first, surplus ahead.
 - [ ] The dues grid, with one-tap payment and "Urungkan".
 - [ ] The payment form and the receipt at `/kuitansi/:token`, with print styles (from `school-payment` `print.tsx`).
 
-Exit: the treasurer records, undoes, and prints payments. Tests: TC-04, TC-05, TC-06, TC-08, TC-24.
+Exit: the treasurer records, undoes, and prints payments. Tests: TC-04, TC-05, TC-06, TC-07 (without locked dates), TC-08, TC-24, TC-26, TC-27, TC-28, TC-30.
 
 ### 3. Cash book and reports
 
 - [ ] Entries: list, form, void, categories, opening balance, the negative balance warning (compare `bimbel` `cash.ts`).
-- [ ] Closing and reopening a month; entries and payments in a closed month are refused.
+- [ ] Closing and reopening a month; entries, payments, and voids are refused for every date up to the last closed month; the counts are stored.
 - [ ] Monthly report: page, WhatsApp text, print, XLSX (from `donations` `xlsx.ts`).
-- [ ] History page.
+- [ ] History page, filtered by the areas a role may see.
 
-Exit: a month can be reported and closed. Tests: TC-07, TC-09, TC-10, TC-11.
+Exit: a month can be reported and closed. Tests: TC-07 (locked dates), TC-09, TC-10, TC-11.
 
 ### 4. Billing and the resident link
 
 - [ ] Billing list, message template in the settings, `wa.me` links (from `school-payment` `wa.ts`), `billed_at`.
-- [ ] Public page `/w/:token`: cash summary, cached in the Durable Object's memory and briefly in the Worker, cleared by every write that changes it; `show_cash`; replacing the token; `noindex`.
-- [ ] House code: session cookie, attempt limits, the house's own page with dues and receipts, a new code.
+- [ ] Public page `/w/:token`: cash summary, cached in the Durable Object's memory and briefly in the Worker, keyed by local date and cleared by every write that changes it; `show_cash`; replacing the token; `noindex`.
+- [ ] House code: session cookie, attempt limits, the house's own page with dues and receipts, a new code, "Kirim kode via WA".
 - [ ] Estimate the rows read for a day of 10,000 link visits and write the number in the log.
+- [ ] Backup and restore with the plugin's tables: a restored copy gives the same balance and arrears, and sessions and attempts are left out.
 
 Exit: residents check the cash and their own dues from the group's link; the app is usable for real dues. Tests: TC-15, TC-16, TC-17, TC-23.
 
 ### 5. Transfer proof and photos
 
-- [ ] Private R2 bucket in `wrangler.jsonc`, upload and access-checked download routes, removal of photos nothing refers to (from `school-payment` `files.ts` and `donations` `media.ts`).
+- [ ] Private R2 bucket in `wrangler.jsonc`, upload and access-checked download routes, removal of photos nothing refers to, the note about photos the backup leaves out (`backupNote`) (from `school-payment` `files.ts` and `donations` `media.ts`).
 - [ ] Sending a proof from the house page: months, destination account, photo made smaller in the browser.
 - [ ] The treasurer's queue: approve, correct the split, reject.
 - [ ] Optional photo on a cash entry.
@@ -92,11 +94,11 @@ Exit: a letter goes from request to print, and a night's attendance is recorded.
 
 - [ ] Dashboard for each role.
 - [ ] First-run steps for the admin: community, opening balance, first dues, houses; each can be skipped.
-- [ ] Check the pages with 500 houses and three years of payments: grid, arrears, report, and link.
-- [ ] Backup and restore with the plugin's tables, and the note about photos the file leaves out (`backupNote`).
+- [ ] Check the finished pages in the browser with the 500-house fixture, and the rows the dashboard reads.
+- [ ] Restore a backup made with the tables of phases 5 to 7.
 - [ ] Browser check of every page at desktop width and 360 px, and of every print page.
 
-Exit: a new RT reaches its first recorded payment without help. Tests: TC-22, TC-25.
+Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (complete), TC-25.
 
 ### Last. Release
 
@@ -109,4 +111,5 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22, TC
 
 ## Progress log
 
-- 2026-12-23: project created; SPEC written, then approved with 14 decisions (user) (a23a6b6653); plan written.
+- 2026-12-23: project created; SPEC written, then approved with 14 decisions (user) (a23a6b6653); plan written (b5426d52c2).
+- 2026-12-23: review of SPEC and PLAN; decisions 15 to 26 and TC-26 to TC-30 added; the 500-house check moved to phase 2 and backup to phase 4.
