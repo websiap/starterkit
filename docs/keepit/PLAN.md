@@ -5,8 +5,8 @@ Checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun ru
 Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of `HANDOFF.md`. Before each item, check
 SPEC's "Reuse" table and the other branches.
 
-Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0 and
-1a done 2026-12-22; phase 1b is next.
+Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0, 1a, and
+1b done 2026-12-22; phase 2 is next.
 
 ## Phase 0: project
 
@@ -50,22 +50,23 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 
 ## Phase 1b: files, crawl, search
 
-- [ ] R2 binding `FILES` in `wrangler.jsonc`; `src/project/env.d.ts`
-- [ ] Assets: `POST /api/assets` (image/PDF, 20 MB, order in SPEC "Data"; a failed row write leaves no object),
+- [x] R2 binding `FILES` in `wrangler.jsonc`; `src/project/env.d.ts`
+- [x] Assets: `POST /api/assets` (image/PDF, 20 MB, order in SPEC "Data"; a failed row write leaves no object),
       `GET /api/assets/:id` (owner only, 404 otherwise); `createBookmark` type asset; orphan cleanup job
-- [ ] `users.deleteAccount` (password checked, admin refused) and `userDeleted`: everything under `<userId>/` in R2 gone
-- [ ] Crawl, basic: job on link create; fetch within limits, HTMLRewriter metadata, banner image to R2; `crawlStatus`
+- [x] `users.deleteAccount` (password checked, admin refused) and `userDeleted`: everything under `<userId>/` in R2 gone
+- [x] Crawl, basic: job on link create, on a changed URL, and on `recrawlBookmark`; fetch within limits, HTMLRewriter metadata, banner image to R2; `crawlStatus`
       always ends in `success` or `failure`; tests with a stubbed fetch (timeout, retries used up). Links saved in 1a get
       a job
-- [ ] FTS table `kp_search`: its migration fills it from the bookmarks saved in 1a; then kept in step in each write
-- [ ] Search: query-language parser (own tests from the reference's cases), `searchBookmarks` with FTS and offset cursor
-- [ ] Ownership tests for assets and search
-- [ ] Manual pass with the app: an image, a PDF, a crawled link with its banner, search, delete a member account
+- [x] FTS table `kp_search`: its migration fills it from the bookmarks saved in 1a; then kept in step in each write
+- [x] Search: query-language parser (own tests from the reference's cases), `searchBookmarks` with FTS and offset cursor
+- [x] Ownership tests for assets and search
+- [x] Note on the admin Backup page (`backupNote`): files in R2 are not in the backup
+- [x] Manual pass with the app: an image, a PDF, a crawled link with its banner, search, delete a member account
 
 ## Phase 2: reading
 
 - [ ] Reader view: choose the extractor (SPEC open question; measure bundle), sanitize, `htmlContent` with
-      `includeContent` (1 MB limit); `recrawlBookmark`
+      `includeContent` (1 MB limit)
 - [ ] `getReadingProgress`, `updateReadingProgress`
 - [ ] Highlights: `getForBookmark`, `getAll` (cursor), `create`, `update`, `delete`
 - [ ] Smart lists (query stored, bookmarks resolved through the parser; validation: no free text)
@@ -116,3 +117,8 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
   changed later), `searchBookmarks` answers "not configured" until then. Worker size: 313 KiB gzip.
 - 2026-12-22: Phase 1a finished: the user tried the Karakeep app on an Android phone against the built Worker
   (`vite preview` over Tailscale) and reported no errors.
+- 2026-12-22: Phase 1b finished: the user tried it with the app on an Android phone and reported no
+  errors. Tried before on a local server: an image and a PDF, nine public
+  addresses (articles, a video page, a picture, a PDF, a missing page), search. Changes to the plan: a trigger on
+  `kp_assets` queues the deletion of R2 objects, `recrawlBookmark` moved here from phase 2, `is:broken` finds links that
+  could not be read. Worker size: 325 KiB gzip.

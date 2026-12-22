@@ -1,8 +1,6 @@
-import { env } from 'cloudflare:workers'
-import { runInDurableObject } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
 import { call } from '../../../tests/helpers'
-import { failure, twoUsers } from './testing'
+import { failure, fileKeys, inDb, jobList, runJobs, twoUsers, uploadFile, PNG } from './testing'
 
 const NOT_FOUND = { code: 'NOT_FOUND', message: 'Bookmark not found' }
 const day = (n: number) => new Date(Date.UTC(2026, 0, n))
@@ -17,7 +15,7 @@ describe('bookmarks', () => {
       taggingStatus: null, summarizationStatus: null, embeddingStatus: null, note: 'later', summary: null, source: 'mobile', userId: String(userId), tags: [], assets: [],
       content: {
         type: 'link', url: 'https://example.com/a', title: 'https://example.com/a', description: null, imageUrl: null, imageAssetId: null, screenshotAssetId: null,
-        favicon: null, htmlContent: null, crawledAt: null, crawlStatus: 'success', author: null, publisher: null, datePublished: null, dateModified: null,
+        favicon: null, htmlContent: null, crawledAt: null, crawlStatus: 'pending', author: null, publisher: null, datePublished: null, dateModified: null,
       },
     })
     expect(await app.bookmarks.getBookmark.query({ bookmarkId: saved.id, includeContent: true })).toEqual(saved)
@@ -53,7 +51,7 @@ describe('bookmarks', () => {
     for (const input of [
       { type: 'link', url: 'javascript:alert(1)' }, { type: 'link', url: 'example.com' }, { type: 'link' },
       { type: 'text', text: 'x'.repeat(100_001) }, { type: 'text', text: 'a', title: 'x'.repeat(1001) }, { type: 'text', text: 'a', note: 'x'.repeat(50_001) },
-      { type: 'text', text: 'a', createdAt: 'yesterday' }, { type: 'asset', assetType: 'image', assetId: 'x' }, { type: 'other' },
+      { type: 'text', text: 'a', createdAt: 'yesterday' }, { type: 'asset', assetType: 'video', assetId: 'x' }, { type: 'asset', assetType: 'image' }, { type: 'other' },
     ]) expect(await create(input), JSON.stringify(input).slice(0, 60)).toMatchObject({ code: 'BAD_REQUEST' })
     expect((await app.bookmarks.getBookmarks.query({})).bookmarks).toEqual([])
   })
@@ -119,7 +117,7 @@ describe('bookmarks', () => {
     for (const attempt of [
       () => other.bookmarks.getBookmark.query({ bookmarkId }), () => other.bookmarks.updateBookmark.mutate({ bookmarkId, title: 'x' }),
       () => other.bookmarks.deleteBookmark.mutate({ bookmarkId }), () => other.bookmarks.updateTags.mutate({ bookmarkId, attach: [{ tagName: 'x' }], detach: [] }),
-      () => other.bookmarks.getReadingProgress.query({ bookmarkId }), () => other.bookmarks.preserveVideo.mutate({ bookmarkId }), () => other.bookmarks.preserveOfflineCopy.mutate({ bookmarkId }),
+      () => other.bookmarks.getReadingProgress.query({ bookmarkId }), () => other.bookmarks.preserveVideo.mutate({ bookmarkId }), () => other.bookmarks.recrawlBookmark.mutate({ bookmarkId }), () => other.bookmarks.preserveOfflineCopy.mutate({ bookmarkId }),
       () => other.highlights.getForBookmark.query({ bookmarkId }), () => other.lists.getListsOfBookmark.query({ bookmarkId }), () => other.lists.addToList.mutate({ listId: list.id, bookmarkId }),
     ]) expect(await failure(attempt())).toEqual(NOT_FOUND)
     expect((await other.bookmarks.getBookmarks.query({})).bookmarks).toEqual([])
@@ -129,7 +127,8 @@ describe('bookmarks', () => {
   })
 
   it('leaves nothing behind when the account is deleted', async () => {
-    const { other, otherId, adminCookie } = await twoUsers()
+    const { other, otherId, otherKey, adminCookie } = await twoUsers()
+    const searchTables = ['config', 'content', 'data', 'docsize', 'idx'].map(name => `kp_search_${name}`)
     const { id: bookmarkId } = await other.bookmarks.createBookmark.mutate({ type: 'link', url: 'https://example.com' })
     await other.bookmarks.createBookmark.mutate({ type: 'text', text: 'a' })
     await other.bookmarks.updateTags.mutate({ bookmarkId, attach: [{ tagName: 'x' }], detach: [] })
@@ -137,13 +136,19 @@ describe('bookmarks', () => {
     await other.lists.create.mutate({ name: 'Child', icon: '📌', parentId: list.id })
     await other.lists.addToList.mutate({ listId: list.id, bookmarkId })
     await other.users.updateSettings.mutate({ timezone: 'Asia/Jakarta' })
-    const counts = () => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, { storage: { sql } }) => {
-      const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'kp\\_%' ESCAPE '\\'").toArray()
+    const { assetId } = await uploadFile(otherKey, PNG)
+    await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })
+    const counts = () => inDb(sql => {
+      const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'kp\\_%' ESCAPE '\\'").toArray().filter(({ name }) => !searchTables.includes(name))
       return Object.fromEntries(tables.map(({ name }) => [name, sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${name}`).one().n]))
     })
     const before = await counts()
     expect(Object.values(before).every(count => count > 0), JSON.stringify(before)).toBe(true)
     expect((await call(`/api/admin/users/${otherId}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+    expect(await fileKeys()).toEqual([])
+    // What is left to do is about files that are gone already.
+    expect((await jobList()).map(job => job.kind)).toEqual(['delete_object'])
+    await runJobs()
     // The admin's own key stays.
     expect(await counts()).toEqual({ ...Object.fromEntries(Object.keys(before).map(name => [name, 0])), kp_api_keys: 1 })
   })

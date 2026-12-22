@@ -1,9 +1,12 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import * as assets from './assets'
 import * as bookmarks from './bookmarks'
-import type { BookmarkQuery, BookmarkUpdate, ListUpdate, NewBookmark, NewList, TagChanges, TagQuery, UserSettings } from './contract'
+import type { BookmarkQuery, BookmarkUpdate, ListUpdate, NewBookmark, NewList, SearchQuery, StoredFile, TagChanges, TagQuery, UserSettings } from './contract'
+import { runAlarm, scheduleAlarm } from './jobs'
 import * as keys from './keys'
 import * as lists from './lists'
 import { MIGRATIONS } from './schema'
+import { searchBookmarks } from './search'
 import * as tags from './tags'
 import * as users from './users'
 
@@ -28,6 +31,7 @@ const plugin = definePlugin({
     keepitSettings: read(({ sql }: RpcContext, userId: number) => users.getSettings(sql, userId)),
     keepitUpdateSettings: write(({ sql }: RpcContext, userId: number, changes: Partial<UserSettings>) => users.updateSettings(sql, userId, changes)),
     keepitStats: read(({ sql }: RpcContext, userId: number) => users.getStats(sql, userId)),
+    keepitDeleteAccount: write(({ storage, env }: RpcContext, userId: number, password: string, clientKey: string) => users.deleteAccount(storage, env.AUTH_PEPPER, userId, password, clientKey)),
 
     keepitCreateBookmark: write(({ sql }: RpcContext, userId: number, input: NewBookmark) => bookmarks.createBookmark(sql, userId, input)),
     keepitGetBookmark: read(({ sql }: RpcContext, userId: number, id: string) => bookmarks.getBookmark(sql, userId, id)),
@@ -35,6 +39,12 @@ const plugin = definePlugin({
     keepitUpdateBookmark: write(({ sql }: RpcContext, userId: number, input: BookmarkUpdate) => bookmarks.updateBookmark(sql, userId, input)),
     keepitDeleteBookmark: write(({ sql }: RpcContext, userId: number, id: string) => bookmarks.deleteBookmark(sql, userId, id)),
     keepitUpdateBookmarkTags: write(({ sql }: RpcContext, userId: number, input: TagChanges) => tags.updateBookmarkTags(sql, userId, input)),
+
+    keepitRecrawlBookmark: write(({ sql }: RpcContext, userId: number, id: string) => bookmarks.recrawlBookmark(sql, userId, id)),
+    keepitSearchBookmarks: read(({ sql }: RpcContext, userId: number, query: SearchQuery) => searchBookmarks(sql, userId, query)),
+
+    keepitCreateAsset: write(({ sql }: RpcContext, userId: number, file: StoredFile & { id: string }) => assets.createAsset(sql, userId, file)),
+    keepitGetAsset: read(({ sql }: RpcContext, userId: number, id: string) => assets.getAsset(sql, userId, id)),
 
     keepitListTags: read(({ sql }: RpcContext, userId: number, query: TagQuery) => tags.listTags(sql, userId, query)),
     keepitGetTag: read(({ sql }: RpcContext, userId: number, id: string) => tags.getTag(sql, userId, id)),
@@ -52,7 +62,14 @@ const plugin = definePlugin({
     keepitListsOfBookmark: read(({ sql }: RpcContext, userId: number, bookmarkId: string) => lists.listsOfBookmark(sql, userId, bookmarkId)),
     keepitListSizes: read(({ sql }: RpcContext, userId: number) => lists.listSizes(sql, userId)),
   },
-  afterWrite: ({ sql }) => users.forgetStats(sql),
+  // The alarm is not part of the database: a restored one, or one a migration gave jobs, has none yet.
+  init: ({ storage }) => scheduleAlarm(storage),
+  afterWrite: ({ sql, storage }) => {
+    users.forgetStats(sql)
+    scheduleAlarm(storage)
+  },
+  alarm: runAlarm,
+  userDeleted: (env, userId) => assets.deleteUserFiles(env.FILES, userId),
 })
 export default plugin
 

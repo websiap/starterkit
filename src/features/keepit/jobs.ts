@@ -1,0 +1,96 @@
+// Background work through `kp_jobs` (docs/keepit/SPEC.md, "Background work"). A write adds a job in the same block as its
+// change; `scheduleAlarm` points the Durable Object's alarm at the earliest one; `runAlarm` does what is due. The network
+// is called between locked steps, never inside one. Runs inside the Durable Object.
+//
+// - `crawl`, ref: bookmark id. Reads a link's page (crawl.ts).
+// - `delete_object`, ref: R2 key. Queued by the trigger on `kp_assets`.
+// - `orphan`, ref: asset id. Deletes an upload that no bookmark took within a day.
+import type { RpcContext } from '@/server/plugin'
+import { crawl, giveUp } from './crawl'
+
+type Kind = 'crawl' | 'delete_object' | 'orphan'
+
+/** Adds a job, or starts it over. */
+export function queueJob(sql: SqlStorage, kind: Kind, ref: string, runAt: number) {
+  sql.exec('INSERT INTO kp_jobs (kind, ref, run_at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET run_at = excluded.run_at, attempts = 0', kind, ref, runAt)
+}
+
+// The time last set, per storage: saves a storage call on every write that moved nothing.
+const alarms = new WeakMap<DurableObjectStorage, number | null>()
+
+/** Points the alarm at the earliest job, or clears it. */
+export function scheduleAlarm(storage: DurableObjectStorage) {
+  const next = storage.sql.exec<{ at: number | null }>('SELECT min(run_at) AS at FROM kp_jobs').one().at
+  if (alarms.has(storage) && alarms.get(storage) === next) return
+  alarms.set(storage, next)
+  if (next === null) void storage.deleteAlarm()
+  else void storage.setAlarm(Math.max(next, Date.now()))
+}
+
+/** Pages read at once: with redirects and the image, three stay under the free plan's 50 subrequests per invocation. */
+const CRAWLS = 3
+/** How often a page is tried, and the wait after each try. Short: the app keeps asking while a link is pending. */
+const CRAWL_TRIES = 3
+const CRAWL_RETRY_MS = [10_000, 60_000]
+/** A started crawl comes back after this if the object died meanwhile. Longer than a crawl can take. */
+const LEASE_MS = 90_000
+const MINUTE = 60_000
+
+type Job = { ref: string; attempts: number }
+const due = (sql: SqlStorage, kind: Kind, limit: number) =>
+  sql.exec<Job>('SELECT ref, attempts FROM kp_jobs WHERE kind = ? AND run_at <= ? ORDER BY run_at, ref LIMIT ?', kind, Date.now(), limit).toArray()
+const done = (sql: SqlStorage, kind: Kind, refs: string[]) =>
+  sql.exec('DELETE FROM kp_jobs WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))', kind, JSON.stringify(refs))
+
+async function deleteObjects(ctx: RpcContext) {
+  // R2 deletes at most 1000 keys at once.
+  const jobs = due(ctx.sql, 'delete_object', 1000)
+  if (!jobs.length) return
+  const keys = jobs.map(job => job.ref)
+  try {
+    await ctx.env.FILES.delete(keys)
+  } catch (error) {
+    console.error('Deleting files failed', error)
+    // Never given up: a file nobody can reach any more must go.
+    await ctx.write(() => ctx.sql.exec(`UPDATE kp_jobs SET run_at = ? + min(1 << min(attempts, 10), 1440) * ${MINUTE}, attempts = attempts + 1
+      WHERE kind = 'delete_object' AND ref IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(keys)))
+    return
+  }
+  await ctx.write(() => done(ctx.sql, 'delete_object', keys))
+}
+
+/** Always takes the lock, also with nothing to drop: as the first step it makes the whole alarm wait for a running backup. */
+async function dropOrphans(ctx: RpcContext) {
+  await ctx.write(() => {
+    const ids = due(ctx.sql, 'orphan', 500).map(job => job.ref)
+    if (!ids.length) return
+    ctx.sql.exec('DELETE FROM kp_assets WHERE bookmark_id IS NULL AND id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))
+    done(ctx.sql, 'orphan', ids)
+  })
+}
+
+async function crawlDue(ctx: RpcContext) {
+  if (!due(ctx.sql, 'crawl', 1).length) return
+  // Counted before the page is read, so one that kills the object is not tried forever.
+  const jobs = await ctx.write(() => due(ctx.sql, 'crawl', CRAWLS).filter(({ ref, attempts }) => {
+    if (attempts < CRAWL_TRIES) {
+      ctx.sql.exec("UPDATE kp_jobs SET attempts = attempts + 1, run_at = ? WHERE kind = 'crawl' AND ref = ?", Date.now() + LEASE_MS, ref)
+      return true
+    }
+    giveUp(ctx.sql, ref)
+    return false
+  }))
+  const results = await Promise.allSettled(jobs.map(({ ref, attempts }) => crawl(ctx, ref, CRAWL_RETRY_MS[attempts] ?? null)))
+  for (const result of results) if (result.status === 'rejected') console.error('Reading a page failed', result.reason)
+}
+
+/** The Durable Object's alarm. What is left, or came meanwhile, gets the next one. */
+export async function runAlarm(ctx: RpcContext) {
+  alarms.delete(ctx.storage)
+  try {
+    await dropOrphans(ctx)
+    await Promise.all([deleteObjects(ctx), crawlDue(ctx)])
+  } finally {
+    scheduleAlarm(ctx.storage)
+  }
+}

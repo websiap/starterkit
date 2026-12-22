@@ -12,7 +12,8 @@ address into the Karakeep app (iOS/Android) and uses it as their server. Later t
 - What we take from it is the **protocol**: procedure names, input and output shapes, error codes, and behaviour the app
   depends on. We read its sources as a reference and write our own code from this spec.
 - Reference snapshot: `~/.opensrc/repos/github.com/karakeep-app/karakeep/main` on the author's machine (fetched
-  2026-12-06 with `opensrc path karakeep-app/karakeep`; mobile app version 1.16.0, `apps/mobile/app.config.js`). Useful
+  2026-12-06 with `opensrc path karakeep-app/karakeep`; mobile app version 1.16.0, `apps/mobile/app.config.js`; 1.17.0
+  compared since, see COMPAT.md). Useful
   files: `packages/trpc/routers/*.ts` (procedures), `packages/shared/types/*.ts` (shapes),
   `packages/shared/searchQueryParser.ts` (search language), `packages/shared-react/providers/trpc-provider.tsx` (client
   link), `apps/mobile/lib/*` (what the app calls), `packages/api/routes/assets.ts` (uploads).
@@ -48,8 +49,8 @@ address into the Karakeep app (iOS/Android) and uses it as their server. Later t
   - `GET /api/health` → `{ status: "ok", message }` (public).
   - `GET /api/version` → the starter's existing answer already has `version` (the app shows it). Nothing to add.
   - `POST /api/assets` (multipart, field `file` or `image`, Bearer) → `{ assetId, contentType, size, fileName }`.
-  - `GET /api/assets/:id` (Bearer) → the bytes, with `Content-Type`, `Content-Length`, range support for video/PDF
-    later.
+  - `GET /api/assets/:id` (Bearer, owner only) → the bytes, with `Content-Type`, `Content-Length`, and `Range`; sent with
+    `nosniff` and a `sandbox` CSP.
 
 ### Starter paths and checks
 
@@ -75,8 +76,8 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 | `apiKeys` | `exchange`, `validate`, `revoke` | 1 |
 | `users` | `whoami` | 0 |
 | `users` | `settings`, `updateSettings`, `stats`, `deleteAccount` | 1 (the Lists tab reads `stats`) |
-| `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags` | 1 (`searchBookmarks` stub until 1b) |
-| `bookmarks` | `recrawlBookmark`, `getReadingProgress`, `updateReadingProgress` | 2 (`getReadingProgress` stub in 1) |
+| `bookmarks` | `createBookmark`, `updateBookmark`, `deleteBookmark`, `getBookmark`, `getBookmarks`, `searchBookmarks`, `updateTags`, `recrawlBookmark` | 1 |
+| `bookmarks` | `getReadingProgress`, `updateReadingProgress` | 2 (`getReadingProgress` stub in 1) |
 | `bookmarks` | `summarizeBookmark` | 4 |
 | `bookmarks` | `preserveOfflineCopy`, `preserveVideo` | answer `BAD_REQUEST` ("not supported on this server"); the app hides video through `clientConfig` |
 | `tags` | `list`, `get`, `create`, `update`, `delete` | 1 |
@@ -90,8 +91,7 @@ Anything else the app might call answers `NOT_FOUND` (tRPC's default for an unkn
 right shape (after the usual key and ownership checks), never `NOT_FOUND`: `getPendingInvitations` → `[]`;
 `getCollaborators` → `{ collaborators: [], owner }`; `getForBookmark` → `{ highlights: [] }`; `getAll` →
 `{ highlights: [], nextCursor: null }`; `getReadingProgress` → its three fields (`readingProgressOffset`, `...Anchor`,
-`...Percent`) `null`; `prompts.list` → `[]`. One stub is an error: until 1b `searchBookmarks` answers "Search is not
-configured on this server", because the app looks for "not configured" and then shows its own notice.
+`...Percent`) `null`; `prompts.list` → `[]`.
 
 Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
 
@@ -109,7 +109,8 @@ Shapes (from `packages/shared/types`, rewritten by us in `contract.ts`):
   createdAt, source`. Output: the bookmark plus `alreadyExists`. URLs: http(s) only. Saving a link the user already has
   makes no second bookmark: the first one moves to the top, leaves the archive, and takes only the fields that were sent.
   From the sources `import` and `rss` it stays as it is. A link without a title of its own shows its URL as
-  `content.title` until it is crawled.
+  `content.title` until it is crawled. A new URL in `updateBookmark` drops what was read from the old page and reads
+  the new one.
 - **getBookmarks**: filters `archived, favourited, tagId, listId, limit (≤100, default 20), cursor {createdAt, id},
   sortOrder asc|desc, includeContent` → `{ bookmarks, nextCursor }`.
 - **searchBookmarks**: `text, limit, cursor {ver:1, offset}, sortOrder (relevance default), searchMode` →
@@ -138,7 +139,16 @@ inlist|link|text|media|broken`, `has:notes|highlights`, `#tag`/`tag:`, `list:`, 
 `before:`, `age:`, `feed:`, negation with `-` or `!`, `and`/`or` and parentheses. An unknown qualifier value is plain
 text. We write our own parser to the same
 behaviour; `searchQueryParser.test.ts` in the reference lists the cases to match (we write our own tests from them).
-Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match nothing until feeds and link checks exist.
+Free text goes to FTS5; qualifiers become SQL.
+
+- A query that is still being typed is never an error: what does not parse is plain text. A query holds at most 30
+  qualifiers (SQLite in a Durable Object takes 100 parameters).
+- Every word must be there, each as the start of a word ("kop" finds "kopi"); a quoted phrase as it stands. Words are
+  joined whatever stands between them: `and`/`or` combine qualifiers only, left to right, without precedence.
+- Relevance weighs title, tags, address, and the rest (note, summary, text, description, author, publisher) 10, 5, 2, 1.
+- `is:broken` finds links whose page could not be read; `-is:broken` those that were read. `-url:` finds only bookmarks
+  that have another address. `feed:` and `has:highlights` match nothing yet.
+- `-list:` with a name the user has no list for matches everything (the reference matches nothing).
 
 ## Accounts and API keys
 
@@ -156,7 +166,8 @@ Free text goes to FTS5; qualifiers become SQL. `feed:` and `is:broken` match not
   limited per IP.
 - `apiKeys.revoke({ id })` over tRPC revokes only the key that makes the call (the app does this on sign-out); any other
   id answers `FORBIDDEN`. The "Kunci API" page, with a session, revokes any key of the user.
-- `users.deleteAccount({ password })` checks the password (same attempt limit as login), deletes the account, then its R2
+- `users.deleteAccount({ password })` checks the password (same attempt limit as login; a wrong one answers `UNAUTHORIZED`
+  with the message "Wrong password.", since the bare message would sign the app out), deletes the account, then its R2
   objects. An admin is refused with `FORBIDDEN`, like the starter, which does not let admins delete themselves.
 - Our web UI gets a page "Kunci API" (list, create, revoke) so a user can also paste a key in the app.
 
@@ -179,15 +190,17 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 | `kp_list_members`, `kp_list_invites` | phase 3 |
 | `kp_highlights`, `kp_reading_progress` | phase 2 |
 | `kp_prompts`, `kp_user_settings` | per user |
-| `kp_search` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write. Arrives in 1b; its migration fills it from the bookmarks already there |
-| `kp_jobs` | background work: crawl, tag, summarize, embed, delete R2 objects |
+| `kp_search`, `kp_search_docs` | FTS5 (`tokenize = 'unicode61 remove_diacritics 2'`), own text (no `content=`), kept in step in the same write; the second table gives each bookmark the number FTS5 needs, which survives a restored backup |
+| `kp_jobs` | background work: `kind`, `ref`, when to run, attempts. Kinds: `crawl`, `delete_object`, `orphan`; later tag, summarize, embed |
 | `kp_rate` | rowless: rate limits per user and per IP |
 
 - Asset bytes live in **R2** (binding `FILES`), under `<userId>/<assetId>`. Upload order, in the Worker: check the key,
   type, and size; put the object; write the row through an RPC method; if that write fails, delete the object. R2 is
-  never called inside `write(...)`. An asset not attached to a bookmark within 24 hours is deleted by a job. Deleting a
-  bookmark queues the deletion of its R2 objects. Deleting an account deletes everything under `<userId>/` (its rows are
+  never called inside `write(...)`. The type comes from the file's first bytes (JPEG, PNG, GIF, WebP, PDF), never from what the
+  sender says. An asset not attached to a bookmark within 24 hours is deleted by a job. A trigger on `kp_assets` queues
+  the deletion of the R2 object of every row that goes, however it goes. Deleting an account deletes everything under `<userId>/` (its rows are
   gone by then): the `userDeleted` hook when an admin does it, the same function when the user does.
+- The starter's backup does not hold the R2 files; a note on the admin Backup page says so.
 - Limits: upload 20 MB (images and PDFs only in phase 1), text 100 000 chars, note 50 000, title 1 000. Parsing a
   multipart body holds it in the Worker's 128 MB of memory; raise the upload limit only after measuring.
 - `htmlContent` is stored up to 1 MB (UTF-8, after sanitizing), because a SQLite row in a Durable Object holds 2 MB at
@@ -195,13 +208,21 @@ except through list collaboration (phase 3). IDs are random strings (22 base62 c
 
 ## Background work
 
-- All of it goes through `kp_jobs` and the Durable Object `alarm` (the plugin owns it), with `steps(...)` methods: the
-  network call happens between locked writes, never inside `write(...)`.
-- **Crawl** (phase 1 basic, phase 2 reader): fetch the URL (redirect limit, size limit, timeout, http(s) only, refuse
+- All of it goes through `kp_jobs` and the Durable Object `alarm` (the plugin owns it), set to the earliest job after every
+  write: the network call happens between locked steps (`ctx.write`), never inside one. The deletion of R2 objects is
+  repeated until it works, at most a day apart.
+- **Crawl** (phase 1 basic, phase 2 reader): for a new link, a changed URL, and `recrawlBookmark`. Fetch the URL (redirect limit, size limit, timeout, http(s) only, refuse
   private addresses), read metadata with HTMLRewriter (title, description, `og:image`, favicon, author, publisher,
   dates), store the banner image in R2. Phase 2 adds the reader view (`htmlContent`): Readability-like extraction if the
   bundle stays under the release's 3 MB check, else our own HTMLRewriter extraction; the HTML is sanitized before it is
   stored. `crawlStatus` pending → success|failure.
+  - Limits: 10 seconds in all, 5 redirects (the address is checked at each), HTML 2 MB, image 5 MB, three links at once
+    (the free plan allows 50 subrequests per invocation).
+  - Network trouble, 408, 429, and 5xx are tried again after 10 and 60 seconds; other 4xx fail at once. The waits are
+    short because the app keeps asking while a link is pending.
+  - A link to a picture uses it as its preview; a link to a PDF gets its file name as title. When the preview cannot be
+    stored, its address is used. A title of the user's own is never replaced.
+  - A result is dropped when the bookmark is gone or has another URL by then.
 - **Rendering fallback** (phase 2, off by default): some pages need JavaScript or refuse a plain fetch. An admin setting
   picks who renders them: `off`, `camofox`, or `cloudflare`. The plain fetch always goes first; the renderer runs only
   when that fails or finds no readable text, once per crawl. It returns the page's HTML, which then takes the same path

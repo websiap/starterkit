@@ -3,6 +3,7 @@ import type { Tag, TagChanges, TagPage, TagQuery, TagRef, TagWithCounts } from '
 import { ownsBookmark } from './bookmarks'
 import { notFound, type Failure } from './failure'
 import { newId } from './ids'
+import { indexBookmark } from './search-index'
 
 const TAKEN: Failure = { error: 'BAD_REQUEST', message: 'A tag with this name already exists.' }
 
@@ -32,6 +33,8 @@ export function listTags(sql: SqlStorage, userId: number, { nameContains = '', i
   return { tags: rows.slice(0, limit).map(present), nextCursor: more ? { page: page + 1 } : null }
 }
 
+const taggedWith = (sql: SqlStorage, id: string) => sql.exec<{ id: string }>('SELECT bookmark_id AS id FROM kp_bookmark_tags WHERE tag_id = ?', id).toArray().map(row => row.id)
+
 export function getTag(sql: SqlStorage, userId: number, id: string): TagWithCounts | Failure {
   const row = sql.exec<Counted>(`${COUNTS} WHERE t.id = ? AND t.user_id = ? GROUP BY t.id`, id, userId).toArray()[0]
   return row ? present(row) : notFound('Tag')
@@ -48,11 +51,15 @@ export function updateTag(sql: SqlStorage, userId: number, id: string, name?: st
   if (name === undefined || name === tag.name) return tag
   if (byName(sql, userId, name)) return TAKEN
   sql.exec('UPDATE kp_tags SET name = ? WHERE id = ?', name, id)
+  for (const bookmarkId of taggedWith(sql, id)) indexBookmark(sql, bookmarkId)
   return { id, name }
 }
 
 export function deleteTag(sql: SqlStorage, userId: number, id: string): null | Failure {
-  return sql.exec('DELETE FROM kp_tags WHERE id = ? AND user_id = ? RETURNING id', id, userId).toArray().length ? null : notFound('Tag')
+  const bookmarkIds = taggedWith(sql, id)
+  if (!sql.exec('DELETE FROM kp_tags WHERE id = ? AND user_id = ? RETURNING id', id, userId).toArray().length) return notFound('Tag')
+  for (const bookmarkId of bookmarkIds) indexBookmark(sql, bookmarkId)
+  return null
 }
 
 /**
@@ -83,6 +90,9 @@ export function updateBookmarkTags(sql: SqlStorage, userId: number, { bookmarkId
     attached.add(id)
     changes += sql.exec('INSERT INTO kp_bookmark_tags (bookmark_id, tag_id, attached_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING tag_id', bookmarkId, id, ref.attachedBy).toArray().length
   }
-  if (changes) sql.exec('UPDATE kp_bookmarks SET modified_at = ? WHERE id = ?', new Date().toISOString(), bookmarkId)
+  if (changes) {
+    sql.exec('UPDATE kp_bookmarks SET modified_at = ? WHERE id = ?', new Date().toISOString(), bookmarkId)
+    indexBookmark(sql, bookmarkId)
+  }
   return { attached: [...attached], detached: [...detached] }
 }

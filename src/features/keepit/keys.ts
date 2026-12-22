@@ -31,7 +31,12 @@ export async function createApiKey(sql: SqlStorage, pepper: string, userId: numb
 
 /** What the starter's login allows per account name in its window (`MAX_NAME_ATTEMPTS` in auth/server.ts). */
 const MAX_NAME_ATTEMPTS = 50
-const TOO_MANY: Failure = { error: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Try again later.' }
+/** The web login's own counters, so the app gives nobody extra guesses. */
+export const attemptKeys = (clientKey: string, email: string): { keys: string[]; limits: (string | [key: string, max: number])[] } => {
+  const keys = [`client:${clientKey}`, `email:${email}`] as const
+  return { keys: [...keys], limits: [keys[0], [keys[1], MAX_NAME_ATTEMPTS]] }
+}
+export const TOO_MANY: Failure = { error: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Try again later.' }
 const UNAUTHORIZED: Failure = { error: 'UNAUTHORIZED' }
 
 /**
@@ -42,8 +47,8 @@ export async function exchangeKey(storage: DurableObjectStorage, pepper: string,
   const { sql } = storage
   const email = loginValue(input.email)
   if (!email || !input.password || input.password.length > 128) return UNAUTHORIZED
-  const attempts = [`client:${clientKey}`, `email:${email}`]
-  if (storage.transactionSync(() => reserveAttemptKeys(sql, [attempts[0]!, [attempts[1]!, MAX_NAME_ATTEMPTS]]))) return TOO_MANY
+  const attempts = attemptKeys(clientKey, email)
+  if (storage.transactionSync(() => reserveAttemptKeys(sql, attempts.limits))) return TOO_MANY
   const id = sql.exec<{ id: number }>('SELECT id FROM users WHERE email = ?', email).toArray()[0]?.id
   const before = id === undefined ? null : activeAccount(sql, id)
   // Without an account the empty hash still costs a full derivation, so the time taken does not tell who has one.
@@ -52,7 +57,7 @@ export async function exchangeKey(storage: DurableObjectStorage, pepper: string,
   const account = id === undefined ? null : activeAccount(sql, id)
   if (!ok || !before || account?.passwordHash !== before.passwordHash) return UNAUTHORIZED
   if (account.user.role !== 'admin' && getSetting(sql, 'auth.loginMode') === 'google-only') return UNAUTHORIZED
-  clearAttemptKeys(sql, attempts)
+  clearAttemptKeys(sql, attempts.keys)
   if (account.user.must_change_password) return { error: 'FORBIDDEN', message: 'Change your password on the website first, then sign in here.' }
   return createApiKey(sql, pepper, account.user.id, input.name)
 }

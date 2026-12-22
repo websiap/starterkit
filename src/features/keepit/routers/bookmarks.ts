@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server'
 import { database } from '@/server/db'
-import { parseBookmarkId, parseBookmarkQuery, parseBookmarkUpdate, parseNewBookmark, parseTagChanges } from '../contract'
+import { parseBookmarkId, parseBookmarkQuery, parseBookmarkUpdate, parseNewBookmark, parseSearch, parseTagChanges } from '../contract'
 import { authed, ok, router } from '../trpc'
 
 /** For procedures about a bookmark that do nothing yet: it must exist and be the caller's all the same. */
@@ -18,8 +18,10 @@ export const bookmarks = router({
   deleteBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitDeleteBookmark(ctx.user.id, input.bookmarkId)) }),
   updateTags: authed.input(parseTagChanges).mutation(async ({ ctx, input }) => ok(await database(ctx.env).keepitUpdateBookmarkTags(ctx.user.id, input))),
 
-  // Phase 1b. The app looks for "not configured" in the message and then says so instead of showing an error.
-  searchBookmarks: authed.query((): void => { throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Search is not configured on this server' }) }),
+  searchBookmarks: authed.input(parseSearch).query(({ ctx, input }) => database(ctx.env).keepitSearchBookmarks(ctx.user.id, input)),
+  // The app may also ask for an archive or a PDF of the page; this server makes neither.
+  recrawlBookmark: authed.input(parseBookmarkId).mutation(async ({ ctx, input }) => { ok(await database(ctx.env).keepitRecrawlBookmark(ctx.user.id, input.bookmarkId)) }),
+
   // Phase 2.
   getReadingProgress: ownBookmark.query(() => ({ readingProgressOffset: null, readingProgressAnchor: null, readingProgressPercent: null })),
   // Never (SPEC "Decisions").

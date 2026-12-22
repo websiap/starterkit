@@ -2,6 +2,8 @@
 // what the app sent and throws an Error when it is not valid: tRPC answers BAD_REQUEST with its message. Also imported
 // by our web pages, so this file stays free of server code.
 
+import { countFilters, parseQuery, type Condition } from './query'
+
 // ---- API keys
 
 /** A new API key, with its secret: the only time it is shown. */
@@ -89,7 +91,7 @@ const URL_MAX = 8000
 /** Descriptions, summaries, authors: the app sets no limit; a row must stay small. */
 const FIELD_MAX = 50_000
 
-const SOURCES = ['api', 'web', 'cli', 'mobile', 'extension', 'singlefile', 'rss', 'import'] as const
+export const SOURCES = ['api', 'web', 'cli', 'mobile', 'extension', 'singlefile', 'rss', 'import'] as const
 export type BookmarkSource = (typeof SOURCES)[number]
 export type Status = 'success' | 'failure' | 'pending'
 export type AttachedBy = 'ai' | 'human'
@@ -113,6 +115,15 @@ export type LinkContent = {
   dateModified: Date | null
 }
 export type TextContent = { type: 'text'; text: string; sourceUrl: string | null }
+export type AssetContent = {
+  type: 'asset'
+  assetType: 'image' | 'pdf'
+  assetId: string
+  fileName: string | null
+  sourceUrl: string | null
+  size: number | null
+  content: string | null
+}
 export type Bookmark = {
   id: string
   createdAt: Date
@@ -129,7 +140,7 @@ export type Bookmark = {
   userId: string
   tags: { id: string; name: string; attachedBy: AttachedBy }[]
   assets: { id: string; assetType: string; fileName: string | null; size: number | null }[]
-  content: LinkContent | TextContent
+  content: LinkContent | TextContent | AssetContent
 }
 export type Cursor = { createdAt: Date; id: string }
 export type BookmarkPage = { bookmarks: Bookmark[]; nextCursor: Cursor | null }
@@ -146,6 +157,7 @@ type CommonInput = {
 export type NewBookmark = CommonInput & { source?: BookmarkSource } & (
   | { type: 'link'; url: string }
   | { type: 'text'; text: string; sourceUrl: string | null }
+  | { type: 'asset'; assetType: 'image' | 'pdf'; assetId: string; fileName: string | null; sourceUrl: string | null }
 )
 export type LinkInput = {
   url?: string
@@ -165,6 +177,19 @@ export type BookmarkQuery = {
   cursor: Cursor | null
   sortOrder: 'asc' | 'desc'
 }
+
+// ---- Search
+
+export type SearchQuery = { text: string; condition: Condition | null; limit: number; offset: number; sortOrder: 'relevance' | 'asc' | 'desc' }
+export type SearchPage = { bookmarks: Bookmark[]; nextCursor: { ver: 1; offset: number } | null }
+
+// ---- Files
+
+export const UPLOAD_MAX = 20 * 1024 * 1024
+export const FILE_NAME_MAX = 255
+export type StoredFile = { contentType: string; size: number; fileName: string | null }
+/** What an upload answers; the app then makes a bookmark of `assetId`. */
+export type UploadedFile = { assetId: string; contentType: string; size: number; fileName: string }
 
 // ---- Tags
 
@@ -294,15 +319,17 @@ export function parseNewBookmark(value: unknown): NewBookmark {
   const type = oneOf(input.type, 'type', ['link', 'text', 'asset'])
   const shared = defined({ ...common(input), source: optional(input.source, source => oneOf(source, 'source', SOURCES)) })
   if (type === 'link') return { ...shared, type, url: url(input.url) }
-  if (type === 'text') {
-    return { ...shared, type, text: text(input.text, 'text', TEXT_MAX), sourceUrl: nullable(input.sourceUrl ?? null, source => text(source, 'sourceUrl', URL_MAX)) }
+  const sourceUrl = nullable(input.sourceUrl ?? null, source => text(source, 'sourceUrl', URL_MAX))
+  if (type === 'text') return { ...shared, type, text: text(input.text, 'text', TEXT_MAX), sourceUrl }
+  return {
+    ...shared, type, sourceUrl, assetType: oneOf(input.assetType, 'assetType', ['image', 'pdf']), assetId: id(input.assetId, 'assetId'),
+    fileName: nullable(input.fileName ?? null, name => text(name, 'fileName', FILE_NAME_MAX)),
   }
-  throw new Error('File bookmarks are not supported on this server yet.')
 }
 
 export function parseBookmarkUpdate(value: unknown): BookmarkUpdate {
   const input = fields(value)
-  if (input.assetContent !== undefined) throw new Error('This bookmark is not a file.')
+  if (input.assetContent !== undefined) throw new Error('The text of a file cannot be changed on this server.')
   const field = (name: 'description' | 'author' | 'publisher') => optional(input[name], given => nullable(given, filled => text(filled, name, FIELD_MAX)))
   const day = (name: 'datePublished' | 'dateModified') => optional(input[name], given => nullable(given, filled => date(filled, name)))
   return defined({
@@ -332,6 +359,25 @@ export function parseBookmarkQuery(value: unknown): BookmarkQuery {
     sortOrder: oneOf(input.sortOrder ?? 'desc', 'sortOrder', ['asc', 'desc']),
   })
 }
+
+/** Each filter adds SQL and up to two bound values, and SQLite in a Durable Object binds at most 100. */
+const FILTERS_MAX = 30
+
+export function parseSearch(value: unknown): SearchQuery {
+  const input = fields(value)
+  if (oneOf(input.searchMode ?? 'fts', 'searchMode', ['fts', 'semantic', 'hybrid']) !== 'fts') throw new Error('Semantic search is not enabled on this server.')
+  const query = parseQuery(text(input.text, 'text', 1000))
+  if (countFilters(query.condition) > FILTERS_MAX) throw new Error(`A search has at most ${FILTERS_MAX} filters.`)
+  return {
+    ...query,
+    limit: number(input.limit ?? 20, 'limit', 1, 100),
+    offset: nullable(input.cursor ?? null, given => number(fields(given).offset, 'cursor', 0, 1_000_000)) ?? 0,
+    sortOrder: oneOf(input.sortOrder ?? 'relevance', 'sortOrder', ['relevance', 'asc', 'desc']),
+  }
+}
+
+/** A missing password is a wrong one. */
+export const parseDeleteAccount = (input: unknown) => ({ password: text(fields(input ?? {}).password ?? '', 'password', 1000) })
 
 /** A tag name as it is stored: trimmed, without the leading `#`. */
 const tagName = (value: string) => value.trim().replace(/^#+/, '').trim()

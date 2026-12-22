@@ -1,6 +1,8 @@
 # Keepit: compatibility with the Karakeep app
 
-- App version checked: **1.16.0** (`apps/mobile/app.config.js`).
+- App version checked: **1.17.0**. The list below was made from 1.16.0; the two releases were compared on GitHub
+  (`310dd2e156` to `7e5d87b0fb`, 2026-12-22): nothing changed in what the app calls or in the shapes. In the app only
+  version numbers and a keyboard library; on the server performance work and a removed procedure we never had.
 - Reference: `karakeep-app/karakeep`, branch `main`, fetched 2026-12-05T19:16Z with `opensrc` (it keeps no Git history,
   so there is no commit id to name).
 
@@ -19,15 +21,15 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `users.settings` | 1a | done |  |
 | `users.updateSettings` | 1a | done |  |
 | `users.stats` | 1a | done |  |
-| `users.deleteAccount` | 1b | planned |  |
+| `users.deleteAccount` | 1b | done | not for admins |
 | `bookmarks.createBookmark` | 1a | done | assets in 1b |
 | `bookmarks.updateBookmark` | 1a | done |  |
 | `bookmarks.deleteBookmark` | 1a | done |  |
 | `bookmarks.getBookmark` | 1a | done |  |
 | `bookmarks.getBookmarks` | 1a | done |  |
 | `bookmarks.updateTags` | 1a | done |  |
-| `bookmarks.searchBookmarks` | 1b | done | stub in 1a: "not configured" |
-| `bookmarks.recrawlBookmark` | 2 | planned |  |
+| `bookmarks.searchBookmarks` | 1b | done | `fts` only until phase 4 |
+| `bookmarks.recrawlBookmark` | 1b | done |  |
 | `bookmarks.updateReadingProgress` | 2 | planned |  |
 | `bookmarks.getReadingProgress` | 2 | done | stub |
 | `bookmarks.summarizeBookmark` | 4 | planned |  |
@@ -70,9 +72,10 @@ shape (SPEC "Stubs"); mark a row `done` once the router answers it, a stub inclu
 | `subscriptions.syncWithRevenueCat` | 1a | done | stub only |
 
 REST paths the app calls: `GET /api/health` (done), `GET /api/version` (starter), `POST /api/assets` and
-`GET /api/assets/:id` (1b).
+`GET /api/assets/:id` (done).
 
 ## Findings from real devices
 
-- 2026-12-22, Android, phase 1a: the user went through the app and reported no errors. The installed app's version was not
-  noted. iPhone not tried.
+- 2026-12-22, Android, phase 1a: the user went through the app and reported no errors. The installed app was 1.17.0. iPhone not tried.
+- 2026-12-22, Android, app 1.17.0, phase 1b: an image, a PDF, links with title and picture, search, deleting a member
+  account. The user reported no errors.

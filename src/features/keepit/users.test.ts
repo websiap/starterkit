@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { loginName } from '../../../tests/helpers'
+import { call, loginName, PASSWORD } from '../../../tests/helpers'
 import { DEFAULT_SETTINGS } from './contract'
-import { failure, twoUsers } from './testing'
+import { failure, fileKeys, inDb, PNG, twoUsers, uploadFile } from './testing'
 
 describe('users.settings', () => {
   it('starts with the defaults, and keeps what is sent', async () => {
@@ -45,6 +45,30 @@ describe('users.stats', () => {
   })
 })
 
+describe('users.deleteAccount', () => {
+  it('needs the password, deletes everything, and refuses an admin', async () => {
+    const { app, other, otherId, otherKey, otherPassword } = await twoUsers()
+    const { assetId } = await uploadFile(otherKey, PNG)
+    await other.bookmarks.createBookmark.mutate({ type: 'asset', assetType: 'image', assetId })
+    // Another message than tRPC's own, which would sign the app out.
+    expect(await failure(other.users.deleteAccount.mutate({ password: 'wrong' }))).toEqual({ code: 'UNAUTHORIZED', message: 'Wrong password.' })
+    expect(await failure(other.users.deleteAccount.mutate({}))).toMatchObject({ code: 'UNAUTHORIZED' })
+    expect(await failure(app.users.deleteAccount.mutate({ password: PASSWORD }))).toMatchObject({ code: 'FORBIDDEN' })
+    expect(await fileKeys()).toHaveLength(1)
+    await other.users.deleteAccount.mutate({ password: otherPassword })
+    expect(await failure(other.users.whoami.query())).toEqual({ code: 'UNAUTHORIZED', message: 'UNAUTHORIZED' })
+    expect(await inDb(sql => sql.exec('SELECT 1 FROM users WHERE id = ?', otherId).toArray())).toEqual([])
+    expect(await fileKeys()).toEqual([])
+  })
+
+  it('counts its attempts with those of the web login', async () => {
+    const { other } = await twoUsers()
+    for (let i = 0; i < 5; i++) expect(await failure(other.users.deleteAccount.mutate({ password: 'wrong' }))).toMatchObject({ code: 'UNAUTHORIZED' })
+    expect(await failure(other.users.deleteAccount.mutate({ password: 'wrong' }))).toMatchObject({ code: 'TOO_MANY_REQUESTS' })
+    expect((await call('/api/auth/login', { method: 'POST', body: { username: loginName('alice'), password: PASSWORD } })).status).toBe(429)
+  })
+})
+
 describe('procedures of later phases', () => {
   it('answer empty results of the right shape', async () => {
     const { app, userId } = await twoUsers()
@@ -60,7 +84,6 @@ describe('procedures of later phases', () => {
     expect(await app.subscriptions.getSubscriptionStatus.query()).toMatchObject({ tier: 'free', hasActiveSubscription: false, provider: null })
     expect(await app.subscriptions.getQuotaUsage.query()).toEqual({ bookmarks: { used: 1, quota: null, unlimited: true }, storage: { used: 0, quota: null, unlimited: true } })
     expect(await failure(app.subscriptions.syncWithRevenueCat.mutate())).toMatchObject({ code: 'PRECONDITION_FAILED' })
-    expect(await failure(app.bookmarks.searchBookmarks.query())).toMatchObject({ code: 'PRECONDITION_FAILED', message: expect.stringContaining('not configured') })
     expect(await failure(app.bookmarks.preserveVideo.mutate({ bookmarkId }))).toMatchObject({ code: 'BAD_REQUEST' })
     expect(await failure(app.bookmarks.preserveOfflineCopy.mutate({ bookmarkId }))).toMatchObject({ code: 'BAD_REQUEST' })
   })

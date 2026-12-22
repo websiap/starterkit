@@ -1,5 +1,8 @@
 // A user's app settings and statistics. Runs inside the Durable Object.
+import { activeAccount, clearAttemptKeys, reserveAttemptKeys, verifyPassword } from '@/features/auth/server'
 import { DEFAULT_SETTINGS, type BookmarkSource, type UserSettings, type UserStats } from './contract'
+import type { Failure } from './failure'
+import { attemptKeys, TOO_MANY } from './keys'
 
 export function getSettings(sql: SqlStorage, userId: number): UserSettings {
   const row = sql.exec<{ data: string }>('SELECT data FROM kp_user_settings WHERE user_id = ?', userId).toArray()[0]
@@ -11,6 +14,27 @@ export function updateSettings(sql: SqlStorage, userId: number, changes: Partial
     sql.exec('INSERT INTO kp_user_settings (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data',
       userId, JSON.stringify({ ...getSettings(sql, userId), ...changes }))
   }
+  return null
+}
+
+/**
+ * Deletes the caller's own account and, by cascade, everything it has. Attempts count with those of the login. The
+ * message is not tRPC's own `UNAUTHORIZED`, which would sign the app out.
+ */
+export async function deleteAccount(storage: DurableObjectStorage, pepper: string, userId: number, password: string, clientKey: string): Promise<null | Failure> {
+  const { sql } = storage
+  const before = activeAccount(sql, userId)
+  if (!before) return { error: 'UNAUTHORIZED' }
+  if (before.user.role === 'admin') return { error: 'FORBIDDEN', message: 'An admin account cannot be deleted from the app.' }
+  const attempts = attemptKeys(clientKey, before.user.username)
+  if (storage.transactionSync(() => reserveAttemptKeys(sql, attempts.limits))) return TOO_MANY
+  const { ok } = await verifyPassword(password, before.passwordHash, pepper)
+  // Read again: the account may have changed while the password was checked.
+  const account = activeAccount(sql, userId)
+  if (!ok || account?.passwordHash !== before.passwordHash) return { error: 'UNAUTHORIZED', message: 'Wrong password.' }
+  if (account.user.role === 'admin') return { error: 'FORBIDDEN', message: 'An admin account cannot be deleted from the app.' }
+  clearAttemptKeys(sql, attempts.keys)
+  sql.exec('DELETE FROM users WHERE id = ?', userId)
   return null
 }
 
@@ -50,6 +74,8 @@ function countStats(sql: SqlStorage, userId: number): UserStats {
     hours[Number(part('hour'))]!++
     days[WEEKDAYS.indexOf(part('weekday'))]!++
   }
+  const files = sql.exec<{ type: string; count: number; totalSize: number }>(
+    'SELECT content_type AS type, count(*) AS count, sum(size) AS totalSize FROM kp_assets WHERE user_id = ? GROUP BY content_type ORDER BY totalSize DESC', userId).toArray()
   return {
     numBookmarks: total, numFavorites: favourites, numArchived: archived,
     numTags: count('SELECT count(*) AS n FROM kp_tags WHERE user_id = ?'),
@@ -57,7 +83,7 @@ function countStats(sql: SqlStorage, userId: number): UserStats {
     numHighlights: 0,
     bookmarksByType: byType,
     topDomains: top(domains, 10).map(([domain, count]) => ({ domain, count })),
-    totalAssetSize: 0, assetsByType: [],
+    totalAssetSize: files.reduce((sum, file) => sum + file.totalSize, 0), assetsByType: files,
     bookmarkingActivity: {
       thisWeek: week, thisMonth: month, thisYear: year,
       byHour: hours.map((count, hour) => ({ hour, count })), byDayOfWeek: days.map((count, day) => ({ day, count })),

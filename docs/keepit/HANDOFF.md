@@ -4,16 +4,16 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0 and 1a are done** (2026-12-22): sign-in from the app
-  (`apiKeys.exchange`), API keys, link and text bookmarks, tags, manual lists, user settings, stats, stubs for later
-  phases, and the web pages `/`, `/app`, `/app/api-keys`.
-- The user tried it with the Karakeep app on an Android phone and reported no errors.
+- Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0, 1a, and 1b are done** (2026-12-22), tried by the user
+  with the Karakeep app 1.17.0 on an Android phone, no errors. iPhone not tried.
+- New in 1b: images and PDFs in R2, title and picture of links read in the background, search,
+  account deletion from the app, a note on the admin Backup page. All tests pass.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits and
   pushes explicitly.
 
 ## Next
 
-PLAN "Phase 1b": files in R2, crawl, search. First step: the R2 binding `FILES` and `src/project/env.d.ts`.
+PLAN "Phase 2: reading". First step: choose the extractor for the reader view (SPEC "Open questions").
 
 ## Good to know
 
@@ -21,7 +21,11 @@ PLAN "Phase 1b": files in R2, crawl, search. First step: the R2 binding `FILES` 
   `plugin.ts`, and its row in `COMPAT.md` is marked `done` (`compat.test.ts` fails otherwise). Server modules return data
   or a `Failure` (`failure.ts`); `ok()` in `trpc.ts` turns it into a `TRPCError`.
 - `users.stats` is cached in the Durable Object's memory per user and dropped in `afterWrite`.
-- Until 1b, links have `crawlStatus: 'success'` and their URL as title, and search answers "not configured".
+- Background work is in `jobs.ts` (the alarm), page reading in `crawl.ts` and `page.ts`, the search index in
+  `search-index.ts`: every write that changes a bookmark's text or tags calls `indexBookmark`.
+- In tests the alarm does not ring by itself and the web is fake: `serve(...)`, `runJobs()` in `testing.ts`.
+- The first step of `runAlarm` must take the write lock even with nothing to do (`tests/backup-lock.test.ts`).
+- Some sites refuse automatic readers or need JavaScript; their title stays the URL until phase 2's renderer.
 - Trying it on a phone that shares a Tailscale network with this machine: `bun run build`, then `bunx vite preview --host
   "$(tailscale ip -4)" --port 5197`, and that http address in the app (it accepts http). Not `bun run dev`: the dev
   server also serves source files.

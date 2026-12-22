@@ -108,4 +108,66 @@ export const MIGRATIONS: Migration[] = [
     data TEXT NOT NULL CHECK(json_valid(data))
   );`,
   },
+  {
+    // Background work (jobs.ts), one row per kind and subject; `run_at` in milliseconds. Links saved before there was a
+    // crawler are queued.
+    name: 'keepit_0006_jobs',
+    sql: `CREATE TABLE kp_jobs (
+    kind TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    run_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, ref)
+  );
+  CREATE INDEX kp_jobs_run_at ON kp_jobs(run_at);
+  ALTER TABLE kp_links ADD COLUMN image_url TEXT;
+  ALTER TABLE kp_links ADD COLUMN favicon TEXT;
+  UPDATE kp_links SET crawl_status = 'pending';
+  INSERT INTO kp_jobs (kind, ref, run_at) SELECT 'crawl', bookmark_id, 0 FROM kp_links;
+  CREATE TRIGGER kp_links_deleted AFTER DELETE ON kp_links BEGIN
+    DELETE FROM kp_jobs WHERE kind = 'crawl' AND ref = OLD.bookmark_id;
+  END;`,
+  },
+  {
+    // The bytes are in R2 under `<user_id>/<id>`. The trigger queues their deletion however the row goes: with its
+    // bookmark, its account, or on its own.
+    name: 'keepit_0007_assets',
+    sql: `CREATE TABLE kp_assets (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bookmark_id TEXT REFERENCES kp_bookmarks(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size > 0),
+    file_name TEXT,
+    source_url TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX kp_assets_user ON kp_assets(user_id);
+  CREATE INDEX kp_assets_bookmark ON kp_assets(bookmark_id);
+  CREATE TRIGGER kp_assets_deleted AFTER DELETE ON kp_assets BEGIN
+    DELETE FROM kp_jobs WHERE kind = 'orphan' AND ref = OLD.id;
+    INSERT OR IGNORE INTO kp_jobs (kind, ref, run_at) VALUES ('delete_object', OLD.user_id || '/' || OLD.id, 0);
+  END;`,
+  },
+  {
+    // `kp_search_docs` numbers the bookmarks: an FTS5 row is found by a number, and a bookmark's own rowid may change when
+    // a backup is restored. search-index.ts writes both.
+    name: 'keepit_0008_search',
+    sql: `CREATE TABLE kp_search_docs (
+    id INTEGER PRIMARY KEY,
+    bookmark_id TEXT NOT NULL UNIQUE REFERENCES kp_bookmarks(id) ON DELETE CASCADE
+  );
+  CREATE VIRTUAL TABLE kp_search USING fts5(title, tags, url, body, tokenize = 'unicode61 remove_diacritics 2');
+  CREATE TRIGGER kp_search_docs_deleted AFTER DELETE ON kp_search_docs BEGIN
+    DELETE FROM kp_search WHERE rowid = OLD.id;
+  END;
+  INSERT INTO kp_search_docs (bookmark_id) SELECT id FROM kp_bookmarks;
+  INSERT INTO kp_search (rowid, title, tags, url, body)
+    SELECT d.id, concat_ws(' ', b.title, l.title),
+      (SELECT group_concat(t.name, ' ') FROM kp_bookmark_tags bt JOIN kp_tags t ON t.id = bt.tag_id WHERE bt.bookmark_id = b.id),
+      coalesce(l.url, x.source_url), concat_ws(' ', b.note, b.summary, x.text, l.description, l.author, l.publisher)
+    FROM kp_search_docs d JOIN kp_bookmarks b ON b.id = d.bookmark_id
+      LEFT JOIN kp_links l ON l.bookmark_id = b.id LEFT JOIN kp_texts x ON x.bookmark_id = b.id;`,
+  },
 ]

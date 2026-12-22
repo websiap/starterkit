@@ -30,6 +30,7 @@ Rules for this project branch (`usecase/keepit`). `AGENTS.md` (from `main`) stil
 - A status is `pending` only while its job exists, and every job ends in `success` or `failure`: the app polls each
   second on `pending`.
 - A procedure of a later phase that the app already calls answers an empty result, not `NOT_FOUND` (SPEC "Stubs").
-- Network work (crawl, AI, embeddings) runs in `kp_jobs` through the plugin's `alarm` and `steps(...)`, never inside a
-  `write(...)`. The FTS row is written in the same write as the bookmark.
+- Network work (crawl, AI, embeddings) runs in `kp_jobs` through the plugin's `alarm`, never inside a `write(...)`. The
+  FTS row is written in the same write as the bookmark. R2 objects are deleted by the trigger on `kp_assets`, so code only
+  deletes the row.
 - When the reference changes, update `docs/keepit/COMPAT.md` with the commit and app version checked.
