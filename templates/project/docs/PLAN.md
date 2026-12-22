@@ -4,7 +4,7 @@ Status: not started ({{date}}). Requirements: [`SPEC.md`](SPEC.md); screens: [`p
 
 ## Execution rules
 
-- Work on a branch of this repository and merge to `main` through a pull request; take starter changes with `bun run sync-upstream`.
+- In the project's own repository, work on a branch and merge to `main` through a pull request; on a `usecase/*` branch of the starter, commit to that branch and never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
 - One plugin per area of the app; `Db` methods, migrations, and tables start with its name. Access is resolved in the Durable Object.
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`.
 - Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.

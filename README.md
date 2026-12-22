@@ -46,7 +46,7 @@ UI text and API error messages are in Indonesian, or in Malay (Malaysia) with `l
 
 Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it). The steps of a project (start it, write its spec, prototype, plan, build a plugin, hand off, sync, release) are agent skills in `.agents/skills/websiap-*/SKILL.md`; see [Agent skills](#agent-skills).
 
-New projects live in their own repositories, made with `bun run new-project` (see [Start a new project](#start-a-new-project) and [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)). The use-case branches below were made before that and stay branches of this repository:
+A project lives on a `usecase/*` branch of this repository or in a repository of its own; `bun run new-project` makes either (see [Start a new project](#start-a-new-project) and [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)). Some of the branches:
 
 - `usecase/absensi`: employee attendance (check in and out inside a work location).
 - `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
@@ -84,6 +84,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 | `bun run auth:recovery-code` | Store a one-time recovery code as the Worker's `ADMIN_RECOVERY_CODE` and print the `/recover` link (see [Admin recovery](#admin-recovery)). |
+| `bun run new-project --branch <worker-name>` | Start a project on a `usecase/*` branch, in its own worktree (see [Start a new project](#start-a-new-project)). |
 | `bun run new-project <folder> <worker-name>` | Start a project in its own repository (see [Start a new project](#start-a-new-project)). |
 | `bun run init-project <worker-name>` | Name a project's Worker and Durable Object class; `--check` verifies the names and that no starter file is edited. |
 | `bun run sync-upstream` | In a project: merge the starter, then check, typecheck, and test (see [Keep a project up to date](#keep-a-project-up-to-date)). `sync-main` is the same script. |
@@ -642,15 +643,30 @@ A project in its own repository tags its releases `v<version>` (no installer pac
 
 ## Start a new project
 
-A new project gets a repository of its own, a clone of the starter that keeps its history so later starter changes merge (why: [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)). From a checkout of the starter:
+First pick where it lives; both keep the starter's history, so later starter changes merge (the comparison: [docs/decisions/0003-projects-in-their-own-repositories.md](docs/decisions/0003-projects-in-their-own-repositories.md)):
+
+- **A `usecase/*` branch of this repository**: your own products and apps for the installer catalog. Starter changes are checked and merged into it automatically. Anyone who can read this repository can read it.
+- **A repository of its own**: client projects, and anything private or with its own access list. Starter changes arrive as a weekly pull request; there is no installer package.
+
+**A branch**, from any checkout of the starter:
+
+```bash
+bun run new-project --branch my-app --app-name "My App"
+```
+
+It fetches `origin`, makes `usecase/my-app` from `origin/main` in a new worktree next to the main checkout (`../<main checkout>-my-app`), installs, names the project (`init-project`, step 3 below), copies `templates/project/` into `AGENTS.project.md` and `docs/my-app/` (spec, plan, handoff, phases, prototypes), checks, runs the tests, and makes the first commit. It does not push: `git push -u origin usecase/my-app` does, and from then on GitHub Actions keeps the branch up to date.
+
+**A repository of its own**, from a checkout of the starter:
 
 ```bash
 bun run new-project ../my-app my-app --app-name "My App" --origin git@github.com:<owner>/my-app.git
 ```
 
-It clones the starter's `main` into `../my-app` (which must not exist) with the starter as the remote `upstream`, installs, names the project (`init-project`, step 3 below), copies `templates/project/` into `AGENTS.project.md` and `docs/my-app/` (spec, plan, handoff, phases, prototypes), checks, runs the tests, and makes the first commit on `main`. With `--origin` it adds the project's own empty repository as `origin` and pushes. `--from` clones another starter (a URL or a path). The new repository syncs from the starter with `bun run sync-upstream` and a weekly workflow (see [Keep a project up to date](#keep-a-project-up-to-date)). Then follow steps 2 and 4 to 6.
+It clones the starter's `main` into `../my-app` (which must not exist) with the starter as the remote `upstream`, then does the same steps and makes the first commit on `main`. With `--origin` it adds the project's own empty repository as `origin` and pushes. `--from` clones another starter (a URL or a path). The new repository syncs from the starter with `bun run sync-upstream` and a weekly workflow (see [Keep a project up to date](#keep-a-project-up-to-date)).
 
-A copy without history (`bunx degit <owner>/<repo> my-app`) works, but can never merge the starter again. The `usecase/*` branches of this repository were started as branches (`git switch -c usecase/my-app main`, then step 3 by hand) and keep working that way.
+Then, for both, follow steps 2 and 4 to 6.
+
+A copy without history (`bunx degit <owner>/<repo> my-app`) works, but can never merge the starter again.
 
 1. Make the project with `bun run new-project` (above); it also does step 3.
 2. For another starting site title or other defaults, add `src/project/settings.overrides.ts` (see [Settings](#settings)).
@@ -771,7 +787,7 @@ The steps of building a project are written once as agent skills, so any coding 
 
 | Skill | Use it to |
 | --- | --- |
-| `websiap-new-project` | start a project in its own repository (`bun run new-project`) |
+| `websiap-new-project` | start a project, on a `usecase/*` branch or in its own repository (`bun run new-project`) |
 | `websiap-spec` | write and change `docs/<project>/SPEC.md`, the requirements and acceptance checks |
 | `websiap-prototype` | build clickable HTML screens in `docs/<project>/prototypes/` before the build |
 | `websiap-plan` | turn the spec into `docs/<project>/PLAN.md`, phases with exit criteria |
