@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useBlocker, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
@@ -10,6 +10,7 @@ import { RESUME_MS, TERMINAL_CLOSE, type Reauth, type ServerDetail, type Termina
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { RequestError, request } from '@/ui/shared'
 import { useIsMobile } from '@/ui/use-mobile'
@@ -247,6 +248,15 @@ export default function TerminalPage() {
     }
   }, [id, attach, connect])
 
+  // Leaving a connected terminal (the link or the browser's Back) stops its shell: ask first. Not for a reload or a
+  // closed tab, which the session survives.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => phase.name === 'open' && currentLocation.pathname !== nextLocation.pathname)
+  const leaving = useRef(false)
+  const asking = blocker.state === 'blocked'
+  useEffect(() => {
+    if (asking) return () => { if (!leaving.current) term.current?.focus() } // the user stays: keep typing
+  }, [asking])
+
   const status = phase.name === 'open' ? 'Tersambung' : phase.name === 'connecting' ? 'Menyambung…' : phase.name === 'resuming' ? 'Menyambung ulang…' : phase.name === 'ended' ? 'Terputus' : ''
 
   return <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] text-zinc-100">
@@ -277,6 +287,9 @@ export default function TerminalPage() {
           term.current?.focus()
         }}>{key.label}</button>)}
     </div>}
+    <ConfirmDialog open={asking} onOpenChange={(open) => { if (!open && !leaving.current) blocker.reset?.() }}
+      title="Akhiri sesi terminal?" description="Shell di server dihentikan. Perintah yang sedang berjalan ikut berhenti, kecuali yang berjalan di tmux atau screen."
+      confirmLabel="Akhiri sesi" destructive onConfirm={() => { leaving.current = true; blocker.proceed?.() }} />
     {phase.name === 'reauth' && <FormDialog title="Konfirmasi kata sandi" submit="Buka terminal" busyLabel="Memeriksa…"
       description="Terminal memberi akses root ke server. Ketik kata sandi Anda lagi; konfirmasi berlaku 10 menit."
       onClose={() => setPhase({ name: 'ended', message: 'Terminal belum dibuka.' })}
