@@ -6,7 +6,7 @@ export const outletHasBills = (sql: SqlStorage, outletId: number): boolean =>
 
 /** True while the outlet has a bill that is neither canceled nor operationally closed. */
 export const outletHasUnfinishedWork = (sql: SqlStorage, outletId: number): boolean =>
-  sql.exec("SELECT 1 FROM resto_bills WHERE outlet_id = ? AND status <> 'CANCELED' AND closed_at IS NULL LIMIT 1", outletId).toArray().length > 0
+  sql.exec("SELECT 1 FROM resto_bills WHERE outlet_id = ? AND status IN ('OPEN', 'PAID') AND closed_at IS NULL LIMIT 1", outletId).toArray().length > 0
 
 /** True while a line routed to this kitchen station has not reached DELIVERED, CANCELED, or VOID. */
 export const stationHasUnfinishedWork = (sql: SqlStorage, stationId: number): boolean =>

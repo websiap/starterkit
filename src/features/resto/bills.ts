@@ -70,11 +70,11 @@ export function loadSettlement(sql: SqlStorage, billId: number): Settlement | nu
 export const billTotal = (sql: SqlStorage, billId: number): number =>
   sql.exec<{ total: number }>(`SELECT COALESCE(SUM(${LINE}), 0) AS total FROM resto_bill_items i WHERE i.bill_id = ? AND i.status NOT IN ('CANCELED', 'VOID')`, billId).one().total
 
-/** Bills still on the floor: not canceled and not operationally closed, newest first. Cashier-level roles read them. */
+/** Bills still on the floor: not canceled and not operationally closed, newest first. Cashier-level roles read them. The statuses are listed (not `<> 'CANCELED'`) so the index reaches `closed_at` and skips closed bills. */
 export function listBills(sql: SqlStorage, userId: number, outletId: number): { bills: BillSummary[] } | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'cashier')
   if ('error' in scope) return scope
-  return { bills: sql.exec<SummaryRow>(`${SUMMARY} WHERE b.outlet_id = ? AND b.status <> 'CANCELED' AND b.closed_at IS NULL ORDER BY b.id DESC LIMIT 300`, outletId).toArray().map(summary) }
+  return { bills: sql.exec<SummaryRow>(`${SUMMARY} WHERE b.outlet_id = ? AND b.status IN ('OPEN', 'PAID') AND b.closed_at IS NULL ORDER BY b.id DESC LIMIT 300`, outletId).toArray().map(summary) }
 }
 
 export function getBill(sql: SqlStorage, userId: number, outletId: number, billId: number): { bill: Bill } | RestoError {

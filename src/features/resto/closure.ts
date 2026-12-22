@@ -47,10 +47,11 @@ export function closeIfDone(sql: SqlStorage, companyId: number, outletId: number
 }
 
 type Row = { id: number; number: string; status: BillStatus; service_type: ServiceType; customer_name: string; table_id: number; label: string; area: string; undelivered: number }
+// `+b.table_id` keeps SQLite off the table index, which holds every bill the table ever had; the active-bills index is short.
 const tableBills = (sql: SqlStorage, outletId: number, tableId?: number) => sql.exec<Row>(
   `SELECT b.id, b.number, b.status, b.service_type, b.customer_name, b.table_id, t.label, t.area, (${UNDELIVERED}) AS undelivered
     FROM resto_bills b JOIN resto_tables t ON t.id = b.table_id
-    WHERE b.outlet_id = ? AND b.status <> 'CANCELED' AND b.closed_at IS NULL${tableId === undefined ? '' : ' AND b.table_id = ?'}
+    WHERE b.outlet_id = ? AND b.status IN ('OPEN', 'PAID') AND b.closed_at IS NULL${tableId === undefined ? '' : ' AND +b.table_id = ?'}
     ORDER BY t.label COLLATE NOCASE, b.id`, ...(tableId === undefined ? [outletId] : [outletId, tableId])).toArray()
 
 /** What keeps a bill from closing, in words; null when it is ready. */

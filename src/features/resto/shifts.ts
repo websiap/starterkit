@@ -47,7 +47,7 @@ function recap(sql: SqlStorage, row: ShiftRow, blind: boolean): ShiftRecap {
   const movements = sql.exec<{ id: number; kind: 'IN' | 'OUT'; amount: number; reason: string; at: string; username: string }>(
     'SELECT m.id, m.kind, m.amount, m.reason, m.at, u.username FROM resto_cash_movements m JOIN users u ON u.id = m.actor_user_id WHERE m.shift_id = ? ORDER BY m.id', row.id).toArray()
     .map((m): CashMovement => ({ id: m.id, kind: m.kind, amount: m.amount, reason: m.reason, at: m.at, actorName: m.username }))
-  const openBills = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM resto_bills WHERE outlet_id = ? AND status <> 'CANCELED' AND closed_at IS NULL", row.outlet_id).one().n
+  const openBills = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM resto_bills WHERE outlet_id = ? AND status IN ('OPEN', 'PAID') AND closed_at IS NULL", row.outlet_id).one().n
   if (blind) return { shift, movements, openBills, totals: null }
   const sums = sql.exec<{ n: number; sales: number }>('SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS sales FROM resto_settlements WHERE shift_id = ?', row.id).one()
   const payments = sql.exec<{ method: PaymentMethod; amount: number }>(

@@ -25,7 +25,7 @@ const BAD_RANGE = { error: 'Isi rentang tanggal dengan format YYYY-MM-DD (dari t
 type Outlet = { id: number; code: string; name: string; timezone: string }
 type Void = { itemId: number; billId: number; billNumber: string; name: string; qty: number; amount: number; reason: string; at: string; actorName: string }
 
-/** Paid voids whose local date (in the outlet's timezone) falls in the range, newest first. */
+/** Paid voids whose local date (in the outlet's timezone) falls in the range, newest first. VOID is final, so `i.status` only lets the index skip the rest of the history. */
 function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string, only: Narrow = ALL): Void[] {
   const day = 86_400_000
   const lo = new Date(Date.parse(`${from}T00:00:00Z`) - day).toISOString() // padded: the local date depends on the timezone
@@ -34,7 +34,7 @@ function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string, on
     `SELECT e.item_id, i.bill_id, b.number, i.product_name AS name, i.qty, e.reason, e.at, u.username,
         i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0) AS unit
       FROM resto_item_events e JOIN resto_bill_items i ON i.id = e.item_id JOIN resto_bills b ON b.id = i.bill_id JOIN users u ON u.id = e.actor_user_id
-      WHERE i.outlet_id = ? AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ?${only.sql ? ` AND EXISTS (SELECT 1 FROM resto_settlements s WHERE s.bill_id = i.bill_id${only.sql})` : ''}
+      WHERE i.outlet_id = ? AND i.status = 'VOID' AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ?${only.sql ? ` AND EXISTS (SELECT 1 FROM resto_settlements s WHERE s.bill_id = i.bill_id${only.sql})` : ''}
       ORDER BY e.id DESC`, outlet.id, lo, hi, ...only.params).toArray()
     .filter(row => { const date = localDate(new Date(row.at), outlet.timezone); return date >= from && date <= to })
     .map(row => ({ itemId: row.item_id, billId: row.bill_id, billNumber: row.number, name: row.name, qty: row.qty, amount: row.unit * row.qty, reason: row.reason ?? '', at: row.at, actorName: row.username }))
