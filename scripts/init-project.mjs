@@ -73,7 +73,7 @@ const [worker, ...rest] = args.filter((arg) => arg !== '--force')
 if (!worker || rest.length) fail('Usage: bun run init-project <worker-name> [--class MyAppDb] [--app-name "My App"] [--force]\n       bun run init-project --check')
 
 if (isStarterMain(git('branch', '--show-current').out.trim(), remotes, readIdentity(files).worker) && !force) {
-  fail('This is the starter\'s main, which stays the starter (Worker "starter", class Db). Make the project with `bun run new-project`, or create a project branch first, or pass --force.')
+  fail('This is the starter\'s main, which stays the starter (Worker "starter", class Db). Make the project with `bun run new-project` (`--branch` for a usecase/* branch), or pass --force.')
 }
 
 const current = readIdentity(files)
